@@ -114,9 +114,12 @@ agent-bench/
 
 ## 路线图
 
-- **V1.0（单展示 + 多方案比选 + 替代 Ask UI + 决策路由闭环）**：`abench serve`（HTTP + SSE + `/mcp`）+ CLI（`ask` / `push` / `wait` / `reply` / `feedback` / `mode` / `mcp`）+ 跨 Tailscale 最小 Token/Cookie 鉴权 + 四大交互形态（单产物全幅展示、2..N 方案网格/漫画翻页/一滚一屏/横滚/任选卷帘 PK、提问确认卡）+ 三态决策路由（人工 / 全自动规则 / 主 Agent 托管协议预留）+ `?embed=1` 无外框嵌入模式 + 3 套皮肤（`sheet`/`sepia`/`darkroom`）+ 可选 `ntfy` 门铃。
-- **V1.1（工作区观测台 · 已完成）**：接入 FernFlow v0.4.0（任务树、Spec 体检/僵尸榜/易碎榜、`.runtime/events-*.jsonl` 统计与事件下钻）与只读 Trellis 适配器，支持多仓工作区切换与受白名单保护的 Markdown 只读预览。
-- **V2（桌面壳与扩展）**：Wails 轻量桌面壳（多风格弹出窗：悬浮选片窗 / 灵动胶囊 / 居中速选窗）、截图画框坐标批注、三栏对比（原型 ↔ 改前 ↔ 改后）及个人 Skill 生态观测/管理模块。
+- **V1.0（单展示 + 多方案比选 + 替代 Ask UI + 决策路由闭环 · 已完成）**：`abench serve`（HTTP + SSE + `/mcp`）+ CLI（`guide` / `ask` / `push` / `wait` / `collect` / `reply` / `feedback` / `mode` / `storage` / `mcp`）+ 跨 Tailscale 最小 Token/Cookie 鉴权 + 四大交互形态 + 三态决策路由 + `?embed=1` 无外框嵌入模式 + 3 套皮肤（`sheet`/`sepia`/`darkroom`）+ 可选 `ntfy` 门铃。
+- **V1.1（工作区观测台 · 已完成）**：基于独立 SQLite 增量同步投影接入 FernFlow v0.4.0 与老 Trellis（看板/列表树切换、按月归档与正文检索、半屏/全屏文档抽屉、Spec 体检/老格式降噪/僵尸榜/易碎榜、`.runtime/events-*.jsonl` 统计下钻及跨机 `abench workspace sync`）。
+- **V2（桌面壳与体验增强）**：
+  - Wails 轻量桌面壳与内容寻址本地磁盘缓存（[`docs/roadmap-v2-desktop-cache.md`](docs/roadmap-v2-desktop-cache.md)）、多风格弹出窗、截图画框坐标批注与三栏对比；
+  - 可选夸夸师情绪价值系统（[`docs/roadmap-v2-praise-coach.md`](docs/roadmap-v2-praise-coach.md)）。
+- **V3+（远期 · 多人团队协作与组织级人机交互数据采集）**：坚持单人单机单 WebUI 为默认主力形态；在团队/公司采用时按需开启多用户模式（OIDC + 个人 PAT、队列隔离与审阅转交、PostgreSQL 后端及团队级人机交互数据汇聚分析），详见 [`docs/roadmap-v3-multi-user-team.md`](docs/roadmap-v3-multi-user-team.md)。
 
 ## 预览 UI 原型
 
