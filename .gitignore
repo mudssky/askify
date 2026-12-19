@@ -1,0 +1,30 @@
+# Binaries & build outputs
+/bin/
+/dist/
+/dist-release/
+abench
+abench.exe
+*.exe
+*.test
+*.out
+coverage.out
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Local runtime & config
+.env
+.env.*
+!.env.example
+.fernflow/.runtime/
+.fernflow/.fern-flow.backup-*/
+.taste-skill/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
