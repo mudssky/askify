@@ -64,20 +64,24 @@ abench ask "跨 Tailscale 访问用哪种鉴权？" \
   --allow-text \
   [--multi] [--project agent-bench] [--require-human] [--timeout 0]
 
-# 2) 单产物展示或双项/多项对比（默认只记引用不拷贝，自动识别本地路径或 http(s):// URL）
+# 2) 单产物展示或双项/多项对比（默认客户端上传至服务端或预签名直传 RustFS/OSS）
 abench push --title "Melo 首页 4 套方案" --manifest review-manifest.json --wait
 abench push --title "结算页修复前后" --before /tmp/before.png --after /tmp/after.png --wait
 abench push --title "新页面预览" --url http://127.0.0.1:5173/preview --wait
 abench push --title "排查报告" --markdown ./report.md --wait
+# 超大素材（如 3D 模型 .glb / 录屏）免上传临时托管（支持 HTTP Range，审完即退）
+abench push --title "角色模型预览" --file ./hero.glb --serve-assets
 
-# 3) 异步查询、等待与外部/主 Agent 代答
-abench list [--status pending|all] [--project <name>] [--json]
-abench wait <item-id> [--timeout 0]
+# 3) 免输 ID 批量等待与延迟收集、外部/主 Agent 代答
+abench list [--status pending|done|all] [--mine] [--batch <name>] [--project <name>] [--q <keyword>] [--json]
+abench wait [item-id ...] [--batch <name>] [--timeout 0]   # 省略 ID 自动等待本会话全部 pending
+abench collect [--batch <name>] [--all] [--peek]           # 免 ID 批量拉取未消费回执
 abench feedback <item-id>
 abench reply <item-id> --decision approved|changes_requested|answered [--winner <cand-id>] [-m "说明"] [--by agent:lead]
 
-# 4) 切换决策路由模式（人工 / 全自动规则 / 主 Agent 托管）
+# 4) 切换决策路由模式与存储一键探活
 abench mode [manual | auto | supervisor] [--auto-reply "继续，按计划全自主开发"] [--auto-pick-recommended]
+abench storage check [--config PATH] [--json]
 
 # 5) 极薄 stdio MCP 桥接（供只支持 stdio MCP 的宿主转发到 abench serve）
 abench mcp [--server http://127.0.0.1:4173]
@@ -89,9 +93,10 @@ abench mcp [--server http://127.0.0.1:4173]
 
 ```markdown
 需要向用户提问拍板、展示单份页面/截图/报告，或对比多个 UI 方案时，优先使用 `abench`（或 MCP `agent_bench`）而非终端内置 Ask UI：
-- 提问决策：`abench ask "<问题>" -o "<key>:<选项>" --allow-text`
-- 单产物展示：`abench push --title "<标题>" --url <URL> --wait`（或 `--file <路径>`）
+- 提问决策：`abench ask "<问题>" -o "<key>:<选项>" --allow-text`（不阻塞可加 `--no-wait`）
+- 单产物展示：`abench push --title "<标题>" --url <URL> --wait`（或 `--file <路径>`；超大素材用 `--serve-assets`）
 - 多方案对比：`abench push --title "<标题>" --manifest <manifest.json> --wait`
+- 批量免输 ID 回收：连续非阻塞推送后，用 `abench wait` 等本会话全部答完，或事后用 `abench collect` 一次拉取所有未读回执
 收到返回的 JSON 回执后按其中的 `decision`、`selected_options`、`winner`、`comment` 继续执行。
 ```
 

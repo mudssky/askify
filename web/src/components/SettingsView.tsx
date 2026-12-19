@@ -15,9 +15,10 @@ interface SettingsViewProps {
 }
 
 const PROMPT_TEMPLATE = `需要向用户提问拍板、展示单份页面/截图/报告，或对比多个 UI 方案时，优先使用 \`abench\`（或 MCP \`agent_bench\`）而非终端内置 Ask UI：
-- 提问决策：\`abench ask "<问题>" -o "<key>:<选项>" --allow-text\`
-- 单产物展示：\`abench push --title "<标题>" --url <URL> --wait\`（或 \`--file <路径>\`）
+- 提问决策：\`abench ask "<问题>" -o "<key>:<选项>" --allow-text\`（不阻塞可加 \`--no-wait\`）
+- 单产物展示：\`abench push --title "<标题>" --url <URL> --wait\`（或 \`--file <路径>\`；超大素材用 \`--serve-assets\`）
 - 多方案对比：\`abench push --title "<标题>" --manifest <manifest.json> --wait\`
+- 批量免输 ID 回收：连续非阻塞推送后，用 \`abench wait\` 等本会话全部答完，或用 \`abench collect\` 一次拉取未消费回执
 收到返回的 JSON 回执后按其中的 \`decision\`、\`selected_options\`、\`winner\`、\`comment\` 继续执行。`
 
 export function SettingsView({
