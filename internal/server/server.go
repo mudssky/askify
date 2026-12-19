@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
 )
@@ -22,6 +23,7 @@ import (
 type Options struct {
 	Store           *core.Store
 	Blobs           blob.Store
+	Workspaces      *workspace.Registry
 	MaxFileBytes    int64
 	MaxArchiveBytes int64
 	Token           string
@@ -29,10 +31,11 @@ type Options struct {
 	WebFS           fs.FS
 }
 
-// Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + /mcp + 嵌入 WebUI）。
+// Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + /mcp + 嵌入 WebUI）。
 type Server struct {
 	store           *core.Store
 	blobs           blob.Store
+	workspaces      *workspace.Registry
 	maxFileBytes    int64
 	maxArchiveBytes int64
 	token           string
@@ -69,6 +72,7 @@ func New(opts Options) *Server {
 	s := &Server{
 		store:           opts.Store,
 		blobs:           opts.Blobs,
+		workspaces:      opts.Workspaces,
 		maxFileBytes:    maxFile,
 		maxArchiveBytes: maxArchive,
 		token:           strings.TrimSpace(opts.Token),
@@ -113,6 +117,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}", s.handleAsset)
 	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}/{subpath...}", s.handleAsset)
 
+	// V1.1 FernFlow / Trellis 多仓工作区只读观测接口（无挂载时返回空列表）。
+	s.mux.HandleFunc("GET /api/workspaces", s.handleListWorkspaces)
+	s.mux.HandleFunc("GET /api/workspaces/{id}/overview", s.handleWorkspaceOverview)
+	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
+	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)
+
 	// Streamable HTTP MCP 端点（由 mcp.go 实现）。
 	s.mux.HandleFunc("POST /mcp", s.handleMCPPost)
 	s.mux.HandleFunc("GET /mcp", s.handleMCPGet)
@@ -132,18 +142,23 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			directUpload = true
 		}
 	}
+	workspaceCount := 0
+	if s.workspaces != nil {
+		workspaceCount = s.workspaces.Count()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":            true,
-		"version":       s.version,
-		"boot_id":       s.bootID,
-		"ui_hash":       s.uiHash,
-		"mode":          mode.DefaultMode,
-		"queue_order":   mode.Queue.Order,
-		"pending_count": pending,
-		"auth_required": s.token != "",
-		"db_driver":     s.store.DBDriver(),
-		"blob_driver":   blobDriver,
-		"direct_upload": directUpload,
+		"ok":              true,
+		"version":         s.version,
+		"boot_id":         s.bootID,
+		"ui_hash":         s.uiHash,
+		"mode":            mode.DefaultMode,
+		"queue_order":     mode.Queue.Order,
+		"pending_count":   pending,
+		"auth_required":   s.token != "",
+		"db_driver":       s.store.DBDriver(),
+		"blob_driver":     blobDriver,
+		"direct_upload":   directUpload,
+		"workspace_count": workspaceCount,
 	})
 }
 

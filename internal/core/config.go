@@ -98,17 +98,62 @@ func (s StorageConfig) MaxArchiveBytes() int64 {
 	return int64(mb) * 1024 * 1024
 }
 
+// WorkspaceMount 声明只读观测的工作区根目录（用于 V1.1 FernFlow / Trellis 观测台）。
+type WorkspaceMount struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Path     string `json:"path"`
+	ScanSub  *bool  `json:"scan_sub,omitempty"` // 是否自动发现下级 1-2 层带 .fernflow/.trellis 的子仓（默认 true）
+}
+
+// EffectiveScanSub 返回是否自动扫描子仓（默认 true）。
+func (w WorkspaceMount) EffectiveScanSub() bool {
+	if w.ScanSub == nil {
+		return true
+	}
+	return *w.ScanSub
+}
+
+// ParseWorkspaceSpecs 解析环境变量或 CLI 传入的工作区声明（格式：`name=/abs/path` 或 `/abs/path`，逗号/分号分隔）。
+func ParseWorkspaceSpecs(raw string) []WorkspaceMount {
+	var mounts []WorkspaceMount
+	for _, token := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ';' || r == '\n'
+	}) {
+		spec := strings.TrimSpace(token)
+		if spec == "" {
+			continue
+		}
+		var name, p string
+		if idx := strings.Index(spec, "="); idx > 0 {
+			name = strings.TrimSpace(spec[:idx])
+			p = strings.TrimSpace(spec[idx+1:])
+		} else {
+			p = spec
+		}
+		if p == "" {
+			continue
+		}
+		mounts = append(mounts, WorkspaceMount{
+			Name: name,
+			Path: p,
+		})
+	}
+	return mounts
+}
+
 // Config 保存 agent-bench 的持久化配置（存储在 config.json）。
 // 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .agent-bench.json < ABENCH_* 环境变量 < CLI 参数。
 type Config struct {
-	Listen    string        `json:"listen,omitempty"`
-	Server    string        `json:"server,omitempty"`
-	Token     string        `json:"token,omitempty"`
-	NtfyURL   string        `json:"ntfy_url,omitempty"`
-	NtfyToken string        `json:"ntfy_token,omitempty"`
-	PublicURL string        `json:"public_url,omitempty"`
-	Storage   StorageConfig `json:"storage,omitempty"`
-	Mode      ModeConfig    `json:"mode"`
+	Listen     string           `json:"listen,omitempty"`
+	Server     string           `json:"server,omitempty"`
+	Token      string           `json:"token,omitempty"`
+	NtfyURL    string           `json:"ntfy_url,omitempty"`
+	NtfyToken  string           `json:"ntfy_token,omitempty"`
+	PublicURL  string           `json:"public_url,omitempty"`
+	Workspaces []WorkspaceMount `json:"workspaces,omitempty"`
+	Storage    StorageConfig    `json:"storage,omitempty"`
+	Mode       ModeConfig       `json:"mode"`
 }
 
 // DefaultConfig 返回带默认监听地址、默认存储阈值与默认人工路由模式的配置。
@@ -209,6 +254,9 @@ func mergeConfigFile(dst *Config, path string) error {
 	}
 	if _, ok := raw["public_url"]; ok && layer.PublicURL != "" {
 		dst.PublicURL = layer.PublicURL
+	}
+	if _, ok := raw["workspaces"]; ok && len(layer.Workspaces) > 0 {
+		dst.Workspaces = append([]WorkspaceMount(nil), layer.Workspaces...)
 	}
 	if _, ok := raw["storage"]; ok {
 		mergeStorage(&dst.Storage, layer.Storage)
@@ -329,6 +377,11 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) {
 	setStr("ABENCH_NTFY_URL", &cfg.NtfyURL)
 	setStr("ABENCH_NTFY_TOKEN", &cfg.NtfyToken)
 	setStr("ABENCH_PUBLIC_URL", &cfg.PublicURL)
+	if v := strings.TrimSpace(getenv("ABENCH_WORKSPACES")); v != "" {
+		if mounts := ParseWorkspaceSpecs(v); len(mounts) > 0 {
+			cfg.Workspaces = mounts
+		}
+	}
 	setStr("ABENCH_STORAGE_DRIVER", &cfg.Storage.Driver)
 	setStr("ABENCH_S3_ENDPOINT", &cfg.Storage.S3.Endpoint)
 	setStr("ABENCH_S3_PUBLIC_ENDPOINT", &cfg.Storage.S3.PublicEndpoint)

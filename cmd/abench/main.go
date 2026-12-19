@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
 	"github.com/mudssky/agent-bench/internal/server"
@@ -137,6 +138,7 @@ func runServe(args []string, ioSet cliIO) error {
 		ntfyURLFlag   string
 		ntfyTokenFlag string
 		publicURLFlag string
+		workspaceFlag stringSliceFlag
 	)
 	fs.StringVar(&listenFlag, "listen", "", "监听地址（默认 127.0.0.1:4173，跨 Tailscale 可用 0.0.0.0:4173）")
 	fs.StringVar(&dataDirFlag, "data-dir", "", "数据存储目录（默认 XDG 数据目录）")
@@ -145,6 +147,7 @@ func runServe(args []string, ioSet cliIO) error {
 	fs.StringVar(&ntfyURLFlag, "ntfy-url", "", "可选 ntfy 门铃地址（如 https://ntfy.example/topic）")
 	fs.StringVar(&ntfyTokenFlag, "ntfy-token", "", "可选 ntfy Bearer Token")
 	fs.StringVar(&publicURLFlag, "public-url", "", "可选外部直达基址（用于 ntfy 通知点击跳转）")
+	fs.Var(&workspaceFlag, "workspace", "只读观测工作区根目录，格式 [name=]/abs/path（可重复传入）")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -175,6 +178,15 @@ func runServe(args []string, ioSet cliIO) error {
 	}
 	if publicURLFlag != "" {
 		cfg.PublicURL = publicURLFlag
+	}
+	if len(workspaceFlag) > 0 {
+		var cliMounts []core.WorkspaceMount
+		for _, spec := range workspaceFlag {
+			cliMounts = append(cliMounts, core.ParseWorkspaceSpecs(spec)...)
+		}
+		if len(cliMounts) > 0 {
+			cfg.Workspaces = cliMounts
+		}
 	}
 
 	needAuth := !server.IsLoopbackListen(cfg.Listen)
@@ -235,9 +247,15 @@ func runServe(args []string, ioSet cliIO) error {
 		return fmt.Errorf("load embedded web assets: %w", err)
 	}
 
+	var wsRegistry *workspace.Registry
+	if len(cfg.Workspaces) > 0 {
+		wsRegistry = workspace.NewRegistry(cfg.Workspaces)
+	}
+
 	srv := server.New(server.Options{
 		Store:           store,
 		Blobs:           blobStore,
+		Workspaces:      wsRegistry,
 		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		Token:           activeToken,
@@ -278,6 +296,9 @@ func runServe(args []string, ioSet cliIO) error {
 	}
 	if cfg.NtfyURL != "" {
 		fmt.Fprintf(ioSet.err, "  ntfy:   %s\n", cfg.NtfyURL)
+	}
+	if wsRegistry != nil {
+		fmt.Fprintf(ioSet.err, "  ws:     %d workspace(s) discovered (read-only)\n", wsRegistry.Count())
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

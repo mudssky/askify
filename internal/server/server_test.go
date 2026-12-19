@@ -16,6 +16,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
 )
@@ -515,5 +516,106 @@ func TestBlobEndpointsAndSearchAPI(t *testing.T) {
 	_ = sResp.Body.Close()
 	if sOut.Count != 1 {
 		t.Fatalf("expected 1 search result, got %d", sOut.Count)
+	}
+}
+
+func TestWorkspaceObserverEndpointsAndSecurity(t *testing.T) {
+	wsRoot := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(wsRoot, ".fernflow", "tasks", "12-19-demo"), 0o755)
+	_ = os.WriteFile(filepath.Join(wsRoot, ".fernflow", "tasks", "12-19-demo", "task.json"),
+		[]byte(`{"id":"demo","title":"观测测试任务","status":"in_progress","priority":"P1"}`), 0o600)
+	_ = os.WriteFile(filepath.Join(wsRoot, ".fernflow", "tasks", "12-19-demo", "prd.md"),
+		[]byte("# 观测测试 PRD\n\n内容正文。\n"), 0o600)
+	_ = os.MkdirAll(filepath.Join(wsRoot, ".fernflow", ".runtime"), 0o755)
+	_ = os.WriteFile(filepath.Join(wsRoot, ".fernflow", ".runtime", "events-2026-12.jsonl"),
+		[]byte(`{"schema_version":1,"event_id":"e1","ts":"2026-12-19T10:00:00Z","action":"validate","duration_ms":10,"ok":true,"exit_code":0,"host":"claude"}`+"\n"), 0o600)
+
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	srv := New(Options{
+		Store:      store,
+		Workspaces: workspace.NewRegistry([]core.WorkspaceMount{{Name: "my-ws", Path: wsRoot}}),
+		Version:    "test",
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 1. /api/health 报告 workspace_count=1
+	hResp, err := http.Get(ts.URL + "/api/health")
+	if err != nil || hResp.StatusCode != http.StatusOK {
+		t.Fatalf("health failed: err=%v resp=%v", err, hResp)
+	}
+	var hData map[string]any
+	_ = json.NewDecoder(hResp.Body).Decode(&hData)
+	_ = hResp.Body.Close()
+	if hData["workspace_count"] != float64(1) {
+		t.Fatalf("expected workspace_count=1, got %+v", hData["workspace_count"])
+	}
+
+	// 2. /api/workspaces 列出工作区
+	lResp, err := http.Get(ts.URL + "/api/workspaces")
+	if err != nil || lResp.StatusCode != http.StatusOK {
+		t.Fatalf("list workspaces failed: err=%v resp=%v", err, lResp)
+	}
+	var lData struct {
+		Count      int                          `json:"count"`
+		Workspaces []workspace.WorkspaceSummary `json:"workspaces"`
+	}
+	_ = json.NewDecoder(lResp.Body).Decode(&lData)
+	_ = lResp.Body.Close()
+	if lData.Count != 1 || lData.Workspaces[0].ID != "my-ws" {
+		t.Fatalf("unexpected workspaces list: %+v", lData)
+	}
+
+	// 3. /api/workspaces/{id}/overview 返回任务与遥测
+	ovResp, err := http.Get(ts.URL + "/api/workspaces/my-ws/overview?days=90")
+	if err != nil || ovResp.StatusCode != http.StatusOK {
+		t.Fatalf("overview failed: err=%v resp=%v", err, ovResp)
+	}
+	var ov workspace.Overview
+	_ = json.NewDecoder(ovResp.Body).Decode(&ov)
+	_ = ovResp.Body.Close()
+	if ov.TaskStats.Active != 1 || ov.Telemetry.TotalEvents != 1 {
+		t.Fatalf("unexpected overview: %+v", ov)
+	}
+
+	// 4. /api/workspaces/{id}/events 返回事件列表
+	evResp, err := http.Get(ts.URL + "/api/workspaces/my-ws/events?days=90&limit=10")
+	if err != nil || evResp.StatusCode != http.StatusOK {
+		t.Fatalf("events failed: err=%v resp=%v", err, evResp)
+	}
+	var evData struct {
+		Total int `json:"total"`
+	}
+	_ = json.NewDecoder(evResp.Body).Decode(&evData)
+	_ = evResp.Body.Close()
+	if evData.Total != 1 {
+		t.Fatalf("expected 1 event, got %d", evData.Total)
+	}
+
+	// 5. /api/workspaces/{id}/doc 正常读取任务文档，拒绝路径穿越返回 403
+	docResp, err := http.Get(ts.URL + "/api/workspaces/my-ws/doc?kind=task&path=12-19-demo/prd.md")
+	if err != nil || docResp.StatusCode != http.StatusOK {
+		t.Fatalf("doc read failed: err=%v resp=%v", err, docResp)
+	}
+	var doc workspace.DocResponse
+	_ = json.NewDecoder(docResp.Body).Decode(&doc)
+	_ = docResp.Body.Close()
+	if doc.Title != "观测测试 PRD" {
+		t.Fatalf("unexpected doc title: %+v", doc)
+	}
+
+	badResp, err := http.Get(ts.URL + "/api/workspaces/my-ws/doc?kind=task&path=../.runtime/events-2026-12.jsonl")
+	if err != nil {
+		t.Fatalf("bad doc request error: %v", err)
+	}
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for traversal doc path, got %d", badResp.StatusCode)
 	}
 }
