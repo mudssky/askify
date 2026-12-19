@@ -44,13 +44,13 @@ components:
 
 ## Overview
 
-`agent-bench` 定稿采用 **方案 I（可折叠工作纸 + 漫画沉浸比选）**（参考原型：`docs/prototypes/prototype-i-unified-workbench.html` 与嵌入式/弹窗补充：`docs/prototypes/prototype-h-v2-embed-popup.html`）：
+`agent-bench` 定稿采用 **方案 I（可折叠工作纸 + 漫画沉浸比选）**（参考原型：`docs/prototypes/prototype-i-unified-workbench.html` 与嵌入式/弹窗补充：`docs/prototypes/prototype-h-v2-embed-popup.html`；V1.0 完整实施规格见 `docs/v1-spec.md`）：
 
-- **长期工作舒适度优先**：以低饱和蓝灰 L 型外框 + `1px` 细边圆角工作纸承载全部综合模块（比选审阅 / 工作区观测 / Skills 扩展 / 外观设置），零阴影、零视觉噪声；
+- **长期工作舒适度优先**：以低饱和蓝灰 L 型外框 + `1px` 细边圆角工作纸承载全部综合模块（单展示与多方案比选 / Ask 提问卡 / 工作区观测 / Skills 扩展 / 外观与路由设置），零阴影、零视觉噪声；
 - **画布空间最大化**：常态侧栏默认折成 **54px 极窄图标轨**（支持 `图标轨 ↔ 完整文字侧栏 ↔ 彻底隐藏` 三态循环），多推送队列**默认收起**、管理多条推送时一键展开；
 - **漫画沉浸模式（`F` 键）**：一键隐去全部外框，作品铺满全屏，支持点击边缘翻页、一滚一屏、横向画廊滚与工具栏静默淡出，按 `Esc` 退回常态工作台；
-- **设计档位**：标准档（内置三套皮肤切换、CSS 变量语义映射、克制扁平层级）；
-- **前端技术栈**：React + Vite + TypeScript + Tailwind CSS（页面层一律使用 `--ab-*` 语义变量，不写死颜色字面量）。
+- **设计档位与路线**：标准档 · 路线 ①（轻原语 + 源码可控，内置三套皮肤切换、CSS 变量语义映射、克制扁平层级）；
+- **前端技术栈**：React + Vite + TypeScript + Tailwind CSS v4 + 轻量 shadcn/无样式原语（页面层一律使用 `--ab-*` 语义变量，不写死颜色字面量，不引入重型后台 UI 框架）。
 
 ## Colors & Themes
 
@@ -72,10 +72,13 @@ components:
 
 - **画布底色独立开关**：截图对比区支持独立切换深底 / 浅底 / 棋盘格，不随整站主题锁死，确保纯白或纯黑截图边缘清晰可见。
 
-## Multi-Candidate Comparison Modes
+## Single Showcase, Ask UI & Multi-Candidate Modes
 
-针对 `2` 个（改前/改后）或 `3..N` 个（多方案视觉稿 / 多网页原型）候选，统一提供 5 种无损切换视图：
+依据条目类型与候选数量 `N` 自动匹配最干净的界面，不堆砌多余控件：
 
+0. **单产物展示（`N == 1`）与 Ask 提问卡（`kind: ask`）**：
+   - 仅推送 1 张图 / 1 个 HTML / 1 个 URL / 1 份 Markdown 报告时，隐藏网格与对比切换栏，全幅清爽展示；
+   - `ask` 提问卡用于替代任意 Harness 终端内置 Ask UI，清晰展示单选/多选选项（标出推荐项）与自由文本输入；顶栏常驻极轻的决策路由模式开关（`人工` / `全自动规则` / `主 Agent 托管`）。
 1. **网格海选（Grid）**：`N >= 3` 时默认入口，一行 2 列（宽屏可选 3 列），支持一键「排除（变暗）」与「选它」，点击卡片直接放大；
 2. **漫画翻页（Flip）**：单页完整呈现，支持键盘 `← / →` 与点击屏幕左右边缘翻页，不限页数；
 3. **竖向一滚一屏（Vertical Snap）**：`scroll-snap-type: y mandatory` 整屏吸附，一滚一个完整方案；

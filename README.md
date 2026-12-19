@@ -2,7 +2,7 @@
 
 面向编程 Agent 协作流程的独立本地研发工作台（CLI：`abench`）。
 
-> 当前处于立项与原型评审阶段。交互式界面原型位于 `docs/prototypes/index.html`。
+> 当前已完成视觉原型定稿（方案 I）与 V1.0 规格设计（见 `DESIGN.md` 与 `docs/v1-spec.md`），即将进入 V1.0 核心开发。交互式历史原型留存于 `docs/prototypes/index.html`。
 
 ## 为什么做 agent-bench？
 
@@ -53,9 +53,9 @@ agent-bench/
 
 ## 路线图
 
-- **V1.0（审阅与反馈闭环）**：`abench serve`（HTTP + SSE + `/mcp`）+ CLI（`push` / `wait` / `feedback` / `mcp`）+ 跨 Tailscale 最小 Token/Cookie 鉴权 + 3 大渲染器（`visual-diff` 并排/卷帘/缩放/逐图批注、`prototype` URL/本地预览、`markdown`/`question` 确认卡）+ 可选 `ntfy` 通知钩子。
-- **V1.1（工作区观测台）**：接入 FernFlow（`task list`、`spec audit`、`stats --format json`、`.runtime/events-*.jsonl`）与只读 Trellis 适配器。
-- **V2（桌面壳与扩展）**：Wails 轻量桌面壳、截图画框坐标批注、三栏对比（原型 ↔ 改前 ↔ 改后）及个人 Skill 生态观测/管理模块。
+- **V1.0（单展示 + 多方案比选 + 替代 Ask UI + 决策路由闭环）**：`abench serve`（HTTP + SSE + `/mcp`）+ CLI（`ask` / `push` / `wait` / `reply` / `feedback` / `mode` / `mcp`）+ 跨 Tailscale 最小 Token/Cookie 鉴权 + 四大交互形态（单产物全幅展示、2..N 方案网格/漫画翻页/一滚一屏/横滚/任选卷帘 PK、提问确认卡）+ 三态决策路由（人工 / 全自动规则 / 主 Agent 托管协议预留）+ `?embed=1` 无外框嵌入模式 + 3 套皮肤（`sheet`/`sepia`/`darkroom`）+ 可选 `ntfy` 门铃。
+- **V1.1（工作区观测台）**：接入 FernFlow v0.4.0（`task list`、`spec audit`、`stats --format json`、`.runtime/events-*.jsonl`）与只读 Trellis 适配器。
+- **V2（桌面壳与扩展）**：Wails 轻量桌面壳（多风格弹出窗：悬浮选片窗 / 灵动胶囊 / 居中速选窗）、截图画框坐标批注、三栏对比（原型 ↔ 改前 ↔ 改后）及个人 Skill 生态观测/管理模块。
 
 ## 预览 UI 原型
 
