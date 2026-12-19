@@ -2,12 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  Archive,
   BarChart3,
   BookOpen,
   CheckCircle2,
+  Columns3,
   FileText,
   FolderGit2,
   FolderTree,
+  List,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Search,
   X,
@@ -16,32 +21,49 @@ import {
   fetchWorkspaceDoc,
   fetchWorkspaceEvents,
   fetchWorkspaceOverview,
+  fetchWorkspaceTasks,
+  triggerWorkspaceSync,
 } from '../lib/api'
+import { emitToast } from '../lib/clipboard'
 import {
   filterTaskTree,
   flattenTaskTree,
   formatBytesCompact,
+  groupTasksIntoKanbanColumns,
   selectSpecDocs,
+  type KanbanColumnKey,
   type SpecFilterTab,
 } from '../lib/workspace'
 import type {
+  WorkspaceArchiveMonthStat,
   WorkspaceDocResponse,
   WorkspaceOverview,
   WorkspaceSummary,
+  WorkspaceTaskNode,
   WorkspaceTelemetryEvent,
 } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 
 type ObserverSubTab = 'tasks' | 'specs' | 'telemetry'
+type TaskScopeTab = 'active' | 'archived'
+type TaskLayoutMode = 'list' | 'kanban'
 
 interface WorkspaceViewProps {
   workspaces: WorkspaceSummary[]
   onRefreshWorkspaces: () => Promise<void>
 }
 
+interface DrawerContext {
+  kind: 'task' | 'spec'
+  task?: WorkspaceTaskNode
+  docPaths: string[]
+  activePath: string
+}
+
 const TASK_STATUS_LABEL: Record<string, string> = {
   in_progress: '进行中',
   planning: '规划中',
+  todo: '待办',
   blocked: '阻塞',
   review: '待审阅',
   completed: '已完成',
@@ -56,9 +78,17 @@ const SPEC_ISSUE_LABEL: Record<string, string> = {
   stale_verified: '验证过期',
 }
 
+const KANBAN_COLUMN_ACCENT: Record<KanbanColumnKey, string> = {
+  todo: 'var(--ab-warning)',
+  in_progress: 'var(--ab-accent)',
+  blocked: 'var(--ab-negative)',
+  completed: 'var(--ab-positive)',
+}
+
 function statusBadgeColors(status: string): { bg: string; fg: string } {
   switch (status.toLowerCase()) {
     case 'in_progress':
+    case 'doing':
       return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
     case 'blocked':
       return { bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
@@ -66,6 +96,7 @@ function statusBadgeColors(status: string): { bg: string; fg: string } {
     case 'done':
       return { bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
     case 'planning':
+    case 'todo':
     case 'review':
       return { bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
     default:
@@ -84,12 +115,20 @@ function frameworkBadgeLabel(kind: WorkspaceSummary['kind']): string {
   }
 }
 
+function shortDocLabel(docPath: string, taskRelDir?: string): string {
+  if (taskRelDir && docPath.startsWith(`${taskRelDir}/`)) {
+    return docPath.slice(taskRelDir.length + 1)
+  }
+  return docPath.split('/').pop() ?? docPath
+}
+
 /**
- * V1.1 FernFlow / Trellis 多仓工作区只读观测台：
- * - 多工作区一键切换；
- * - 任务树（支持状态/关键字筛选与 prd/design 文档内联只读预览）；
- * - Spec 体检（超长/占位/未验证/过期 + 结合运行期日志的僵尸榜/易碎榜/热门榜）；
- * - 全量调用统计报表（日趋势、命令分布、宿主分布、零命中目录、错误排行与脱敏原始事件下钻）。
+ * V1.1 FernFlow / Trellis 多仓工作区观测台（基于中心 SQLite 增量同步投影）：
+ * - 多仓一键切换 + 一键触发服务端增量同步；
+ * - 任务视图支持「活跃 / 已归档」单选切换、活跃任务「列表树 ↔ 看板（Kanban）」切换、归档任务按月筛选与全文正文检索；
+ * - Spec 体检自动区分老 Trellis 无 Frontmatter 规范（不误报未验证），提供异常/老格式/僵尸/易碎/热门分榜；
+ * - 调用统计报表与脱敏原始事件下钻（全面空值兜底，零错误场景绝不崩溃）；
+ * - 右侧半屏 / 宽屏可切换覆盖式文档抽屉（Drawer），支持多文档标签切换、pele Mermaid 缩放与 Esc 关闭。
  */
 export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceViewProps) {
   const [selectedWsId, setSelectedWsId] = useState<string>(() => workspaces[0]?.id ?? '')
@@ -98,11 +137,22 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
   const [loading, setLoading] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // 任务树筛选
+  // 任务视图：活跃/归档切换、列表/看板切换、状态单选与搜索
+  const [taskScope, setTaskScope] = useState<TaskScopeTab>('active')
+  const [taskLayout, setTaskLayout] = useState<TaskLayoutMode>('kanban')
   const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all')
   const [taskQuery, setTaskQuery] = useState('')
+
+  // 归档任务分页与按月检索（走后端 SQLite 含正文检索）
+  const [archiveMonth, setArchiveMonth] = useState<string>('all')
+  const [archiveTasks, setArchiveTasks] = useState<WorkspaceTaskNode[]>([])
+  const [archiveMonths, setArchiveMonths] = useState<WorkspaceArchiveMonthStat[]>([])
+  const [archiveTotal, setArchiveTotal] = useState<number>(0)
+  const [archiveLimit, setArchiveLimit] = useState<number>(80)
+  const [archiveLoading, setArchiveLoading] = useState(false)
 
   // Spec 体检筛选
   const [specTab, setSpecTab] = useState<SpecFilterTab>('all')
@@ -116,7 +166,9 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
   const [eventOnlyFail, setEventOnlyFail] = useState(false)
   const [eventQuery, setEventQuery] = useState('')
 
-  // 只读文档预览面板
+  // 半屏 / 宽屏可切换文档抽屉（Drawer）
+  const [drawerCtx, setDrawerCtx] = useState<DrawerContext | null>(null)
+  const [drawerWide, setDrawerWide] = useState(false)
   const [activeDoc, setActiveDoc] = useState<WorkspaceDocResponse | null>(null)
   const [docLoading, setDocLoading] = useState(false)
   const [docError, setDocError] = useState<string | null>(null)
@@ -130,6 +182,26 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
       setSelectedWsId(workspaces[0].id)
     }
   }, [workspaces, selectedWsId])
+
+  const closeDrawer = useCallback(() => {
+    setDrawerCtx(null)
+    setActiveDoc(null)
+    setDocError(null)
+  }, [])
+
+  // Esc 快捷关闭文档抽屉
+  useEffect(() => {
+    if (!drawerCtx) {
+      return
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeDrawer()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drawerCtx, closeDrawer])
 
   const loadOverview = useCallback(async () => {
     if (!selectedWsId) {
@@ -149,10 +221,45 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
   }, [selectedWsId, days])
 
   useEffect(() => {
-    setActiveDoc(null)
-    setDocError(null)
+    closeDrawer()
+    setArchiveMonth('all')
+    setArchiveLimit(80)
     void loadOverview()
-  }, [loadOverview])
+  }, [loadOverview, closeDrawer])
+
+  // 加载已归档任务（走 SQLite 支持按月与全文正文搜索）
+  const loadArchivedTasks = useCallback(async () => {
+    if (!selectedWsId || subTab !== 'tasks' || taskScope !== 'archived') {
+      return
+    }
+    setArchiveLoading(true)
+    try {
+      const res = await fetchWorkspaceTasks(selectedWsId, {
+        archived: true,
+        month: archiveMonth,
+        query: taskQuery,
+        limit: archiveLimit,
+      })
+      setArchiveTasks(res.tasks ?? [])
+      setArchiveMonths(res.months ?? [])
+      setArchiveTotal(res.total ?? 0)
+    } catch {
+      setArchiveTasks([])
+      setArchiveTotal(0)
+    } finally {
+      setArchiveLoading(false)
+    }
+  }, [selectedWsId, subTab, taskScope, archiveMonth, taskQuery, archiveLimit])
+
+  useEffect(() => {
+    if (subTab !== 'tasks' || taskScope !== 'archived') {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      void loadArchivedTasks()
+    }, 140)
+    return () => window.clearTimeout(timer)
+  }, [loadArchivedTasks, subTab, taskScope])
 
   const loadEvents = useCallback(async () => {
     if (!selectedWsId || subTab !== 'telemetry') {
@@ -167,8 +274,8 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
         query: eventQuery,
         limit: 120,
       })
-      setEvents(res.events)
-      setEventsTotal(res.total)
+      setEvents(res.events ?? [])
+      setEventsTotal(res.total ?? 0)
     } catch {
       setEvents([])
       setEventsTotal(0)
@@ -178,35 +285,118 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
   }, [selectedWsId, subTab, days, eventActionFilter, eventOnlyFail, eventQuery])
 
   useEffect(() => {
+    if (subTab !== 'telemetry') {
+      return
+    }
     const timer = window.setTimeout(() => {
       void loadEvents()
     }, 150)
     return () => window.clearTimeout(timer)
-  }, [loadEvents])
+  }, [loadEvents, subTab])
 
-  const openDoc = async (kind: 'task' | 'spec', relPath: string) => {
-    if (!selectedWsId) {
-      return
-    }
-    setDocLoading(true)
-    setDocError(null)
-    try {
-      const doc = await fetchWorkspaceDoc(selectedWsId, kind, relPath)
-      setActiveDoc(doc)
-    } catch (err: unknown) {
-      setDocError(err instanceof Error ? err.message : '读取文档失败')
-    } finally {
-      setDocLoading(false)
+  const loadDocContent = useCallback(
+    async (kind: 'task' | 'spec', relPath: string) => {
+      if (!selectedWsId || !relPath) {
+        setActiveDoc(null)
+        return
+      }
+      setDocLoading(true)
+      setDocError(null)
+      try {
+        const doc = await fetchWorkspaceDoc(selectedWsId, kind, relPath)
+        setActiveDoc(doc)
+      } catch (err: unknown) {
+        setActiveDoc(null)
+        setDocError(err instanceof Error ? err.message : '读取文档失败')
+      } finally {
+        setDocLoading(false)
+      }
+    },
+    [selectedWsId],
+  )
+
+  const openTaskDrawer = (task: WorkspaceTaskNode, initialDocPath?: string) => {
+    const docs = task.docs ?? []
+    const targetPath = initialDocPath || docs[0] || ''
+    setDrawerCtx({
+      kind: 'task',
+      task,
+      docPaths: docs,
+      activePath: targetPath,
+    })
+    if (targetPath) {
+      void loadDocContent('task', targetPath)
+    } else {
+      setActiveDoc(null)
+      setDocError(null)
     }
   }
 
-  const flattenedTasks = useMemo(() => {
+  const openSpecDrawer = (relPath: string) => {
+    setDrawerCtx({
+      kind: 'spec',
+      docPaths: [relPath],
+      activePath: relPath,
+    })
+    void loadDocContent('spec', relPath)
+  }
+
+  const switchDrawerDoc = (nextPath: string) => {
+    if (!drawerCtx || nextPath === drawerCtx.activePath) {
+      return
+    }
+    setDrawerCtx({ ...drawerCtx, activePath: nextPath })
+    void loadDocContent(drawerCtx.kind, nextPath)
+  }
+
+  const handleTriggerSync = async () => {
+    if (syncing) {
+      return
+    }
+    setSyncing(true)
+    try {
+      const resp = await triggerWorkspaceSync()
+      await onRefreshWorkspaces()
+      await loadOverview()
+      if (subTab === 'tasks' && taskScope === 'archived') {
+        await loadArchivedTasks()
+      }
+      if (subTab === 'telemetry') {
+        await loadEvents()
+      }
+      const r = resp.result
+      const changed =
+        (r?.tasks_upserted ?? 0) +
+        (r?.specs_upserted ?? 0) +
+        (r?.docs_upserted ?? 0) +
+        (r?.events_inserted ?? 0)
+      emitToast(
+        changed > 0
+          ? `增量同步完成（${r.elapsed_ms}ms，更新任务 ${r.tasks_upserted} / 文档 ${r.docs_upserted} / 事件 ${r.events_inserted}）`
+          : `增量同步完成（${r?.elapsed_ms ?? 0}ms，无新增变动）`,
+        'positive',
+      )
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '工作区同步失败', 'negative')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const flattenedActiveTasks = useMemo(() => {
     if (!overview) {
       return []
     }
     const filtered = filterTaskTree(overview.task_tree ?? [], taskStatusFilter, taskQuery)
     return flattenTaskTree(filtered)
   }, [overview, taskStatusFilter, taskQuery])
+
+  const kanbanColumns = useMemo(() => {
+    if (!overview) {
+      return []
+    }
+    return groupTasksIntoKanbanColumns(overview.tasks ?? [], taskQuery)
+  }, [overview, taskQuery])
 
   const filteredSpecs = useMemo(() => {
     if (!overview) {
@@ -219,22 +409,34 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
         <FolderTree className="h-7 w-7" style={{ color: 'var(--ab-muted)' }} />
-        <div className="text-sm font-semibold">未配置工作区只读挂载</div>
-        <p className="max-w-md text-xs" style={{ color: 'var(--ab-muted)' }}>
-          通过 <code className="font-mono-tabular">ABENCH_WORKSPACES</code> 或启动参数{' '}
-          <code className="font-mono-tabular">--workspace</code> 挂载带{' '}
-          <code className="font-mono-tabular">.fernflow</code> /{' '}
-          <code className="font-mono-tabular">.trellis</code> 的目录后即可只读观测。
+        <div className="text-sm font-semibold">未发现已同步的工作区</div>
+        <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+          服务端可通过 <code className="font-mono-tabular">ABENCH_WORKSPACES</code> 挂载本地只读目录，
+          其他工作机可直接执行 <code className="font-mono-tabular">abench workspace sync</code> 按哈希增量同步到中心数据库。
         </p>
       </div>
     )
   }
 
   const wsSummary = overview?.workspace ?? workspaces.find((w) => w.id === selectedWsId) ?? workspaces[0]
+  const tel = overview?.telemetry
+  const dailyTrend = tel?.daily_trend ?? []
+  const byAction = tel?.by_action ?? []
+  const byHost = tel?.by_host ?? []
+  const byError = tel?.by_error ?? []
+  const zeroHitDirs = tel?.zero_hit_dirs ?? []
+  const availableArchiveMonths =
+    archiveMonths.length > 0 ? archiveMonths : (overview?.task_stats.archive_months ?? [])
+  const activeTaskCount = overview?.task_stats.active ?? wsSummary?.active_tasks ?? 0
+  const archivedTaskCount = overview?.task_stats.archived ?? wsSummary?.archived_tasks ?? 0
+  const totalTaskCount = activeTaskCount + archivedTaskCount
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ background: 'var(--ab-surface)' }}>
-      {/* 顶栏：多仓工作区选择器 + 子模块切换 + 刷新 */}
+    <div
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      style={{ background: 'var(--ab-surface)' }}
+    >
+      {/* 顶栏：多仓工作区选择器 + 子模块切换 + 增量同步 */}
       <div
         className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
@@ -246,7 +448,7 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
               aria-label="选择观测工作区"
               value={selectedWsId}
               onChange={(e) => setSelectedWsId(e.target.value)}
-              className="font-mono-tabular h-7 max-w-[260px] rounded-md border px-2 text-xs font-medium outline-none"
+              className="font-mono-tabular h-7 max-w-[300px] rounded-md border px-2 text-xs font-medium outline-none"
               style={{
                 borderColor: 'var(--ab-control)',
                 background: 'var(--ab-surface)',
@@ -255,7 +457,7 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
             >
               {workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
-                  {ws.name} ({ws.active_tasks} 任务 · {ws.spec_count} Spec · {ws.event_count} 事件)
+                  {ws.name} (活跃 {ws.active_tasks} · 归档 {ws.archived_tasks} · Spec {ws.spec_count})
                 </option>
               ))}
             </select>
@@ -271,6 +473,9 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
               }}
             >
               {frameworkBadgeLabel(wsSummary.kind)} · {wsSummary.data_dir_name}
+              {wsSummary.source_mode === 'remote' && wsSummary.source_host
+                ? ` · @${wsSummary.source_host}`
+                : ''}
             </span>
           )}
         </div>
@@ -282,14 +487,9 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
           >
             {(
               [
-                ['tasks', '任务树', FolderTree, overview?.task_stats.active ?? wsSummary?.active_tasks ?? 0],
+                ['tasks', '任务看板', FolderTree, totalTaskCount],
                 ['specs', 'Spec 体检', BookOpen, overview?.specs.summary.total ?? wsSummary?.spec_count ?? 0],
-                [
-                  'telemetry',
-                  '调用统计',
-                  BarChart3,
-                  overview?.telemetry.total_events ?? wsSummary?.event_count ?? 0,
-                ],
+                ['telemetry', '调用统计', BarChart3, tel?.total_events ?? wsSummary?.event_count ?? 0],
               ] as const
             ).map(([key, label, Icon, count]) => {
               const active = subTab === key
@@ -315,24 +515,18 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
 
           <button
             type="button"
-            disabled={loading}
-            onClick={() => {
-              void onRefreshWorkspaces()
-              void loadOverview()
-              if (subTab === 'telemetry') {
-                void loadEvents()
-              }
-            }}
-            title="重新扫描只读目录"
-            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors disabled:opacity-50"
+            disabled={syncing || loading}
+            onClick={() => void handleTriggerSync()}
+            title="触发服务端 SQLite 增量同步（仅重读改动文件）"
+            className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-50"
             style={{
               borderColor: 'var(--ab-border)',
               background: 'var(--ab-surface)',
               color: 'var(--ab-muted)',
             }}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">刷新</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing || loading ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">{syncing ? '同步中…' : '增量同步'}</span>
           </button>
         </div>
       </div>
@@ -350,88 +544,368 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
         </div>
       )}
 
-      {/* 主体：左侧数据视图 + 右侧可选只读 Markdown 文档抽屉 */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {loading && !overview ? (
-            <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
-              正在扫描工作区只读状态…
-            </div>
-          ) : !overview ? null : subTab === 'tasks' ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* 任务统计条与过滤栏 */}
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-                style={{ borderColor: 'var(--ab-border)' }}
-              >
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  {(
-                    [
-                      ['all', `活跃 (${overview.task_stats.active})`],
-                      ['in_progress', `进行中 (${overview.task_stats.by_status.in_progress ?? 0})`],
-                      ['planning', `规划中 (${overview.task_stats.by_status.planning ?? 0})`],
-                      ['blocked', `阻塞 (${overview.task_stats.by_status.blocked ?? 0})`],
-                      ['completed', `已完成 (${overview.task_stats.by_status.completed ?? 0})`],
-                    ] as const
-                  ).map(([stKey, label]) => {
-                    const active = taskStatusFilter === stKey
-                    return (
-                      <button
-                        key={stKey}
-                        type="button"
-                        onClick={() => setTaskStatusFilter(stKey)}
-                        className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors"
-                        style={{
-                          borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                          background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                          color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                          fontWeight: active ? 600 : 400,
-                        }}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                  <span className="font-mono-tabular ml-1 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                    · 已归档 {overview.task_stats.archived}
-                  </span>
+      {/* 主内容区域（不再被右侧固定栏挤压宽度，铺满整个工作纸） */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {loading && !overview ? (
+          <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+            正在加载工作区 SQLite 投影…
+          </div>
+        ) : !overview ? null : subTab === 'tasks' ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {/* 任务工具栏：活跃/归档单选 + 看板/列表切换 + 状态/月份筛选 + 搜索 */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
+              style={{ borderColor: 'var(--ab-border)' }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {/* 活跃 / 归档单选切换（计数始终显示服务端真实总数） */}
+                <div
+                  className="inline-flex items-center rounded-md border p-0.5 text-xs"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setTaskScope('active')}
+                    className="font-mono-tabular inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      background: taskScope === 'active' ? 'var(--ab-surface)' : 'transparent',
+                      color: taskScope === 'active' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      fontWeight: taskScope === 'active' ? 600 : 400,
+                    }}
+                  >
+                    <span>活跃任务</span>
+                    <span>({activeTaskCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskScope('archived')}
+                    className="font-mono-tabular inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      background: taskScope === 'archived' ? 'var(--ab-surface)' : 'transparent',
+                      color: taskScope === 'archived' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      fontWeight: taskScope === 'archived' ? 600 : 400,
+                    }}
+                  >
+                    <Archive className="h-3 w-3" />
+                    <span>已归档</span>
+                    <span>({archivedTaskCount})</span>
+                  </button>
                 </div>
 
-                <div className="relative w-56">
-                  <Search
-                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                    style={{ color: 'var(--ab-muted)' }}
-                  />
-                  <input
-                    type="search"
-                    value={taskQuery}
-                    onChange={(e) => setTaskQuery(e.target.value)}
-                    placeholder="过滤任务标题、ID、仓库…"
-                    className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
-                    }}
-                  />
-                </div>
+                {/* 活跃任务：列表树 vs 看板切换 */}
+                {taskScope === 'active' && (
+                  <div
+                    className="inline-flex items-center rounded-md border p-0.5 text-xs"
+                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setTaskLayout('kanban')}
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors"
+                      style={{
+                        background: taskLayout === 'kanban' ? 'var(--ab-surface)' : 'transparent',
+                        color: taskLayout === 'kanban' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        fontWeight: taskLayout === 'kanban' ? 600 : 400,
+                      }}
+                    >
+                      <Columns3 className="h-3.5 w-3.5" />
+                      <span>看板</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTaskLayout('list')}
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors"
+                      style={{
+                        background: taskLayout === 'list' ? 'var(--ab-surface)' : 'transparent',
+                        color: taskLayout === 'list' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        fontWeight: taskLayout === 'list' ? 600 : 400,
+                      }}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      <span>列表树</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* 活跃列表模式：状态单选芯片 */}
+                {taskScope === 'active' && taskLayout === 'list' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        ['all', `全部 (${overview.task_stats.active})`],
+                        ['in_progress', `进行中 (${overview.task_stats.by_status?.in_progress ?? 0})`],
+                        ['planning', `规划中 (${overview.task_stats.by_status?.planning ?? 0})`],
+                        ['blocked', `阻塞 (${overview.task_stats.by_status?.blocked ?? 0})`],
+                        ['completed', `已完成 (${overview.task_stats.by_status?.completed ?? 0})`],
+                      ] as const
+                    ).map(([stKey, label]) => {
+                      const active = taskStatusFilter === stKey
+                      return (
+                        <button
+                          key={stKey}
+                          type="button"
+                          onClick={() => setTaskStatusFilter(stKey)}
+                          className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                            background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                            color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
+              {/* 搜索框（归档模式下支持穿透搜索已同步 Markdown 正文） */}
+              <div className="relative w-64">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                  style={{ color: 'var(--ab-muted)' }}
+                />
+                <input
+                  type="search"
+                  value={taskQuery}
+                  onChange={(e) => setTaskQuery(e.target.value)}
+                  placeholder={
+                    taskScope === 'archived'
+                      ? '搜索归档标题、ID 或文档正文…'
+                      : '过滤任务标题、ID、仓库…'
+                  }
+                  className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-text)',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 归档模式：按月单选筛选条 */}
+            {taskScope === 'archived' && availableArchiveMonths.length > 0 && (
+              <div
+                className="flex items-center gap-1.5 overflow-x-auto border-b px-4 py-2"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchiveMonth('all')
+                    setArchiveLimit(80)
+                  }}
+                  className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors"
+                  style={{
+                    borderColor: archiveMonth === 'all' ? 'var(--ab-accent)' : 'var(--ab-border)',
+                    background: archiveMonth === 'all' ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                    color: archiveMonth === 'all' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    fontWeight: archiveMonth === 'all' ? 600 : 400,
+                  }}
+                >
+                  全部月份 ({archivedTaskCount})
+                </button>
+                {availableArchiveMonths.map((m) => {
+                  const active = archiveMonth === m.month
+                  return (
+                    <button
+                      key={m.month}
+                      type="button"
+                      onClick={() => {
+                        setArchiveMonth(m.month)
+                        setArchiveLimit(80)
+                      }}
+                      className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {m.month} ({m.count})
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* 任务主体：活跃看板 / 活跃列表树 / 归档任务列表 */}
+            {taskScope === 'active' && taskLayout === 'kanban' ? (
+              <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
+                <div className="grid h-full min-w-[820px] grid-cols-4 gap-3.5">
+                  {kanbanColumns.map((col) => (
+                    <section
+                      key={col.key}
+                      className="flex min-h-0 flex-col overflow-hidden rounded-xl border"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <header
+                        className="flex shrink-0 items-center justify-between border-b px-3 py-2.5"
+                        style={{ borderColor: 'var(--ab-border)' }}
+                      >
+                        <div className="flex items-center gap-2 text-xs font-semibold">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ background: KANBAN_COLUMN_ACCENT[col.key] }}
+                          />
+                          <span>{col.label}</span>
+                        </div>
+                        <span
+                          className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-muted)',
+                          }}
+                        >
+                          {col.items.length}
+                        </span>
+                      </header>
+
+                      <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
+                        {col.items.length === 0 ? (
+                          <div
+                            className="rounded-lg border border-dashed py-8 text-center text-[11.5px]"
+                            style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                          >
+                            暂无任务
+                          </div>
+                        ) : (
+                          col.items.map((node) => {
+                            const hasDocs = (node.docs?.length ?? 0) > 0
+                            const selected = drawerCtx?.kind === 'task' && drawerCtx.task?.dir_name === node.dir_name
+                            return (
+                              <article
+                                key={node.rel_dir || node.dir_name}
+                                onClick={() => openTaskDrawer(node)}
+                                className="cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
+                                style={{
+                                  borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  background: selected ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                                }}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="text-[13px] font-medium leading-snug" style={{ color: 'var(--ab-text)' }}>
+                                    {node.title}
+                                  </div>
+                                  {node.priority && (
+                                    <span
+                                      className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                                      style={{
+                                        borderColor: 'var(--ab-border)',
+                                        background: 'var(--ab-raised)',
+                                        color: node.priority === 'P0' ? 'var(--ab-negative)' : 'var(--ab-text)',
+                                      }}
+                                    >
+                                      {node.priority}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {node.description && (
+                                  <p
+                                    className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed"
+                                    style={{ color: 'var(--ab-muted)' }}
+                                  >
+                                    {node.description}
+                                  </p>
+                                )}
+
+                                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                                  {node.scope && (
+                                    <span
+                                      className="font-mono-tabular rounded px-1.5 py-0.5"
+                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
+                                    >
+                                      {node.scope}
+                                    </span>
+                                  )}
+                                  {node.parent && (
+                                    <span
+                                      className="font-mono-tabular truncate rounded px-1.5 py-0.5"
+                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                                      title={`父任务: ${node.parent}`}
+                                    >
+                                      ↳ {node.parent}
+                                    </span>
+                                  )}
+                                  {(node.repos ?? []).slice(0, 2).map((repo) => (
+                                    <span
+                                      key={repo}
+                                      className="font-mono-tabular truncate rounded px-1.5 py-0.5"
+                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                                    >
+                                      {repo}
+                                    </span>
+                                  ))}
+                                </div>
+
+                                <div
+                                  className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2 text-[10.5px]"
+                                  style={{ borderColor: 'var(--ab-rule)' }}
+                                >
+                                  <span className="font-mono-tabular truncate" style={{ color: 'var(--ab-muted)' }}>
+                                    {node.created_at || node.dir_name}
+                                  </span>
+                                  <div className="flex flex-wrap items-center justify-end gap-1">
+                                    {hasDocs ? (
+                                      (node.docs ?? []).slice(0, 3).map((docPath) => (
+                                        <button
+                                          key={docPath}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            openTaskDrawer(node, docPath)
+                                          }}
+                                          className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
+                                          style={{
+                                            borderColor: 'var(--ab-control)',
+                                            background: 'var(--ab-raised)',
+                                            color: 'var(--ab-text)',
+                                          }}
+                                        >
+                                          <FileText className="h-2.5 w-2.5" />
+                                          <span>{shortDocLabel(docPath, node.rel_dir || node.dir_name)}</span>
+                                        </button>
+                                      ))
+                                    ) : (
+                                      <span style={{ color: 'var(--ab-muted)' }}>无文档</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </article>
+                            )
+                          })
+                        )}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </div>
+            ) : taskScope === 'active' ? (
+              /* 活跃任务列表树视图 */
               <div className="flex-1 overflow-y-auto">
-                {flattenedTasks.length === 0 ? (
+                {flattenedActiveTasks.length === 0 ? (
                   <div className="flex h-48 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
                     当前筛选条件下暂无活跃任务
                   </div>
                 ) : (
-                  flattenedTasks.map(({ node, depth }) => {
+                  flattenedActiveTasks.map(({ node, depth }) => {
                     const stColors = statusBadgeColors(node.status)
+                    const selected = drawerCtx?.kind === 'task' && drawerCtx.task?.dir_name === node.dir_name
                     return (
                       <div
-                        key={node.dir_name}
-                        className="flex flex-col gap-1.5 border-b px-4 py-3 transition-colors"
+                        key={node.rel_dir || node.dir_name}
+                        onClick={() => openTaskDrawer(node)}
+                        className="flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                         style={{
                           borderColor: 'var(--ab-rule)',
                           paddingLeft: `${16 + depth * 22}px`,
+                          background: selected ? 'var(--ab-accent-soft)' : 'transparent',
                         }}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -495,90 +969,375 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
                               {repo}
                             </span>
                           ))}
-                          {(node.docs ?? []).map((docPath) => {
-                            const fileName = docPath.split('/').pop() ?? docPath
-                            const isSelected = activeDoc?.kind === 'task' && activeDoc.rel_path === docPath
-                            return (
-                              <button
-                                key={docPath}
-                                type="button"
-                                onClick={() => void openDoc('task', docPath)}
-                                className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
-                                style={{
-                                  borderColor: isSelected ? 'var(--ab-accent)' : 'var(--ab-control)',
-                                  background: isSelected ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                                  color: isSelected ? 'var(--ab-accent)' : 'var(--ab-text)',
-                                }}
-                              >
-                                <FileText className="h-3 w-3" />
-                                <span>{fileName}</span>
-                              </button>
-                            )
-                          })}
+                          {(node.docs ?? []).map((docPath) => (
+                            <button
+                              key={docPath}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openTaskDrawer(node, docPath)
+                              }}
+                              className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
+                              style={{
+                                borderColor: 'var(--ab-control)',
+                                background: 'var(--ab-surface)',
+                                color: 'var(--ab-text)',
+                              }}
+                            >
+                              <FileText className="h-3 w-3" />
+                              <span>{shortDocLabel(docPath, node.rel_dir || node.dir_name)}</span>
+                            </button>
+                          ))}
                         </div>
                       </div>
                     )
                   })
                 )}
               </div>
-            </div>
-          ) : subTab === 'specs' ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* Spec 健康概览 KPI 条 */}
-              <div
-                className="grid grid-cols-3 gap-px border-b sm:grid-cols-6"
-                style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
-              >
-                {[
-                  ['规范总数', `${overview.specs.summary.total}`, `${overview.specs.summary.active} 活跃`],
-                  ['总计体积', formatBytesCompact(overview.specs.summary.total_bytes), `${overview.specs.summary.total_lines} 行`],
-                  ['超长 / 占位', `${overview.specs.summary.oversized_count} / ${overview.specs.summary.stub_count}`, '>400行 或 TODO'],
-                  ['未验 / 过期', `${overview.specs.summary.unverified_count} / ${overview.specs.summary.stale_count}`, '>180 天'],
-                  ['僵尸榜', `${overview.specs.summary.zombie_count}`, overview.specs.has_telemetry ? '零命中活跃规范' : '缺遥测日志'],
-                  ['易碎榜', `${overview.specs.summary.fragile_count}`, '历史断链/过期路径'],
-                ].map(([label, val, sub]) => (
-                  <div key={label} className="px-3 py-2.5" style={{ background: 'var(--ab-raised)' }}>
-                    <div className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                      {label}
-                    </div>
-                    <div className="font-mono-tabular mt-0.5 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
-                      {val}
-                    </div>
-                    <div className="font-mono-tabular text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
-                      {sub}
-                    </div>
+            ) : (
+              /* 已归档任务视图（支持老 Trellis 按月归档 + 全文正文检索 + 点击抽屉阅读） */
+              <div className="flex-1 overflow-y-auto">
+                <div
+                  className="flex items-center justify-between border-b px-4 py-1.5 text-[11px]"
+                  style={{ borderColor: 'var(--ab-rule)', color: 'var(--ab-muted)' }}
+                >
+                  <span className="font-mono-tabular">
+                    匹配归档任务 {archiveTotal} 条（当前展示 {archiveTasks.length} 条）
+                  </span>
+                  <span>点击任意归档任务或文档芯片在半屏抽屉阅读全文</span>
+                </div>
+
+                {archiveLoading && archiveTasks.length === 0 ? (
+                  <div className="flex h-48 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    正在检索归档任务…
                   </div>
-                ))}
+                ) : archiveTasks.length === 0 ? (
+                  <div className="flex h-48 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    当前月份或搜索词下暂无已归档任务
+                  </div>
+                ) : (
+                  <>
+                    {archiveTasks.map((node) => {
+                      const stColors = statusBadgeColors(node.status)
+                      const key = node.rel_dir || node.dir_name
+                      const selected = drawerCtx?.kind === 'task' && (drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name) === key
+                      return (
+                        <div
+                          key={key}
+                          onClick={() => openTaskDrawer(node)}
+                          className="flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
+                          style={{
+                            borderColor: 'var(--ab-rule)',
+                            background: selected ? 'var(--ab-accent-soft)' : 'transparent',
+                          }}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              {node.archive_month && (
+                                <span
+                                  className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10.5px]"
+                                  style={{
+                                    borderColor: 'var(--ab-border)',
+                                    background: 'var(--ab-raised)',
+                                    color: 'var(--ab-muted)',
+                                  }}
+                                >
+                                  {node.archive_month}
+                                </span>
+                              )}
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                style={{ background: stColors.bg, color: stColors.fg }}
+                              >
+                                {TASK_STATUS_LABEL[node.status] ?? node.status}
+                              </span>
+                              {node.priority && (
+                                <span
+                                  className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10.5px]"
+                                  style={{
+                                    borderColor: 'var(--ab-border)',
+                                    background: 'var(--ab-raised)',
+                                    color: 'var(--ab-muted)',
+                                  }}
+                                >
+                                  {node.priority}
+                                </span>
+                              )}
+                              <span className="text-[13.5px] font-medium" style={{ color: 'var(--ab-text)' }}>
+                                {node.title}
+                              </span>
+                            </div>
+                            <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                              {node.completed_at || node.created_at || node.dir_name}
+                            </span>
+                          </div>
+
+                          {node.description && (
+                            <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                              {node.description}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                            <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                              {node.dir_name}
+                            </span>
+                            {(node.docs ?? []).map((docPath) => (
+                              <button
+                                key={docPath}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openTaskDrawer(node, docPath)
+                                }}
+                                className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
+                                style={{
+                                  borderColor: 'var(--ab-control)',
+                                  background: 'var(--ab-surface)',
+                                  color: 'var(--ab-text)',
+                                }}
+                              >
+                                <FileText className="h-3 w-3" />
+                                <span>{shortDocLabel(docPath, node.rel_dir || node.dir_name)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    })}
+
+                    {archiveTasks.length < archiveTotal && (
+                      <div className="flex justify-center py-4">
+                        <button
+                          type="button"
+                          disabled={archiveLoading}
+                          onClick={() => setArchiveLimit((cur) => Math.min(500, cur + 100))}
+                          className="rounded-md border px-4 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-raised)',
+                            color: 'var(--ab-text)',
+                          }}
+                        >
+                          {archiveLoading
+                            ? '加载中…'
+                            : `加载更多归档（已显示 ${archiveTasks.length} / ${archiveTotal}）`}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        ) : subTab === 'specs' ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {/* Spec 健康概览 KPI 条 */}
+            <div
+              className="grid grid-cols-3 gap-px border-b sm:grid-cols-6"
+              style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
+            >
+              {[
+                ['规范总数', `${overview.specs.summary.total}`, `${overview.specs.summary.active} 活跃`],
+                ['总计体积', formatBytesCompact(overview.specs.summary.total_bytes), `${overview.specs.summary.total_lines} 行`],
+                ['超长 / 占位', `${overview.specs.summary.oversized_count} / ${overview.specs.summary.stub_count}`, '>400行 或 TODO'],
+                ['老格式 (Trellis)', `${overview.specs.summary.legacy_count ?? 0}`, '无 YAML Frontmatter'],
+                ['僵尸榜', `${overview.specs.summary.zombie_count}`, overview.specs.has_telemetry ? '零命中活跃规范' : '缺遥测日志'],
+                ['易碎榜', `${overview.specs.summary.fragile_count}`, '历史断链/过期路径'],
+              ].map(([label, val, sub]) => (
+                <div key={label} className="px-3 py-2.5" style={{ background: 'var(--ab-raised)' }}>
+                  <div className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                    {label}
+                  </div>
+                  <div className="font-mono-tabular mt-0.5 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    {val}
+                  </div>
+                  <div className="font-mono-tabular text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                    {sub}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Spec 榜单单选切换 + 搜索 */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
+              style={{ borderColor: 'var(--ab-border)' }}
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', `全部 (${overview.specs.summary.total})`],
+                    [
+                      'issues',
+                      `待清洗 (${(overview.specs.docs ?? []).filter((d) => (d.issues?.length ?? 0) > 0).length})`,
+                    ],
+                    ['legacy', `老格式 (${overview.specs.summary.legacy_count ?? 0})`],
+                    ['zombie', `僵尸榜 (${overview.specs.summary.zombie_count})`],
+                    ['fragile', `易碎榜 (${overview.specs.summary.fragile_count})`],
+                    ['hot', `热门召回 (${overview.specs.hot_specs?.length ?? 0})`],
+                  ] as const
+                ).map(([tabKey, label]) => {
+                  const active = specTab === tabKey
+                  return (
+                    <button
+                      key={tabKey}
+                      type="button"
+                      onClick={() => setSpecTab(tabKey)}
+                      className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
               </div>
 
-              {/* Spec 榜单切换 + 搜索 */}
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-                style={{ borderColor: 'var(--ab-border)' }}
-              >
-                <div className="flex flex-wrap items-center gap-1.5">
+              <div className="relative w-56">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                  style={{ color: 'var(--ab-muted)' }}
+                />
+                <input
+                  type="search"
+                  value={specQuery}
+                  onChange={(e) => setSpecQuery(e.target.value)}
+                  placeholder="过滤 Spec 路径、标题、问题…"
+                  className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-text)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              {filteredSpecs.length === 0 ? (
+                <div className="flex h-48 flex-col items-center justify-center gap-1.5 text-xs" style={{ color: 'var(--ab-muted)' }}>
+                  <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--ab-positive)' }} />
+                  <span>当前分榜下没有命中记录</span>
+                </div>
+              ) : (
+                filteredSpecs.map((doc) => {
+                  const isSelected = drawerCtx?.kind === 'spec' && drawerCtx.activePath === doc.rel_path
+                  return (
+                    <button
+                      key={doc.rel_path}
+                      type="button"
+                      onClick={() => openSpecDrawer(doc.rel_path)}
+                      className="flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
+                      style={{
+                        borderColor: 'var(--ab-rule)',
+                        background: isSelected ? 'var(--ab-accent-soft)' : 'transparent',
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-[13px] font-medium" style={{ color: 'var(--ab-text)' }}>
+                            {doc.title}
+                          </span>
+                          <span
+                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[10.5px]"
+                            style={{
+                              background:
+                                doc.status === 'active' ? 'var(--ab-positive-bg)' : 'var(--ab-raised)',
+                              color:
+                                doc.status === 'active' ? 'var(--ab-positive)' : 'var(--ab-muted)',
+                            }}
+                          >
+                            {doc.status}
+                          </span>
+                          {doc.legacy_format && (
+                            <span
+                              className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10px]"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-raised)',
+                                color: 'var(--ab-muted)',
+                              }}
+                              title="老 Trellis 规范（无 YAML Frontmatter）"
+                            >
+                              Trellis 老格式
+                            </span>
+                          )}
+                          {(doc.issues ?? []).map((issue) => (
+                            <span
+                              key={issue}
+                              className="rounded px-1.5 py-0.5 text-[10.5px] font-medium"
+                              style={{
+                                background:
+                                  issue === 'oversized' || issue === 'stale_verified'
+                                    ? 'var(--ab-negative-bg)'
+                                    : 'var(--ab-warning-bg)',
+                                color:
+                                  issue === 'oversized' || issue === 'stale_verified'
+                                    ? 'var(--ab-negative)'
+                                    : 'var(--ab-warning)',
+                              }}
+                            >
+                              {SPEC_ISSUE_LABEL[issue] ?? issue}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="font-mono-tabular mt-0.5 truncate text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                          {doc.rel_path}
+                          {doc.last_verified ? ` · 已验证 ${doc.last_verified}` : ''}
+                        </div>
+                      </div>
+
+                      <div className="font-mono-tabular shrink-0 text-right text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                        <div>
+                          {doc.line_count} 行 · {formatBytesCompact(doc.size_bytes)}
+                        </div>
+                        <div className="mt-0.5">
+                          {doc.hit_count ? `命中 ${doc.hit_count}` : '命中 0'}
+                          {doc.stale_hits ? ` · 易碎 ${doc.stale_hits}` : ''}
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        ) : (
+          /* 调用统计与原始事件下钻（所有数组均做空值安全保护） */
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div className="mx-auto max-w-5xl space-y-5">
+              {/* 时间窗切换 */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <Activity className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                  <span>FernFlow 运行期调用统计（SQLite 增量汇聚）</span>
+                </div>
+                <div
+                  className="inline-flex items-center rounded-md border p-0.5 text-[11.5px]"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                >
                   {(
                     [
-                      ['all', `全部 (${overview.specs.summary.total})`],
-                      [
-                        'issues',
-                        `待清洗 (${overview.specs.docs.filter((d) => (d.issues?.length ?? 0) > 0).length})`,
-                      ],
-                      ['zombie', `僵尸榜 (${overview.specs.summary.zombie_count})`],
-                      ['fragile', `易碎榜 (${overview.specs.summary.fragile_count})`],
-                      ['hot', `热门召回 (${overview.specs.hot_specs?.length ?? 0})`],
+                      [7, '近 7 天'],
+                      [30, '近 30 天'],
+                      [90, '近 90 天'],
+                      [0, '全部'],
                     ] as const
-                  ).map(([tabKey, label]) => {
-                    const active = specTab === tabKey
+                  ).map(([d, label]) => {
+                    const active = days === d
                     return (
                       <button
-                        key={tabKey}
+                        key={d}
                         type="button"
-                        onClick={() => setSpecTab(tabKey)}
-                        className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors"
+                        onClick={() => setDays(d)}
+                        className="rounded px-2 py-0.5 transition-colors"
                         style={{
-                          borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                          background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                          background: active ? 'var(--ab-accent-soft)' : 'transparent',
                           color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
                           fontWeight: active ? 600 : 400,
                         }}
@@ -588,491 +1347,464 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
                     )
                   })}
                 </div>
-
-                <div className="relative w-56">
-                  <Search
-                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                    style={{ color: 'var(--ab-muted)' }}
-                  />
-                  <input
-                    type="search"
-                    value={specQuery}
-                    onChange={(e) => setSpecQuery(e.target.value)}
-                    placeholder="过滤 Spec 路径、标题、问题…"
-                    className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
-                    }}
-                  />
-                </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto">
-                {filteredSpecs.length === 0 ? (
-                  <div className="flex h-48 flex-col items-center justify-center gap-1.5 text-xs" style={{ color: 'var(--ab-muted)' }}>
-                    <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--ab-positive)' }} />
-                    <span>当前分榜下没有命中记录</span>
+              {/* 核心指标卡片 */}
+              <div
+                className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-5"
+                style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
+              >
+                {[
+                  ['调用总数', `${tel?.total_events ?? 0}`, `${tel?.success_events ?? 0} 成功`],
+                  [
+                    '成功率',
+                    (tel?.total_events ?? 0) > 0 ? `${tel?.success_rate ?? 0}%` : '—',
+                    `${tel?.error_events ?? 0} 失败`,
+                  ],
+                  [
+                    '耗时均值 / P95',
+                    `${tel?.avg_duration_ms ?? 0}ms`,
+                    `P95 ${tel?.p95_duration_ms ?? 0}ms`,
+                  ],
+                  ['上下文截断', `${tel?.truncated_count ?? 0}`, 'context 截断信号'],
+                  ['Spec 零命中', `${tel?.zero_hit_count ?? 0}`, 'spec match 零命中'],
+                ].map(([label, val, sub]) => (
+                  <div key={label} className="p-3" style={{ background: 'var(--ab-raised)' }}>
+                    <div className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                      {label}
+                    </div>
+                    <div className="font-mono-tabular mt-1 text-base font-semibold">{val}</div>
+                    <div className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                      {sub}
+                    </div>
                   </div>
-                ) : (
-                  filteredSpecs.map((doc) => {
-                    const isSelected = activeDoc?.kind === 'spec' && activeDoc.rel_path === doc.rel_path
-                    return (
-                      <button
-                        key={doc.rel_path}
-                        type="button"
-                        onClick={() => void openDoc('spec', doc.rel_path)}
-                        className="flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
-                        style={{
-                          borderColor: 'var(--ab-rule)',
-                          background: isSelected ? 'var(--ab-accent-soft)' : 'transparent',
-                        }}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-[13px] font-medium" style={{ color: 'var(--ab-text)' }}>
-                              {doc.title}
-                            </span>
-                            <span
-                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[10.5px]"
-                              style={{
-                                background:
-                                  doc.status === 'active' ? 'var(--ab-positive-bg)' : 'var(--ab-raised)',
-                                color:
-                                  doc.status === 'active' ? 'var(--ab-positive)' : 'var(--ab-muted)',
-                              }}
-                            >
-                              {doc.status}
-                            </span>
-                            {(doc.issues ?? []).map((issue) => (
-                              <span
-                                key={issue}
-                                className="rounded px-1.5 py-0.5 text-[10.5px] font-medium"
-                                style={{
-                                  background:
-                                    issue === 'oversized' || issue === 'stale_verified'
-                                      ? 'var(--ab-negative-bg)'
-                                      : 'var(--ab-warning-bg)',
-                                  color:
-                                    issue === 'oversized' || issue === 'stale_verified'
-                                      ? 'var(--ab-negative)'
-                                      : 'var(--ab-warning)',
-                                }}
-                              >
-                                {SPEC_ISSUE_LABEL[issue] ?? issue}
-                              </span>
-                            ))}
-                          </div>
-                          <div className="font-mono-tabular mt-0.5 truncate text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                            {doc.rel_path}
-                            {doc.last_verified ? ` · 已验证 ${doc.last_verified}` : ''}
-                          </div>
-                        </div>
-
-                        <div className="font-mono-tabular shrink-0 text-right text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                          <div>
-                            {doc.line_count} 行 · {formatBytesCompact(doc.size_bytes)}
-                          </div>
-                          <div className="mt-0.5">
-                            {doc.hit_count ? `命中 ${doc.hit_count}` : '命中 0'}
-                            {doc.stale_hits ? ` · 易碎 ${doc.stale_hits}` : ''}
-                          </div>
-                        </div>
-                      </button>
-                    )
-                  })
-                )}
+                ))}
               </div>
-            </div>
-          ) : (
-            /* 调用统计与原始事件下钻 */
-            <div className="flex-1 overflow-y-auto px-5 py-4">
-              <div className="mx-auto max-w-5xl space-y-5">
-                {/* 时间窗切换 */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold">
-                    <Activity className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-                    <span>FernFlow 运行期调用统计（.runtime/events-*.jsonl）</span>
-                  </div>
-                  <div
-                    className="inline-flex items-center rounded-md border p-0.5 text-[11.5px]"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
-                  >
-                    {(
-                      [
-                        [7, '近 7 天'],
-                        [30, '近 30 天'],
-                        [90, '近 90 天'],
-                        [0, '全部'],
-                      ] as const
-                    ).map(([d, label]) => {
-                      const active = days === d
-                      return (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() => setDays(d)}
-                          className="rounded px-2 py-0.5 transition-colors"
-                          style={{
-                            background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                            color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                            fontWeight: active ? 600 : 400,
-                          }}
-                        >
-                          {label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
 
-                {/* 核心指标卡片 */}
-                <div
-                  className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-5"
-                  style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
-                >
-                  {[
-                    ['调用总数', `${overview.telemetry.total_events}`, `${overview.telemetry.success_events} 成功`],
-                    [
-                      '成功率',
-                      overview.telemetry.total_events > 0 ? `${overview.telemetry.success_rate}%` : '—',
-                      `${overview.telemetry.error_events} 失败`,
-                    ],
-                    [
-                      '耗时均值 / P95',
-                      `${overview.telemetry.avg_duration_ms}ms`,
-                      `P95 ${overview.telemetry.p95_duration_ms}ms`,
-                    ],
-                    ['上下文截断', `${overview.telemetry.truncated_count}`, 'context 截断信号'],
-                    ['Spec 零命中', `${overview.telemetry.zero_hit_count}`, 'spec match 零命中'],
-                  ].map(([label, val, sub]) => (
-                    <div key={label} className="p-3" style={{ background: 'var(--ab-raised)' }}>
-                      <div className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                        {label}
-                      </div>
-                      <div className="font-mono-tabular mt-1 text-base font-semibold">{val}</div>
-                      <div className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                        {sub}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* 按日调用趋势 */}
-                {overview.telemetry.daily_trend.length > 0 && (
-                  <section
-                    className="rounded-xl border p-4"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-                  >
-                    <div className="mb-3 flex items-center justify-between text-xs font-semibold">
-                      <span>按日调用趋势</span>
-                      <span className="font-mono-tabular font-normal" style={{ color: 'var(--ab-muted)' }}>
-                        共 {overview.telemetry.daily_trend.length} 个活跃日
-                      </span>
-                    </div>
-                    <div className="flex h-24 items-end gap-1.5 overflow-x-auto pb-1">
-                      {(() => {
-                        const maxVal = Math.max(
-                          1,
-                          ...overview.telemetry.daily_trend.map((pt) => pt.total),
-                        )
-                        return overview.telemetry.daily_trend.map((pt) => {
-                          const pct = Math.max(8, Math.round((pt.total / maxVal) * 100))
-                          return (
-                            <div
-                              key={pt.date}
-                              className="flex min-w-[28px] flex-1 flex-col items-center gap-1"
-                              title={`${pt.date}: 共 ${pt.total} 次（失败 ${pt.errors} 次）`}
-                            >
-                              <div className="flex h-16 w-full items-end justify-center">
-                                <div
-                                  className="w-full max-w-[24px] rounded-t"
-                                  style={{
-                                    height: `${pct}%`,
-                                    background: pt.errors > 0 ? 'var(--ab-warning)' : 'var(--ab-accent)',
-                                  }}
-                                />
-                              </div>
-                              <span className="font-mono-tabular text-[10px]" style={{ color: 'var(--ab-muted)' }}>
-                                {pt.date.slice(5)}
-                              </span>
-                            </div>
-                          )
-                        })
-                      })()}
-                    </div>
-                  </section>
-                )}
-
-                {/* 命令动作分布 + 宿主 / 错误 / 零命中目录 */}
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  <section
-                    className="rounded-xl border p-4"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-                  >
-                    <div className="mb-2.5 text-xs font-semibold">命令调用分布</div>
-                    {overview.telemetry.by_action.length === 0 ? (
-                      <div className="py-6 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
-                        暂无调用事件
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {overview.telemetry.by_action.slice(0, 12).map((act) => (
-                          <button
-                            key={act.key}
-                            type="button"
-                            onClick={() =>
-                              setEventActionFilter((cur) => (cur === act.key ? '' : act.key))
-                            }
-                            className="flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors"
-                            style={{
-                              borderColor:
-                                eventActionFilter === act.key ? 'var(--ab-accent)' : 'var(--ab-rule)',
-                              background:
-                                eventActionFilter === act.key ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-                            }}
-                          >
-                            <span className="font-mono-tabular font-medium">{act.key}</span>
-                            <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                              {act.count} 次 · 均值 {act.avg_ms}ms
-                              {act.errors > 0 ? ` · 失败 ${act.errors}` : ''}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-
-                  <section
-                    className="space-y-4 rounded-xl border p-4"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-                  >
-                    <div>
-                      <div className="mb-2 text-xs font-semibold">宿主分布</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {overview.telemetry.by_host.length === 0 ? (
-                          <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-                            暂无数据
-                          </span>
-                        ) : (
-                          overview.telemetry.by_host.map((h) => (
-                            <span
-                              key={h.name}
-                              className="font-mono-tabular rounded-md border px-2 py-1 text-[11.5px]"
-                              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
-                            >
-                              {h.name}: {h.count}
-                              {h.errors ? ` (失败 ${h.errors})` : ''}
-                            </span>
-                          ))
-                        )}
-                      </div>
-                    </div>
-
-                    {overview.telemetry.by_error.length > 0 && (
-                      <div>
-                        <div className="mb-2 flex items-center gap-1 text-xs font-semibold">
-                          <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--ab-negative)' }} />
-                          <span>高频错误码</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {overview.telemetry.by_error.map((er) => (
-                            <span
-                              key={er.name}
-                              className="font-mono-tabular rounded-md px-2 py-1 text-[11.5px]"
-                              style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
-                            >
-                              {er.name} × {er.count}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {(overview.telemetry.zero_hit_dirs?.length ?? 0) > 0 && (
-                      <div>
-                        <div className="mb-2 text-xs font-semibold">Spec 零命中目录（建议补齐规范）</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {overview.telemetry.zero_hit_dirs?.map((dir) => (
-                            <span
-                              key={dir.name}
-                              className="font-mono-tabular rounded-md px-2 py-1 text-[11.5px]"
-                              style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
-                            >
-                              {dir.name} × {dir.count}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </section>
-                </div>
-
-                {/* 脱敏原始事件下钻表 */}
+              {/* 按日调用趋势 */}
+              {dailyTrend.length > 0 && (
                 <section
-                  className="rounded-xl border"
+                  className="rounded-xl border p-4"
                   style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
                 >
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-                    style={{ borderColor: 'var(--ab-border)' }}
-                  >
-                    <div className="text-xs font-semibold">
-                      脱敏调用事件下钻{' '}
-                      <span className="font-mono-tabular font-normal" style={{ color: 'var(--ab-muted)' }}>
-                        (展示 {events.length} / 匹配 {eventsTotal})
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {eventActionFilter && (
-                        <button
-                          type="button"
-                          onClick={() => setEventActionFilter('')}
-                          className="font-mono-tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
-                          style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
-                        >
-                          <span>action: {eventActionFilter}</span>
-                          <X className="h-3 w-3" />
-                        </button>
-                      )}
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={eventOnlyFail}
-                          onChange={(e) => setEventOnlyFail(e.target.checked)}
-                        />
-                        <span>仅看失败</span>
-                      </label>
-                      <input
-                        type="search"
-                        value={eventQuery}
-                        onChange={(e) => setEventQuery(e.target.value)}
-                        placeholder="搜索任务/宿主/错误码…"
-                        className="h-7 w-44 rounded-md border px-2 text-xs outline-none"
-                        style={{
-                          borderColor: 'var(--ab-control)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
-                        }}
-                      />
-                    </div>
+                  <div className="mb-3 flex items-center justify-between text-xs font-semibold">
+                    <span>按日调用趋势</span>
+                    <span className="font-mono-tabular font-normal" style={{ color: 'var(--ab-muted)' }}>
+                      共 {dailyTrend.length} 个活跃日
+                    </span>
                   </div>
-
-                  <div className="max-h-96 overflow-y-auto">
-                    {eventsLoading ? (
-                      <div className="py-8 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
-                        加载事件流…
-                      </div>
-                    ) : events.length === 0 ? (
-                      <div className="py-8 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
-                        暂无匹配的调用事件
-                      </div>
-                    ) : (
-                      events.map((ev) => (
-                        <div
-                          key={ev.event_id || `${ev.ts}-${ev.action}`}
-                          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-                          style={{ borderColor: 'var(--ab-rule)' }}
-                        >
-                          <div className="flex min-w-0 flex-wrap items-center gap-2">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ background: ev.ok ? 'var(--ab-positive)' : 'var(--ab-negative)' }}
-                            />
-                            <span className="font-mono-tabular font-medium">
-                              {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
+                  <div className="flex h-24 items-end gap-1.5 overflow-x-auto pb-1">
+                    {(() => {
+                      const maxVal = Math.max(1, ...dailyTrend.map((pt) => pt.total))
+                      return dailyTrend.map((pt) => {
+                        const pct = Math.max(8, Math.round((pt.total / maxVal) * 100))
+                        return (
+                          <div
+                            key={pt.date}
+                            className="flex min-w-[28px] flex-1 flex-col items-center gap-1"
+                            title={`${pt.date}: 共 ${pt.total} 次（失败 ${pt.errors} 次）`}
+                          >
+                            <div className="flex h-16 w-full items-end justify-center">
+                              <div
+                                className="w-full max-w-[24px] rounded-t"
+                                style={{
+                                  height: `${pct}%`,
+                                  background: pt.errors > 0 ? 'var(--ab-warning)' : 'var(--ab-accent)',
+                                }}
+                              />
+                            </div>
+                            <span className="font-mono-tabular text-[10px]" style={{ color: 'var(--ab-muted)' }}>
+                              {pt.date.slice(5)}
                             </span>
-                            {ev.host && (
-                              <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                                @{ev.host}
-                              </span>
-                            )}
-                            {ev.task_id && (
-                              <span
-                                className="font-mono-tabular rounded px-1.5 py-0.5 text-[10.5px]"
-                                style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
-                              >
-                                {ev.task_id}
-                              </span>
-                            )}
-                            {!ev.ok && (ev.error_code || ev.error_type) && (
-                              <span
-                                className="font-mono-tabular rounded px-1.5 py-0.5 text-[10.5px]"
-                                style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
-                              >
-                                {ev.error_code || ev.error_type}
-                              </span>
-                            )}
                           </div>
-                          <div className="font-mono-tabular flex items-center gap-3 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                            <span>{Math.round(ev.duration_ms)}ms</span>
-                            <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
-                          </div>
-                        </div>
-                      ))
-                    )}
+                        )
+                      })
+                    })()}
                   </div>
                 </section>
-              </div>
-            </div>
-          )}
-        </div>
+              )}
 
-        {/* 右侧只读 Markdown 文档预览抽屉（复用 MarkdownView，支持 pele Mermaid + 代码高亮） */}
-        {(activeDoc || docLoading || docError) && (
+              {/* 命令动作分布 + 宿主 / 错误 / 零命中目录 */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <section
+                  className="rounded-xl border p-4"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                >
+                  <div className="mb-2.5 text-xs font-semibold">命令调用分布</div>
+                  {byAction.length === 0 ? (
+                    <div className="py-6 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                      暂无调用事件
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {byAction.slice(0, 12).map((act) => (
+                        <button
+                          key={act.key}
+                          type="button"
+                          onClick={() =>
+                            setEventActionFilter((cur) => (cur === act.key ? '' : act.key))
+                          }
+                          className="flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors"
+                          style={{
+                            borderColor:
+                              eventActionFilter === act.key ? 'var(--ab-accent)' : 'var(--ab-rule)',
+                            background:
+                              eventActionFilter === act.key ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                          }}
+                        >
+                          <span className="font-mono-tabular font-medium">{act.key}</span>
+                          <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                            {act.count} 次 · 均值 {act.avg_ms}ms
+                            {act.errors > 0 ? ` · 失败 ${act.errors}` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section
+                  className="space-y-4 rounded-xl border p-4"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                >
+                  <div>
+                    <div className="mb-2 text-xs font-semibold">宿主分布</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {byHost.length === 0 ? (
+                        <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+                          暂无数据
+                        </span>
+                      ) : (
+                        byHost.map((h) => (
+                          <span
+                            key={h.name}
+                            className="font-mono-tabular rounded-md border px-2 py-1 text-[11.5px]"
+                            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                          >
+                            {h.name}: {h.count}
+                            {h.errors ? ` (失败 ${h.errors})` : ''}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {byError.length > 0 && (
+                    <div>
+                      <div className="mb-2 flex items-center gap-1 text-xs font-semibold">
+                        <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--ab-negative)' }} />
+                        <span>高频错误码</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {byError.map((er) => (
+                          <span
+                            key={er.name}
+                            className="font-mono-tabular rounded-md px-2 py-1 text-[11.5px]"
+                            style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+                          >
+                            {er.name} × {er.count}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {zeroHitDirs.length > 0 && (
+                    <div>
+                      <div className="mb-2 text-xs font-semibold">Spec 零命中目录（建议补齐规范）</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {zeroHitDirs.map((dir) => (
+                          <span
+                            key={dir.name}
+                            className="font-mono-tabular rounded-md px-2 py-1 text-[11.5px]"
+                            style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
+                          >
+                            {dir.name} × {dir.count}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* 脱敏原始事件下钻表 */}
+              <section
+                className="rounded-xl border"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              >
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
+                  style={{ borderColor: 'var(--ab-border)' }}
+                >
+                  <div className="text-xs font-semibold">
+                    脱敏调用事件下钻{' '}
+                    <span className="font-mono-tabular font-normal" style={{ color: 'var(--ab-muted)' }}>
+                      (展示 {events.length} / 匹配 {eventsTotal})
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {eventActionFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setEventActionFilter('')}
+                        className="font-mono-tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
+                        style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+                      >
+                        <span>action: {eventActionFilter}</span>
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={eventOnlyFail}
+                        onChange={(e) => setEventOnlyFail(e.target.checked)}
+                      />
+                      <span>仅看失败</span>
+                    </label>
+                    <input
+                      type="search"
+                      value={eventQuery}
+                      onChange={(e) => setEventQuery(e.target.value)}
+                      placeholder="搜索任务/宿主/错误码…"
+                      className="h-7 w-44 rounded-md border px-2 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="max-h-96 overflow-y-auto">
+                  {eventsLoading ? (
+                    <div className="py-8 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                      加载事件流…
+                    </div>
+                  ) : events.length === 0 ? (
+                    <div className="py-8 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                      暂无匹配的调用事件
+                    </div>
+                  ) : (
+                    events.map((ev) => (
+                      <div
+                        key={ev.event_id || `${ev.ts}-${ev.action}`}
+                        className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
+                        style={{ borderColor: 'var(--ab-rule)' }}
+                      >
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ background: ev.ok ? 'var(--ab-positive)' : 'var(--ab-negative)' }}
+                          />
+                          <span className="font-mono-tabular font-medium">
+                            {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
+                          </span>
+                          {ev.host && (
+                            <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                              @{ev.host}
+                            </span>
+                          )}
+                          {ev.task_id && (
+                            <span
+                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[10.5px]"
+                              style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
+                            >
+                              {ev.task_id}
+                            </span>
+                          )}
+                          {!ev.ok && (ev.error_code || ev.error_type) && (
+                            <span
+                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[10.5px]"
+                              style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+                            >
+                              {ev.error_code || ev.error_type}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono-tabular flex items-center gap-3 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                          <span>{Math.round(ev.duration_ms)}ms</span>
+                          <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 右侧覆盖式半屏 / 宽屏文档抽屉（Drawer）：默认 52vw，可一键切 80vw 宽屏阅读 */}
+      {drawerCtx && (
+        <div className="fixed inset-0 z-40 flex justify-end">
+          <div
+            aria-hidden="true"
+            onClick={closeDrawer}
+            className="absolute inset-0 bg-black/35 backdrop-blur-[1px]"
+          />
           <aside
-            className="flex w-full max-w-xl shrink-0 flex-col border-l"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="文档预览抽屉"
+            className="relative z-10 flex h-full flex-col border-l shadow-2xl transition-[width] duration-150"
+            style={{
+              width: drawerWide ? 'min(82vw, 1180px)' : 'min(52vw, 760px)',
+              minWidth: 'min(94vw, 520px)',
+              borderColor: 'var(--ab-border)',
+              background: 'var(--ab-surface)',
+            }}
           >
-            <div
-              className="flex items-center justify-between gap-2 border-b px-4 py-2.5"
+            {/* 抽屉头：标题 + 任务元信息 + 半屏/宽屏切换 + 关闭 */}
+            <header
+              className="flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             >
-              <div className="min-w-0">
-                <div className="truncate text-xs font-semibold">
-                  {activeDoc ? activeDoc.title : '文档预览'}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {drawerCtx.task && (
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                      style={{
+                        background: statusBadgeColors(drawerCtx.task.status).bg,
+                        color: statusBadgeColors(drawerCtx.task.status).fg,
+                      }}
+                    >
+                      {TASK_STATUS_LABEL[drawerCtx.task.status] ?? drawerCtx.task.status}
+                    </span>
+                  )}
+                  {drawerCtx.task?.archived && (
+                    <span
+                      className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10.5px]"
+                      style={{
+                        borderColor: 'var(--ab-border)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-muted)',
+                      }}
+                    >
+                      已归档 {drawerCtx.task.archive_month || ''}
+                    </span>
+                  )}
+                  <h2 className="truncate text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    {drawerCtx.task ? drawerCtx.task.title : (activeDoc?.title ?? 'Spec 文档预览')}
+                  </h2>
                 </div>
-                {activeDoc && (
-                  <div className="font-mono-tabular truncate text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
-                    {activeDoc.kind}:{activeDoc.rel_path} · {formatBytesCompact(activeDoc.size_bytes)}
-                  </div>
-                )}
+
+                <div className="font-mono-tabular flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                  {drawerCtx.activePath && (
+                    <span>
+                      {drawerCtx.kind}:{drawerCtx.activePath}
+                    </span>
+                  )}
+                  {activeDoc && <span>{formatBytesCompact(activeDoc.size_bytes)}</span>}
+                  {drawerCtx.task?.created_at && <span>创建 {drawerCtx.task.created_at}</span>}
+                  {drawerCtx.task?.completed_at && <span>完成 {drawerCtx.task.completed_at}</span>}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveDoc(null)
-                  setDocError(null)
-                }}
-                aria-label="关闭文档预览"
-                className="inline-flex h-6 w-6 items-center justify-center rounded border"
-                style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-muted)',
-                }}
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDrawerWide((w) => !w)}
+                  title={drawerWide ? '恢复半屏宽度' : '展开宽屏阅读'}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  {drawerWide ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  <span className="hidden sm:inline">{drawerWide ? '半屏' : '宽屏'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeDrawer}
+                  title="关闭抽屉 (Esc)"
+                  aria-label="关闭文档抽屉"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+
+            {/* 若任务有多篇 Markdown 文档，顶部提供标签页快速切换（含 research/*.md） */}
+            {drawerCtx.docPaths.length > 1 && (
+              <div
+                className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-5 py-2"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto px-5 py-4">
-              {docLoading ? (
-                <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-                  正在加载只读文档…
+                {drawerCtx.docPaths.map((docPath) => {
+                  const active = docPath === drawerCtx.activePath
+                  const taskBase = drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name
+                  return (
+                    <button
+                      key={docPath}
+                      type="button"
+                      onClick={() => switchDrawerDoc(docPath)}
+                      className="font-mono-tabular inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 text-[11.5px] transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      <FileText className="h-3 w-3" />
+                      <span>{shortDocLabel(docPath, taskBase)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* 抽屉正文区 */}
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              {drawerCtx.task?.description && drawerCtx.docPaths.length === 0 ? (
+                <div className="space-y-3">
+                  <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                    任务说明（该任务目录下暂无 Markdown 文档）
+                  </div>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--ab-text)' }}>
+                    {drawerCtx.task.description}
+                  </p>
+                </div>
+              ) : docLoading ? (
+                <div className="flex h-40 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                  正在从 SQLite 加载文档正文…
                 </div>
               ) : docError ? (
-                <div className="text-xs" style={{ color: 'var(--ab-negative)' }}>
+                <div
+                  className="rounded-lg border p-4 text-xs"
+                  style={{
+                    borderColor: 'var(--ab-negative)',
+                    background: 'var(--ab-negative-bg)',
+                    color: 'var(--ab-negative)',
+                  }}
+                >
                   {docError}
                 </div>
               ) : activeDoc ? (
                 <MarkdownView content={activeDoc.content} />
-              ) : null}
+              ) : (
+                <div className="py-12 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                  该任务暂未同步可预览的 Markdown 文档
+                </div>
+              )}
             </div>
           </aside>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

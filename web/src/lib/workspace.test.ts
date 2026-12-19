@@ -3,6 +3,7 @@ import {
   filterTaskTree,
   flattenTaskTree,
   formatBytesCompact,
+  groupTasksIntoKanbanColumns,
   selectSpecDocs,
 } from './workspace'
 import type { WorkspaceSpecReport, WorkspaceTaskNode } from './types'
@@ -57,17 +58,41 @@ describe('workspace observer helpers', () => {
     ])
   })
 
-  it('selects spec docs by health tab and keyword query', () => {
+  it('groups tasks into 4 kanban columns with keyword filtering', () => {
+    const tasks: WorkspaceTaskNode[] = [
+      { dir_name: 't1', id: 't1', name: 't1', title: '规划数据库', status: 'planning' },
+      { dir_name: 't2', id: 't2', name: 't2', title: '实现看板 UI', status: 'in_progress' },
+      { dir_name: 't3', id: 't3', name: 't3', title: '等待审核', status: 'review' },
+      { dir_name: 't4', id: 't4', name: 't4', title: '发布完成', status: 'done' },
+    ]
+
+    const cols = groupTasksIntoKanbanColumns(tasks)
+    expect(cols.map((c) => [c.key, c.items.length])).toEqual([
+      ['todo', 1],
+      ['in_progress', 1],
+      ['blocked', 1],
+      ['completed', 1],
+    ])
+
+    const filteredCols = groupTasksIntoKanbanColumns(tasks, '看板')
+    expect(filteredCols.find((c) => c.key === 'in_progress')?.items.map((t) => t.id)).toEqual([
+      't2',
+    ])
+    expect(filteredCols.find((c) => c.key === 'todo')?.items).toHaveLength(0)
+  })
+
+  it('selects spec docs by health tab including legacy trellis format', () => {
     const report: WorkspaceSpecReport = {
       has_telemetry: true,
       summary: {
-        total: 3,
-        active: 3,
+        total: 4,
+        active: 4,
         deprecated: 0,
         superseded: 0,
         archived: 0,
-        total_bytes: 25600,
-        total_lines: 600,
+        legacy_count: 1,
+        total_bytes: 27600,
+        total_lines: 650,
         oversized_count: 1,
         stub_count: 1,
         unverified_count: 1,
@@ -80,6 +105,7 @@ describe('workspace observer helpers', () => {
           rel_path: 'backend/api.md',
           title: '后端 API',
           status: 'active',
+          has_frontmatter: true,
           size_bytes: 2048,
           line_count: 80,
           hit_count: 5,
@@ -89,6 +115,7 @@ describe('workspace observer helpers', () => {
           rel_path: 'backend/legacy.md',
           title: '历史巨无霸',
           status: 'active',
+          has_frontmatter: true,
           size_bytes: 22000,
           line_count: 450,
           oversized: true,
@@ -98,10 +125,20 @@ describe('workspace observer helpers', () => {
           rel_path: 'frontend/draft.md',
           title: '前端草稿',
           status: 'active',
+          has_frontmatter: true,
           size_bytes: 1552,
           line_count: 70,
           template_stub: true,
           issues: ['template_stub'],
+        },
+        {
+          rel_path: 'infra/old-trellis.md',
+          title: '老 Trellis 规范',
+          status: 'active',
+          has_frontmatter: false,
+          legacy_format: true,
+          size_bytes: 2000,
+          line_count: 50,
         },
       ],
       zombie_specs: [
@@ -142,6 +179,9 @@ describe('workspace observer helpers', () => {
     expect(selectSpecDocs(report, 'issues', '').map((d) => d.rel_path)).toEqual([
       'backend/legacy.md',
       'frontend/draft.md',
+    ])
+    expect(selectSpecDocs(report, 'legacy', '').map((d) => d.rel_path)).toEqual([
+      'infra/old-trellis.md',
     ])
     expect(selectSpecDocs(report, 'zombie', 'legacy')).toHaveLength(1)
     expect(selectSpecDocs(report, 'fragile', 'api')).toHaveLength(1)

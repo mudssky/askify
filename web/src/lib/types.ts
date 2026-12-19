@@ -154,6 +154,9 @@ export interface WorkspaceSummary {
   rel_path?: string
   kind: WorkspaceFrameworkKind
   data_dir_name: string
+  source_host?: string
+  source_mode?: 'local' | 'remote' | string
+  last_synced_at?: string
   has_tasks: boolean
   has_specs: boolean
   has_telemetry: boolean
@@ -165,6 +168,8 @@ export interface WorkspaceSummary {
 
 export interface WorkspaceTaskNode {
   dir_name: string
+  rel_dir?: string
+  archive_month?: string
   id: string
   name: string
   title: string
@@ -183,12 +188,25 @@ export interface WorkspaceTaskNode {
   children?: WorkspaceTaskNode[]
 }
 
+export interface WorkspaceArchiveMonthStat {
+  month: string
+  count: number
+}
+
 export interface WorkspaceTaskStats {
   total: number
   active: number
   archived: number
   by_status: Record<string, number>
   by_priority: Record<string, number>
+  archive_months?: WorkspaceArchiveMonthStat[]
+}
+
+export interface WorkspaceTaskListResult {
+  tasks: WorkspaceTaskNode[]
+  months: WorkspaceArchiveMonthStat[]
+  total: number
+  count: number
 }
 
 export interface WorkspaceSpecDoc {
@@ -198,6 +216,8 @@ export interface WorkspaceSpecDoc {
   scope?: string
   repos?: string[]
   last_verified?: string
+  has_frontmatter?: boolean
+  legacy_format?: boolean
   size_bytes: number
   line_count: number
   oversized?: boolean
@@ -215,6 +235,7 @@ export interface WorkspaceSpecSummary {
   deprecated: number
   superseded: number
   archived: number
+  legacy_count?: number
   total_bytes: number
   total_lines: number
   oversized_count: number
@@ -309,6 +330,18 @@ export interface WorkspaceDocResponse {
   title: string
   content: string
   size_bytes: number
+}
+
+export interface WorkspaceSyncResult {
+  workspaces_synced: number
+  tasks_upserted: number
+  tasks_deleted: number
+  specs_upserted: number
+  specs_deleted: number
+  docs_upserted: number
+  docs_deleted: number
+  events_inserted: number
+  elapsed_ms: number
 }
 
 export interface ServerHello {

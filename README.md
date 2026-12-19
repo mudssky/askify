@@ -57,17 +57,21 @@ make build
 
 > 仓库同时提供极薄发现型 Skill 模板 [`skills/agent-bench/SKILL.md`](skills/agent-bench/SKILL.md)，可安装到 `~/.agents/skills/agent-bench/` 供各类编码 Agent 自动触发。
 
-### 只读挂载 FernFlow / Trellis 工作区观测台（V1.1）
+### FernFlow / Trellis 工作区观测台与增量同步（V1.1）
 
-通过环境变量 `ABENCH_WORKSPACES`、启动参数 `--workspace [name=]/abs/path` 或 `config.json` 中的 `workspaces` 数组挂载一个或多个工作区根目录（自动只读发现根目录与下级 1–2 层子仓的 `.fernflow/` / `.trellis/`，无挂载时侧栏自动隐藏观测入口）：
+服务端维护独立只读投影库 `<data-dir>/workspaces.db`（SQLite WAL），支持两种零侵入数据接入方式（均将活跃任务、按月归档任务、Spec 与全部 Markdown 正文及 `.runtime/events-*.jsonl` 增量同步入库，绝不反写仓库）：
 
 ```bash
+# 方式 1：同机只读挂载（自动发现根目录与下级 1–2 层子仓的 .fernflow / .trellis）
 ./abench serve --workspace dev=/path/to/workspace
 # 或通过环境变量（多工作区逗号分隔）：
 ABENCH_WORKSPACES="dev=/path/to/workspace" ./abench serve
+
+# 方式 2：跨机工作机按内容哈希增量同步（仅上传新增/变动文件，0 常驻进程）
+./abench workspace sync /path/to/workspace
 ```
 
-观测台提供任务树（支持内联只读预览 `prd.md`/`design.md`）、Spec 体检（超长/占位/未验证/过期/僵尸榜/易碎榜）与 `.runtime/events-*.jsonl` 调用统计下钻。
+观测台提供**看板 / 列表树切换**、**按月归档与正文全文检索**、**半屏/宽屏文档抽屉**、**老 Trellis 无 Frontmatter 规范降噪体检**（超长/占位/老格式/僵尸榜/易碎榜）与调用统计下钻。
 
 ### 对接 RustFS / S3 兼容对象存储
 

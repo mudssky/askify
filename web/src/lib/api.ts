@@ -10,6 +10,8 @@ import type {
   WorkspaceDocResponse,
   WorkspaceOverview,
   WorkspaceSummary,
+  WorkspaceSyncResult,
+  WorkspaceTaskListResult,
   WorkspaceTelemetryEvent,
 } from './types'
 
@@ -85,6 +87,21 @@ export async function fetchWorkspaces(): Promise<WorkspaceSummary[]> {
   return data.workspaces ?? []
 }
 
+export async function triggerWorkspaceSync(): Promise<{
+  mode: string
+  result: WorkspaceSyncResult
+  workspaces?: WorkspaceSummary[]
+}> {
+  return requestJSON<{
+    mode: string
+    result: WorkspaceSyncResult
+    workspaces?: WorkspaceSummary[]
+  }>('/api/workspaces/sync', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
 export async function fetchWorkspaceOverview(
   workspaceId: string,
   days = 90,
@@ -93,6 +110,47 @@ export async function fetchWorkspaceOverview(
   return requestJSON<WorkspaceOverview>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/overview?${params.toString()}`,
   )
+}
+
+export async function fetchWorkspaceTasks(
+  workspaceId: string,
+  opts: {
+    archived?: boolean
+    month?: string
+    status?: string
+    query?: string
+    limit?: number
+    offset?: number
+  } = {},
+): Promise<WorkspaceTaskListResult> {
+  const params = new URLSearchParams()
+  if (opts.archived !== undefined) {
+    params.set('archived', opts.archived ? '1' : '0')
+  }
+  if (opts.month && opts.month !== 'all') {
+    params.set('month', opts.month)
+  }
+  if (opts.status && opts.status !== 'all') {
+    params.set('status', opts.status)
+  }
+  if (opts.query?.trim()) {
+    params.set('q', opts.query.trim())
+  }
+  if (opts.limit) {
+    params.set('limit', String(opts.limit))
+  }
+  if (opts.offset) {
+    params.set('offset', String(opts.offset))
+  }
+  const data = await requestJSON<WorkspaceTaskListResult>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/tasks?${params.toString()}`,
+  )
+  return {
+    tasks: data.tasks ?? [],
+    months: data.months ?? [],
+    total: data.total ?? 0,
+    count: data.count ?? 0,
+  }
 }
 
 export async function fetchWorkspaceEvents(

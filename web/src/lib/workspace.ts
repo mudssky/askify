@@ -1,10 +1,18 @@
 import type { WorkspaceSpecDoc, WorkspaceSpecReport, WorkspaceTaskNode } from './types'
 
-export type SpecFilterTab = 'all' | 'issues' | 'zombie' | 'fragile' | 'hot'
+export type SpecFilterTab = 'all' | 'issues' | 'legacy' | 'zombie' | 'fragile' | 'hot'
+
+export type KanbanColumnKey = 'todo' | 'in_progress' | 'blocked' | 'completed'
 
 export interface FlattenedTaskRow {
   node: WorkspaceTaskNode
   depth: number
+}
+
+export interface KanbanColumn {
+  key: KanbanColumnKey
+  label: string
+  items: WorkspaceTaskNode[]
 }
 
 /**
@@ -47,6 +55,7 @@ export function filterTaskTree(
     const haystack = [
       node.id,
       node.dir_name,
+      node.rel_dir ?? '',
       node.title,
       node.description ?? '',
       node.scope ?? '',
@@ -70,15 +79,15 @@ export function filterTaskTree(
     }
   }
 
-  return nodes.map(visit).filter((n): n is WorkspaceTaskNode => n !== null)
+  return (nodes ?? []).map(visit).filter((n): n is WorkspaceTaskNode => n !== null)
 }
 
 /**
- * 将层级任务树展平为带深度标记的列表，便于虚拟化/表格渲染并保留父子缩进。
+ * 将层级任务树展平为带深度标记的列表，便于渲染并保留父子缩进。
  */
 export function flattenTaskTree(nodes: WorkspaceTaskNode[], depth = 0): FlattenedTaskRow[] {
   const rows: FlattenedTaskRow[] = []
-  for (const node of nodes) {
+  for (const node of nodes ?? []) {
     rows.push({ node, depth })
     if (node.children && node.children.length > 0) {
       rows.push(...flattenTaskTree(node.children, depth + 1))
@@ -88,30 +97,101 @@ export function flattenTaskTree(nodes: WorkspaceTaskNode[], depth = 0): Flattene
 }
 
 /**
- * 按体检分榜（全部 / 异常项 / 僵尸榜 / 易碎榜 / 热门榜）与搜索词筛选 Spec 列表。
+ * 将任务状态归一到 4 个标准看板列（兼容 FernFlow 与 Trellis 状态命名）。
+ */
+export function mapStatusToKanbanColumn(status: string): KanbanColumnKey {
+  switch (status.trim().toLowerCase()) {
+    case 'in_progress':
+    case 'doing':
+      return 'in_progress'
+    case 'blocked':
+    case 'review':
+      return 'blocked'
+    case 'completed':
+    case 'done':
+    case 'cancelled':
+      return 'completed'
+    case 'planning':
+    case 'todo':
+    default:
+      return 'todo'
+  }
+}
+
+/**
+ * 将任务列表分组为 4 列看板（待办 / 进行中 / 阻塞与待审 / 已完成），支持关键词筛选。
+ */
+export function groupTasksIntoKanbanColumns(
+  tasks: WorkspaceTaskNode[],
+  query = '',
+): KanbanColumn[] {
+  const q = query.trim().toLowerCase()
+  const cols: Record<KanbanColumnKey, WorkspaceTaskNode[]> = {
+    todo: [],
+    in_progress: [],
+    blocked: [],
+    completed: [],
+  }
+
+  for (const task of tasks ?? []) {
+    if (q) {
+      const haystack = [
+        task.id,
+        task.dir_name,
+        task.rel_dir ?? '',
+        task.title,
+        task.description ?? '',
+        task.scope ?? '',
+        task.priority ?? '',
+        task.assignee ?? '',
+        ...(task.repos ?? []),
+      ]
+        .join(' ')
+        .toLowerCase()
+      if (!haystack.includes(q)) {
+        continue
+      }
+    }
+    cols[mapStatusToKanbanColumn(task.status)].push(task)
+  }
+
+  return [
+    { key: 'todo', label: '待办 / 规划中', items: cols.todo },
+    { key: 'in_progress', label: '进行中', items: cols.in_progress },
+    { key: 'blocked', label: '阻塞 / 待审', items: cols.blocked },
+    { key: 'completed', label: '已完成', items: cols.completed },
+  ]
+}
+
+/**
+ * 按体检分榜（全部 / 待清洗 / 老格式 / 僵尸榜 / 易碎榜 / 热门榜）与搜索词筛选 Spec 列表。
  */
 export function selectSpecDocs(
   report: WorkspaceSpecReport,
   tab: SpecFilterTab,
   query: string,
 ): WorkspaceSpecDoc[] {
+  const allDocs = report?.docs ?? []
   let base: WorkspaceSpecDoc[]
   switch (tab) {
     case 'issues':
-      base = report.docs.filter((d) => (d.issues?.length ?? 0) > 0)
+      base = allDocs.filter((d) => (d.issues?.length ?? 0) > 0)
+      break
+    case 'legacy':
+      base = allDocs.filter((d) => Boolean(d.legacy_format))
       break
     case 'zombie':
-      base = report.zombie_specs ?? []
+      base = report?.zombie_specs ?? []
       break
     case 'fragile':
-      base = report.fragile_specs ?? []
+      base = report?.fragile_specs ?? []
       break
     case 'hot':
-      base = report.hot_specs ?? []
+      base = report?.hot_specs ?? []
       break
     case 'all':
     default:
-      base = report.docs
+      base = allDocs
       break
   }
 
