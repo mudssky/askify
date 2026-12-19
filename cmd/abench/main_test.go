@@ -1,0 +1,156 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/blob"
+	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/agent-bench/internal/server"
+)
+
+func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	blobs, err := blob.NewLocalStore(filepath.Join(dataDir, "blobs"))
+	if err != nil {
+		t.Fatalf("NewLocalStore failed: %v", err)
+	}
+	const secret = "cli-secret-token"
+	srv := server.New(server.Options{
+		Store:   store,
+		Blobs:   blobs,
+		Token:   secret,
+		Version: "0.1.0-test",
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	run := func(stdin string, args ...string) (string, string, error) {
+		var outBuf, errBuf bytes.Buffer
+		fullArgs := append(args, "--server", ts.URL, "--token", secret)
+		err := runCLI(fullArgs, cliIO{
+			in:  strings.NewReader(stdin),
+			out: &outBuf,
+			err: &errBuf,
+		})
+		return outBuf.String(), errBuf.String(), err
+	}
+
+	// 1. 测试 abench ask 支持位置参数写在选项之前，且阻塞等待后能输出纯净 JSON
+	askDone := make(chan struct {
+		out string
+		err error
+	}, 1)
+	go func() {
+		out, _, callErr := run("",
+			"ask", "跨 Tailscale 访问用哪种鉴权？",
+			"-o", "cookie:首次链接自动种 Cookie（推荐）",
+			"-o", "token:手动粘贴 Token",
+			"--project", "agent-bench",
+			"--timeout", "5s",
+		)
+		askDone <- struct {
+			out string
+			err error
+		}{out: out, err: callErr}
+	}()
+
+	// 轮询等待 pending 条目出现
+	var pendingID string
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		items := store.ListItems(core.ListFilter{Status: "pending"})
+		if len(items) == 1 {
+			pendingID = items[0].ID
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pendingID == "" {
+		t.Fatal("ask item did not appear in store")
+	}
+
+	// 2. 通过 abench reply 代答唤醒 ask
+	replyOut, _, err := run("", "reply", pendingID, "--decision", "answered", "--option", "cookie", "-m", "按推荐方案执行", "--by", "agent:supervisor")
+	if err != nil {
+		t.Fatalf("abench reply failed: %v", err)
+	}
+	if !strings.Contains(replyOut, `"answered_by": "agent:supervisor"`) {
+		t.Fatalf("unexpected reply output: %s", replyOut)
+	}
+
+	askRes := <-askDone
+	if askRes.err != nil {
+		t.Fatalf("abench ask failed: %v", askRes.err)
+	}
+	var askItem core.Item
+	if err := json.Unmarshal([]byte(askRes.out), &askItem); err != nil {
+		t.Fatalf("ask stdout must be pure JSON, got %q: %v", askRes.out, err)
+	}
+	if askItem.Status != core.StatusAnswered || len(askItem.Feedback.SelectedOptions) != 1 || askItem.Feedback.SelectedOptions[0] != "cookie" {
+		t.Fatalf("unexpected ask result: %+v", askItem)
+	}
+
+	// 3. 测试 abench push（默认客户端上传模式，转换为 RefBlob 以便离机回看 + --priority）
+	tmpDir := t.TempDir()
+	beforeImg := filepath.Join(tmpDir, "before.png")
+	afterImg := filepath.Join(tmpDir, "after.png")
+	_ = os.WriteFile(beforeImg, []byte("PNG-BEFORE"), 0o644)
+	_ = os.WriteFile(afterImg, []byte("PNG-AFTER"), 0o644)
+
+	pushOut, _, err := run("", "push", "--title", "首页改前改后", "--before", beforeImg, "--after", afterImg, "--priority", "urgent", "--host", "dev-linux")
+	if err != nil {
+		t.Fatalf("abench push failed: %v", err)
+	}
+	var pushed core.Item
+	if err := json.Unmarshal([]byte(pushOut), &pushed); err != nil {
+		t.Fatalf("decode pushed json failed: %v", err)
+	}
+	if pushed.Kind != core.KindVisual || pushed.Priority != core.PriorityUrgent || pushed.Host != "dev-linux" || len(pushed.Candidates) != 2 {
+		t.Fatalf("unexpected pushed item: %+v", pushed)
+	}
+	if pushed.Candidates[0].RefType != core.RefBlob || pushed.Candidates[1].RefType != core.RefBlob {
+		t.Fatalf("expected default upload mode to convert candidates to RefBlob, got %+v", pushed.Candidates)
+	}
+	// 删除原工作机临时文件后，blob 依然存在于服务端可回看
+	_ = os.Remove(beforeImg)
+	if _, statErr := blobs.Stat(t.Context(), pushed.Candidates[0].Ref); statErr != nil {
+		t.Fatalf("uploaded blob should persist after local file removed: %v", statErr)
+	}
+
+	// 4. 测试 abench mode 切换路由模式与队列配置
+	modeOut, _, err := run("", "mode", "auto", "--queue-order", "priority_lifo", "--auto-advance", "false", "--project-priority", "melo=high")
+	if err != nil {
+		t.Fatalf("abench mode failed: %v", err)
+	}
+	var modeCfg core.ModeConfig
+	if err := json.Unmarshal([]byte(modeOut), &modeCfg); err != nil {
+		t.Fatalf("decode mode json failed: %v", err)
+	}
+	if modeCfg.DefaultMode != core.ModeAuto || modeCfg.Queue.Order != core.QueuePriorityLIFO || modeCfg.Queue.AutoAdvance || modeCfg.Queue.ProjectPriorities["melo"] != core.PriorityHigh {
+		t.Fatalf("unexpected mode config: %+v", modeCfg)
+	}
+
+	// 5. 测试 abench mcp stdio 桥接
+	mcpInput := `{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n"
+	mcpOut, _, err := run(mcpInput, "mcp")
+	if err != nil {
+		t.Fatalf("abench mcp bridge failed: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(mcpOut), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "agent-bench") || !strings.Contains(lines[1], "agent_bench_ask") {
+		t.Fatalf("unexpected mcp bridge output: %q", mcpOut)
+	}
+}
