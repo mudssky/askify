@@ -1,0 +1,328 @@
+package desktop
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/blob"
+	"github.com/mudssky/agent-bench/internal/cache"
+)
+
+type gatewayServer struct {
+	ctrl       *Controller
+	listener   net.Listener
+	httpServer *http.Server
+	baseURL    string
+	host       string
+
+	proxyTransport *http.Transport
+	blobClient     *http.Client
+}
+
+func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+
+	proxyTransport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          64,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ResponseHeaderTimeout: 0, // 严禁拦截 SSE / wait 长连接
+	}
+
+	blobTransport := proxyTransport.Clone()
+	blobTransport.ResponseHeaderTimeout = 30 * time.Second
+
+	gw := &gatewayServer{
+		ctrl:           ctrl,
+		listener:       ln,
+		baseURL:        "http://" + ln.Addr().String(),
+		host:           ln.Addr().String(),
+		proxyTransport: proxyTransport,
+		blobClient: &http.Client{
+			Transport: blobTransport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				// 保留上游 302（如目录型 d-* 归档补尾斜杠），不透明跟随。
+				return http.ErrUseLastResponse
+			},
+		},
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_desktop/setup", gw.handleSetupPage)
+	mux.HandleFunc("GET /_desktop/status", gw.handleStatus)
+	mux.HandleFunc("POST /_desktop/connect", gw.handleConnect)
+	mux.HandleFunc("POST /_desktop/cache/clear", gw.handleCacheClear)
+	mux.HandleFunc("POST /_desktop/prefs", gw.handlePrefs)
+	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
+	mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", gw.handleBlobProxy)
+	mux.HandleFunc("/", gw.handleUpstreamProxy)
+
+	gw.httpServer = &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	go func() {
+		_ = gw.httpServer.Serve(ln)
+	}()
+
+	return gw, nil
+}
+
+func (g *gatewayServer) shutdown(ctx context.Context) error {
+	if g == nil || g.httpServer == nil {
+		return nil
+	}
+	err := g.httpServer.Shutdown(ctx)
+	g.proxyTransport.CloseIdleConnections()
+	return err
+}
+
+func (g *gatewayServer) handleSetupPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(renderSetupPage(g.ctrl.Snapshot())))
+}
+
+func (g *gatewayServer) handleStatus(w http.ResponseWriter, r *http.Request) {
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleConnect(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		Mode   string `json:"mode"`
+		Server string `json:"server"`
+		Token  string `json:"token"`
+		Save   *bool  `json:"save,omitempty"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "请求体 JSON 格式错误"})
+		return
+	}
+	save := true
+	if payload.Save != nil {
+		save = *payload.Save
+	}
+
+	switch strings.ToLower(strings.TrimSpace(payload.Mode)) {
+	case "remote":
+		if err := g.ctrl.SwitchToRemote(r.Context(), payload.Server, payload.Token, save); err != nil {
+			writeDesktopJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+	case "local":
+		if err := g.ctrl.SwitchToLocal(r.Context(), save); err != nil {
+			writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	default:
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "mode 必须为 remote 或 local"})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleCacheClear(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	if err := g.ctrl.ClearCache(); err != nil {
+		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handlePrefs(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		NotifyEnabled *bool `json:"notify_enabled,omitempty"`
+		CloseToTray   *bool `json:"close_to_tray,omitempty"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "请求体 JSON 格式错误"})
+		return
+	}
+	if err := g.ctrl.UpdatePrefs(payload.NotifyEnabled, payload.CloseToTray); err != nil {
+		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) verifyDesktopMutation(w http.ResponseWriter, r *http.Request) bool {
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+	if !strings.HasPrefix(ct, "application/json") {
+		writeDesktopJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Content-Type 必须为 application/json"})
+		return false
+	}
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || !strings.EqualFold(u.Host, g.host) {
+			writeDesktopJSON(w, http.StatusForbidden, map[string]string{"error": "跨源请求被拒绝"})
+			return false
+		}
+	} else if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
+		u, err := url.Parse(ref)
+		if err != nil || !strings.EqualFold(u.Host, g.host) {
+			writeDesktopJSON(w, http.StatusForbidden, map[string]string{"error": "非法来源请求被拒绝"})
+			return false
+		}
+	}
+	return true
+}
+
+func (g *gatewayServer) handleBlobProxy(w http.ResponseWriter, r *http.Request) {
+	targetURL, token, blobDriver, localKind, connected := g.ctrl.activeUpstream()
+	if !connected {
+		writeDesktopJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "desktop gateway not connected"})
+		return
+	}
+
+	blobID := r.PathValue("blobId")
+	subPath := r.PathValue("subpath")
+
+	// 本机内嵌 + 本地磁盘 BlobStore 无需二次磁盘拷贝；不合法 ID 或无尾斜杠的目录归档根路径直接透传（保留 302 跳转）。
+	if (localKind == LocalKindEmbedded && blobDriver == "local") || blob.ValidateBlobID(blobID) != nil {
+		g.proxyTo(w, r, targetURL, token)
+		return
+	}
+	if strings.HasPrefix(blobID, "d-") && subPath == "" && !strings.HasSuffix(r.URL.Path, "/") {
+		g.proxyTo(w, r, targetURL, token)
+		return
+	}
+
+	cacheSubPath := subPath
+	if strings.HasPrefix(blobID, "d-") && subPath == "" && strings.HasSuffix(r.URL.Path, "/") {
+		// 区分目录归档入口页（/api/blobs/d-xxx/）与无尾斜杠路径，确保离线可读且不污染 302 语义。
+		cacheSubPath = "__archive_index__"
+	}
+
+	g.ctrl.mu.RLock()
+	diskCache := g.ctrl.cache
+	g.ctrl.mu.RUnlock()
+	if diskCache == nil {
+		g.proxyTo(w, r, targetURL, token)
+		return
+	}
+
+	upstreamPath := r.URL.EscapedPath()
+	fetchFn := func(ctx context.Context) (*cache.FetchResult, error) {
+		upReq, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL+upstreamPath, nil)
+		if err != nil {
+			return nil, err
+		}
+		if token != "" {
+			upReq.Header.Set("Authorization", "Bearer "+token)
+		}
+		// 刻意不透传 Range / If-* / Cookie，确保首次完整回源落盘，后续 Range/HEAD 由本地 DiskCache 响应。
+		resp, err := g.blobClient.Do(upReq)
+		if err != nil {
+			return nil, err
+		}
+		return &cache.FetchResult{
+			StatusCode:  resp.StatusCode,
+			ContentType: resp.Header.Get("Content-Type"),
+			Header:      resp.Header,
+			Body:        resp.Body,
+		}, nil
+	}
+
+	if err := diskCache.ServeOrFetch(w, r, blobID, cacheSubPath, fetchFn); err != nil {
+		writeDesktopJSON(w, http.StatusBadGateway, map[string]string{
+			"error": fmt.Sprintf("读取资产失败: %v", err),
+		})
+	}
+}
+
+func (g *gatewayServer) handleUpstreamProxy(w http.ResponseWriter, r *http.Request) {
+	targetURL, token, _, _, connected := g.ctrl.activeUpstream()
+	if !connected {
+		if wantsHTMLNavigation(r) {
+			http.Redirect(w, r, "/_desktop/setup", http.StatusFound)
+			return
+		}
+		writeDesktopJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "desktop gateway not connected"})
+		return
+	}
+	g.proxyTo(w, r, targetURL, token)
+}
+
+func (g *gatewayServer) proxyTo(w http.ResponseWriter, r *http.Request, targetURL, token string) {
+	target, err := url.Parse(targetURL)
+	if err != nil {
+		writeDesktopJSON(w, http.StatusBadGateway, map[string]string{"error": "无效的上游地址"})
+		return
+	}
+
+	proxy := &httputil.ReverseProxy{
+		Transport:     g.proxyTransport,
+		FlushInterval: -1, // 确保 /api/events SSE 零缓冲逐帧实时下发
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.Host = target.Host
+			// 清理本地回环 Cookie，统一通过服务端 Bearer Token 鉴权，避免浏览器层免密泄露或干扰。
+			pr.Out.Header.Del("Cookie")
+			if token != "" {
+				pr.Out.Header.Set("Authorization", "Bearer "+token)
+			}
+		},
+		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, proxyErr error) {
+			if wantsHTMLNavigation(req) {
+				rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+				rw.WriteHeader(http.StatusBadGateway)
+				_, _ = fmt.Fprintf(rw, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>连接中断 — agent-bench</title><body style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:64px auto;padding:24px;color:#131518;background:#f4f2ee"><h2 style="margin:0 0 8px">暂时无法连接到控制面</h2><p style="color:#5c616a;font-size:14px;line-height:1.6">%s</p><p style="margin-top:20px"><a href="/_desktop/setup" style="display:inline-block;padding:8px 16px;border-radius:8px;background:#1b6c80;color:#fff;text-decoration:none;font-size:14px">打开连接与缓存设置</a> <a href="/" style="display:inline-block;margin-left:8px;padding:8px 16px;border-radius:8px;border:1px solid #d4d1c9;color:#131518;text-decoration:none;font-size:14px">重试</a></p></body></html>`,
+					html.EscapeString(proxyErr.Error()))
+				return
+			}
+			writeDesktopJSON(rw, http.StatusBadGateway, map[string]string{
+				"error": fmt.Sprintf("上游服务不可达: %v", proxyErr),
+			})
+		},
+	}
+
+	proxy.ServeHTTP(w, r)
+}
+
+func wantsHTMLNavigation(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/mcp") {
+		return false
+	}
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	return strings.Contains(accept, "text/html") || accept == "" || strings.Contains(accept, "*/*")
+}
+
+func writeDesktopJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}

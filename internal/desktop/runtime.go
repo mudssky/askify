@@ -1,0 +1,830 @@
+package desktop
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
+	"github.com/mudssky/agent-bench/internal/blob"
+	"github.com/mudssky/agent-bench/internal/cache"
+	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/agent-bench/web"
+)
+
+// State 描述桌面客户端当前的连接生命周期状态。
+type State string
+
+const (
+	StateConnecting State = "connecting"
+	StateConnected  State = "connected"
+	StateSetup      State = "setup"
+	StateError      State = "error"
+)
+
+// LocalKind 描述本机模式下的服务端运行形态：内嵌启动或复用已有 abench serve。
+type LocalKind string
+
+const (
+	LocalKindNone     LocalKind = ""
+	LocalKindEmbedded LocalKind = "embedded"
+	LocalKindAttached LocalKind = "attached"
+)
+
+// Snapshot 是桌面运行时向 UI、托盘与 /_desktop/status 暴露的只读状态快照（绝不包含明文 Token）。
+type Snapshot struct {
+	Mode           core.DesktopMode `json:"mode"`
+	ConfiguredMode core.DesktopMode `json:"configured_mode"`
+	LocalKind      LocalKind        `json:"local_kind,omitempty"`
+	State          State            `json:"state"`
+	TargetURL      string           `json:"target_url,omitempty"`
+	RemoteURL      string           `json:"remote_url,omitempty"`
+	HasToken       bool             `json:"has_token"`
+	GatewayURL     string           `json:"gateway_url,omitempty"`
+	PendingCount   int              `json:"pending_count"`
+	LastError      string           `json:"last_error,omitempty"`
+	Cache          cache.Stats      `json:"cache"`
+	NotifyEnabled  bool             `json:"notify_enabled"`
+	CloseToTray    bool             `json:"close_to_tray"`
+	LocalListen    string           `json:"local_listen"`
+	BlobDriver     string           `json:"blob_driver,omitempty"`
+}
+
+// NotificationEvent 是需要推送给操作系统原生通知的新待办事件。
+type NotificationEvent struct {
+	ItemID   string            `json:"item_id"`
+	Title    string            `json:"title"`
+	Body     string            `json:"body"`
+	Project  string            `json:"project,omitempty"`
+	Kind     core.ItemKind     `json:"kind"`
+	Priority core.ItemPriority `json:"priority,omitempty"`
+}
+
+// Options 配置纯 Go 桌面运行时控制器（零 Wails 依赖）。
+type Options struct {
+	ConfigPath     string
+	DataDir        string
+	Version        string
+	WebFS          fs.FS
+	OnPendingCount func(count int)
+	OnNotify       func(ev NotificationEvent)
+	OnStateChange  func(snap Snapshot)
+}
+
+type embeddedBackend struct {
+	baseURL    string
+	blobDriver string
+	listener   net.Listener
+	httpServer *http.Server
+	store      *core.Store
+	workspaces *workspace.Registry
+}
+
+func (e *embeddedBackend) shutdown(ctx context.Context) {
+	if e == nil {
+		return
+	}
+	if e.httpServer != nil {
+		_ = e.httpServer.Shutdown(ctx)
+	}
+	if e.workspaces != nil {
+		_ = e.workspaces.Close()
+	}
+	if e.store != nil {
+		_ = e.store.Close()
+	}
+}
+
+// Controller 统一编排桌面端本地网关、内容寻址磁盘缓存、双模式后端（远端 / 本机）与 SSE 监听器。
+type Controller struct {
+	cfgPath string
+	dataDir string
+	version string
+	webFS   fs.FS
+
+	onPendingCount func(int)
+	onNotify       func(NotificationEvent)
+	onStateChange  func(Snapshot)
+
+	cache   *cache.DiskCache
+	gateway *gatewayServer
+	watcher *eventWatcher
+
+	mu             sync.RWMutex
+	cfg            core.Config
+	mode           core.DesktopMode
+	configuredMode core.DesktopMode
+	localKind      LocalKind
+	state          State
+	targetURL      string
+	token          string
+	blobDriver     string
+	lastErr        string
+	pendingCount   int
+	embedded       *embeddedBackend
+	started        bool
+	closed         bool
+}
+
+// NewController 创建一个新的桌面运行时控制器实例。
+func NewController(opts Options) *Controller {
+	cfgPath := strings.TrimSpace(opts.ConfigPath)
+	if cfgPath == "" {
+		cfgPath = filepath.Join(core.DefaultConfigDir(), "config.json")
+	}
+	dataDir := strings.TrimSpace(opts.DataDir)
+	if dataDir == "" {
+		dataDir = core.DefaultDataDir()
+	}
+	ver := strings.TrimSpace(opts.Version)
+	if ver == "" {
+		ver = "0.1.0-dev"
+	}
+	return &Controller{
+		cfgPath:        cfgPath,
+		dataDir:        dataDir,
+		version:        ver,
+		webFS:          opts.WebFS,
+		onPendingCount: opts.OnPendingCount,
+		onNotify:       opts.OnNotify,
+		onStateChange:  opts.OnStateChange,
+		state:          StateConnecting,
+	}
+}
+
+// Start 加载配置、初始化内容寻址磁盘缓存、启动本地回环网关并按配置连接远端或本机后端。
+func (c *Controller) Start(ctx context.Context) error {
+	c.mu.Lock()
+	if c.started {
+		c.mu.Unlock()
+		return nil
+	}
+	c.started = true
+	c.mu.Unlock()
+
+	cfg, err := core.LoadLayeredConfig(c.cfgPath, "", os.Getenv)
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	cacheDir := cfg.Desktop.EffectiveCacheDir()
+	diskCache, err := cache.NewDiskCache(cacheDir, cfg.Desktop.CacheMaxBytes())
+	if err != nil {
+		return fmt.Errorf("init disk cache (%s): %w", cacheDir, err)
+	}
+
+	c.mu.Lock()
+	c.cfg = cfg
+	c.configuredMode = cfg.Desktop.Mode
+	c.cache = diskCache
+	c.mu.Unlock()
+
+	c.watcher = newEventWatcher(c.handleWatcherPendingCount, c.handleWatcherNotify)
+
+	gw, err := newGatewayServer(c)
+	if err != nil {
+		return fmt.Errorf("start local desktop gateway: %w", err)
+	}
+	c.mu.Lock()
+	c.gateway = gw
+	c.mu.Unlock()
+
+	// 按配置模式决定初始后端：
+	// - local: 直接走本机复用/内嵌控制面；
+	// - remote: 连接配置的远端地址，未配置或失败时停留在 setup 页；
+	// - auto: 若已配置远端地址则优先连远端（连不上停在 setup 页避免静默分叉出空本机库），否则自动启动本机模式。
+	switch cfg.Desktop.Mode {
+	case core.DesktopModeLocal:
+		if err := c.connectLocal(ctx, false); err != nil {
+			c.setErrorState(core.DesktopModeLocal, err.Error())
+		}
+	case core.DesktopModeRemote:
+		if strings.TrimSpace(cfg.Server) == "" {
+			c.setSetupState(core.DesktopModeRemote, "尚未配置远端服务地址，请填写地址与 Token 或切换本机模式")
+		} else if err := c.connectRemote(ctx, cfg.Server, cfg.Token, false); err != nil {
+			c.setSetupState(core.DesktopModeRemote, err.Error())
+		}
+	default: // auto
+		if strings.TrimSpace(cfg.Server) != "" {
+			if err := c.connectRemote(ctx, cfg.Server, cfg.Token, false); err != nil {
+				c.setSetupState(core.DesktopModeRemote, err.Error())
+			}
+		} else {
+			if err := c.connectLocal(ctx, false); err != nil {
+				c.setErrorState(core.DesktopModeLocal, err.Error())
+			}
+		}
+	}
+
+	return nil
+}
+
+// Shutdown 优雅停止 SSE 监听、本地网关以及可能运行中的内嵌本机服务端。
+func (c *Controller) Shutdown(ctx context.Context) error {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
+	c.closed = true
+	watcher := c.watcher
+	gw := c.gateway
+	emb := c.embedded
+	c.embedded = nil
+	c.mu.Unlock()
+
+	if watcher != nil {
+		watcher.Stop()
+	}
+	if gw != nil {
+		_ = gw.shutdown(ctx)
+	}
+	if emb != nil {
+		emb.shutdown(ctx)
+	}
+	return nil
+}
+
+// GatewayURL 返回本地回环网关根地址（例如 http://127.0.0.1:54321）。
+func (c *Controller) GatewayURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.gateway == nil {
+		return ""
+	}
+	return c.gateway.baseURL
+}
+
+// InitialURL 返回桌面窗口首次打开时应加载的页面地址（已连接进主工作台，否则进 /_desktop/setup）。
+func (c *Controller) InitialURL() string {
+	base := c.GatewayURL()
+	if base == "" {
+		return ""
+	}
+	c.mu.RLock()
+	st := c.state
+	c.mu.RUnlock()
+	if st == StateConnected {
+		return base + "/"
+	}
+	return base + "/_desktop/setup"
+}
+
+// SetupURL 返回内置连接与缓存配置页地址。
+func (c *Controller) SetupURL() string {
+	base := c.GatewayURL()
+	if base == "" {
+		return ""
+	}
+	return base + "/_desktop/setup"
+}
+
+// CloseToTray 返回当前是否启用关闭主窗口后驻留系统托盘。
+func (c *Controller) CloseToTray() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveCloseToTray()
+}
+
+// NotifyEnabled 返回当前是否启用操作系统原生通知。
+func (c *Controller) NotifyEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveNotifyEnabled()
+}
+
+// Snapshot 返回当前桌面运行时的只读状态快照。
+func (c *Controller) Snapshot() Snapshot {
+	c.mu.RLock()
+	gwURL := ""
+	if c.gateway != nil {
+		gwURL = c.gateway.baseURL
+	}
+	diskCache := c.cache
+	snap := Snapshot{
+		Mode:           c.mode,
+		ConfiguredMode: c.configuredMode,
+		LocalKind:      c.localKind,
+		State:          c.state,
+		TargetURL:      c.targetURL,
+		RemoteURL:      strings.TrimSpace(c.cfg.Server),
+		HasToken:       strings.TrimSpace(c.cfg.Token) != "" || strings.TrimSpace(c.token) != "",
+		GatewayURL:     gwURL,
+		PendingCount:   c.pendingCount,
+		LastError:      c.lastErr,
+		NotifyEnabled:  c.cfg.Desktop.EffectiveNotifyEnabled(),
+		CloseToTray:    c.cfg.Desktop.EffectiveCloseToTray(),
+		LocalListen:    c.cfg.Desktop.EffectiveLocalListen(),
+		BlobDriver:     c.blobDriver,
+	}
+	c.mu.RUnlock()
+
+	if diskCache != nil {
+		snap.Cache = diskCache.Stats()
+	}
+	return snap
+}
+
+// CacheStats 返回当前磁盘缓存实时统计。
+func (c *Controller) CacheStats() cache.Stats {
+	c.mu.RLock()
+	diskCache := c.cache
+	c.mu.RUnlock()
+	if diskCache == nil {
+		return cache.Stats{}
+	}
+	return diskCache.Stats()
+}
+
+// ClearCache 清空全部未活跃的本地磁盘缓存条目。
+func (c *Controller) ClearCache() error {
+	c.mu.RLock()
+	diskCache := c.cache
+	c.mu.RUnlock()
+	if diskCache == nil {
+		return nil
+	}
+	if err := diskCache.Clear(); err != nil {
+		return err
+	}
+	c.emitStateChange()
+	return nil
+}
+
+// SwitchToRemote 验证并热切换到指定的远端服务端地址与 Token。
+// 当 keepExistingToken 为真且 rawToken 为空、且地址与已保存配置一致时，自动沿用原 Token。
+func (c *Controller) SwitchToRemote(ctx context.Context, rawURL, rawToken string, saveConfig bool) error {
+	normURL, err := normalizeBaseURL(rawURL)
+	if err != nil {
+		return err
+	}
+	tok := strings.TrimSpace(rawToken)
+	if tok == "" {
+		c.mu.RLock()
+		savedURL, _ := normalizeBaseURL(c.cfg.Server)
+		if savedURL == normURL && strings.TrimSpace(c.cfg.Token) != "" {
+			tok = strings.TrimSpace(c.cfg.Token)
+		}
+		c.mu.RUnlock()
+	}
+	return c.connectRemote(ctx, normURL, tok, saveConfig)
+}
+
+// SwitchToLocal 热切换到本机模式（若已有 abench serve 则复用，否则启动进程内控制面）。
+func (c *Controller) SwitchToLocal(ctx context.Context, saveConfig bool) error {
+	return c.connectLocal(ctx, saveConfig)
+}
+
+// UpdatePrefs 更新桌面端偏好（通知开关 / 关闭驻留托盘）并持久化到 config.json。
+func (c *Controller) UpdatePrefs(notifyEnabled, closeToTray *bool) error {
+	c.mu.Lock()
+	if notifyEnabled != nil {
+		v := *notifyEnabled
+		c.cfg.Desktop.NotifyEnabled = &v
+	}
+	if closeToTray != nil {
+		v := *closeToTray
+		c.cfg.Desktop.CloseToTray = &v
+	}
+	cfgSnapshot := c.cfg
+	c.mu.Unlock()
+
+	if err := c.persistDesktopFields(func(fileCfg *core.Config) {
+		fileCfg.Desktop.NotifyEnabled = cfgSnapshot.Desktop.NotifyEnabled
+		fileCfg.Desktop.CloseToTray = cfgSnapshot.Desktop.CloseToTray
+	}); err != nil {
+		return err
+	}
+	c.emitStateChange()
+	return nil
+}
+
+func (c *Controller) connectRemote(ctx context.Context, rawURL, rawToken string, saveConfig bool) error {
+	normURL, err := normalizeBaseURL(rawURL)
+	if err != nil {
+		return err
+	}
+	tok := strings.TrimSpace(rawToken)
+
+	probe, err := probeBackend(ctx, normURL, tok, 5*time.Second)
+	if err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	oldEmb := c.embedded
+	c.embedded = nil
+	c.mode = core.DesktopModeRemote
+	c.localKind = LocalKindNone
+	c.state = StateConnected
+	c.targetURL = normURL
+	c.token = tok
+	c.blobDriver = probe.BlobDriver
+	c.lastErr = ""
+	c.pendingCount = probe.PendingCount
+	c.cfg.Server = normURL
+	c.cfg.Token = tok
+	if saveConfig {
+		c.configuredMode = core.DesktopModeRemote
+		c.cfg.Desktop.Mode = core.DesktopModeRemote
+	}
+	watcher := c.watcher
+	c.mu.Unlock()
+
+	if oldEmb != nil {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		oldEmb.shutdown(shutCtx)
+		cancel()
+	}
+
+	if saveConfig {
+		_ = c.persistDesktopFields(func(fileCfg *core.Config) {
+			fileCfg.Server = normURL
+			fileCfg.Token = tok
+			fileCfg.Desktop.Mode = core.DesktopModeRemote
+		})
+	}
+
+	if watcher != nil {
+		watcher.Restart(normURL, tok)
+	}
+	c.emitPendingCount(probe.PendingCount)
+	c.emitStateChange()
+	return nil
+}
+
+func (c *Controller) connectLocal(ctx context.Context, saveConfig bool) error {
+	c.mu.RLock()
+	localListen := c.cfg.Desktop.EffectiveLocalListen()
+	existingEmb := c.embedded
+	savedTok := strings.TrimSpace(c.cfg.Token)
+	c.mu.RUnlock()
+
+	// 若当前已经由桌面端自己拉起了内嵌服务端，直接复用。
+	if existingEmb != nil {
+		c.mu.Lock()
+		c.mode = core.DesktopModeLocal
+		c.localKind = LocalKindEmbedded
+		c.state = StateConnected
+		c.targetURL = existingEmb.baseURL
+		c.token = ""
+		c.blobDriver = existingEmb.blobDriver
+		c.lastErr = ""
+		if saveConfig {
+			c.configuredMode = core.DesktopModeLocal
+			c.cfg.Desktop.Mode = core.DesktopModeLocal
+		}
+		watcher := c.watcher
+		c.mu.Unlock()
+
+		if saveConfig {
+			_ = c.persistDesktopFields(func(fileCfg *core.Config) {
+				fileCfg.Desktop.Mode = core.DesktopModeLocal
+			})
+		}
+		if watcher != nil {
+			watcher.Restart(existingEmb.baseURL, "")
+		}
+		c.emitStateChange()
+		return nil
+	}
+
+	// 单一控制面探测：优先检查本机默认端口是否已有外部 abench serve 在运行。
+	localCandidate := listenToLocalURL(localListen)
+	if probe, err := probeBackend(ctx, localCandidate, savedTok, 1200*time.Millisecond); err == nil {
+		useTok := ""
+		if probe.AuthRequired {
+			useTok = savedTok
+		}
+		c.mu.Lock()
+		c.mode = core.DesktopModeLocal
+		c.localKind = LocalKindAttached
+		c.state = StateConnected
+		c.targetURL = localCandidate
+		c.token = useTok
+		c.blobDriver = probe.BlobDriver
+		c.lastErr = ""
+		c.pendingCount = probe.PendingCount
+		if saveConfig {
+			c.configuredMode = core.DesktopModeLocal
+			c.cfg.Desktop.Mode = core.DesktopModeLocal
+		}
+		watcher := c.watcher
+		c.mu.Unlock()
+
+		if saveConfig {
+			_ = c.persistDesktopFields(func(fileCfg *core.Config) {
+				fileCfg.Desktop.Mode = core.DesktopModeLocal
+			})
+		}
+		if watcher != nil {
+			watcher.Restart(localCandidate, useTok)
+		}
+		c.emitPendingCount(probe.PendingCount)
+		c.emitStateChange()
+		return nil
+	}
+
+	// 未发现外部控制面时，在进程内直接启动标准 agent-bench 服务端。
+	emb, err := c.startEmbeddedBackend(localListen)
+	if err != nil {
+		return err
+	}
+
+	pending := len(emb.store.ListItems(core.ListFilter{Status: string(core.StatusPending)}))
+
+	c.mu.Lock()
+	c.embedded = emb
+	c.mode = core.DesktopModeLocal
+	c.localKind = LocalKindEmbedded
+	c.state = StateConnected
+	c.targetURL = emb.baseURL
+	c.token = ""
+	c.blobDriver = emb.blobDriver
+	c.lastErr = ""
+	c.pendingCount = pending
+	if saveConfig {
+		c.configuredMode = core.DesktopModeLocal
+		c.cfg.Desktop.Mode = core.DesktopModeLocal
+	}
+	watcher := c.watcher
+	c.mu.Unlock()
+
+	if saveConfig {
+		_ = c.persistDesktopFields(func(fileCfg *core.Config) {
+			fileCfg.Desktop.Mode = core.DesktopModeLocal
+		})
+	}
+	if watcher != nil {
+		watcher.Restart(emb.baseURL, "")
+	}
+	c.emitPendingCount(pending)
+	c.emitStateChange()
+	return nil
+}
+
+func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, error) {
+	c.mu.RLock()
+	cfg := c.cfg
+	cfgPath := c.cfgPath
+	dataDir := c.dataDir
+	ver := c.version
+	webFS := c.webFS
+	c.mu.RUnlock()
+
+	if webFS == nil {
+		if dist, err := web.DistFS(); err == nil {
+			webFS = dist
+		}
+	}
+
+	notifier := core.NewNtfyNotifier(cfg.NtfyURL, cfg.NtfyToken, cfg.PublicURL)
+	store, err := core.NewStore(core.StoreOptions{
+		DataDir:  dataDir,
+		Mode:     cfg.Mode,
+		Notifier: notifier,
+		OnModeSave: func(updated core.ModeConfig) error {
+			return c.persistDesktopFields(func(fileCfg *core.Config) {
+				fileCfg.Mode = updated
+			})
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("init embedded store: %w", err)
+	}
+
+	blobStore, err := blob.NewFromConfig(dataDir, cfg.Storage)
+	if err != nil {
+		_ = store.Close()
+		return nil, fmt.Errorf("init embedded blob store: %w", err)
+	}
+
+	wsDBPath := filepath.Join(dataDir, "workspaces.db")
+	wsRegistry, err := workspace.NewRegistryWithDB(wsDBPath, cfg.Workspaces)
+	if err != nil {
+		_ = store.Close()
+		return nil, fmt.Errorf("init embedded workspace registry: %w", err)
+	}
+	if len(cfg.Workspaces) > 0 {
+		go func() {
+			_, _ = wsRegistry.SyncLocal()
+		}()
+	}
+
+	srv := server.New(server.Options{
+		Store:           store,
+		Blobs:           blobStore,
+		Workspaces:      wsRegistry,
+		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
+		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
+		Token:           "", // 仅监听本机回环，免鉴权
+		Version:         ver,
+		WebFS:           webFS,
+	})
+
+	// 优先绑定配置的 local_listen，若被其他非 abench 进程占用则自动回退到随机回环端口。
+	if !server.IsLoopbackListen(listenAddr) {
+		listenAddr = core.DefaultListenAddr
+	}
+	ln, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			_ = wsRegistry.Close()
+			_ = store.Close()
+			return nil, fmt.Errorf("listen local embedded backend: %w", err)
+		}
+	}
+
+	httpSrv := &http.Server{
+		Handler:           srv,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		_ = httpSrv.Serve(ln)
+	}()
+
+	_ = cfgPath
+	return &embeddedBackend{
+		baseURL:    "http://" + ln.Addr().String(),
+		blobDriver: blobStore.Driver(),
+		listener:   ln,
+		httpServer: httpSrv,
+		store:      store,
+		workspaces: wsRegistry,
+	}, nil
+}
+
+func (c *Controller) persistDesktopFields(mutate func(cfg *core.Config)) error {
+	latest, err := core.LoadConfig(c.cfgPath)
+	if err != nil {
+		latest = core.DefaultConfig()
+	}
+	mutate(&latest)
+	return core.SaveConfig(c.cfgPath, latest)
+}
+
+func (c *Controller) setSetupState(mode core.DesktopMode, msg string) {
+	c.mu.Lock()
+	c.mode = mode
+	c.localKind = LocalKindNone
+	c.state = StateSetup
+	c.targetURL = ""
+	c.lastErr = msg
+	watcher := c.watcher
+	c.mu.Unlock()
+
+	if watcher != nil {
+		watcher.Stop()
+	}
+	c.emitStateChange()
+}
+
+func (c *Controller) setErrorState(mode core.DesktopMode, msg string) {
+	c.mu.Lock()
+	c.mode = mode
+	c.state = StateError
+	c.lastErr = msg
+	c.mu.Unlock()
+	c.emitStateChange()
+}
+
+func (c *Controller) activeUpstream() (targetURL, token, blobDriver string, localKind LocalKind, connected bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.targetURL, c.token, c.blobDriver, c.localKind, c.state == StateConnected && c.targetURL != ""
+}
+
+func (c *Controller) handleWatcherPendingCount(count int) {
+	c.mu.Lock()
+	changed := c.pendingCount != count
+	c.pendingCount = count
+	c.mu.Unlock()
+	if changed {
+		c.emitPendingCount(count)
+		c.emitStateChange()
+	}
+}
+
+func (c *Controller) handleWatcherNotify(ev NotificationEvent) {
+	if !c.NotifyEnabled() {
+		return
+	}
+	if c.onNotify != nil {
+		c.onNotify(ev)
+	}
+}
+
+func (c *Controller) emitPendingCount(count int) {
+	if c.onPendingCount != nil {
+		c.onPendingCount(count)
+	}
+}
+
+func (c *Controller) emitStateChange() {
+	if c.onStateChange != nil {
+		c.onStateChange(c.Snapshot())
+	}
+}
+
+type probeResult struct {
+	AuthRequired bool
+	PendingCount int
+	BlobDriver   string
+}
+
+func probeBackend(ctx context.Context, baseURL, token string, timeout time.Duration) (*probeResult, error) {
+	client := &http.Client{Timeout: timeout}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/health", nil)
+	if err != nil {
+		return nil, fmt.Errorf("无效的服务地址: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("无法连接到 %s: %w", baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("服务健康检查返回 HTTP %d", resp.StatusCode)
+	}
+	var health struct {
+		OK           bool   `json:"ok"`
+		AuthRequired bool   `json:"auth_required"`
+		PendingCount int    `json:"pending_count"`
+		BlobDriver   string `json:"blob_driver"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil || !health.OK {
+		return nil, errors.New("目标地址不是有效的 agent-bench 服务")
+	}
+
+	// /api/health 刻意免鉴权；若服务端启用了 Token，再探测受保护的 /api/mode 验证凭据。
+	if health.AuthRequired {
+		if strings.TrimSpace(token) == "" {
+			return nil, errors.New("远端服务需要访问 Token，请填写 Token 后重试")
+		}
+		authReq, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/mode", nil)
+		if err != nil {
+			return nil, err
+		}
+		authReq.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
+		authResp, err := client.Do(authReq)
+		if err != nil {
+			return nil, fmt.Errorf("验证访问 Token 失败: %w", err)
+		}
+		_ = authResp.Body.Close()
+		if authResp.StatusCode == http.StatusUnauthorized || authResp.StatusCode == http.StatusForbidden {
+			return nil, errors.New("访问 Token 无效或已过期，请检查后重试")
+		}
+		if authResp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("验证接口返回 HTTP %d", authResp.StatusCode)
+		}
+	}
+
+	return &probeResult{
+		AuthRequired: health.AuthRequired,
+		PendingCount: health.PendingCount,
+		BlobDriver:   health.BlobDriver,
+	}, nil
+}
+
+func normalizeBaseURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("服务端地址不能为空")
+	}
+	if !strings.Contains(trimmed, "://") {
+		trimmed = "http://" + trimmed
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("无效的服务端地址: %q", raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("仅支持 http:// 或 https:// 协议: %q", raw)
+	}
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+func listenToLocalURL(listen string) string {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(listen))
+	if err != nil || port == "" {
+		return "http://127.0.0.1:4173"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" || host == "[::]" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}

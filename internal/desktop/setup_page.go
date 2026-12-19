@@ -1,0 +1,531 @@
+package desktop
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// renderSetupPage 生成纯标准 HTTP + JS 的桌面连接与本地缓存管理页面（严格零 Wails JS 绑定）。
+// 色板与字体遵循 DESIGN.md（Sheet 浅色纸面 / Darkroom 深灰暗房自动跟随系统）。
+func renderSetupPage(initial Snapshot) string {
+	initialJSON, _ := json.Marshal(initial)
+	escapedJSON := strings.ReplaceAll(string(initialJSON), "</", `<\/`)
+
+	return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>连接与缓存设置 — agent-bench</title>
+  <style>
+    :root {
+      --ab-bg: #f4f2ee;
+      --ab-surface: #fbfaf8;
+      --ab-surface-2: #edeae3;
+      --ab-border: #e3dfd7;
+      --ab-ink: #131518;
+      --ab-muted: #5c616a;
+      --ab-accent: #1b6c80;
+      --ab-accent-soft: rgba(27, 108, 128, 0.12);
+      --ab-ok: #1f7a4d;
+      --ab-warn: #b35c1e;
+      --ab-err: #b83227;
+      --ab-shadow: 0 1px 2px rgba(19, 21, 24, 0.05), 0 8px 24px rgba(19, 21, 24, 0.04);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ab-bg: #111316;
+        --ab-surface: #181b20;
+        --ab-surface-2: #21252c;
+        --ab-border: #2b303a;
+        --ab-ink: #eef0f3;
+        --ab-muted: #98a0ad;
+        --ab-accent: #4fb3cc;
+        --ab-accent-soft: rgba(79, 179, 204, 0.14);
+        --ab-ok: #3dbb7a;
+        --ab-warn: #e59347;
+        --ab-err: #eb665b;
+        --ab-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.25);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--ab-bg);
+      color: var(--ab-ink);
+      font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--ab-accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 15px;
+      letter-spacing: -0.04em;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 2px 0 0;
+      color: var(--ab-muted);
+      font-size: 13px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--ab-surface-2);
+      color: var(--ab-muted);
+      border: 1px solid var(--ab-border);
+    }
+    .pill.ok { color: var(--ab-ok); border-color: color-mix(in srgb, var(--ab-ok) 35%, transparent); }
+    .pill.warn { color: var(--ab-warn); border-color: color-mix(in srgb, var(--ab-warn) 35%, transparent); }
+    .pill.err { color: var(--ab-err); border-color: color-mix(in srgb, var(--ab-err) 35%, transparent); }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .alert {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+    }
+    .alert.show { display: block; }
+    .alert.err { border-color: var(--ab-err); color: var(--ab-err); }
+    .alert.ok { border-color: var(--ab-ok); color: var(--ab-ok); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 680px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: var(--ab-shadow);
+    }
+    .card.full { grid-column: 1 / -1; }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    .desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--ab-muted);
+    }
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ab-muted);
+      margin-bottom: 5px;
+    }
+    .field input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--ab-border);
+      background: var(--ab-bg);
+      color: var(--ab-ink);
+      font-size: 13px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      outline: none;
+    }
+    .field input:focus {
+      border-color: var(--ab-accent);
+      box-shadow: 0 0 0 3px var(--ab-accent-soft);
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button, a.btn {
+      appearance: none;
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface-2);
+      color: var(--ab-ink);
+      border-radius: 9px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: opacity 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover:not(:disabled), a.btn:hover { border-color: var(--ab-accent); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary, a.btn.primary {
+      background: var(--ab-accent);
+      border-color: var(--ab-accent);
+      color: #fff;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    @media (max-width: 560px) {
+      .meta-grid { grid-template-columns: 1fr; }
+    }
+    .stat {
+      background: var(--ab-bg);
+      border: 1px solid var(--ab-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .stat .k {
+      font-size: 11px;
+      color: var(--ab-muted);
+      margin-bottom: 3px;
+    }
+    .stat .v {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 14px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      word-break: break-all;
+    }
+    .bar {
+      height: 6px;
+      background: var(--ab-surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 4px;
+    }
+    .bar > span {
+      display: block;
+      height: 100%;
+      background: var(--ab-accent);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .mono {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 12px;
+      color: var(--ab-muted);
+      word-break: break-all;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-top: 1px solid var(--ab-border);
+    }
+    .toggle-row:first-of-type { border-top: none; padding-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="brand">
+        <div class="logo">ab</div>
+        <div>
+          <h1>agent-bench 桌面端</h1>
+          <p class="subtitle">连接模式切换与内容寻址本地磁盘缓存</p>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:0">
+        <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">初始化中</span></span>
+        <a id="openWorkbenchBtn" class="btn primary" href="/" style="display:none">进入工作台</a>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert"></div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>远端控制面模式</h2>
+        <p class="desc">连接自托管中心服（如局域网或 Tailscale 节点），自动注入 Bearer Token 并缓存大体积资产。</p>
+        <form id="remoteForm">
+          <div class="field">
+            <label for="serverInput">服务端地址</label>
+            <input id="serverInput" type="url" placeholder="http://127.0.0.1:4173" required />
+          </div>
+          <div class="field">
+            <label for="tokenInput">访问 Token（留空保持已保存凭据）</label>
+            <input id="tokenInput" type="password" autocomplete="off" placeholder="输入 ABENCH_TOKEN 或留空" />
+          </div>
+          <div class="btn-row">
+            <button id="remoteSubmitBtn" class="primary" type="submit">连接并保存</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>本机单机模式</h2>
+        <p class="desc">优先复用本机运行中的 <code>abench serve</code>；未启动时自动在桌面进程内拉起本地控制面，零外部依赖。</p>
+        <div class="stat" style="margin-bottom:12px">
+          <div class="k">本机默认监听地址</div>
+          <div id="localListenVal" class="v">127.0.0.1:4173</div>
+        </div>
+        <div class="stat" style="margin-bottom:12px">
+          <div class="k">当前活跃目标</div>
+          <div id="activeTargetVal" class="v">—</div>
+        </div>
+        <div class="btn-row">
+          <button id="localSwitchBtn" type="button">切换到本机模式</button>
+        </div>
+      </section>
+
+      <section class="card full">
+        <h2>内容寻址本地磁盘缓存（SHA-256 + LRU）</h2>
+        <p class="desc">自动拦截 <code>/api/blobs/*</code>（图片、3D 模型、视频、HTML 原型），二次打开与弱网/离线回看零等待并支持 Range 分段拖拽。</p>
+        <div class="meta-grid">
+          <div class="stat">
+            <div class="k">已用空间 / 上限</div>
+            <div id="cacheUsageVal" class="v">0 B / 2 GiB</div>
+          </div>
+          <div class="stat">
+            <div class="k">缓存条目数</div>
+            <div id="cacheCountVal" class="v">0</div>
+          </div>
+          <div class="stat">
+            <div class="k">命中 / 回源</div>
+            <div id="cacheHitVal" class="v">0 / 0</div>
+          </div>
+        </div>
+        <div class="bar"><span id="cacheBar"></span></div>
+        <div class="mono" id="cacheDirVal">缓存目录：—</div>
+        <div class="btn-row">
+          <button id="clearCacheBtn" type="button">清空本地缓存</button>
+          <button id="refreshBtn" type="button">刷新状态</button>
+        </div>
+      </section>
+
+      <section class="card full">
+        <h2>桌面原生行为</h2>
+        <div class="toggle-row">
+          <div>
+            <strong>操作系统原生通知</strong>
+            <div class="mono">新待审条目入队时发送系统通知，点击直达对应条目</div>
+          </div>
+          <input id="notifyToggle" type="checkbox" />
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>关闭主窗口后驻留系统托盘</strong>
+            <div class="mono">避免误关窗口错过 Agent 提问，可在托盘菜单随时退出</div>
+          </div>
+          <input id="trayToggle" type="checkbox" />
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL = ` + escapedJSON + `;
+
+    function fmtBytes(n) {
+      if (!n || n <= 0) return '0 B';
+      const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+      let v = n, i = 0;
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return (i === 0 ? Math.round(v) : v.toFixed(1)) + ' ' + units[i];
+    }
+
+    function showAlert(kind, msg) {
+      const box = document.getElementById('alertBox');
+      if (!msg) { box.className = 'alert'; box.textContent = ''; return; }
+      box.className = 'alert show ' + kind;
+      box.textContent = msg;
+    }
+
+    function render(snap) {
+      const pill = document.getElementById('statusPill');
+      const statusText = document.getElementById('statusText');
+      const openBtn = document.getElementById('openWorkbenchBtn');
+
+      if (snap.state === 'connected') {
+        pill.className = 'pill ok';
+        const kindLabel = snap.mode === 'local'
+          ? (snap.local_kind === 'attached' ? '本机（已复用）' : '本机（内嵌）')
+          : '远端已连接';
+        statusText.textContent = kindLabel + (snap.pending_count > 0 ? ' · ' + snap.pending_count + ' 待办' : '');
+        openBtn.style.display = 'inline-flex';
+      } else if (snap.state === 'setup') {
+        pill.className = 'pill warn';
+        statusText.textContent = '等待连接配置';
+        openBtn.style.display = 'none';
+      } else {
+        pill.className = 'pill err';
+        statusText.textContent = '连接异常';
+        openBtn.style.display = 'none';
+      }
+
+      if (snap.last_error) {
+        showAlert('err', snap.last_error);
+      }
+
+      const serverInput = document.getElementById('serverInput');
+      if (!serverInput.value && snap.remote_url) {
+        serverInput.value = snap.remote_url;
+      }
+      const tokenInput = document.getElementById('tokenInput');
+      tokenInput.placeholder = snap.has_token ? '已保存访问 Token（留空保持不变）' : '输入 ABENCH_TOKEN（无鉴权可留空）';
+
+      document.getElementById('localListenVal').textContent = snap.local_listen || '127.0.0.1:4173';
+      document.getElementById('activeTargetVal').textContent = snap.target_url || '未连接';
+
+      const c = snap.cache || {};
+      const used = c.total_bytes || 0;
+      const max = c.max_bytes || (2 * 1024 * 1024 * 1024);
+      document.getElementById('cacheUsageVal').textContent = fmtBytes(used) + ' / ' + fmtBytes(max);
+      document.getElementById('cacheCountVal').textContent = String(c.entry_count || 0);
+      document.getElementById('cacheHitVal').textContent = (c.hits || 0) + ' / ' + (c.misses || 0);
+      document.getElementById('cacheDirVal').textContent = '缓存目录：' + (c.dir || '—');
+      const pct = max > 0 ? Math.min(100, (used / max) * 100) : 0;
+      document.getElementById('cacheBar').style.width = pct.toFixed(1) + '%';
+
+      document.getElementById('notifyToggle').checked = !!snap.notify_enabled;
+      document.getElementById('trayToggle').checked = !!snap.close_to_tray;
+    }
+
+    async function postJSON(url, body) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {})
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+      return data;
+    }
+
+    document.getElementById('remoteForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('remoteSubmitBtn');
+      btn.disabled = true;
+      showAlert('', '');
+      try {
+        const snap = await postJSON('/_desktop/connect', {
+          mode: 'remote',
+          server: document.getElementById('serverInput').value.trim(),
+          token: document.getElementById('tokenInput').value.trim(),
+          save: true
+        });
+        render(snap);
+        showAlert('ok', '远端连接成功，正在进入工作台…');
+        setTimeout(() => { window.location.href = '/'; }, 350);
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('localSwitchBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('localSwitchBtn');
+      btn.disabled = true;
+      showAlert('', '');
+      try {
+        const snap = await postJSON('/_desktop/connect', { mode: 'local', save: true });
+        render(snap);
+        showAlert('ok', '已切换到本机模式，正在进入工作台…');
+        setTimeout(() => { window.location.href = '/'; }, 350);
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('clearCacheBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('clearCacheBtn');
+      btn.disabled = true;
+      try {
+        const snap = await postJSON('/_desktop/cache/clear', {});
+        render(snap);
+        showAlert('ok', '已清空本地磁盘缓存');
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', async () => {
+      try {
+        const resp = await fetch('/_desktop/status');
+        const snap = await resp.json();
+        showAlert('', '');
+        render(snap);
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      }
+    });
+
+    async function savePrefs() {
+      try {
+        const snap = await postJSON('/_desktop/prefs', {
+          notify_enabled: document.getElementById('notifyToggle').checked,
+          close_to_tray: document.getElementById('trayToggle').checked
+        });
+        render(snap);
+        showAlert('ok', '桌面偏好已保存');
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      }
+    }
+    document.getElementById('notifyToggle').addEventListener('change', savePrefs);
+    document.getElementById('trayToggle').addEventListener('change', savePrefs);
+
+    render(INITIAL);
+  </script>
+</body>
+</html>`
+}
