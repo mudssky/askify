@@ -7,6 +7,10 @@ import type {
   ServerEvent,
   ServerHello,
   UploadedBlobMeta,
+  WorkspaceDocResponse,
+  WorkspaceOverview,
+  WorkspaceSummary,
+  WorkspaceTelemetryEvent,
 } from './types'
 
 async function requestJSON<T>(url: string, init?: RequestInit): Promise<T> {
@@ -74,6 +78,58 @@ export async function submitFeedback(itemId: string, feedback: Feedback): Promis
     method: 'POST',
     body: JSON.stringify(feedback),
   })
+}
+
+export async function fetchWorkspaces(): Promise<WorkspaceSummary[]> {
+  const data = await requestJSON<{ workspaces: WorkspaceSummary[] }>('/api/workspaces')
+  return data.workspaces ?? []
+}
+
+export async function fetchWorkspaceOverview(
+  workspaceId: string,
+  days = 90,
+): Promise<WorkspaceOverview> {
+  const params = new URLSearchParams({ days: String(days) })
+  return requestJSON<WorkspaceOverview>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/overview?${params.toString()}`,
+  )
+}
+
+export async function fetchWorkspaceEvents(
+  workspaceId: string,
+  opts: { days?: number; action?: string; onlyFail?: boolean; query?: string; limit?: number } = {},
+): Promise<{ events: WorkspaceTelemetryEvent[]; total: number }> {
+  const params = new URLSearchParams()
+  if (opts.days !== undefined) {
+    params.set('days', String(opts.days))
+  }
+  if (opts.action?.trim()) {
+    params.set('action', opts.action.trim())
+  }
+  if (opts.onlyFail) {
+    params.set('only_fail', '1')
+  }
+  if (opts.query?.trim()) {
+    params.set('q', opts.query.trim())
+  }
+  if (opts.limit) {
+    params.set('limit', String(opts.limit))
+  }
+  const data = await requestJSON<{ events: WorkspaceTelemetryEvent[]; total: number }>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/events?${params.toString()}`,
+  )
+  return { events: data.events ?? [], total: data.total ?? 0 }
+}
+
+export async function fetchWorkspaceDoc(
+  workspaceId: string,
+  kind: 'task' | 'spec',
+  relPath: string,
+): Promise<WorkspaceDocResponse> {
+  const params = new URLSearchParams({ kind, path: relPath })
+  return requestJSON<WorkspaceDocResponse>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/doc?${params.toString()}`,
+  )
 }
 
 export async function fetchAssetText(url: string): Promise<string> {

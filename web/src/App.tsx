@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
+  FolderTree,
   Inbox,
   Keyboard,
   ListFilter,
@@ -19,6 +20,7 @@ import {
   fetchHealth,
   fetchItems,
   fetchMode,
+  fetchWorkspaces,
   submitFeedback,
   subscribeEvents,
   updateMode,
@@ -50,6 +52,7 @@ import type {
   RoutingMode,
   SubmitShortcut,
   ThemeName,
+  WorkspaceSummary,
 } from './lib/types'
 import { AskCard } from './components/AskCard'
 import {
@@ -63,8 +66,9 @@ import { CompareStage } from './components/CompareStage'
 import { DecisionBar } from './components/DecisionBar'
 import { SettingsView } from './components/SettingsView'
 import { ShortcutModal } from './components/ShortcutModal'
+import { WorkspaceView } from './components/WorkspaceView'
 
-type MainTab = 'workbench' | 'history' | 'settings'
+type MainTab = 'workbench' | 'history' | 'workspaces' | 'settings'
 
 const THEME_STORAGE_KEY = 'agent-bench:theme'
 const SHORTCUT_STORAGE_KEY = 'agent-bench:submit-shortcut'
@@ -111,6 +115,7 @@ export function App() {
   const [hudQuiet, setHudQuiet] = useState(false)
 
   const [health, setHealth] = useState<HealthStatus | null>(null)
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
   const [mode, setMode] = useState<ModeConfig>(DEFAULT_MODE_CONFIG)
   const [items, setItems] = useState<Item[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(runtimeEnv.initialItemId)
@@ -238,6 +243,15 @@ export function App() {
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
+  const refreshWorkspaces = useCallback(async () => {
+    try {
+      const wsList = await fetchWorkspaces()
+      setWorkspaces(wsList)
+    } catch {
+      // 未配置工作区观测时静默忽略
+    }
+  }, [])
+
   // 全量同步服务端状态（用于首次加载、SSE 断线重连补齐、窗口回到前台静默对账）
   const syncAll = useCallback(async (isInitial: boolean) => {
     const now = Date.now()
@@ -247,6 +261,9 @@ export function App() {
     lastSyncAtRef.current = now
     try {
       const [h, m, list] = await Promise.all([fetchHealth(), fetchMode(), fetchItems('all')])
+      if (isInitial || (h.workspace_count ?? 0) > 0) {
+        void refreshWorkspaces()
+      }
       if (h.ui_hash) {
         if (uiHashRef.current && uiHashRef.current !== h.ui_hash) {
           if (!composingRef.current) {
@@ -284,7 +301,7 @@ export function App() {
         setLoading(false)
       }
     }
-  }, [])
+  }, [refreshWorkspaces])
 
   // 初始数据加载
   useEffect(() => {
@@ -1076,10 +1093,13 @@ export function App() {
         <nav className="flex w-full flex-col gap-1">
           {(
             [
-              ['workbench', '审阅比选', Inbox, pendingItems.length],
-              ['history', '历史检索', Clock, items.length],
-              ['settings', '路由与设置', Settings, 0],
-            ] as const
+              ['workbench', '审阅比选', Inbox, pendingItems.length] as const,
+              ['history', '历史检索', Clock, items.length] as const,
+              ...(workspaces.length > 0
+                ? ([['workspaces', '工作区观测', FolderTree, workspaces.length]] as const)
+                : []),
+              ['settings', '路由与设置', Settings, 0] as const,
+            ]
           ).map(([tabKey, label, Icon, badge]) => {
             const active = activeTab === tabKey
             return (
@@ -1210,6 +1230,13 @@ export function App() {
                 立即加载新版
               </button>
             </div>
+          )}
+
+          {activeTab === 'workspaces' && (
+            <WorkspaceView
+              workspaces={workspaces}
+              onRefreshWorkspaces={refreshWorkspaces}
+            />
           )}
 
           {activeTab === 'settings' && (

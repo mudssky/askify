@@ -57,6 +57,18 @@ make build
 
 > 仓库同时提供极薄发现型 Skill 模板 [`skills/agent-bench/SKILL.md`](skills/agent-bench/SKILL.md)，可安装到 `~/.agents/skills/agent-bench/` 供各类编码 Agent 自动触发。
 
+### 只读挂载 FernFlow / Trellis 工作区观测台（V1.1）
+
+通过环境变量 `ABENCH_WORKSPACES`、启动参数 `--workspace [name=]/abs/path` 或 `config.json` 中的 `workspaces` 数组挂载一个或多个工作区根目录（自动只读发现根目录与下级 1–2 层子仓的 `.fernflow/` / `.trellis/`，无挂载时侧栏自动隐藏观测入口）：
+
+```bash
+./abench serve --workspace dev=/path/to/workspace
+# 或通过环境变量（多工作区逗号分隔）：
+ABENCH_WORKSPACES="dev=/path/to/workspace" ./abench serve
+```
+
+观测台提供任务树（支持内联只读预览 `prd.md`/`design.md`）、Spec 体检（超长/占位/未验证/过期/僵尸榜/易碎榜）与 `.runtime/events-*.jsonl` 调用统计下钻。
+
 ### 对接 RustFS / S3 兼容对象存储
 
 在 `~/.config/agent-bench/config.json`（或通过 `ABENCH_S3_*` 环境变量）配置即可启用默认预签名直传：
@@ -99,7 +111,7 @@ agent-bench/
 ## 路线图
 
 - **V1.0（单展示 + 多方案比选 + 替代 Ask UI + 决策路由闭环）**：`abench serve`（HTTP + SSE + `/mcp`）+ CLI（`ask` / `push` / `wait` / `reply` / `feedback` / `mode` / `mcp`）+ 跨 Tailscale 最小 Token/Cookie 鉴权 + 四大交互形态（单产物全幅展示、2..N 方案网格/漫画翻页/一滚一屏/横滚/任选卷帘 PK、提问确认卡）+ 三态决策路由（人工 / 全自动规则 / 主 Agent 托管协议预留）+ `?embed=1` 无外框嵌入模式 + 3 套皮肤（`sheet`/`sepia`/`darkroom`）+ 可选 `ntfy` 门铃。
-- **V1.1（工作区观测台）**：接入 FernFlow v0.4.0（`task list`、`spec audit`、`stats --format json`、`.runtime/events-*.jsonl`）与只读 Trellis 适配器。
+- **V1.1（工作区观测台 · 已完成）**：接入 FernFlow v0.4.0（任务树、Spec 体检/僵尸榜/易碎榜、`.runtime/events-*.jsonl` 统计与事件下钻）与只读 Trellis 适配器，支持多仓工作区切换与受白名单保护的 Markdown 只读预览。
 - **V2（桌面壳与扩展）**：Wails 轻量桌面壳（多风格弹出窗：悬浮选片窗 / 灵动胶囊 / 居中速选窗）、截图画框坐标批注、三栏对比（原型 ↔ 改前 ↔ 改后）及个人 Skill 生态观测/管理模块。
 
 ## 预览 UI 原型

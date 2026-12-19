@@ -143,6 +143,172 @@ export interface HealthStatus {
   db_driver?: string
   blob_driver?: string
   direct_upload?: boolean
+  workspace_count?: number
+}
+
+export type WorkspaceFrameworkKind = 'fernflow' | 'trellis' | 'hybrid'
+
+export interface WorkspaceSummary {
+  id: string
+  name: string
+  rel_path?: string
+  kind: WorkspaceFrameworkKind
+  data_dir_name: string
+  has_tasks: boolean
+  has_specs: boolean
+  has_telemetry: boolean
+  active_tasks: number
+  archived_tasks: number
+  spec_count: number
+  event_count: number
+}
+
+export interface WorkspaceTaskNode {
+  dir_name: string
+  id: string
+  name: string
+  title: string
+  description?: string
+  status: string
+  priority?: string
+  scope?: string
+  assignee?: string
+  parent?: string
+  repos?: string[]
+  branch?: string
+  created_at?: string
+  completed_at?: string
+  docs?: string[]
+  archived?: boolean
+  children?: WorkspaceTaskNode[]
+}
+
+export interface WorkspaceTaskStats {
+  total: number
+  active: number
+  archived: number
+  by_status: Record<string, number>
+  by_priority: Record<string, number>
+}
+
+export interface WorkspaceSpecDoc {
+  rel_path: string
+  title: string
+  status: string
+  scope?: string
+  repos?: string[]
+  last_verified?: string
+  size_bytes: number
+  line_count: number
+  oversized?: boolean
+  template_stub?: boolean
+  unverified?: boolean
+  stale?: boolean
+  issues?: string[]
+  hit_count?: number
+  stale_hits?: number
+}
+
+export interface WorkspaceSpecSummary {
+  total: number
+  active: number
+  deprecated: number
+  superseded: number
+  archived: number
+  total_bytes: number
+  total_lines: number
+  oversized_count: number
+  stub_count: number
+  unverified_count: number
+  stale_count: number
+  zombie_count: number
+  fragile_count: number
+}
+
+export interface WorkspaceSpecReport {
+  summary: WorkspaceSpecSummary
+  docs: WorkspaceSpecDoc[]
+  oversized_docs?: WorkspaceSpecDoc[]
+  template_stubs?: WorkspaceSpecDoc[]
+  zombie_specs?: WorkspaceSpecDoc[]
+  hot_specs?: WorkspaceSpecDoc[]
+  fragile_specs?: WorkspaceSpecDoc[]
+  has_telemetry: boolean
+}
+
+export interface WorkspaceTelemetryEvent {
+  schema_version: number
+  event_id: string
+  ts: string
+  action: string
+  subaction?: string
+  duration_ms: number
+  ok: boolean
+  exit_code: number
+  error_type?: string
+  error_code?: string
+  host?: string
+  cwd_rel?: string
+  scope?: string
+  repos?: string[]
+  task_id?: string
+  args_summary?: string[]
+  payload?: Record<string, unknown>
+}
+
+export interface WorkspaceDailyPoint {
+  date: string
+  total: number
+  errors: number
+}
+
+export interface WorkspaceActionStat {
+  key: string
+  count: number
+  errors: number
+  avg_ms: number
+}
+
+export interface WorkspaceNamedCount {
+  name: string
+  count: number
+  errors?: number
+}
+
+export interface WorkspaceTelemetryReport {
+  days: number
+  total_events: number
+  success_events: number
+  error_events: number
+  success_rate: number
+  avg_duration_ms: number
+  p95_duration_ms: number
+  truncated_count: number
+  zero_hit_count: number
+  daily_trend: WorkspaceDailyPoint[]
+  by_action: WorkspaceActionStat[]
+  by_host: WorkspaceNamedCount[]
+  by_task: WorkspaceNamedCount[]
+  by_error: WorkspaceNamedCount[]
+  zero_hit_dirs?: WorkspaceNamedCount[]
+}
+
+export interface WorkspaceOverview {
+  workspace: WorkspaceSummary
+  task_stats: WorkspaceTaskStats
+  task_tree: WorkspaceTaskNode[]
+  tasks: WorkspaceTaskNode[]
+  specs: WorkspaceSpecReport
+  telemetry: WorkspaceTelemetryReport
+}
+
+export interface WorkspaceDocResponse {
+  workspace_id: string
+  kind: 'task' | 'spec' | string
+  rel_path: string
+  title: string
+  content: string
+  size_bytes: number
 }
 
 export interface ServerHello {
