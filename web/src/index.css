@@ -307,8 +307,23 @@
   border: 1px solid var(--ab-border);
 }
 
-.ab-mermaid-svg svg {
-  max-width: 100%;
+/* Obsidian Pele Mermaid 主题变量映射：100% 跟随 sheet / sepia / darkroom 三套皮肤实时变色 */
+.ab-pele-canvas {
+  --pele-bg: var(--ab-surface);
+  --pele-fg: var(--ab-text);
+  --pele-muted: var(--ab-muted);
+  --pele-line: var(--ab-muted);
+  --pele-surface: var(--ab-raised);
+  --pele-surface-alt: var(--ab-active);
+  --pele-border: var(--ab-control);
+  --pele-accent: var(--ab-accent);
+  --pele-font: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --pele-radius: 6px;
+}
+
+.ab-pele-canvas svg {
+  display: block;
+  width: 100%;
   height: auto;
 }
 
