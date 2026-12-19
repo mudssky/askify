@@ -1,0 +1,748 @@
+package core
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ErrAlreadyDecided 表示目标条目已处于终态，不能重复提交初次决策。
+var ErrAlreadyDecided = errors.New("item already decided")
+
+// StoreOptions 配置 Store 的持久化后端、初始模式与可选回调。
+type StoreOptions struct {
+	DataDir    string
+	Repository Repository
+	Mode       ModeConfig
+	Notifier   Notifier
+	OnModeSave func(ModeConfig) error
+	Now        func() time.Time
+}
+
+// Store 是 agent-bench 唯一的写盘与状态真源：
+// - 通过 Repository 接口持久化（V1.0 默认内置纯 Go SQLite WAL + FTS5，保留未来扩展 PostgreSQL 的口子）；
+// - 维护内存状态机、每条目的等待广播通道与 SSE EventBus；
+// - 写操作先落盘再更新内存并广播，保证重启后历史完整可回看。
+type Store struct {
+	mu         sync.RWMutex
+	repo       Repository
+	ownsRepo   bool
+	items      map[string]*Item
+	waiters    map[string]chan struct{}
+	seqByDay   map[string]int
+	mode       ModeConfig
+	bus        *EventBus
+	notifier   Notifier
+	onModeSave func(ModeConfig) error
+	now        func() time.Time
+}
+
+// NewStore 初始化持久化仓库（默认 SQLite）并加载全部历史记录。
+func NewStore(opts StoreOptions) (*Store, error) {
+	dataDir := opts.DataDir
+	if dataDir == "" {
+		dataDir = DefaultDataDir()
+	}
+
+	repo := opts.Repository
+	ownsRepo := false
+	if repo == nil {
+		if err := os.MkdirAll(dataDir, 0o700); err != nil {
+			return nil, fmt.Errorf("create data dir %s: %w", dataDir, err)
+		}
+		sqliteRepo, err := NewSQLiteRepository(filepath.Join(dataDir, "agent-bench.db"))
+		if err != nil {
+			return nil, err
+		}
+		repo = sqliteRepo
+		ownsRepo = true
+	}
+
+	mode := opts.Mode
+	if !mode.DefaultMode.IsValid() {
+		mode = DefaultModeConfig()
+	}
+	if mode.AutoReply == "" {
+		mode.AutoReply = DefaultModeConfig().AutoReply
+	}
+	if mode.ProjectModes == nil {
+		mode.ProjectModes = map[string]RoutingMode{}
+	}
+	if !mode.Queue.Order.IsValid() {
+		mode.Queue = DefaultQueueConfig()
+	}
+	if mode.Queue.ProjectPriorities == nil {
+		mode.Queue.ProjectPriorities = map[string]ItemPriority{}
+	}
+
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+
+	s := &Store{
+		repo:       repo,
+		ownsRepo:   ownsRepo,
+		items:      make(map[string]*Item),
+		waiters:    make(map[string]chan struct{}),
+		seqByDay:   make(map[string]int),
+		mode:       mode.Clone(),
+		bus:        NewEventBus(),
+		notifier:   opts.Notifier,
+		onModeSave: opts.OnModeSave,
+		now:        nowFn,
+	}
+
+	if err := s.loadInitial(dataDir); err != nil {
+		if ownsRepo {
+			_ = repo.Close()
+		}
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close 释放 Store 拥有的底层数据库连接。
+func (s *Store) Close() error {
+	if s.ownsRepo && s.repo != nil {
+		return s.repo.Close()
+	}
+	return nil
+}
+
+// Bus 返回 SSE 事件总线，供 HTTP 层订阅。
+func (s *Store) Bus() *EventBus {
+	return s.bus
+}
+
+// DBDriver 返回当前持久化驱动标识（如 "sqlite"）。
+func (s *Store) DBDriver() string {
+	if s.repo == nil {
+		return "unknown"
+	}
+	return s.repo.Driver()
+}
+
+// StoragePath 返回底层数据库落盘路径描述。
+func (s *Store) StoragePath() string {
+	if s.repo == nil {
+		return ""
+	}
+	return s.repo.Location()
+}
+
+func (s *Store) loadInitial(dataDir string) error {
+	loaded, err := s.repo.LoadAll()
+	if err != nil {
+		return err
+	}
+	// 若数据库为空且存在早期版本的 items.jsonl，自动做一次平滑迁入。
+	if len(loaded) == 0 && dataDir != "" {
+		legacyPath := filepath.Join(dataDir, "items.jsonl")
+		if legacyItems, importErr := readLegacyJSONL(legacyPath); importErr == nil && len(legacyItems) > 0 {
+			for _, it := range legacyItems {
+				if err := s.repo.UpsertItem(it); err != nil {
+					return fmt.Errorf("migrate legacy item %s: %w", it.ID, err)
+				}
+				loaded = append(loaded, it)
+			}
+		}
+	}
+
+	for _, item := range loaded {
+		cp := item.Clone()
+		s.items[cp.ID] = cp
+		s.trackIDSequence(cp.ID)
+	}
+	return nil
+}
+
+func readLegacyJSONL(path string) ([]*Item, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	byID := make(map[string]*Item)
+	var order []string
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var item Item
+		if json.Unmarshal([]byte(line), &item) != nil || item.ID == "" {
+			continue
+		}
+		if _, exists := byID[item.ID]; !exists {
+			order = append(order, item.ID)
+		}
+		cp := item
+		byID[item.ID] = &cp
+	}
+	out := make([]*Item, 0, len(order))
+	for _, id := range order {
+		out = append(out, byID[id])
+	}
+	return out, scanner.Err()
+}
+
+func (s *Store) trackIDSequence(id string) {
+	// 识别 ab-YYYYMMDD-NNN 格式，确保进程重启后不与历史 ID 冲突。
+	parts := strings.Split(id, "-")
+	if len(parts) != 3 || parts[0] != "ab" {
+		return
+	}
+	day := parts[1]
+	seq, err := strconv.Atoi(parts[2])
+	if err != nil {
+		return
+	}
+	if seq > s.seqByDay[day] {
+		s.seqByDay[day] = seq
+	}
+}
+
+func (s *Store) nextIDLocked(now time.Time) string {
+	day := now.UTC().Format("20060102")
+	for {
+		s.seqByDay[day]++
+		id := fmt.Sprintf("ab-%s-%03d", day, s.seqByDay[day])
+		if _, exists := s.items[id]; !exists {
+			return id
+		}
+	}
+}
+
+// CreateItem 校验输入、分配可读 ID 与资产 ID、评估三态路由策略、写入数据库并广播事件。
+func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
+	if !req.Kind.IsValid() {
+		return nil, fmt.Errorf("%w: invalid kind %q", ErrInvalidInput, req.Kind)
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		return nil, fmt.Errorf("%w: title is required", ErrInvalidInput)
+	}
+
+	candidates, err := normalizeCandidates(req.Candidates)
+	if err != nil {
+		return nil, err
+	}
+
+	var askSpec *AskSpec
+	if req.Kind == KindAsk {
+		if req.Ask != nil {
+			cp := *req.Ask
+			if req.Ask.Options != nil {
+				cp.Options = make([]AskOption, len(req.Ask.Options))
+				copy(cp.Options, req.Ask.Options)
+			}
+			// 若未提供选项且未显式允许自由文本，自动放开自由文本避免死锁。
+			if len(cp.Options) == 0 {
+				cp.AllowFreeText = true
+			}
+			askSpec = &cp
+		} else {
+			askSpec = &AskSpec{AllowFreeText: true}
+		}
+	}
+
+	now := s.now().UTC()
+	project := strings.TrimSpace(req.Project)
+
+	if req.Priority != "" && !req.Priority.IsValid() {
+		return nil, fmt.Errorf("%w: invalid priority %q", ErrInvalidInput, req.Priority)
+	}
+
+	s.mu.Lock()
+	priority := resolvePriority(req.Priority, req.Kind, project, s.mode.Queue)
+	item := &Item{
+		ID:           s.nextIDLocked(now),
+		Kind:         req.Kind,
+		Title:        title,
+		Summary:      req.Summary,
+		Project:      project,
+		Host:         strings.TrimSpace(req.Host),
+		Source:       strings.TrimSpace(req.Source),
+		Status:       StatusPending,
+		Priority:     priority,
+		RequireHuman: req.RequireHuman,
+		Candidates:   candidates,
+		Ask:          askSpec,
+		Session:      cloneSession(req.Session),
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	if item.Source == "" {
+		item.Source = "cli"
+	}
+
+	if autoFB := EvaluateAutoResponse(item, s.mode, now); autoFB != nil {
+		item.Status = autoFB.Decision
+		item.Feedback = autoFB
+	}
+
+	if err := s.repo.UpsertItem(item); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.items[item.ID] = item
+	if item.Status == StatusPending {
+		s.waiters[item.ID] = make(chan struct{})
+	}
+	out := item.Clone()
+	notifier := s.notifier
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemCreated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
+
+	if out.Status == StatusPending && notifier != nil {
+		s.triggerNotifyAsync(notifier, out.Clone())
+	}
+
+	return out, nil
+}
+
+func normalizeCandidates(in []Candidate) ([]Candidate, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make([]Candidate, len(in))
+	usedAssetIDs := make(map[string]bool)
+	assetCounter := 0
+
+	for i, c := range in {
+		cp := c
+		cp.ID = strings.TrimSpace(cp.ID)
+		if cp.ID == "" {
+			cp.ID = fmt.Sprintf("opt-%d", i+1)
+		}
+		cp.Label = strings.TrimSpace(cp.Label)
+		if cp.Label == "" {
+			cp.Label = cp.ID
+		}
+		if cp.RefType == "" {
+			cp.RefType = InferRefType(cp.Ref)
+		}
+		if !cp.RefType.IsValid() {
+			return nil, fmt.Errorf("%w: candidate %q has invalid ref_type %q", ErrInvalidInput, cp.ID, cp.RefType)
+		}
+
+		switch cp.RefType {
+		case RefBlob:
+			trimmed := strings.TrimSpace(cp.Ref)
+			if trimmed == "" || strings.Contains(trimmed, "..") || strings.ContainsAny(trimmed, `/\`) {
+				return nil, fmt.Errorf("%w: candidate %q invalid blob ref %q", ErrInvalidInput, cp.ID, cp.Ref)
+			}
+			cp.Ref = trimmed
+			cp.AssetID = trimmed
+		case RefURL:
+			if err := ValidateURLRef(cp.Ref); err != nil {
+				return nil, fmt.Errorf("candidate %q: %w", cp.ID, err)
+			}
+			cp.Ref = strings.TrimSpace(cp.Ref)
+		case RefPath:
+			trimmed := strings.TrimSpace(cp.Ref)
+			if trimmed == "" {
+				return nil, fmt.Errorf("%w: candidate %q path ref is empty", ErrInvalidInput, cp.ID)
+			}
+			absPath, err := filepath.Abs(trimmed)
+			if err != nil {
+				return nil, fmt.Errorf("%w: candidate %q resolve path: %v", ErrInvalidInput, cp.ID, err)
+			}
+			cp.Ref = filepath.Clean(absPath)
+			cp.AssetID = strings.TrimSpace(cp.AssetID)
+			if cp.AssetID == "" || usedAssetIDs[cp.AssetID] {
+				for {
+					assetCounter++
+					candAsset := fmt.Sprintf("a%d", assetCounter)
+					if !usedAssetIDs[candAsset] {
+						cp.AssetID = candAsset
+						break
+					}
+				}
+			}
+			usedAssetIDs[cp.AssetID] = true
+		case RefInline:
+			cp.AssetID = ""
+		}
+
+		out[i] = cp
+	}
+	return out, nil
+}
+
+// SubmitFeedback 为指定 pending 条目提交结构化决策回执，落盘、广播并立刻唤醒所有阻塞等待者。
+func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
+	if !fb.Decision.IsTerminal() {
+		return nil, fmt.Errorf("%w: feedback decision must be terminal (approved/changes_requested/answered/dismissed), got %q", ErrInvalidInput, fb.Decision)
+	}
+	if strings.TrimSpace(fb.AnsweredBy) == "" {
+		fb.AnsweredBy = "human"
+	}
+
+	now := s.now().UTC()
+	if fb.DecidedAt.IsZero() {
+		fb.DecidedAt = now
+	}
+
+	s.mu.Lock()
+	item, ok := s.items[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if item.Status.IsTerminal() {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s is already %s", ErrAlreadyDecided, id, item.Status)
+	}
+
+	next := item.Clone()
+	fbCopy := fb
+	next.Status = fb.Decision
+	next.Feedback = &fbCopy
+	next.UpdatedAt = now
+
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.items[id] = next
+
+	if ch, waiting := s.waiters[id]; waiting {
+		close(ch)
+		delete(s.waiters, id)
+	}
+	out := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
+	return out, nil
+}
+
+// EscalateItem 供主 Agent（supervisor 模式）将难以自动拍板的 pending 条目升级转交人工。
+func (s *Store) EscalateItem(id, by, note string) (*Item, error) {
+	now := s.now().UTC()
+	s.mu.Lock()
+	item, ok := s.items[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if item.Status.IsTerminal() {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s is already %s", ErrAlreadyDecided, id, item.Status)
+	}
+
+	next := item.Clone()
+	next.Escalated = true
+	next.RequireHuman = true
+	if strings.TrimSpace(by) != "" && strings.TrimSpace(note) != "" {
+		next.EscalateNote = fmt.Sprintf("[%s] %s", strings.TrimSpace(by), strings.TrimSpace(note))
+	} else if strings.TrimSpace(note) != "" {
+		next.EscalateNote = strings.TrimSpace(note)
+	} else if strings.TrimSpace(by) != "" {
+		next.EscalateNote = fmt.Sprintf("由 %s 升级转人工处理", strings.TrimSpace(by))
+	}
+	next.UpdatedAt = now
+
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.items[id] = next
+	out := next.Clone()
+	notifier := s.notifier
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
+	if notifier != nil {
+		s.triggerNotifyAsync(notifier, out.Clone())
+	}
+	return out, nil
+}
+
+// Wait 阻塞等待指定条目离开 pending 状态；若已处于终态则立即返回。
+func (s *Store) Wait(ctx context.Context, id string) (*Item, error) {
+	s.mu.Lock()
+	item, ok := s.items[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if item.Status.IsTerminal() {
+		out := item.Clone()
+		s.mu.Unlock()
+		return out, nil
+	}
+	ch, exists := s.waiters[id]
+	if !exists {
+		ch = make(chan struct{})
+		s.waiters[id] = ch
+	}
+	s.mu.Unlock()
+
+	select {
+	case <-ch:
+		s.mu.RLock()
+		done := s.items[id].Clone()
+		s.mu.RUnlock()
+		return done, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// GetItem 按 ID 返回条目副本。
+func (s *Store) GetItem(id string) (*Item, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	item, ok := s.items[id]
+	if !ok {
+		return nil, false
+	}
+	return item.Clone(), true
+}
+
+// ListItems 按过滤条件、全文检索关键词（SQLite FTS5）与队列优先级策略返回条目列表。
+func (s *Store) ListItems(filter ListFilter) []*Item {
+	var searchHits map[string]bool
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		if hits, err := s.repo.SearchItemIDs(q); err == nil {
+			searchHits = hits
+		} else {
+			searchHits = map[string]bool{}
+		}
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	statusFilter := strings.TrimSpace(strings.ToLower(filter.Status))
+	projectFilter := strings.TrimSpace(filter.Project)
+	hostFilter := strings.TrimSpace(filter.Host)
+	kindFilter := strings.TrimSpace(strings.ToLower(filter.Kind))
+	queueCfg := s.mode.Queue
+
+	result := make([]*Item, 0, len(s.items))
+	for _, item := range s.items {
+		if searchHits != nil && !searchHits[item.ID] {
+			continue
+		}
+		if statusFilter != "" && statusFilter != "all" {
+			if statusFilter == "done" {
+				if !item.Status.IsTerminal() {
+					continue
+				}
+			} else if string(item.Status) != statusFilter {
+				continue
+			}
+		}
+		if projectFilter != "" && item.Project != projectFilter {
+			continue
+		}
+		if hostFilter != "" && item.Host != hostFilter {
+			continue
+		}
+		if kindFilter != "" && string(item.Kind) != kindFilter {
+			continue
+		}
+		result = append(result, item.Clone())
+	}
+
+	SortItems(result, queueCfg)
+	return result
+}
+
+// SortItems 按队列策略对条目切片原地排序，供 Store 与前端/测试共享统一排序语义。
+func SortItems(items []*Item, q QueueConfig) {
+	if !q.Order.IsValid() {
+		q.Order = QueuePriorityFIFO
+	}
+	sort.Slice(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		aPending := a.Status == StatusPending
+		bPending := b.Status == StatusPending
+		if aPending != bPending {
+			return aPending
+		}
+		if !aPending && !bPending {
+			ta, tb := a.UpdatedAt, b.UpdatedAt
+			if ta.IsZero() {
+				ta = a.CreatedAt
+			}
+			if tb.IsZero() {
+				tb = b.CreatedAt
+			}
+			if !ta.Equal(tb) {
+				return ta.After(tb)
+			}
+			return a.ID > b.ID
+		}
+
+		switch q.Order {
+		case QueuePriorityFIFO, QueuePriorityLIFO:
+			wa := effectiveQueueWeight(a, q)
+			wb := effectiveQueueWeight(b, q)
+			if wa != wb {
+				return wa > wb
+			}
+			if q.Order == QueuePriorityFIFO {
+				return compareTimeAsc(a, b)
+			}
+			return compareTimeDesc(a, b)
+		case QueueFIFO:
+			return compareTimeAsc(a, b)
+		case QueueLIFO:
+			return compareTimeDesc(a, b)
+		default:
+			return compareTimeAsc(a, b)
+		}
+	})
+}
+
+func resolvePriority(explicit ItemPriority, kind ItemKind, project string, q QueueConfig) ItemPriority {
+	if explicit.IsValid() {
+		return explicit
+	}
+	if project != "" && q.ProjectPriorities != nil {
+		if pp, ok := q.ProjectPriorities[project]; ok && pp.IsValid() {
+			return pp
+		}
+	}
+	if q.BoostAsk && kind == KindAsk {
+		return PriorityHigh
+	}
+	return PriorityNormal
+}
+
+func effectiveQueueWeight(item *Item, q QueueConfig) int {
+	p := item.Priority
+	if !p.IsValid() {
+		p = PriorityNormal
+	}
+	w := p.Weight()
+	if q.BoostEscalated && item.Escalated {
+		w += 10
+	}
+	return w
+}
+
+func compareTimeAsc(a, b *Item) bool {
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.Before(b.CreatedAt)
+	}
+	return a.ID < b.ID
+}
+
+func compareTimeDesc(a, b *Item) bool {
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.After(b.CreatedAt)
+	}
+	return a.ID > b.ID
+}
+
+// GetMode 返回当前生效的决策路由模式配置副本。
+func (s *Store) GetMode() ModeConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mode.Clone()
+}
+
+// SetMode 更新决策路由策略与队列配置、触发可选持久化回调并向前端广播 mode.changed 事件。
+func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
+	if !next.DefaultMode.IsValid() {
+		return ModeConfig{}, fmt.Errorf("%w: invalid default_mode %q", ErrInvalidInput, next.DefaultMode)
+	}
+	for proj, pm := range next.ProjectModes {
+		if strings.TrimSpace(proj) == "" {
+			return ModeConfig{}, fmt.Errorf("%w: empty project key in project_modes", ErrInvalidInput)
+		}
+		if !pm.IsValid() {
+			return ModeConfig{}, fmt.Errorf("%w: invalid project mode %q for %q", ErrInvalidInput, pm, proj)
+		}
+	}
+	if strings.TrimSpace(next.AutoReply) == "" {
+		next.AutoReply = DefaultModeConfig().AutoReply
+	}
+	if next.Queue.Order == "" {
+		next.Queue.Order = QueuePriorityFIFO
+	}
+	if !next.Queue.Order.IsValid() {
+		return ModeConfig{}, fmt.Errorf("%w: invalid queue order %q", ErrInvalidInput, next.Queue.Order)
+	}
+	for proj, pp := range next.Queue.ProjectPriorities {
+		if strings.TrimSpace(proj) == "" {
+			return ModeConfig{}, fmt.Errorf("%w: empty project key in project_priorities", ErrInvalidInput)
+		}
+		if !pp.IsValid() {
+			return ModeConfig{}, fmt.Errorf("%w: invalid project priority %q for %q", ErrInvalidInput, pp, proj)
+		}
+	}
+
+	clean := next.Clone()
+	now := s.now().UTC()
+
+	s.mu.Lock()
+	if s.onModeSave != nil {
+		if err := s.onModeSave(clean.Clone()); err != nil {
+			s.mu.Unlock()
+			return ModeConfig{}, err
+		}
+	}
+	s.mode = clean
+	out := s.mode.Clone()
+	s.mu.Unlock()
+
+	modeCopy := out.Clone()
+	s.bus.Publish(Event{
+		Type:      EventModeChanged,
+		Mode:      &modeCopy,
+		Timestamp: now,
+	})
+	return out, nil
+}
+
+func cloneSession(src *SessionContext) *SessionContext {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	if src.Turns != nil {
+		cp.Turns = make([]SessionTurn, len(src.Turns))
+		copy(cp.Turns, src.Turns)
+	}
+	return &cp
+}
+
+func (s *Store) triggerNotifyAsync(notifier Notifier, item *Item) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		_ = notifier.NotifyPending(ctx, item)
+	}()
+}

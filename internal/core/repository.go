@@ -1,0 +1,68 @@
+package core
+
+import "strings"
+
+// Repository 抽象条目持久化与检索后端（V1.0 默认内置纯 Go SQLite，
+// 后续如需接入 PostgreSQL，只需实现本接口即可零改动复用全部业务状态机）。
+type Repository interface {
+	// Driver 返回当前后端驱动标识（如 "sqlite" / "postgres"）。
+	Driver() string
+	// Location 返回人类可读的数据库落盘位置描述。
+	Location() string
+	// LoadAll 加载全部历史条目以初始化内存索引与序列号。
+	LoadAll() ([]*Item, error)
+	// UpsertItem 原子写入或更新单条记录及其全文检索索引。
+	UpsertItem(item *Item) error
+	// SearchItemIDs 按关键词执行全文/子串检索并返回命中的条目 ID 集合。
+	SearchItemIDs(query string) (map[string]bool, error)
+	// Close 释放底层数据库连接资源。
+	Close() error
+}
+
+// buildSearchText 聚合条目内所有供检索的文本字段（标题、摘要、项目、主机、候选标签、批注及会话上下文）。
+func buildSearchText(item *Item) string {
+	if item == nil {
+		return ""
+	}
+	var parts []string
+	add := func(s string) {
+		if t := strings.TrimSpace(s); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	add(item.ID)
+	add(item.Title)
+	add(item.Summary)
+	add(item.Project)
+	add(item.Host)
+	add(item.Source)
+	add(item.EscalateNote)
+	for _, c := range item.Candidates {
+		add(c.Label)
+		add(c.Note)
+		if c.RefType != RefInline {
+			add(c.Ref)
+		}
+	}
+	if item.Ask != nil {
+		for _, o := range item.Ask.Options {
+			add(o.Key)
+			add(o.Label)
+			add(o.Desc)
+		}
+	}
+	if item.Feedback != nil {
+		add(string(item.Feedback.Decision))
+		add(item.Feedback.AnsweredBy)
+		add(item.Feedback.Winner)
+		add(item.Feedback.Comment)
+	}
+	if item.Session != nil {
+		add(item.Session.Agent)
+		add(item.Session.CWD)
+		for _, turn := range item.Session.Turns {
+			add(turn.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}

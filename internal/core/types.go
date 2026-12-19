@@ -1,0 +1,423 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// ItemKind 描述待审/交互条目的内容形态。
+type ItemKind string
+
+const (
+	KindVisual    ItemKind = "visual"
+	KindPrototype ItemKind = "prototype"
+	KindMarkdown  ItemKind = "markdown"
+	KindAsk       ItemKind = "ask"
+)
+
+// IsValid 判断 ItemKind 是否为受支持的合法枚举值。
+func (k ItemKind) IsValid() bool {
+	switch k {
+	case KindVisual, KindPrototype, KindMarkdown, KindAsk:
+		return true
+	default:
+		return false
+	}
+}
+
+// ItemStatus 描述条目在 HITL 状态机中的生命周期状态。
+type ItemStatus string
+
+const (
+	StatusPending          ItemStatus = "pending"
+	StatusApproved         ItemStatus = "approved"
+	StatusChangesRequested ItemStatus = "changes_requested"
+	StatusAnswered         ItemStatus = "answered"
+	StatusDismissed        ItemStatus = "dismissed"
+)
+
+// IsTerminal 判断状态是否为终态（已离开 pending）。
+func (s ItemStatus) IsTerminal() bool {
+	switch s {
+	case StatusApproved, StatusChangesRequested, StatusAnswered, StatusDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsValid 判断状态值是否合法。
+func (s ItemStatus) IsValid() bool {
+	return s == StatusPending || s.IsTerminal()
+}
+
+// RefType 描述候选资源的引用方式（默认支持上传后的 blob，同时兼容本地路径、外部 URL 与内联文本）。
+type RefType string
+
+const (
+	RefBlob   RefType = "blob"
+	RefPath   RefType = "path"
+	RefURL    RefType = "url"
+	RefInline RefType = "inline"
+)
+
+// IsValid 判断引用类型是否合法。
+func (r RefType) IsValid() bool {
+	switch r {
+	case RefBlob, RefPath, RefURL, RefInline:
+		return true
+	default:
+		return false
+	}
+}
+
+// RoutingMode 描述服务端决策路由模式。
+type RoutingMode string
+
+const (
+	ModeManual     RoutingMode = "manual"
+	ModeAuto       RoutingMode = "auto"
+	ModeSupervisor RoutingMode = "supervisor"
+)
+
+// IsValid 判断路由模式是否合法。
+func (m RoutingMode) IsValid() bool {
+	switch m {
+	case ModeManual, ModeAuto, ModeSupervisor:
+		return true
+	default:
+		return false
+	}
+}
+
+// ItemPriority 描述待审条目在多 Agent 并发队列中的处理优先级。
+type ItemPriority string
+
+const (
+	PriorityUrgent ItemPriority = "urgent"
+	PriorityHigh   ItemPriority = "high"
+	PriorityNormal ItemPriority = "normal"
+	PriorityLow    ItemPriority = "low"
+)
+
+// IsValid 判断优先级值是否合法。
+func (p ItemPriority) IsValid() bool {
+	switch p {
+	case PriorityUrgent, PriorityHigh, PriorityNormal, PriorityLow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Weight 返回用于队列排序的数值权重（越大越靠前）。
+func (p ItemPriority) Weight() int {
+	switch p {
+	case PriorityUrgent:
+		return 3
+	case PriorityHigh:
+		return 2
+	case PriorityNormal:
+		return 1
+	case PriorityLow:
+		return 0
+	default:
+		return 1
+	}
+}
+
+// QueueOrder 描述待处理队列的排序策略。
+type QueueOrder string
+
+const (
+	// QueuePriorityFIFO 先按优先级降序，同优先级按先到先得（最早等待的 Agent 先被解锁）。
+	QueuePriorityFIFO QueueOrder = "priority_fifo"
+	// QueuePriorityLIFO 先按优先级降序，同优先级最新优先。
+	QueuePriorityLIFO QueueOrder = "priority_lifo"
+	// QueueFIFO 纯先到先得。
+	QueueFIFO QueueOrder = "fifo"
+	// QueueLIFO 纯最新优先。
+	QueueLIFO QueueOrder = "lifo"
+)
+
+// IsValid 判断队列排序策略是否合法。
+func (q QueueOrder) IsValid() bool {
+	switch q {
+	case QueuePriorityFIFO, QueuePriorityLIFO, QueueFIFO, QueueLIFO:
+		return true
+	default:
+		return false
+	}
+}
+
+// QueueConfig 控制多 Agent 并发队列的排序、自动推进与默认提权规则。
+type QueueConfig struct {
+	Order             QueueOrder              `json:"order"`
+	AutoAdvance       bool                    `json:"auto_advance"`
+	BoostEscalated    bool                    `json:"boost_escalated"`
+	BoostAsk          bool                    `json:"boost_ask"`
+	ProjectPriorities map[string]ItemPriority `json:"project_priorities,omitempty"`
+}
+
+// DefaultQueueConfig 返回面向多 Agent 并发阻塞的默认队列配置。
+func DefaultQueueConfig() QueueConfig {
+	return QueueConfig{
+		Order:             QueuePriorityFIFO,
+		AutoAdvance:       true,
+		BoostEscalated:    true,
+		BoostAsk:          true,
+		ProjectPriorities: map[string]ItemPriority{},
+	}
+}
+
+// Clone 返回 QueueConfig 的深拷贝。
+func (q QueueConfig) Clone() QueueConfig {
+	cp := q
+	cp.ProjectPriorities = make(map[string]ItemPriority, len(q.ProjectPriorities))
+	for k, v := range q.ProjectPriorities {
+		cp.ProjectPriorities[k] = v
+	}
+	return cp
+}
+
+// Candidate 表示单产物或 2..N 方案对比中的一个候选项。
+type Candidate struct {
+	ID      string  `json:"id"`
+	Label   string  `json:"label"`
+	RefType RefType `json:"ref_type"`
+	Ref     string  `json:"ref"`
+	AssetID string  `json:"asset_id,omitempty"`
+	Note    string  `json:"note,omitempty"`
+}
+
+// AskOption 表示提问确认卡（kind == "ask"）中的一个可选项。
+type AskOption struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Desc        string `json:"desc,omitempty"`
+	Recommended bool   `json:"recommended,omitempty"`
+}
+
+// AskSpec 描述提问确认卡的交互约束。
+type AskSpec struct {
+	Options       []AskOption `json:"options,omitempty"`
+	MultiSelect   bool        `json:"multi_select,omitempty"`
+	AllowFreeText bool        `json:"allow_free_text,omitempty"`
+}
+
+// Feedback 表示人、全自动规则或主 Agent 提交的结构化回执。
+type Feedback struct {
+	Decision        ItemStatus `json:"decision"`
+	AnsweredBy      string     `json:"answered_by"`
+	Winner          string     `json:"winner,omitempty"`
+	SelectedOptions []string   `json:"selected_options,omitempty"`
+	Starred         []string   `json:"starred,omitempty"`
+	Eliminated      []string   `json:"eliminated,omitempty"`
+	Comment         string     `json:"comment,omitempty"`
+	DecidedAt       time.Time  `json:"decided_at"`
+}
+
+// SessionTurn 表示从编码 Agent 会话日志中摘取的单轮对话上下文。
+type SessionTurn struct {
+	Role      string `json:"role"`
+	Text      string `json:"text"`
+	Timestamp string `json:"timestamp,omitempty"`
+}
+
+// SessionContext 保存推送 ask/review 时自动抓取的最近会话上下文快照，
+// 方便审阅者在 WebUI 直接看清前几轮背景再拍板，无需切回终端。
+type SessionContext struct {
+	Agent      string        `json:"agent"`
+	SessionID  string        `json:"session_id,omitempty"`
+	CWD        string        `json:"cwd,omitempty"`
+	SourcePath string        `json:"source_path,omitempty"`
+	MatchedBy  string        `json:"matched_by,omitempty"`
+	Turns      []SessionTurn `json:"turns,omitempty"`
+}
+
+// Item 是核心数据契约（持久化至 SQLite，支持跨机回看），统一承载单展示、多对比与 Ask 提问卡。
+type Item struct {
+	ID           string          `json:"id"`
+	Kind         ItemKind        `json:"kind"`
+	Title        string          `json:"title"`
+	Summary      string          `json:"summary,omitempty"`
+	Project      string          `json:"project,omitempty"`
+	Host         string          `json:"host,omitempty"`
+	Source       string          `json:"source,omitempty"`
+	Status       ItemStatus      `json:"status"`
+	Priority     ItemPriority    `json:"priority,omitempty"`
+	RequireHuman bool            `json:"require_human,omitempty"`
+	Escalated    bool            `json:"escalated,omitempty"`
+	EscalateNote string          `json:"escalate_note,omitempty"`
+	Candidates   []Candidate     `json:"candidates,omitempty"`
+	Ask          *AskSpec        `json:"ask,omitempty"`
+	Session      *SessionContext `json:"session,omitempty"`
+	Feedback     *Feedback       `json:"feedback,omitempty"`
+	CreatedAt    time.Time       `json:"created_at"`
+	UpdatedAt    time.Time       `json:"updated_at,omitempty"`
+}
+
+// Clone 返回 Item 的深拷贝，防止并发读盘/广播时发生共享切片竞态。
+func (it *Item) Clone() *Item {
+	if it == nil {
+		return nil
+	}
+	cp := *it
+	if it.Candidates != nil {
+		cp.Candidates = make([]Candidate, len(it.Candidates))
+		copy(cp.Candidates, it.Candidates)
+	}
+	if it.Ask != nil {
+		askCopy := *it.Ask
+		if it.Ask.Options != nil {
+			askCopy.Options = make([]AskOption, len(it.Ask.Options))
+			copy(askCopy.Options, it.Ask.Options)
+		}
+		cp.Ask = &askCopy
+	}
+	if it.Session != nil {
+		sessCopy := *it.Session
+		if it.Session.Turns != nil {
+			sessCopy.Turns = make([]SessionTurn, len(it.Session.Turns))
+			copy(sessCopy.Turns, it.Session.Turns)
+		}
+		cp.Session = &sessCopy
+	}
+	if it.Feedback != nil {
+		fbCopy := *it.Feedback
+		if it.Feedback.SelectedOptions != nil {
+			fbCopy.SelectedOptions = append([]string(nil), it.Feedback.SelectedOptions...)
+		}
+		if it.Feedback.Starred != nil {
+			fbCopy.Starred = append([]string(nil), it.Feedback.Starred...)
+		}
+		if it.Feedback.Eliminated != nil {
+			fbCopy.Eliminated = append([]string(nil), it.Feedback.Eliminated...)
+		}
+		cp.Feedback = &fbCopy
+	}
+	return &cp
+}
+
+// CreateItemRequest 是创建新待审/提问条目时的输入负载。
+type CreateItemRequest struct {
+	Kind         ItemKind        `json:"kind"`
+	Title        string          `json:"title"`
+	Summary      string          `json:"summary,omitempty"`
+	Project      string          `json:"project,omitempty"`
+	Host         string          `json:"host,omitempty"`
+	Source       string          `json:"source,omitempty"`
+	Priority     ItemPriority    `json:"priority,omitempty"`
+	RequireHuman bool            `json:"require_human,omitempty"`
+	Candidates   []Candidate     `json:"candidates,omitempty"`
+	Ask          *AskSpec        `json:"ask,omitempty"`
+	Session      *SessionContext `json:"session,omitempty"`
+}
+
+// ModeConfig 描述全局默认、按项目覆盖的决策路由策略与队列调度偏好。
+type ModeConfig struct {
+	DefaultMode         RoutingMode            `json:"default_mode"`
+	ProjectModes        map[string]RoutingMode `json:"project_modes,omitempty"`
+	AutoReply           string                 `json:"auto_reply"`
+	AutoPickRecommended bool                   `json:"auto_pick_recommended"`
+	Queue               QueueConfig            `json:"queue"`
+}
+
+// DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列）。
+func DefaultModeConfig() ModeConfig {
+	return ModeConfig{
+		DefaultMode:         ModeManual,
+		ProjectModes:        map[string]RoutingMode{},
+		AutoReply:           "继续，按计划全自主开发",
+		AutoPickRecommended: true,
+		Queue:               DefaultQueueConfig(),
+	}
+}
+
+// Clone 返回 ModeConfig 的深拷贝。
+func (m ModeConfig) Clone() ModeConfig {
+	cp := m
+	cp.ProjectModes = make(map[string]RoutingMode, len(m.ProjectModes))
+	for k, v := range m.ProjectModes {
+		cp.ProjectModes[k] = v
+	}
+	cp.Queue = m.Queue.Clone()
+	return cp
+}
+
+// EffectiveMode 返回某项目最终生效的决策路由模式。
+func (m ModeConfig) EffectiveMode(project string) RoutingMode {
+	if project != "" && m.ProjectModes != nil {
+		if pm, ok := m.ProjectModes[project]; ok && pm.IsValid() {
+			return pm
+		}
+	}
+	if m.DefaultMode.IsValid() {
+		return m.DefaultMode
+	}
+	return ModeManual
+}
+
+// EventType 定义 SSE 推送的事件类型。
+type EventType string
+
+const (
+	EventItemCreated EventType = "item.created"
+	EventItemUpdated EventType = "item.updated"
+	EventModeChanged EventType = "mode.changed"
+)
+
+// Event 是 SSE 广播帧携带的载荷结构。
+type Event struct {
+	Type      EventType   `json:"type"`
+	Item      *Item       `json:"item,omitempty"`
+	Mode      *ModeConfig `json:"mode,omitempty"`
+	Timestamp time.Time   `json:"timestamp"`
+}
+
+// ListFilter 定义查询条目列表时的过滤与全文检索条件。
+type ListFilter struct {
+	Status  string
+	Project string
+	Host    string
+	Kind    string
+	Query   string
+}
+
+// ErrNotFound 表示请求的条目不存在。
+var ErrNotFound = errors.New("item not found")
+
+// ErrInvalidInput 表示输入字段未通过契约或安全校验。
+var ErrInvalidInput = errors.New("invalid input")
+
+// ValidateURLRef 校验外部 URL 引用，仅允许 http:// 与 https:// 协议，拒绝 javascript:/file: 等危险 scheme。
+func ValidateURLRef(raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fmt.Errorf("%w: url ref is empty", ErrInvalidInput)
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return fmt.Errorf("%w: malformed url %q: %v", ErrInvalidInput, raw, err)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("%w: disallowed url scheme %q (only http/https allowed)", ErrInvalidInput, parsed.Scheme)
+	}
+	if parsed.Host == "" {
+		return fmt.Errorf("%w: url %q missing host", ErrInvalidInput, raw)
+	}
+	return nil
+}
+
+// InferRefType 根据字符串前缀自动识别候选引用类型（http(s):// 视为 url，否则为 path）。
+func InferRefType(ref string) RefType {
+	lower := strings.ToLower(strings.TrimSpace(ref))
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		return RefURL
+	}
+	return RefPath
+}

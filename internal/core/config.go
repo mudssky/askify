@@ -1,0 +1,409 @@
+package core
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+const (
+	DefaultListenAddr   = "127.0.0.1:4173"
+	DefaultMaxFileMB    = 20
+	DefaultMaxArchiveMB = 50
+)
+
+// S3Config 定义 S3 兼容对象存储连接参数（兼容 RustFS、阿里云 OSS、MinIO、Cloudflare R2）。
+type S3Config struct {
+	Endpoint       string `json:"endpoint,omitempty"`
+	// PublicEndpoint 可选：当 CLI 所在工作机访问 RustFS/OSS 的地址与服务端内网地址不同时指定，留空复用 Endpoint。
+	PublicEndpoint string `json:"public_endpoint,omitempty"`
+	Region         string `json:"region,omitempty"`
+	Bucket         string `json:"bucket,omitempty"`
+	AccessKey      string `json:"access_key,omitempty"`
+	SecretKey      string `json:"secret_key,omitempty"`
+	Prefix         string `json:"prefix,omitempty"`
+	ForcePathStyle *bool  `json:"force_path_style,omitempty"`
+	// DirectUpload 控制 S3 模式下是否默认签发 Presigned PUT URL 让 CLI 直传对象存储（默认 true）。
+	DirectUpload *bool `json:"direct_upload,omitempty"`
+}
+
+// EffectiveForcePathStyle 返回是否使用 path-style 请求（默认 true，原生契合 RustFS / MinIO；
+// 阿里云 OSS 等虚拟主机风格可显式设为 false）。
+func (s S3Config) EffectiveForcePathStyle() bool {
+	if s.ForcePathStyle == nil {
+		return true
+	}
+	return *s.ForcePathStyle
+}
+
+// EffectiveDirectUpload 返回 S3 模式下是否默认启用 CLI 预签名直传（默认 true）。
+func (s S3Config) EffectiveDirectUpload() bool {
+	if s.DirectUpload == nil {
+		return true
+	}
+	return *s.DirectUpload
+}
+
+// IsConfigured 判断 S3 参数是否完整可用。
+func (s S3Config) IsConfigured() bool {
+	return strings.TrimSpace(s.Endpoint) != "" &&
+		strings.TrimSpace(s.Bucket) != "" &&
+		strings.TrimSpace(s.AccessKey) != "" &&
+		strings.TrimSpace(s.SecretKey) != ""
+}
+
+// StorageConfig 控制文件上传与资产落盘策略。
+type StorageConfig struct {
+	// Driver 取值 "local"（默认，服务端本地 blobs 目录）或 "s3"（RustFS / 阿里云 OSS 等）。
+	// 留空时若 S3 参数完整则自动选择 "s3"，否则回落 "local"。
+	Driver       string   `json:"driver,omitempty"`
+	MaxFileMB    int      `json:"max_file_mb,omitempty"`
+	MaxArchiveMB int      `json:"max_archive_mb,omitempty"`
+	S3           S3Config `json:"s3,omitempty"`
+}
+
+// EffectiveDriver 返回最终生效的存储后端驱动。
+func (s StorageConfig) EffectiveDriver() string {
+	d := strings.ToLower(strings.TrimSpace(s.Driver))
+	if d == "s3" || d == "local" {
+		return d
+	}
+	if s.S3.IsConfigured() {
+		return "s3"
+	}
+	return "local"
+}
+
+// MaxFileBytes 返回单文件默认上传字节阈值。
+func (s StorageConfig) MaxFileBytes() int64 {
+	mb := s.MaxFileMB
+	if mb <= 0 {
+		mb = DefaultMaxFileMB
+	}
+	return int64(mb) * 1024 * 1024
+}
+
+// MaxArchiveBytes 返回 HTML 原型目录打包上传字节阈值。
+func (s StorageConfig) MaxArchiveBytes() int64 {
+	mb := s.MaxArchiveMB
+	if mb <= 0 {
+		mb = DefaultMaxArchiveMB
+	}
+	return int64(mb) * 1024 * 1024
+}
+
+// Config 保存 agent-bench 的持久化配置（存储在 config.json）。
+// 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .agent-bench.json < ABENCH_* 环境变量 < CLI 参数。
+type Config struct {
+	Listen    string        `json:"listen,omitempty"`
+	Server    string        `json:"server,omitempty"`
+	Token     string        `json:"token,omitempty"`
+	NtfyURL   string        `json:"ntfy_url,omitempty"`
+	NtfyToken string        `json:"ntfy_token,omitempty"`
+	PublicURL string        `json:"public_url,omitempty"`
+	Storage   StorageConfig `json:"storage,omitempty"`
+	Mode      ModeConfig    `json:"mode"`
+}
+
+// DefaultConfig 返回带默认监听地址、默认存储阈值与默认人工路由模式的配置。
+func DefaultConfig() Config {
+	return Config{
+		Listen: DefaultListenAddr,
+		Storage: StorageConfig{
+			MaxFileMB:    DefaultMaxFileMB,
+			MaxArchiveMB: DefaultMaxArchiveMB,
+		},
+		Mode: DefaultModeConfig(),
+	}
+}
+
+// LoadConfig 从指定路径读取配置文件；文件不存在时返回默认配置且不报错。
+func LoadConfig(path string) (Config, error) {
+	cfg := DefaultConfig()
+	if err := mergeConfigFile(&cfg, path); err != nil {
+		return cfg, err
+	}
+	normalizeConfig(&cfg)
+	return cfg, nil
+}
+
+// LoadLayeredConfig 按「默认值 < 全局配置 < 项目级 .agent-bench.json < 环境变量」顺序分层合并配置，
+// 纯标准库实现，不引入 Viper/Koanf 等重型依赖。
+func LoadLayeredConfig(globalPath, projectPath string, getenv func(string) string) (Config, error) {
+	cfg := DefaultConfig()
+	if globalPath != "" {
+		if err := mergeConfigFile(&cfg, globalPath); err != nil {
+			return cfg, err
+		}
+	}
+	if projectPath != "" {
+		if err := mergeConfigFile(&cfg, projectPath); err != nil {
+			return cfg, err
+		}
+	}
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	applyEnvOverrides(&cfg, getenv)
+	normalizeConfig(&cfg)
+	return cfg, nil
+}
+
+// FindProjectConfigPath 从起始目录向上查找可选的项目级 .agent-bench.json（遇 .git 根目录即停）。
+func FindProjectConfigPath(startDir string) string {
+	dir := filepath.Clean(startDir)
+	for {
+		cand := filepath.Join(dir, ".agent-bench.json")
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+			return cand
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return ""
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+func mergeConfigFile(dst *Config, path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("read config %s: %w", path, err)
+	}
+	// 用原始 map 检查哪些字段实际出现在本层文件中，确保下层非零默认值不会被上层缺省零值覆盖。
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("parse config %s: %w", path, err)
+	}
+	var layer Config
+	if err := json.Unmarshal(data, &layer); err != nil {
+		return fmt.Errorf("decode config %s: %w", path, err)
+	}
+
+	if _, ok := raw["listen"]; ok && layer.Listen != "" {
+		dst.Listen = layer.Listen
+	}
+	if _, ok := raw["server"]; ok && layer.Server != "" {
+		dst.Server = layer.Server
+	}
+	if _, ok := raw["token"]; ok && layer.Token != "" {
+		dst.Token = layer.Token
+	}
+	if _, ok := raw["ntfy_url"]; ok && layer.NtfyURL != "" {
+		dst.NtfyURL = layer.NtfyURL
+	}
+	if _, ok := raw["ntfy_token"]; ok && layer.NtfyToken != "" {
+		dst.NtfyToken = layer.NtfyToken
+	}
+	if _, ok := raw["public_url"]; ok && layer.PublicURL != "" {
+		dst.PublicURL = layer.PublicURL
+	}
+	if _, ok := raw["storage"]; ok {
+		mergeStorage(&dst.Storage, layer.Storage)
+	}
+	if rawMode, ok := raw["mode"]; ok {
+		mergeMode(&dst.Mode, layer.Mode, rawMode)
+	}
+	return nil
+}
+
+func mergeStorage(dst *StorageConfig, src StorageConfig) {
+	if src.Driver != "" {
+		dst.Driver = src.Driver
+	}
+	if src.MaxFileMB > 0 {
+		dst.MaxFileMB = src.MaxFileMB
+	}
+	if src.MaxArchiveMB > 0 {
+		dst.MaxArchiveMB = src.MaxArchiveMB
+	}
+	if src.S3.Endpoint != "" {
+		dst.S3.Endpoint = src.S3.Endpoint
+	}
+	if src.S3.PublicEndpoint != "" {
+		dst.S3.PublicEndpoint = src.S3.PublicEndpoint
+	}
+	if src.S3.Region != "" {
+		dst.S3.Region = src.S3.Region
+	}
+	if src.S3.Bucket != "" {
+		dst.S3.Bucket = src.S3.Bucket
+	}
+	if src.S3.AccessKey != "" {
+		dst.S3.AccessKey = src.S3.AccessKey
+	}
+	if src.S3.SecretKey != "" {
+		dst.S3.SecretKey = src.S3.SecretKey
+	}
+	if src.S3.Prefix != "" {
+		dst.S3.Prefix = src.S3.Prefix
+	}
+	if src.S3.ForcePathStyle != nil {
+		v := *src.S3.ForcePathStyle
+		dst.S3.ForcePathStyle = &v
+	}
+	if src.S3.DirectUpload != nil {
+		v := *src.S3.DirectUpload
+		dst.S3.DirectUpload = &v
+	}
+}
+
+func mergeMode(dst *ModeConfig, src ModeConfig, rawMode json.RawMessage) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(rawMode, &fields) != nil {
+		return
+	}
+	if _, ok := fields["default_mode"]; ok && src.DefaultMode.IsValid() {
+		dst.DefaultMode = src.DefaultMode
+	}
+	if _, ok := fields["auto_reply"]; ok && src.AutoReply != "" {
+		dst.AutoReply = src.AutoReply
+	}
+	if _, ok := fields["auto_pick_recommended"]; ok {
+		dst.AutoPickRecommended = src.AutoPickRecommended
+	}
+	if _, ok := fields["project_modes"]; ok {
+		if dst.ProjectModes == nil {
+			dst.ProjectModes = map[string]RoutingMode{}
+		}
+		for k, v := range src.ProjectModes {
+			dst.ProjectModes[k] = v
+		}
+	}
+	if rawQueue, ok := fields["queue"]; ok {
+		var qFields map[string]json.RawMessage
+		if json.Unmarshal(rawQueue, &qFields) == nil {
+			if _, ok := qFields["order"]; ok && src.Queue.Order.IsValid() {
+				dst.Queue.Order = src.Queue.Order
+			}
+			if _, ok := qFields["auto_advance"]; ok {
+				dst.Queue.AutoAdvance = src.Queue.AutoAdvance
+			}
+			if _, ok := qFields["boost_escalated"]; ok {
+				dst.Queue.BoostEscalated = src.Queue.BoostEscalated
+			}
+			if _, ok := qFields["boost_ask"]; ok {
+				dst.Queue.BoostAsk = src.Queue.BoostAsk
+			}
+			if _, ok := qFields["project_priorities"]; ok {
+				if dst.Queue.ProjectPriorities == nil {
+					dst.Queue.ProjectPriorities = map[string]ItemPriority{}
+				}
+				for k, v := range src.Queue.ProjectPriorities {
+					dst.Queue.ProjectPriorities[k] = v
+				}
+			}
+		}
+	}
+}
+
+func applyEnvOverrides(cfg *Config, getenv func(string) string) {
+	setStr := func(key string, dst *string) {
+		if v := strings.TrimSpace(getenv(key)); v != "" {
+			*dst = v
+		}
+	}
+	setStr("ABENCH_LISTEN", &cfg.Listen)
+	setStr("ABENCH_SERVER", &cfg.Server)
+	setStr("ABENCH_TOKEN", &cfg.Token)
+	setStr("ABENCH_NTFY_URL", &cfg.NtfyURL)
+	setStr("ABENCH_NTFY_TOKEN", &cfg.NtfyToken)
+	setStr("ABENCH_PUBLIC_URL", &cfg.PublicURL)
+	setStr("ABENCH_STORAGE_DRIVER", &cfg.Storage.Driver)
+	setStr("ABENCH_S3_ENDPOINT", &cfg.Storage.S3.Endpoint)
+	setStr("ABENCH_S3_PUBLIC_ENDPOINT", &cfg.Storage.S3.PublicEndpoint)
+	setStr("ABENCH_S3_REGION", &cfg.Storage.S3.Region)
+	setStr("ABENCH_S3_BUCKET", &cfg.Storage.S3.Bucket)
+	setStr("ABENCH_S3_ACCESS_KEY", &cfg.Storage.S3.AccessKey)
+	setStr("ABENCH_S3_SECRET_KEY", &cfg.Storage.S3.SecretKey)
+	setStr("ABENCH_S3_PREFIX", &cfg.Storage.S3.Prefix)
+
+	if v := strings.TrimSpace(getenv("ABENCH_S3_PATH_STYLE")); v != "" {
+		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+		cfg.Storage.S3.ForcePathStyle = &b
+	}
+	if v := strings.TrimSpace(getenv("ABENCH_S3_DIRECT_UPLOAD")); v != "" {
+		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+		cfg.Storage.S3.DirectUpload = &b
+	}
+	if v := strings.TrimSpace(getenv("ABENCH_MAX_FILE_MB")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.Storage.MaxFileMB = n
+		}
+	}
+	if v := strings.TrimSpace(getenv("ABENCH_MAX_ARCHIVE_MB")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.Storage.MaxArchiveMB = n
+		}
+	}
+}
+
+func normalizeConfig(cfg *Config) {
+	if cfg.Listen == "" {
+		cfg.Listen = DefaultListenAddr
+	}
+	if cfg.Storage.MaxFileMB <= 0 {
+		cfg.Storage.MaxFileMB = DefaultMaxFileMB
+	}
+	if cfg.Storage.MaxArchiveMB <= 0 {
+		cfg.Storage.MaxArchiveMB = DefaultMaxArchiveMB
+	}
+	if !cfg.Mode.DefaultMode.IsValid() {
+		cfg.Mode.DefaultMode = ModeManual
+	}
+	if cfg.Mode.AutoReply == "" {
+		cfg.Mode.AutoReply = DefaultModeConfig().AutoReply
+	}
+	if cfg.Mode.ProjectModes == nil {
+		cfg.Mode.ProjectModes = map[string]RoutingMode{}
+	}
+	if !cfg.Mode.Queue.Order.IsValid() {
+		cfg.Mode.Queue = DefaultQueueConfig()
+	}
+	if cfg.Mode.Queue.ProjectPriorities == nil {
+		cfg.Mode.Queue.ProjectPriorities = map[string]ItemPriority{}
+	}
+}
+
+// SaveConfig 将配置以 0600 权限原子写入磁盘，避免 Token 或 S3 Secret 泄露或半写损坏。
+func SaveConfig(path string, cfg Config) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("mkdir config dir: %w", err)
+	}
+	raw, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal config: %w", err)
+	}
+	raw = append(raw, '\n')
+
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("write temp config: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("replace config: %w", err)
+	}
+	return nil
+}
+
+// GenerateToken 生成 32 字节（64 位十六进制）高熵随机鉴权 Token。
+func GenerateToken() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("generate random token: %w", err)
+	}
+	return hex.EncodeToString(buf), nil
+}

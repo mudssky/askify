@@ -1,0 +1,457 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestStoreLifecycleAndJSONLReplay(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	now := base
+
+	store, err := NewStore(StoreOptions{
+		DataDir: dir,
+		Now:     func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+
+	evCh, unsub := store.Bus().Subscribe(16)
+	defer unsub()
+
+	created, err := store.CreateItem(CreateItemRequest{
+		Kind:    KindVisual,
+		Title:   "改前 vs 改后",
+		Project: "demo",
+		Candidates: []Candidate{
+			{ID: "before", Label: "改前", RefType: RefPath, Ref: filepath.Join(dir, "before.png")},
+			{ID: "after", Label: "改后", RefType: RefURL, Ref: "http://127.0.0.1:5173/preview"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem failed: %v", err)
+	}
+	if created.ID != "ab-20261219-001" {
+		t.Fatalf("unexpected id: %s", created.ID)
+	}
+	if created.Status != StatusPending {
+		t.Fatalf("expected pending, got %s", created.Status)
+	}
+	if created.Candidates[0].AssetID != "a1" {
+		t.Fatalf("expected path candidate to receive asset_id a1, got %q", created.Candidates[0].AssetID)
+	}
+	if created.Candidates[1].AssetID != "" {
+		t.Fatalf("url candidate should not get asset_id, got %q", created.Candidates[1].AssetID)
+	}
+
+	select {
+	case ev := <-evCh:
+		if ev.Type != EventItemCreated || ev.Item.ID != created.ID {
+			t.Fatalf("unexpected created event: %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for created event")
+	}
+
+	// 并发测试 Wait 唤醒
+	var wg sync.WaitGroup
+	wg.Add(1)
+	var waited *Item
+	var waitErr error
+	go func() {
+		defer wg.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		waited, waitErr = store.Wait(ctx, created.ID)
+	}()
+
+	time.Sleep(30 * time.Millisecond)
+	now = base.Add(2 * time.Minute)
+
+	updated, err := store.SubmitFeedback(created.ID, Feedback{
+		Decision: StatusChangesRequested,
+		Winner:   "after",
+		Comment:  "按钮间距再收紧 4px",
+	})
+	if err != nil {
+		t.Fatalf("SubmitFeedback failed: %v", err)
+	}
+	if updated.Status != StatusChangesRequested || updated.Feedback.AnsweredBy != "human" {
+		t.Fatalf("unexpected updated item: %+v", updated)
+	}
+
+	wg.Wait()
+	if waitErr != nil || waited == nil || waited.Status != StatusChangesRequested {
+		t.Fatalf("Wait did not wake cleanly: item=%+v err=%v", waited, waitErr)
+	}
+
+	// 重复提交应拒绝
+	if _, err := store.SubmitFeedback(created.ID, Feedback{Decision: StatusApproved}); !errors.Is(err, ErrAlreadyDecided) {
+		t.Fatalf("expected ErrAlreadyDecided, got %v", err)
+	}
+
+	// 重启新 Store 验证 JSONL 回放与 ID 续号
+	reloaded, err := NewStore(StoreOptions{
+		DataDir: dir,
+		Now:     func() time.Time { return base.Add(3 * time.Minute) },
+	})
+	if err != nil {
+		t.Fatalf("reload NewStore failed: %v", err)
+	}
+	got, ok := reloaded.GetItem(created.ID)
+	if !ok || got.Status != StatusChangesRequested || got.Feedback.Comment != "按钮间距再收紧 4px" {
+		t.Fatalf("replayed item mismatch: ok=%v item=%+v", ok, got)
+	}
+
+	second, err := reloaded.CreateItem(CreateItemRequest{
+		Kind:  KindMarkdown,
+		Title: "第二条记录",
+	})
+	if err != nil {
+		t.Fatalf("second CreateItem failed: %v", err)
+	}
+	if second.ID != "ab-20261219-002" {
+		t.Fatalf("expected sequence continuation ab-20261219-002, got %s", second.ID)
+	}
+}
+
+func TestResponderThreeStatesAndEscapeHatch(t *testing.T) {
+	dir := t.TempDir()
+	mode := DefaultModeConfig()
+	mode.DefaultMode = ModeAuto
+	mode.AutoReply = "自动放行继续开发"
+	mode.ProjectModes = map[string]RoutingMode{
+		"prod-deploy": ModeManual,
+		"multi-agent": ModeSupervisor,
+	}
+
+	store, err := NewStore(StoreOptions{
+		DataDir: dir,
+		Mode:    mode,
+	})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+
+	// 1. auto 模式下 ask 选中 recommended 项
+	askAuto, err := store.CreateItem(CreateItemRequest{
+		Kind:    KindAsk,
+		Title:   "选哪种鉴权？",
+		Project: "normal-app",
+		Ask: &AskSpec{
+			Options: []AskOption{
+				{Key: "cookie", Label: "自动种 Cookie", Recommended: true},
+				{Key: "token", Label: "手动粘贴"},
+			},
+			AllowFreeText: true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("create auto ask failed: %v", err)
+	}
+	if askAuto.Status != StatusAnswered || askAuto.Feedback == nil || askAuto.Feedback.AnsweredBy != "auto-rule" {
+		t.Fatalf("expected auto-rule answered, got %+v", askAuto)
+	}
+	if len(askAuto.Feedback.SelectedOptions) != 1 || askAuto.Feedback.SelectedOptions[0] != "cookie" {
+		t.Fatalf("expected recommended option cookie, got %+v", askAuto.Feedback.SelectedOptions)
+	}
+
+	// 2. 安全逃生舱：require_human=true 即使在 auto 模式也必须停留 pending
+	dangerous, err := store.CreateItem(CreateItemRequest{
+		Kind:         KindAsk,
+		Title:        "是否强制重置生产数据库？",
+		Project:      "normal-app",
+		RequireHuman: true,
+	})
+	if err != nil {
+		t.Fatalf("create require_human item failed: %v", err)
+	}
+	if dangerous.Status != StatusPending {
+		t.Fatalf("require_human item must remain pending even in auto mode, got %s", dangerous.Status)
+	}
+
+	// 3. 项目覆盖为 manual：停留 pending
+	manualProj, err := store.CreateItem(CreateItemRequest{
+		Kind:    KindVisual,
+		Title:   "发布前验收",
+		Project: "prod-deploy",
+	})
+	if err != nil {
+		t.Fatalf("create manual project item failed: %v", err)
+	}
+	if manualProj.Status != StatusPending {
+		t.Fatalf("manual project override should stay pending, got %s", manualProj.Status)
+	}
+
+	// 4. 项目覆盖为 supervisor：保持 pending，可由主 Agent 升级转人工或代答
+	supItem, err := store.CreateItem(CreateItemRequest{
+		Kind:    KindAsk,
+		Title:   "子 Agent 询问接口拆分",
+		Project: "multi-agent",
+	})
+	if err != nil {
+		t.Fatalf("create supervisor item failed: %v", err)
+	}
+	if supItem.Status != StatusPending {
+		t.Fatalf("supervisor item should stay pending, got %s", supItem.Status)
+	}
+
+	esc, err := store.EscalateItem(supItem.ID, "agent:supervisor", "涉及对外契约变更，需真人拍板")
+	if err != nil {
+		t.Fatalf("EscalateItem failed: %v", err)
+	}
+	if !esc.Escalated || !esc.RequireHuman || esc.Status != StatusPending {
+		t.Fatalf("unexpected escalated state: %+v", esc)
+	}
+}
+
+func TestQueuePrioritySortingAndAutoBoost(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	tick := 0
+	nextTime := func() time.Time {
+		tick++
+		return base.Add(time.Duration(tick) * time.Second)
+	}
+
+	mode := DefaultModeConfig()
+	mode.Queue.ProjectPriorities = map[string]ItemPriority{
+		"focus-app": PriorityHigh,
+	}
+
+	store, err := NewStore(StoreOptions{
+		DataDir: dir,
+		Mode:    mode,
+		Now:     nextTime,
+	})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+
+	// 按时间顺序依次入队
+	lowItem, _ := store.CreateItem(CreateItemRequest{Kind: KindMarkdown, Title: "低优报告", Priority: PriorityLow})
+	normalFirst, _ := store.CreateItem(CreateItemRequest{Kind: KindVisual, Title: "普通截图-早"})
+	askAutoHigh, _ := store.CreateItem(CreateItemRequest{Kind: KindAsk, Title: "阻塞提问(自动high)"})
+	projHigh, _ := store.CreateItem(CreateItemRequest{Kind: KindVisual, Title: "重点项目(项目默认high)", Project: "focus-app"})
+	normalSecond, _ := store.CreateItem(CreateItemRequest{Kind: KindVisual, Title: "普通截图-晚"})
+	urgentItem, _ := store.CreateItem(CreateItemRequest{Kind: KindVisual, Title: "紧急缺陷", Priority: PriorityUrgent})
+
+	if askAutoHigh.Priority != PriorityHigh {
+		t.Fatalf("expected ask to auto-boost to high, got %s", askAutoHigh.Priority)
+	}
+	if projHigh.Priority != PriorityHigh {
+		t.Fatalf("expected focus-app item to inherit high, got %s", projHigh.Priority)
+	}
+
+	// 将最晚的普通项由主 Agent 升级转人工，开启 boost_escalated 应自动置顶
+	if _, err := store.EscalateItem(normalSecond.ID, "agent:lead", "转人工"); err != nil {
+		t.Fatalf("escalate failed: %v", err)
+	}
+
+	// 默认 priority_fifo：escalated(normalSecond) > urgent > askAutoHigh(早) > projHigh(晚) > normalFirst > lowItem
+	got := store.ListItems(ListFilter{Status: "pending"})
+	wantIDs := []string{
+		normalSecond.ID,
+		urgentItem.ID,
+		askAutoHigh.ID,
+		projHigh.ID,
+		normalFirst.ID,
+		lowItem.ID,
+	}
+	if len(got) != len(wantIDs) {
+		t.Fatalf("len mismatch: got %d want %d", len(got), len(wantIDs))
+	}
+	for i, wid := range wantIDs {
+		if got[i].ID != wid {
+			t.Fatalf("priority_fifo index %d: got %s (%s), want %s", i, got[i].ID, got[i].Title, wid)
+		}
+	}
+
+	// 切换为 pure FIFO，忽略优先级，完全按创建时间升序
+	mode.Queue.Order = QueueFIFO
+	if _, err := store.SetMode(mode); err != nil {
+		t.Fatalf("SetMode FIFO failed: %v", err)
+	}
+	fifoGot := store.ListItems(ListFilter{Status: "pending"})
+	if fifoGot[0].ID != lowItem.ID || fifoGot[len(fifoGot)-1].ID != urgentItem.ID {
+		t.Fatalf("expected FIFO order from lowItem to urgentItem, got first=%s last=%s", fifoGot[0].ID, fifoGot[len(fifoGot)-1].ID)
+	}
+}
+
+func TestValidateURLRefSecurity(t *testing.T) {
+	valid := []string{"http://127.0.0.1:5173/demo", "https://example.com/a/b?x=1"}
+	for _, u := range valid {
+		if err := ValidateURLRef(u); err != nil {
+			t.Fatalf("expected valid url %q, got %v", u, err)
+		}
+	}
+	invalid := []string{"javascript:alert(1)", "file:///etc/passwd", "data:text/html,<h1>x</h1>", "ftp://example.com/a", ""}
+	for _, u := range invalid {
+		if err := ValidateURLRef(u); err == nil {
+			t.Fatalf("expected dangerous url %q to be rejected", u)
+		}
+	}
+}
+
+func TestConfigPersistenceAndNtfyDoorbell(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	tok, err := GenerateToken()
+	if err != nil || len(tok) != 64 {
+		t.Fatalf("GenerateToken invalid: len=%d err=%v", len(tok), err)
+	}
+
+	cfg := DefaultConfig()
+	cfg.Token = tok
+	cfg.Mode.DefaultMode = ModeSupervisor
+	cfg.Mode.Queue.AutoAdvance = false
+	if err := SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveConfig failed: %v", err)
+	}
+
+	info, err := os.Stat(cfgPath)
+	if err != nil {
+		t.Fatalf("stat config failed: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("expected 0600 permissions for config containing token, got %o", info.Mode().Perm())
+	}
+
+	loaded, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	if loaded.Token != tok || loaded.Mode.DefaultMode != ModeSupervisor || loaded.Mode.Queue.AutoAdvance {
+		t.Fatalf("loaded config mismatch: %+v", loaded)
+	}
+
+	// 测试 ntfy 门铃异步触发
+	var gotTitle, gotClick, gotAuth string
+	done := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTitle = r.Header.Get("Title")
+		gotClick = r.Header.Get("Click")
+		gotAuth = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusOK)
+		select {
+		case done <- struct{}{}:
+		default:
+		}
+	}))
+	defer srv.Close()
+
+	store, err := NewStore(StoreOptions{
+		DataDir:  t.TempDir(),
+		Notifier: NewNtfyNotifier(srv.URL, "secret-ntfy", "http://127.0.0.1:4173"),
+	})
+	if err != nil {
+		t.Fatalf("NewStore with notifier failed: %v", err)
+	}
+	item, err := store.CreateItem(CreateItemRequest{Kind: KindAsk, Title: "需要人工确认"})
+	if err != nil {
+		t.Fatalf("CreateItem failed: %v", err)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for ntfy webhook call")
+	}
+	if gotTitle != "[agent-bench] 需要人工确认" || gotAuth != "Bearer secret-ntfy" || gotClick != "http://127.0.0.1:4173/?item="+item.ID {
+		t.Fatalf("unexpected ntfy headers: title=%q click=%q auth=%q", gotTitle, gotClick, gotAuth)
+	}
+	_ = store.Close()
+}
+
+func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewStore(StoreOptions{DataDir: dir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	if store.DBDriver() != "sqlite" {
+		t.Fatalf("expected sqlite driver, got %s", store.DBDriver())
+	}
+
+	_, err = store.CreateItem(CreateItemRequest{
+		Kind:    KindVisual,
+		Title:   "播放器首页暗色皮肤验收",
+		Project: "apps/melo",
+		Host:    "linux-dev-01",
+		Candidates: []Candidate{
+			{ID: "opt-1", Label: "深灰暗房", RefType: RefBlob, Ref: "sha256-abc123"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create visual failed: %v", err)
+	}
+	_, err = store.CreateItem(CreateItemRequest{
+		Kind:    KindAsk,
+		Title:   "RustFS S3 bucket naming confirmation",
+		Project: "infra/storage",
+		Host:    "mac-mini",
+	})
+	if err != nil {
+		t.Fatalf("create ask failed: %v", err)
+	}
+
+	// 中文子串搜索
+	zhHits := store.ListItems(ListFilter{Status: "all", Query: "暗色皮肤"})
+	if len(zhHits) != 1 || zhHits[0].Host != "linux-dev-01" {
+		t.Fatalf("expected 1 Chinese search hit, got %+v", zhHits)
+	}
+	// 英文 FTS5 前缀搜索
+	enHits := store.ListItems(ListFilter{Status: "all", Query: "RustFS"})
+	if len(enHits) != 1 || enHits[0].Host != "mac-mini" {
+		t.Fatalf("expected 1 English FTS hit, got %+v", enHits)
+	}
+	// Host 过滤
+	hostHits := store.ListItems(ListFilter{Status: "all", Host: "mac-mini"})
+	if len(hostHits) != 1 || hostHits[0].Project != "infra/storage" {
+		t.Fatalf("expected 1 host hit, got %+v", hostHits)
+	}
+
+	// 测试纯标准库多层配置合并：默认 < 全局 < 项目 < 环境变量
+	cfgDir := t.TempDir()
+	globalCfg := filepath.Join(cfgDir, "global.json")
+	projectCfg := filepath.Join(cfgDir, ".agent-bench.json")
+	_ = os.WriteFile(globalCfg, []byte(`{
+		"server": "http://10.0.0.1:4173",
+		"storage": { "max_file_mb": 30, "s3": { "endpoint": "http://127.0.0.1:9000", "bucket": "bench" } },
+		"mode": { "default_mode": "manual", "queue": { "auto_advance": false } }
+	}`), 0o600)
+	_ = os.WriteFile(projectCfg, []byte(`{
+		"storage": { "max_file_mb": 64 },
+		"mode": { "default_mode": "supervisor" }
+	}`), 0o600)
+
+	envMap := map[string]string{
+		"ABENCH_S3_ACCESS_KEY": "ak-demo",
+		"ABENCH_S3_SECRET_KEY": "sk-demo",
+		"ABENCH_TOKEN":         "env-token",
+	}
+	merged, err := LoadLayeredConfig(globalCfg, projectCfg, func(k string) string { return envMap[k] })
+	if err != nil {
+		t.Fatalf("LoadLayeredConfig failed: %v", err)
+	}
+	if merged.Server != "http://10.0.0.1:4173" || merged.Token != "env-token" {
+		t.Fatalf("unexpected server/token merge: %+v", merged)
+	}
+	if merged.Storage.MaxFileMB != 64 || merged.Storage.EffectiveDriver() != "s3" || !merged.Storage.S3.EffectiveForcePathStyle() {
+		t.Fatalf("unexpected storage merge: %+v", merged.Storage)
+	}
+	if merged.Mode.DefaultMode != ModeSupervisor || merged.Mode.Queue.AutoAdvance {
+		t.Fatalf("expected project mode=supervisor and preserved global auto_advance=false, got %+v", merged.Mode)
+	}
+}
+
