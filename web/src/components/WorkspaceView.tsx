@@ -166,9 +166,9 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
   const [eventOnlyFail, setEventOnlyFail] = useState(false)
   const [eventQuery, setEventQuery] = useState('')
 
-  // 半屏 / 宽屏可切换文档抽屉（Drawer）
+  // 半屏抽屉 / 全屏铺满可切换文档抽屉（Drawer）
   const [drawerCtx, setDrawerCtx] = useState<DrawerContext | null>(null)
-  const [drawerWide, setDrawerWide] = useState(false)
+  const [drawerFullscreen, setDrawerFullscreen] = useState(false)
   const [activeDoc, setActiveDoc] = useState<WorkspaceDocResponse | null>(null)
   const [docLoading, setDocLoading] = useState(false)
   const [docError, setDocError] = useState<string | null>(null)
@@ -185,23 +185,28 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
 
   const closeDrawer = useCallback(() => {
     setDrawerCtx(null)
+    setDrawerFullscreen(false)
     setActiveDoc(null)
     setDocError(null)
   }, [])
 
-  // Esc 快捷关闭文档抽屉
+  // Esc 快捷键：全屏时先退出全屏回到半屏抽屉，半屏时关闭抽屉
   useEffect(() => {
     if (!drawerCtx) {
       return
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        closeDrawer()
+        if (drawerFullscreen) {
+          setDrawerFullscreen(false)
+        } else {
+          closeDrawer()
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [drawerCtx, closeDrawer])
+  }, [drawerCtx, drawerFullscreen, closeDrawer])
 
   const loadOverview = useCallback(async () => {
     if (!selectedWsId) {
@@ -1639,29 +1644,36 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
         )}
       </div>
 
-      {/* 右侧覆盖式半屏 / 宽屏文档抽屉（Drawer）：默认 52vw，可一键切 80vw 宽屏阅读 */}
+      {/* 右侧覆盖式文档抽屉（Drawer）：默认 50vw 半屏，点击「全屏」直接 100vw × 100vh 铺满整个视口 */}
       {drawerCtx && (
         <div className="fixed inset-0 z-40 flex justify-end">
-          <div
-            aria-hidden="true"
-            onClick={closeDrawer}
-            className="absolute inset-0 bg-black/35 backdrop-blur-[1px]"
-          />
+          {!drawerFullscreen && (
+            <div
+              aria-hidden="true"
+              onClick={closeDrawer}
+              className="absolute inset-0 bg-black/35 backdrop-blur-[1px]"
+            />
+          )}
           <aside
             role="dialog"
             aria-modal="true"
             aria-label="文档预览抽屉"
-            className="relative z-10 flex h-full flex-col border-l shadow-2xl transition-[width] duration-150"
+            className={`relative z-10 flex h-screen min-h-0 flex-col transition-[width] duration-150 ${
+              drawerFullscreen ? 'w-screen border-0 shadow-none' : 'border-l shadow-2xl'
+            }`}
             style={{
-              width: drawerWide ? 'min(82vw, 1180px)' : 'min(52vw, 760px)',
-              minWidth: 'min(94vw, 520px)',
+              width: drawerFullscreen ? '100vw' : 'min(94vw, max(50vw, 520px))',
+              maxWidth: drawerFullscreen ? '100vw' : '94vw',
+              height: '100vh',
               borderColor: 'var(--ab-border)',
               background: 'var(--ab-surface)',
             }}
           >
-            {/* 抽屉头：标题 + 任务元信息 + 半屏/宽屏切换 + 关闭 */}
+            {/* 抽屉头：标题 + 任务元信息 + 全屏铺满切换 + 关闭 */}
             <header
-              className="flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5"
+              className={`flex shrink-0 items-start justify-between gap-3 border-b py-3.5 ${
+                drawerFullscreen ? 'px-6 lg:px-10' : 'px-5'
+              }`}
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             >
               <div className="min-w-0 flex-1 space-y-1">
@@ -1709,22 +1721,23 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setDrawerWide((w) => !w)}
-                  title={drawerWide ? '恢复半屏宽度' : '展开宽屏阅读'}
-                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+                  onClick={() => setDrawerFullscreen((v) => !v)}
+                  title={drawerFullscreen ? '退出全屏，恢复半屏抽屉 (Esc)' : '铺满整个屏幕阅读'}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-muted)',
+                    borderColor: drawerFullscreen ? 'var(--ab-accent)' : 'var(--ab-control)',
+                    background: drawerFullscreen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                    color: drawerFullscreen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    fontWeight: drawerFullscreen ? 600 : 400,
                   }}
                 >
-                  {drawerWide ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                  <span className="hidden sm:inline">{drawerWide ? '半屏' : '宽屏'}</span>
+                  {drawerFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  <span className="hidden sm:inline">{drawerFullscreen ? '退出全屏' : '全屏'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={closeDrawer}
-                  title="关闭抽屉 (Esc)"
+                  title="关闭抽屉"
                   aria-label="关闭文档抽屉"
                   className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
                   style={{
@@ -1741,7 +1754,9 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
             {/* 若任务有多篇 Markdown 文档，顶部提供标签页快速切换（含 research/*.md） */}
             {drawerCtx.docPaths.length > 1 && (
               <div
-                className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-5 py-2"
+                className={`flex shrink-0 items-center gap-1.5 overflow-x-auto border-b py-2 ${
+                  drawerFullscreen ? 'px-6 lg:px-10' : 'px-5'
+                }`}
                 style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
               >
                 {drawerCtx.docPaths.map((docPath) => {
@@ -1768,8 +1783,12 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
               </div>
             )}
 
-            {/* 抽屉正文区 */}
-            <div className="flex-1 overflow-y-auto px-6 py-5">
+            {/* 抽屉正文区：吃满剩余高度，全屏时充分舒展宽度 */}
+            <div
+              className={`min-h-0 flex-1 overflow-y-auto ${
+                drawerFullscreen ? 'px-6 py-6 lg:px-14' : 'px-6 py-5'
+              }`}
+            >
               {drawerCtx.task?.description && drawerCtx.docPaths.length === 0 ? (
                 <div className="space-y-3">
                   <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
