@@ -16,6 +16,7 @@ import (
 )
 
 func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
+	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -58,6 +59,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 			"-o", "cookie:首次链接自动种 Cookie（推荐）",
 			"-o", "token:手动粘贴 Token",
 			"--project", "agent-bench",
+			"--no-session",
 			"--timeout", "5s",
 		)
 		askDone <- struct {
@@ -215,5 +217,29 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 	}
 	if strings.TrimSpace(hcOut.String()) != "ok" {
 		t.Fatalf("unexpected healthcheck stdout: %q", hcOut.String())
+	}
+
+	// 9. 验证 abench guide 按需自述各主题及非法主题拒绝
+	for _, tc := range []struct {
+		args    []string
+		wantSub string
+	}{
+		{[]string{"guide"}, "abench ask"},
+		{[]string{"guide", "ask"}, "--require-human"},
+		{[]string{"guide", "push"}, "--serve-assets"},
+		{[]string{"guide", "wait"}, "abench collect"},
+		{[]string{"guide", "snippet"}, "abench guide"},
+	} {
+		var gOut, gErr bytes.Buffer
+		if err := runCLI(tc.args, cliIO{in: strings.NewReader(""), out: &gOut, err: &gErr}); err != nil {
+			t.Fatalf("runCLI(%v) failed: %v", tc.args, err)
+		}
+		if !strings.Contains(gOut.String(), tc.wantSub) {
+			t.Fatalf("runCLI(%v) missing %q in %q", tc.args, tc.wantSub, gOut.String())
+		}
+	}
+	var badOut, badErr bytes.Buffer
+	if err := runCLI([]string{"guide", "nonexistent"}, cliIO{in: strings.NewReader(""), out: &badOut, err: &badErr}); err == nil {
+		t.Fatal("expected unknown guide topic to fail")
 	}
 }

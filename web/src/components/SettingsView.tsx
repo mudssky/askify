@@ -47,12 +47,8 @@ interface SettingsViewProps {
   onSoundSettingsChange: (next: SoundSettings) => void
 }
 
-const PROMPT_TEMPLATE = `需要向用户提问拍板、展示单份页面/截图/报告，或对比多个 UI 方案时，优先使用 \`abench\`（或 MCP \`agent_bench\`）而非终端内置 Ask UI：
-- 提问决策：\`abench ask "<问题>" -o "<key>:<选项>" --allow-text\`（不阻塞可加 \`--no-wait\`）
-- 单产物展示：\`abench push --title "<标题>" --url <URL> --wait\`（或 \`--file <路径>\`；超大素材用 \`--serve-assets\`）
-- 多方案对比：\`abench push --title "<标题>" --manifest <manifest.json> --wait\`
-- 批量免输 ID 回收：连续非阻塞推送后，用 \`abench wait\` 等本会话全部答完，或用 \`abench collect\` 一次拉取未消费回执
-收到返回的 JSON 回执后按其中的 \`decision\`、\`selected_options\`、\`winner\`、\`comment\` 继续执行。`
+const PROMPT_TEMPLATE = `需要向用户提问拍板、展示截图/原型/报告或对比多方案时，用 \`abench\` 替代终端 Ask UI。
+不确定参数先运行 \`abench guide\`（或 \`abench guide ask|push|wait\`）；默认等待回执后直接继续，不要擅自猜测。`
 
 const MAX_SOUND_UPLOAD_BYTES = 5 * 1024 * 1024
 
@@ -851,7 +847,12 @@ export function SettingsView({
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             >
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold">AGENTS.md / CLAUDE.md 接入提示词模板</span>
+                <div>
+                  <span className="text-xs font-semibold">AGENTS.md / CLAUDE.md 极简接入提示词（2 行）</span>
+                  <p className="mt-0.5 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                    平时不占上下文，Agent 调用时按需执行 <code className="font-mono-tabular">abench guide</code> 获取与当前版本一致的命令示例与等待策略。
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleCopyPrompt()}

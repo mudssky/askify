@@ -67,6 +67,8 @@ func runCLI(args []string, ioSet cliIO) error {
 	case "-h", "--help", "help":
 		printUsage(ioSet.out)
 		return nil
+	case "guide":
+		return runGuide(rest, ioSet)
 	case "serve":
 		return runServe(rest, ioSet)
 	case "ask":
@@ -101,7 +103,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, `agent-bench (abench) — 面向编程 Agent 协作的本地审阅、比选与决策工作台
 
 用法:
-  abench serve    [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
+  abench guide       [ask|push|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
+  abench serve       [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
   abench ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--batch NAME] [--priority high] [--require-human]
   abench push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--batch NAME] [--serve-assets] [--wait]
   abench list     [--status pending|done|all] [--mine] [--batch NAME] [--project NAME] [--q KEYWORD] [--json]
@@ -362,7 +365,7 @@ func runAsk(args []string, ioSet cliIO) error {
 		question = strings.TrimSpace(strings.Join(fs.Args(), " "))
 	}
 	if question == "" {
-		return errors.New("ask requires a question (e.g. abench ask \"选择哪种方案？\" -o \"a:方案 A\")")
+		return errors.New("ask requires a question (hint: run \"abench guide ask\")")
 	}
 
 	opts := make([]core.AskOption, 0, len(optionsFlag))

@@ -89,15 +89,11 @@ abench mcp [--server http://127.0.0.1:4173]
 
 ### 2. 让任意 Agent 用 `abench` 替代内置 Ask UI 的极简提示词模板
 
-只需放入全局或项目 `AGENTS.md` / `CLAUDE.md`：
+采用**渐进式按需披露**——只在全局/项目 `AGENTS.md` / `CLAUDE.md` 放 2 行触发句（平时不占参数手册上下文），Agent 首次调用时执行 `abench guide [ask|push|wait]` 拉取与当前二进制版本一致的精简操作卡：
 
 ```markdown
-需要向用户提问拍板、展示单份页面/截图/报告，或对比多个 UI 方案时，优先使用 `abench`（或 MCP `agent_bench`）而非终端内置 Ask UI：
-- 提问决策：`abench ask "<问题>" -o "<key>:<选项>" --allow-text`（不阻塞可加 `--no-wait`）
-- 单产物展示：`abench push --title "<标题>" --url <URL> --wait`（或 `--file <路径>`；超大素材用 `--serve-assets`）
-- 多方案对比：`abench push --title "<标题>" --manifest <manifest.json> --wait`
-- 批量免输 ID 回收：连续非阻塞推送后，用 `abench wait` 等本会话全部答完，或事后用 `abench collect` 一次拉取所有未读回执
-收到返回的 JSON 回执后按其中的 `decision`、`selected_options`、`winner`、`comment` 继续执行。
+需要向用户提问拍板、展示截图/原型/报告或对比多方案时，用 `abench` 替代终端 Ask UI。
+不确定参数先运行 `abench guide`（或 `abench guide ask|push|wait`）；默认等待回执后直接继续，不要擅自猜测。
 ```
 
 ---

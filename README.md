@@ -49,7 +49,13 @@ make build
 # 4. 推送改前/改后对比图或静态 HTML 原型目录
 ./abench push --title "首页视觉修复" --before ./before.png --after ./after.png --wait
 ./abench push --title "新页面原型" --file ./dist-preview --wait
+
+# 5. Agent 按需查看精简用法卡片（避免冗长参数手册常驻上下文）
+./abench guide          # 总览
+./abench guide snippet  # 输出 2 行 AGENTS.md 极简提示词
 ```
+
+> 仓库同时提供极薄发现型 Skill 模板 [`skills/agent-bench/SKILL.md`](skills/agent-bench/SKILL.md)，可安装到 `~/.agents/skills/agent-bench/` 供各类编码 Agent 自动触发。
 
 ### 对接 RustFS / S3 兼容对象存储
 
