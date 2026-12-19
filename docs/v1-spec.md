@@ -20,21 +20,32 @@
 
 ---
 
-## 二、单一服务端控制面（WebUI + CLI + MCP）
+## 二、单一中心服务端 + 多机无状态 CLI（WebUI + CLI + MCP）
 
 ```text
-                 ┌── React WebUI / ?embed=1 插件 / 未来 Wails ── HTTP + SSE ──┐
-                 │                                                            ▼
-Shell / Skill ───┴── CLI（push / ask / wait / reply / mode）─── HTTP API ──▶ [ abench serve ]
-                                                                              ▲
-Claude / Codex / OMP ── MCP（/mcp Streamable HTTP + abench mcp stdio 桥接）────┘
+多台工作机（无需常驻进程，按需采集上传）              中心控制面（单机或自托管）
+  Shell / Skill ─▶ abench CLI ── HTTP + Blob 上传 ──▶ ┌──────────────────────┐
+  Claude/Codex  ─▶ MCP / CLI  ── /mcp + Bearer   ───▶ │     abench serve     │
+                                                      │  SQLite (WAL+FTS5)   │
+浏览器 / DSH 插件 / 未来桌面端 ◀── HTTP + SSE ────────┤  BlobStore(Local/S3) │
+                                                      └──────────┬───────────┘
+                                                                 │ 可选 S3 兼容协议
+                                                                 ▼
+                                                      RustFS / 阿里云 OSS / R2
 ```
 
-- **唯一写盘真源**：`abench serve` 独占本地 JSONL 写盘、内存状态机、SSE 广播、受控本地资源代理与 Responder 决策路由。
-- **默认地址与存储**：
-  - 默认监听：`127.0.0.1:4173`（跨 Tailscale 监听传入 `--listen 0.0.0.0:4173` 或配置文件）；
-  - 数据目录：`${XDG_DATA_HOME:-~/.local/share}/agent-bench/`（Windows：`%LOCALAPPDATA%\agent-bench\`），主日志 `items.jsonl`，配置 `${XDG_CONFIG_HOME:-~/.config}/agent-bench/config.json`；
-  - 零数据库依赖，无 CGO，纯 Go 编译为单二进制并 `go:embed web/dist`。
+- **单中心服务端 + 多机无状态 CLI**：无需像扫描型工具那样在每台机器跑守护进程；其他工作机仅安装 `abench` CLI，按需在客户端采集本地文件/目录与当前 Agent 会话上下文、附带本机 `host` 标签后推送到中心服务端，拿到回执即退出；单机使用时 GUI 亦可自启或复用本机 `abench serve`。
+- **数据库（抽象 `Repository` 接口，V1.0 内置纯 Go SQLite）**：
+  - 使用零 CGO 的 `modernc.org/sqlite`，开启 WAL 模式与 `busy_timeout`，原生支持多机多 Agent 并发写入与 **FTS5 全文检索**（`items` + `items_fts`），单文件 `<data-dir>/agent-bench.db` 易于备份与迁移；
+  - 通过 `core.Repository` 接口隔离存储实现，保留后续无缝扩展 PostgreSQL 的扩展点。
+- **默认上传模式 + 资产存储（Local / S3 兼容 / 可选本地引用）**：
+  - **服务端本地目录（默认）**：未配置对象存储时，CLI 默认将待审图片、Markdown 或静态 HTML 目录上传至 `POST /api/blobs`（按 SHA-256 去重），落盘于 `<data-dir>/blobs/`，离开工作机仍可完整回看历史；
+  - **S3 兼容对象存储（支持 RustFS / 阿里云 OSS / MinIO / R2）**：服务端配置 S3 参数（支持 path-style 与 virtual-host）后，上传自动写入对象存储并经 `/api/blobs/{blobId}` 受控提供访问，保护私有桶凭据不外泄；
+  - **大文件保护与可选引用模式**：单文件默认上限 `20MB`、目录归档默认上限 `50MB`，超限时拦截提示（支持 `--force-upload` 强传，或 `--local-ref` 退回受控本地路径引用模式）；`http(s)://` 链接始终保持 URL 引用。
+- **默认地址与配置**：
+  - 默认监听：`127.0.0.1:4173`（跨 Tailscale 或自托管监听传入 `--listen 0.0.0.0:4173` 或写入配置）；
+  - 数据目录：`${XDG_DATA_HOME:-~/.local/share}/agent-bench/`（Windows：`%LOCALAPPDATA%\agent-bench\`），主库 `agent-bench.db`，本地上传目录 `blobs/`，配置 `${XDG_CONFIG_HOME:-~/.config}/agent-bench/config.json`；
+  - 零 CGO，纯 Go 编译为单二进制并 `go:embed web/dist`。
 
 ---
 
@@ -101,6 +112,19 @@ abench mcp [--server http://127.0.0.1:4173]
    - **安全逃生舱**：调用方显式传 `--require-human`（如破坏性操作、对外发布、凭据变更）时，即使处于 `auto` 模式也强制停留 `pending` 等待真人确认；所有自动回复均在时间线清晰标出，随时可一键切回人工接管。
 3. **`supervisor`（主 Agent 调度托管模式，V1.0 预留协议字段与代答接口）**：
    - 子 Agent 推送条目保持 `pending`；主 Agent 可通过 SSE 事件流或 MCP `list_pending` 监听新条目，读完上下文后调用 `abench reply <id> --by agent:supervisor` 直接代答放行，或标记 `escalated: true` 升级转交真人处理。
+
+### 多 Agent 并发队列调度与优先级（`QueueConfig`）
+
+面向多 Agent 同时推入待审/提问消息的场景，队列行为可在 `config.json`、WebUI 顶栏/设置或 `abench mode` 中实时配置：
+
+1. **四级简洁优先级**：`urgent`（紧急）> `high`（高）> `normal`（默认）> `low`（低）；CLI/MCP 支持 `--priority` 显式指定。
+2. **默认优先级推导（显式优先）**：显式 `--priority` > `project_priorities[project]`（按项目设默认权重）> `boost_ask`（默认开启：`ask` 提问卡因通常阻塞 Agent 决策自动给 `high`）> `normal`。
+3. **排序策略（`queue.order`）**：
+   - `priority_fifo`（默认）：先按优先级降序（开启 `boost_escalated` 时主 Agent 升级转人工的条目自动置顶），同优先级按**先到先得（FIFO）**解锁等得最久的 Agent；
+   - `priority_lifo` / `fifo` / `lifo`：可随时切换。
+4. **连审自动推进（`queue.auto_advance`，默认 `true`）**：
+   - 提交当前条目的反馈后，WebUI 自动平滑切到队列中的下一条 `pending` 条目，全部清零时展示清爽的「待办已清零」态；
+   - 新消息到达时，若用户正在审阅/编写批注，**不粗暴抢焦点**，仅静默入队并显示轻提示（点击即可跳转）；若当前为空闲或正在看历史已完成条目，则自动聚焦新条目。
 
 ---
 

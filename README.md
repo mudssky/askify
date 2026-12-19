@@ -2,7 +2,7 @@
 
 面向编程 Agent 协作流程的独立本地研发工作台（CLI：`abench`）。
 
-> 当前已完成视觉原型定稿（方案 I）与 V1.0 规格设计（见 `DESIGN.md` 与 `docs/v1-spec.md`），即将进入 V1.0 核心开发。交互式历史原型留存于 `docs/prototypes/index.html`。
+> 当前已完成 **V1.0 核心开发与闭环验收**（视觉规范见 `DESIGN.md`，实施规格见 `docs/v1-spec.md`）。交互式历史原型留存于 `docs/prototypes/index.html`。
 
 ## 为什么做 agent-bench？
 
@@ -23,16 +23,55 @@ Claude/Codex/OMP ── MCP（/mcp Streamable HTTP + stdio 桥接）────
 
 ## 核心设计原则
 
-1. **框架无关 + 插件化**：不绑死任何特定任务框架；FernFlow / Trellis 观测与未来 Skill 管理模块通过可选 Adapter 挂载。
-2. **默认只记引用，不复制文件（Reference-first）**：
-   - 本地截图、HTML 原型默认仅记录路径引用，由服务端按 `item_id + asset_id` 受控只读代理访问；
-   - 原生支持 `http://` / `https://` URL 链接（开发服务预览、设计稿、远端图片等）。
-3. **单一控制面，CLI 与 MCP 一等公民**：`abench serve` 同时提供 WebUI、HTTP+SSE API 和 `/mcp`（Streamable HTTP）端点，CLI 与 stdio MCP 桥接共用同一份内核逻辑。
-4. **门铃与桌面解耦**：工作台专注待办审阅状态机（`pending` → `approved` / `changes_requested` / `answered` / `dismissed`），可选通过 `ntfy` Webhook 在新条目入队时发送带直达链接的提醒。
-5. **跨机、可嵌入与轻量化**：
-   - Go 单二进制 + `go:embed` React/TS 前端，零数据库依赖（本地 JSONL），原生适配 Linux 跑 Agent + Windows 浏览器跨 Tailscale 审阅；
-   - 原生提供 **`?embed=1` 无外框嵌入模式**与宿主主题同步协议，可直接通过 iframe / WebView 嵌入到 DSH 插件或各类桌面宿主侧栏；
-   - 支持多种主题与桌面端弹出窗风格定制（悬浮看图窗 / 紧凑通知卡 / 居中速审窗），V2 可复用 100% 前端零重写套 Wails 轻量桌面壳。
+1. **单中心服务端 + 多机无状态 CLI**：中心 `abench serve` 统一承载 WebUI、HTTP+SSE、`/mcp` 与数据库状态；其他工作机仅安装 `abench` CLI，按需采集文件与 Agent 会话上下文推送，**平时 0 常驻守护进程**；单机使用也可随时自启或复用本机服务端。
+2. **默认上传持久化 + 可选对象存储直传**：
+   - 本地截图、Markdown 与静态 HTML 目录默认上传，离开工作机后仍可随时回看完整历史；
+   - 未配置对象存储时默认落盘服务端 `<data-dir>/blobs/`（SHA-256 秒传去重）；配置 S3 兼容存储（原生支持 **RustFS** / 阿里云 OSS / MinIO / R2）后默认由服务端签发 **Presigned PUT URL** 让 CLI 零中转直传，工作机无需分发对象存储密钥；
+   - 超大文件默认设体积保护阈值（`--force-upload` 强传 / `--local-ref` 退回受控本地路径引用），`http(s)://` 链接始终保留 URL 引用。
+3. **零 CGO 纯 Go 持久化与全文检索**：内置纯 Go `modernc.org/sqlite`（WAL + FTS5 全文检索），抽象 `core.Repository` 接口保留未来按需扩展 PostgreSQL 的口子；多层配置（默认值 < 全局配置 < 项目 `.agent-bench.json` < `ABENCH_*` 环境变量 < CLI 参数）纯标准库零重依赖实现。
+4. **多 Agent 并发队列 + 会话上下文自动附带**：支持 `urgent`/`high`/`normal`/`low` 四级优先级、`priority_fifo` 等排序策略与连审自动推进；`abench ask` 自动探测并摘取 Claude Code / Codex / omp / pi / dsh / zcode（及可选 `agentsview` HTTP 兜底）最近数轮对话上下文，审阅时无需切回终端。
+5. **框架无关 + 可嵌入 + 门铃解耦**：支持三态决策路由（`manual` / `auto` / `supervisor`）、跨 Tailscale Token/Cookie 最小鉴权、`?embed=1` 无外框窄栏嵌入、3 套一键换肤（`sheet` / `sepia` / `darkroom`）以及可选 `ntfy` 门铃。
+
+## 快速开始
+
+```bash
+# 1. 构建单二进制（内嵌 React 前端，零 CGO）
+make build
+
+# 2. 启动中心服务端（本机免鉴权；跨 Tailscale 传入 --listen 0.0.0.0:4173 自动生成 Token）
+./abench serve
+
+# 3. 发起提问确认卡（自动附带当前 Agent 最近会话上下文，阻塞等待 JSON 回执）
+./abench ask "跨机资产存储使用哪种后端？" \
+  -o "s3:RustFS 预签名直传（推荐）" \
+  -o "local:服务端本地 blobs 目录"
+
+# 4. 推送改前/改后对比图或静态 HTML 原型目录
+./abench push --title "首页视觉修复" --before ./before.png --after ./after.png --wait
+./abench push --title "新页面原型" --file ./dist-preview --wait
+```
+
+### 对接 RustFS / S3 兼容对象存储
+
+在 `~/.config/agent-bench/config.json`（或通过 `ABENCH_S3_*` 环境变量）配置即可启用默认预签名直传：
+
+```json
+{
+  "storage": {
+    "driver": "s3",
+    "s3": {
+      "endpoint": "http://127.0.0.1:9000",
+      "public_endpoint": "https://s3.example.internal",
+      "region": "us-east-1",
+      "bucket": "agent-bench",
+      "access_key": "<ACCESS_KEY>",
+      "secret_key": "<SECRET_KEY>",
+      "force_path_style": true,
+      "direct_upload": true
+    }
+  }
+}
+```
 
 ## 架构分层
 
