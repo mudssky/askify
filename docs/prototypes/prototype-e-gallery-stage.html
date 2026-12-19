@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 方案 E — Gallery Stage（极简画廊 · 悬浮胶囊）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --canvas: #f8f8f7;
+    --surface: #ffffff;
+    --surface-soft: #f2f2ef;
+    --ink: #161618;
+    --muted: #6e6e73;
+    --line: rgba(22, 22, 24, 0.08);
+    --line-strong: rgba(22, 22, 24, 0.14);
+    --accent: #0f766e;
+    --accent-soft: rgba(15, 118, 110, 0.1);
+    --star: #d97706;
+    --star-soft: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626;
+    --dock-shadow: 0 10px 30px rgba(22, 22, 24, 0.08), 0 1px 2px rgba(22, 22, 24, 0.05);
+    --font-sans: "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--canvas); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* Full-bleed gallery shell: NO permanent sidebar, NO enterprise borders */
+  .gallery-app { position: relative; height: 100vh; display: flex; flex-direction: column; }
+
+  /* Whisper-quiet floating header */
+  .top-bar { height: 58px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; z-index: 10; }
+  .top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .inbox-trigger { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 13px; font-weight: 500; transition: border-color 0.15s, transform 0.1s; }
+  .inbox-trigger:hover { border-color: var(--line-strong); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .title-wrap { min-width: 0; }
+  .title-wrap h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-wrap p { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Mode switcher pill in top-right */
+  .mode-pill { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); }
+  .mode-btn { border: 0; background: transparent; padding: 6px 12px; border-radius: 99px; font-size: 12.5px; color: var(--muted); cursor: pointer; transition: all 0.15s; white-space: nowrap; }
+  .mode-btn:hover { color: var(--ink); }
+  .mode-btn.active { background: var(--ink); color: #fff; font-weight: 500; }
+
+  /* Main breathing stage (takes ~88% of viewport) */
+  .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+
+  /* 1. Grid Contact Sheet */
+  .grid-view { height: 100%; overflow-y: auto; padding: 12px 32px 116px; }
+  .grid-toolbar { max-width: 1240px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .grid-cards { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .grid-cards.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 900px) { .grid-cards, .grid-cards.cols-3 { grid-template-columns: 1fr; } }
+
+  .g-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; transition: transform 0.18s ease, border-color 0.18s, opacity 0.18s; display: flex; flex-direction: column; }
+  .g-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+  .g-card.starred { border-color: var(--star); box-shadow: 0 0 0 2px var(--star-soft); }
+  .g-card.eliminated { opacity: 0.36; filter: grayscale(0.5); }
+  .g-card.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+  .g-media { position: relative; aspect-ratio: 16 / 10; background: var(--surface-soft); overflow: hidden; cursor: pointer; }
+  .g-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .g-media iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .g-card-foot { padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .g-card-info { min-width: 0; }
+  .g-card-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .g-card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .mini-btn { height: 30px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 12px; color: var(--muted); transition: all 0.12s; }
+  .mini-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+  .mini-btn.star-on { background: var(--star-soft); border-color: transparent; color: var(--star); font-weight: 600; }
+  .mini-btn.elim-on { background: rgba(220,38,38,0.1); border-color: transparent; color: var(--danger); }
+  .mini-btn.pick-on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  /* 2. Book / Manga Single-page Flip */
+  .flip-view { height: 100%; display: flex; align-items: center; justify-content: center; padding: 8px 72px 112px; position: relative; }
+  .flip-nav { position: absolute; top: 44%; transform: translateY(-50%); width: 42px; height: 42px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--dock-shadow); cursor: pointer; font-size: 16px; display: grid; place-items: center; transition: transform 0.12s; z-index: 5; }
+  .flip-nav:hover { transform: translateY(-50%) scale(1.06); }
+  .flip-nav.prev { left: 20px; }
+  .flip-nav.next { right: 20px; }
+  .flip-frame { width: 100%; max-width: 1040px; height: 100%; max-height: 680px; display: flex; flex-direction: column; gap: 12px; }
+  .flip-cap { display: flex; justify-content: space-between; align-items: center; }
+  .flip-canvas { flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; position: relative; }
+  .flip-canvas img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .flip-canvas iframe { width: 100%; height: 100%; border: 0; }
+
+  /* 3. Vertical Snap (Marketing-screen / Webtoon full-screen scroll) */
+  .vsnap-view { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; padding: 0 32px; }
+  .vsnap-slide { height: calc(100vh - 58px); scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 0 112px; gap: 14px; }
+  .vsnap-card { width: 100%; max-width: 1040px; flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .vsnap-card img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .vsnap-card iframe { width: 100%; height: 100%; border: 0; }
+
+  /* 4. Horizontal Rail Snap (Swipe / horizontal scroll gallery) */
+  .hsnap-view { height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; display: flex; gap: 28px; padding: 12px 64px 116px; align-items: stretch; }
+  .hsnap-slide { flex: 0 0 min(78vw, 960px); scroll-snap-align: center; display: flex; flex-direction: column; gap: 12px; }
+  .hsnap-card { flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .hsnap-card img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .hsnap-card iframe { width: 100%; height: 100%; border: 0; }
+
+  /* 5. 2-up PK (Side-by-Side OR Wipe Slider, pick ANY 2 out of N!) */
+  .pk-view { height: 100%; display: flex; flex-direction: column; padding: 6px 32px 112px; gap: 12px; }
+  .pk-bar { max-width: 1180px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .pk-select { height: 32px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); font-size: 12.5px; cursor: pointer; }
+  .pk-stage { max-width: 1180px; width: 100%; margin: 0 auto; flex: 1; min-height: 0; border-radius: 20px; border: 1px solid var(--line); padding: 20px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .pk-stage.bg-light { background: #f0f0ed; }
+  .pk-stage.bg-dark { background: #18181b; }
+  .pk-stage.bg-checker {
+    background-color: #e9e9e5;
+    background-image: linear-gradient(45deg, #dcdcd6 25%, transparent 25%), linear-gradient(-45deg, #dcdcd6 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #dcdcd6 75%), linear-gradient(-45deg, transparent 75%, #dcdcd6 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+  .pk-sbs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; height: 100%; align-items: center; }
+  .pk-pane { height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .pk-pane-box { flex: 1; min-height: 0; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid rgba(128,128,128,0.2); display: flex; align-items: center; justify-content: center; }
+  .pk-pane-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .pk-pane-box iframe { width: 100%; height: 100%; border: 0; }
+
+  .wipe-box { position: relative; width: 100%; max-width: 820px; aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; cursor: ew-resize; user-select: none; background: #fff; box-shadow: 0 12px 32px rgba(0,0,0,0.12); }
+  .wipe-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .wipe-clip { position: absolute; inset: 0; overflow: hidden; }
+  .wipe-line { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); pointer-events: none; }
+  .wipe-knob { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; border-radius: 99px; background: var(--ink); color: #fff; border: 2px solid #fff; display: grid; place-items: center; font-size: 12px; pointer-events: none; }
+  .wipe-tag { position: absolute; top: 12px; padding: 4px 10px; border-radius: 99px; background: rgba(22,22,24,0.72); color: #fff; font-size: 11.5px; pointer-events: none; }
+
+  /* Floating Capsule Dock at Bottom (zero enterprise chrome) */
+  .dock-wrap { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 30; width: min(760px, calc(100vw - 32px)); }
+  .dock { background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(14px); border: 1px solid var(--line-strong); border-radius: 99px; box-shadow: var(--dock-shadow); padding: 7px 8px 7px 16px; display: flex; align-items: center; gap: 10px; }
+  .dock-pick { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+  .dock-input { flex: 1; border: 0; background: transparent; outline: none; font-size: 13.5px; min-width: 120px; }
+  .dock-btn { height: 36px; padding: 0 16px; border-radius: 99px; border: 0; cursor: pointer; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .dock-btn.soft { background: var(--surface-soft); color: var(--ink); font-weight: 500; }
+  .dock-btn.primary { background: var(--ink); color: #fff; }
+  .dock-btn.primary:hover { background: var(--accent); }
+
+  /* Slide-over Inbox Drawer (keeps queue structure, zero OA clutter) */
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(22,22,24,0.22); z-index: 40; display: none; }
+  .drawer-backdrop.open { display: block; }
+  .drawer { position: fixed; top: 12px; left: 12px; bottom: 12px; width: 320px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--dock-shadow); z-index: 45; padding: 18px; display: flex; flex-direction: column; gap: 12px; transform: translateX(-360px); transition: transform 0.2s ease; }
+  .drawer.open { transform: translateX(0); }
+  .drawer-card { width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 14px; background: var(--canvas); padding: 12px 14px; cursor: pointer; transition: border-color 0.12s; }
+  .drawer-card.active { background: var(--surface); border-color: var(--ink); }
+
+  /* Subtle floating receipt toast */
+  .receipt-pop { position: fixed; right: 22px; bottom: 86px; width: 360px; max-width: calc(100vw - 44px); background: var(--ink); color: #f4f4f5; border-radius: 16px; padding: 14px 16px; box-shadow: var(--dock-shadow); z-index: 35; font-size: 12px; }
+  .receipt-pop pre { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; color: #5eead4; overflow-x: auto; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="gallery-app">
+  <header class="top-bar">
+    <div class="top-left">
+      <button class="inbox-trigger" onclick="toggleDrawer(true)">
+        <span class="dot"></span>
+        <span>待看看</span>
+        <span class="mono" style="color:var(--muted)" id="pending-num">3</span>
+      </button>
+      <div class="title-wrap">
+        <h1 id="session-title"></h1>
+        <p id="session-sub"></p>
+      </div>
+    </div>
+    <div class="mode-pill" id="mode-pill">
+      <button class="mode-btn active" data-m="grid" onclick="setMode('grid')">网格海选</button>
+      <button class="mode-btn" data-m="flip" onclick="setMode('flip')">翻页细看</button>
+      <button class="mode-btn" data-m="vsnap" onclick="setMode('vsnap')">竖向一滚一屏</button>
+      <button class="mode-btn" data-m="hsnap" onclick="setMode('hsnap')">横向画廊滚</button>
+      <button class="mode-btn" data-m="pk" onclick="setMode('pk')">双方案 PK / 卷帘</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage"></main>
+
+  <!-- Floating Capsule Dock -->
+  <div class="dock-wrap">
+    <div class="dock">
+      <span class="dock-pick" id="dock-pick">未定方案</span>
+      <input class="dock-input" id="dock-note" placeholder="顺手留一句想法，比如「用方案 1，但封面再大一点」…" oninput="state.note=this.value" />
+      <button class="dock-btn soft" onclick="sendFeedback('changes_requested')">再改改</button>
+      <button class="dock-btn primary" onclick="sendFeedback('approved')">就这版，继续</button>
+    </div>
+  </div>
+</div>
+
+<!-- Slide-over Queue Drawer -->
+<div class="drawer-backdrop" id="backdrop" onclick="toggleDrawer(false)"></div>
+<aside class="drawer" id="drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong style="font-size:15px;">待看看 · agent-bench</strong>
+    <button class="mini-btn" onclick="toggleDrawer(false)">收起</button>
+  </div>
+  <div style="font-size:12px;color:var(--muted)">方案 E · 极简画廊（保留待办抽屉，隐藏企业外框）</div>
+  <div id="drawer-list" style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;"></div>
+</aside>
+
+<div id="receipt-slot"></div>
+
+<script src="./shared-data.js"></script>
+<script src="./multi-compare-data.js"></script>
+<script>
+  const state = {
+    sessions: JSON.parse(JSON.stringify(window.AGENT_BENCH_V2.sessions)),
+    sessionId: "cmp-player-4way",
+    mode: "grid", // grid | flip | vsnap | hsnap | pk
+    gridCols: 2,
+    flipIdx: 0,
+    pkLeft: 0,
+    pkRight: 1,
+    pkStyle: "wipe", // wipe | sbs
+    pkBg: "light",
+    wipePct: 50,
+    stars: {},      // candId -> bool
+    eliminated: {}, // candId -> bool
+    picked: { "cmp-player-4way": "opt-1", "cmp-palette-4proto": "proto-1", "cmp-fix-2way": "after" },
+    note: "",
+    receipt: null
+  };
+
+  function curSession() {
+    return state.sessions.find(s => s.id === state.sessionId) || state.sessions[0];
+  }
+
+  function toggleDrawer(open) {
+    document.getElementById("drawer").classList.toggle("open", open);
+    document.getElementById("backdrop").classList.toggle("open", open);
+  }
+
+  function selectSession(id) {
+    state.sessionId = id;
+    state.flipIdx = 0;
+    state.pkLeft = 0;
+    state.pkRight = 1;
+    const s = curSession();
+    // 2 个候选自动进 PK，3+ 自动进网格海选
+    state.mode = s.candidates.length === 2 ? "pk" : "grid";
+    toggleDrawer(false);
+    render();
+  }
+
+  function setMode(m) {
+    state.mode = m;
+    render();
+  }
+
+  function toggleStar(cid, e) {
+    if (e) e.stopPropagation();
+    state.stars[cid] = !state.stars[cid];
+    if (state.stars[cid]) state.eliminated[cid] = false;
+    render();
+  }
+
+  function toggleElim(cid, e) {
+    if (e) e.stopPropagation();
+    state.eliminated[cid] = !state.eliminated[cid];
+    if (state.eliminated[cid]) state.stars[cid] = false;
+    render();
+  }
+
+  function pickCandidate(cid, e) {
+    if (e) e.stopPropagation();
+    state.picked[state.sessionId] = cid;
+    state.eliminated[cid] = false;
+    render();
+  }
+
+  function openInFlip(idx) {
+    state.flipIdx = idx;
+    state.mode = "flip";
+    render();
+  }
+
+  function sendFeedback(decision) {
+    const s = curSession();
+    const chosenId = state.picked[s.id] || s.candidates[state.flipIdx]?.id;
+    const chosen = s.candidates.find(c => c.id === chosenId);
+    s.status = decision;
+    state.receipt = {
+      session_id: s.id,
+      decision,
+      winner: chosen ? { id: chosen.id, label: chosen.label, ref: chosen.ref } : null,
+      starred: s.candidates.filter(c => state.stars[c.id]).map(c => c.id),
+      eliminated: s.candidates.filter(c => state.eliminated[c.id]).map(c => c.id),
+      comment: state.note.trim() || (decision === "approved" ? "就按选中的这版继续" : "请按备注微调"),
+      decided_at: new Date().toISOString()
+    };
+    state.note = "";
+    document.getElementById("dock-note").value = "";
+    render();
+  }
+
+  function mediaTag(s, c) {
+    if (s.type === "prototype") {
+      return `<iframe sandbox="allow-scripts" srcdoc="${c.html.replace(/"/g, '&quot;')}"></iframe>`;
+    }
+    return `<img src="${c.img}" alt="${c.label}" />`;
+  }
+
+  function renderStage(s) {
+    const cands = s.candidates;
+    if (state.mode === "grid") {
+      return `
+        <div class="grid-view">
+          <div class="grid-toolbar">
+            <span>共 <strong>${cands.length}</strong> 个方案 · 点卡片放大细看，或用 ★ 标星 / ✕ 先划掉</span>
+            <div style="display:flex;gap:6px;">
+              <button class="mini-btn ${state.gridCols===2?'pick-on':''}" onclick="state.gridCols=2;render()">每行 2 个</button>
+              <button class="mini-btn ${state.gridCols===3?'pick-on':''}" onclick="state.gridCols=3;render()">每行 3 个</button>
+            </div>
+          </div>
+          <div class="grid-cards ${state.gridCols===3?'cols-3':''}">
+            ${cands.map((c, idx) => {
+              const isPick = state.picked[s.id] === c.id;
+              return `
+                <article class="g-card ${state.stars[c.id]?'starred':''} ${state.eliminated[c.id]?'eliminated':''} ${isPick?'picked':''}">
+                  <div class="g-media" onclick="${s.type==='visual' ? `openInFlip(${idx})` : ''}">
+                    ${mediaTag(s, c)}
+                  </div>
+                  <div class="g-card-foot">
+                    <div class="g-card-info">
+                      <div class="g-card-title">
+                        <span>${c.label}</span>
+                        <span class="mono" style="font-size:11px;color:var(--muted);font-weight:400">${c.tag}</span>
+                      </div>
+                      <div class="g-card-sub">${c.note}</div>
+                    </div>
+                    <div class="g-actions">
+                      <button class="mini-btn ${state.stars[c.id]?'star-on':''}" title="标星保留" onclick="toggleStar('${c.id}', event)">★</button>
+                      <button class="mini-btn ${state.eliminated[c.id]?'elim-on':''}" title="先排除" onclick="toggleElim('${c.id}', event)">✕</button>
+                      <button class="mini-btn" onclick="openInFlip(${idx})">放大</button>
+                      <button class="mini-btn ${isPick?'pick-on':''}" onclick="pickCandidate('${c.id}', event)">${isPick?'已选':'选它'}</button>
+                    </div>
+                  </div>
+                </article>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+
+    if (state.mode === "flip") {
+      const c = cands[state.flipIdx] || cands[0];
+      const isPick = state.picked[s.id] === c.id;
+      return `
+        <div class="flip-view">
+          <button class="flip-nav prev" onclick="stepFlip(-1)" title="上一页 (←)">←</button>
+          <div class="flip-frame">
+            <div class="flip-cap">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="mono" style="padding:3px 9px;border-radius:99px;background:var(--surface);border:1px solid var(--line);font-size:12px;">${state.flipIdx + 1} / ${cands.length}</span>
+                <strong>${c.label}</strong>
+                <span style="font-size:12.5px;color:var(--muted)">${c.note}</span>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="mini-btn ${state.stars[c.id]?'star-on':''}" onclick="toggleStar('${c.id}', event)">★ 标星</button>
+                <button class="mini-btn ${isPick?'pick-on':''}" onclick="pickCandidate('${c.id}', event)">${isPick?'已定为候选':'选这版'}</button>
+              </div>
+            </div>
+            <div class="flip-canvas">${mediaTag(s, c)}</div>
+            <div class="mono" style="font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;">
+              <span>${c.refType === 'url' ? 'URL 引用' : '本地引用'} · ${c.ref}</span>
+              <span>键盘 ← / → 像翻小说一样切换方案</span>
+            </div>
+          </div>
+          <button class="flip-nav next" onclick="stepFlip(1)" title="下一页 (→)">→</button>
+        </div>`;
+    }
+
+    if (state.mode === "vsnap") {
+      return `
+        <div class="vsnap-view">
+          ${cands.map((c, idx) => {
+            const isPick = state.picked[s.id] === c.id;
+            return `
+              <section class="vsnap-slide">
+                <div style="width:100%;max-width:1040px;display:flex;justify-content:space-between;align-items:center;">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="mono" style="font-size:12px;color:var(--muted)">0${idx + 1} / 0${cands.length}</span>
+                    <strong>${c.label}</strong>
+                    <span style="font-size:12.5px;color:var(--muted)">${c.note}</span>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="mini-btn ${state.stars[c.id]?'star-on':''}" onclick="toggleStar('${c.id}', event)">★</button>
+                    <button class="mini-btn ${isPick?'pick-on':''}" onclick="pickCandidate('${c.id}', event)">${isPick?'已选这屏':'选这屏'}</button>
+                  </div>
+                </div>
+                <div class="vsnap-card">${mediaTag(s, c)}</div>
+              </section>`;
+          }).join("")}
+        </div>`;
+    }
+
+    if (state.mode === "hsnap") {
+      return `
+        <div class="hsnap-view" id="hsnap-rail">
+          ${cands.map((c, idx) => {
+            const isPick = state.picked[s.id] === c.id;
+            return `
+              <section class="hsnap-slide">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div>
+                    <span class="mono" style="font-size:12px;color:var(--muted);margin-right:8px">${idx + 1}/${cands.length}</span>
+                    <strong>${c.label}</strong>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="mini-btn ${state.stars[c.id]?'star-on':''}" onclick="toggleStar('${c.id}', event)">★</button>
+                    <button class="mini-btn ${isPick?'pick-on':''}" onclick="pickCandidate('${c.id}', event)">${isPick?'已选':'选它'}</button>
+                  </div>
+                </div>
+                <div class="hsnap-card">${mediaTag(s, c)}</div>
+              </section>`;
+          }).join("")}
+        </div>`;
+    }
+
+    // 5. PK mode (pick ANY 2 from N, side-by-side or wipe slider)
+    const leftC = cands[state.pkLeft] || cands[0];
+    const rightC = cands[state.pkRight] || cands[Math.min(1, cands.length - 1)];
+    const canWipe = s.type === "visual";
+    const effStyle = canWipe ? state.pkStyle : "sbs";
+
+    return `
+      <div class="pk-view">
+        <div class="pk-bar">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;color:var(--muted)">任选两个 PK：</span>
+            <select class="pk-select" onchange="state.pkLeft=Number(this.value);render()">
+              ${cands.map((c, i) => `<option value="${i}" ${i===state.pkLeft?'selected':''}>左(基准)：${c.label}</option>`).join("")}
+            </select>
+            <span style="color:var(--muted);font-size:12px;">vs</span>
+            <select class="pk-select" onchange="state.pkRight=Number(this.value);render()">
+              ${cands.map((c, i) => `<option value="${i}" ${i===state.pkRight?'selected':''}>右(对比)：${c.label}</option>`).join("")}
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${canWipe ? `
+              <div class="mode-pill">
+                <button class="mode-btn ${effStyle==='wipe'?'active':''}" onclick="state.pkStyle='wipe';render()">卷帘滑块</button>
+                <button class="mode-btn ${effStyle==='sbs'?'active':''}" onclick="state.pkStyle='sbs';render()">并排对照</button>
+              </div>
+              <div class="mode-pill">
+                <button class="mode-btn ${state.pkBg==='light'?'active':''}" onclick="state.pkBg='light';render()">浅底</button>
+                <button class="mode-btn ${state.pkBg==='dark'?'active':''}" onclick="state.pkBg='dark';render()">深底</button>
+                <button class="mode-btn ${state.pkBg==='checker'?'active':''}" onclick="state.pkBg='checker';render()">棋盘</button>
+              </div>` : `<span style="font-size:12px;color:var(--muted)">网页原型支持双窗同时交互对比</span>`}
+          </div>
+        </div>
+        <div class="pk-stage bg-${state.pkBg}">
+          ${effStyle === "wipe" ? `
+            <div class="wipe-box" id="wipe-box">
+              <img src="${leftC.img}" alt="" />
+              <div class="wipe-clip" id="wipe-clip" style="clip-path:inset(0 0 0 ${state.wipePct}%)"><img src="${rightC.img}" alt="" /></div>
+              <span class="wipe-tag" style="left:12px">${leftC.label}</span>
+              <span class="wipe-tag" style="right:12px">${rightC.label}</span>
+              <div class="wipe-line" id="wipe-line" style="left:${state.wipePct}%"></div>
+              <div class="wipe-knob" id="wipe-knob" style="left:${state.wipePct}%">↔</div>
+            </div>` : `
+            <div class="pk-sbs">
+              <div class="pk-pane">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:${state.pkBg==='dark'?'#e4e4e7':'var(--ink)'}">
+                  <strong>${leftC.label}</strong>
+                  <button class="mini-btn ${state.picked[s.id]===leftC.id?'pick-on':''}" onclick="pickCandidate('${leftC.id}', event)">选左边</button>
+                </div>
+                <div class="pk-pane-box">${mediaTag(s, leftC)}</div>
+              </div>
+              <div class="pk-pane">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:${state.pkBg==='dark'?'#e4e4e7':'var(--ink)'}">
+                  <strong>${rightC.label}</strong>
+                  <button class="mini-btn ${state.picked[s.id]===rightC.id?'pick-on':''}" onclick="pickCandidate('${rightC.id}', event)">选右边</button>
+                </div>
+                <div class="pk-pane-box">${mediaTag(s, rightC)}</div>
+              </div>
+            </div>`}
+        </div>
+      </div>`;
+  }
+
+  function stepFlip(delta) {
+    const len = curSession().candidates.length;
+    state.flipIdx = (state.flipIdx + delta + len) % len;
+    render();
+  }
+
+  function bindWipe() {
+    const box = document.getElementById("wipe-box");
+    if (!box) return;
+    let down = false;
+    function move(x) {
+      const r = box.getBoundingClientRect();
+      const p = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100));
+      state.wipePct = p;
+      document.getElementById("wipe-clip").style.clipPath = `inset(0 0 0 ${p}%)`;
+      document.getElementById("wipe-line").style.left = p + "%";
+      document.getElementById("wipe-knob").style.left = p + "%";
+    }
+    box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); move(e.clientX); });
+    box.addEventListener("pointermove", e => { if (down) move(e.clientX); });
+    box.addEventListener("pointerup", () => { down = false; });
+  }
+
+  function bindHorizWheel() {
+    const rail = document.getElementById("hsnap-rail");
+    if (!rail) return;
+    rail.addEventListener("wheel", e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        rail.scrollLeft += e.deltaY * 1.4;
+        e.preventDefault();
+      }
+    }, { passive: false });
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    if (e.key === "ArrowLeft" && state.mode === "flip") stepFlip(-1);
+    if (e.key === "ArrowRight" && state.mode === "flip") stepFlip(1);
+    if (e.key === "Escape") toggleDrawer(false);
+  });
+
+  function render() {
+    const s = curSession();
+    document.getElementById("pending-num").textContent = String(state.sessions.filter(x => x.status === "pending").length);
+    document.getElementById("session-title").textContent = s.title;
+    document.getElementById("session-sub").textContent = `${s.project} · ${s.source} · ${s.subtitle}`;
+    document.querySelectorAll("#mode-pill .mode-btn").forEach(b => b.classList.toggle("active", b.dataset.m === state.mode));
+
+    const pickedCand = s.candidates.find(c => c.id === state.picked[s.id]);
+    document.getElementById("dock-pick").textContent = pickedCand ? `已选：${pickedCand.label}` : "未定方案";
+
+    document.getElementById("drawer-list").innerHTML = state.sessions.map(x => `
+      <button class="drawer-card ${x.id===s.id?'active':''}" onclick="selectSession('${x.id}')">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:4px;">
+          <span class="mono">${x.candidates.length} 方案 · ${x.type}</span>
+          <span>${x.status==='pending'?'待看看':x.status==='approved'?'已选定':'已留修改'}</span>
+        </div>
+        <div style="font-weight:600;font-size:13.5px;margin-bottom:4px;">${x.title}</div>
+        <div class="mono" style="font-size:11px;color:var(--muted)">${x.project} · ${x.createdAt}</div>
+      </button>
+    `).join("");
+
+    document.getElementById("stage").innerHTML = renderStage(s);
+    document.getElementById("receipt-slot").innerHTML = state.receipt ? `
+      <div class="receipt-pop">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>已回传给 Agent（MCP / CLI 已唤醒）</strong>
+          <button style="border:0;background:none;color:#a1a1aa;cursor:pointer" onclick="state.receipt=null;render()">✕</button>
+        </div>
+        <pre>${JSON.stringify(state.receipt, null, 2)}</pre>
+      </div>` : "";
+
+    bindWipe();
+    bindHorizWheel();
+  }
+
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 方案 F — Reader Flow（漫画/画册沉浸阅读流）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  /* 阅读器灵感：像翻漫画/精装画册一样无压力看 3-8 个方案，支持纸白 / 护眼米 / 夜间墨 三种阅读底色 */
+  [data-paper="snow"] {
+    --bg: #fcfcfb;
+    --card: #ffffff;
+    --ink: #1a1a1a;
+    --muted: #707070;
+    --line: rgba(0, 0, 0, 0.08);
+    --pill: rgba(255, 255, 255, 0.92);
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+  }
+  [data-paper="sepia"] {
+    --bg: #f4f0e6;
+    --card: #fdfbf5;
+    --ink: #2a241b;
+    --muted: #7c705d;
+    --line: rgba(42, 36, 27, 0.1);
+    --pill: rgba(253, 251, 245, 0.94);
+    --accent: #1f6f54;
+    --accent-soft: rgba(31, 111, 84, 0.12);
+  }
+  [data-paper="night"] {
+    --bg: #121316;
+    --card: #1a1c21;
+    --ink: #eceef2;
+    --muted: #8b919d;
+    --line: rgba(255, 255, 255, 0.1);
+    --pill: rgba(26, 28, 33, 0.92);
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: "Noto Sans SC", -apple-system, system-ui, sans-serif; font-size: 14px; overflow: hidden; transition: background 0.2s, color 0.2s; }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  .reader { position: relative; height: 100vh; width: 100vw; overflow: hidden; }
+
+  /* Floating Top HUD (can auto-quiet when reading!) */
+  .hud-top { position: fixed; top: 14px; left: 20px; right: 20px; z-index: 25; display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none; transition: opacity 0.22s; }
+  .hud-top > * { pointer-events: auto; }
+  .reader.quiet .hud-top, .reader.quiet .hud-bottom { opacity: 0.16; }
+  .reader.quiet .hud-top:hover, .reader.quiet .hud-bottom:hover { opacity: 1; }
+
+  .capsule { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px; background: var(--pill); backdrop-filter: blur(12px); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,0.06); }
+  .c-btn { border: 0; background: transparent; padding: 5px 10px; border-radius: 99px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .c-btn:hover { color: var(--ink); }
+  .c-btn.active { background: var(--ink); color: var(--card); font-weight: 500; }
+
+  /* Full-screen reading surface */
+  .viewport { height: 100vh; width: 100vw; overflow: hidden; }
+
+  /* Mode 1: Vertical Snap — 一滚一屏营销屏 / 条漫沉浸流 */
+  .v-stream { height: 100vh; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  .v-page { height: 100vh; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 40px 88px; position: relative; }
+  .v-frame { width: min(1080px, 100%); height: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .v-canvas { flex: 1; min-height: 0; border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  .v-canvas img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .v-canvas iframe { width: 100%; height: 100%; border: 0; }
+  .v-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+
+  /* Mode 2: Manga Page Flip — 点击左半屏上一页、右半屏下一页 */
+  .book-wrap { height: 100vh; display: flex; align-items: center; justify-content: center; padding: 72px 56px 88px; position: relative; }
+  .tap-zone { position: absolute; top: 68px; bottom: 84px; width: 16%; cursor: pointer; z-index: 6; display: flex; align-items: center; opacity: 0; transition: opacity 0.18s; }
+  .tap-zone:hover { opacity: 1; }
+  .tap-zone.left { left: 0; justify-content: flex-start; padding-left: 20px; }
+  .tap-zone.right { right: 0; justify-content: flex-end; padding-right: 20px; }
+  .tap-arrow { width: 44px; height: 44px; border-radius: 99px; background: var(--pill); border: 1px solid var(--line); display: grid; place-items: center; font-size: 18px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+
+  /* Mode 3: Horizontal Scroll Strip */
+  .h-stream { height: 100vh; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; display: flex; gap: 36px; padding: 74px 8vw 90px; }
+  .h-page { flex: 0 0 min(80vw, 1020px); scroll-snap-align: center; display: flex; flex-direction: column; gap: 12px; }
+
+  /* Mode 4: Contact Grid */
+  .grid-stream { height: 100vh; overflow-y: auto; padding: 78px 40px 104px; }
+  .grid-inner { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  @media (max-width: 860px) { .grid-inner { grid-template-columns: 1fr; } }
+  .grid-tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
+  .grid-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .grid-tile.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .tile-media { aspect-ratio: 16 / 10; background: var(--bg); overflow: hidden; }
+  .tile-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile-media iframe { width: 100%; height: 100%; border: 0; }
+
+  /* Mode 5: Wipe PK */
+  .pk-stream { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 74px 40px 92px; gap: 14px; }
+  .wipe-card { position: relative; width: min(860px, 100%); aspect-ratio: 16 / 10; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); cursor: ew-resize; user-select: none; background: #fff; }
+  .wipe-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .wipe-clip { position: absolute; inset: 0; overflow: hidden; }
+  .wipe-bar { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
+  .wipe-dot { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 32px; height: 32px; border-radius: 99px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; pointer-events: none; }
+
+  /* Right-side subtle page indicator dots for Vertical Snap */
+  .page-dots { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 20; display: flex; flex-direction: column; gap: 8px; }
+  .p-dot { width: 8px; height: 8px; border-radius: 99px; border: 0; background: var(--line); cursor: pointer; transition: all 0.15s; }
+  .p-dot.active { height: 22px; background: var(--accent); }
+
+  /* Bottom floating reader action bar */
+  .hud-bottom { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 25; width: min(820px, calc(100vw - 32px)); transition: opacity 0.22s; }
+  .bottom-bar { background: var(--pill); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 99px; padding: 6px 8px 6px 14px; display: flex; align-items: center; gap: 10px; box-shadow: 0 8px 28px rgba(0,0,0,0.08); }
+  .b-input { flex: 1; border: 0; background: transparent; outline: none; font-size: 13px; min-width: 100px; }
+  .b-btn { height: 34px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-size: 12.5px; white-space: nowrap; }
+  .b-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  .paper-dots { display: inline-flex; gap: 5px; align-items: center; padding-left: 4px; }
+  .swatch { width: 16px; height: 16px; border-radius: 99px; border: 1px solid var(--line); cursor: pointer; }
+  .receipt-toast { position: fixed; left: 20px; bottom: 78px; max-width: 360px; background: var(--card); border: 1px solid var(--accent); border-radius: 14px; padding: 12px 14px; z-index: 30; box-shadow: 0 10px 28px rgba(0,0,0,0.12); font-size: 12px; }
+  .receipt-toast pre { margin-top: 6px; font-family: "IBM Plex Mono", monospace; font-size: 11px; overflow-x: auto; color: var(--accent); }
+</style>
+</head>
+<body data-paper="sepia">
+<div class="reader" id="reader">
+  <header class="hud-top">
+    <div class="capsule">
+      <select id="sess-select" style="border:0;background:transparent;font-weight:600;font-size:13px;outline:none;cursor:pointer;" onchange="switchSession(this.value)"></select>
+      <span class="mono" style="font-size:11px;color:var(--muted)" id="page-counter">1 / 4</span>
+    </div>
+
+    <div class="capsule">
+      <button class="c-btn active" data-m="vsnap" onclick="setMode('vsnap')">一滚一屏</button>
+      <button class="c-btn" data-m="book" onclick="setMode('book')">漫画翻页</button>
+      <button class="c-btn" data-m="hsnap" onclick="setMode('hsnap')">横滚画廊</button>
+      <button class="c-btn" data-m="grid" onclick="setMode('grid')">平铺总览</button>
+      <button class="c-btn" data-m="pk" onclick="setMode('pk')">双图卷帘</button>
+    </div>
+
+    <div class="capsule">
+      <div class="paper-dots" title="切换阅读纸面底色">
+        <button class="swatch" style="background:#fcfcfb" onclick="setPaper('snow')" title="雪白"></button>
+        <button class="swatch" style="background:#f4f0e6" onclick="setPaper('sepia')" title="护眼暖米"></button>
+        <button class="swatch" style="background:#181a1f" onclick="setPaper('night')" title="夜间墨色"></button>
+      </div>
+      <button class="c-btn" id="quiet-btn" onclick="toggleQuiet()">专注隐身</button>
+    </div>
+  </header>
+
+  <main class="viewport" id="viewport"></main>
+  <div id="dots-slot"></div>
+
+  <footer class="hud-bottom">
+    <div class="bottom-bar">
+      <span class="mono" style="font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;" id="active-label">方案 1</span>
+      <input class="b-input" id="fb-input" placeholder="像读漫画一样顺手写一句评价，回车发给 Agent…" oninput="state.note=this.value" />
+      <button class="b-btn" onclick="finish('changes_requested')">改一改</button>
+      <button class="b-btn primary" onclick="finish('approved')">就选当前这页</button>
+    </div>
+  </footer>
+
+  <div id="toast-slot"></div>
+</div>
+
+<script src="./shared-data.js"></script>
+<script src="./multi-compare-data.js"></script>
+<script>
+  const state = {
+    sessions: JSON.parse(JSON.stringify(window.AGENT_BENCH_V2.sessions)),
+    sessionId: "cmp-player-4way",
+    mode: "vsnap", // 默认一滚一屏展示 Reader Flow 特色！
+    pageIdx: 0,
+    pkA: 0,
+    pkB: 1,
+    wipe: 50,
+    quiet: false,
+    note: "",
+    receipt: null
+  };
+
+  function cur() { return state.sessions.find(s => s.id === state.sessionId) || state.sessions[0]; }
+  function setPaper(p) { document.body.setAttribute("data-paper", p); }
+  function toggleQuiet() {
+    state.quiet = !state.quiet;
+    document.getElementById("reader").classList.toggle("quiet", state.quiet);
+    document.getElementById("quiet-btn").classList.toggle("active", state.quiet);
+  }
+  function switchSession(id) {
+    state.sessionId = id;
+    state.pageIdx = 0;
+    state.pkA = 0;
+    state.pkB = 1;
+    render();
+  }
+  function setMode(m) { state.mode = m; render(); }
+  function step(d) {
+    const n = cur().candidates.length;
+    state.pageIdx = (state.pageIdx + d + n) % n;
+    render();
+  }
+  function jumpV(idx) {
+    state.pageIdx = idx;
+    const el = document.getElementById("vslide-" + idx);
+    if (el) el.scrollIntoView({ behavior: "smooth" });
+    updateCounter();
+  }
+  function finish(decision) {
+    const s = cur();
+    const c = s.candidates[state.pageIdx] || s.candidates[0];
+    state.receipt = {
+      session_id: s.id,
+      decision,
+      chosen: { id: c.id, label: c.label, ref: c.ref },
+      comment: state.note.trim() || (decision === "approved" ? "选定当前页方案" : "请按意见调整"),
+      decided_at: new Date().toISOString()
+    };
+    state.note = "";
+    document.getElementById("fb-input").value = "";
+    renderToast();
+  }
+
+  function mediaEl(s, c) {
+    if (s.type === "prototype") return `<iframe sandbox="allow-scripts" srcdoc="${c.html.replace(/"/g, '&quot;')}"></iframe>`;
+    return `<img src="${c.img}" alt="${c.label}" />`;
+  }
+
+  function updateCounter() {
+    const s = cur();
+    const c = s.candidates[state.pageIdx] || s.candidates[0];
+    document.getElementById("page-counter").textContent = `${state.pageIdx + 1} / ${s.candidates.length}`;
+    document.getElementById("active-label").textContent = c.label.split("·")[0].trim();
+    document.querySelectorAll(".p-dot").forEach((d, i) => d.classList.toggle("active", i === state.pageIdx));
+  }
+
+  function renderToast() {
+    document.getElementById("toast-slot").innerHTML = state.receipt ? `
+      <div class="receipt-toast">
+        <div style="display:flex;justify-content:space-between;">
+          <strong>已发回给 Agent</strong>
+          <button style="border:0;background:none;cursor:pointer;color:var(--muted)" onclick="state.receipt=null;renderToast()">✕</button>
+        </div>
+        <pre>${JSON.stringify(state.receipt, null, 2)}</pre>
+      </div>` : "";
+  }
+
+  function render() {
+    const s = cur();
+    const cands = s.candidates;
+    document.getElementById("sess-select").innerHTML = state.sessions.map(x =>
+      `<option value="${x.id}" ${x.id===s.id?'selected':''}>${x.title}</option>`
+    ).join("");
+    document.querySelectorAll(".hud-top .c-btn[data-m]").forEach(b => b.classList.toggle("active", b.dataset.m === state.mode));
+
+    const vp = document.getElementById("viewport");
+    const dots = document.getElementById("dots-slot");
+    dots.innerHTML = "";
+
+    if (state.mode === "vsnap") {
+      vp.innerHTML = `
+        <div class="v-stream" id="v-stream">
+          ${cands.map((c, idx) => `
+            <section class="v-page" id="vslide-${idx}">
+              <div class="v-frame">
+                <div class="v-meta">
+                  <div><strong style="font-size:16px">${c.label}</strong> <span style="color:var(--muted);font-size:12.5px;margin-left:8px">${c.note}</span></div>
+                  <span class="mono" style="font-size:11.5px;color:var(--muted)">${c.refType.toUpperCase()} · ${c.size}</span>
+                </div>
+                <div class="v-canvas">${mediaEl(s, c)}</div>
+              </div>
+            </section>
+          `).join("")}
+        </div>`;
+      dots.innerHTML = `<div class="page-dots">${cands.map((c, i) => `<button class="p-dot ${i===state.pageIdx?'active':''}" title="${c.label}" onclick="jumpV(${i})"></button>`).join("")}</div>`;
+      const stream = document.getElementById("v-stream");
+      stream.addEventListener("scroll", () => {
+        const idx = Math.round(stream.scrollTop / window.innerHeight);
+        if (idx !== state.pageIdx && idx >= 0 && idx < cands.length) {
+          state.pageIdx = idx;
+          updateCounter();
+        }
+      });
+    } else if (state.mode === "book") {
+      const c = cands[state.pageIdx] || cands[0];
+      vp.innerHTML = `
+        <div class="book-wrap">
+          <div class="tap-zone left" onclick="step(-1)"><div class="tap-arrow">←</div></div>
+          <div class="v-frame">
+            <div class="v-meta">
+              <div><strong style="font-size:16px">${c.label}</strong> <span style="color:var(--muted);font-size:12.5px;margin-left:8px">${c.note}</span></div>
+              <span class="mono" style="font-size:11.5px;color:var(--muted)">点击左右边缘或按 ←/→ 翻页</span>
+            </div>
+            <div class="v-canvas">${mediaEl(s, c)}</div>
+          </div>
+          <div class="tap-zone right" onclick="step(1)"><div class="tap-arrow">→</div></div>
+        </div>`;
+    } else if (state.mode === "hsnap") {
+      vp.innerHTML = `
+        <div class="h-stream" id="h-stream">
+          ${cands.map((c, idx) => `
+            <section class="h-page">
+              <div class="v-meta">
+                <strong>${idx + 1}. ${c.label}</strong>
+                <span class="mono" style="font-size:11.5px;color:var(--muted)">${c.tag}</span>
+              </div>
+              <div class="v-canvas">${mediaEl(s, c)}</div>
+            </section>
+          `).join("")}
+        </div>`;
+      const hs = document.getElementById("h-stream");
+      hs.addEventListener("wheel", e => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hs.scrollLeft += e.deltaY * 1.4; e.preventDefault(); }
+      }, { passive: false });
+    } else if (state.mode === "grid") {
+      vp.innerHTML = `
+        <div class="grid-stream">
+          <div class="grid-inner">
+            ${cands.map((c, idx) => `
+              <div class="grid-tile ${idx===state.pageIdx?'picked':''}" onclick="state.pageIdx=${idx};state.mode='book';render()">
+                <div class="tile-media">${mediaEl(s, c)}</div>
+                <div style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;">
+                  <div><strong style="font-size:13.5px">${c.label}</strong><div style="font-size:12px;color:var(--muted)">${c.note}</div></div>
+                  <span class="mono" style="font-size:11px;color:var(--muted)">点开细看</span>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>`;
+    } else {
+      const a = cands[state.pkA] || cands[0];
+      const b = cands[state.pkB] || cands[Math.min(1, cands.length - 1)];
+      vp.innerHTML = `
+        <div class="pk-stream">
+          <div class="capsule">
+            <select style="border:0;background:transparent;outline:none;" onchange="state.pkA=Number(this.value);render()">
+              ${cands.map((c, i) => `<option value="${i}" ${i===state.pkA?'selected':''}>左：${c.label}</option>`).join("")}
+            </select>
+            <span style="color:var(--muted)">vs</span>
+            <select style="border:0;background:transparent;outline:none;" onchange="state.pkB=Number(this.value);render()">
+              ${cands.map((c, i) => `<option value="${i}" ${i===state.pkB?'selected':''}>右：${c.label}</option>`).join("")}
+            </select>
+          </div>
+          ${s.type === "visual" ? `
+            <div class="wipe-card" id="f-wipe">
+              <img src="${a.img}" />
+              <div class="wipe-clip" id="f-clip" style="clip-path:inset(0 0 0 ${state.wipe}%)"><img src="${b.img}" /></div>
+              <div class="wipe-bar" id="f-bar" style="left:${state.wipe}%"></div>
+              <div class="wipe-dot" id="f-dot" style="left:${state.wipe}%">↔</div>
+            </div>` : `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;width:min(1120px,100%);height:70vh;">
+              <div class="v-canvas">${mediaEl(s, a)}</div>
+              <div class="v-canvas">${mediaEl(s, b)}</div>
+            </div>`}
+        </div>`;
+      const box = document.getElementById("f-wipe");
+      if (box) {
+        let down = false;
+        const move = x => {
+          const r = box.getBoundingClientRect();
+          const p = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100));
+          state.wipe = p;
+          document.getElementById("f-clip").style.clipPath = `inset(0 0 0 ${p}%)`;
+          document.getElementById("f-bar").style.left = p + "%";
+          document.getElementById("f-dot").style.left = p + "%";
+        };
+        box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); move(e.clientX); });
+        box.addEventListener("pointermove", e => { if (down) move(e.clientX); });
+        box.addEventListener("pointerup", () => { down = false; });
+      }
+    }
+
+    updateCounter();
+    renderToast();
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "ArrowRight") step(1);
+    if (e.key === "f" || e.key === "F") toggleQuiet();
+  });
+
+  render();
+</script>
+</body>
+</html>

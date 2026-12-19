@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 方案 G — Lighttable Studio（摄影灯箱选片台）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* 摄影选片灯箱风格（Lightroom / Eagle / CleanShot 灵感）：极净冷灰灯箱底，作品自带主角光环，支持海选淘汰、仅看保留、锁基准 PK */
+  :root {
+    --table: #eceeef;
+    --surface: #ffffff;
+    --ink: #17191c;
+    --muted: #646b75;
+    --line: rgba(23, 25, 28, 0.09);
+    --accent: #0ea5e9;
+    --accent-ink: #0369a1;
+    --keep: #16a34a;
+    --keep-soft: rgba(22, 163, 74, 0.12);
+    --drop: #ef4444;
+    --drop-soft: rgba(239, 68, 68, 0.1);
+    --anchor: #d97706;
+    --anchor-soft: rgba(217, 119, 6, 0.14);
+    --font-sans: "Plus Jakarta Sans", "PingFang SC", -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--table); color: var(--ink); font-family: var(--font-sans); font-size: 13.5px; overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  .studio { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Slim macOS-like top toolbar */
+  .bar { height: 52px; padding: 0 20px; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+  .bar-group { display: flex; align-items: center; gap: 10px; }
+  .seg { display: inline-flex; background: var(--table); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: 7px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .seg button.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .chip-btn { height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .chip-btn.on { background: var(--keep-soft); border-color: transparent; color: var(--keep); font-weight: 600; }
+
+  /* Main lighttable canvas */
+  .canvas { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+
+  /* Contact Sheet with Lightroom-style pick/reject flags & anchor compare */
+  .sheet-scroll { height: 100%; overflow-y: auto; padding: 20px 28px 28px; }
+  .sheet-grid { max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  @media (max-width: 880px) { .sheet-grid { grid-template-columns: 1fr; } }
+
+  .slide { background: var(--surface); border-radius: 14px; border: 2px solid transparent; padding: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); display: flex; flex-direction: column; gap: 10px; transition: all 0.16s; }
+  .slide.flag-keep { border-color: var(--keep); }
+  .slide.flag-drop { opacity: 0.34; transform: scale(0.985); }
+  .slide.is-anchor { border-color: var(--anchor); }
+
+  .slide-media { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: #f4f5f6; cursor: pointer; }
+  .slide-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slide-media iframe { width: 100%; height: 100%; border: 0; }
+  .corner-badges { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; pointer-events: none; }
+  .c-badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; backdrop-filter: blur(8px); }
+  .b-anchor { background: rgba(217, 119, 6, 0.9); color: #fff; }
+  .b-keep { background: rgba(22, 163, 74, 0.9); color: #fff; }
+  .b-drop { background: rgba(23, 25, 28, 0.78); color: #fff; }
+
+  .slide-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+  .flag-group { display: flex; gap: 4px; }
+  .f-btn { height: 28px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; cursor: pointer; color: var(--muted); }
+  .f-btn:hover { color: var(--ink); }
+  .f-btn.k-on { background: var(--keep-soft); border-color: transparent; color: var(--keep); font-weight: 600; }
+  .f-btn.d-on { background: var(--drop-soft); border-color: transparent; color: var(--drop); font-weight: 600; }
+  .f-btn.a-on { background: var(--anchor-soft); border-color: transparent; color: var(--anchor); font-weight: 600; }
+
+  /* Full-screen modes */
+  .loupe-wrap { height: 100%; display: flex; flex-direction: column; padding: 16px 28px; gap: 12px; }
+  .loupe-stage { flex: 1; min-height: 0; background: var(--surface); border-radius: 16px; border: 1px solid var(--line); padding: 18px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .loupe-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+  .loupe-stage iframe { width: 100%; height: 100%; border: 0; border-radius: 8px; }
+
+  .vsnap { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; padding: 0 28px; }
+  .vsnap-item { height: 100%; scroll-snap-align: start; display: flex; flex-direction: column; padding: 16px 0; gap: 10px; max-width: 1100px; margin: 0 auto; }
+
+  .hsnap { height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; display: flex; gap: 24px; padding: 16px 48px; }
+  .hsnap-item { flex: 0 0 min(78vw, 980px); scroll-snap-align: center; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Anchor-based Wipe PK */
+  .pk-box { position: relative; width: 100%; max-width: 840px; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; cursor: ew-resize; user-select: none; background: #fff; box-shadow: 0 8px 28px rgba(0,0,0,0.08); }
+  .pk-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .pk-clip { position: absolute; inset: 0; overflow: hidden; }
+  .pk-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--anchor); pointer-events: none; }
+  .pk-knob { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 30px; height: 30px; border-radius: 99px; background: var(--anchor); color: #fff; border: 2px solid #fff; display: grid; place-items: center; font-size: 11px; pointer-events: none; }
+
+  /* Bottom Filmstrip + Quick Decision Footer (signature Lightroom Lighttable feel) */
+  .filmstrip-dock { height: 84px; padding: 0 20px; background: var(--surface); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; }
+  .thumbs { display: flex; align-items: center; gap: 10px; overflow-x: auto; padding: 6px 0; }
+  .thumb { position: relative; width: 92px; height: 58px; border-radius: 8px; overflow: hidden; border: 2px solid transparent; background: var(--table); cursor: pointer; flex-shrink: 0; padding: 0; }
+  .thumb.active { border-color: var(--ink); }
+  .thumb.flag-keep { box-shadow: 0 0 0 2px var(--keep); }
+  .thumb.flag-drop { opacity: 0.35; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-lbl { position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(23,25,28,0.72); color: #fff; font-size: 10px; font-family: var(--font-mono); }
+
+  .decision-cluster { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; max-width: 540px; }
+  .d-input { flex: 1; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--table); font-size: 13px; outline: none; min-width: 140px; }
+  .d-input:focus { background: var(--surface); border-color: var(--ink); }
+  .d-btn { height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .d-btn.go { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .d-btn.go:hover { background: var(--keep); border-color: var(--keep); }
+
+  .toast { position: fixed; right: 20px; bottom: 96px; width: 360px; background: var(--ink); color: #fff; border-radius: 14px; padding: 12px 14px; font-size: 12px; z-index: 30; box-shadow: 0 12px 32px rgba(0,0,0,0.2); }
+  .toast pre { margin-top: 6px; font-family: var(--font-mono); font-size: 11px; color: #86efac; overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="studio">
+  <header class="bar">
+    <div class="bar-group">
+      <strong style="font-size:14px;">agent-bench · 灯箱选片台</strong>
+      <select id="sess-sel" class="chip-btn" onchange="switchSess(this.value)"></select>
+      <button class="chip-btn" id="keep-filter" onclick="state.onlyKeep=!state.onlyKeep;render()">仅看留用</button>
+    </div>
+    <div class="seg" id="view-seg">
+      <button class="active" data-m="grid" onclick="setMode('grid')">灯箱海选</button>
+      <button data-m="loupe" onclick="setMode('loupe')">放大翻页</button>
+      <button data-m="vsnap" onclick="setMode('vsnap')">一滚一屏</button>
+      <button data-m="hsnap" onclick="setMode('hsnap')">横向画廊</button>
+      <button data-m="pk" onclick="setMode('pk')">锚点卷帘 PK</button>
+    </div>
+    <div class="bar-group mono" style="font-size:11.5px;color:var(--muted)">
+      <span>快捷键：P 留用 · X 排除 · ←/→ 切图</span>
+    </div>
+  </header>
+
+  <main class="canvas" id="canvas"></main>
+
+  <footer class="filmstrip-dock">
+    <div class="thumbs" id="thumbs"></div>
+    <div class="decision-cluster">
+      <input class="d-input" id="g-note" placeholder="针对留用方案写一句修改或确认说明…" oninput="state.note=this.value" />
+      <button class="d-btn" onclick="commit('changes_requested')">按批注改</button>
+      <button class="d-btn go" onclick="commit('approved')">定稿发回 Agent</button>
+    </div>
+  </footer>
+</div>
+<div id="toast-area"></div>
+
+<script src="./shared-data.js"></script>
+<script src="./multi-compare-data.js"></script>
+<script>
+  const state = {
+    sessions: JSON.parse(JSON.stringify(window.AGENT_BENCH_V2.sessions)),
+    sessId: "cmp-player-4way",
+    mode: "grid",
+    activeIdx: 0,
+    anchorIdx: 0,
+    onlyKeep: false,
+    flags: { "opt-1": "keep", "opt-3": "keep" }, // id -> 'keep' | 'drop'
+    wipe: 50,
+    pkStyle: "wipe",
+    note: "",
+    receipt: null
+  };
+
+  function cur() { return state.sessions.find(s => s.id === state.sessId) || state.sessions[0]; }
+  function switchSess(id) { state.sessId = id; state.activeIdx = 0; state.anchorIdx = 0; state.onlyKeep = false; render(); }
+  function setMode(m) { state.mode = m; render(); }
+  function setFlag(id, f, e) {
+    if (e) e.stopPropagation();
+    state.flags[id] = state.flags[id] === f ? undefined : f;
+    render();
+  }
+  function setAnchor(idx, e) {
+    if (e) e.stopPropagation();
+    state.anchorIdx = idx;
+    if (state.activeIdx === idx) state.activeIdx = (idx + 1) % cur().candidates.length;
+    state.mode = "pk";
+    render();
+  }
+  function mediaOf(s, c) {
+    if (s.type === "prototype") return `<iframe sandbox="allow-scripts" srcdoc="${c.html.replace(/"/g,'&quot;')}"></iframe>`;
+    return `<img src="${c.img}" alt="${c.label}" />`;
+  }
+  function commit(decision) {
+    const s = cur();
+    const kept = s.candidates.filter(c => state.flags[c.id] === "keep");
+    const dropped = s.candidates.filter(c => state.flags[c.id] === "drop");
+    const focused = s.candidates[state.activeIdx] || s.candidates[0];
+    state.receipt = {
+      session_id: s.id,
+      decision,
+      focused: focused.id,
+      kept: kept.map(c => c.id),
+      dropped: dropped.map(c => c.id),
+      comment: state.note.trim() || (decision === "approved" ? "已从灯箱选定方案" : "请按备注继续调整"),
+      decided_at: new Date().toISOString()
+    };
+    state.note = "";
+    document.getElementById("g-note").value = "";
+    render();
+  }
+
+  function renderCanvas(s) {
+    const all = s.candidates;
+    const visible = state.onlyKeep ? all.filter(c => state.flags[c.id] === "keep") : all;
+
+    if (state.mode === "grid") {
+      if (!visible.length) return `<div style="height:100%;display:grid;place-items:center;color:var(--muted)">还没有标记为「留用」的方案，先取消「仅看留用」筛选吧</div>`;
+      return `
+        <div class="sheet-scroll">
+          <div class="sheet-grid">
+            ${visible.map(c => {
+              const idx = all.indexOf(c);
+              const fl = state.flags[c.id];
+              const isA = idx === state.anchorIdx;
+              return `
+                <div class="slide ${fl ? 'flag-'+fl : ''} ${isA ? 'is-anchor' : ''}">
+                  <div class="slide-media" onclick="state.activeIdx=${idx};state.mode='loupe';render()">
+                    ${mediaOf(s, c)}
+                    <div class="corner-badges">
+                      ${isA ? `<span class="c-badge b-anchor">PK 基准</span>` : ""}
+                      ${fl==='keep' ? `<span class="c-badge b-keep">留用 ✓</span>` : ""}
+                      ${fl==='drop' ? `<span class="c-badge b-drop">已排除</span>` : ""}
+                    </div>
+                  </div>
+                  <div class="slide-bar">
+                    <div style="min-width:0">
+                      <div style="font-weight:600">${c.label}</div>
+                      <div style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.note}</div>
+                    </div>
+                    <div class="flag-group">
+                      <button class="f-btn ${fl==='keep'?'k-on':''}" onclick="setFlag('${c.id}','keep',event)">留用</button>
+                      <button class="f-btn ${fl==='drop'?'d-on':''}" onclick="setFlag('${c.id}','drop',event)">排除</button>
+                      <button class="f-btn ${isA?'a-on':''}" onclick="setAnchor(${idx},event)">设为基准 PK</button>
+                    </div>
+                  </div>
+                </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+
+    if (state.mode === "loupe") {
+      const c = all[state.activeIdx] || all[0];
+      const fl = state.flags[c.id];
+      return `
+        <div class="loupe-wrap">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <span class="mono" style="color:var(--muted);margin-right:8px">${state.activeIdx + 1} / ${all.length}</span>
+              <strong>${c.label}</strong>
+              <span style="color:var(--muted);margin-left:10px;font-size:12.5px">${c.note}</span>
+            </div>
+            <div class="flag-group">
+              <button class="f-btn" onclick="step(-1)">← 上一页</button>
+              <button class="f-btn" onclick="step(1)">下一页 →</button>
+              <button class="f-btn ${fl==='keep'?'k-on':''}" onclick="setFlag('${c.id}','keep',event)">P 留用</button>
+              <button class="f-btn ${fl==='drop'?'d-on':''}" onclick="setFlag('${c.id}','drop',event)">X 排除</button>
+            </div>
+          </div>
+          <div class="loupe-stage">${mediaOf(s, c)}</div>
+        </div>`;
+    }
+
+    if (state.mode === "vsnap") {
+      return `
+        <div class="vsnap">
+          ${visible.map(c => `
+            <section class="vsnap-item">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${c.label}</strong>
+                <div class="flag-group">
+                  <button class="f-btn ${state.flags[c.id]==='keep'?'k-on':''}" onclick="setFlag('${c.id}','keep',event)">留用</button>
+                  <button class="f-btn ${state.flags[c.id]==='drop'?'d-on':''}" onclick="setFlag('${c.id}','drop',event)">排除</button>
+                </div>
+              </div>
+              <div class="loupe-stage">${mediaOf(s, c)}</div>
+            </section>`).join("")}
+        </div>`;
+    }
+
+    if (state.mode === "hsnap") {
+      return `
+        <div class="hsnap" id="g-hsnap">
+          ${visible.map(c => `
+            <section class="hsnap-item">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${c.label}</strong>
+                <button class="f-btn ${state.flags[c.id]==='keep'?'k-on':''}" onclick="setFlag('${c.id}','keep',event)">留用</button>
+              </div>
+              <div class="loupe-stage">${mediaOf(s, c)}</div>
+            </section>`).join("")}
+        </div>`;
+    }
+
+    // Anchor PK: lock one anchor on the left, click bottom filmstrip to rapidly wipe-compare EVERY other candidate against the anchor!
+    const anchor = all[state.anchorIdx] || all[0];
+    const challenger = all[state.activeIdx === state.anchorIdx ? (state.anchorIdx + 1) % all.length : state.activeIdx];
+    const canWipe = s.type === "visual" && state.pkStyle === "wipe";
+    return `
+      <div class="loupe-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="c-badge b-anchor">锁定基准：${anchor.label}</span>
+            <span style="color:var(--muted)">vs</span>
+            <strong>挑战者：${challenger.label}</strong>
+            <span style="color:var(--muted);font-size:12px">（点下方胶片条可秒换挑战者）</span>
+          </div>
+          ${s.type === "visual" ? `
+            <div class="seg">
+              <button class="${state.pkStyle==='wipe'?'active':''}" onclick="state.pkStyle='wipe';render()">卷帘对比</button>
+              <button class="${state.pkStyle==='sbs'?'active':''}" onclick="state.pkStyle='sbs';render()">并排对比</button>
+            </div>` : ""}
+        </div>
+        <div class="loupe-stage">
+          ${canWipe ? `
+            <div class="pk-box" id="g-wipe">
+              <img src="${anchor.img}" />
+              <div class="pk-clip" id="g-clip" style="clip-path:inset(0 0 0 ${state.wipe}%)"><img src="${challenger.img}" /></div>
+              <div class="pk-line" id="g-line" style="left:${state.wipe}%"></div>
+              <div class="pk-knob" id="g-knob" style="left:${state.wipe}%">↔</div>
+            </div>` : `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;height:100%;">
+              <div class="loupe-stage" style="padding:8px">${mediaOf(s, anchor)}</div>
+              <div class="loupe-stage" style="padding:8px">${mediaOf(s, challenger)}</div>
+            </div>`}
+        </div>
+      </div>`;
+  }
+
+  function step(d) {
+    const n = cur().candidates.length;
+    state.activeIdx = (state.activeIdx + d + n) % n;
+    render();
+  }
+
+  function render() {
+    const s = cur();
+    document.getElementById("sess-sel").innerHTML = state.sessions.map(x => `<option value="${x.id}" ${x.id===s.id?'selected':''}>${x.title}</option>`).join("");
+    document.getElementById("keep-filter").classList.toggle("on", state.onlyKeep);
+    document.querySelectorAll("#view-seg button").forEach(b => b.classList.toggle("active", b.dataset.m === state.mode));
+
+    document.getElementById("canvas").innerHTML = renderCanvas(s);
+    document.getElementById("thumbs").innerHTML = s.candidates.map((c, idx) => {
+      const fl = state.flags[c.id];
+      return `
+        <button class="thumb ${idx===state.activeIdx?'active':''} ${fl?'flag-'+fl:''}" onclick="state.activeIdx=${idx};render()" title="${c.label}">
+          ${c.img ? `<img src="${c.img}" alt="" />` : `<div style="height:100%;display:grid;place-items:center;font-size:11px;color:var(--muted)">HTML</div>`}
+          <span class="thumb-lbl">${idx===state.anchorIdx?'基准':'#'+(idx+1)}</span>
+        </button>`;
+    }).join("");
+
+    document.getElementById("toast-area").innerHTML = state.receipt ? `
+      <div class="toast">
+        <div style="display:flex;justify-content:space-between;">
+          <strong>灯箱选片回执已发送</strong>
+          <button style="border:0;background:none;color:#9ca3af;cursor:pointer" onclick="state.receipt=null;render()">✕</button>
+        </div>
+        <pre>${JSON.stringify(state.receipt, null, 2)}</pre>
+      </div>` : "";
+
+    const box = document.getElementById("g-wipe");
+    if (box) {
+      let down = false;
+      const move = x => {
+        const r = box.getBoundingClientRect();
+        const p = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100));
+        state.wipe = p;
+        document.getElementById("g-clip").style.clipPath = `inset(0 0 0 ${p}%)`;
+        document.getElementById("g-line").style.left = p + "%";
+        document.getElementById("g-knob").style.left = p + "%";
+      };
+      box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); move(e.clientX); });
+      box.addEventListener("pointermove", e => { if (down) move(e.clientX); });
+      box.addEventListener("pointerup", () => { down = false; });
+    }
+    const hs = document.getElementById("g-hsnap");
+    if (hs) hs.addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hs.scrollLeft += e.deltaY * 1.4; e.preventDefault(); } }, { passive: false });
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    const c = cur().candidates[state.activeIdx];
+    if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "ArrowRight") step(1);
+    if ((e.key === "p" || e.key === "P") && c) setFlag(c.id, "keep");
+    if ((e.key === "x" || e.key === "X") && c) setFlag(c.id, "drop");
+  });
+
+  render();
+</script>
+</body>
+</html>

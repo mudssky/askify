@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 专项 H — 去班味嵌入态（DSH/WebView）与桌面多风格弹出窗</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* 3 套去班味主题皮肤：画廊白 / 暖纸读物 / 深夜墨色 —— 主 Web 端、DSH 嵌入面板、桌面弹出窗 100% 共享 */
+  [data-skin="gallery"] {
+    --bg: #f3f3f1;
+    --surface: #ffffff;
+    --soft: #f5f5f3;
+    --ink: #161618;
+    --muted: #6e6e73;
+    --line: rgba(22, 22, 24, 0.09);
+    --accent: #0f766e;
+    --accent-fg: #ffffff;
+    --host: #e8e8e5;
+    --shadow: 0 20px 48px rgba(22, 22, 24, 0.14), 0 2px 6px rgba(22, 22, 24, 0.06);
+  }
+  [data-skin="sepia"] {
+    --bg: #ede8dc;
+    --surface: #fdfbf5;
+    --soft: #f4f0e6;
+    --ink: #272118;
+    --muted: #786d5c;
+    --line: rgba(39, 33, 24, 0.1);
+    --accent: #1f6f54;
+    --accent-fg: #fdfbf5;
+    --host: #e4ded0;
+    --shadow: 0 20px 48px rgba(40, 32, 18, 0.14), 0 2px 6px rgba(40, 32, 18, 0.06);
+  }
+  [data-skin="midnight"] {
+    --bg: #0c0d10;
+    --surface: #17191f;
+    --soft: #1f222a;
+    --ink: #f1f3f5;
+    --muted: #8b92a1;
+    --line: rgba(255, 255, 255, 0.1);
+    --accent: #38bdf8;
+    --accent-fg: #082032;
+    --host: #111318;
+    --shadow: 0 24px 56px rgba(0, 0, 0, 0.6);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; background: var(--bg); color: var(--ink); font-family: "Plus Jakarta Sans", "PingFang SC", -apple-system, sans-serif; font-size: 13.5px; transition: background 0.2s, color 0.2s; }
+  button, input { font: inherit; color: inherit; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  .top { position: sticky; top: 0; z-index: 20; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .seg { display: inline-flex; background: var(--soft); border-radius: 99px; padding: 3px; gap: 2px; border: 1px solid var(--line); }
+  .seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 99px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .seg button.active { background: var(--ink); color: var(--surface); font-weight: 500; }
+
+  .grid { max-width: 1380px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 1020px) { .grid { grid-template-columns: 1fr; } }
+
+  /* 1. DSH / IDE 无外框嵌入（多方案四选一也能在窄侧栏丝滑翻页/网格切换） */
+  .host-box { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--host); }
+  .host-bar { height: 36px; padding: 0 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .host-split { display: grid; grid-template-columns: 1fr 380px; min-height: 550px; }
+  .chat-side { padding: 16px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .bubble { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 12.5px; line-height: 1.55; }
+
+  .embed-col { background: var(--surface); display: flex; flex-direction: column; min-width: 0; }
+  .embed-top { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .embed-body { flex: 1; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .embed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mini-card { border-radius: 10px; overflow: hidden; border: 2px solid transparent; background: var(--soft); cursor: pointer; padding: 0; text-align: left; }
+  .mini-card.picked { border-color: var(--accent); }
+  .mini-card img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; }
+  .embed-foot { padding: 10px 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+
+  /* 2. 去班味桌面端弹出窗（macOS / Raycast / CleanShot 质感） */
+  .desk-stage { border-radius: 18px; min-height: 586px; border: 1px solid var(--line); background: var(--host); padding: 22px; display: flex; flex-direction: column; justify-content: space-between; position: relative; }
+  .pop-area { flex: 1; display: flex; padding: 16px 0; }
+  .pop-area.br { align-items: flex-end; justify-content: flex-end; }
+  .pop-area.cc { align-items: center; justify-content: center; }
+
+  .pop { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; transition: all 0.2s; }
+  .pop-pill { width: 390px; }
+  .pop-deck { width: 470px; }
+  .pop-spot { width: 520px; }
+
+  .in-sm { width: 100%; height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--soft); font-size: 12.5px; outline: none; }
+  .in-sm:focus { border-color: var(--accent); background: var(--surface); }
+  .btn { height: 32px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+</style>
+</head>
+<body data-skin="gallery">
+<header class="top">
+  <div>
+    <strong style="font-size:14px;">专项 H · 去班味嵌入态 &amp; 多风格桌面弹出窗</strong>
+    <span style="font-size:12px;color:var(--muted);margin-left:10px;">无企业审批壳 · 原生支持 4 选 1 卡片选片</span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+    <div class="seg" id="skin-seg">
+      <button class="active" onclick="setSkin('gallery', this)">画廊白</button>
+      <button onclick="setSkin('sepia', this)">护眼暖米</button>
+      <button onclick="setSkin('midnight', this)">深夜墨色</button>
+    </div>
+    <div class="seg" id="pop-seg">
+      <button class="active" onclick="setPop('deck', this)">4 选 1 悬浮选片窗</button>
+      <button onclick="setPop('pill', this)">极简动态胶囊卡</button>
+      <button onclick="setPop('spot', this)">Raycast 居中速选窗</button>
+    </div>
+  </div>
+</header>
+
+<main class="grid">
+  <section style="display:flex;flex-direction:column;gap:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;">
+      <strong style="font-size:14.5px;">1. 嵌入 DSH / 桌面宿主侧栏（<code>?embed=1</code>）</strong>
+      <span class="mono" style="font-size:11.5px;color:var(--muted)">自动跟随宿主主题 · 窄栏内即可 4 选 1</span>
+    </div>
+    <div class="host-box">
+      <div class="host-bar">
+        <span>DSH / IDE 宿主对话窗口</span>
+        <span class="mono">/sessions/cmp-player-4way?embed=1</span>
+      </div>
+      <div class="host-split">
+        <div class="chat-side">
+          <div class="bubble">
+            <div class="mono" style="font-size:11px;color:var(--muted);margin-bottom:4px;">assistant</div>
+            我按你的要求画了 4 套风格不同的播放器首页，已推到右侧面板——你可以在里面直接 2×2 浏览、放大翻页，选定后我立刻按胜出方案开写代码。
+          </div>
+          <div id="embed-echo" style="font-size:12px;color:var(--muted)"></div>
+        </div>
+        <div class="embed-col" id="embed-col"></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;">
+      <strong style="font-size:14.5px;">2. 桌面端弹出窗（3 种可定制轻巧风格）</strong>
+      <span class="mono" style="font-size:11.5px;color:var(--muted)" id="pop-hint">floating-deck</span>
+    </div>
+    <div class="desk-stage">
+      <div style="font-size:12px;color:var(--muted)">模拟桌面右下角 / 居中快捷键呼出（与 Web 主端共用 100% 同一套圆角与配色皮肤）</div>
+      <div class="pop-area br" id="pop-area"></div>
+      <div class="mono" style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between;">
+        <span>桌面常驻托盘 · abench</span>
+        <span>支持自定义弹窗样式、位置与快捷键</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="./shared-data.js"></script>
+<script src="./multi-compare-data.js"></script>
+<script>
+  const sess = window.AGENT_BENCH_V2.sessions[0];
+  const st = {
+    embedMode: "grid", // grid | single
+    embedPick: 0,
+    embedNote: "",
+    popStyle: "deck",  // deck | pill | spot
+    popPick: 0,
+    popNote: "",
+    popDone: false
+  };
+
+  function setSkin(s, btn) {
+    document.body.setAttribute("data-skin", s);
+    document.querySelectorAll("#skin-seg button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+  }
+  function setPop(p, btn) {
+    st.popStyle = p;
+    st.popDone = false;
+    document.querySelectorAll("#pop-seg button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderPop();
+  }
+
+  function renderEmbed() {
+    const cands = sess.candidates;
+    const cur = cands[st.embedPick];
+    document.getElementById("embed-col").innerHTML = `
+      <div class="embed-top">
+        <div style="min-width:0">
+          <div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sess.title}</div>
+          <div style="font-size:11px;color:var(--muted)">4 个方案 · 点击选择</div>
+        </div>
+        <div class="seg">
+          <button class="${st.embedMode==='grid'?'active':''}" onclick="st.embedMode='grid';renderEmbed()">网格</button>
+          <button class="${st.embedMode==='single'?'active':''}" onclick="st.embedMode='single';renderEmbed()">翻页</button>
+        </div>
+      </div>
+      <div class="embed-body">
+        ${st.embedMode === "grid" ? `
+          <div class="embed-grid">
+            ${cands.map((c, i) => `
+              <button class="mini-card ${i===st.embedPick?'picked':''}" onclick="st.embedPick=${i};renderEmbed()">
+                <img src="${c.img}" />
+                <div style="padding:6px 8px;font-size:11.5px;font-weight:600">${c.label.split('·')[1] || c.label}</div>
+              </button>`).join("")}
+          </div>` : `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <img src="${cur.img}" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;" />
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:12.5px">${cur.label}</strong>
+              <div style="display:flex;gap:4px;">
+                <button class="btn" style="height:26px;padding:0 9px" onclick="st.embedPick=(st.embedPick+3)%4;renderEmbed()">←</button>
+                <button class="btn" style="height:26px;padding:0 9px" onclick="st.embedPick=(st.embedPick+1)%4;renderEmbed()">→</button>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--muted)">${cur.note}</div>
+          </div>`}
+      </div>
+      <div class="embed-foot">
+        <input class="in-sm" value="${st.embedNote.replace(/"/g,'&quot;')}" oninput="st.embedNote=this.value" placeholder="顺手加一句要求…" />
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11.5px;color:var(--accent);font-weight:600">已选：${cur.label.split('·')[0]}</span>
+          <button class="btn pri" onclick="sendEmbed()">就它了，继续</button>
+        </div>
+      </div>`;
+  }
+
+  function sendEmbed() {
+    const cur = sess.candidates[st.embedPick];
+    document.getElementById("embed-echo").innerHTML = `<div class="bubble"><div class="mono" style="font-size:11px;color:var(--accent);margin-bottom:4px;">已回传给当前会话</div>选定 <strong>${cur.label}</strong>${st.embedNote ? ' · 备注：' + st.embedNote : ''}</div>`;
+  }
+
+  function renderPop() {
+    const area = document.getElementById("pop-area");
+    const hint = document.getElementById("pop-hint");
+    const cands = sess.candidates;
+    const cur = cands[st.popPick];
+
+    if (st.popStyle === "pill") {
+      hint.textContent = "compact-capsule（右下角极简胶囊卡，不打断心流）";
+      area.className = "pop-area br";
+      area.innerHTML = `
+        <div class="pop pop-pill" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px">${sess.title}</strong>
+            <span class="mono" style="font-size:11px;color:var(--accent)">4 方案待选</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${cands.map((c, i) => `<button class="btn ${i===st.popPick?'pri':''}" style="flex:1;padding:0 6px" onclick="st.popPick=${i};renderPop()">方案 ${i+1}</button>`).join("")}
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="in-sm" value="${st.popNote.replace(/"/g,'&quot;')}" oninput="st.popNote=this.value" placeholder="附一句简短想法…" />
+            <button class="btn pri" onclick="st.popDone=true;renderPop()">${st.popDone?'已发送 ✓':'选定'}</button>
+          </div>
+        </div>`;
+    } else if (st.popStyle === "deck") {
+      hint.textContent = "floating-deck（右下角 4 选 1 悬浮看图选片窗）";
+      area.className = "pop-area br";
+      area.innerHTML = `
+        <div class="pop pop-deck" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><strong style="font-size:14px">${sess.title}</strong><div style="font-size:11.5px;color:var(--muted)">不切浏览器，直接在桌面角选完放行</div></div>
+            <span class="mono" style="font-size:11px;color:var(--muted)">${st.popPick+1}/4</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            ${cands.map((c, i) => `
+              <button class="mini-card ${i===st.popPick?'picked':''}" onclick="st.popPick=${i};renderPop()">
+                <img src="${c.img}" />
+                <div style="padding:5px 8px;font-size:11px;font-weight:600">${c.label}</div>
+              </button>`).join("")}
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="in-sm" value="${st.popNote.replace(/"/g,'&quot;')}" oninput="st.popNote=this.value" placeholder="选中 ${cur.label.split('·')[0]}，顺手留句批注…" />
+            <button class="btn pri" onclick="st.popDone=true;renderPop()">${st.popDone?'已回传 ✓':'就这版'}</button>
+          </div>
+        </div>`;
+    } else {
+      hint.textContent = "spotlight-center（快捷键 Alt+Space 居中呼出速选窗）";
+      area.className = "pop-area cc";
+      area.innerHTML = `
+        <div class="pop pop-spot" style="padding:18px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="mono" style="font-size:11px;padding:2px 7px;border-radius:6px;background:var(--soft);color:var(--accent)">Alt+Space</span>
+              <strong>${cur.label}</strong>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button class="btn" style="height:26px;padding:0 9px" onclick="st.popPick=(st.popPick+3)%4;renderPop()">←</button>
+              <button class="btn" style="height:26px;padding:0 9px" onclick="st.popPick=(st.popPick+1)%4;renderPop()">→</button>
+            </div>
+          </div>
+          <img src="${cur.img}" style="width:100%;max-height:240px;object-fit:contain;border-radius:12px;border:1px solid var(--line);background:#fff;" />
+          <div style="font-size:12px;color:var(--muted)">${cur.note}</div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="in-sm" value="${st.popNote.replace(/"/g,'&quot;')}" oninput="st.popNote=this.value" placeholder="回车直接选定当前页，或输入修改建议…" />
+            <button class="btn pri" onclick="st.popDone=true;renderPop()">${st.popDone?'已继续 ✓':'选这版 ↵'}</button>
+          </div>
+        </div>`;
+    }
+  }
+
+  renderEmbed();
+  renderPop();
+</script>
+</body>
+</html>
