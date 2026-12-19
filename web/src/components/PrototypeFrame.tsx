@@ -1,0 +1,210 @@
+import { useEffect, useState } from 'react'
+import { ExternalLink, FileText, Monitor, Smartphone, Tablet } from 'lucide-react'
+import { fetchAssetText, resolveCandidateUrl } from '../lib/api'
+import { inferCandidateMediaKind } from '../lib/workbench'
+import type { Candidate, CanvasWellTone, Item, ViewportPreset } from '../lib/types'
+
+interface PrototypeFrameProps {
+  item: Item
+  candidate: Candidate
+  canvasTone?: CanvasWellTone
+  compact?: boolean
+  showViewportBar?: boolean
+  zoom?: number
+}
+
+const VIEWPORT_WIDTHS: Record<ViewportPreset, string> = {
+  full: '100%',
+  desktop: '1280px',
+  tablet: '820px',
+  mobile: '390px',
+}
+
+export function PrototypeFrame({
+  item,
+  candidate,
+  canvasTone = 'auto',
+  compact = false,
+  showViewportBar = false,
+  zoom = 1,
+}: PrototypeFrameProps) {
+  const mediaKind = inferCandidateMediaKind(item, candidate)
+  const assetUrl = resolveCandidateUrl(item.id, candidate)
+  const [viewport, setViewport] = useState<ViewportPreset>('full')
+  const [textContent, setTextContent] = useState<string>(
+    candidate.ref_type === 'inline' ? candidate.ref : '',
+  )
+  const [loadingText, setLoadingText] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (mediaKind !== 'markdown') {
+      return
+    }
+    if (candidate.ref_type === 'inline') {
+      setTextContent(candidate.ref)
+      setLoadError(null)
+      return
+    }
+    if (!assetUrl) {
+      return
+    }
+    let cancelled = false
+    setLoadingText(true)
+    setLoadError(null)
+    fetchAssetText(assetUrl)
+      .then((txt) => {
+        if (!cancelled) {
+          setTextContent(txt)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : '加载文本失败')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingText(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [mediaKind, candidate.ref_type, candidate.ref, assetUrl])
+
+  const canvasClass = `canvas-bg-${canvasTone}`
+
+  if (mediaKind === 'image') {
+    return (
+      <div
+        className={`relative flex h-full w-full items-center justify-center overflow-auto ${canvasClass}`}
+      >
+        {assetUrl ? (
+          <img
+            src={assetUrl}
+            alt={candidate.label}
+            className="block max-h-full max-w-full object-contain transition-transform duration-150"
+            style={zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: 'center' } : undefined}
+            draggable={false}
+          />
+        ) : (
+          <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+            无效图片引用：{candidate.ref}
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  if (mediaKind === 'markdown') {
+    return (
+      <div
+        className="flex h-full w-full flex-col overflow-hidden"
+        style={{ background: 'var(--ab-surface)' }}
+      >
+        <div
+          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+        >
+          <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--ab-text)' }}>
+            <FileText className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+            {candidate.label}
+          </span>
+          <span className="font-mono-tabular truncate text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+            {candidate.ref_type === 'inline' ? 'inline markdown' : candidate.ref}
+          </span>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">
+          {loadingText ? (
+            <p className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+              正在读取内容…
+            </p>
+          ) : loadError ? (
+            <p className="text-xs" style={{ color: 'var(--ab-negative)' }}>
+              {loadError}
+            </p>
+          ) : (
+            <pre
+              className="whitespace-pre-wrap break-words font-sans text-[13.5px] leading-relaxed"
+              style={{ color: 'var(--ab-text)' }}
+            >
+              {textContent || '（空内容）'}
+            </pre>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className={`flex h-full w-full flex-col overflow-hidden ${canvasClass}`}>
+      {showViewportBar && !compact && (
+        <div
+          className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          <div className="inline-flex items-center gap-1">
+            {(
+              [
+                ['full', '铺满', Monitor],
+                ['desktop', '1280', Monitor],
+                ['tablet', '820', Tablet],
+                ['mobile', '390', Smartphone],
+              ] as const
+            ).map(([key, label, Icon]) => {
+              const active = viewport === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setViewport(key)}
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11.5px] transition-colors"
+                  style={{
+                    background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                    color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span>{label}</span>
+                </button>
+              )
+            })}
+          </div>
+          {assetUrl && (
+            <a
+              href={assetUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono-tabular inline-flex items-center gap-1 text-[11px] hover:underline"
+              style={{ color: 'var(--ab-muted)' }}
+            >
+              <span>新标签打开</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
+        </div>
+      )}
+      <div className="flex flex-1 items-stretch justify-center overflow-auto p-0">
+        {assetUrl ? (
+          <iframe
+            title={candidate.label}
+            src={assetUrl}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            className="h-full border-0 bg-white transition-[width] duration-150"
+            style={{
+              width: compact ? '100%' : VIEWPORT_WIDTHS[viewport],
+              maxWidth: '100%',
+              pointerEvents: compact ? 'none' : 'auto',
+            }}
+          />
+        ) : (
+          <div className="flex items-center justify-center p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+            无效网页引用：{candidate.ref}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

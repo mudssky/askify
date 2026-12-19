@@ -1,0 +1,130 @@
+export type ItemKind = 'visual' | 'prototype' | 'markdown' | 'ask'
+
+export type ItemStatus =
+  | 'pending'
+  | 'approved'
+  | 'changes_requested'
+  | 'answered'
+  | 'dismissed'
+
+export type RefType = 'blob' | 'path' | 'url' | 'inline'
+
+export type RoutingMode = 'manual' | 'auto' | 'supervisor'
+
+export type ItemPriority = 'urgent' | 'high' | 'normal' | 'low'
+
+export type QueueOrder = 'priority_fifo' | 'priority_lifo' | 'fifo' | 'lifo'
+
+export type ThemeName = 'sheet' | 'sepia' | 'darkroom'
+
+export type NavRailState = 'rail' | 'expanded' | 'hidden'
+
+export type CompareViewMode = 'grid' | 'flip' | 'vsnap' | 'hsnap' | 'pk'
+
+export type CanvasWellTone = 'auto' | 'light' | 'dark' | 'checker'
+
+export type ViewportPreset = 'full' | 'desktop' | 'tablet' | 'mobile'
+
+export interface Candidate {
+  id: string
+  label: string
+  ref_type: RefType
+  ref: string
+  asset_id?: string
+  note?: string
+}
+
+export interface AskOption {
+  key: string
+  label: string
+  desc?: string
+  recommended?: boolean
+}
+
+export interface AskSpec {
+  options?: AskOption[]
+  multi_select?: boolean
+  allow_free_text?: boolean
+}
+
+export interface SessionTurn {
+  role: 'user' | 'assistant' | string
+  text: string
+  timestamp?: string
+}
+
+export interface SessionContext {
+  agent: string
+  session_id?: string
+  cwd?: string
+  source_path?: string
+  matched_by?: string
+  turns?: SessionTurn[]
+}
+
+export interface Feedback {
+  decision: Exclude<ItemStatus, 'pending'>
+  answered_by?: string
+  winner?: string
+  selected_options?: string[]
+  starred?: string[]
+  eliminated?: string[]
+  comment?: string
+  decided_at?: string
+}
+
+export interface Item {
+  id: string
+  kind: ItemKind
+  title: string
+  summary?: string
+  project?: string
+  host?: string
+  source?: string
+  status: ItemStatus
+  priority?: ItemPriority
+  require_human?: boolean
+  escalated?: boolean
+  escalate_note?: string
+  candidates?: Candidate[]
+  ask?: AskSpec
+  session?: SessionContext
+  feedback?: Feedback
+  created_at: string
+  updated_at?: string
+}
+
+export interface QueueConfig {
+  order: QueueOrder
+  auto_advance: boolean
+  boost_escalated: boolean
+  boost_ask: boolean
+  project_priorities?: Record<string, ItemPriority>
+}
+
+export interface ModeConfig {
+  default_mode: RoutingMode
+  project_modes?: Record<string, RoutingMode>
+  auto_reply: string
+  auto_pick_recommended: boolean
+  queue: QueueConfig
+}
+
+export interface HealthStatus {
+  ok: boolean
+  version: string
+  mode: RoutingMode
+  queue_order: QueueOrder
+  pending_count: number
+  auth_required: boolean
+  db_driver?: string
+  blob_driver?: string
+  direct_upload?: boolean
+}
+
+export interface ServerEvent {
+  type: 'item.created' | 'item.updated' | 'mode.changed'
+  item?: Item
+  mode?: ModeConfig
+  timestamp: string
+}

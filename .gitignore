@@ -11,7 +11,8 @@ coverage.out
 
 # Frontend
 web/node_modules/
-web/dist/
+web/dist/*
+!web/dist/.gitkeep
 web/.vite/
 
 # Local runtime & config

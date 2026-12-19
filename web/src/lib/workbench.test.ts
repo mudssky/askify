@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest'
+import { resolveCandidateUrl } from './api'
+import {
+  DEFAULT_MODE_CONFIG,
+  buildCopyableDirective,
+  defaultCompareViewForItem,
+  detectStageMode,
+  inferCandidateMediaKind,
+  parseRuntimeEnv,
+  selectNextItemAfterDecision,
+  shouldAutoFocusIncoming,
+  sortItemsByQueue,
+  upsertItem,
+} from './workbench'
+import type { Item } from './types'
+
+function makeItem(overrides: Partial<Item>): Item {
+  return {
+    id: 'ab-20261219-001',
+    kind: 'visual',
+    title: '默认条目',
+    status: 'pending',
+    priority: 'normal',
+    created_at: '2026-12-19T12:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('workbench core logic', () => {
+  it('parses ?embed=1, ?item, and ?theme query params accurately', () => {
+    expect(parseRuntimeEnv('?embed=1&item=ab-20261219-003&theme=darkroom')).toEqual({
+      embed: true,
+      initialItemId: 'ab-20261219-003',
+      initialTheme: 'darkroom',
+    })
+    expect(parseRuntimeEnv('?theme=unknown')).toEqual({
+      embed: false,
+      initialItemId: null,
+      initialTheme: null,
+    })
+  })
+
+  it('detects all 4 stage modes and default compare views', () => {
+    const askItem = makeItem({ kind: 'ask' })
+    const singleItem = makeItem({
+      candidates: [{ id: 'c1', label: '单图', ref_type: 'blob', ref: 'f-123' }],
+    })
+    const pairItem = makeItem({
+      candidates: [
+        { id: 'before', label: '改前', ref_type: 'blob', ref: 'f-1' },
+        { id: 'after', label: '改后', ref_type: 'blob', ref: 'f-2' },
+      ],
+    })
+    const multiItem = makeItem({
+      candidates: [
+        { id: 'opt-1', label: '方案 1', ref_type: 'blob', ref: 'f-1' },
+        { id: 'opt-2', label: '方案 2', ref_type: 'blob', ref: 'f-2' },
+        { id: 'opt-3', label: '方案 3', ref_type: 'blob', ref: 'f-3' },
+      ],
+    })
+
+    expect(detectStageMode(askItem)).toBe('ask')
+    expect(detectStageMode(singleItem)).toBe('single')
+    expect(detectStageMode(pairItem)).toBe('pair')
+    expect(detectStageMode(multiItem)).toBe('multi')
+
+    expect(defaultCompareViewForItem(pairItem)).toBe('pk')
+    expect(defaultCompareViewForItem(multiItem)).toBe('grid')
+  })
+
+  it('resolves blob, local path, and external URLs plus media kinds', () => {
+    const protoItem = makeItem({ kind: 'prototype' })
+    expect(
+      resolveCandidateUrl('ab-1', {
+        id: 'c1',
+        label: '原型目录',
+        ref_type: 'blob',
+        ref: 'd-abcdef',
+      }),
+    ).toBe('/api/blobs/d-abcdef/')
+    expect(
+      resolveCandidateUrl('ab-1', {
+        id: 'c2',
+        label: '截图',
+        ref_type: 'blob',
+        ref: 'f-123456',
+      }),
+    ).toBe('/api/blobs/f-123456')
+    expect(
+      inferCandidateMediaKind(protoItem, {
+        id: 'c1',
+        label: '原型目录',
+        ref_type: 'blob',
+        ref: 'd-abcdef',
+      }),
+    ).toBe('iframe')
+    expect(
+      inferCandidateMediaKind(makeItem({ kind: 'visual' }), {
+        id: 'c2',
+        label: 'shot.png',
+        ref_type: 'blob',
+        ref: 'f-123456',
+        note: 'shot.png',
+      }),
+    ).toBe('image')
+  })
+
+  it('sorts multi-agent queue consistently with backend priority_fifo & boost_escalated', () => {
+    const items: Item[] = [
+      makeItem({ id: 'ab-1', priority: 'low', created_at: '2026-12-19T12:00:01Z' }),
+      makeItem({ id: 'ab-2', priority: 'high', created_at: '2026-12-19T12:00:02Z' }),
+      makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }),
+      makeItem({
+        id: 'ab-4',
+        priority: 'normal',
+        escalated: true,
+        created_at: '2026-12-19T12:00:04Z',
+      }),
+      makeItem({ id: 'ab-5', priority: 'high', created_at: '2026-12-19T12:00:05Z' }),
+      makeItem({
+        id: 'ab-6',
+        status: 'approved',
+        created_at: '2026-12-19T12:00:00Z',
+        updated_at: '2026-12-19T12:05:00Z',
+      }),
+    ]
+
+    const sorted = sortItemsByQueue(items, DEFAULT_MODE_CONFIG.queue)
+    expect(sorted.map((it) => it.id)).toEqual(['ab-4', 'ab-3', 'ab-2', 'ab-5', 'ab-1', 'ab-6'])
+  })
+
+  it('auto-advances to next pending item and protects active user focus on SSE arrival', () => {
+    const q = DEFAULT_MODE_CONFIG.queue
+    const list = sortItemsByQueue(
+      [
+        makeItem({ id: 'ab-1', status: 'approved', created_at: '2026-12-19T12:00:01Z' }),
+        makeItem({ id: 'ab-2', status: 'pending', created_at: '2026-12-19T12:00:02Z' }),
+      ],
+      q,
+    )
+    expect(selectNextItemAfterDecision(list, 'ab-1', true)).toBe('ab-2')
+    expect(selectNextItemAfterDecision(list, 'ab-1', false)).toBe('ab-1')
+
+    expect(shouldAutoFocusIncoming(makeItem({ status: 'pending' }), false)).toBe(false)
+    expect(shouldAutoFocusIncoming(makeItem({ status: 'approved' }), true)).toBe(false)
+    expect(shouldAutoFocusIncoming(makeItem({ status: 'approved' }), false)).toBe(true)
+    expect(shouldAutoFocusIncoming(undefined, false)).toBe(true)
+
+    const merged = upsertItem(list, makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }), q)
+    expect(merged[0].id).toBe('ab-3')
+  })
+
+  it('builds structured copyable feedback directive', () => {
+    const directive = buildCopyableDirective(
+      makeItem({
+        id: 'ab-20261219-009',
+        title: '首页对比',
+        status: 'approved',
+        candidates: [{ id: 'opt-1', label: '清爽工作纸', ref_type: 'blob', ref: 'f-1' }],
+        feedback: {
+          decision: 'approved',
+          answered_by: 'human',
+          winner: 'opt-1',
+          comment: '底部留白再收 4px',
+        },
+      }),
+    )
+    expect(directive).toContain('ab-20261219-009')
+    expect(directive).toContain('清爽工作纸 (opt-1)')
+    expect(directive).toContain('底部留白再收 4px')
+  })
+})
