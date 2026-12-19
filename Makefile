@@ -2,6 +2,7 @@
 
 web-build:
 	cd web && pnpm install --frozen-lockfile && pnpm build
+	touch web/dist/.gitkeep
 
 build: web-build
 	CGO_ENABLED=0 go build -o abench ./cmd/abench
