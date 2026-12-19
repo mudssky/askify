@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 方案 J — Achromatic Ledger（design-taste-frontend 极净无色工作面）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  /*
+   * 严格遵循 design-taste-frontend 抽签单（Achromatic Ledger · Builder Canvas，seed 2125912211）：
+   * - 地面：极低饱和纸石色 #f4f3f1，卡片与画布纯白 #ffffff，工作井 #ecebe8
+   * - 色彩预算 < 1%：整个外框零品牌彩色；主按钮用纯墨黑 #141414，次按钮浅灰 #e5e5e5
+   * - 单一数据/选中高亮色：#1d5fbf（仅用于当前选中标记与卷帘分割线）
+   * - 全平层级、零渐变、零毛玻璃、零彩色图标块，严格统一 12px 间距与单一边框
+   */
+  :root {
+    --ground: #f4f3f1;
+    --surface: #ffffff;
+    --well: #ecebe8;
+    --raised: #e5e5e5;
+    --border: #e2e1dd;
+    --rule: #ecebe8;
+    --control: #cfceca;
+    --text: #0a0a0a;
+    --muted: #666664;
+    --ink-action: #141414;
+    --data-hue: #1d5fbf;
+    --positive: #2e7d32;
+    --negative: #c4242a;
+    --pill-pos-bg: #dcfae5; --pill-pos-ink: #04250e;
+    --pill-neg-bg: #ffedea; --pill-neg-ink: #831c1e;
+    --pill-neu-bg: #ecebe8; --pill-neu-ink: #3d3d3d;
+    --r-panel: 12px;
+    --r-card: 8px;
+    --r-ctrl: 6px;
+    --gap: 12px;
+    --font-sans: "Geist", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--ground); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  .num, .tabular, .id-mono { font-variant-numeric: tabular-nums; }
+  code, pre { font-variant-numeric: tabular-nums; }
+
+  /* Builder Canvas Shell: 44px rule-free top bar + 8px outer margin + 12px uniform gap */
+  .frame { display: flex; flex-direction: column; height: 100dvh; padding: 0 8px 8px; gap: 0; }
+  .frame.full-read { padding: 0; }
+
+  .topbar { height: 44px; padding: 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+  .frame.full-read .topbar { display: none; }
+  .tb-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .tb-div { width: 1px; height: 18px; background: var(--border); flex-shrink: 0; }
+
+  /* Product mark: simple geometric mark in data-hue, NOT a black box with a letter */
+  .brand-mark { display: inline-flex; align-items: center; gap: 8px; padding-right: 4px; flex-shrink: 0; }
+  .brand-name { font-size: 14px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+  .session-select { height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-ctrl); background: transparent; font-size: 13.5px; font-weight: 500; cursor: pointer; max-width: 300px; }
+  .session-select:hover { background: var(--well); }
+  .finding-line { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .tb-btn { height: 30px; padding: 0 11px; border-radius: var(--r-ctrl); border: 1px solid transparent; background: transparent; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .tb-btn:hover { background: var(--well); color: var(--text); }
+  .tb-btn.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 500; }
+  .btn-sec { height: 32px; padding: 0 12px; border-radius: var(--r-ctrl); border: 0; background: var(--raised); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .btn-sec:hover { background: #dcdcd9; }
+  .btn-ink { height: 32px; padding: 0 14px; border-radius: var(--r-ctrl); border: 0; background: var(--ink-action); color: #ffffff; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .btn-ink:hover { opacity: 0.88; }
+
+  /* Two panels on the ground with 12px gap, 1px hairline border, 12px radius, flat elevation */
+  .workspace { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
+  .frame.full-read .workspace { gap: 0; }
+
+  /* Collapsible Left Rail: 52px icon rail (default) <-> 232px expanded drawer <-> 0px hidden */
+  .rail-panel { width: 52px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); display: flex; flex-direction: column; justify-content: space-between; padding: 10px 0; flex-shrink: 0; transition: width 0.16s ease; overflow: hidden; }
+  .rail-panel.expanded { width: 232px; padding: 12px; }
+  .rail-panel.hidden, .frame.full-read .rail-panel { width: 0; padding: 0; border: 0; margin-right: -12px; }
+
+  .rail-nav { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+  .rail-item { width: 36px; height: 34px; margin: 0 auto; border: 0; border-radius: var(--r-ctrl); background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; white-space: nowrap; position: relative; }
+  .rail-item:hover { background: var(--ground); color: var(--text); }
+  .rail-item.active { background: var(--raised); color: var(--text); font-weight: 500; }
+  .rail-panel.expanded .rail-item { width: 100%; justify-content: flex-start; padding: 0 10px; }
+  .rail-txt { display: none; }
+  .rail-panel.expanded .rail-txt { display: inline; }
+  .rail-indicator { position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--data-hue); border-radius: 1px; display: none; }
+  .rail-item.active .rail-indicator { display: block; }
+
+  .rail-queue { display: none; flex-direction: column; gap: 4px; margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 12px; overflow-y: auto; flex: 1; }
+  .rail-panel.expanded .rail-queue { display: flex; }
+  .rq-label { font-size: 12px; color: var(--muted); padding: 0 8px 6px; display: flex; justify-content: space-between; }
+  .rq-btn { width: 100%; border: 0; border-radius: var(--r-ctrl); background: transparent; padding: 8px; text-align: left; cursor: pointer; }
+  .rq-btn:hover { background: var(--ground); }
+  .rq-btn.active { background: var(--raised); }
+  .rq-title { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rq-sub { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; justify-content: space-between; }
+
+  /* Main Canvas Panel */
+  .canvas-panel { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .frame.full-read .canvas-panel { border: 0; border-radius: 0; }
+
+  /* Signature Element of agent-bench: Canvas Header (h1) + Elimination & Selection Strip */
+  .canvas-head { padding: 14px 20px 10px; background: var(--surface); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; flex-shrink: 0; }
+  .frame.full-read .canvas-head { display: none; }
+  .canvas-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; color: var(--text); }
+  .canvas-finding { font-size: 13px; color: var(--muted); }
+
+  .elim-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px 10px; border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0; flex-wrap: wrap; }
+  .frame.full-read .elim-strip { display: none; }
+  .strip-cells { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .cand-pill { height: 30px; padding: 0 10px; border-radius: var(--r-ctrl); border: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .cand-pill:hover { border-color: var(--control); color: var(--text); }
+  .cand-pill.winner { border-color: var(--data-hue); color: var(--text); font-weight: 500; }
+  .cand-pill.eliminated { text-decoration: line-through; opacity: 0.45; }
+  .cand-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--control); }
+  .cand-pill.winner .cand-dot { background: var(--data-hue); }
+
+  .mode-tabs { display: inline-flex; gap: 2px; }
+  .m-tab { position: relative; height: 30px; padding: 0 10px; border: 0; background: transparent; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .m-tab:hover { color: var(--text); }
+  .m-tab.active { color: var(--text); font-weight: 500; }
+  .m-tab.active::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -11px; height: 2px; background: var(--data-hue); }
+
+  /* Flat Well (one step darker than ground, flat plane) */
+  .well { flex: 1; min-height: 0; background: var(--well); position: relative; overflow: hidden; }
+
+  /* Corner inset controls (16px inside canvas corners, per Builder pattern) */
+  .corner-ctrl { position: absolute; z-index: 15; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctrl); padding: 3px; display: inline-flex; align-items: center; gap: 2px; }
+  .corner-br { right: 16px; bottom: 16px; }
+  .corner-tl { left: 16px; top: 16px; }
+  .c-mini { height: 28px; padding: 0 9px; border: 0; border-radius: 4px; background: transparent; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .c-mini:hover { color: var(--text); background: var(--ground); }
+  .c-mini.active { background: var(--raised); color: var(--text); font-weight: 500; }
+
+  /* Grid Contact View */
+  .grid-wrap { height: 100%; overflow-y: auto; padding: 20px 24px 64px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); max-width: 1320px; margin: 0 auto; }
+  @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; display: flex; flex-direction: column; }
+  .tile.winner { border-color: var(--data-hue); }
+  .tile.eliminated { opacity: 0.35; }
+  .tile-media { aspect-ratio: 16 / 10; background: var(--ground); overflow: hidden; cursor: pointer; }
+  .tile-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile-media iframe { width: 100%; height: 100%; border: 0; }
+  .tile-foot { padding: 12px 14px; border-top: 1px solid var(--rule); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .tile-name { font-size: 14px; font-weight: 500; color: var(--text); }
+  .tile-note { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .tile-btns { display: flex; gap: 6px; flex-shrink: 0; }
+  .act-link { height: 30px; padding: 0 10px; border-radius: var(--r-ctrl); border: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--text); cursor: pointer; white-space: nowrap; }
+  .act-link:hover { border-color: var(--control); }
+  .act-link.selected { background: var(--ink-action); border-color: var(--ink-action); color: #fff; }
+
+  @media (max-width: 960px) {
+    .finding-line { display: none; }
+    .session-select { max-width: 220px; }
+  }
+
+  @media (max-width: 720px) {
+    .frame { padding: 0 16px 12px; }
+    .topbar { padding: 0; }
+    .session-select, .finding-line, .tb-div, .btn-sec { display: none; }
+    .rail-panel { width: 0; padding: 0; border: 0; margin-right: -12px; }
+    .rail-panel.expanded { position: fixed; top: 48px; left: 16px; bottom: 12px; width: 248px; padding: 12px; border: 1px solid var(--border); z-index: 35; margin-right: 0; }
+    .canvas-head { padding: 12px 14px 8px; }
+    .elim-strip { padding: 0 14px 10px; }
+    .grid-wrap { padding: 14px 14px 64px; }
+    .foot-ref-label, .foot-ref-val { display: none; }
+  }
+
+  /* Single-page Comic / Book Flip */
+  .flip-wrap { height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px 56px 56px; position: relative; }
+  .edge-nav { position: absolute; top: 0; bottom: 0; width: 10%; display: flex; align-items: center; cursor: pointer; z-index: 8; }
+  .edge-nav.l { left: 0; justify-content: flex-start; padding-left: 14px; }
+  .edge-nav.r { right: 0; justify-content: flex-end; padding-right: 14px; }
+  .edge-btn { width: 34px; height: 34px; border-radius: var(--r-ctrl); background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; font-size: 14px; color: var(--text); }
+  .board { width: min(1080px, 100%); height: 100%; display: flex; flex-direction: column; gap: 10px; }
+  .board-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .board-canvas { flex: 1; min-height: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .board-canvas img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .board-canvas iframe { width: 100%; height: 100%; border: 0; }
+
+  /* Vertical Snap & Horizontal Snap */
+  .vsnap { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; padding: 0 28px; }
+  .vsnap-page { height: 100%; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; padding: 18px 0 54px; max-width: 1080px; margin: 0 auto; gap: 10px; }
+
+  .hsnap { height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; display: flex; gap: 20px; padding: 18px 48px 54px; }
+  .hsnap-page { flex: 0 0 min(82%, 980px); scroll-snap-align: center; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Wipe / 2-up PK */
+  .pk-wrap { height: 100%; padding: 16px 24px 56px; display: flex; flex-direction: column; gap: 12px; }
+  .pk-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .wipe { position: relative; width: min(880px, 100%); aspect-ratio: 16 / 10; border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--border); cursor: ew-resize; user-select: none; background: #fff; }
+  .wipe img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .wipe-clip { position: absolute; inset: 0; overflow: hidden; }
+  .wipe-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--data-hue); pointer-events: none; }
+  .wipe-knob { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 28px; height: 28px; border-radius: 50%; background: var(--ink-action); color: #fff; border: 2px solid #fff; display: grid; place-items: center; font-size: 11px; pointer-events: none; }
+
+  /* Bottom feedback bar (compact, flush, zero noise) */
+  .foot-bar { border-top: 1px solid var(--border); padding: 10px 16px; background: var(--surface); display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .foot-input { flex: 1; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-ctrl); background: var(--surface); font-size: 13px; outline: none; }
+  .foot-input:focus { border-color: var(--ink-action); }
+
+  /* Ledger Overview / Telemetry (when user opens Observability in Rail) */
+  .ledger-page { flex: 1; overflow-y: auto; padding: 24px 28px; background: var(--surface); display: flex; flex-direction: column; gap: 20px; }
+  .ledger-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); }
+  .lk-card { border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; background: var(--surface); }
+  .lk-label { font-size: 12px; color: var(--muted); }
+  .lk-val { font-size: 28px; font-weight: 400; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .lk-delta { font-size: 12px; margin-top: 4px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-size: 12px; font-weight: 400; color: var(--muted); padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  td { padding: 11px 6px; border-bottom: 1px solid var(--rule); }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .status-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .chip-pos { background: var(--pill-pos-bg); color: var(--pill-pos-ink); }
+  .chip-neg { background: var(--pill-neg-bg); color: var(--pill-neg-ink); }
+  .chip-neu { background: var(--pill-neu-bg); color: var(--pill-neu-ink); }
+
+  .receipt-sheet { position: fixed; right: 20px; bottom: 64px; width: 360px; background: var(--surface); border: 1px solid var(--ink-action); border-radius: var(--r-card); padding: 14px; font-size: 12px; z-index: 40; }
+  .receipt-sheet pre { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; color: var(--text); background: var(--ground); padding: 8px; border-radius: 4px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="frame" id="frame">
+  <header class="topbar">
+    <div class="tb-group">
+      <div class="brand-mark">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <rect x="2" y="3" width="16" height="14" rx="2" stroke="#141414" stroke-width="1.6"/>
+          <line x1="10" y1="3" x2="10" y2="17" stroke="#1d5fbf" stroke-width="1.8"/>
+        </svg>
+        <span class="brand-name">agent-bench</span>
+      </div>
+      <div class="tb-div"></div>
+      <button class="tb-btn" id="rail-btn" onclick="cycleRail()" aria-label="切换左侧栏形态">图标栏</button>
+      <select class="session-select" id="sess-select" onchange="selectSession(this.value)" aria-label="选择当前比选推送"></select>
+      <span class="finding-line" id="finding-line"></span>
+    </div>
+
+    <div class="tb-group">
+      <button class="tb-btn" onclick="toggleFullRead()">专注全屏 (F)</button>
+      <div class="tb-div"></div>
+      <button class="btn-sec" onclick="submit('changes_requested')">按备注修改</button>
+      <button class="btn-ink" onclick="submit('approved')">选定并继续</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Rail: default 52px icon rail, expands to 232px with queue, or hides to 0px -->
+    <aside class="rail-panel" id="rail">
+      <div style="display:flex;flex-direction:column;flex:1;min-height:0;width:100%;">
+        <nav class="rail-nav" aria-label="主导航">
+          <button class="rail-item active" data-v="compare" aria-label="方案比选画布" title="方案比选画布" onclick="setView('compare')">
+            <span class="rail-indicator"></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            <span class="rail-txt">方案比选</span>
+          </button>
+          <button class="rail-item" data-v="ledger" aria-label="工作区与 FernFlow 账本" title="工作区与 FernFlow 观测" onclick="setView('ledger')">
+            <span class="rail-indicator"></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>
+            <span class="rail-txt">工作区观测</span>
+          </button>
+          <button class="rail-item" data-v="skills" aria-label="Skills 目录" title="Skills 扩展" onclick="setView('skills')">
+            <span class="rail-indicator"></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><polygon points="12 3 3 8 12 13 21 8 12 3"/><polyline points="3 16 12 21 21 16"/></svg>
+            <span class="rail-txt">Skills 扩展</span>
+          </button>
+        </nav>
+
+        <div class="rail-queue" id="rail-queue"></div>
+      </div>
+
+      <button class="rail-item" onclick="cycleRail()" aria-label="展开或折叠侧栏" title="展开 / 图标 / 隐藏">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        <span class="rail-txt">收起为图标</span>
+      </button>
+    </aside>
+
+    <!-- Main Surface -->
+    <main class="canvas-panel" id="canvas-panel"></main>
+  </div>
+</div>
+
+<div id="receipt-area"></div>
+
+<script src="./shared-data.js"></script>
+<script src="./multi-compare-data.js"></script>
+<script>
+  const st = {
+    view: "compare",
+    railMode: "icon",  // icon (52px) | expanded (232px) | hidden (0px)
+    fullRead: false,
+    sessions: JSON.parse(JSON.stringify(window.AGENT_BENCH_V2.sessions)),
+    sessId: "cmp-player-4way",
+    mode: "grid",      // grid | flip | vsnap | hsnap | pk
+    pageIdx: 0,
+    pkA: 0,
+    pkB: 1,
+    pkStyle: "wipe",
+    wipe: 50,
+    winner: { "cmp-player-4way": "opt-1", "cmp-palette-4proto": "proto-1", "cmp-fix-2way": "after" },
+    eliminated: {},
+    note: "",
+    receipt: null
+  };
+
+  function cur() { return st.sessions.find(s => s.id === st.sessId) || st.sessions[0]; }
+
+  function cycleRail() {
+    const seq = ["icon", "expanded", "hidden"];
+    st.railMode = seq[(seq.indexOf(st.railMode) + 1) % seq.length];
+    syncRail();
+  }
+
+  function syncRail() {
+    const r = document.getElementById("rail");
+    r.className = "rail-panel" + (st.railMode === "expanded" ? " expanded" : st.railMode === "hidden" ? " hidden" : "");
+    document.getElementById("rail-btn").textContent = { icon: "图标栏", expanded: "展开栏", hidden: "无侧栏" }[st.railMode];
+  }
+
+  function toggleFullRead() {
+    st.fullRead = !st.fullRead;
+    if (st.fullRead && st.mode === "grid") st.mode = "flip";
+    document.getElementById("frame").classList.toggle("full-read", st.fullRead);
+    render();
+  }
+
+  function setView(v) {
+    st.view = v;
+    if (v !== "compare" && st.fullRead) toggleFullRead();
+    render();
+  }
+
+  function selectSession(id) {
+    st.sessId = id;
+    st.pageIdx = 0;
+    st.pkA = 0;
+    st.pkB = 1;
+    st.mode = cur().candidates.length === 2 ? "pk" : "grid";
+    render();
+  }
+
+  function step(d) {
+    const n = cur().candidates.length;
+    st.pageIdx = (st.pageIdx + d + n) % n;
+    render();
+  }
+
+  function pick(cid) {
+    st.winner[st.sessId] = cid;
+    st.eliminated[cid] = false;
+    render();
+  }
+
+  function toggleElim(cid) {
+    st.eliminated[cid] = !st.eliminated[cid];
+    render();
+  }
+
+  function submit(decision) {
+    const s = cur();
+    const wid = st.winner[s.id] || s.candidates[st.pageIdx]?.id;
+    const w = s.candidates.find(c => c.id === wid);
+    s.status = decision;
+    st.receipt = {
+      session_id: s.id,
+      decision,
+      winner: w ? { id: w.id, label: w.label, ref: w.ref } : null,
+      eliminated: s.candidates.filter(c => st.eliminated[c.id]).map(c => c.id),
+      comment: st.note.trim() || (decision === "approved" ? "选定当前胜出方案" : "请按备注调整"),
+      decided_at: new Date().toISOString()
+    };
+    st.note = "";
+    render();
+  }
+
+  function mediaEl(s, c) {
+    if (s.type === "prototype") return `<iframe sandbox="allow-scripts" srcdoc="${c.html.replace(/"/g,'&quot;')}"></iframe>`;
+    return `<img src="${c.img}" alt="${c.label}" />`;
+  }
+
+  function renderComparePanel() {
+    const s = cur();
+    const cands = s.candidates;
+    const wid = st.winner[s.id];
+    const active = cands[st.pageIdx] || cands[0];
+
+    let wellHtml = "";
+    if (st.mode === "grid") {
+      wellHtml = `
+        <div class="grid-wrap">
+          <div class="grid-2">
+            ${cands.map((c, idx) => {
+              const isW = wid === c.id;
+              const isE = !!st.eliminated[c.id];
+              return `
+                <article class="tile ${isW?'winner':''} ${isE?'eliminated':''}">
+                  <div class="tile-media" onclick="st.pageIdx=${idx};st.mode='flip';render()">${mediaEl(s, c)}</div>
+                  <div class="tile-foot">
+                    <div style="min-width:0">
+                      <div class="tile-name">${c.label}</div>
+                      <div class="tile-note">${c.note}</div>
+                    </div>
+                    <div class="tile-btns">
+                      <button class="act-link" onclick="toggleElim('${c.id}')">${isE?'恢复':'划掉'}</button>
+                      <button class="act-link ${isW?'selected':''}" onclick="pick('${c.id}')">${isW?'已选':'选此版'}</button>
+                    </div>
+                  </div>
+                </article>`;
+            }).join("")}
+          </div>
+        </div>`;
+    } else if (st.mode === "flip") {
+      wellHtml = `
+        <div class="flip-wrap">
+          <div class="edge-nav l" onclick="step(-1)"><div class="edge-btn">←</div></div>
+          <div class="board">
+            <div class="board-head">
+              <div><span class="tabular" style="color:var(--muted);margin-right:8px">${st.pageIdx+1} / ${cands.length}</span><strong>${active.label}</strong> <span style="color:var(--muted);font-size:13px;margin-left:8px">${active.note}</span></div>
+              <button class="act-link ${wid===active.id?'selected':''}" onclick="pick('${active.id}')">${wid===active.id?'当前已选':'选当前页'}</button>
+            </div>
+            <div class="board-canvas">${mediaEl(s, active)}</div>
+          </div>
+          <div class="edge-nav r" onclick="step(1)"><div class="edge-btn">→</div></div>
+        </div>`;
+    } else if (st.mode === "vsnap") {
+      wellHtml = `
+        <div class="vsnap">
+          ${cands.map((c, i) => `
+            <section class="vsnap-page">
+              <div class="board-head">
+                <div><span class="tabular" style="color:var(--muted);margin-right:8px">0${i+1} / 0${cands.length}</span><strong>${c.label}</strong></div>
+                <button class="act-link ${wid===c.id?'selected':''}" onclick="pick('${c.id}')">${wid===c.id?'已选':'选这屏'}</button>
+              </div>
+              <div class="board-canvas">${mediaEl(s, c)}</div>
+            </section>`).join("")}
+        </div>`;
+    } else if (st.mode === "hsnap") {
+      wellHtml = `
+        <div class="hsnap" id="j-hsnap">
+          ${cands.map((c, i) => `
+            <section class="hsnap-page">
+              <div class="board-head">
+                <strong>${i+1}. ${c.label}</strong>
+                <button class="act-link ${wid===c.id?'selected':''}" onclick="pick('${c.id}')">${wid===c.id?'已选':'选它'}</button>
+              </div>
+              <div class="board-canvas">${mediaEl(s, c)}</div>
+            </section>`).join("")}
+        </div>`;
+    } else {
+      const a = cands[st.pkA] || cands[0];
+      const b = cands[st.pkB] || cands[Math.min(1, cands.length - 1)];
+      const canWipe = s.type === "visual" && st.pkStyle === "wipe";
+      wellHtml = `
+        <div class="pk-wrap">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select class="act-link" onchange="st.pkA=Number(this.value);render()">
+                ${cands.map((c,i)=>`<option value="${i}" ${i===st.pkA?'selected':''}>左：${c.label}</option>`).join("")}
+              </select>
+              <span style="color:var(--muted);font-size:12px">对照</span>
+              <select class="act-link" onchange="st.pkB=Number(this.value);render()">
+                ${cands.map((c,i)=>`<option value="${i}" ${i===st.pkB?'selected':''}>右：${c.label}</option>`).join("")}
+              </select>
+            </div>
+            ${s.type === "visual" ? `
+              <div style="display:flex;gap:4px;">
+                <button class="act-link ${st.pkStyle==='wipe'?'selected':''}" onclick="st.pkStyle='wipe';render()">卷帘</button>
+                <button class="act-link ${st.pkStyle==='sbs'?'selected':''}" onclick="st.pkStyle='sbs';render()">并排</button>
+              </div>` : ""}
+          </div>
+          <div class="pk-stage">
+            ${canWipe ? `
+              <div class="wipe" id="j-wipe">
+                <img src="${a.img}" />
+                <div class="wipe-clip" id="j-clip" style="clip-path:inset(0 0 0 ${st.wipe}%)"><img src="${b.img}" /></div>
+                <div class="wipe-line" id="j-line" style="left:${st.wipe}%"></div>
+                <div class="wipe-knob" id="j-knob" style="left:${st.wipe}%">↔</div>
+              </div>` : `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;height:100%;">
+                <div class="board-canvas">${mediaEl(s, a)}</div>
+                <div class="board-canvas">${mediaEl(s, b)}</div>
+              </div>`}
+          </div>
+        </div>`;
+    }
+
+    const fullBar = st.fullRead ? `
+      <div class="corner-ctrl corner-tl">
+        <button class="c-mini" onclick="toggleFullRead()">← 退出全屏 (Esc)</button>
+        <button class="c-mini ${st.mode==='flip'?'active':''}" onclick="st.mode='flip';render()">翻页</button>
+        <button class="c-mini ${st.mode==='vsnap'?'active':''}" onclick="st.mode='vsnap';render()">一滚一屏</button>
+        <button class="c-mini ${st.mode==='hsnap'?'active':''}" onclick="st.mode='hsnap';render()">横滚</button>
+        <button class="c-mini ${st.mode==='pk'?'active':''}" onclick="st.mode='pk';render()">卷帘</button>
+      </div>` : "";
+
+    const keptCount = cands.filter(c => !st.eliminated[c.id]).length;
+    return `
+      <div class="canvas-head">
+        <h1 class="canvas-title">${s.title}</h1>
+        <span class="canvas-finding">${keptCount} / ${cands.length} 方案保留中 · ${s.project} · ${s.source}</span>
+      </div>
+      <div class="elim-strip">
+        <div class="strip-cells">
+          ${cands.map((c, idx) => `
+            <button class="cand-pill ${wid===c.id?'winner':''} ${st.eliminated[c.id]?'eliminated':''}" onclick="st.pageIdx=${idx};pick('${c.id}')">
+              <span class="cand-dot"></span>
+              <span>${idx+1}. ${c.label.split('·')[1] || c.label}</span>
+            </button>`).join("")}
+        </div>
+        <div class="mode-tabs">
+          <button class="m-tab ${st.mode==='grid'?'active':''}" onclick="st.mode='grid';render()">网格</button>
+          <button class="m-tab ${st.mode==='flip'?'active':''}" onclick="st.mode='flip';render()">翻页</button>
+          <button class="m-tab ${st.mode==='vsnap'?'active':''}" onclick="st.mode='vsnap';render()">一滚一屏</button>
+          <button class="m-tab ${st.mode==='hsnap'?'active':''}" onclick="st.mode='hsnap';render()">横滚</button>
+          <button class="m-tab ${st.mode==='pk'?'active':''}" onclick="st.mode='pk';render()">卷帘 PK</button>
+        </div>
+      </div>
+      <div class="well">
+        ${fullBar}
+        ${wellHtml}
+        <div class="corner-ctrl corner-br">
+          <button class="c-mini" onclick="step(-1)" aria-label="上一项">←</button>
+          <span class="tabular" style="font-size:13px;padding:0 6px;color:var(--muted)">${st.pageIdx+1}/${cands.length}</span>
+          <button class="c-mini" onclick="step(1)" aria-label="下一项">→</button>
+          <button class="c-mini" onclick="toggleFullRead()">${st.fullRead ? '还原' : '全屏'}</button>
+        </div>
+      </div>
+      <div class="foot-bar">
+        <span class="foot-ref-label" style="font-size:13px;color:var(--muted);white-space:nowrap;">引用：</span>
+        <span class="foot-ref-val id-mono" style="font-size:13px;color:var(--muted);max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${active.ref}</span>
+        <input class="foot-input" value="${st.note.replace(/"/g,'&quot;')}" oninput="st.note=this.value" placeholder="填写修改意见或备注（提交后直接唤醒 CLI / MCP）" />
+      </div>`;
+  }
+
+  function renderLedgerPanel() {
+    const t = window.AGENT_BENCH_DATA.telemetry;
+    const total = t.commands.reduce((a, b) => a + b.calls, 0);
+    const failed = t.commands.reduce((a, b) => a + b.failed, 0);
+    if (st.view === "skills") {
+      return `
+        <div class="ledger-page">
+          <div>
+            <h1 style="font-size:22px;font-weight:600;letter-spacing:-0.02em;">Skills 目录</h1>
+            <p style="font-size:13px;color:var(--muted);margin-top:2px;">共 ${t.skills.length} 个已启用技能，数据来自本地工作区只读扫描</p>
+          </div>
+          <table>
+            <thead><tr><th>名称</th><th>层级</th><th>版本</th><th class="num">近 30 天触发</th><th>状态</th></tr></thead>
+            <tbody>${t.skills.map(s => `<tr><td class="id-mono">${s.name}</td><td style="color:var(--muted)">${s.scope}</td><td class="id-mono">${s.version}</td><td class="num">${s.fired}</td><td><span class="status-chip chip-pos">${s.status}</span></td></tr>`).join("")}</tbody>
+          </table>
+        </div>`;
+    }
+    return `
+      <div class="ledger-page">
+        <div>
+          <h1 style="font-size:22px;font-weight:600;letter-spacing:-0.02em;">工作区账本 · ${t.workspace}</h1>
+          <p style="font-size:13px;color:var(--muted);margin-top:2px;">近 ${t.windowDays} 天共记录 ${total} 次 FernFlow v${t.fernflowVersion} 调用，其中 ${t.specs.filter(x=>x.status==='oversized').length} 篇规范超长待瘦身</p>
+        </div>
+        <div class="ledger-kpis">
+          <div class="lk-card"><div class="lk-label">活跃任务</div><div class="lk-val">${t.tasks.filter(x=>x.status!=='completed').length}</div><div class="lk-delta">总计 ${t.tasks.length} 项</div></div>
+          <div class="lk-card"><div class="lk-label">CLI 调用总量</div><div class="lk-val" style="color:var(--data-hue)">${total}</div><div class="lk-delta">窗口 ${t.windowDays} 天</div></div>
+          <div class="lk-card"><div class="lk-label">失败调用</div><div class="lk-val">${failed}</div><div class="lk-delta" style="color:var(--negative)">失败率 ${((failed/total)*100).toFixed(1)}%</div></div>
+          <div class="lk-card"><div class="lk-label">僵尸 Spec</div><div class="lk-val">${t.specs.filter(x=>x.status==='zombie').length}</div><div class="lk-delta">${t.windowDays} 天零命中</div></div>
+        </div>
+        <table>
+          <thead><tr><th>Spec 路径</th><th class="num">近 30 天命中</th><th class="num">体积</th><th>健康状态</th></tr></thead>
+          <tbody>${t.specs.map(sp => `<tr><td class="id-mono">${sp.path}</td><td class="num">${sp.hits}</td><td class="num">${(sp.bytes/1024).toFixed(1)} KB</td><td><span class="status-chip ${sp.status==='healthy'?'chip-pos':sp.status==='oversized'?'chip-neg':'chip-neu'}">${sp.status}</span></td></tr>`).join("")}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function render() {
+    const s = cur();
+    const activeCount = s.candidates.filter(c => !st.eliminated[c.id]).length;
+    document.getElementById("sess-select").innerHTML = st.sessions.map(x => `<option value="${x.id}" ${x.id===s.id?'selected':''}>${x.title}</option>`).join("");
+    document.getElementById("finding-line").textContent = `${activeCount} / ${s.candidates.length} 保留中 · ${s.project}`;
+
+    document.querySelectorAll(".rail-item[data-v]").forEach(el => el.classList.toggle("active", el.dataset.v === st.view));
+    document.getElementById("rail-queue").innerHTML = `
+      <div class="rq-label"><span>全部推送</span><span class="tabular">${st.sessions.length}</span></div>
+      ${st.sessions.map(x => `
+        <button class="rq-btn ${x.id===s.id?'active':''}" onclick="selectSession('${x.id}');setView('compare')">
+          <div class="rq-title">${x.title}</div>
+          <div class="rq-sub"><span>${x.project}</span><span class="tabular">${x.candidates.length} 项</span></div>
+        </button>`).join("")}`;
+
+    document.getElementById("canvas-panel").innerHTML = st.view === "compare" ? renderComparePanel() : renderLedgerPanel();
+
+    document.getElementById("receipt-area").innerHTML = st.receipt ? `
+      <div class="receipt-sheet">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>已回传结构化回执</strong>
+          <button style="border:0;background:none;cursor:pointer;color:var(--muted)" onclick="st.receipt=null;render()">关闭</button>
+        </div>
+        <pre>${JSON.stringify(st.receipt, null, 2)}</pre>
+      </div>` : "";
+
+    const box = document.getElementById("j-wipe");
+    if (box) {
+      let down = false;
+      const move = x => {
+        const r = box.getBoundingClientRect();
+        const p = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100));
+        st.wipe = p;
+        document.getElementById("j-clip").style.clipPath = `inset(0 0 0 ${p}%)`;
+        document.getElementById("j-line").style.left = p + "%";
+        document.getElementById("j-knob").style.left = p + "%";
+      };
+      box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); move(e.clientX); });
+      box.addEventListener("pointermove", e => { if (down) move(e.clientX); });
+      box.addEventListener("pointerup", () => { down = false; });
+    }
+    const hs = document.getElementById("j-hsnap");
+    if (hs) hs.addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hs.scrollLeft += e.deltaY * 1.4; e.preventDefault(); } }, { passive: false });
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    if (e.key === "f" || e.key === "F") toggleFullRead();
+    if (e.key === "Escape" && st.fullRead) toggleFullRead();
+    if (e.key === "ArrowLeft") step(-1);
+    if (e.key === "ArrowRight") step(1);
+  });
+
+  syncRail();
+  render();
+</script>
+</body>
+</html>

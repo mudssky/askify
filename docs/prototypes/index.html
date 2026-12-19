@@ -3,22 +3,21 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>agent-bench · UI 原型方案对比台（新版去班味 + 历史归档）</title>
+<title>agent-bench · UI 原型对比总览</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; font-family: "Plus Jakarta Sans", "PingFang SC", -apple-system, system-ui, sans-serif; background: #141518; color: #f1f3f5; overflow: hidden; }
+  html, body { height: 100%; font-family: "IBM Plex Sans", "PingFang SC", -apple-system, sans-serif; background: #141518; color: #f1f3f5; overflow: hidden; }
   .shell { display: flex; flex-direction: column; height: 100vh; }
-  .switcher { min-height: 48px; padding: 6px 14px; background: #181a1f; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }
-  .left { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .brand { font-weight: 600; font-size: 13px; letter-spacing: -0.01em; }
-  .group { display: inline-flex; align-items: center; gap: 3px; background: #0f1115; padding: 3px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.08); }
-  .g-lbl { font-size: 11px; color: #71717a; padding: 0 8px 0 6px; }
-  .tab { border: 0; background: transparent; color: #a1a1aa; padding: 4px 11px; border-radius: 99px; font-size: 12px; cursor: pointer; transition: all 0.12s; white-space: nowrap; }
+  .switcher { min-height: 48px; padding: 6px 14px; background: #181a1f; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+  .left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .brand { font-weight: 600; font-size: 13px; }
+  .group { display: inline-flex; align-items: center; gap: 2px; background: #0f1115; padding: 3px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.08); }
+  .g-lbl { font-size: 11px; color: #71717a; padding: 0 7px 0 6px; white-space: nowrap; }
+  .tab { border: 0; background: transparent; color: #a1a1aa; padding: 4px 10px; border-radius: 99px; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .tab:hover { color: #fff; }
   .tab.active { background: #ffffff; color: #141518; font-weight: 600; }
-  .tab.legacy.active { background: #3f3f46; color: #fff; }
+  .tab.hist.active { background: #3f3f46; color: #fff; }
   .link-btn { color: #d4d4d8; text-decoration: none; padding: 4px 11px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.14); font-size: 12px; white-space: nowrap; }
-  .link-btn:hover { background: rgba(255,255,255,0.08); }
   .frame-wrap { flex: 1; position: relative; }
   iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
 </style>
@@ -29,24 +28,29 @@
     <div class="left">
       <span class="brand">agent-bench 原型台</span>
       <nav class="group">
-        <span class="g-lbl">新版·去班味</span>
-        <button class="tab active" onclick="loadProto('prototype-e-gallery-stage.html', this)">E 极简画廊</button>
-        <button class="tab" onclick="loadProto('prototype-f-reader-flow.html', this)">F 漫画沉浸流</button>
-        <button class="tab" onclick="loadProto('prototype-g-lighttable.html', this)">G 灯箱选片台</button>
-        <button class="tab" onclick="loadProto('prototype-h-v2-embed-popup.html', this)">H 嵌入&amp;弹窗</button>
+        <span class="g-lbl">最新推荐</span>
+        <button class="tab active" onclick="loadProto('prototype-i-unified-workbench.html', this)">I 融合版（A可折壳 + F沉浸）</button>
+        <button class="tab" onclick="loadProto('prototype-j-tasteskill-ledger.html', this)">J 无色工作面（design-taste）</button>
       </nav>
       <nav class="group">
-        <span class="g-lbl">保留初版</span>
-        <button class="tab legacy" onclick="loadProto('prototype-a-framed-sheet.html', this)">A 工作纸</button>
-        <button class="tab legacy" onclick="loadProto('prototype-b-darkroom.html', this)">B 暗房</button>
-        <button class="tab legacy" onclick="loadProto('prototype-c-editorial-desk.html', this)">C 暖纸</button>
-        <button class="tab legacy" onclick="loadProto('prototype-d-embed-and-popup.html', this)">D 旧弹窗</button>
+        <span class="g-lbl">二版</span>
+        <button class="tab hist" onclick="loadProto('prototype-e-gallery-stage.html', this)">E 画廊</button>
+        <button class="tab hist" onclick="loadProto('prototype-f-reader-flow.html', this)">F 漫画流</button>
+        <button class="tab hist" onclick="loadProto('prototype-g-lighttable.html', this)">G 灯箱</button>
+        <button class="tab hist" onclick="loadProto('prototype-h-v2-embed-popup.html', this)">H 嵌入&amp;弹窗</button>
+      </nav>
+      <nav class="group">
+        <span class="g-lbl">初版</span>
+        <button class="tab hist" onclick="loadProto('prototype-a-framed-sheet.html', this)">A 工作纸</button>
+        <button class="tab hist" onclick="loadProto('prototype-b-darkroom.html', this)">B 暗房</button>
+        <button class="tab hist" onclick="loadProto('prototype-c-editorial-desk.html', this)">C 暖纸</button>
+        <button class="tab hist" onclick="loadProto('prototype-d-embed-and-popup.html', this)">D 旧弹窗</button>
       </nav>
     </div>
-    <a class="link-btn" id="open-raw" href="./prototype-e-gallery-stage.html" target="_blank">全屏打开当前方案 ↗</a>
+    <a class="link-btn" id="open-raw" href="./prototype-i-unified-workbench.html" target="_blank">全屏打开当前方案 ↗</a>
   </header>
   <main class="frame-wrap">
-    <iframe id="viewer" src="./prototype-e-gallery-stage.html"></iframe>
+    <iframe id="viewer" src="./prototype-i-unified-workbench.html"></iframe>
   </main>
 </div>
 <script>

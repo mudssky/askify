@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 方案 I — 融合定稿版（A 可折叠工作台 + F 漫画沉浸比选）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  /* 三套内置皮肤：默认「清爽工作纸」，可选「护眼暖米」「暗房深灰」 */
+  [data-theme="sheet"] {
+    --ground: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --active: #e8eef2;
+    --border: #e3e8ec;
+    --rule: #eef1f4;
+    --control: #cdd4db;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-fg: #ffffff;
+    --accent-soft: #e6f2f5;
+    --positive: #1e7b4f;
+    --positive-bg: #e3f7ec;
+    --negative: #c4242a;
+    --negative-bg: #fdecec;
+    --warning: #92400e;
+    --warning-bg: #fef6e4;
+    --canvas-well: #f4f6f8;
+  }
+  [data-theme="sepia"] {
+    --ground: #f1ece2;
+    --surface: #fdfbf6;
+    --raised: #f6f2e9;
+    --active: #e9e2d3;
+    --border: #e2dacb;
+    --rule: #ede6d9;
+    --control: #cfc5b4;
+    --text: #262018;
+    --muted: #706556;
+    --accent: #1f6f54;
+    --accent-fg: #fdfbf6;
+    --accent-soft: #e3f1eb;
+    --positive: #1f6f54;
+    --positive-bg: #e3f1eb;
+    --negative: #b42d2d;
+    --negative-bg: #fceaea;
+    --warning: #9a5514;
+    --warning-bg: #fbf0e1;
+    --canvas-well: #f3eee3;
+  }
+  [data-theme="darkroom"] {
+    --ground: #0e1013;
+    --surface: #15181d;
+    --raised: #1b1f26;
+    --active: #242a33;
+    --border: rgba(255, 255, 255, 0.09);
+    --rule: rgba(255, 255, 255, 0.06);
+    --control: rgba(255, 255, 255, 0.16);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-fg: #062117;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --positive: #34d399;
+    --positive-bg: rgba(52, 211, 153, 0.14);
+    --negative: #f87171;
+    --negative-bg: rgba(248, 113, 113, 0.15);
+    --warning: #f59e0b;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --canvas-well: #0a0c0f;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--ground); color: var(--text); font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  /* 方案 A 经典 L 型外框，但侧栏支持：expanded(200px) / rail(54px 图标) / hidden(0px) */
+  .shell { display: grid; grid-template-columns: 200px 1fr; grid-template-rows: 46px 1fr; height: 100vh; transition: grid-template-columns 0.18s ease; }
+  .shell.nav-rail { grid-template-columns: 54px 1fr; }
+  .shell.nav-hidden { grid-template-columns: 0px 1fr; }
+  .shell.immersive { grid-template-columns: 0px 1fr; grid-template-rows: 0px 1fr; }
+
+  /* Brand corner */
+  .brand-cell { display: flex; align-items: center; gap: 9px; padding: 0 14px; overflow: hidden; white-space: nowrap; }
+  .shell.nav-rail .brand-cell { justify-content: center; padding: 0; }
+  .shell.nav-rail .brand-text, .shell.nav-hidden .brand-cell, .shell.immersive .brand-cell { display: none; }
+  .mark { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+
+  /* Topbar */
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 6px; gap: 10px; overflow: hidden; }
+  .shell.immersive .topbar { display: none; }
+  .tb-left, .tb-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .icon-btn { height: 30px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+  .icon-btn:hover { color: var(--text); border-color: var(--control); }
+  .icon-btn.active { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
+
+  /* Sidebar */
+  .sidebar { padding: 8px 10px 14px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .shell.nav-rail .sidebar { padding: 8px 6px 14px; align-items: center; }
+  .shell.nav-hidden .sidebar, .shell.immersive .sidebar { display: none; }
+  .nav-list { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+  .nav-btn { position: relative; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; }
+  .nav-btn:hover { background: rgba(128,128,128,0.08); color: var(--text); }
+  .nav-btn.active { background: var(--active); color: var(--text); font-weight: 600; }
+  .nav-btn-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .nav-cnt { font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 0 6px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+  .nav-btn.active .nav-cnt { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+
+  .shell.nav-rail .nav-btn { width: 38px; padding: 0; justify-content: center; margin: 0 auto; }
+  .shell.nav-rail .nav-label-txt, .shell.nav-rail .nav-cnt { display: none; }
+  .shell.nav-rail .nav-dot { display: block; }
+  .nav-dot { display: none; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+  .skin-switcher { display: flex; gap: 6px; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); justify-content: center; }
+  .shell.nav-rail .skin-switcher { flex-direction: column; padding: 6px 4px; }
+  .swatch { width: 18px; height: 18px; border-radius: 99px; border: 2px solid transparent; cursor: pointer; }
+  .swatch.active { border-color: var(--accent); }
+
+  /* Inset White Sheet (方案 A 标志性工作纸) */
+  .sheet-wrap { padding: 0 8px 8px 0; overflow: hidden; display: flex; }
+  .shell.nav-hidden .sheet-wrap { padding: 0 8px 8px 8px; }
+  .shell.immersive .sheet-wrap { padding: 0; }
+  .sheet { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+  .shell.immersive .sheet { border: 0; border-radius: 0; }
+
+  /* Compare workspace inside sheet: Collapsible Queue + Full Canvas */
+  .compare-split { flex: 1; display: flex; min-height: 0; position: relative; }
+  .queue-pane { width: 264px; border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; background: var(--surface); transition: width 0.16s ease; overflow: hidden; }
+  .queue-pane.collapsed { width: 0; border-right: 0; }
+  .q-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; white-space: nowrap; }
+  .q-list { flex: 1; overflow-y: auto; }
+  .q-row { width: 100%; border: 0; border-bottom: 1px solid var(--rule); background: transparent; text-align: left; padding: 11px 14px; cursor: pointer; display: block; }
+  .q-row:hover { background: var(--raised); }
+  .q-row.selected { background: var(--accent-soft); }
+  .q-row-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); font-family: "IBM Plex Mono", monospace; margin-bottom: 4px; }
+  .q-row-title { font-size: 13px; font-weight: 500; line-height: 1.4; margin-bottom: 4px; }
+  .pill { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .pill-pending { background: var(--warning-bg); color: var(--warning); }
+  .pill-approved { background: var(--positive-bg); color: var(--positive); }
+  .pill-changes { background: var(--negative-bg); color: var(--negative); }
+
+  /* Right Main Canvas Area */
+  .stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--surface); }
+  .stage-head { padding: 10px 18px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); }
+  .shell.immersive .stage-head { display: none; }
+  .seg { display: inline-flex; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 4px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .seg button.active { background: var(--surface); color: var(--text); font-weight: 600; border: 1px solid var(--border); margin: -1px; }
+
+  .stage-body { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--canvas-well); }
+
+  /* Modes inside Stage */
+  .grid-scroll { height: 100%; overflow-y: auto; padding: 18px 22px; }
+  .grid-2 { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+  .cand-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; transition: border-color 0.14s, opacity 0.14s; }
+  .cand-card.picked { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .cand-card.dropped { opacity: 0.36; }
+  .cand-media { aspect-ratio: 16 / 10; background: var(--raised); overflow: hidden; cursor: pointer; }
+  .cand-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cand-media iframe { width: 100%; height: 100%; border: 0; }
+  .cand-foot { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+  /* Manga Flip & Vertical Snap & Horizontal Snap (方案 F 核心沉浸体验！) */
+  .manga-wrap { height: 100%; display: flex; align-items: center; justify-content: center; padding: 18px 56px; position: relative; }
+  .tap-edge { position: absolute; top: 0; bottom: 0; width: 12%; display: flex; align-items: center; cursor: pointer; opacity: 0; transition: opacity 0.15s; z-index: 6; }
+  .tap-edge:hover { opacity: 1; }
+  .tap-edge.l { left: 0; justify-content: flex-start; padding-left: 16px; }
+  .tap-edge.r { right: 0; justify-content: flex-end; padding-right: 16px; }
+  .tap-pill { width: 38px; height: 38px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; font-size: 16px; }
+  .single-frame { width: min(1080px, 100%); height: 100%; display: flex; flex-direction: column; gap: 10px; }
+  .single-box { flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+  .single-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .single-box iframe { width: 100%; height: 100%; border: 0; }
+
+  .vsnap { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; padding: 0 28px; }
+  .vsnap-slide { height: 100%; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; padding: 16px 0; max-width: 1080px; margin: 0 auto; gap: 10px; }
+
+  .hsnap { height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; display: flex; gap: 24px; padding: 18px 56px; }
+  .hsnap-slide { flex: 0 0 min(82%, 980px); scroll-snap-align: center; display: flex; flex-direction: column; gap: 10px; }
+
+  /* 2-up PK / Wipe */
+  .pk-wrap { height: 100%; padding: 14px 22px; display: flex; flex-direction: column; gap: 10px; }
+  .pk-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .wipe-box { position: relative; width: min(860px, 100%); aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); cursor: ew-resize; user-select: none; background: #fff; }
+  .wipe-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .wipe-clip { position: absolute; inset: 0; overflow: hidden; }
+  .wipe-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
+  .wipe-knob { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 28px; height: 28px; border-radius: 99px; background: var(--accent); color: var(--accent-fg); border: 2px solid #fff; display: grid; place-items: center; font-size: 11px; pointer-events: none; }
+
+  /* Floating Immersive HUD (only visible in F-key Immersive Manga Mode!) */
+  .imm-hud-top { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 40; display: none; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--control); transition: opacity 0.2s; }
+  .shell.immersive .imm-hud-top { display: inline-flex; }
+  .shell.immersive.hud-quiet .imm-hud-top, .shell.immersive.hud-quiet .decision-bar { opacity: 0.14; }
+  .shell.immersive.hud-quiet .imm-hud-top:hover, .shell.immersive.hud-quiet .decision-bar:hover { opacity: 1; }
+
+  /* Decision bar */
+  .decision-bar { border-top: 1px solid var(--border); padding: 10px 18px; background: var(--surface); display: flex; align-items: center; gap: 10px; transition: opacity 0.2s; }
+  .d-input { flex: 1; height: 34px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--control); background: var(--surface); font-size: 13px; outline: none; min-width: 120px; }
+  .d-input:focus { border-color: var(--accent); }
+  .btn { height: 34px; padding: 0 13px; border-radius: 6px; border: 1px solid var(--control); background: var(--surface); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .btn-danger { color: var(--negative); border-color: var(--negative-bg); background: var(--negative-bg); }
+
+  /* Telemetry / Skills / Settings inside Sheet */
+  .pane-scroll { flex: 1; overflow-y: auto; padding: 22px 26px; display: flex; flex-direction: column; gap: 18px; }
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .kpi-cell { padding: 14px 16px; border-right: 1px solid var(--border); }
+  .kpi-cell:last-child { border-right: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  td { padding: 10px 6px; border-bottom: 1px solid var(--rule); }
+  th.num, td.num { text-align: right; font-family: "IBM Plex Mono", monospace; }
+
+  .receipt-pop { position: fixed; right: 18px; bottom: 64px; width: 350px; background: var(--surface); border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; font-size: 12px; z-index: 50; }
+  .receipt-pop pre { margin-top: 6px; font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--accent); overflow-x: auto; }
+</style>
+</head>
+<body data-theme="sheet">
+<div class="shell nav-rail" id="shell">
+  <div class="brand-cell">
+    <div class="mark">ab</div>
+    <div class="brand-text">
+      <div style="font-weight:600;font-size:13.5px;">agent-bench</div>
+      <div class="mono" style="font-size:10.5px;color:var(--muted)">方案 I · 融合版</div>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="tb-left">
+      <button class="icon-btn" id="nav-cycle-btn" onclick="cycleNav()" title="切换侧栏：图标轨 / 展开 / 隐藏">侧栏：图标</button>
+      <button class="icon-btn" id="queue-toggle-btn" onclick="toggleQueue()" title="仅在管理多条推送时展开队列">队列：已收起 (3)</button>
+      <span style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="top-session-title"></span>
+    </div>
+    <div class="tb-right">
+      <button class="icon-btn active" onclick="enterImmersive()" title="按 F 键进入漫画全屏沉浸模式">漫画沉浸模式 (F)</button>
+      <span class="mono" style="font-size:11px;color:var(--muted)">/mcp + CLI · 默认只记引用</span>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <nav class="nav-list">
+      <button class="nav-btn active" data-v="compare" title="比选与审阅台" onclick="setView('compare')">
+        <span class="nav-btn-left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          <span class="nav-label-txt">比选与审阅</span>
+        </span>
+        <span class="nav-cnt" id="cnt-badge">3</span>
+        <span class="nav-dot"></span>
+      </button>
+      <button class="nav-btn" data-v="telemetry" title="工作区观测 (V1.1)" onclick="setView('telemetry')">
+        <span class="nav-btn-left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span class="nav-label-txt">工作区观测</span>
+        </span>
+        <span class="nav-cnt">0.4</span>
+      </button>
+      <button class="nav-btn" data-v="skills" title="Skills 扩展台" onclick="setView('skills')">
+        <span class="nav-btn-left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span class="nav-label-txt">Skills 扩展</span>
+        </span>
+        <span class="nav-cnt">4</span>
+      </button>
+      <button class="nav-btn" data-v="settings" title="外观皮肤与弹窗定制" onclick="setView('settings')">
+        <span class="nav-btn-left">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          <span class="nav-label-txt">外观与设置</span>
+        </span>
+      </button>
+    </nav>
+
+    <div class="skin-switcher" title="一键换肤：工作纸白 / 护眼暖米 / 暗房深灰">
+      <button class="swatch active" data-t="sheet" style="background:#f3f6f8" onclick="setTheme('sheet')"></button>
+      <button class="swatch" data-t="sepia" style="background:#f1ece2" onclick="setTheme('sepia')"></button>
+      <button class="swatch" data-t="darkroom" style="background:#1c2028" onclick="setTheme('darkroom')"></button>
+    </div>
+  </aside>
+
+  <main class="sheet-wrap">
+    <div class="sheet" id="sheet"></div>
+  </main>
+</div>
+
+<!-- Immersive floating HUD (visible when in F-key Manga Immersive mode) -->
+<div class="imm-hud-top" id="imm-hud">
+  <button class="icon-btn" onclick="exitImmersive()">← 返回工作台 (Esc)</button>
+  <div class="seg" id="imm-mode-seg">
+    <button onclick="setMode('manga')">漫画翻页</button>
+    <button onclick="setMode('vsnap')">一滚一屏</button>
+    <button onclick="setMode('hsnap')">横滚画廊</button>
+    <button onclick="setMode('grid')">网格海选</button>
+    <button onclick="setMode('pk')">卷帘 PK</button>
+  </div>
+  <button class="icon-btn" id="quiet-btn" onclick="toggleQuiet()">静默淡出</button>
+</div>
+
+<div id="receipt-slot"></div>
+
+<script src="./shared-data.js"></script>
+<script src="./multi-compare-data.js"></script>
+<script>
+  const st = {
+    view: "compare",
+    navMode: "rail",      // 默认直接是「极窄图标轨」，把空间留给画布！可切换 rail -> expanded -> hidden
+    queueOpen: false,     // 默认收起队列，需要管理多个推送时一键展开！
+    immersive: false,
+    quiet: false,
+    theme: "sheet",
+    sessions: JSON.parse(JSON.stringify(window.AGENT_BENCH_V2.sessions)),
+    sessId: "cmp-player-4way",
+    mode: "grid",         // grid | manga | vsnap | hsnap | pk
+    pageIdx: 0,
+    pkA: 0,
+    pkB: 1,
+    pkStyle: "wipe",
+    wipe: 50,
+    picked: { "cmp-player-4way": "opt-1", "cmp-palette-4proto": "proto-1", "cmp-fix-2way": "after" },
+    dropped: {},
+    note: "",
+    receipt: null
+  };
+
+  function cur() { return st.sessions.find(s => s.id === st.sessId) || st.sessions[0]; }
+  function pendingCount() { return st.sessions.filter(s => s.status === "pending").length; }
+
+  function setTheme(t) {
+    st.theme = t;
+    document.body.setAttribute("data-theme", t);
+    document.querySelectorAll(".swatch").forEach(el => el.classList.toggle("active", el.dataset.t === t));
+  }
+
+  function cycleNav() {
+    const order = ["rail", "expanded", "hidden"];
+    st.navMode = order[(order.indexOf(st.navMode) + 1) % order.length];
+    syncShellClasses();
+  }
+
+  function toggleQueue() {
+    st.queueOpen = !st.queueOpen;
+    render();
+  }
+
+  function enterImmersive() {
+    st.view = "compare";
+    st.immersive = true;
+    if (st.mode === "grid") st.mode = "manga";
+    syncShellClasses();
+    render();
+  }
+
+  function exitImmersive() {
+    st.immersive = false;
+    st.quiet = false;
+    syncShellClasses();
+    render();
+  }
+
+  function toggleQuiet() {
+    st.quiet = !st.quiet;
+    syncShellClasses();
+  }
+
+  function syncShellClasses() {
+    const el = document.getElementById("shell");
+    el.className = "shell" +
+      (st.navMode === "rail" ? " nav-rail" : st.navMode === "hidden" ? " nav-hidden" : "") +
+      (st.immersive ? " immersive" : "") +
+      (st.quiet ? " hud-quiet" : "");
+    const lbl = { rail: "侧栏：图标", expanded: "侧栏：展开", hidden: "侧栏：隐藏" }[st.navMode];
+    document.getElementById("nav-cycle-btn").textContent = lbl;
+    const qbtn = document.getElementById("quiet-btn");
+    if (qbtn) qbtn.classList.toggle("active", st.quiet);
+  }
+
+  function setView(v) {
+    st.view = v;
+    if (v !== "compare") st.immersive = false;
+    syncShellClasses();
+    render();
+  }
+
+  function selectSession(id) {
+    st.sessId = id;
+    st.pageIdx = 0;
+    st.pkA = 0;
+    st.pkB = 1;
+    st.mode = cur().candidates.length === 2 ? "pk" : "grid";
+    render();
+  }
+
+  function setMode(m) { st.mode = m; render(); }
+  function step(d) {
+    const n = cur().candidates.length;
+    st.pageIdx = (st.pageIdx + d + n) % n;
+    render();
+  }
+
+  function mediaEl(s, c) {
+    if (s.type === "prototype") return `<iframe sandbox="allow-scripts" srcdoc="${c.html.replace(/"/g, '&quot;')}"></iframe>`;
+    return `<img src="${c.img}" alt="${c.label}" />`;
+  }
+
+  function submit(decision) {
+    const s = cur();
+    const chosenId = st.picked[s.id] || s.candidates[st.pageIdx]?.id;
+    const chosen = s.candidates.find(c => c.id === chosenId);
+    s.status = decision;
+    st.receipt = {
+      session_id: s.id,
+      decision,
+      winner: chosen ? { id: chosen.id, label: chosen.label, ref: chosen.ref } : null,
+      dropped: s.candidates.filter(c => st.dropped[c.id]).map(c => c.id),
+      comment: st.note.trim() || (decision === "approved" ? "确认选定该方案" : "请按备注微调"),
+      decided_at: new Date().toISOString()
+    };
+    st.note = "";
+    render();
+  }
+
+  function renderCompare() {
+    const s = cur();
+    const cands = s.candidates;
+    const activeCand = cands[st.pageIdx] || cands[0];
+    const pickedCand = cands.find(c => c.id === st.picked[s.id]);
+
+    let bodyHtml = "";
+    if (st.mode === "grid") {
+      bodyHtml = `
+        <div class="grid-scroll">
+          <div class="grid-2">
+            ${cands.map((c, idx) => {
+              const isPick = st.picked[s.id] === c.id;
+              return `
+                <div class="cand-card ${isPick?'picked':''} ${st.dropped[c.id]?'dropped':''}">
+                  <div class="cand-media" onclick="st.pageIdx=${idx};st.mode='manga';render()">${mediaEl(s, c)}</div>
+                  <div class="cand-foot">
+                    <div style="min-width:0">
+                      <div style="font-weight:600;font-size:13.5px">${c.label}</div>
+                      <div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.note}</div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-shrink:0">
+                      <button class="icon-btn" onclick="st.dropped['${c.id}']=!st.dropped['${c.id}'];render()">${st.dropped[c.id]?'恢复':'排除'}</button>
+                      <button class="icon-btn ${isPick?'active':''}" onclick="st.picked['${s.id}']='${c.id}';st.dropped['${c.id}']=false;render()">${isPick?'已选':'选它'}</button>
+                    </div>
+                  </div>
+                </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+    } else if (st.mode === "manga") {
+      bodyHtml = `
+        <div class="manga-wrap">
+          <div class="tap-edge l" onclick="step(-1)"><div class="tap-pill">←</div></div>
+          <div class="single-frame">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div><span class="mono" style="color:var(--muted);margin-right:8px">${st.pageIdx+1} / ${cands.length}</span><strong>${activeCand.label}</strong> <span style="color:var(--muted);font-size:12.5px;margin-left:8px">${activeCand.note}</span></div>
+              <button class="icon-btn ${st.picked[s.id]===activeCand.id?'active':''}" onclick="st.picked['${s.id}']='${activeCand.id}';render()">${st.picked[s.id]===activeCand.id?'已定为当前胜出':'选当前这页'}</button>
+            </div>
+            <div class="single-box">${mediaEl(s, activeCand)}</div>
+          </div>
+          <div class="tap-edge r" onclick="step(1)"><div class="tap-pill">→</div></div>
+        </div>`;
+    } else if (st.mode === "vsnap") {
+      bodyHtml = `
+        <div class="vsnap">
+          ${cands.map((c, idx) => `
+            <section class="vsnap-slide">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div><span class="mono" style="color:var(--muted);margin-right:8px">0${idx+1}/0${cands.length}</span><strong>${c.label}</strong></div>
+                <button class="icon-btn ${st.picked[s.id]===c.id?'active':''}" onclick="st.picked['${s.id}']='${c.id}';render()">${st.picked[s.id]===c.id?'已选这屏':'选这屏'}</button>
+              </div>
+              <div class="single-box">${mediaEl(s, c)}</div>
+            </section>`).join("")}
+        </div>`;
+    } else if (st.mode === "hsnap") {
+      bodyHtml = `
+        <div class="hsnap" id="i-hsnap">
+          ${cands.map((c, idx) => `
+            <section class="hsnap-slide">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${idx+1}. ${c.label}</strong>
+                <button class="icon-btn ${st.picked[s.id]===c.id?'active':''}" onclick="st.picked['${s.id}']='${c.id}';render()">${st.picked[s.id]===c.id?'已选':'选它'}</button>
+              </div>
+              <div class="single-box">${mediaEl(s, c)}</div>
+            </section>`).join("")}
+        </div>`;
+    } else {
+      const a = cands[st.pkA] || cands[0];
+      const b = cands[st.pkB] || cands[Math.min(1, cands.length - 1)];
+      const canWipe = s.type === "visual" && st.pkStyle === "wipe";
+      bodyHtml = `
+        <div class="pk-wrap">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <select class="icon-btn" onchange="st.pkA=Number(this.value);render()">
+                ${cands.map((c,i)=>`<option value="${i}" ${i===st.pkA?'selected':''}>基准：${c.label}</option>`).join("")}
+              </select>
+              <span style="color:var(--muted);font-size:12px">vs</span>
+              <select class="icon-btn" onchange="st.pkB=Number(this.value);render()">
+                ${cands.map((c,i)=>`<option value="${i}" ${i===st.pkB?'selected':''}>对比：${c.label}</option>`).join("")}
+              </select>
+            </div>
+            ${s.type === "visual" ? `<div class="seg"><button class="${st.pkStyle==='wipe'?'active':''}" onclick="st.pkStyle='wipe';render()">卷帘滑块</button><button class="${st.pkStyle==='sbs'?'active':''}" onclick="st.pkStyle='sbs';render()">并排对照</button></div>` : ""}
+          </div>
+          <div class="pk-stage">
+            ${canWipe ? `
+              <div class="wipe-box" id="i-wipe">
+                <img src="${a.img}" />
+                <div class="wipe-clip" id="i-clip" style="clip-path:inset(0 0 0 ${st.wipe}%)"><img src="${b.img}" /></div>
+                <div class="wipe-line" id="i-line" style="left:${st.wipe}%"></div>
+                <div class="wipe-knob" id="i-knob" style="left:${st.wipe}%">↔</div>
+              </div>` : `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;height:100%;">
+                <div class="single-box">${mediaEl(s, a)}</div>
+                <div class="single-box">${mediaEl(s, b)}</div>
+              </div>`}
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="compare-split">
+        <aside class="queue-pane ${st.queueOpen ? '' : 'collapsed'}">
+          <div class="q-head">
+            <strong style="font-size:13.5px">推送队列 (${st.sessions.length})</strong>
+            <button class="icon-btn" onclick="toggleQueue()">收起</button>
+          </div>
+          <div class="q-list">
+            ${st.sessions.map(x => `
+              <button class="q-row ${x.id===s.id?'selected':''}" onclick="selectSession('${x.id}')">
+                <div class="q-row-top"><span>${x.candidates.length} 方案 · ${x.type}</span><span class="pill ${x.status==='pending'?'pill-pending':x.status==='approved'?'pill-approved':'pill-changes'}">${x.status==='pending'?'待看':x.status==='approved'?'已选':'待改'}</span></div>
+                <div class="q-row-title">${x.title}</div>
+                <div class="mono" style="font-size:11px;color:var(--muted)">${x.project} · ${x.createdAt}</div>
+              </button>`).join("")}
+          </div>
+        </aside>
+        <section class="stage-col">
+          <div class="stage-head">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <select class="icon-btn" style="font-weight:600;color:var(--text)" onchange="selectSession(this.value)">
+                ${st.sessions.map(x => `<option value="${x.id}" ${x.id===s.id?'selected':''}>${x.title} (${x.candidates.length})</option>`).join("")}
+              </select>
+              <span class="mono" style="font-size:11px;color:var(--muted)">${s.project} · ${s.source}</span>
+            </div>
+            <div class="seg">
+              <button class="${st.mode==='grid'?'active':''}" onclick="setMode('grid')">网格海选</button>
+              <button class="${st.mode==='manga'?'active':''}" onclick="setMode('manga')">漫画翻页</button>
+              <button class="${st.mode==='vsnap'?'active':''}" onclick="setMode('vsnap')">一滚一屏</button>
+              <button class="${st.mode==='hsnap'?'active':''}" onclick="setMode('hsnap')">横滚画廊</button>
+              <button class="${st.mode==='pk'?'active':''}" onclick="setMode('pk')">卷帘 PK</button>
+            </div>
+          </div>
+          <div class="stage-body">${bodyHtml}</div>
+          <div class="decision-bar">
+            <span class="mono" style="font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;">${pickedCand ? '已选：' + pickedCand.label.split('·')[0] : '未定'}</span>
+            <input class="d-input" value="${st.note.replace(/"/g,'&quot;')}" oninput="st.note=this.value" placeholder="写一句具体修改意见或备注，回传给 CLI / MCP…" />
+            <button class="btn btn-danger" onclick="submit('changes_requested')">打回修改</button>
+            <button class="btn btn-primary" onclick="submit('approved')">验收通过</button>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  function renderSubPage() {
+    const t = window.AGENT_BENCH_DATA.telemetry;
+    if (st.view === "telemetry") {
+      const total = t.commands.reduce((a, b) => a + b.calls, 0);
+      return `
+        <div class="pane-scroll">
+          <div><h1 style="font-size:18px;font-weight:600">工作区观测 · ${t.workspace}</h1><div style="font-size:12px;color:var(--muted)">在综合工作台里自然承载 FernFlow v${t.fernflowVersion} 任务树、Spec 体检与 .runtime 统计</div></div>
+          <div class="kpi-strip">
+            <div class="kpi-cell"><div style="font-size:12px;color:var(--muted)">活跃任务</div><div class="mono" style="font-size:24px;margin-top:4px">${t.tasks.filter(x=>x.status!=='completed').length}</div></div>
+            <div class="kpi-cell"><div style="font-size:12px;color:var(--muted)">30 天 CLI 调用</div><div class="mono" style="font-size:24px;margin-top:4px">${total}</div></div>
+            <div class="kpi-cell"><div style="font-size:12px;color:var(--muted)">超长 Spec</div><div class="mono" style="font-size:24px;margin-top:4px;color:var(--negative)">${t.specs.filter(x=>x.status==='oversized').length}</div></div>
+            <div class="kpi-cell"><div style="font-size:12px;color:var(--muted)">僵尸 Spec</div><div class="mono" style="font-size:24px;margin-top:4px;color:var(--warning)">${t.specs.filter(x=>x.status==='zombie').length}</div></div>
+          </div>
+          <table><thead><tr><th>任务</th><th>域</th><th>状态</th><th class="num">优先级</th></tr></thead>
+          <tbody>${t.tasks.map(x=>`<tr><td><strong>${x.title}</strong><div class="mono" style="font-size:11px;color:var(--muted)">${x.dir}</div></td><td class="mono">${x.scope}</td><td><span class="pill ${x.status==='completed'?'pill-approved':'pill-pending'}">${x.status}</span></td><td class="num">${x.priority}</td></tr>`).join("")}</tbody></table>
+        </div>`;
+    }
+    if (st.view === "skills") {
+      return `
+        <div class="pane-scroll">
+          <div><h1 style="font-size:18px;font-weight:600">Skills 扩展台</h1><div style="font-size:12px;color:var(--muted)">可容纳后续个人 Skill 目录、stageHooks 命中热度与版本状态</div></div>
+          <table><thead><tr><th>Skill</th><th>归属</th><th>版本</th><th class="num">30 天触发</th><th>状态</th></tr></thead>
+          <tbody>${t.skills.map(s=>`<tr><td class="mono" style="font-weight:500">${s.name}</td><td>${s.scope}</td><td class="mono">${s.version}</td><td class="num">${s.fired}</td><td><span class="pill pill-approved">${s.status}</span></td></tr>`).join("")}</tbody></table>
+        </div>`;
+    }
+    return `
+      <div class="pane-scroll">
+        <div><h1 style="font-size:18px;font-weight:600">外观皮肤与嵌入设置</h1><div style="font-size:12px;color:var(--muted)">同一套工作台骨架，通过皮肤和布局预设满足白天、护眼、暗房与桌面弹窗需求</div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn ${st.theme==='sheet'?'btn-primary':''}" onclick="setTheme('sheet');render()">清爽工作纸（默认）</button>
+          <button class="btn ${st.theme==='sepia'?'btn-primary':''}" onclick="setTheme('sepia');render()">护眼暖米</button>
+          <button class="btn ${st.theme==='darkroom'?'btn-primary':''}" onclick="setTheme('darkroom');render()">暗房深灰</button>
+        </div>
+        <div style="font-size:13px;color:var(--muted);max-width:640px;">
+          • <strong>默认看图零干扰</strong>：侧栏默认折成 54px 图标栏、队列默认收起，把 92% 面积直接留给多方案比选。<br/>
+          • <strong>按需展开管理</strong>：点击顶栏「侧栏」或「队列」即可展开管理多个推送与观测页面。<br/>
+          • <strong>漫画沉浸模式（F 键）</strong>：一键隐去全部外框，享受全屏一滚一屏与点边缘翻页。
+        </div>
+      </div>`;
+  }
+
+  function render() {
+    const s = cur();
+    document.getElementById("cnt-badge").textContent = String(pendingCount());
+    document.getElementById("top-session-title").textContent = st.view === "compare" ? s.title : "";
+    const qt = document.getElementById("queue-toggle-btn");
+    qt.style.display = st.view === "compare" ? "inline-flex" : "none";
+    qt.textContent = st.queueOpen ? `队列：已展开 (${st.sessions.length})` : `队列：已收起 (${st.sessions.length})`;
+    qt.classList.toggle("active", st.queueOpen);
+
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.v === st.view));
+    document.querySelectorAll("#imm-mode-seg button").forEach(b => {
+      const m = b.getAttribute("onclick").match(/'([^']+)'/)[1];
+      b.classList.toggle("active", m === st.mode);
+    });
+
+    document.getElementById("sheet").innerHTML = st.view === "compare" ? renderCompare() : renderSubPage();
+    document.getElementById("receipt-slot").innerHTML = st.receipt ? `
+      <div class="receipt-pop">
+        <div style="display:flex;justify-content:space-between;">
+          <strong>已回传结构化回执</strong>
+          <button style="border:0;background:none;cursor:pointer;color:var(--muted)" onclick="st.receipt=null;render()">✕</button>
+        </div>
+        <pre>${JSON.stringify(st.receipt, null, 2)}</pre>
+      </div>` : "";
+
+    const box = document.getElementById("i-wipe");
+    if (box) {
+      let down = false;
+      const move = x => {
+        const r = box.getBoundingClientRect();
+        const p = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100));
+        st.wipe = p;
+        document.getElementById("i-clip").style.clipPath = `inset(0 0 0 ${p}%)`;
+        document.getElementById("i-line").style.left = p + "%";
+        document.getElementById("i-knob").style.left = p + "%";
+      };
+      box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); move(e.clientX); });
+      box.addEventListener("pointermove", e => { if (down) move(e.clientX); });
+      box.addEventListener("pointerup", () => { down = false; });
+    }
+    const hs = document.getElementById("i-hsnap");
+    if (hs) hs.addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { hs.scrollLeft += e.deltaY * 1.4; e.preventDefault(); } }, { passive: false });
+  }
+
+  document.addEventListener("keydown", e => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    if (e.key === "f" || e.key === "F") { st.immersive ? exitImmersive() : enterImmersive(); }
+    if (e.key === "Escape" && st.immersive) exitImmersive();
+    if (e.key === "ArrowLeft" && st.mode === "manga") step(-1);
+    if (e.key === "ArrowRight" && st.mode === "manga") step(1);
+  });
+
+  syncShellClasses();
+  render();
+</script>
+</body>
+</html>
