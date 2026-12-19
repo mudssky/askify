@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react'
 import type { Feedback, Item } from '../lib/types'
+import { MarkdownView } from './MarkdownView'
 import { SessionContextPanel } from './SessionContextPanel'
 
 interface AskCardProps {
@@ -132,12 +133,9 @@ export function AskCard({
           </h1>
 
           {item.summary && (
-            <p
-              className="mt-2 whitespace-pre-wrap text-[13.5px] leading-relaxed"
-              style={{ color: 'var(--ab-muted)' }}
-            >
-              {item.summary}
-            </p>
+            <div className="mt-2">
+              <MarkdownView content={item.summary} />
+            </div>
           )}
 
           {item.escalated && (

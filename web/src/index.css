@@ -162,3 +162,147 @@
 .snap-x-slide {
   scroll-snap-align: center;
 }
+
+/* 统一 Markdown 排版（100% 消费 --ab-* 语义变量，适配三套皮肤） */
+.ab-markdown {
+  color: var(--ab-text);
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.ab-markdown > *:first-child {
+  margin-top: 0;
+}
+
+.ab-markdown > *:last-child {
+  margin-bottom: 0;
+}
+
+.ab-markdown h1,
+.ab-markdown h2,
+.ab-markdown h3,
+.ab-markdown h4 {
+  color: var(--ab-text);
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 1.25em;
+  margin-bottom: 0.55em;
+}
+
+.ab-markdown h1 {
+  font-size: 1.35rem;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--ab-border);
+}
+
+.ab-markdown h2 {
+  font-size: 1.125rem;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--ab-rule);
+}
+
+.ab-markdown h3 {
+  font-size: 1rem;
+}
+
+.ab-markdown p {
+  margin: 0.65em 0;
+}
+
+.ab-markdown ul,
+.ab-markdown ol {
+  margin: 0.6em 0;
+  padding-left: 1.5em;
+}
+
+.ab-markdown ul {
+  list-style: disc;
+}
+
+.ab-markdown ol {
+  list-style: decimal;
+}
+
+.ab-markdown li {
+  margin: 0.28em 0;
+}
+
+.ab-markdown li > input[type="checkbox"] {
+  margin-right: 0.45em;
+  accent-color: var(--ab-accent);
+}
+
+.ab-markdown blockquote {
+  margin: 0.8em 0;
+  padding: 0.45em 0.9em;
+  border-left: 3px solid var(--ab-accent);
+  background: var(--ab-raised);
+  color: var(--ab-muted);
+  border-radius: 0 6px 6px 0;
+}
+
+.ab-markdown code {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  padding: 0.14em 0.38em;
+  border-radius: 5px;
+  background: var(--ab-raised);
+  border: 1px solid var(--ab-border);
+  color: var(--ab-accent);
+}
+
+.ab-markdown pre {
+  margin: 0.85em 0;
+  padding: 0.85em 1em;
+  border-radius: 8px;
+  border: 1px solid var(--ab-border);
+  background: var(--ab-raised);
+  overflow-x: auto;
+  line-height: 1.55;
+}
+
+.ab-markdown pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ab-text);
+  font-size: 12.5px;
+}
+
+.ab-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.9em 0;
+  font-size: 13px;
+}
+
+.ab-markdown th,
+.ab-markdown td {
+  border: 1px solid var(--ab-border);
+  padding: 0.48em 0.75em;
+  text-align: left;
+}
+
+.ab-markdown th {
+  background: var(--ab-raised);
+  font-weight: 600;
+}
+
+.ab-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--ab-border);
+  margin: 1.2em 0;
+}
+
+.ab-markdown a {
+  color: var(--ab-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ab-markdown img {
+  max-width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--ab-border);
+}

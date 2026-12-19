@@ -27,6 +27,7 @@ import type {
   CompareViewMode,
   Item,
 } from '../lib/types'
+import { MarkdownView } from './MarkdownView'
 import { PrototypeFrame } from './PrototypeFrame'
 import { SessionContextPanel } from './SessionContextPanel'
 
@@ -476,9 +477,9 @@ export function CompareStage({
               className="mx-auto max-w-2xl rounded-xl border p-5"
               style={{ background: 'var(--ab-surface)', borderColor: 'var(--ab-border)' }}
             >
-              <p className="whitespace-pre-wrap text-sm leading-relaxed" style={{ color: 'var(--ab-text)' }}>
-                {item.summary || '该条目未附带候选文件，可直接审阅后提交反馈。'}
-              </p>
+              <MarkdownView
+                content={item.summary || '该条目未附带候选文件，可直接审阅后提交反馈。'}
+              />
             </div>
           </div>
         )}

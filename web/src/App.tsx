@@ -552,18 +552,20 @@ export function App() {
     )
   }
 
-  const sidebarWidthClass =
+  const gridColsClass =
     immersive || navState === 'hidden'
-      ? 'grid-cols-[0px_1fr]'
+      ? 'grid-cols-1'
       : navState === 'rail'
         ? 'grid-cols-[54px_1fr]'
         : 'grid-cols-[200px_1fr]'
 
+  const gridRowsClass = immersive ? 'grid-rows-1' : 'grid-rows-[46px_1fr]'
+
   return (
     <div
-      className={`grid h-screen overflow-hidden transition-[grid-template-columns] duration-150 ${sidebarWidthClass} ${
-        immersive ? 'grid-rows-[0px_1fr]' : 'grid-rows-[46px_1fr]'
-      } ${immersive && hudQuiet ? 'immersive-quiet' : ''}`}
+      className={`grid h-screen overflow-hidden transition-[grid-template-columns] duration-150 ${gridColsClass} ${gridRowsClass} ${
+        immersive && hudQuiet ? 'immersive-quiet' : ''
+      }`}
       style={{ background: 'var(--ab-ground)' }}
     >
       {/* 左上 Brand 角 */}

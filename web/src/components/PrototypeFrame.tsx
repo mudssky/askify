@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, FileText, Monitor, Smartphone, Tablet } from 'lucide-react'
+import { Code2, ExternalLink, Eye, FileText, Monitor, Smartphone, Tablet } from 'lucide-react'
 import { fetchAssetText, resolveCandidateUrl } from '../lib/api'
 import { inferCandidateMediaKind } from '../lib/workbench'
 import type { Candidate, CanvasWellTone, Item, ViewportPreset } from '../lib/types'
+import { MarkdownView } from './MarkdownView'
 
 interface PrototypeFrameProps {
   item: Item
@@ -31,6 +32,7 @@ export function PrototypeFrame({
   const mediaKind = inferCandidateMediaKind(item, candidate)
   const assetUrl = resolveCandidateUrl(item.id, candidate)
   const [viewport, setViewport] = useState<ViewportPreset>('full')
+  const [showRawMarkdown, setShowRawMarkdown] = useState(false)
   const [textContent, setTextContent] = useState<string>(
     candidate.ref_type === 'inline' ? candidate.ref : '',
   )
@@ -104,18 +106,53 @@ export function PrototypeFrame({
         style={{ background: 'var(--ab-surface)' }}
       >
         <div
-          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
         >
-          <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--ab-text)' }}>
-            <FileText className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
-            {candidate.label}
+          <span className="flex min-w-0 items-center gap-1.5 font-medium" style={{ color: 'var(--ab-text)' }}>
+            <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+            <span className="truncate">{candidate.label}</span>
           </span>
-          <span className="font-mono-tabular truncate text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-            {candidate.ref_type === 'inline' ? 'inline markdown' : candidate.ref}
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {!compact && (
+              <div
+                className="inline-flex items-center rounded border p-0.5 text-[11px]"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowRawMarkdown(false)}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors"
+                  style={{
+                    background: !showRawMarkdown ? 'var(--ab-accent-soft)' : 'transparent',
+                    color: !showRawMarkdown ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    fontWeight: !showRawMarkdown ? 600 : 400,
+                  }}
+                >
+                  <Eye className="h-3 w-3" />
+                  <span>渲染</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRawMarkdown(true)}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors"
+                  style={{
+                    background: showRawMarkdown ? 'var(--ab-accent-soft)' : 'transparent',
+                    color: showRawMarkdown ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    fontWeight: showRawMarkdown ? 600 : 400,
+                  }}
+                >
+                  <Code2 className="h-3 w-3" />
+                  <span>源码</span>
+                </button>
+              </div>
+            )}
+            <span className="font-mono-tabular hidden max-w-[200px] truncate text-[11px] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+              {candidate.ref_type === 'inline' ? 'inline markdown' : candidate.note || candidate.ref}
+            </span>
+          </div>
         </div>
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-8">
           {loadingText ? (
             <p className="text-xs" style={{ color: 'var(--ab-muted)' }}>
               正在读取内容…
@@ -124,13 +161,18 @@ export function PrototypeFrame({
             <p className="text-xs" style={{ color: 'var(--ab-negative)' }}>
               {loadError}
             </p>
-          ) : (
+          ) : showRawMarkdown ? (
             <pre
-              className="whitespace-pre-wrap break-words font-sans text-[13.5px] leading-relaxed"
+              className="font-mono-tabular mx-auto max-w-3xl whitespace-pre-wrap break-words text-[12.5px] leading-relaxed"
               style={{ color: 'var(--ab-text)' }}
             >
               {textContent || '（空内容）'}
             </pre>
+          ) : (
+            <MarkdownView
+              content={textContent || '（空内容）'}
+              className="mx-auto max-w-3xl"
+            />
           )}
         </div>
       </div>
