@@ -2,10 +2,9 @@ package workspace
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"math"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -14,67 +13,9 @@ import (
 
 var eventFileRe = regexp.MustCompile(`^events-\d{4}-(?:0[1-9]|1[0-2])\.jsonl$`)
 
-func (r *Registry) loadTelemetryEvents(ws *discoveredWorkspace) []TelemetryEvent {
-	var runtimeDirs []string
-	if ws.fernflowDir != "" {
-		runtimeDirs = append(runtimeDirs, filepath.Join(ws.fernflowDir, ".runtime"))
-	}
-	if ws.trellisDir != "" {
-		runtimeDirs = append(runtimeDirs,
-			filepath.Join(ws.trellisDir, ".runtime", "fernflow"),
-			filepath.Join(ws.trellisDir, ".runtime"),
-		)
-	}
-
-	seenEventIDs := map[string]bool{}
-	var events []TelemetryEvent
-
-	for _, dir := range runtimeDirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
-				continue
-			}
-			if !eventFileRe.MatchString(entry.Name()) {
-				continue
-			}
-			full := filepath.Join(dir, entry.Name())
-			parsed := readEventsJSONL(full)
-			for _, ev := range parsed {
-				if ev.EventID != "" {
-					if seenEventIDs[ev.EventID] {
-						continue
-					}
-					seenEventIDs[ev.EventID] = true
-				}
-				events = append(events, ev)
-			}
-		}
-	}
-
-	// 按时间倒序排列（最新事件在前）。
-	sort.Slice(events, func(i, j int) bool {
-		if events[i].Timestamp != events[j].Timestamp {
-			return events[i].Timestamp > events[j].Timestamp
-		}
-		return events[i].EventID > events[j].EventID
-	})
-
-	return events
-}
-
-func readEventsJSONL(filePath string) []TelemetryEvent {
-	f, err := os.Open(filePath)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-
+func parseEventsJSONLBytes(raw []byte) []TelemetryEvent {
 	var out []TelemetryEvent
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -140,12 +81,13 @@ func filterTelemetryEvents(all []TelemetryEvent, filter EventFilter, now time.Ti
 
 func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) TelemetryReport {
 	report := TelemetryReport{
-		Days:       days,
-		DailyTrend: []DailyPoint{},
-		ByAction:   []ActionStat{},
-		ByHost:     []NamedCount{},
-		ByTask:     []NamedCount{},
-		ByError:    []NamedCount{},
+		Days:        days,
+		DailyTrend:  []DailyPoint{},
+		ByAction:    []ActionStat{},
+		ByHost:      []NamedCount{},
+		ByTask:      []NamedCount{},
+		ByError:     []NamedCount{},
+		ZeroHitDirs: []NamedCount{},
 	}
 
 	windowed := filterTelemetryEvents(all, EventFilter{Days: days}, now)
@@ -378,7 +320,7 @@ func sortNamedCounts(m map[string]*NamedCount, limit int) []NamedCount {
 
 func sortSimpleCounts(m map[string]int, limit int) []NamedCount {
 	if len(m) == 0 {
-		return nil
+		return []NamedCount{}
 	}
 	out := make([]NamedCount, 0, len(m))
 	for k, v := range m {

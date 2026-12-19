@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
+
+var archiveMonthRe = regexp.MustCompile(`^\d{4}-(?:0[1-9]|1[0-2])$`)
 
 type rawTaskJSON struct {
 	ID          string          `json:"id"`
@@ -24,24 +27,30 @@ type rawTaskJSON struct {
 	Repos       json.RawMessage `json:"repos"`
 }
 
-func (r *Registry) loadTasks(ws *discoveredWorkspace) ([]*TaskNode, int) {
-	var active []*TaskNode
-	seenDirs := map[string]bool{}
-	archivedCount := 0
+type taskDirCandidate struct {
+	absDir       string
+	relDir       string // e.g. "12-19-ai-hitl-workbench" or "archive/2026-12/12-13-foo"
+	dirName      string // leaf dir name
+	archived     bool
+	archiveMonth string
+}
 
-	var taskRoots []string
-	if ws.fernflowDir != "" {
-		taskRoots = append(taskRoots, filepath.Join(ws.fernflowDir, "tasks"))
-		archivedCount += countArchivedTasks(filepath.Join(ws.fernflowDir, "archive"))
-	}
-	if ws.trellisDir != "" {
-		taskRoots = append(taskRoots, filepath.Join(ws.trellisDir, "tasks"))
-	}
+type taskDocCandidate struct {
+	absPath    string
+	relPath    string // e.g. "12-19-ai-hitl-workbench/prd.md" or "archive/2026-12/12-13-foo/research/step1.md"
+	taskRelDir string
+	info       os.FileInfo
+}
 
-	for _, tasksDir := range taskRoots {
+// discoverTaskCandidates 收集工作区下全部活跃任务与归档任务目录（兼容 FernFlow 与老 Trellis 按月归档布局）。
+func discoverTaskCandidates(ws *discoveredWorkspace) []taskDirCandidate {
+	var out []taskDirCandidate
+	seenRelDir := map[string]bool{}
+
+	addActiveRoot := func(tasksDir string) {
 		entries, err := os.ReadDir(tasksDir)
 		if err != nil {
-			continue
+			return
 		}
 		for _, entry := range entries {
 			name := entry.Name()
@@ -54,79 +63,118 @@ func (r *Registry) loadTasks(ws *discoveredWorkspace) ([]*TaskNode, int) {
 				continue
 			}
 			if name == "archive" || name == "_archive" {
-				archivedCount += countArchivedTasks(full)
+				collectArchivedCandidates(full, seenRelDir, &out)
 				continue
 			}
-			if seenDirs[name] {
+			if seenRelDir[name] {
 				continue
 			}
-			node, ok := parseTaskDir(full, name)
-			if !ok {
+			if _, ok := isRegularNonSymlink(filepath.Join(full, "task.json")); !ok {
 				continue
 			}
-			seenDirs[name] = true
-			active = append(active, node)
+			seenRelDir[name] = true
+			out = append(out, taskDirCandidate{
+				absDir:   full,
+				relDir:   name,
+				dirName:  name,
+				archived: false,
+			})
 		}
 	}
 
-	sort.Slice(active, func(i, j int) bool {
-		if active[i].Status != active[j].Status {
-			return statusRank(active[i].Status) < statusRank(active[j].Status)
-		}
-		if active[i].Priority != active[j].Priority {
-			return priorityRank(active[i].Priority) < priorityRank(active[j].Priority)
-		}
-		if active[i].CreatedAt != active[j].CreatedAt {
-			return active[i].CreatedAt > active[j].CreatedAt
-		}
-		return active[i].DirName < active[j].DirName
-	})
+	if ws.fernflowDir != "" {
+		addActiveRoot(filepath.Join(ws.fernflowDir, "tasks"))
+		collectArchivedCandidates(filepath.Join(ws.fernflowDir, "archive"), seenRelDir, &out)
+	}
+	if ws.trellisDir != "" {
+		addActiveRoot(filepath.Join(ws.trellisDir, "tasks"))
+	}
 
-	return active, archivedCount
+	return out
 }
 
-func countArchivedTasks(dir string) int {
-	info, err := os.Lstat(dir)
+func collectArchivedCandidates(archiveRoot string, seenRelDir map[string]bool, out *[]taskDirCandidate) {
+	info, err := os.Lstat(archiveRoot)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return 0
+		return
 	}
-	count := 0
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return nil
+	entries, err := os.ReadDir(archiveRoot)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
 		}
-		if d.Type()&os.ModeSymlink != 0 {
-			if d.IsDir() {
-				return filepath.SkipDir
+		full := filepath.Join(archiveRoot, name)
+		subInfo, err := os.Lstat(full)
+		if err != nil || !subInfo.IsDir() || subInfo.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+
+		// 情况 A：按月分组目录（如 archive/2026-12/<task-dir>/task.json）
+		if archiveMonthRe.MatchString(name) {
+			monthEntries, err := os.ReadDir(full)
+			if err != nil {
+				continue
 			}
-			return nil
+			for _, mEntry := range monthEntries {
+				leaf := mEntry.Name()
+				if strings.HasPrefix(leaf, ".") {
+					continue
+				}
+				leafPath := filepath.Join(full, leaf)
+				leafInfo, err := os.Lstat(leafPath)
+				if err != nil || !leafInfo.IsDir() || leafInfo.Mode()&os.ModeSymlink != 0 {
+					continue
+				}
+				if _, ok := isRegularNonSymlink(filepath.Join(leafPath, "task.json")); !ok {
+					continue
+				}
+				relDir := "archive/" + name + "/" + leaf
+				if seenRelDir[relDir] {
+					continue
+				}
+				seenRelDir[relDir] = true
+				*out = append(*out, taskDirCandidate{
+					absDir:       leafPath,
+					relDir:       relDir,
+					dirName:      leaf,
+					archived:     true,
+					archiveMonth: name,
+				})
+			}
+			continue
 		}
-		if !d.IsDir() && d.Name() == "task.json" {
-			count++
+
+		// 情况 B：扁平归档目录（archive/<task-dir>/task.json）
+		if _, ok := isRegularNonSymlink(filepath.Join(full, "task.json")); ok {
+			relDir := "archive/" + name
+			if seenRelDir[relDir] {
+				continue
+			}
+			seenRelDir[relDir] = true
+			*out = append(*out, taskDirCandidate{
+				absDir:       full,
+				relDir:       relDir,
+				dirName:      name,
+				archived:     true,
+				archiveMonth: "",
+			})
 		}
-		return nil
-	})
-	return count
+	}
 }
 
-func parseTaskDir(dirPath, dirName string) (*TaskNode, bool) {
-	taskJSONPath := filepath.Join(dirPath, "task.json")
-	info, err := os.Lstat(taskJSONPath)
-	if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, false
-	}
-	rawBytes, err := os.ReadFile(taskJSONPath)
-	if err != nil {
-		return nil, false
-	}
+func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string) (TaskNode, bool) {
 	var raw rawTaskJSON
 	if err := json.Unmarshal(rawBytes, &raw); err != nil {
-		return nil, false
+		return TaskNode{}, false
 	}
 
 	id := strings.TrimSpace(raw.ID)
 	if id == "" {
-		id = dirName
+		id = cand.dirName
 	}
 	name := strings.TrimSpace(raw.Name)
 	if name == "" {
@@ -138,61 +186,126 @@ func parseTaskDir(dirPath, dirName string) (*TaskNode, bool) {
 	}
 	status := strings.ToLower(strings.TrimSpace(raw.Status))
 	if status == "" {
-		status = "planning"
+		if cand.archived {
+			status = "completed"
+		} else {
+			status = "planning"
+		}
 	}
 
-	docs := collectTaskDocs(dirPath, dirName)
-	return &TaskNode{
-		DirName:     dirName,
-		ID:          id,
-		Name:        name,
-		Title:       title,
-		Description: strings.TrimSpace(raw.Description),
-		Status:      status,
-		Priority:    strings.ToUpper(strings.TrimSpace(raw.Priority)),
-		Scope:       strings.TrimSpace(raw.Scope),
-		Assignee:    strings.TrimSpace(raw.Assignee),
-		Parent:      strings.TrimSpace(raw.Parent),
-		Repos:       parseTaskRepos(raw.Repos),
-		Branch:      strings.TrimSpace(raw.Branch),
-		CreatedAt:   strings.TrimSpace(raw.CreatedAt),
-		CompletedAt: strings.TrimSpace(raw.CompletedAt),
-		Docs:        docs,
+	archiveMonth := cand.archiveMonth
+	if cand.archived && archiveMonth == "" {
+		for _, dateStr := range []string{raw.CompletedAt, raw.CreatedAt} {
+			if len(dateStr) >= 7 && archiveMonthRe.MatchString(dateStr[:7]) {
+				archiveMonth = dateStr[:7]
+				break
+			}
+		}
+	}
+
+	return TaskNode{
+		DirName:      cand.dirName,
+		RelDir:       cand.relDir,
+		ArchiveMonth: archiveMonth,
+		ID:           id,
+		Name:         name,
+		Title:        title,
+		Description:  strings.TrimSpace(raw.Description),
+		Status:       status,
+		Priority:     strings.ToUpper(strings.TrimSpace(raw.Priority)),
+		Scope:        strings.TrimSpace(raw.Scope),
+		Assignee:     strings.TrimSpace(raw.Assignee),
+		Parent:       strings.TrimSpace(raw.Parent),
+		Repos:        parseTaskRepos(raw.Repos),
+		Branch:       strings.TrimSpace(raw.Branch),
+		CreatedAt:    strings.TrimSpace(raw.CreatedAt),
+		CompletedAt:  strings.TrimSpace(raw.CompletedAt),
+		Docs:         docPaths,
+		Archived:     cand.archived,
 	}, true
 }
 
-func collectTaskDocs(dirPath, dirName string) []string {
-	entries, err := os.ReadDir(dirPath)
-	if err != nil {
-		return nil
+// collectTaskDocCandidates 收集任务目录下（含 research/ 等一级子目录）所有 Markdown 文档。
+func collectTaskDocCandidates(cand taskDirCandidate) []taskDocCandidate {
+	var docs []taskDocCandidate
+
+	walkDir := func(dirPath, subPrefix string) {
+		entries, err := os.ReadDir(dirPath)
+		if err != nil {
+			return
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			full := filepath.Join(dirPath, name)
+			info, err := os.Lstat(full)
+			if err != nil || info.Mode()&os.ModeSymlink != 0 {
+				continue
+			}
+			if info.IsDir() {
+				continue
+			}
+			if !strings.HasSuffix(strings.ToLower(name), ".md") {
+				continue
+			}
+			rel := cand.relDir + "/" + name
+			if subPrefix != "" {
+				rel = cand.relDir + "/" + subPrefix + "/" + name
+			}
+			docs = append(docs, taskDocCandidate{
+				absPath:    full,
+				relPath:    filepath.ToSlash(rel),
+				taskRelDir: cand.relDir,
+				info:       info,
+			})
+		}
 	}
+
+	walkDir(cand.absDir, "")
+
+	// 向下扫描 1 层子目录（兼容 Trellis/FernFlow 常见的 research/*.md、notes/*.md）
+	if topEntries, err := os.ReadDir(cand.absDir); err == nil {
+		for _, entry := range topEntries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			subDir := filepath.Join(cand.absDir, name)
+			info, err := os.Lstat(subDir)
+			if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				continue
+			}
+			walkDir(subDir, name)
+		}
+	}
+
 	preferred := map[string]int{
 		"prd.md":       1,
 		"design.md":    2,
 		"implement.md": 3,
 		"review.md":    4,
 	}
-	var docs []string
-	for _, entry := range entries {
-		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
-			continue
-		}
-		if strings.HasSuffix(strings.ToLower(entry.Name()), ".md") {
-			docs = append(docs, filepath.ToSlash(filepath.Join(dirName, entry.Name())))
-		}
-	}
 	sort.Slice(docs, func(i, j int) bool {
-		bi := strings.ToLower(filepath.Base(docs[i]))
-		bj := strings.ToLower(filepath.Base(docs[j]))
-		ri, okI := preferred[bi]
-		rj, okJ := preferred[bj]
-		if okI && okJ && ri != rj {
-			return ri < rj
+		ri := strings.TrimPrefix(docs[i].relPath, cand.relDir+"/")
+		rj := strings.TrimPrefix(docs[j].relPath, cand.relDir+"/")
+		topI := !strings.Contains(ri, "/")
+		topJ := !strings.Contains(rj, "/")
+		if topI != topJ {
+			return topI
 		}
-		if okI != okJ {
-			return okI
+		if topI {
+			pi, okI := preferred[strings.ToLower(ri)]
+			pj, okJ := preferred[strings.ToLower(rj)]
+			if okI && okJ && pi != pj {
+				return pi < pj
+			}
+			if okI != okJ {
+				return okI
+			}
 		}
-		return bi < bj
+		return ri < rj
 	})
 	return docs
 }
@@ -229,14 +342,14 @@ func parseTaskRepos(raw json.RawMessage) []string {
 
 func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, TaskStats) {
 	stats := TaskStats{
-		Total:      len(tasks) + archivedCount,
-		Active:     len(tasks),
-		Archived:   archivedCount,
-		ByStatus:   map[string]int{},
-		ByPriority: map[string]int{},
+		Total:         len(tasks) + archivedCount,
+		Active:        len(tasks),
+		Archived:      archivedCount,
+		ByStatus:      map[string]int{},
+		ByPriority:    map[string]int{},
+		ArchiveMonths: []ArchiveMonthStat{},
 	}
 
-	// 克隆浅节点用于挂接树形 children，避免破坏扁平列表或引入引用副作用。
 	byKey := map[string]*TaskNode{}
 	cloned := make([]*TaskNode, 0, len(tasks))
 	for _, t := range tasks {
@@ -251,6 +364,9 @@ func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, T
 		cp.Children = nil
 		cloned = append(cloned, &cp)
 		byKey[cp.DirName] = &cp
+		if cp.RelDir != "" {
+			byKey[cp.RelDir] = &cp
+		}
 		if _, exists := byKey[cp.ID]; !exists {
 			byKey[cp.ID] = &cp
 		}
@@ -259,7 +375,7 @@ func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, T
 		}
 	}
 
-	var roots []*TaskNode
+	roots := []*TaskNode{}
 	for _, node := range cloned {
 		parentKey := strings.TrimSpace(node.Parent)
 		if parentKey == "" {

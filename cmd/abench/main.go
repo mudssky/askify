@@ -90,6 +90,8 @@ func runCLI(args []string, ioSet cliIO) error {
 		return runMode(rest, ioSet)
 	case "storage":
 		return runStorage(rest, ioSet)
+	case "workspace":
+		return runWorkspace(rest, ioSet)
 	case "healthcheck":
 		return runHealthcheck(rest, ioSet)
 	case "mcp":
@@ -115,6 +117,7 @@ func printUsage(w io.Writer) {
   abench reply    <item-id> [--decision approved|changes_requested|answered|dismissed] [--winner ID] [-m "说明"] [--by agent:lead] [--escalate]
   abench mode        [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
   abench storage     check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
+  abench workspace   sync [PATH] [--name NAME] [--no-sub] [--json]   (按哈希增量同步工作区任务、Spec 与日志到中心库)
   abench healthcheck [--url http://127.0.0.1:4173/api/health] [--timeout 3s]   (容器与守护进程健康检查)
   abench mcp         [--server http://127.0.0.1:4173]
 
@@ -247,9 +250,20 @@ func runServe(args []string, ioSet cliIO) error {
 		return fmt.Errorf("load embedded web assets: %w", err)
 	}
 
-	var wsRegistry *workspace.Registry
+	wsDBPath := filepath.Join(dataDir, "workspaces.db")
+	wsRegistry, err := workspace.NewRegistryWithDB(wsDBPath, cfg.Workspaces)
+	if err != nil {
+		return fmt.Errorf("init workspace observer db: %w", err)
+	}
+	defer wsRegistry.Close()
+
+	var bootSync workspace.SyncResult
 	if len(cfg.Workspaces) > 0 {
-		wsRegistry = workspace.NewRegistry(cfg.Workspaces)
+		if res, syncErr := wsRegistry.SyncLocal(); syncErr != nil {
+			fmt.Fprintf(ioSet.err, "warning: initial workspace sync failed: %v\n", syncErr)
+		} else {
+			bootSync = res
+		}
 	}
 
 	srv := server.New(server.Options{
@@ -298,11 +312,14 @@ func runServe(args []string, ioSet cliIO) error {
 		fmt.Fprintf(ioSet.err, "  ntfy:   %s\n", cfg.NtfyURL)
 	}
 	if wsRegistry != nil {
-		fmt.Fprintf(ioSet.err, "  ws:     %d workspace(s) discovered (read-only)\n", wsRegistry.Count())
+		fmt.Fprintf(ioSet.err, "  ws:     %d workspace(s) synced in %dms (sqlite: %s, docs +%d, tasks +%d, events +%d)\n",
+			wsRegistry.Count(), bootSync.ElapsedMs, wsDBPath, bootSync.DocsUpserted, bootSync.TasksUpserted, bootSync.EventsInserted)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	wsRegistry.StartBackgroundSync(ctx, 2*time.Minute)
 
 	errCh := make(chan error, 1)
 	go func() {

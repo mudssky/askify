@@ -117,9 +117,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}", s.handleAsset)
 	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}/{subpath...}", s.handleAsset)
 
-	// V1.1 FernFlow / Trellis 多仓工作区只读观测接口（无挂载时返回空列表）。
+	// V1.1 FernFlow / Trellis 多仓工作区只读观测与增量同步接口（SQLite 投影）。
 	s.mux.HandleFunc("GET /api/workspaces", s.handleListWorkspaces)
+	s.mux.HandleFunc("POST /api/workspaces/sync", s.handleSyncWorkspaces)
+	s.mux.HandleFunc("GET /api/workspaces/{id}/hashes", s.handleWorkspaceHashes)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/overview", s.handleWorkspaceOverview)
+	s.mux.HandleFunc("GET /api/workspaces/{id}/tasks", s.handleWorkspaceTasks)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
 	"github.com/mudssky/agent-bench/internal/server"
@@ -241,5 +242,78 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 	var badOut, badErr bytes.Buffer
 	if err := runCLI([]string{"guide", "nonexistent"}, cliIO{in: strings.NewReader(""), out: &badOut, err: &badErr}); err == nil {
 		t.Fatal("expected unknown guide topic to fail")
+	}
+}
+
+func TestCLIWorkspaceSyncIncremental(t *testing.T) {
+	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	wsReg, err := workspace.NewRegistryWithDB(filepath.Join(dataDir, "workspaces.db"), nil)
+	if err != nil {
+		t.Fatalf("NewRegistryWithDB failed: %v", err)
+	}
+	t.Cleanup(func() { _ = wsReg.Close() })
+
+	const secret = "ws-sync-secret"
+	srv := server.New(server.Options{
+		Store:      store,
+		Workspaces: wsReg,
+		Token:      secret,
+		Version:    "test",
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 准备一个本机待同步工作区（含活跃任务、老 Trellis 归档与 Spec）
+	localWS := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(localWS, ".trellis", "tasks", "12-19-live"), 0o755)
+	_ = os.WriteFile(filepath.Join(localWS, ".trellis", "tasks", "12-19-live", "task.json"),
+		[]byte(`{"id":"live-1","title":"看板测试任务","status":"in_progress","priority":"P1"}`), 0o600)
+	_ = os.WriteFile(filepath.Join(localWS, ".trellis", "tasks", "12-19-live", "prd.md"),
+		[]byte("# 看板测试\n\n跨机正文同步。\n"), 0o600)
+	_ = os.MkdirAll(filepath.Join(localWS, ".trellis", "tasks", "archive", "2026-11", "11-02-old"), 0o755)
+	_ = os.WriteFile(filepath.Join(localWS, ".trellis", "tasks", "archive", "2026-11", "11-02-old", "task.json"),
+		[]byte(`{"id":"old-1","title":"归档老任务","status":"completed"}`), 0o600)
+
+	runSync := func() workspace.SyncResult {
+		var outBuf, errBuf bytes.Buffer
+		err := runCLI([]string{
+			"workspace", "sync", localWS,
+			"--name", "mac-repo",
+			"--no-sub",
+			"--server", ts.URL,
+			"--token", secret,
+			"--json",
+		}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
+		if err != nil {
+			t.Fatalf("abench workspace sync failed: %v (stderr=%s)", err, errBuf.String())
+		}
+		var res workspace.SyncResult
+		if err := json.Unmarshal(outBuf.Bytes(), &res); err != nil {
+			t.Fatalf("decode sync result failed: %v (out=%s)", err, outBuf.String())
+		}
+		return res
+	}
+
+	// 1. 首次同步应写入 2 条任务与 1 篇文档
+	first := runSync()
+	if first.WorkspacesSynced != 1 || first.TasksUpserted != 2 || first.DocsUpserted != 1 {
+		t.Fatalf("unexpected first cli sync result: %+v", first)
+	}
+	doc, err := wsReg.ReadDocument("mac-repo", "task", "12-19-live/prd.md")
+	if err != nil || !strings.Contains(doc.Content, "跨机正文同步") {
+		t.Fatalf("expected synced doc in server sqlite, got doc=%+v err=%v", doc, err)
+	}
+
+	// 2. 二次无变更同步应命中服务端哈希跳过（0 upsert）
+	second := runSync()
+	if second.TasksUpserted != 0 || second.DocsUpserted != 0 || second.SpecsUpserted != 0 {
+		t.Fatalf("expected 0 upserts on unchanged second cli sync, got %+v", second)
 	}
 }

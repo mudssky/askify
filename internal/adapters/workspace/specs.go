@@ -20,13 +20,18 @@ var (
 	specDateRe        = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
-func (r *Registry) loadSpecReport(ws *discoveredWorkspace, events []TelemetryEvent, now time.Time) SpecReport {
+// buildSpecReport 结合 SQLite 中的 Spec 清单与运行期 Telemetry 事件生成完整体检与分榜报表。
+func buildSpecReport(docs []SpecDoc, events []TelemetryEvent) SpecReport {
 	report := SpecReport{
-		Docs:         []SpecDoc{},
-		HasTelemetry: len(events) > 0,
+		Docs:          make([]SpecDoc, 0, len(docs)),
+		OversizedDocs: []SpecDoc{},
+		TemplateStubs: []SpecDoc{},
+		ZombieSpecs:   []SpecDoc{},
+		HotSpecs:      []SpecDoc{},
+		FragileSpecs:  []SpecDoc{},
+		HasTelemetry:  len(events) > 0,
 	}
 
-	// 从历史事件统计每篇 Spec 的召回热度与易碎次数（spec match / spec audit）。
 	hitCounts := map[string]int{}
 	staleHits := map[string]int{}
 	hasMatchTelemetry := false
@@ -50,101 +55,54 @@ func (r *Registry) loadSpecReport(ws *discoveredWorkspace, events []TelemetryEve
 		}
 	}
 
-	var specRoots []string
-	if ws.fernflowDir != "" {
-		specRoots = append(specRoots, filepath.Join(ws.fernflowDir, "spec"))
-	}
-	if ws.trellisDir != "" {
-		specRoots = append(specRoots, filepath.Join(ws.trellisDir, "spec"))
-	}
+	for _, doc := range docs {
+		normKey := normalizeSpecRel(doc.RelPath)
+		doc.HitCount = hitCounts[normKey]
+		doc.StaleHits = staleHits[normKey]
 
-	seenRel := map[string]bool{}
-	staleCutoff := now.AddDate(0, 0, -defaultSpecStaleDays)
+		report.Docs = append(report.Docs, doc)
+		report.Summary.Total++
+		report.Summary.TotalBytes += doc.SizeBytes
+		report.Summary.TotalLines += doc.LineCount
 
-	for _, specRoot := range specRoots {
-		info, err := os.Lstat(specRoot)
-		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			continue
+		switch doc.Status {
+		case "archived":
+			report.Summary.Archived++
+		case "deprecated":
+			report.Summary.Deprecated++
+		case "superseded":
+			report.Summary.Superseded++
+		default:
+			report.Summary.Active++
 		}
-		_ = filepath.WalkDir(specRoot, func(path string, d os.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return nil
-			}
-			if d.Type()&os.ModeSymlink != 0 {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if d.IsDir() {
-				if strings.HasPrefix(d.Name(), ".") && d.Name() != "." {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
-				return nil
-			}
-			rel, err := filepath.Rel(specRoot, path)
-			if err != nil {
-				return nil
-			}
-			relSlash := filepath.ToSlash(rel)
-			if seenRel[relSlash] {
-				return nil
-			}
-			seenRel[relSlash] = true
-
-			doc, ok := inspectSpecFile(path, relSlash, staleCutoff)
-			if !ok {
-				return nil
-			}
-			normKey := normalizeSpecRel(relSlash)
-			doc.HitCount = hitCounts[normKey]
-			doc.StaleHits = staleHits[normKey]
-
-			report.Docs = append(report.Docs, doc)
-			report.Summary.Total++
-			report.Summary.TotalBytes += doc.SizeBytes
-			report.Summary.TotalLines += doc.LineCount
-
-			switch doc.Status {
-			case "archived":
-				report.Summary.Archived++
-			case "deprecated":
-				report.Summary.Deprecated++
-			case "superseded":
-				report.Summary.Superseded++
-			default:
-				report.Summary.Active++
-			}
-			if doc.Oversized {
-				report.Summary.OversizedCount++
-				report.OversizedDocs = append(report.OversizedDocs, doc)
-			}
-			if doc.TemplateStub {
-				report.Summary.StubCount++
-				report.TemplateStubs = append(report.TemplateStubs, doc)
-			}
-			if doc.Unverified {
-				report.Summary.UnverifiedCount++
-			}
-			if doc.Stale {
-				report.Summary.StaleCount++
-			}
-			if doc.Status == "active" && doc.HitCount > 0 {
-				report.HotSpecs = append(report.HotSpecs, doc)
-			}
-			if hasMatchTelemetry && doc.Status == "active" && doc.HitCount == 0 && !isIndexDoc(relSlash) {
-				report.Summary.ZombieCount++
-				report.ZombieSpecs = append(report.ZombieSpecs, doc)
-			}
-			if doc.StaleHits > 0 {
-				report.Summary.FragileCount++
-				report.FragileSpecs = append(report.FragileSpecs, doc)
-			}
-			return nil
-		})
+		if doc.LegacyFormat {
+			report.Summary.LegacyCount++
+		}
+		if doc.Oversized {
+			report.Summary.OversizedCount++
+			report.OversizedDocs = append(report.OversizedDocs, doc)
+		}
+		if doc.TemplateStub {
+			report.Summary.StubCount++
+			report.TemplateStubs = append(report.TemplateStubs, doc)
+		}
+		if doc.Unverified {
+			report.Summary.UnverifiedCount++
+		}
+		if doc.Stale {
+			report.Summary.StaleCount++
+		}
+		if doc.Status == "active" && doc.HitCount > 0 {
+			report.HotSpecs = append(report.HotSpecs, doc)
+		}
+		if hasMatchTelemetry && doc.Status == "active" && doc.HitCount == 0 && !isIndexDoc(doc.RelPath) {
+			report.Summary.ZombieCount++
+			report.ZombieSpecs = append(report.ZombieSpecs, doc)
+		}
+		if doc.StaleHits > 0 {
+			report.Summary.FragileCount++
+			report.FragileSpecs = append(report.FragileSpecs, doc)
+		}
 	}
 
 	sort.Slice(report.Docs, func(i, j int) bool {
@@ -178,17 +136,9 @@ func (r *Registry) loadSpecReport(ws *discoveredWorkspace, events []TelemetryEve
 	return report
 }
 
-func inspectSpecFile(fullPath, relSlash string, staleCutoff time.Time) (SpecDoc, bool) {
-	info, err := os.Stat(fullPath)
-	if err != nil || info.IsDir() {
-		return SpecDoc{}, false
-	}
-	raw, err := os.ReadFile(fullPath)
-	if err != nil {
-		return SpecDoc{}, false
-	}
+func inspectSpecBytes(raw []byte, sizeBytes int64, relSlash string, staleCutoff time.Time) SpecDoc {
 	content := string(raw)
-	meta, body := parseSimpleFrontmatter(content)
+	meta, body, hasFrontmatter := parseSimpleFrontmatter(content)
 
 	lineCount := strings.Count(content, "\n")
 	if len(content) > 0 && !strings.HasSuffix(content, "\n") {
@@ -211,18 +161,24 @@ func inspectSpecFile(fullPath, relSlash string, staleCutoff time.Time) (SpecDoc,
 	lastVerified := firstMetaScalar(meta, "last_verified", "verified_at", "verified")
 
 	doc := SpecDoc{
-		RelPath:      relSlash,
-		Title:        title,
-		Status:       status,
-		Scope:        scope,
-		Repos:        repos,
-		LastVerified: lastVerified,
-		SizeBytes:    info.Size(),
-		LineCount:    lineCount,
+		RelPath:        relSlash,
+		Title:          title,
+		Status:         status,
+		Scope:          scope,
+		Repos:          repos,
+		LastVerified:   lastVerified,
+		HasFrontmatter: hasFrontmatter,
+		SizeBytes:      sizeBytes,
+		LineCount:      lineCount,
 	}
 
 	if status == "active" && !isIndexDoc(relSlash) {
-		if lineCount > defaultSpecMaxLines || info.Size() > defaultSpecMaxBytes {
+		if !hasFrontmatter {
+			// 老 Trellis 规范普遍不含 YAML frontmatter：标为 legacy_format 便于后续按需迁移，
+			// 不误报 unverified，避免淹没真正的超长与占位符问题。
+			doc.LegacyFormat = true
+		}
+		if lineCount > defaultSpecMaxLines || sizeBytes > defaultSpecMaxBytes {
 			doc.Oversized = true
 			doc.Issues = append(doc.Issues, "oversized")
 		}
@@ -230,18 +186,20 @@ func inspectSpecFile(fullPath, relSlash string, staleCutoff time.Time) (SpecDoc,
 			doc.TemplateStub = true
 			doc.Issues = append(doc.Issues, "template_stub")
 		}
-		if lastVerified == "" {
-			doc.Unverified = true
-			doc.Issues = append(doc.Issues, "unverified")
-		} else if specDateRe.MatchString(lastVerified) {
-			if parsed, err := time.Parse("2006-01-02", lastVerified); err == nil && parsed.Before(staleCutoff) {
-				doc.Stale = true
-				doc.Issues = append(doc.Issues, "stale_verified")
+		if hasFrontmatter {
+			if lastVerified == "" {
+				doc.Unverified = true
+				doc.Issues = append(doc.Issues, "unverified")
+			} else if specDateRe.MatchString(lastVerified) {
+				if parsed, err := time.Parse("2006-01-02", lastVerified); err == nil && parsed.Before(staleCutoff) {
+					doc.Stale = true
+					doc.Issues = append(doc.Issues, "stale_verified")
+				}
 			}
 		}
 	}
 
-	return doc, true
+	return doc
 }
 
 func isArchivedSpecPath(relSlash string) bool {
@@ -271,11 +229,11 @@ func normalizeSpecRel(rel string) string {
 }
 
 // parseSimpleFrontmatter 解析标准 Markdown 顶部 YAML 子集 frontmatter（兼容标量、行内数组与缩进列表）。
-func parseSimpleFrontmatter(content string) (map[string][]string, string) {
+func parseSimpleFrontmatter(content string) (map[string][]string, string, bool) {
 	clean := strings.TrimPrefix(content, "\xef\xbb\xbf")
 	lines := strings.Split(clean, "\n")
 	if len(lines) < 3 || strings.TrimSpace(lines[0]) != "---" {
-		return nil, clean
+		return nil, clean, false
 	}
 	endIdx := -1
 	for i := 1; i < len(lines); i++ {
@@ -286,7 +244,7 @@ func parseSimpleFrontmatter(content string) (map[string][]string, string) {
 		}
 	}
 	if endIdx < 0 {
-		return nil, clean
+		return nil, clean, false
 	}
 
 	meta := map[string][]string{}
@@ -333,7 +291,7 @@ func parseSimpleFrontmatter(content string) (map[string][]string, string) {
 	}
 
 	body := strings.Join(lines[endIdx+1:], "\n")
-	return meta, body
+	return meta, body, true
 }
 
 func unquoteYAML(s string) string {
@@ -365,4 +323,12 @@ func extractMetaList(meta map[string][]string, keys ...string) []string {
 		}
 	}
 	return out
+}
+
+func isRegularNonSymlink(path string) (os.FileInfo, bool) {
+	info, err := os.Lstat(path)
+	if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, false
+	}
+	return info, true
 }

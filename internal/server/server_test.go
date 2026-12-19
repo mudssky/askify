@@ -618,4 +618,34 @@ func TestWorkspaceObserverEndpointsAndSecurity(t *testing.T) {
 	if badResp.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 for traversal doc path, got %d", badResp.StatusCode)
 	}
+
+	// 6. POST /api/workspaces/sync 触发本地增量同步 & GET /api/workspaces/{id}/hashes 返回内容指纹
+	syncResp, err := http.Post(ts.URL+"/api/workspaces/sync", "application/json", strings.NewReader("{}"))
+	if err != nil || syncResp.StatusCode != http.StatusOK {
+		t.Fatalf("local sync failed: err=%v resp=%v", err, syncResp)
+	}
+	_ = syncResp.Body.Close()
+
+	hashResp, err := http.Get(ts.URL + "/api/workspaces/my-ws/hashes")
+	if err != nil || hashResp.StatusCode != http.StatusOK {
+		t.Fatalf("hashes failed: err=%v resp=%v", err, hashResp)
+	}
+	var hashes workspace.WorkspaceHashes
+	_ = json.NewDecoder(hashResp.Body).Decode(&hashes)
+	_ = hashResp.Body.Close()
+	if len(hashes.Hashes) == 0 {
+		t.Fatalf("expected non-empty workspace hashes, got %+v", hashes)
+	}
+
+	// 7. GET /api/workspaces/{id}/tasks 支持全文正文检索
+	tasksResp, err := http.Get(ts.URL + "/api/workspaces/my-ws/tasks?archived=0&q=%E5%86%85%E5%AE%B9%E6%AD%A3%E6%96%87")
+	if err != nil || tasksResp.StatusCode != http.StatusOK {
+		t.Fatalf("workspace tasks search failed: err=%v resp=%v", err, tasksResp)
+	}
+	var taskList workspace.TaskListResult
+	_ = json.NewDecoder(tasksResp.Body).Decode(&taskList)
+	_ = tasksResp.Body.Close()
+	if taskList.Total != 1 || len(taskList.Tasks) != 1 || taskList.Tasks[0].ID != "demo" {
+		t.Fatalf("expected content search hit demo, got %+v", taskList)
+	}
 }

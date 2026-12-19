@@ -1,6 +1,9 @@
 package workspace
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -8,14 +11,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mudssky/agent-bench/internal/core"
 )
 
 const (
-	maxDocReadBytes = 2 * 1024 * 1024 // 单篇文档只读上限 2MB
-	maxSubScanDepth = 2               // 最多向下扫描 2 层子仓（覆盖 agents/x、infra/x、apps/x）
+	maxSyncedDocBytes = 512 * 1024 // 单篇同步进 SQLite 的 Markdown 上限 512KB（超长保留截断提示）
+	maxSubScanDepth   = 2          // 最多向下扫描 2 层子仓（覆盖 agents/x、infra/x、apps/x）
 )
 
 var (
@@ -48,10 +52,10 @@ type discoveredWorkspace struct {
 	id          string
 	name        string
 	relPath     string
-	rootPath    string // 经 EvalSymlinks 解析后的真实工作区根目录
+	rootPath    string
 	kind        FrameworkKind
-	fernflowDir string // 非空表示存在真实 .fernflow 数据根
-	trellisDir  string // 非空表示存在真实 .trellis 数据根
+	fernflowDir string
+	trellisDir  string
 }
 
 func (w *discoveredWorkspace) primaryDataDir() (string, string) {
@@ -61,18 +65,51 @@ func (w *discoveredWorkspace) primaryDataDir() (string, string) {
 	return w.trellisDir, ".trellis"
 }
 
-// Registry 维护只读工作区挂载列表并提供实时只读观测查询。
+// Registry 协调本地只读挂载目录增量扫描、跨机 CLI 增量推送与独立 SQLite 投影仓库。
 type Registry struct {
-	mounts []core.WorkspaceMount
-	now    func() time.Time
+	mounts   []core.WorkspaceMount
+	store    *Store
+	syncMu   sync.Mutex
+	hostName string
+	now      func() time.Time
+	synced   bool
 }
 
-// NewRegistry 创建只读工作区观测注册表。
+// NewRegistry 创建内存 SQLite 投影的观测注册表（适合单测与临时只读预览）。
 func NewRegistry(mounts []core.WorkspaceMount) *Registry {
-	return &Registry{
-		mounts: append([]core.WorkspaceMount(nil), mounts...),
-		now:    time.Now,
+	st, err := NewStore(":memory:")
+	if err != nil {
+		panic(fmt.Sprintf("init in-memory workspace sqlite: %v", err))
 	}
+	return newRegistryWithStore(st, mounts)
+}
+
+// NewRegistryWithDB 打开持久化 SQLite 投影库（<dataDir>/workspaces.db）并绑定可选本地只读挂载目录。
+// 即使 mounts 为空也返回可用实例，以便接收跨机 CLI（abench workspace sync）推送的远端工作区。
+func NewRegistryWithDB(dbPath string, mounts []core.WorkspaceMount) (*Registry, error) {
+	st, err := NewStore(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return newRegistryWithStore(st, mounts), nil
+}
+
+func newRegistryWithStore(st *Store, mounts []core.WorkspaceMount) *Registry {
+	h, _ := os.Hostname()
+	return &Registry{
+		mounts:   append([]core.WorkspaceMount(nil), mounts...),
+		store:    st,
+		hostName: strings.TrimSpace(h),
+		now:      time.Now,
+	}
+}
+
+// Close 关闭底层 SQLite 投影库连接。
+func (r *Registry) Close() error {
+	if r == nil || r.store == nil {
+		return nil
+	}
+	return r.store.Close()
 }
 
 // SetNowForTest 允许测试注入固定时间点以确定性校验过期与时间窗逻辑。
@@ -82,174 +119,515 @@ func (r *Registry) SetNowForTest(fn func() time.Time) {
 	}
 }
 
-// Count 返回当前可发现的工作区数量。
-func (r *Registry) Count() int {
-	return len(r.discover())
+// StartBackgroundSync 启动轻量后台定时增量同步（默认仅在配置了本地挂载目录时运行）。
+func (r *Registry) StartBackgroundSync(ctx context.Context, interval time.Duration) {
+	if r == nil || len(r.mounts) == 0 {
+		return
+	}
+	if interval <= 0 {
+		interval = 2 * time.Minute
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_, _ = r.SyncLocal()
+			}
+		}
+	}()
 }
 
-// List 返回全部已发现工作区的轻量概览。
-func (r *Registry) List() []WorkspaceSummary {
-	found := r.discover()
-	out := make([]WorkspaceSummary, 0, len(found))
+func (r *Registry) ensureInitialSync() {
+	r.syncMu.Lock()
+	already := r.synced || len(r.mounts) == 0
+	r.syncMu.Unlock()
+	if already {
+		return
+	}
+	_, _ = r.SyncLocal()
+}
+
+// SyncLocal 对全部本地只读挂载目录执行一次增量同步（按 size + mtime_ns 跳过未改动文件）。
+func (r *Registry) SyncLocal() (SyncResult, error) {
+	start := time.Now()
+	var total SyncResult
+
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+
+	found := discoverWorkspaces(r.mounts)
+	activeLocalIDs := make(map[string]bool, len(found))
+
 	for _, ws := range found {
-		out = append(out, r.summarize(ws))
+		activeLocalIDs[ws.id] = true
+		existing, err := r.store.LoadFileState(ws.id)
+		if err != nil {
+			return total, err
+		}
+		payload := scanWorkspaceIncremental(ws, r.hostName, "local", existing, nil, r.now())
+		res, err := r.store.ApplySync(payload, r.now())
+		if err != nil {
+			return total, err
+		}
+		total.WorkspacesSynced += res.WorkspacesSynced
+		total.TasksUpserted += res.TasksUpserted
+		total.TasksDeleted += res.TasksDeleted
+		total.SpecsUpserted += res.SpecsUpserted
+		total.SpecsDeleted += res.SpecsDeleted
+		total.DocsUpserted += res.DocsUpserted
+		total.DocsDeleted += res.DocsDeleted
+		total.EventsInserted += res.EventsInserted
 	}
-	return out
+
+	if len(r.mounts) > 0 {
+		if err := r.store.PruneLocalWorkspaces(activeLocalIDs); err != nil {
+			return total, err
+		}
+	}
+
+	r.synced = true
+	total.ElapsedMs = time.Since(start).Milliseconds()
+	return total, nil
 }
 
-// Overview 返回指定工作区的完整观测快照（任务树、Spec 体检、Telemetry 报表）。
+// SyncRemote 接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
+func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
+	start := time.Now()
+	if strings.TrimSpace(payload.Workspace.ID) == "" {
+		return SyncResult{}, errors.New("workspace.id is required")
+	}
+	payload.Workspace.SourceMode = "remote"
+	for _, doc := range payload.UpsertDocs {
+		if _, _, err := validateDocQuery(doc.Kind, doc.RelPath); err != nil {
+			return SyncResult{}, fmt.Errorf("invalid synced doc %s:%s: %w", doc.Kind, doc.RelPath, err)
+		}
+	}
+	res, err := r.store.ApplySync(payload, r.now())
+	res.ElapsedMs = time.Since(start).Milliseconds()
+	return res, err
+}
+
+// GetHashes 返回工作区已同步的内容哈希表，供跨机 CLI 计算增量差集。
+func (r *Registry) GetHashes(workspaceID string) (*WorkspaceHashes, error) {
+	r.ensureInitialSync()
+	return r.store.GetHashes(workspaceID)
+}
+
+// Count 返回当前已同步（含本地与跨机）的工作区总数。
+func (r *Registry) Count() int {
+	r.ensureInitialSync()
+	return r.store.CountWorkspaces()
+}
+
+// List 返回全部工作区的轻量概览。
+func (r *Registry) List() []WorkspaceSummary {
+	r.ensureInitialSync()
+	list, err := r.store.ListWorkspaces()
+	if err != nil || list == nil {
+		return []WorkspaceSummary{}
+	}
+	return list
+}
+
+// Overview 返回指定工作区的完整观测快照（任务树、归档月索引、Spec 体检、Telemetry 报表）。
 func (r *Registry) Overview(workspaceID string, days int) (*Overview, error) {
-	ws, ok := r.findByID(workspaceID)
-	if !ok {
-		return nil, ErrWorkspaceNotFound
-	}
-	if days < 0 {
-		days = 90
-	}
+	r.ensureInitialSync()
+	return r.store.Overview(workspaceID, days, r.now())
+}
 
-	activeTasks, archivedCount := r.loadTasks(ws)
-	tree, stats := buildTaskTreeAndStats(activeTasks, archivedCount)
-	events := r.loadTelemetryEvents(ws)
-	telemetry := computeTelemetryReport(events, days, r.now())
-	specs := r.loadSpecReport(ws, events, r.now())
-
-	summary := r.buildSummary(ws, stats.Active, stats.Archived, specs.Summary.Total, len(events))
-	return &Overview{
-		Workspace: summary,
-		TaskStats: stats,
-		TaskTree:  tree,
-		Tasks:     activeTasks,
-		Specs:     specs,
-		Telemetry: telemetry,
-	}, nil
+// ListTasks 从 SQLite 按活跃/归档、月份、状态与关键字（含正文）查询任务列表。
+func (r *Registry) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResult, error) {
+	r.ensureInitialSync()
+	return r.store.ListTasks(workspaceID, filter)
 }
 
 // Events 返回指定工作区经过过滤后的原始脱敏事件列表（按时间倒序）。
 func (r *Registry) Events(workspaceID string, filter EventFilter) ([]TelemetryEvent, int, error) {
-	ws, ok := r.findByID(workspaceID)
-	if !ok {
-		return nil, 0, ErrWorkspaceNotFound
-	}
-	all := r.loadTelemetryEvents(ws)
-	filtered := filterTelemetryEvents(all, filter, r.now())
-	total := len(filtered)
-	limit := filter.Limit
-	if limit <= 0 {
-		limit = 100
-	}
-	if limit > 500 {
-		limit = 500
-	}
-	if len(filtered) > limit {
-		filtered = filtered[:limit]
-	}
-	return filtered, total, nil
+	r.ensureInitialSync()
+	return r.store.ListEvents(workspaceID, filter, r.now())
 }
 
-// ReadDocument 安全读取指定工作区内的单篇任务文档或 Spec 文档（严格只读、拒绝路径穿越与符号链接逃逸）。
+// ReadDocument 安全读取指定工作区已同步到 SQLite 的 Markdown 文档正文。
 func (r *Registry) ReadDocument(workspaceID, kind, relPath string) (*DocResponse, error) {
-	ws, ok := r.findByID(workspaceID)
-	if !ok {
-		return nil, ErrWorkspaceNotFound
+	r.ensureInitialSync()
+	return r.store.ReadDocument(workspaceID, kind, relPath)
+}
+
+// BuildRemoteSyncPayloads 供跨机 CLI（abench workspace sync）扫描本地工作区并与服务端哈希表比对，
+// 仅产出发生新增/变更/删除的增量同步批次（支持多仓自动发现）。
+func BuildRemoteSyncPayloads(
+	mounts []core.WorkspaceMount,
+	sourceHost string,
+	fetchHashes func(workspaceID string) (map[string]string, error),
+) ([]SyncPayload, error) {
+	found := discoverWorkspaces(mounts)
+	now := time.Now()
+	payloads := make([]SyncPayload, 0, len(found))
+	for _, ws := range found {
+		var remoteHashes map[string]string
+		if fetchHashes != nil {
+			if h, err := fetchHashes(ws.id); err == nil {
+				remoteHashes = h
+			}
+		}
+		payloads = append(payloads, scanWorkspaceIncremental(ws, sourceHost, "remote", nil, remoteHashes, now))
+	}
+	return payloads, nil
+}
+
+// scanWorkspaceIncremental 对单个已发现工作区执行增量扫描：
+// - local 模式优先按 (size_bytes, mtime_ns) 快速跳过未变更文件；
+// - remote 模式按内容 SHA-256 与服务端 remoteHashes 比对，仅上传新增或改动文件；
+// - 无论哪种模式，都会精准计算已从磁盘删除的条目列表以便中心 SQLite 清理。
+func scanWorkspaceIncremental(
+	ws *discoveredWorkspace,
+	sourceHost string,
+	sourceMode string,
+	existingLocal map[string]FileStateEntry,
+	remoteHashes map[string]string,
+	now time.Time,
+) SyncPayload {
+	_, dirName := ws.primaryDataDir()
+	payload := SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          ws.id,
+			Name:        ws.name,
+			RelPath:     ws.relPath,
+			Kind:        ws.kind,
+			DataDirName: dirName,
+			SourceHost:  sourceHost,
+			SourceMode:  sourceMode,
+		},
 	}
 
-	cleaned := strings.TrimSpace(relPath)
-	if cleaned == "" || strings.HasPrefix(cleaned, "/") || strings.Contains(cleaned, "\\") || strings.Contains(cleaned, "\x00") {
-		return nil, ErrInvalidDocPath
-	}
-	norm := filepath.Clean(cleaned)
-	if norm == "." || norm == ".." || strings.HasPrefix(norm, "..") || filepath.IsAbs(norm) {
-		return nil, ErrInvalidDocPath
-	}
-	if !strings.HasSuffix(strings.ToLower(norm), ".md") {
-		return nil, ErrInvalidDocPath
+	seenKeys := map[string]bool{}
+	staleCutoff := now.AddDate(0, 0, -defaultSpecStaleDays)
+
+	isUnchangedLocal := func(kind, rel string, size, mtime int64) (FileStateEntry, bool) {
+		if existingLocal == nil {
+			return FileStateEntry{}, false
+		}
+		prev, ok := existingLocal[fileStateKey(kind, rel)]
+		if !ok {
+			return FileStateEntry{}, false
+		}
+		return prev, prev.SizeBytes == size && prev.MtimeNs == mtime && prev.ContentHash != ""
 	}
 
-	var allowedBases []string
-	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "task":
-		if ws.fernflowDir != "" {
-			allowedBases = append(allowedBases, filepath.Join(ws.fernflowDir, "tasks"))
+	isUnchangedRemote := func(kind, rel, hash string) bool {
+		if remoteHashes == nil {
+			return false
 		}
-		if ws.trellisDir != "" {
-			allowedBases = append(allowedBases, filepath.Join(ws.trellisDir, "tasks"))
-		}
-	case "spec":
-		if ws.fernflowDir != "" {
-			allowedBases = append(allowedBases, filepath.Join(ws.fernflowDir, "spec"))
-		}
-		if ws.trellisDir != "" {
-			allowedBases = append(allowedBases, filepath.Join(ws.trellisDir, "spec"))
-		}
-	default:
-		return nil, ErrInvalidDocPath
+		prevHash, ok := remoteHashes[fileStateKey(kind, rel)]
+		return ok && prevHash == hash
 	}
 
-	for _, base := range allowedBases {
-		realBase, err := filepath.EvalSymlinks(base)
+	// 1. 扫描所有活跃任务与归档任务（含各自目录下的 Markdown 文档）
+	taskCands := discoverTaskCandidates(ws)
+	for _, cand := range taskCands {
+		docCands := collectTaskDocCandidates(cand)
+		docRelPaths := make([]string, 0, len(docCands))
+		taskDocsChanged := false
+
+		for _, dc := range docCands {
+			docRelPaths = append(docRelPaths, dc.relPath)
+			key := fileStateKey("task_doc", dc.relPath)
+			seenKeys[key] = true
+
+			size := dc.info.Size()
+			mtime := dc.info.ModTime().UnixNano()
+			if _, unchanged := isUnchangedLocal("task_doc", dc.relPath, size, mtime); unchanged {
+				continue
+			}
+			content, hash, ok := readDocCappedAndHash(dc.absPath)
+			if !ok {
+				continue
+			}
+			if isUnchangedRemote("task_doc", dc.relPath, hash) {
+				continue
+			}
+			taskDocsChanged = true
+			payload.UpsertDocs = append(payload.UpsertDocs, SyncedDoc{
+				Kind:        "task",
+				RelPath:     dc.relPath,
+				TaskRelDir:  dc.taskRelDir,
+				Title:       extractMarkdownTitle(content, filepath.Base(dc.relPath)),
+				Content:     content,
+				SizeBytes:   size,
+				ContentHash: hash,
+				MtimeNs:     mtime,
+			})
+			payload.UpsertFileStates = append(payload.UpsertFileStates, FileStateEntry{
+				FileKind:    "task_doc",
+				RelPath:     dc.relPath,
+				SizeBytes:   size,
+				MtimeNs:     mtime,
+				ContentHash: hash,
+			})
+		}
+
+		// 检查该任务是否之前有文档被删除（若删除需更新 ws_tasks.docs_json）
+		if existingLocal != nil && !taskDocsChanged {
+			prefix := "task_doc:" + cand.relDir + "/"
+			for k := range existingLocal {
+				if strings.HasPrefix(k, prefix) && !seenKeys[k] {
+					taskDocsChanged = true
+					break
+				}
+			}
+		}
+
+		taskJSONPath := filepath.Join(cand.absDir, "task.json")
+		tInfo, ok := isRegularNonSymlink(taskJSONPath)
+		if !ok {
+			continue
+		}
+		tKey := fileStateKey("task_json", cand.relDir)
+		seenKeys[tKey] = true
+
+		tSize := tInfo.Size()
+		tMtime := tInfo.ModTime().UnixNano()
+		if !taskDocsChanged {
+			if _, unchanged := isUnchangedLocal("task_json", cand.relDir, tSize, tMtime); unchanged {
+				continue
+			}
+		}
+
+		rawBytes, err := os.ReadFile(taskJSONPath)
 		if err != nil {
 			continue
 		}
-		target := filepath.Join(realBase, norm)
-		info, err := os.Lstat(target)
+		// 把 docRelPaths 并入任务哈希，保证增删文档时远端同步也能刷新任务 docs 列表。
+		tHash := sha256Hex(append(append([]byte{}, rawBytes...), []byte("\n"+strings.Join(docRelPaths, "|"))...))
+		if isUnchangedRemote("task_json", cand.relDir, tHash) {
+			continue
+		}
+
+		node, parsed := parseTaskBytes(rawBytes, cand, docRelPaths)
+		if !parsed {
+			continue
+		}
+		payload.UpsertTasks = append(payload.UpsertTasks, SyncTaskRecord{
+			Task:        node,
+			ContentHash: tHash,
+			MtimeNs:     tMtime,
+		})
+		payload.UpsertFileStates = append(payload.UpsertFileStates, FileStateEntry{
+			FileKind:    "task_json",
+			RelPath:     cand.relDir,
+			SizeBytes:   tSize,
+			MtimeNs:     tMtime,
+			ContentHash: tHash,
+		})
+	}
+
+	// 2. 扫描 Spec 目录（元信息 + Markdown 正文同步进 SQLite）
+	var specRoots []string
+	if ws.fernflowDir != "" {
+		specRoots = append(specRoots, filepath.Join(ws.fernflowDir, "spec"))
+	}
+	if ws.trellisDir != "" {
+		specRoots = append(specRoots, filepath.Join(ws.trellisDir, "spec"))
+	}
+	seenSpecs := map[string]bool{}
+	for _, specRoot := range specRoots {
+		info, err := os.Lstat(specRoot)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		_ = filepath.WalkDir(specRoot, func(path string, d os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return nil
+			}
+			if d.Type()&os.ModeSymlink != 0 {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				if strings.HasPrefix(d.Name(), ".") && d.Name() != "." {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
+				return nil
+			}
+			rel, err := filepath.Rel(specRoot, path)
+			if err != nil {
+				return nil
+			}
+			relSlash := filepath.ToSlash(rel)
+			if seenSpecs[relSlash] {
+				return nil
+			}
+			seenSpecs[relSlash] = true
+
+			key := fileStateKey("spec_doc", relSlash)
+			seenKeys[key] = true
+
+			fInfo, ok := isRegularNonSymlink(path)
+			if !ok {
+				return nil
+			}
+			size := fInfo.Size()
+			mtime := fInfo.ModTime().UnixNano()
+			if _, unchanged := isUnchangedLocal("spec_doc", relSlash, size, mtime); unchanged {
+				return nil
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return nil
+			}
+			hash := sha256Hex(raw)
+			if isUnchangedRemote("spec_doc", relSlash, hash) {
+				return nil
+			}
+
+			specMeta := inspectSpecBytes(raw, size, relSlash, staleCutoff)
+			docContent := capDocBytes(raw)
+			payload.UpsertSpecs = append(payload.UpsertSpecs, SyncSpecRecord{
+				Spec:        specMeta,
+				ContentHash: hash,
+				MtimeNs:     mtime,
+			})
+			payload.UpsertDocs = append(payload.UpsertDocs, SyncedDoc{
+				Kind:        "spec",
+				RelPath:     relSlash,
+				Title:       specMeta.Title,
+				Content:     docContent,
+				SizeBytes:   size,
+				ContentHash: hash,
+				MtimeNs:     mtime,
+			})
+			payload.UpsertFileStates = append(payload.UpsertFileStates, FileStateEntry{
+				FileKind:    "spec_doc",
+				RelPath:     relSlash,
+				SizeBytes:   size,
+				MtimeNs:     mtime,
+				ContentHash: hash,
+			})
+			return nil
+		})
+	}
+
+	// 3. 扫描运行期 Telemetry 事件日志（events-YYYY-MM.jsonl）
+	var runtimeDirs []struct {
+		dir    string
+		prefix string
+	}
+	if ws.fernflowDir != "" {
+		runtimeDirs = append(runtimeDirs, struct {
+			dir    string
+			prefix string
+		}{filepath.Join(ws.fernflowDir, ".runtime"), "fernflow/"})
+	}
+	if ws.trellisDir != "" {
+		runtimeDirs = append(runtimeDirs,
+			struct {
+				dir    string
+				prefix string
+			}{filepath.Join(ws.trellisDir, ".runtime", "fernflow"), "trellis-ff/"},
+			struct {
+				dir    string
+				prefix string
+			}{filepath.Join(ws.trellisDir, ".runtime"), "trellis/"},
+		)
+	}
+
+	seenEventIDs := map[string]bool{}
+	for _, rt := range runtimeDirs {
+		entries, err := os.ReadDir(rt.dir)
 		if err != nil {
 			continue
 		}
-		if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
-			return nil, ErrInvalidDocPath
-		}
-		realTarget, err := filepath.EvalSymlinks(target)
-		if err != nil || !isWithinDir(realBase, realTarget) {
-			return nil, ErrInvalidDocPath
-		}
+		for _, entry := range entries {
+			if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+				continue
+			}
+			if !eventFileRe.MatchString(entry.Name()) {
+				continue
+			}
+			rel := rt.prefix + entry.Name()
+			key := fileStateKey("event_file", rel)
+			seenKeys[key] = true
 
-		f, err := os.Open(realTarget)
-		if err != nil {
-			return nil, err
+			full := filepath.Join(rt.dir, entry.Name())
+			fInfo, ok := isRegularNonSymlink(full)
+			if !ok {
+				continue
+			}
+			size := fInfo.Size()
+			mtime := fInfo.ModTime().UnixNano()
+			if _, unchanged := isUnchangedLocal("event_file", rel, size, mtime); unchanged {
+				continue
+			}
+			raw, err := os.ReadFile(full)
+			if err != nil {
+				continue
+			}
+			hash := sha256Hex(raw)
+			if isUnchangedRemote("event_file", rel, hash) {
+				continue
+			}
+			for _, ev := range parseEventsJSONLBytes(raw) {
+				if ev.EventID != "" {
+					if seenEventIDs[ev.EventID] {
+						continue
+					}
+					seenEventIDs[ev.EventID] = true
+				}
+				payload.UpsertEvents = append(payload.UpsertEvents, ev)
+			}
+			payload.UpsertFileStates = append(payload.UpsertFileStates, FileStateEntry{
+				FileKind:    "event_file",
+				RelPath:     rel,
+				SizeBytes:   size,
+				MtimeNs:     mtime,
+				ContentHash: hash,
+			})
 		}
-		defer f.Close()
-
-		data, err := io.ReadAll(io.LimitReader(f, maxDocReadBytes+1))
-		if err != nil {
-			return nil, err
-		}
-		truncated := false
-		if int64(len(data)) > maxDocReadBytes {
-			data = data[:maxDocReadBytes]
-			truncated = true
-		}
-		content := string(data)
-		if truncated {
-			content += "\n\n> 文档超过 2MB 仅展示前段内容。"
-		}
-		title := extractMarkdownTitle(content, filepath.Base(norm))
-		return &DocResponse{
-			WorkspaceID: ws.id,
-			Kind:        strings.ToLower(strings.TrimSpace(kind)),
-			RelPath:     filepath.ToSlash(norm),
-			Title:       title,
-			Content:     content,
-			SizeBytes:   info.Size(),
-		}, nil
 	}
 
-	return nil, os.ErrNotExist
+	// 4. 计算已从磁盘移除的文件，供中心库精准清理
+	checkDeleted := func(fileKind, relPath string) {
+		key := fileStateKey(fileKind, relPath)
+		if seenKeys[key] {
+			return
+		}
+		switch fileKind {
+		case "task_json":
+			payload.DeletedTaskDirs = append(payload.DeletedTaskDirs, relPath)
+		case "task_doc":
+			payload.DeletedTaskDocs = append(payload.DeletedTaskDocs, relPath)
+		case "spec_doc":
+			payload.DeletedSpecPaths = append(payload.DeletedSpecPaths, relPath)
+			payload.DeletedSpecDocs = append(payload.DeletedSpecDocs, relPath)
+		case "event_file":
+			payload.DeletedEventFiles = append(payload.DeletedEventFiles, relPath)
+		}
+	}
+	if existingLocal != nil {
+		for _, prev := range existingLocal {
+			checkDeleted(prev.FileKind, prev.RelPath)
+		}
+	} else if remoteHashes != nil {
+		for k := range remoteHashes {
+			if idx := strings.Index(k, ":"); idx > 0 {
+				checkDeleted(k[:idx], k[idx+1:])
+			}
+		}
+	}
+
+	return payload
 }
 
-func (r *Registry) findByID(id string) (*discoveredWorkspace, bool) {
-	target := strings.TrimSpace(id)
-	if target == "" {
-		return nil, false
-	}
-	for _, ws := range r.discover() {
-		if ws.id == target {
-			return ws, true
-		}
-	}
-	return nil, false
-}
-
-func (r *Registry) discover() []*discoveredWorkspace {
+func discoverWorkspaces(mounts []core.WorkspaceMount) []*discoveredWorkspace {
 	var result []*discoveredWorkspace
 	seenRealPaths := map[string]bool{}
 	usedIDs := map[string]int{}
@@ -312,7 +690,7 @@ func (r *Registry) discover() []*discoveredWorkspace {
 		})
 	}
 
-	for _, mount := range r.mounts {
+	for _, mount := range mounts {
 		rawPath := strings.TrimSpace(mount.Path)
 		if rawPath == "" {
 			continue
@@ -337,7 +715,7 @@ func (r *Registry) discover() []*discoveredWorkspace {
 		addCandidate(realMount, mountName, ".", mount.ID)
 
 		if mount.EffectiveScanSub() {
-			r.scanSubWorkspaces(realMount, realMount, 1, func(subPath, rel string) {
+			scanSubWorkspaces(realMount, realMount, 1, func(subPath, rel string) {
 				addCandidate(subPath, rel, rel, "")
 			})
 		}
@@ -355,7 +733,7 @@ func (r *Registry) discover() []*discoveredWorkspace {
 	return result
 }
 
-func (r *Registry) scanSubWorkspaces(mountRoot, dir string, depth int, visit func(subPath, rel string)) {
+func scanSubWorkspaces(mountRoot, dir string, depth int, visit func(subPath, rel string)) {
 	if depth > maxSubScanDepth {
 		return
 	}
@@ -382,7 +760,7 @@ func (r *Registry) scanSubWorkspaces(mountRoot, dir string, depth int, visit fun
 			visit(full, relSlash)
 			continue
 		}
-		r.scanSubWorkspaces(mountRoot, full, depth+1, visit)
+		scanSubWorkspaces(mountRoot, full, depth+1, visit)
 	}
 }
 
@@ -394,7 +772,7 @@ func detectUsableFrameworkDir(rootPath, dirName string) string {
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return ""
 	}
-	for _, sub := range []string{"tasks", "spec", ".runtime"} {
+	for _, sub := range []string{"tasks", "spec", ".runtime", "archive"} {
 		subPath := filepath.Join(candidate, sub)
 		if subInfo, err := os.Lstat(subPath); err == nil && subInfo.IsDir() && subInfo.Mode()&os.ModeSymlink == 0 {
 			return candidate
@@ -403,37 +781,31 @@ func detectUsableFrameworkDir(rootPath, dirName string) string {
 	return ""
 }
 
-func (r *Registry) summarize(ws *discoveredWorkspace) WorkspaceSummary {
-	activeTasks, archivedCount := r.loadTasks(ws)
-	events := r.loadTelemetryEvents(ws)
-	specs := r.loadSpecReport(ws, events, r.now())
-	return r.buildSummary(ws, len(activeTasks), archivedCount, specs.Summary.Total, len(events))
-}
-
-func (r *Registry) buildSummary(ws *discoveredWorkspace, activeTasks, archivedTasks, specCount, eventCount int) WorkspaceSummary {
-	_, dirName := ws.primaryDataDir()
-	return WorkspaceSummary{
-		ID:            ws.id,
-		Name:          ws.name,
-		RelPath:       ws.relPath,
-		Kind:          ws.kind,
-		DataDirName:   dirName,
-		HasTasks:      activeTasks > 0 || archivedTasks > 0,
-		HasSpecs:      specCount > 0,
-		HasTelemetry:  eventCount > 0,
-		ActiveTasks:   activeTasks,
-		ArchivedTasks: archivedTasks,
-		SpecCount:     specCount,
-		EventCount:    eventCount,
-	}
-}
-
-func isWithinDir(baseDir, targetPath string) bool {
-	rel, err := filepath.Rel(baseDir, targetPath)
+func readDocCappedAndHash(absPath string) (string, string, bool) {
+	f, err := os.Open(absPath)
 	if err != nil {
-		return false
+		return "", "", false
 	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
+	defer f.Close()
+
+	data, err := io.ReadAll(io.LimitReader(f, maxSyncedDocBytes+1))
+	if err != nil {
+		return "", "", false
+	}
+	hash := sha256Hex(data)
+	return capDocBytes(data), hash, true
+}
+
+func capDocBytes(data []byte) string {
+	if len(data) <= maxSyncedDocBytes {
+		return string(data)
+	}
+	return string(data[:maxSyncedDocBytes]) + "\n\n> 文档超过 512KB，同步预览仅保留前段内容。"
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 func slugifyID(raw string) string {

@@ -9,13 +9,16 @@ const (
 	FrameworkHybrid   FrameworkKind = "hybrid"
 )
 
-// WorkspaceSummary 描述单个已发现工作区的轻量摘要（用于列表与切换器）。
+// WorkspaceSummary 描述单个已同步工作区的轻量摘要（用于列表与切换器）。
 type WorkspaceSummary struct {
 	ID            string        `json:"id"`
 	Name          string        `json:"name"`
 	RelPath       string        `json:"rel_path,omitempty"`
 	Kind          FrameworkKind `json:"kind"`
 	DataDirName   string        `json:"data_dir_name"`
+	SourceHost    string        `json:"source_host,omitempty"`
+	SourceMode    string        `json:"source_mode,omitempty"` // "local" 或 "remote"
+	LastSyncedAt  string        `json:"last_synced_at,omitempty"`
 	HasTasks      bool          `json:"has_tasks"`
 	HasSpecs      bool          `json:"has_specs"`
 	HasTelemetry  bool          `json:"has_telemetry"`
@@ -25,9 +28,11 @@ type WorkspaceSummary struct {
 	EventCount    int           `json:"event_count"`
 }
 
-// TaskNode 描述一条 FernFlow / Trellis 任务及其子任务树节点。
+// TaskNode 描述一条 FernFlow / Trellis 任务（含活跃与归档）及其子任务树节点。
 type TaskNode struct {
 	DirName      string      `json:"dir_name"`
+	RelDir       string      `json:"rel_dir"`                 // 相对 tasks/ 根路径（如 12-19-foo 或 archive/2026-12/12-13-bar）
+	ArchiveMonth string      `json:"archive_month,omitempty"` // 归档月份（如 2026-12）
 	ID           string      `json:"id"`
 	Name         string      `json:"name"`
 	Title        string      `json:"title"`
@@ -41,37 +46,64 @@ type TaskNode struct {
 	Branch       string      `json:"branch,omitempty"`
 	CreatedAt    string      `json:"created_at,omitempty"`
 	CompletedAt  string      `json:"completed_at,omitempty"`
-	Docs         []string    `json:"docs,omitempty"` // 存在的 Markdown 文档（如 prd.md / design.md / implement.md）
+	Docs         []string    `json:"docs,omitempty"` // 存在的 Markdown 文档相对路径（含 prd.md / design.md / research/*.md）
 	Archived     bool        `json:"archived,omitempty"`
 	Children     []*TaskNode `json:"children,omitempty"`
 }
 
-// TaskStats 汇总工作区任务按状态与优先级的分布。
+// ArchiveMonthStat 汇总某个归档月份下的任务数。
+type ArchiveMonthStat struct {
+	Month string `json:"month"`
+	Count int    `json:"count"`
+}
+
+// TaskStats 汇总工作区任务按状态、优先级与归档月份的分布。
 type TaskStats struct {
-	Total      int            `json:"total"`
-	Active     int            `json:"active"`
-	Archived   int            `json:"archived"`
-	ByStatus   map[string]int `json:"by_status"`
-	ByPriority map[string]int `json:"by_priority"`
+	Total         int                `json:"total"`
+	Active        int                `json:"active"`
+	Archived      int                `json:"archived"`
+	ByStatus      map[string]int     `json:"by_status"`
+	ByPriority    map[string]int     `json:"by_priority"`
+	ArchiveMonths []ArchiveMonthStat `json:"archive_months"`
+}
+
+// TaskFilter 过滤工作区任务（支持活跃/归档切换、按月过滤与标题/正文全文检索）。
+type TaskFilter struct {
+	Archived *bool
+	Month    string
+	Status   string
+	Query    string
+	Limit    int
+	Offset   int
+}
+
+// TaskListResult 返回分页/筛选后的任务列表与服务端真实总数。
+type TaskListResult struct {
+	Tasks  []*TaskNode        `json:"tasks"`
+	Months []ArchiveMonthStat `json:"months"`
+	Total  int                `json:"total"`
+	Count  int                `json:"count"`
 }
 
 // SpecDoc 描述单篇 Spec 文档的静态元信息与健康指标。
 type SpecDoc struct {
-	RelPath      string   `json:"rel_path"`
-	Title        string   `json:"title"`
-	Status       string   `json:"status"`
-	Scope        string   `json:"scope,omitempty"`
-	Repos        []string `json:"repos,omitempty"`
-	LastVerified string   `json:"last_verified,omitempty"`
-	SizeBytes    int64    `json:"size_bytes"`
-	LineCount    int      `json:"line_count"`
-	Oversized    bool     `json:"oversized,omitempty"`
-	TemplateStub bool     `json:"template_stub,omitempty"`
-	Unverified   bool     `json:"unverified,omitempty"`
-	Stale        bool     `json:"stale,omitempty"`
-	Issues       []string `json:"issues,omitempty"`
-	HitCount     int      `json:"hit_count,omitempty"`
-	StaleHits    int      `json:"stale_hits,omitempty"`
+	RelPath        string   `json:"rel_path"`
+	Title          string   `json:"title"`
+	Status         string   `json:"status"`
+	Scope          string   `json:"scope,omitempty"`
+	Repos          []string `json:"repos,omitempty"`
+	LastVerified   string   `json:"last_verified,omitempty"`
+	HasFrontmatter bool     `json:"has_frontmatter"`
+	LegacyFormat   bool     `json:"legacy_format,omitempty"` // 老 Trellis 无 YAML Frontmatter 规范
+	SizeBytes      int64    `json:"size_bytes"`
+	LineCount      int      `json:"line_count"`
+	Oversized      bool     `json:"oversized,omitempty"`
+	TemplateStub   bool     `json:"template_stub,omitempty"`
+	Unverified     bool     `json:"unverified,omitempty"`
+	Stale          bool     `json:"stale,omitempty"`
+	Issues         []string `json:"issues,omitempty"`
+	HitCount       int      `json:"hit_count,omitempty"`
+	StaleHits      int      `json:"stale_hits,omitempty"`
 }
 
 // SpecSummary 汇总 Spec 体检总量与风险分布。
@@ -81,6 +113,7 @@ type SpecSummary struct {
 	Deprecated      int   `json:"deprecated"`
 	Superseded      int   `json:"superseded"`
 	Archived        int   `json:"archived"`
+	LegacyCount     int   `json:"legacy_count"`
 	TotalBytes      int64 `json:"total_bytes"`
 	TotalLines      int   `json:"total_lines"`
 	OversizedCount  int   `json:"oversized_count"`
@@ -95,11 +128,11 @@ type SpecSummary struct {
 type SpecReport struct {
 	Summary       SpecSummary `json:"summary"`
 	Docs          []SpecDoc   `json:"docs"`
-	OversizedDocs []SpecDoc   `json:"oversized_docs,omitempty"`
-	TemplateStubs []SpecDoc   `json:"template_stubs,omitempty"`
-	ZombieSpecs   []SpecDoc   `json:"zombie_specs,omitempty"`
-	HotSpecs      []SpecDoc   `json:"hot_specs,omitempty"`
-	FragileSpecs  []SpecDoc   `json:"fragile_specs,omitempty"`
+	OversizedDocs []SpecDoc   `json:"oversized_docs"`
+	TemplateStubs []SpecDoc   `json:"template_stubs"`
+	ZombieSpecs   []SpecDoc   `json:"zombie_specs"`
+	HotSpecs      []SpecDoc   `json:"hot_specs"`
+	FragileSpecs  []SpecDoc   `json:"fragile_specs"`
 	HasTelemetry  bool        `json:"has_telemetry"`
 }
 
@@ -133,10 +166,10 @@ type DailyPoint struct {
 
 // ActionStat 表示按命令动作聚合的统计指标。
 type ActionStat struct {
-	Key        string  `json:"key"`
-	Count      int     `json:"count"`
-	Errors     int     `json:"errors"`
-	AvgMs      float64 `json:"avg_ms"`
+	Key    string  `json:"key"`
+	Count  int     `json:"count"`
+	Errors int     `json:"errors"`
+	AvgMs  float64 `json:"avg_ms"`
 }
 
 // NamedCount 表示通用维度计数（宿主 / 错误码 / 任务 / 零命中目录）。
@@ -148,21 +181,21 @@ type NamedCount struct {
 
 // TelemetryReport 汇总工作区在给定时间窗内的全量调用观测报表。
 type TelemetryReport struct {
-	Days           int            `json:"days"`
-	TotalEvents    int            `json:"total_events"`
-	SuccessEvents  int            `json:"success_events"`
-	ErrorEvents    int            `json:"error_events"`
-	SuccessRate    float64        `json:"success_rate"`
-	AvgDurationMs  float64        `json:"avg_duration_ms"`
-	P95DurationMs  float64        `json:"p95_duration_ms"`
-	TruncatedCount int            `json:"truncated_count"`
-	ZeroHitCount   int            `json:"zero_hit_count"`
-	DailyTrend     []DailyPoint   `json:"daily_trend"`
-	ByAction       []ActionStat   `json:"by_action"`
-	ByHost         []NamedCount   `json:"by_host"`
-	ByTask         []NamedCount   `json:"by_task"`
-	ByError        []NamedCount   `json:"by_error"`
-	ZeroHitDirs    []NamedCount   `json:"zero_hit_dirs,omitempty"`
+	Days           int          `json:"days"`
+	TotalEvents    int          `json:"total_events"`
+	SuccessEvents  int          `json:"success_events"`
+	ErrorEvents    int          `json:"error_events"`
+	SuccessRate    float64      `json:"success_rate"`
+	AvgDurationMs  float64      `json:"avg_duration_ms"`
+	P95DurationMs  float64      `json:"p95_duration_ms"`
+	TruncatedCount int          `json:"truncated_count"`
+	ZeroHitCount   int          `json:"zero_hit_count"`
+	DailyTrend     []DailyPoint `json:"daily_trend"`
+	ByAction       []ActionStat `json:"by_action"`
+	ByHost         []NamedCount `json:"by_host"`
+	ByTask         []NamedCount `json:"by_task"`
+	ByError        []NamedCount `json:"by_error"`
+	ZeroHitDirs    []NamedCount `json:"zero_hit_dirs"`
 }
 
 // Overview 是单个工作区观测页的完整只读快照。
@@ -184,7 +217,7 @@ type EventFilter struct {
 	Limit    int
 }
 
-// DocResponse 返回受白名单保护的只读任务/Spec 文档内容。
+// DocResponse 返回已同步至后端 SQLite 的只读任务/Spec 文档内容。
 type DocResponse struct {
 	WorkspaceID string `json:"workspace_id"`
 	Kind        string `json:"kind"` // "task" 或 "spec"
@@ -192,4 +225,85 @@ type DocResponse struct {
 	Title       string `json:"title"`
 	Content     string `json:"content"`
 	SizeBytes   int64  `json:"size_bytes"`
+}
+
+// SyncedDoc 表示单篇待同步进 SQLite 的 Markdown 文档（含内容哈希）。
+type SyncedDoc struct {
+	Kind        string `json:"kind"` // "task" | "spec"
+	RelPath     string `json:"rel_path"`
+	TaskRelDir  string `json:"task_rel_dir,omitempty"`
+	Title       string `json:"title"`
+	Content     string `json:"content"`
+	SizeBytes   int64  `json:"size_bytes"`
+	ContentHash string `json:"content_hash"`
+	MtimeNs     int64  `json:"mtime_ns,omitempty"`
+}
+
+// SyncTaskRecord 表示待同步的单个任务记录（含元数据哈希）。
+type SyncTaskRecord struct {
+	Task        TaskNode `json:"task"`
+	ContentHash string   `json:"content_hash"`
+	MtimeNs     int64    `json:"mtime_ns,omitempty"`
+}
+
+// SyncSpecRecord 表示待同步的单个 Spec 记录（含内容哈希）。
+type SyncSpecRecord struct {
+	Spec        SpecDoc `json:"spec"`
+	ContentHash string  `json:"content_hash"`
+	MtimeNs     int64   `json:"mtime_ns,omitempty"`
+}
+
+// FileStateEntry 记录单文件同步指纹，用于快速增量跳过未变更文件。
+type FileStateEntry struct {
+	FileKind    string `json:"file_kind"` // task_json | task_doc | spec_doc | event_file
+	RelPath     string `json:"rel_path"`
+	SizeBytes   int64  `json:"size_bytes"`
+	MtimeNs     int64  `json:"mtime_ns"`
+	ContentHash string `json:"content_hash"`
+}
+
+// SyncWorkspaceMeta 描述待同步工作区的基础身份。
+type SyncWorkspaceMeta struct {
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	RelPath     string        `json:"rel_path,omitempty"`
+	Kind        FrameworkKind `json:"kind"`
+	DataDirName string        `json:"data_dir_name"`
+	SourceHost  string        `json:"source_host,omitempty"`
+	SourceMode  string        `json:"source_mode,omitempty"` // "local" | "remote"
+}
+
+// SyncPayload 是本地扫描或跨机 CLI 推送给中心服务端的增量同步批次。
+type SyncPayload struct {
+	Workspace         SyncWorkspaceMeta `json:"workspace"`
+	UpsertTasks       []SyncTaskRecord  `json:"upsert_tasks,omitempty"`
+	UpsertSpecs       []SyncSpecRecord  `json:"upsert_specs,omitempty"`
+	UpsertDocs        []SyncedDoc       `json:"upsert_docs,omitempty"`
+	UpsertEvents      []TelemetryEvent  `json:"upsert_events,omitempty"`
+	UpsertFileStates  []FileStateEntry  `json:"upsert_file_states,omitempty"`
+	DeletedTaskDirs   []string          `json:"deleted_task_dirs,omitempty"`
+	DeletedSpecPaths  []string          `json:"deleted_spec_paths,omitempty"`
+	DeletedTaskDocs   []string          `json:"deleted_task_docs,omitempty"`
+	DeletedSpecDocs   []string          `json:"deleted_spec_docs,omitempty"`
+	DeletedEventFiles []string          `json:"deleted_event_files,omitempty"`
+}
+
+// SyncResult 汇总一次增量同步的执行统计。
+type SyncResult struct {
+	WorkspacesSynced int   `json:"workspaces_synced"`
+	TasksUpserted    int   `json:"tasks_upserted"`
+	TasksDeleted     int   `json:"tasks_deleted"`
+	SpecsUpserted    int   `json:"specs_upserted"`
+	SpecsDeleted     int   `json:"specs_deleted"`
+	DocsUpserted     int   `json:"docs_upserted"`
+	DocsDeleted      int   `json:"docs_deleted"`
+	EventsInserted   int   `json:"events_inserted"`
+	ElapsedMs        int64 `json:"elapsed_ms"`
+}
+
+// WorkspaceHashes 返回服务端已保存的指纹映射，供跨机 CLI 计算增量差集。
+type WorkspaceHashes struct {
+	WorkspaceID string            `json:"workspace_id"`
+	Hashes      map[string]string `json:"hashes"` // "<file_kind>:<rel_path>" -> content_hash
+	EventCount  int               `json:"event_count"`
 }

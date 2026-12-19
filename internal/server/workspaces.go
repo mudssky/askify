@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -23,6 +25,86 @@ func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
 		"workspaces": list,
 		"count":      len(list),
 	})
+}
+
+// handleSyncWorkspaces 处理两类增量同步请求：
+// 1. 空请求体或未提供 workspace.id：触发服务端本地挂载目录的即时增量扫描并落盘 SQLite；
+// 2. 携带 SyncPayload：接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
+func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
+		return
+	}
+	var raw []byte
+	if r.Body != nil {
+		var err error
+		raw, err = io.ReadAll(io.LimitReader(r.Body, 32*1024*1024))
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "failed to read sync body")
+			return
+		}
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "{}" {
+		res, err := s.workspaces.SyncLocal()
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"mode":       "local",
+			"result":     res,
+			"workspaces": s.workspaces.List(),
+		})
+		return
+	}
+
+	var payload workspace.SyncPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid sync payload: "+err.Error())
+		return
+	}
+	if strings.TrimSpace(payload.Workspace.ID) == "" {
+		res, err := s.workspaces.SyncLocal()
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"mode":       "local",
+			"result":     res,
+			"workspaces": s.workspaces.List(),
+		})
+		return
+	}
+
+	res, err := s.workspaces.SyncRemote(payload)
+	if err != nil {
+		if errors.Is(err, workspace.ErrInvalidDocPath) {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":   "remote",
+		"result": res,
+	})
+}
+
+func (s *Server) handleWorkspaceHashes(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
+		return
+	}
+	wsID := r.PathValue("id")
+	hashes, err := s.workspaces.GetHashes(wsID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, hashes)
 }
 
 func (s *Server) handleWorkspaceOverview(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +129,51 @@ func (s *Server) handleWorkspaceOverview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, ov)
+}
+
+func (s *Server) handleWorkspaceTasks(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
+		return
+	}
+	wsID := r.PathValue("id")
+	q := r.URL.Query()
+
+	var archivedPtr *bool
+	if raw := strings.TrimSpace(q.Get("archived")); raw != "" {
+		v := raw == "1" || strings.EqualFold(raw, "true")
+		archivedPtr = &v
+	}
+	limit := 100
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	offset := 0
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+
+	res, err := s.workspaces.ListTasks(wsID, workspace.TaskFilter{
+		Archived: archivedPtr,
+		Month:    q.Get("month"),
+		Status:   q.Get("status"),
+		Query:    q.Get("q"),
+		Limit:    limit,
+		Offset:   offset,
+	})
+	if err != nil {
+		if errors.Is(err, workspace.ErrWorkspaceNotFound) {
+			writeJSONError(w, http.StatusNotFound, "workspace not found")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleWorkspaceEvents(w http.ResponseWriter, r *http.Request) {
