@@ -153,4 +153,48 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 	if len(lines) != 2 || !strings.Contains(lines[0], "agent-bench") || !strings.Contains(lines[1], "agent_bench_ask") {
 		t.Fatalf("unexpected mcp bridge output: %q", mcpOut)
 	}
+
+	// 6. 测试 abench wait 批量并发等待多个 ID 并输出 JSON 数组
+	if _, _, err := run("", "mode", "manual"); err != nil {
+		t.Fatalf("reset mode to manual failed: %v", err)
+	}
+	b1Out, _, err := run("", "ask", "批量问题 1", "--no-wait", "--no-session")
+	if err != nil {
+		t.Fatalf("create b1 failed: %v", err)
+	}
+	b2Out, _, err := run("", "ask", "批量问题 2", "--no-wait", "--no-session")
+	if err != nil {
+		t.Fatalf("create b2 failed: %v", err)
+	}
+	var b1, b2 core.Item
+	_ = json.Unmarshal([]byte(b1Out), &b1)
+	_ = json.Unmarshal([]byte(b2Out), &b2)
+
+	batchDone := make(chan struct {
+		out string
+		err error
+	}, 1)
+	go func() {
+		out, _, wErr := run("", "wait", b1.ID, b2.ID, "--timeout", "5s")
+		batchDone <- struct {
+			out string
+			err error
+		}{out: out, err: wErr}
+	}()
+
+	time.Sleep(30 * time.Millisecond)
+	_, _, _ = run("", "reply", b2.ID, "--decision", "answered", "-m", "答复 2")
+	_, _, _ = run("", "reply", b1.ID, "--decision", "answered", "-m", "答复 1")
+
+	res := <-batchDone
+	if res.err != nil {
+		t.Fatalf("batch wait failed: %v", res.err)
+	}
+	var waitedBatch []core.Item
+	if err := json.Unmarshal([]byte(res.out), &waitedBatch); err != nil {
+		t.Fatalf("batch wait output must be JSON array, got %q: %v", res.out, err)
+	}
+	if len(waitedBatch) != 2 || waitedBatch[0].ID != b1.ID || waitedBatch[1].ID != b2.ID {
+		t.Fatalf("unexpected batch wait order/results: %+v", waitedBatch)
+	}
 }

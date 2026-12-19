@@ -823,18 +823,44 @@ func runWait(args []string, ioSet cliIO) error {
 		return err
 	}
 	if fs.NArg() < 1 {
-		return errors.New("wait requires <item-id>")
+		return errors.New("wait requires at least one <item-id>")
 	}
 	timeout, err := parseOptionalDuration(timeoutFlag)
 	if err != nil {
 		return err
 	}
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
-	done, err := client.waitItem(context.Background(), fs.Arg(0), timeout)
-	if err != nil {
-		return err
+	ids := fs.Args()
+	if len(ids) == 1 {
+		done, err := client.waitItem(context.Background(), ids[0], timeout)
+		if err != nil {
+			return err
+		}
+		return writePrettyJSON(ioSet.out, done)
 	}
-	return writePrettyJSON(ioSet.out, done)
+
+	// 多 ID 并发等待：全部离开 pending 后按原传入顺序一次性输出 JSON 数组。
+	type waitResult struct {
+		idx  int
+		item *core.Item
+		err  error
+	}
+	ch := make(chan waitResult, len(ids))
+	for i, id := range ids {
+		go func(index int, itemID string) {
+			it, wErr := client.waitItem(context.Background(), itemID, timeout)
+			ch <- waitResult{idx: index, item: it, err: wErr}
+		}(i, id)
+	}
+	results := make([]*core.Item, len(ids))
+	for range ids {
+		res := <-ch
+		if res.err != nil {
+			return fmt.Errorf("wait %s: %w", ids[res.idx], res.err)
+		}
+		results[res.idx] = res.item
+	}
+	return writePrettyJSON(ioSet.out, results)
 }
 
 func runFeedback(args []string, ioSet cliIO) error {
