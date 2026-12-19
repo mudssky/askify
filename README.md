@@ -95,17 +95,44 @@ ABENCH_WORKSPACES="dev=/path/to/workspace" ./abench serve
 }
 ```
 
+### 桌面客户端（V2.0 · Wails v3.1.0 + 内容寻址本地磁盘缓存）
+
+桌面客户端位于独立 Go 子模块 `desktop/`（不污染根目录 `go.mod` 与服务端纯 Go 零 CGO 构建），与浏览器端共享 **100% 同一套 `web/` 前端代码**：
+
+- **远端 / 本机双模式热切换**：
+  - **远端模式（Remote）**：连接中心 `abench serve`（通过本机回环网关透明注入 `Authorization: Bearer` 鉴权与 SSE 流转发）；
+  - **本机模式（Local）**：优先直连本机已在运行的 `abench serve`，若未启动则直接在桌面进程内嵌入启动完整服务端（无需手工开终端）；
+  - 首次未配置时自动打开内置连接向导页（`/_desktop/setup`）。
+- **SHA-256 内容寻址 LRU 本地磁盘缓存（默认 2 GB）**：自动透明拦截 `/api/blobs/{blobId}`（支持 `f-*` 文件、`d-*` 归档与 HTTP `Range` 206 拖动），大体积 3D 模型/视频/截图二次打开毫秒级命中且离线可读。
+- **系统托盘与原生 OS 通知**：实时监听 SSE 待审数更新托盘标题与菜单、支持关窗最小化到托盘；新待审条目到达时触发系统原生通知，点击直接拉起主窗并定位到对应条目。
+
+```bash
+# 构建 Windows x64 客户端（在 Linux / macOS / Windows 均可零 CGO 直接交叉编译）
+make desktop-win
+# 产物：dist/agent-bench-desktop-windows-amd64.exe
+
+# 构建 macOS .app 应用包（需在 macOS 本机执行，内置 ad-hoc 签名以支持原生通知中心）
+make desktop-mac
+# 产物：desktop/build/bin/Agent Bench.app
+```
+
+> 也可在 `desktop/` 目录下通过 `task` 执行 `desktop/Taskfile.yml` 中的构建与校验任务。
+
 ## 架构分层
 
 ```text
 agent-bench/
 ├── cmd/
-│   └── abench/          # 单二进制入口：serve / push / wait / feedback / mcp
+│   └── abench/          # 单二进制入口：serve / push / wait / feedback / mcp / workspace
+├── desktop/             # 独立 Wails v3.1.0 桌面壳子模块（主窗 + 系统托盘 + 原生通知 + 打包脚本）
 ├── internal/
-│   ├── core/            # 条目状态机、JSONL 存储、SSE 总线、ntfy 钩子
-│   ├── adapters/        # 可插拔只读适配器（fernflow / trellis / skills）
+│   ├── core/            # 条目状态机、SQLite/WAL+FTS5 存储、配置层、SSE 总线、ntfy 钩子
+│   ├── blob/            # 本地与 S3/RustFS 预签名直传 Blob 存储与工厂
+│   ├── cache/           # 内容寻址 SHA-256 LRU 本地磁盘缓存（Singleflight + Range 206）
+│   ├── desktop/         # 纯 Go 桌面回环网关、双模式控制面、SSE 监听与 /_desktop/setup 向导
+│   ├── adapters/        # 可插拔只读适配器（fernflow / trellis / SQLite 增量同步投影）
 │   └── server/          # HTTP API、受白名单保护的资源代理、最小鉴权、/mcp 端点
-├── web/                 # React + Vite + TypeScript 前端（纯 HTTP + SSE，不绑定桌面壳）
+├── web/                 # React + Vite + TypeScript 前端（纯 HTTP + SSE，零 Wails 绑定）
 ├── docs/
 │   └── prototypes/      # V1 交互式 UI 原型（3 套风格方案对比）
 ├── DESIGN.md            # 设计系统规范（google-labs-code/design.md 格式）
@@ -117,7 +144,8 @@ agent-bench/
 - **V1.0（单展示 + 多方案比选 + 替代 Ask UI + 决策路由闭环 · 已完成）**：`abench serve`（HTTP + SSE + `/mcp`）+ CLI（`guide` / `ask` / `push` / `wait` / `collect` / `reply` / `feedback` / `mode` / `storage` / `mcp`）+ 跨 Tailscale 最小 Token/Cookie 鉴权 + 四大交互形态 + 三态决策路由 + `?embed=1` 无外框嵌入模式 + 3 套皮肤（`sheet`/`sepia`/`darkroom`）+ 可选 `ntfy` 门铃。
 - **V1.1（工作区观测台 · 已完成）**：基于独立 SQLite 增量同步投影接入 FernFlow v0.4.0 与老 Trellis（看板/列表树切换、按月归档与正文检索、半屏/全屏文档抽屉、Spec 体检/老格式降噪/僵尸榜/易碎榜、`.runtime/events-*.jsonl` 统计下钻及跨机 `abench workspace sync`）。
 - **V2（桌面壳与体验增强）**：
-  - Wails 轻量桌面壳与内容寻址本地磁盘缓存（[`docs/roadmap-v2-desktop-cache.md`](docs/roadmap-v2-desktop-cache.md)）、多风格弹出窗、截图画框坐标批注与三栏对比；
+  - **V2.0（已完成核心与 Windows 打包，macOS 待本机验收）**：独立 Wails v3.1.0 桌面壳子模块（远端/本机双模式、系统托盘、原生通知）与 SHA-256 内容寻址 LRU 本地磁盘缓存（[`docs/roadmap-v2-desktop-cache.md`](docs/roadmap-v2-desktop-cache.md)）；
+  - **V2.1（待开发）**：多风格桌面弹出窗（悬浮看图窗 / 紧凑通知卡 / 居中速审窗）、截图画框坐标批注与三栏对比；
   - 可选夸夸师情绪价值系统（[`docs/roadmap-v2-praise-coach.md`](docs/roadmap-v2-praise-coach.md)）。
 - **V3+（远期 · 多人团队协作与组织级人机交互数据采集）**：坚持单人单机单 WebUI 为默认主力形态；在团队/公司采用时按需开启多用户模式（OIDC + 个人 PAT、队列隔离与审阅转交、PostgreSQL 后端及团队级人机交互数据汇聚分析），详见 [`docs/roadmap-v3-multi-user-team.md`](docs/roadmap-v3-multi-user-team.md)。
 

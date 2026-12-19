@@ -1,0 +1,37 @@
+version: '3'
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo "0.2.0-dev"
+
+tasks:
+  web:build:
+    desc: Build embedded React frontend into ../web/dist
+    dir: ../web
+    cmds:
+      - pnpm install --frozen-lockfile
+      - pnpm build
+
+  dev:
+    desc: Run Wails v3 desktop app locally (native OS)
+    cmds:
+      - go run .
+
+  build:windows:
+    desc: Cross-compile pure-Go Windows amd64 desktop binary (CGO_ENABLED=0)
+    deps: [web:build]
+    cmds:
+      - mkdir -p ../dist
+      - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -ldflags="-H windowsgui -s -w -X main.version={{.VERSION}}" -o ../dist/agent-bench-desktop-windows-amd64.exe .
+
+  build:darwin:
+    desc: Build macOS binary (must run on macOS)
+    deps: [web:build]
+    cmds:
+      - mkdir -p build/bin
+      - CGO_ENABLED=1 go build -tags production -trimpath -ldflags="-s -w -X main.version={{.VERSION}}" -o build/bin/agent-bench .
+
+  package:darwin:
+    desc: Build and ad-hoc sign agent-bench.app on macOS
+    cmds:
+      - VERSION="{{.VERSION}}" ./scripts/build-macos-app.sh

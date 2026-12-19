@@ -2,6 +2,7 @@
 /bin/
 /dist/
 /dist-release/
+desktop/build/bin/
 /abench
 /abench.exe
 *.exe

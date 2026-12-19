@@ -1,4 +1,6 @@
-.PHONY: web-build build test test-go test-web clean
+.PHONY: web-build build desktop-win desktop-mac test test-go test-web clean
+
+VERSION ?= 0.2.0-dev
 
 web-build:
 	cd web && pnpm install --frozen-lockfile && pnpm build
@@ -6,6 +8,15 @@ web-build:
 
 build: web-build
 	CGO_ENABLED=0 go build -o abench ./cmd/abench
+
+desktop-win: web-build
+	mkdir -p dist
+	cd desktop && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath \
+		-ldflags="-H windowsgui -s -w -X main.version=$(VERSION)" \
+		-o ../dist/agent-bench-desktop-windows-amd64.exe .
+
+desktop-mac: web-build
+	bash desktop/scripts/build-macos-app.sh
 
 test-go:
 	go test -race ./...
@@ -17,3 +28,4 @@ test: test-go test-web
 
 clean:
 	rm -f abench abench.exe
+	rm -rf dist desktop/build/bin
