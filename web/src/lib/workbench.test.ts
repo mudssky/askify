@@ -2,6 +2,11 @@ import { renderAsync as renderPeleMermaid } from 'pele/lazy'
 import { describe, expect, it } from 'vitest'
 import { resolveCandidateUrl } from './api'
 import {
+  DEFAULT_SOUND_SETTINGS,
+  normalizeSoundSettings,
+  shouldPlaySoundCue,
+} from './sound'
+import {
   DEFAULT_MODE_CONFIG,
   buildCopyableDirective,
   defaultCompareViewForItem,
@@ -202,5 +207,17 @@ describe('workbench core logic', () => {
     expect(res.svg).toContain('<svg')
     expect(res.svg).toContain('RustFS')
     expect(res.width).toBeGreaterThan(0)
+  })
+
+  it('normalizes sound settings and evaluates per-cue playback rules', () => {
+    const clamped = normalizeSoundSettings({ volume: 2.5, onStepDone: false })
+    expect(clamped.volume).toBe(1)
+    expect(clamped.enabled).toBe(true)
+    expect(clamped.onStepDone).toBe(false)
+
+    expect(shouldPlaySoundCue('incoming', DEFAULT_SOUND_SETTINGS)).toBe(true)
+    expect(shouldPlaySoundCue('step', clamped)).toBe(false)
+    expect(shouldPlaySoundCue('step', clamped, true)).toBe(true)
+    expect(shouldPlaySoundCue('clear', { ...DEFAULT_SOUND_SETTINGS, enabled: false })).toBe(false)
   })
 })

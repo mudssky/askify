@@ -10,6 +10,8 @@ import {
   Server,
   Settings,
   Sparkles,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
 } from 'lucide-react'
@@ -21,7 +23,14 @@ import {
   subscribeEvents,
   updateMode,
 } from './lib/api'
-import { subscribeToast, type ToastMessage } from './lib/clipboard'
+import { emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
+import {
+  loadSoundSettings,
+  playSoundCue,
+  saveSoundSettings,
+  unlockAudioContext,
+  type SoundSettings,
+} from './lib/sound'
 import {
   DEFAULT_MODE_CONFIG,
   filterQueueItems,
@@ -93,6 +102,7 @@ export function App() {
   const [submitShortcut, setSubmitShortcut] = useState<SubmitShortcut>(() =>
     loadSavedSubmitShortcut(),
   )
+  const [soundSettings, setSoundSettings] = useState<SoundSettings>(() => loadSoundSettings())
   // 方案 I 默认：54px 图标轨 + 队列默认收起，把最大画布空间留给作品本身
   const [navState, setNavState] = useState<NavRailState>('rail')
   const [queueOpen, setQueueOpen] = useState(false)
@@ -142,6 +152,8 @@ export function App() {
   selectedIdRef.current = selectedId
   const itemsRef = useRef(items)
   itemsRef.current = items
+  const soundSettingsRef = useRef(soundSettings)
+  soundSettingsRef.current = soundSettings
   const composingRef = useRef(false)
   composingRef.current = comment.trim().length > 0 || askComposing
 
@@ -163,6 +175,23 @@ export function App() {
       // ignore storage restriction
     }
   }, [submitShortcut])
+
+  // 持久化音效设置并在用户首次交互时解锁浏览器 AudioContext
+  useEffect(() => {
+    saveSoundSettings(soundSettings)
+  }, [soundSettings])
+
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudioContext()
+    }
+    window.addEventListener('pointerdown', unlock, { once: true })
+    window.addEventListener('keydown', unlock, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
 
   // 全局轻提示 Toast 订阅（2.2s 自动淡出）
   useEffect(() => {
@@ -277,6 +306,11 @@ export function App() {
           setItems((prev) => upsertItem(prev, incoming, modeRef.current.queue))
 
           if (ev.type === 'item.created' && incoming.status === 'pending') {
+            const cue =
+              incoming.escalated || incoming.priority === 'urgent'
+                ? 'incoming_urgent'
+                : 'incoming'
+            playSoundCue(cue, soundSettingsRef.current)
             const cur = itemsRef.current.find((it) => it.id === selectedIdRef.current)
             if (shouldAutoFocusIncoming(cur, composingRef.current)) {
               setSelectedId(incoming.id)
@@ -397,6 +431,9 @@ export function App() {
           setCelebrationKind((prev) => pickRandomCelebration(prev))
           setCelebrationCheer(pickRandomCheer())
           setCelebrationKey((k) => k + 1)
+          playSoundCue('clear', soundSettingsRef.current)
+        } else {
+          playSoundCue('step', soundSettingsRef.current)
         }
       } catch (err: unknown) {
         setErrorMsg(err instanceof Error ? err.message : '提交反馈失败')
@@ -636,6 +673,7 @@ export function App() {
                   setCelebrationKind((prev) => pickRandomCelebration(prev))
                   setCelebrationCheer(pickRandomCheer())
                   setCelebrationKey((k) => k + 1)
+                  playSoundCue('clear', soundSettingsRef.current)
                 }}
                 className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors hover:opacity-85"
                 style={{
@@ -761,7 +799,6 @@ export function App() {
           embed={runtimeEnv.embed}
           inputRef={decisionInputRef}
           onCommentChange={setComment}
-          onSubmitShortcutChange={setSubmitShortcut}
           onSubmit={handleSubmitFeedback}
         />
       </>
@@ -970,6 +1007,32 @@ export function App() {
             })}
           </div>
 
+          {/* 提示音效一键静音 / 开启 */}
+          <button
+            type="button"
+            onClick={() => {
+              const nextEnabled = !soundSettings.enabled
+              const next = { ...soundSettings, enabled: nextEnabled }
+              setSoundSettings(next)
+              if (nextEnabled) {
+                playSoundCue('step', next, true)
+                emitToast('已开启提示音效', 'info')
+              } else {
+                emitToast('已静音提示音效', 'info')
+              }
+            }}
+            title={soundSettings.enabled ? '提示音效已开启（点击静音）' : '提示音效已静音（点击开启）'}
+            aria-label={soundSettings.enabled ? '静音提示音效' : '开启提示音效'}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
+            style={{
+              borderColor: 'var(--ab-border)',
+              background: soundSettings.enabled ? 'var(--ab-surface)' : 'var(--ab-raised)',
+              color: soundSettings.enabled ? 'var(--ab-accent)' : 'var(--ab-muted)',
+            }}
+          >
+            {soundSettings.enabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          </button>
+
           {/* 快捷键速查入口（? 键呼出） */}
           <button
             type="button"
@@ -1153,10 +1216,12 @@ export function App() {
               health={health}
               theme={theme}
               submitShortcut={submitShortcut}
+              soundSettings={soundSettings}
               saving={savingMode}
               onSaveMode={handleSaveModeConfig}
               onThemeChange={setTheme}
               onSubmitShortcutChange={setSubmitShortcut}
+              onSoundSettingsChange={setSoundSettings}
             />
           )}
 

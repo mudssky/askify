@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Check, CheckCircle2, Copy, Keyboard, RotateCcw, Star, XCircle } from 'lucide-react'
+import { Check, CheckCircle2, Copy, RotateCcw, Star, XCircle } from 'lucide-react'
 import { copyToClipboard } from '../lib/clipboard'
 import { buildCopyableDirective, matchSubmitShortcut } from '../lib/workbench'
 import type { Feedback, Item, SubmitShortcut } from '../lib/types'
@@ -16,7 +16,6 @@ interface DecisionBarProps {
   embed?: boolean
   inputRef?: RefObject<HTMLTextAreaElement | null>
   onCommentChange: (value: string) => void
-  onSubmitShortcutChange: (next: SubmitShortcut) => void
   onSubmit: (feedback: Feedback) => Promise<void>
 }
 
@@ -32,7 +31,6 @@ export function DecisionBar({
   embed = false,
   inputRef,
   onCommentChange,
-  onSubmitShortcutChange,
   onSubmit,
 }: DecisionBarProps) {
   const [copied, setCopied] = useState(false)
@@ -224,25 +222,6 @@ export function DecisionBar({
       />
 
       <div className="flex items-center gap-1.5">
-        {!embed && (
-          <button
-            type="button"
-            onClick={() =>
-              onSubmitShortcutChange(submitShortcut === 'ctrl_enter' ? 'enter' : 'ctrl_enter')
-            }
-            title="点击切换输入框提交快捷键（Ctrl+Enter 防误触 / Enter 极速提交）"
-            className="font-mono-tabular hidden h-[34px] items-center gap-1 rounded-md border px-2 text-[11px] transition-colors sm:inline-flex"
-            style={{
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-raised)',
-              color: 'var(--ab-muted)',
-            }}
-          >
-            <Keyboard className="h-3 w-3" />
-            <span>{submitShortcut === 'enter' ? '↵ 提交' : 'Ctrl+↵'}</span>
-          </button>
-        )}
-
         <button
           type="button"
           disabled={submitting}

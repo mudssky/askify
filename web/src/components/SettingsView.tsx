@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Database, HardDrive, Keyboard, Palette, Route, Shield, Sliders } from 'lucide-react'
+import { Check, Copy, Database, HardDrive, Keyboard, Palette, Route, Shield, Sliders, Volume2 } from 'lucide-react'
 import { copyToClipboard } from '../lib/clipboard'
+import { playSoundCue, type SoundSettings } from '../lib/sound'
 import type { HealthStatus, ModeConfig, QueueOrder, RoutingMode, SubmitShortcut, ThemeName } from '../lib/types'
 
 interface SettingsViewProps {
@@ -8,10 +9,12 @@ interface SettingsViewProps {
   health: HealthStatus | null
   theme: ThemeName
   submitShortcut: SubmitShortcut
+  soundSettings: SoundSettings
   saving: boolean
   onSaveMode: (next: ModeConfig) => Promise<void>
   onThemeChange: (theme: ThemeName) => void
   onSubmitShortcutChange: (next: SubmitShortcut) => void
+  onSoundSettingsChange: (next: SoundSettings) => void
 }
 
 const PROMPT_TEMPLATE = `需要向用户提问拍板、展示单份页面/截图/报告，或对比多个 UI 方案时，优先使用 \`abench\`（或 MCP \`agent_bench\`）而非终端内置 Ask UI：
@@ -26,10 +29,12 @@ export function SettingsView({
   health,
   theme,
   submitShortcut,
+  soundSettings,
   saving,
   onSaveMode,
   onThemeChange,
   onSubmitShortcutChange,
+  onSoundSettingsChange,
 }: SettingsViewProps) {
   const [draft, setDraft] = useState<ModeConfig>(mode)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
@@ -214,10 +219,107 @@ export function SettingsView({
             <span>非输入态快捷：</span>
             <span>A 通过</span>
             <span>C / R 聚焦批注</span>
+            <span>Q 队列</span>
+            <span>? 快捷键面板</span>
             <span>F 沉浸全屏</span>
             <span>Esc 退出沉浸</span>
             <span>1–5 切对比视图</span>
             <span>← / → 翻页</span>
+          </div>
+        </section>
+
+        {/* 提示音效设置 */}
+        <section
+          className="rounded-xl border p-4"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Volume2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+              <span>提示音效（Web Audio 零依赖合成，本机浏览器记忆）</span>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+              <input
+                type="checkbox"
+                checked={soundSettings.enabled}
+                onChange={(e) =>
+                  onSoundSettingsChange({ ...soundSettings, enabled: e.target.checked })
+                }
+              />
+              <span>{soundSettings.enabled ? '已开启' : '已静音'}</span>
+            </label>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center gap-3">
+              <span className="w-12 shrink-0" style={{ color: 'var(--ab-muted)' }}>
+                音量
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(soundSettings.volume * 100)}
+                onChange={(e) =>
+                  onSoundSettingsChange({
+                    ...soundSettings,
+                    volume: Number(e.target.value) / 100,
+                  })
+                }
+                className="flex-1"
+              />
+              <span className="font-mono-tabular w-10 text-right" style={{ color: 'var(--ab-muted)' }}>
+                {Math.round(soundSettings.volume * 100)}%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {(
+                [
+                  ['onIncoming', 'incoming', '新任务到达', '柔和双音风铃（紧急项三音提示）'],
+                  ['onStepDone', 'step', '单条处理完成', '极轻 60ms 落子触觉音，连审不吵耳'],
+                  ['onAllClear', 'clear', '全部待办清零', '温暖上行和弦琶音，配合清零特效'],
+                ] as const
+              ).map(([field, cue, label, desc]) => (
+                <div
+                  key={field}
+                  className="flex flex-col justify-between gap-2 rounded-lg border p-3"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                >
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={soundSettings[field]}
+                      onChange={(e) =>
+                        onSoundSettingsChange({ ...soundSettings, [field]: e.target.checked })
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="block font-semibold" style={{ color: 'var(--ab-text)' }}>
+                        {label}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                        {desc}
+                      </span>
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => playSoundCue(cue, soundSettings, true)}
+                    className="self-start rounded border px-2 py-0.5 text-[11px] font-medium transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  >
+                    试听音效
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
