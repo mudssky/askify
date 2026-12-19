@@ -1,3 +1,4 @@
+import { renderMermaidSVG } from 'beautiful-mermaid'
 import { describe, expect, it } from 'vitest'
 import { resolveCandidateUrl } from './api'
 import {
@@ -192,5 +193,14 @@ describe('workbench core logic', () => {
     expect(directive).toContain('ab-20261219-009')
     expect(directive).toContain('清爽工作纸 (opt-1)')
     expect(directive).toContain('底部留白再收 4px')
+  })
+
+  it('renders mermaid flowchart synchronously with beautiful-mermaid', () => {
+    const svg = renderMermaidSVG(
+      'flowchart LR\n  CLI[工作机 CLI] -->|Presigned PUT| S3[RustFS]\n  CLI --> SRV[中心控制面]\n  SRV --> WEB[浏览器]',
+      { bg: 'var(--ab-surface)', fg: 'var(--ab-text)', transparent: true },
+    )
+    expect(svg).toContain('<svg')
+    expect(svg).toContain('RustFS')
   })
 })

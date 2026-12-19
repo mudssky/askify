@@ -306,3 +306,88 @@
   border-radius: 8px;
   border: 1px solid var(--ab-border);
 }
+
+.ab-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 语法高亮色板（适配 sheet / sepia 浅色与 darkroom 暗色三套皮肤） */
+.ab-markdown .hljs {
+  color: var(--ab-text);
+  background: transparent;
+}
+
+.ab-markdown .hljs-comment,
+.ab-markdown .hljs-quote {
+  color: var(--ab-muted);
+  font-style: italic;
+}
+
+.ab-markdown .hljs-keyword,
+.ab-markdown .hljs-selector-tag,
+.ab-markdown .hljs-meta .hljs-keyword {
+  color: #8b3a8f;
+  font-weight: 500;
+}
+
+.ab-markdown .hljs-string,
+.ab-markdown .hljs-attr,
+.ab-markdown .hljs-addition {
+  color: #1c6b48;
+}
+
+.ab-markdown .hljs-number,
+.ab-markdown .hljs-literal,
+.ab-markdown .hljs-variable,
+.ab-markdown .hljs-template-variable {
+  color: #a1550a;
+}
+
+.ab-markdown .hljs-title,
+.ab-markdown .hljs-built_in,
+.ab-markdown .hljs-section,
+.ab-markdown .hljs-type {
+  color: #1b6c80;
+  font-weight: 500;
+}
+
+.ab-markdown .hljs-deletion {
+  color: var(--ab-negative);
+}
+
+[data-theme="sepia"] .ab-markdown .hljs-keyword,
+[data-theme="sepia"] .ab-markdown .hljs-selector-tag {
+  color: #7c3b6f;
+}
+
+[data-theme="sepia"] .ab-markdown .hljs-string,
+[data-theme="sepia"] .ab-markdown .hljs-attr {
+  color: #1f6f54;
+}
+
+[data-theme="darkroom"] .ab-markdown .hljs-keyword,
+[data-theme="darkroom"] .ab-markdown .hljs-selector-tag,
+[data-theme="darkroom"] .ab-markdown .hljs-meta .hljs-keyword {
+  color: #c084fc;
+}
+
+[data-theme="darkroom"] .ab-markdown .hljs-string,
+[data-theme="darkroom"] .ab-markdown .hljs-attr,
+[data-theme="darkroom"] .ab-markdown .hljs-addition {
+  color: #34d399;
+}
+
+[data-theme="darkroom"] .ab-markdown .hljs-number,
+[data-theme="darkroom"] .ab-markdown .hljs-literal,
+[data-theme="darkroom"] .ab-markdown .hljs-variable,
+[data-theme="darkroom"] .ab-markdown .hljs-template-variable {
+  color: #fbbf24;
+}
+
+[data-theme="darkroom"] .ab-markdown .hljs-title,
+[data-theme="darkroom"] .ab-markdown .hljs-built_in,
+[data-theme="darkroom"] .ab-markdown .hljs-section,
+[data-theme="darkroom"] .ab-markdown .hljs-type {
+  color: #60a5fa;
+}

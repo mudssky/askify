@@ -1,6 +1,8 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { isValidElement, useMemo, useState, type ReactNode } from 'react'
+import { renderMermaidSVG } from 'beautiful-mermaid'
 import { Check, Code2, Copy, Eye } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
+import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -12,54 +14,48 @@ interface MarkdownViewProps {
   className?: string
 }
 
+/**
+ * 递归提取 React 子树中的纯文本，确保经 rehype-highlight 拆分 span 后的代码块依然能准确一键复制。
+ */
+function extractPlainText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node)
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractPlainText).join('')
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractPlainText(node.props.children)
+  }
+  return ''
+}
+
 function MermaidBlock({ code }: { code: string }) {
-  const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const [svg, setSvg] = useState('')
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [showSource, setShowSource] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [themeKey, setThemeKey] = useState(
-    () => (typeof document !== 'undefined' ? document.body.getAttribute('data-theme') : 'sheet') || 'sheet',
-  )
 
-  // 跟随工作台三套皮肤切换重新着色 Mermaid 图表
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return
-    }
-    const observer = new MutationObserver(() => {
-      setThemeKey(document.body.getAttribute('data-theme') || 'sheet')
-    })
-    observer.observe(document.body, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    setErrorMsg(null)
-    import('mermaid')
-      .then(async (mod) => {
-        const mermaid = mod.default
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: themeKey === 'darkroom' ? 'dark' : themeKey === 'sepia' ? 'neutral' : 'default',
-        })
-        const { svg: rendered } = await mermaid.render(`ab-mermaid-${uniqueId}-${Date.now()}`, code)
-        if (!cancelled) {
-          setSvg(rendered)
-        }
+  // 使用 beautiful-mermaid 同步渲染零 DOM 依赖 SVG，直接绑定 --ab-* CSS 变量实时跟随三套皮肤换色
+  const { svg, errorMsg } = useMemo(() => {
+    try {
+      const rendered = renderMermaidSVG(code, {
+        bg: 'var(--ab-surface)',
+        fg: 'var(--ab-text)',
+        accent: 'var(--ab-accent)',
+        line: 'var(--ab-muted)',
+        surface: 'var(--ab-raised)',
+        border: 'var(--ab-control)',
+        muted: 'var(--ab-muted)',
+        transparent: true,
+        font: 'IBM Plex Sans, PingFang SC, system-ui, sans-serif',
       })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : 'Mermaid 渲染失败')
-        }
-      })
-
-    return () => {
-      cancelled = true
+      return { svg: rendered, errorMsg: null as string | null }
+    } catch (err: unknown) {
+      return {
+        svg: '',
+        errorMsg: err instanceof Error ? err.message : 'Mermaid 语法解析失败',
+      }
     }
-  }, [code, themeKey, uniqueId])
+  }, [code])
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(code, '已复制 Mermaid 源码')
@@ -114,15 +110,11 @@ function MermaidBlock({ code }: { code: string }) {
             <code>{code}</code>
           </pre>
         </div>
-      ) : svg ? (
+      ) : (
         <div
-          className="flex justify-center overflow-x-auto p-4"
+          className="ab-mermaid-svg flex justify-center overflow-x-auto p-4"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
-      ) : (
-        <div className="p-4 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
-          正在渲染 Mermaid 图表…
-        </div>
       )}
     </div>
   )
@@ -175,7 +167,7 @@ function CodeBlock({
 }
 
 /**
- * 统一 Markdown 渲染器（GFM 表格/任务列表 + KaTeX 数学公式 + 懒加载 Mermaid 图表 + 代码复制），
+ * 统一 Markdown 渲染器（GFM 表格/任务列表 + KaTeX 数学公式 + beautiful-mermaid 轻量图表 + rehype-highlight 语法高亮），
  * 100% 离线打包，样式跟随 --ab-* 三套皮肤语义变量。
  */
 export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
@@ -183,7 +175,10 @@ export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
     <div className={`ab-markdown ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex]}
+        rehypePlugins={[
+          rehypeKatex,
+          [rehypeHighlight, { ignoreMissing: true, plainText: ['mermaid'] }],
+        ]}
         components={{
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer">
@@ -194,17 +189,12 @@ export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
             const child = Array.isArray(children) ? children[0] : children
             let language = ''
             let codeText = ''
-            if (child && typeof child === 'object' && 'props' in child) {
-              const props = child.props as { className?: string; children?: ReactNode }
-              const match = /language-([^\s]+)/.exec(props.className ?? '')
+            if (isValidElement<{ className?: string; children?: ReactNode }>(child)) {
+              const match = /language-([^\s]+)/.exec(child.props.className ?? '')
               if (match) {
                 language = match[1].toLowerCase()
               }
-              if (typeof props.children === 'string') {
-                codeText = props.children.replace(/\n$/, '')
-              } else if (Array.isArray(props.children)) {
-                codeText = props.children.join('').replace(/\n$/, '')
-              }
+              codeText = extractPlainText(child.props.children).replace(/\n$/, '')
             }
             if (language === 'mermaid' && codeText.trim()) {
               return <MermaidBlock code={codeText} />
