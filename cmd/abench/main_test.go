@@ -197,4 +197,23 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 	if len(waitedBatch) != 2 || waitedBatch[0].ID != b1.ID || waitedBatch[1].ID != b2.ID {
 		t.Fatalf("unexpected batch wait order/results: %+v", waitedBatch)
 	}
+
+	// 8. 验证 abench healthcheck 子命令与默认监听地址解析
+	if got, want := defaultHealthcheckURL("0.0.0.0:4173"), "http://127.0.0.1:4173/api/health"; got != want {
+		t.Fatalf("defaultHealthcheckURL mismatch: got %q want %q", got, want)
+	}
+	if got, want := defaultHealthcheckURL(":9090"), "http://127.0.0.1:9090/api/health"; got != want {
+		t.Fatalf("defaultHealthcheckURL port-only mismatch: got %q want %q", got, want)
+	}
+	var hcOut, hcErr bytes.Buffer
+	if err := runCLI([]string{"healthcheck", "--url", ts.URL + "/api/health", "--timeout", "2s"}, cliIO{
+		in:  strings.NewReader(""),
+		out: &hcOut,
+		err: &hcErr,
+	}); err != nil {
+		t.Fatalf("abench healthcheck failed: %v (stderr=%s)", err, hcErr.String())
+	}
+	if strings.TrimSpace(hcOut.String()) != "ok" {
+		t.Fatalf("unexpected healthcheck stdout: %q", hcOut.String())
+	}
 }

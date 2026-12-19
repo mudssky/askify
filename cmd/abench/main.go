@@ -87,6 +87,8 @@ func runCLI(args []string, ioSet cliIO) error {
 		return runMode(rest, ioSet)
 	case "storage":
 		return runStorage(rest, ioSet)
+	case "healthcheck":
+		return runHealthcheck(rest, ioSet)
 	case "mcp":
 		return runMCP(rest, ioSet)
 	default:
@@ -107,9 +109,10 @@ func printUsage(w io.Writer) {
   abench collect  [--batch NAME] [--project NAME] [--all] [--peek]   (免 ID 批量拉取未消费回执)
   abench feedback <item-id>
   abench reply    <item-id> [--decision approved|changes_requested|answered|dismissed] [--winner ID] [-m "说明"] [--by agent:lead] [--escalate]
-  abench mode     [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
-  abench storage  check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
-  abench mcp      [--server http://127.0.0.1:4173]
+  abench mode        [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
+  abench storage     check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
+  abench healthcheck [--url http://127.0.0.1:4173/api/health] [--timeout 3s]   (容器与守护进程健康检查)
+  abench mcp         [--server http://127.0.0.1:4173]
 
 环境变量:
   ABENCH_SERVER      默认服务端地址（如 http://127.0.0.1:4173）
@@ -173,6 +176,7 @@ func runServe(args []string, ioSet cliIO) error {
 
 	needAuth := !server.IsLoopbackListen(cfg.Listen)
 	activeToken := strings.TrimSpace(tokenFlag)
+	tokenGenerated := false
 	if activeToken == "" && needAuth {
 		activeToken = strings.TrimSpace(cfg.Token)
 		if activeToken == "" {
@@ -182,6 +186,7 @@ func runServe(args []string, ioSet cliIO) error {
 			}
 			activeToken = generated
 			cfg.Token = generated
+			tokenGenerated = true
 			if saveErr := core.SaveConfig(cfgPath, cfg); saveErr != nil {
 				fmt.Fprintf(ioSet.err, "warning: failed to persist generated token to %s: %v\n", cfgPath, saveErr)
 			}
@@ -206,12 +211,9 @@ func runServe(args []string, ioSet cliIO) error {
 		OnModeSave: func(updated core.ModeConfig) error {
 			latest, loadErr := core.LoadConfig(cfgPath)
 			if loadErr != nil {
-				latest = cfg
+				latest = core.DefaultConfig()
 			}
 			latest.Mode = updated
-			if cfg.Token != "" && latest.Token == "" {
-				latest.Token = cfg.Token
-			}
 			return core.SaveConfig(cfgPath, latest)
 		},
 	})
@@ -261,8 +263,12 @@ func runServe(args []string, ioSet cliIO) error {
 	fmt.Fprintf(ioSet.err, "  mode:   %s (queue=%s, auto_advance=%v)\n",
 		cfg.Mode.DefaultMode, cfg.Mode.Queue.Order, cfg.Mode.Queue.AutoAdvance)
 	if activeToken != "" {
-		fmt.Fprintf(ioSet.err, "  auth:   enabled (non-loopback or --token)\n")
-		fmt.Fprintf(ioSet.err, "  open:   %s/?token=%s\n", publicBase, activeToken)
+		if tokenGenerated {
+			fmt.Fprintf(ioSet.err, "  auth:   enabled (generated token persisted to %s)\n", cfgPath)
+		} else {
+			fmt.Fprintf(ioSet.err, "  auth:   enabled (non-loopback or --token)\n")
+		}
+		fmt.Fprintf(ioSet.err, "  open:   %s/\n", strings.TrimRight(publicBase, "/"))
 	} else {
 		fmt.Fprintf(ioSet.err, "  auth:   disabled (loopback only)\n")
 		fmt.Fprintf(ioSet.err, "  open:   http://%s/\n", ln.Addr().String())
@@ -1398,3 +1404,70 @@ func currentHostname() string {
 	}
 	return strings.TrimSpace(h)
 }
+
+func runHealthcheck(args []string, ioSet cliIO) error {
+	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
+	fs.SetOutput(ioSet.err)
+
+	var (
+		urlFlag     string
+		timeoutFlag string
+	)
+	fs.StringVar(&urlFlag, "url", "", "健康检查端点 URL（默认依据 ABENCH_LISTEN 推导本机 /api/health）")
+	fs.StringVar(&timeoutFlag, "timeout", "3s", "探测超时时间")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	timeout, err := time.ParseDuration(strings.TrimSpace(timeoutFlag))
+	if err != nil || timeout <= 0 {
+		return fmt.Errorf("invalid timeout %q", timeoutFlag)
+	}
+
+	targetURL := strings.TrimSpace(urlFlag)
+	if targetURL == "" {
+		targetURL = defaultHealthcheckURL(os.Getenv("ABENCH_LISTEN"))
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := (&http.Client{Timeout: timeout}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthcheck HTTP %d", resp.StatusCode)
+	}
+
+	var payload struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&payload); err != nil {
+		return fmt.Errorf("decode healthcheck response: %w", err)
+	}
+	if !payload.OK {
+		return errors.New("healthcheck reported ok=false")
+	}
+	fmt.Fprintln(ioSet.out, "ok")
+	return nil
+}
+
+func defaultHealthcheckURL(listenAddr string) string {
+	addr := strings.TrimSpace(listenAddr)
+	if addr == "" {
+		addr = core.DefaultListenAddr
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil || strings.TrimSpace(port) == "" {
+		port = "4173"
+	}
+	return fmt.Sprintf("http://127.0.0.1:%s/api/health", port)
+}
+

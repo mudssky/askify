@@ -1,0 +1,9 @@
+.git
+.gitignore
+abench
+abench.exe
+web/node_modules
+web/dist/*
+!web/dist/.gitkeep
+docs
+*.md
