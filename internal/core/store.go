@@ -276,6 +276,8 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		Project:      project,
 		Host:         strings.TrimSpace(req.Host),
 		Source:       strings.TrimSpace(req.Source),
+		SessionKey:   strings.TrimSpace(req.SessionKey),
+		Batch:        strings.TrimSpace(req.Batch),
 		Status:       StatusPending,
 		Priority:     priority,
 		RequireHuman: req.RequireHuman,
@@ -546,6 +548,8 @@ func (s *Store) ListItems(filter ListFilter) []*Item {
 	projectFilter := strings.TrimSpace(filter.Project)
 	hostFilter := strings.TrimSpace(filter.Host)
 	kindFilter := strings.TrimSpace(strings.ToLower(filter.Kind))
+	sessionFilter := strings.TrimSpace(filter.SessionKey)
+	batchFilter := strings.TrimSpace(filter.Batch)
 	queueCfg := s.mode.Queue
 
 	result := make([]*Item, 0, len(s.items))
@@ -571,11 +575,77 @@ func (s *Store) ListItems(filter ListFilter) []*Item {
 		if kindFilter != "" && string(item.Kind) != kindFilter {
 			continue
 		}
+		if sessionFilter != "" && item.SessionKey != sessionFilter {
+			continue
+		}
+		if batchFilter != "" && item.Batch != batchFilter {
+			continue
+		}
+		if filter.UncollectedOnly && item.CollectedAt != nil {
+			continue
+		}
 		result = append(result, item.Clone())
 	}
 
 	SortItems(result, queueCfg)
 	return result
+}
+
+// CollectItems 拉取所有已完成（终态）且尚未消费过的回执条目；
+// 当 markCollected 为 true 时，原子写入 CollectedAt 消费游标，避免 Agent 下次重复读取历史回执。
+func (s *Store) CollectItems(filter ListFilter, markCollected bool) ([]*Item, error) {
+	now := s.now().UTC()
+	projectFilter := strings.TrimSpace(filter.Project)
+	sessionFilter := strings.TrimSpace(filter.SessionKey)
+	batchFilter := strings.TrimSpace(filter.Batch)
+	hostFilter := strings.TrimSpace(filter.Host)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var matched []*Item
+	for _, item := range s.items {
+		if !item.Status.IsTerminal() {
+			continue
+		}
+		if item.CollectedAt != nil {
+			continue
+		}
+		if projectFilter != "" && item.Project != projectFilter {
+			continue
+		}
+		if sessionFilter != "" && item.SessionKey != sessionFilter {
+			continue
+		}
+		if batchFilter != "" && item.Batch != batchFilter {
+			continue
+		}
+		if hostFilter != "" && item.Host != hostFilter {
+			continue
+		}
+		matched = append(matched, item)
+	}
+
+	sort.Slice(matched, func(i, j int) bool {
+		return compareTimeAsc(matched[i], matched[j])
+	})
+
+	out := make([]*Item, 0, len(matched))
+	for _, item := range matched {
+		if markCollected {
+			next := item.Clone()
+			ts := now
+			next.CollectedAt = &ts
+			if err := s.repo.UpsertItem(next); err != nil {
+				return nil, err
+			}
+			s.items[next.ID] = next
+			out = append(out, next.Clone())
+		} else {
+			out = append(out, item.Clone())
+		}
+	}
+	return out, nil
 }
 
 // SortItems 按队列策略对条目切片原地排序，供 Store 与前端/测试共享统一排序语义。

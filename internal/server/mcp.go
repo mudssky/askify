@@ -158,6 +158,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			MultiSelect    bool             `json:"multi_select"`
 			AllowFreeText  *bool            `json:"allow_free_text"`
 			Project        string           `json:"project"`
+			SessionKey     string           `json:"session_key"`
+			Batch          string           `json:"batch"`
 			Priority       string           `json:"priority"`
 			RequireHuman   bool             `json:"require_human"`
 			Wait           *bool            `json:"wait"`
@@ -181,6 +183,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Summary:      args.Summary,
 			Project:      args.Project,
 			Source:       "mcp",
+			SessionKey:   args.SessionKey,
+			Batch:        args.Batch,
 			Priority:     core.ItemPriority(args.Priority),
 			RequireHuman: args.RequireHuman,
 			Ask: &core.AskSpec{
@@ -203,6 +207,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Title          string           `json:"title"`
 			Summary        string           `json:"summary"`
 			Project        string           `json:"project"`
+			SessionKey     string           `json:"session_key"`
+			Batch          string           `json:"batch"`
 			Priority       string           `json:"priority"`
 			RequireHuman   bool             `json:"require_human"`
 			Candidates     []core.Candidate `json:"candidates"`
@@ -222,6 +228,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Summary:      args.Summary,
 			Project:      args.Project,
 			Source:       "mcp",
+			SessionKey:   args.SessionKey,
+			Batch:        args.Batch,
 			Priority:     core.ItemPriority(args.Priority),
 			RequireHuman: args.RequireHuman,
 			Candidates:   args.Candidates,
@@ -236,18 +244,47 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 
 	case "agent_bench_list":
 		var args struct {
-			Status  string `json:"status"`
-			Project string `json:"project"`
-			Kind    string `json:"kind"`
+			Status     string `json:"status"`
+			Project    string `json:"project"`
+			Kind       string `json:"kind"`
+			SessionKey string `json:"session_key"`
+			Batch      string `json:"batch"`
+			Query      string `json:"query"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
 		}
 		items := s.store.ListItems(core.ListFilter{
-			Status:  args.Status,
-			Project: args.Project,
-			Kind:    args.Kind,
+			Status:     args.Status,
+			Project:    args.Project,
+			Kind:       args.Kind,
+			SessionKey: args.SessionKey,
+			Batch:      args.Batch,
+			Query:      args.Query,
 		})
+		return map[string]any{
+			"items": items,
+			"count": len(items),
+		}, false
+
+	case "agent_bench_collect":
+		var args struct {
+			SessionKey string `json:"session_key"`
+			Batch      string `json:"batch"`
+			Project    string `json:"project"`
+			Peek       bool   `json:"peek"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		items, err := s.store.CollectItems(core.ListFilter{
+			SessionKey: args.SessionKey,
+			Batch:      args.Batch,
+			Project:    args.Project,
+		}, !args.Peek)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
 		return map[string]any{
 			"items": items,
 			"count": len(items),
@@ -358,6 +395,8 @@ func mcpToolDefinitions() []map[string]any {
 					"multi_select":    map[string]any{"type": "boolean"},
 					"allow_free_text": map[string]any{"type": "boolean"},
 					"project":         map[string]any{"type": "string"},
+					"session_key":     map[string]any{"type": "string", "description": "会话绑定键，便于后续免 ID 批量拉取"},
+					"batch":           map[string]any{"type": "string", "description": "可选批次标签"},
 					"priority":        map[string]any{"type": "string", "enum": []string{"urgent", "high", "normal", "low"}},
 					"require_human":   map[string]any{"type": "boolean"},
 					"wait":            map[string]any{"type": "boolean", "default": true},
@@ -376,6 +415,8 @@ func mcpToolDefinitions() []map[string]any {
 					"title":         map[string]any{"type": "string"},
 					"summary":       map[string]any{"type": "string"},
 					"project":       map[string]any{"type": "string"},
+					"session_key":   map[string]any{"type": "string"},
+					"batch":         map[string]any{"type": "string"},
 					"priority":      map[string]any{"type": "string", "enum": []string{"urgent", "high", "normal", "low"}},
 					"require_human": map[string]any{"type": "boolean"},
 					"candidates": map[string]any{
@@ -403,9 +444,25 @@ func mcpToolDefinitions() []map[string]any {
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"status":  map[string]any{"type": "string", "enum": []string{"pending", "done", "all", "approved", "changes_requested", "answered", "dismissed"}},
-					"project": map[string]any{"type": "string"},
-					"kind":    map[string]any{"type": "string", "enum": []string{"visual", "prototype", "markdown", "ask"}},
+					"status":      map[string]any{"type": "string", "enum": []string{"pending", "done", "all", "approved", "changes_requested", "answered", "dismissed"}},
+					"project":     map[string]any{"type": "string"},
+					"kind":        map[string]any{"type": "string", "enum": []string{"visual", "prototype", "markdown", "ask"}},
+					"session_key": map[string]any{"type": "string"},
+					"batch":       map[string]any{"type": "string"},
+					"query":       map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_collect",
+			"description": "免输 ID 批量拉取本会话或指定批次中已完成且尚未消费的回执（默认写入已读游标，peek=true 时只读不标记）。",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"session_key": map[string]any{"type": "string"},
+					"batch":       map[string]any{"type": "string"},
+					"project":     map[string]any{"type": "string"},
+					"peek":        map[string]any{"type": "boolean", "default": false},
 				},
 			},
 		},

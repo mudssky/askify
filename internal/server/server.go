@@ -93,6 +93,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/items", s.handleListItems)
 	s.mux.HandleFunc("POST /api/items", s.handleCreateItem)
+	s.mux.HandleFunc("POST /api/items/collect", s.handleCollectItems)
 	s.mux.HandleFunc("GET /api/items/{id}", s.handleGetItem)
 	s.mux.HandleFunc("POST /api/items/{id}/feedback", s.handleSubmitFeedback)
 	s.mux.HandleFunc("POST /api/items/{id}/escalate", s.handleEscalateItem)
@@ -148,13 +149,50 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	uncollected := q.Get("uncollected") == "1" || strings.EqualFold(q.Get("uncollected"), "true")
 	items := s.store.ListItems(core.ListFilter{
-		Status:  q.Get("status"),
-		Project: q.Get("project"),
-		Host:    q.Get("host"),
-		Kind:    q.Get("kind"),
-		Query:   q.Get("q"),
+		Status:          q.Get("status"),
+		Project:         q.Get("project"),
+		Host:            q.Get("host"),
+		Kind:            q.Get("kind"),
+		SessionKey:      q.Get("session_key"),
+		Batch:           q.Get("batch"),
+		UncollectedOnly: uncollected,
+		Query:           q.Get("q"),
 	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items,
+		"count": len(items),
+	})
+}
+
+type collectItemsRequest struct {
+	SessionKey string `json:"session_key,omitempty"`
+	Batch      string `json:"batch,omitempty"`
+	Project    string `json:"project,omitempty"`
+	Host       string `json:"host,omitempty"`
+	Peek       bool   `json:"peek,omitempty"`
+}
+
+// handleCollectItems 供 Agent 延迟批量拉取已完成且尚未消费过的回执（默认写入 collected_at 游标，peek=true 时只读不标记）。
+func (s *Server) handleCollectItems(w http.ResponseWriter, r *http.Request) {
+	var req collectItemsRequest
+	if r.Body != nil {
+		if err := decodeJSONBody(r, &req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	items, err := s.store.CollectItems(core.ListFilter{
+		SessionKey: req.SessionKey,
+		Batch:      req.Batch,
+		Project:    req.Project,
+		Host:       req.Host,
+	}, !req.Peek)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": items,
 		"count": len(items),

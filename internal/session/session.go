@@ -3,6 +3,8 @@ package session
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -43,6 +45,34 @@ type Options struct {
 	MaxCharsPerTurn int
 	// AgentsViewURL 可选本机 agentsview 服务地址（如 http://127.0.0.1:8080），本地未命中时作为兜底。
 	AgentsViewURL string
+}
+
+// ResolveKey 快速推导稳定的会话绑定键（session_key），供零参数 abench wait / abench collect 免输 ID 精准匹配本会话：
+// 1. 显式传入 opts.Explicit；
+// 2. 宿主环境变量精确会话 ID（CLAUDE_CODE_SESSION_ID / CODEX_THREAD_ID / OMP_SESSION_ID 等）；
+// 3. 兜底按 hostname + 当前工作目录哈希生成隔离键，确保无环境变量的 Agent 在不同项目间不串台。
+func ResolveKey(opts Options) string {
+	if opts.Env == nil {
+		opts.Env = os.Getenv
+	}
+	if exp := strings.TrimSpace(opts.Explicit); exp != "" {
+		return "explicit:" + exp
+	}
+	if ag, sid, _ := detectSessionIDFromEnv(opts); sid != "" {
+		if ag == "" {
+			ag = "agent"
+		}
+		return ag + ":" + sid
+	}
+	cwd := strings.TrimSpace(opts.CWD)
+	if cwd == "" {
+		if wd, err := os.Getwd(); err == nil {
+			cwd = wd
+		}
+	}
+	host, _ := os.Hostname()
+	sum := sha256.Sum256([]byte(strings.TrimSpace(host) + "|" + filepath.Clean(cwd)))
+	return "cwd:" + hex.EncodeToString(sum[:8])
 }
 
 // Resolve 自动定位当前调用 abench 的编码 Agent 会话，并摘取最近若干轮对话上下文。

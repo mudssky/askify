@@ -376,19 +376,28 @@ func (s *S3Store) buildRequestURLWithEndpoint(ep *url.URL, key string) (rawURL s
 	u := *ep
 	encodedKey := encodeS3Key(key)
 	basePath := strings.TrimRight(u.Path, "/")
+	normHost := normalizeS3Host(u.Scheme, u.Host)
 
 	if s.forcePathStyle {
 		canonicalURI = basePath + "/" + url.PathEscape(s.bucket) + "/" + encodedKey
-		hostHeader = u.Host
+		hostHeader = normHost
 	} else {
 		canonicalURI = basePath + "/" + encodedKey
-		hostHeader = s.bucket + "." + u.Host
-		u.Host = hostHeader
+		hostHeader = s.bucket + "." + normHost
 	}
-	u.Path = ""
-	u.RawPath = ""
 	rawURL = fmt.Sprintf("%s://%s%s", u.Scheme, hostHeader, canonicalURI)
 	return rawURL, canonicalURI, hostHeader
+}
+
+// normalizeS3Host 去除 http:80 与 https:443 默认端口，避免与 Go http.Client 实际发送的 Host 头不一致导致 SigV4 验签失败。
+func normalizeS3Host(scheme, host string) string {
+	if strings.EqualFold(scheme, "http") && strings.HasSuffix(host, ":80") {
+		return strings.TrimSuffix(host, ":80")
+	}
+	if strings.EqualFold(scheme, "https") && strings.HasSuffix(host, ":443") {
+		return strings.TrimSuffix(host, ":443")
+	}
+	return host
 }
 
 func (s *S3Store) headObject(ctx context.Context, key string) (int64, error) {

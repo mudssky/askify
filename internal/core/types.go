@@ -247,6 +247,8 @@ type Item struct {
 	Project      string          `json:"project,omitempty"`
 	Host         string          `json:"host,omitempty"`
 	Source       string          `json:"source,omitempty"`
+	SessionKey   string          `json:"session_key,omitempty"`
+	Batch        string          `json:"batch,omitempty"`
 	Status       ItemStatus      `json:"status"`
 	Priority     ItemPriority    `json:"priority,omitempty"`
 	RequireHuman bool            `json:"require_human,omitempty"`
@@ -256,6 +258,7 @@ type Item struct {
 	Ask          *AskSpec        `json:"ask,omitempty"`
 	Session      *SessionContext `json:"session,omitempty"`
 	Feedback     *Feedback       `json:"feedback,omitempty"`
+	CollectedAt  *time.Time      `json:"collected_at,omitempty"`
 	CreatedAt    time.Time       `json:"created_at"`
 	UpdatedAt    time.Time       `json:"updated_at,omitempty"`
 }
@@ -299,6 +302,10 @@ func (it *Item) Clone() *Item {
 		}
 		cp.Feedback = &fbCopy
 	}
+	if it.CollectedAt != nil {
+		tCopy := *it.CollectedAt
+		cp.CollectedAt = &tCopy
+	}
 	return &cp
 }
 
@@ -310,6 +317,8 @@ type CreateItemRequest struct {
 	Project      string          `json:"project,omitempty"`
 	Host         string          `json:"host,omitempty"`
 	Source       string          `json:"source,omitempty"`
+	SessionKey   string          `json:"session_key,omitempty"`
+	Batch        string          `json:"batch,omitempty"`
 	Priority     ItemPriority    `json:"priority,omitempty"`
 	RequireHuman bool            `json:"require_human,omitempty"`
 	Candidates   []Candidate     `json:"candidates,omitempty"`
@@ -380,11 +389,14 @@ type Event struct {
 
 // ListFilter 定义查询条目列表时的过滤与全文检索条件。
 type ListFilter struct {
-	Status  string
-	Project string
-	Host    string
-	Kind    string
-	Query   string
+	Status          string
+	Project         string
+	Host            string
+	Kind            string
+	SessionKey      string
+	Batch           string
+	UncollectedOnly bool
+	Query           string
 }
 
 // ErrNotFound 表示请求的条目不存在。

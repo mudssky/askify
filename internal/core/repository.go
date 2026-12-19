@@ -36,6 +36,7 @@ func buildSearchText(item *Item) string {
 	add(item.Project)
 	add(item.Host)
 	add(item.Source)
+	add(item.Batch)
 	add(item.EscalateNote)
 	for _, c := range item.Candidates {
 		add(c.Label)
