@@ -2,8 +2,8 @@
 /bin/
 /dist/
 /dist-release/
-abench
-abench.exe
+/abench
+/abench.exe
 *.exe
 *.test
 *.out
