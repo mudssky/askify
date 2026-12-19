@@ -328,18 +328,19 @@ export function CompareStage({
               >
                 {(
                   [
-                    ['grid', '网格', Grid2x2],
-                    ['flip', '翻页', ArrowRight],
-                    ['vsnap', '一滚一屏', MoveVertical],
-                    ['hsnap', '横向画廊', GalleryHorizontal],
-                    ['pk', '卷帘 PK', Columns2],
+                    ['grid', '网格', Grid2x2, '1'],
+                    ['flip', '翻页', ArrowRight, '2'],
+                    ['vsnap', '一滚一屏', MoveVertical, '3'],
+                    ['hsnap', '横向画廊', GalleryHorizontal, '4'],
+                    ['pk', '卷帘 PK', Columns2, '5'],
                   ] as const
-                ).map(([modeKey, label, Icon]) => {
+                ).map(([modeKey, label, Icon, hotkey]) => {
                   const active = viewMode === modeKey
                   return (
                     <button
                       key={modeKey}
                       type="button"
+                      title={`${label}（快捷键 ${hotkey}）`}
                       onClick={() => setViewMode(modeKey)}
                       className="inline-flex items-center gap-1 rounded px-2 py-1 transition-colors"
                       style={{
@@ -350,6 +351,11 @@ export function CompareStage({
                     >
                       <Icon className="h-3.5 w-3.5" />
                       {!embed && <span>{label}</span>}
+                      {!embed && (
+                        <kbd className="font-mono-tabular hidden text-[10px] opacity-55 xl:inline">
+                          {hotkey}
+                        </kbd>
+                      )}
                     </button>
                   )
                 })}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Check, CheckCircle2, Copy, Keyboard, RotateCcw, Star, XCircle } from 'lucide-react'
+import { copyToClipboard } from '../lib/clipboard'
 import { buildCopyableDirective, matchSubmitShortcut } from '../lib/workbench'
 import type { Feedback, Item, SubmitShortcut } from '../lib/types'
 
@@ -67,12 +68,10 @@ export function DecisionBar({
 
   const handleCopy = async () => {
     const text = buildCopyableDirective(item)
-    try {
-      await navigator.clipboard.writeText(text)
+    const ok = await copyToClipboard(text, '已复制结构化回执指令到剪贴板')
+    if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      // clipboard unavailable in insecure context
     }
   }
 
@@ -126,9 +125,9 @@ export function DecisionBar({
           onClick={() => void handleCopy()}
           className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
           style={{
-            borderColor: 'var(--ab-control)',
-            background: 'var(--ab-surface)',
-            color: 'var(--ab-text)',
+            borderColor: copied ? 'var(--ab-positive)' : 'var(--ab-control)',
+            background: copied ? 'var(--ab-positive-bg)' : 'var(--ab-surface)',
+            color: copied ? 'var(--ab-positive)' : 'var(--ab-text)',
           }}
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}

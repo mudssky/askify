@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, Database, HardDrive, Keyboard, Palette, Route, Shield, Sliders } from 'lucide-react'
+import { copyToClipboard } from '../lib/clipboard'
 import type { HealthStatus, ModeConfig, QueueOrder, RoutingMode, SubmitShortcut, ThemeName } from '../lib/types'
 
 interface SettingsViewProps {
@@ -44,12 +45,10 @@ export function SettingsView({
   }
 
   const handleCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(PROMPT_TEMPLATE)
+    const ok = await copyToClipboard(PROMPT_TEMPLATE, '已复制 AGENTS.md 接入提示词模板')
+    if (ok) {
       setCopiedPrompt(true)
       window.setTimeout(() => setCopiedPrompt(false), 1800)
-    } catch {
-      // ignore clipboard errors
     }
   }
 

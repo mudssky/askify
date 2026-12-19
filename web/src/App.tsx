@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   Inbox,
+  Keyboard,
   ListFilter,
   PanelLeft,
   Search,
@@ -20,6 +21,7 @@ import {
   subscribeEvents,
   updateMode,
 } from './lib/api'
+import { subscribeToast, type ToastMessage } from './lib/clipboard'
 import {
   DEFAULT_MODE_CONFIG,
   filterQueueItems,
@@ -41,9 +43,17 @@ import type {
   ThemeName,
 } from './lib/types'
 import { AskCard } from './components/AskCard'
+import {
+  CelebrationFX,
+  celebrationLabel,
+  pickRandomCelebration,
+  pickRandomCheer,
+  type CelebrationKind,
+} from './components/CelebrationFX'
 import { CompareStage } from './components/CompareStage'
 import { DecisionBar } from './components/DecisionBar'
 import { SettingsView } from './components/SettingsView'
+import { ShortcutModal } from './components/ShortcutModal'
 
 type MainTab = 'workbench' | 'history' | 'settings'
 
@@ -115,6 +125,13 @@ export function App() {
   const [submitting, setSubmitting] = useState(false)
   const [savingMode, setSavingMode] = useState(false)
   const [incomingToast, setIncomingToast] = useState<Item | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
+  const [celebrationKind, setCelebrationKind] = useState<CelebrationKind>(() =>
+    pickRandomCelebration(),
+  )
+  const [celebrationKey, setCelebrationKey] = useState(0)
+  const [celebrationCheer, setCelebrationCheer] = useState<string>(() => pickRandomCheer())
 
   const decisionInputRef = useRef<HTMLTextAreaElement | null>(null)
   const uiHashRef = useRef<string>('')
@@ -146,6 +163,26 @@ export function App() {
       // ignore storage restriction
     }
   }, [submitShortcut])
+
+  // 全局轻提示 Toast 订阅（2.2s 自动淡出）
+  useEffect(() => {
+    let timer: number | null = null
+    const unsub = subscribeToast((msg) => {
+      setToast(msg)
+      if (timer !== null) {
+        window.clearTimeout(timer)
+      }
+      timer = window.setTimeout(() => {
+        setToast((cur) => (cur?.id === msg.id ? null : cur))
+      }, 2200)
+    })
+    return () => {
+      unsub()
+      if (timer !== null) {
+        window.clearTimeout(timer)
+      }
+    }
+  }, [])
 
   // 支持宿主（DSH 插件 / WebView / iframe）通过 postMessage 同步主题或变量
   useEffect(() => {
@@ -357,6 +394,9 @@ export function App() {
         setSelectedId(nextId)
         if (nextId === null) {
           setImmersive(false)
+          setCelebrationKind((prev) => pickRandomCelebration(prev))
+          setCelebrationCheer(pickRandomCheer())
+          setCelebrationKey((k) => k + 1)
         }
       } catch (err: unknown) {
         setErrorMsg(err instanceof Error ? err.message : '提交反馈失败')
@@ -367,7 +407,7 @@ export function App() {
     [selectedItem],
   )
 
-  // 全局快捷键：F 切换漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注输入框
+  // 全局快捷键：? 快捷键面板，Q 队列抽屉，F 漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注框
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
@@ -384,7 +424,20 @@ export function App() {
         setImmersive(false)
         return
       }
-      if (inEditable || activeTab !== 'workbench') {
+      if (inEditable) {
+        return
+      }
+      if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault()
+        setShortcutModalOpen((v) => !v)
+        return
+      }
+      if (activeTab !== 'workbench') {
+        return
+      }
+      if (!runtimeEnv.embed && (e.key === 'q' || e.key === 'Q')) {
+        e.preventDefault()
+        setQueueOpen((v) => !v)
         return
       }
       if (!runtimeEnv.embed && (e.key === 'f' || e.key === 'F')) {
@@ -557,28 +610,54 @@ export function App() {
       const recentDone = lastDecidedItem ?? items.find((it) => it.status !== 'pending') ?? null
       return (
         <div
-          className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center"
+          className="relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 text-center"
           style={{ background: 'var(--ab-canvas-well)' }}
         >
+          <CelebrationFX kind={celebrationKind} triggerKey={celebrationKey} />
+
           <div
-            className="flex h-12 w-12 items-center justify-center rounded-full border"
+            className="relative z-20 flex h-13 w-13 items-center justify-center rounded-full border"
             style={{ background: 'var(--ab-positive-bg)', borderColor: 'var(--ab-border)' }}
           >
             <CheckCircle2 className="h-6 w-6" style={{ color: 'var(--ab-positive)' }} />
           </div>
-          <div className="space-y-1">
+          <div className="relative z-20 space-y-1">
             <h2 className="text-base font-semibold" style={{ color: 'var(--ab-text)' }}>
               {lastDecidedItem ? '全部待办已处理完毕' : '待办队列已清零'}
             </h2>
             <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-              当前待审 0 条{doneCount > 0 ? ` · 累计已处理 ${doneCount} 条` : ''}。
-              新推送将通过实时通道自动到达并聚焦，无需手动刷新页面。
+              {lastDecidedItem ? celebrationCheer : '当前待审 0 条，新推送将通过实时通道自动到达并聚焦，无需手动刷新。'}
+              {doneCount > 0 ? `（累计已处理 ${doneCount} 条）` : ''}
             </p>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCelebrationKind((prev) => pickRandomCelebration(prev))
+                  setCelebrationCheer(pickRandomCheer())
+                  setCelebrationKey((k) => k + 1)
+                }}
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors hover:opacity-85"
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-muted)',
+                }}
+                title="随机切换一种清零特效播放"
+              >
+                <Sparkles className="h-3 w-3" style={{ color: 'var(--ab-accent)' }} />
+                <span>
+                  {celebrationKey > 0
+                    ? `换个特效再放一次（刚播放：${celebrationLabel(celebrationKind)}）`
+                    : '放个清零特效 ✨'}
+                </span>
+              </button>
+            </div>
           </div>
 
           {recentDone && (
             <div
-              className="flex w-full max-w-md flex-col gap-2 rounded-xl border p-3.5 text-left text-xs"
+              className="relative z-20 flex w-full max-w-md flex-col gap-2 rounded-xl border p-3.5 text-left text-xs"
               style={{ background: 'var(--ab-surface)', borderColor: 'var(--ab-border)' }}
             >
               <div className="flex items-center justify-between gap-2">
@@ -736,6 +815,22 @@ export function App() {
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{renderWorkbenchStage()}</div>
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-14 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-sm"
+            style={{
+              background:
+                toast.tone === 'negative' ? 'var(--ab-negative-bg)' : 'var(--ab-positive-bg)',
+              borderColor:
+                toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
+              color: toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
+            }}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>{toast.text}</span>
+          </div>
+        )}
       </div>
     )
   }
@@ -801,6 +896,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setQueueOpen((v) => !v)}
+              title="展开 / 收起推送队列（快捷键 Q）"
               className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
               style={{
                 borderColor: queueOpen ? 'transparent' : 'var(--ab-border)',
@@ -820,6 +916,7 @@ export function App() {
               >
                 {pendingItems.length}
               </span>
+              <kbd className="font-mono-tabular hidden text-[10px] opacity-55 sm:inline">Q</kbd>
             </button>
           )}
 
@@ -872,6 +969,22 @@ export function App() {
               )
             })}
           </div>
+
+          {/* 快捷键速查入口（? 键呼出） */}
+          <button
+            type="button"
+            onClick={() => setShortcutModalOpen(true)}
+            title="快捷键速查（按 ? 键）"
+            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition-colors"
+            style={{
+              borderColor: 'var(--ab-border)',
+              background: 'var(--ab-surface)',
+              color: 'var(--ab-muted)',
+            }}
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+            <kbd className="font-mono-tabular hidden sm:inline">?</kbd>
+          </button>
 
           {/* SSE 连接状态灯 */}
           <span
@@ -1327,6 +1440,43 @@ export function App() {
           </button>
         </div>
       )}
+      {/* 全局瞬时轻提示 Toast（复制成功等反馈） */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm"
+          style={{
+            background:
+              toast.tone === 'negative'
+                ? 'var(--ab-negative-bg)'
+                : toast.tone === 'positive'
+                  ? 'var(--ab-positive-bg)'
+                  : 'var(--ab-surface)',
+            borderColor:
+              toast.tone === 'negative'
+                ? 'var(--ab-negative)'
+                : toast.tone === 'positive'
+                  ? 'var(--ab-positive)'
+                  : 'var(--ab-border)',
+            color:
+              toast.tone === 'negative'
+                ? 'var(--ab-negative)'
+                : toast.tone === 'positive'
+                  ? 'var(--ab-positive)'
+                  : 'var(--ab-text)',
+          }}
+        >
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          <span>{toast.text}</span>
+        </div>
+      )}
+
+      <ShortcutModal
+        open={shortcutModalOpen}
+        submitShortcut={submitShortcut}
+        onClose={() => setShortcutModalOpen(false)}
+        onSubmitShortcutChange={setSubmitShortcut}
+      />
     </div>
   )
 }
