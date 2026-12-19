@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 专项原型 D — 嵌入式插件态（DSH/iframe）与桌面弹出窗多风格</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  /* 3 套内置主题 token：Web 主端、DSH 嵌入面板、桌面弹出窗 100% 共享同一套 CSS 变量 */
+  [data-theme="framed"] {
+    --page-bg: #eef2f5;
+    --surface: #ffffff;
+    --subtle: #f4f7f9;
+    --border: #dfe5ea;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-fg: #ffffff;
+    --accent-soft: #e6f2f5;
+    --ok: #1e7b4f;
+    --ok-soft: #e3f7ec;
+    --err: #c4242a;
+    --err-soft: #fdecec;
+    --warn: #92400e;
+    --warn-soft: #fef6e4;
+    --host-chrome: #e5ebf0;
+    --shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  }
+  [data-theme="darkroom"] {
+    --page-bg: #0b0d10;
+    --surface: #15181e;
+    --subtle: #1c2028;
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-fg: #062117;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --ok: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.14);
+    --err: #f87171;
+    --err-soft: rgba(248, 113, 113, 0.15);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.14);
+    --host-chrome: #101318;
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
+  [data-theme="warm"] {
+    --page-bg: #efeae0;
+    --surface: #fffdfa;
+    --subtle: #f6f3eb;
+    --border: #e1dbd0;
+    --text: #1d1c19;
+    --muted: #666156;
+    --accent: #236047;
+    --accent-fg: #fffdfa;
+    --accent-soft: #e6f2ec;
+    --ok: #236047;
+    --ok-soft: #e6f2ec;
+    --err: #b42d2d;
+    --err-soft: #fceaea;
+    --warn: #a65b18;
+    --warn-soft: #fbf0e1;
+    --host-chrome: #e7e1d4;
+    --shadow: 0 12px 32px rgba(40, 32, 18, 0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; background: var(--page-bg); color: var(--text); font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; font-size: 13.5px; line-height: 1.5; transition: background 0.18s, color 0.18s; }
+  button, input, textarea { font: inherit; color: inherit; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  .top-controls { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+  .tc-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .tc-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .seg { display: inline-flex; background: var(--subtle); border: 1px solid var(--border); border-radius: 7px; padding: 2px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .seg button.active { background: var(--surface); color: var(--text); font-weight: 500; border: 1px solid var(--border); margin: -1px; }
+
+  .lab-grid { max-width: 1380px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 1040px) { .lab-grid { grid-template-columns: 1fr; } }
+
+  .demo-section { display: flex; flex-direction: column; gap: 12px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .sec-head h2 { font-size: 15px; font-weight: 600; }
+  .sec-head span { font-size: 12px; color: var(--muted); }
+
+  /* 1. 模拟 DSH / IDE 宿主插件嵌入（?embed=1 无外框沉浸模式） */
+  .host-window { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--host-chrome); }
+  .host-titlebar { height: 34px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+  .host-body { display: grid; grid-template-columns: 1fr 372px; min-height: 540px; }
+  .host-chat { padding: 16px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; background: var(--host-chrome); }
+  .chat-msg { padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; }
+  .chat-role { font-size: 11px; font-family: var(--font-mono); color: var(--muted); margin-bottom: 4px; }
+
+  /* Embedded agent-bench (?embed=1&theme=...) — NO chrome, NO sidebar, blends right in */
+  .embed-panel { background: var(--surface); display: flex; flex-direction: column; min-width: 0; }
+  .embed-bar { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .embed-body { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .mini-slider { position: relative; width: 100%; aspect-ratio: 640 / 420; border-radius: 7px; overflow: hidden; border: 1px solid var(--border); cursor: ew-resize; user-select: none; background: #fff; }
+  .mini-slider img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .mini-clip { position: absolute; inset: 0; overflow: hidden; }
+  .mini-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
+  .mini-knob { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font-size: 10px; pointer-events: none; }
+  .embed-foot { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--subtle); }
+
+  /* 2. 桌面端弹出窗模拟器（3 种可定制弹窗风格） */
+  .desktop-stage { border: 1px solid var(--border); border-radius: 12px; min-height: 574px; background: var(--host-chrome); position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 20px; }
+  .desktop-wallpaper-hint { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .popup-wrap { flex: 1; display: flex; padding: 18px 0; }
+  .popup-wrap.align-corner { align-items: flex-end; justify-content: flex-end; }
+  .popup-wrap.align-center { align-items: center; justify-content: center; }
+
+  .popup-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; transition: all 0.2s; }
+  .popup-compact { width: 368px; }
+  .popup-preview { width: 460px; }
+  .popup-spotlight { width: 520px; border-radius: 14px; }
+
+  .p-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .p-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .p-foot { padding: 10px 14px; border-top: 1px solid var(--border); background: var(--subtle); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+  .btn { height: 31px; padding: 0 11px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .btn-danger { color: var(--err); border-color: var(--err-soft); background: var(--err-soft); }
+  .input-sm { width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; outline: none; }
+  .input-sm:focus { border-color: var(--accent); }
+  .pill { display: inline-flex; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 500; }
+  .pill-warn { background: var(--warn-soft); color: var(--warn); }
+  .pill-ok { background: var(--ok-soft); color: var(--ok); }
+  .pill-err { background: var(--err-soft); color: var(--err); }
+
+  .taskbar { height: 32px; border-top: 1px solid var(--border); margin: 0 -20px -20px; padding: 0 14px; background: var(--surface); display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .toast-msg { font-size: 11.5px; color: var(--ok); font-family: var(--font-mono); }
+</style>
+</head>
+<body data-theme="framed">
+  <div class="top-controls">
+    <div class="tc-title">
+      <span>专项原型 D · 嵌入式插件态 &amp; 桌面端弹出窗</span>
+      <span class="tc-sub">同一套 CSS Token 同时驱动 Web 主端、DSH/iframe 嵌入态与桌面弹出窗</span>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">
+        <span>联动主题：</span>
+        <div class="seg" id="theme-seg">
+          <button class="active" onclick="setTheme('framed', this)">A 亮色工作纸</button>
+          <button onclick="setTheme('darkroom', this)">B 暗房高对比</button>
+          <button onclick="setTheme('warm', this)">C 暖纸桌</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);">
+        <span>桌面弹窗风格：</span>
+        <div class="seg" id="popup-seg">
+          <button class="active" onclick="setPopupStyle('preview', this)">悬浮看图窗</button>
+          <button onclick="setPopupStyle('compact', this)">紧凑通知卡</button>
+          <button onclick="setPopupStyle('spotlight', this)">居中速审窗</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lab-grid">
+    <!-- Left: Embedded in DSH / IDE plugin side panel -->
+    <section class="demo-section">
+      <div class="sec-head">
+        <h2>1. 嵌入 DSH / 桌面宿主插件侧栏（<code>?embed=1</code>）</h2>
+        <span class="mono">无外框 · 跟随宿主主题 · 窄栏自适应</span>
+      </div>
+      <div class="host-window">
+        <div class="host-titlebar">
+          <span>宿主窗口（例如 DSH Desktop / VS Code WebView）</span>
+          <span class="mono">iframe src="/items/rev-041?embed=1&amp;theme=inherit"</span>
+        </div>
+        <div class="host-body">
+          <div class="host-chat">
+            <div class="chat-msg">
+              <div class="chat-role">assistant · claude-code</div>
+              已完成结算卡片对齐与暗色侧栏溢出修复，并调用 MCP 工具 <code>agent_bench.submit_review</code> 推送了 3 组改前/改后引用（零文件拷贝），正在等待你的审阅回执…
+            </div>
+            <div class="chat-msg" style="border-style:dashed;color:var(--muted)">
+              <div class="chat-role">embed protocol</div>
+              宿主只需挂一个 iframe / WebView 指向 <code>?embed=1</code>，并通过 <code>postMessage</code> 同步亮暗主题 token（不需为每个宿主重写 UI）。
+            </div>
+            <div id="embed-receipt" style="font-size:12px;color:var(--muted)"></div>
+          </div>
+          <div class="embed-panel" id="embed-panel"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Desktop Popup Window Styles -->
+    <section class="demo-section">
+      <div class="sec-head">
+        <h2>2. 桌面端弹出窗（Windows 托盘 / 悬浮快审）</h2>
+        <span class="mono">3 种可定制风格 · 与 Web 主端视觉同源</span>
+      </div>
+      <div class="desktop-stage">
+        <div class="desktop-wallpaper-hint">
+          <span>模拟 Windows 桌面环境（工作台最小化在托盘，Agent 推送新条目时弹出）</span>
+          <span class="mono" id="popup-style-tag">style: floating-preview</span>
+        </div>
+        <div class="popup-wrap align-corner" id="popup-container"></div>
+        <div class="taskbar">
+          <span>Windows 任务栏模拟</span>
+          <span class="mono">ab 托盘在线 · /mcp + SSE · 3 待审</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script src="./shared-data.js"></script>
+<script>
+  const item = window.AGENT_BENCH_DATA.items[0];
+  const state = {
+    theme: "framed",
+    popupStyle: "preview", // preview | compact | spotlight
+    embedPair: 0,
+    embedSlider: 50,
+    embedStatus: "pending",
+    embedNote: "",
+    popupStatus: "pending",
+    popupNote: ""
+  };
+
+  function setTheme(t, btn) {
+    state.theme = t;
+    document.body.setAttribute("data-theme", t);
+    document.querySelectorAll("#theme-seg button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+  }
+
+  function setPopupStyle(s, btn) {
+    state.popupStyle = s;
+    document.querySelectorAll("#popup-seg button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderPopup();
+  }
+
+  function renderEmbed() {
+    const pair = item.pairs[state.embedPair];
+    document.getElementById("embed-panel").innerHTML = `
+      <div class="embed-bar">
+        <div style="min-width:0">
+          <div style="font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.title}</div>
+          <div class="mono" style="font-size:10.5px;color:var(--muted)">${item.id} · ${pair.refType.toUpperCase()} 引用</div>
+        </div>
+        <span class="pill ${state.embedStatus==='approved'?'pill-ok':state.embedStatus==='changes_requested'?'pill-err':'pill-warn'}">${state.embedStatus==='pending'?'待审':state.embedStatus==='approved'?'已通过':'已打回'}</span>
+      </div>
+      <div class="embed-body">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+          ${item.pairs.map((p, idx) => `<button class="btn ${idx===state.embedPair?'btn-primary':''}" style="height:25px;padding:0 8px;font-size:11px" onclick="state.embedPair=${idx};renderEmbed()">${idx+1}. ${p.label}</button>`).join("")}
+        </div>
+        <div class="mini-slider" id="embed-slider">
+          <img src="${pair.beforeImg}" />
+          <div class="mini-clip" id="embed-clip" style="clip-path:inset(0 0 0 ${state.embedSlider}%)"><img src="${pair.afterImg}" /></div>
+          <div class="mini-line" id="embed-line" style="left:${state.embedSlider}%"></div>
+          <div class="mini-knob" id="embed-knob" style="left:${state.embedSlider}%">↔</div>
+        </div>
+        <div class="mono" style="font-size:10.5px;color:var(--muted);word-break:break-all;">
+          改后: ${pair.afterRef}
+        </div>
+      </div>
+      <div class="embed-foot">
+        <input class="input-sm" value="${state.embedNote.replace(/"/g,'&quot;')}" oninput="state.embedNote=this.value" placeholder="在宿主侧栏直接写修改批注…" />
+        <div style="display:flex;justify-content:space-between;gap:6px;">
+          <button class="btn" onclick="alert('将在完整 WebUI 打开 /items/rev-041')">全屏打开</button>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-danger" onclick="embedAct('changes_requested')">打回</button>
+            <button class="btn btn-primary" onclick="embedAct('approved')">通过</button>
+          </div>
+        </div>
+      </div>`;
+    bindMiniSlider();
+  }
+
+  function embedAct(dec) {
+    state.embedStatus = dec;
+    document.getElementById("embed-receipt").innerHTML = `<div class="chat-msg"><div class="chat-role">tool_result · agent_bench</div><span class="mono">${JSON.stringify({ item_id: item.id, decision: dec, comment: state.embedNote || "ok" })}</span></div>`;
+    renderEmbed();
+  }
+
+  function bindMiniSlider() {
+    const box = document.getElementById("embed-slider");
+    if (!box) return;
+    let down = false;
+    function move(x) {
+      const r = box.getBoundingClientRect();
+      const p = Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100));
+      state.embedSlider = p;
+      document.getElementById("embed-clip").style.clipPath = `inset(0 0 0 ${p}%)`;
+      document.getElementById("embed-line").style.left = p + "%";
+      document.getElementById("embed-knob").style.left = p + "%";
+    }
+    box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); move(e.clientX); });
+    box.addEventListener("pointermove", e => { if (down) move(e.clientX); });
+    box.addEventListener("pointerup", () => { down = false; });
+  }
+
+  function popupAct(dec) {
+    state.popupStatus = dec;
+    renderPopup();
+  }
+
+  function renderPopup() {
+    const wrap = document.getElementById("popup-container");
+    const tag = document.getElementById("popup-style-tag");
+    const pair = item.pairs[0];
+    const badge = `<span class="pill ${state.popupStatus==='approved'?'pill-ok':state.popupStatus==='changes_requested'?'pill-err':'pill-warn'}">${state.popupStatus==='pending'?'等待拍板':state.popupStatus==='approved'?'已放行':'已打回'}</span>`;
+
+    if (state.popupStyle === "compact") {
+      tag.textContent = "style: compact-toast（右下角轻量快审卡）";
+      wrap.className = "popup-wrap align-corner";
+      wrap.innerHTML = `
+        <div class="popup-card popup-compact">
+          <div class="p-head">
+            <div style="display:flex;align-items:center;gap:8px;"><strong style="font-size:13px">agent-bench</strong><span class="mono" style="font-size:11px;color:var(--muted)">${item.project}</span></div>
+            ${badge}
+          </div>
+          <div class="p-body">
+            <div style="font-weight:600;font-size:13.5px">${item.title}</div>
+            <div style="font-size:12px;color:var(--muted)">${item.pairs.length} 组截图对比待验收 · Agent 阻塞等待中</div>
+            <input class="input-sm" value="${state.popupNote.replace(/"/g,'&quot;')}" oninput="state.popupNote=this.value" placeholder="快速回复或打回原因…" />
+          </div>
+          <div class="p-foot">
+            <button class="btn" onclick="setPopupStyle('preview', document.querySelectorAll('#popup-seg button')[0])">展开看图</button>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-danger" onclick="popupAct('changes_requested')">打回</button>
+              <button class="btn btn-primary" onclick="popupAct('approved')">直接通过</button>
+            </div>
+          </div>
+        </div>`;
+    } else if (state.popupStyle === "preview") {
+      tag.textContent = "style: floating-preview（右下角悬浮看图小窗）";
+      wrap.className = "popup-wrap align-corner";
+      wrap.innerHTML = `
+        <div class="popup-card popup-preview">
+          <div class="p-head">
+            <div><strong style="font-size:13px">${item.title}</strong><div class="mono" style="font-size:10.5px;color:var(--muted)">${item.id} · ${item.source}</div></div>
+            ${badge}
+          </div>
+          <div class="p-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div><div class="mono" style="font-size:10px;color:var(--muted);margin-bottom:4px">改前 BEFORE</div><img src="${pair.beforeImg}" style="width:100%;border-radius:6px;border:1px solid var(--border);display:block;background:#fff" /></div>
+              <div><div class="mono" style="font-size:10px;color:var(--muted);margin-bottom:4px">改后 AFTER</div><img src="${pair.afterImg}" style="width:100%;border-radius:6px;border:1px solid var(--border);display:block;background:#fff" /></div>
+            </div>
+            <input class="input-sm" value="${state.popupNote.replace(/"/g,'&quot;')}" oninput="state.popupNote=this.value" placeholder="输入批注（不切窗口就能直接打回给 Agent）…" />
+          </div>
+          <div class="p-foot">
+            <span class="mono" style="font-size:11px;color:var(--muted)">1 / 3 组 · 快捷键 A/R</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-danger" onclick="popupAct('changes_requested')">打回</button>
+              <button class="btn btn-primary" onclick="popupAct('approved')">验收通过</button>
+            </div>
+          </div>
+        </div>`;
+    } else {
+      tag.textContent = "style: spotlight-modal（快捷键居中呼出速审窗，类似 Raycast）";
+      wrap.className = "popup-wrap align-center";
+      wrap.innerHTML = `
+        <div class="popup-card popup-spotlight">
+          <div class="p-head">
+            <div style="display:flex;align-items:center;gap:8px;"><span class="mono" style="padding:2px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-size:11px">Alt+Space</span><strong style="font-size:13.5px">${item.title}</strong></div>
+            ${badge}
+          </div>
+          <div class="p-body">
+            <div style="font-size:12.5px;color:var(--muted)">${item.summary}</div>
+            <img src="${pair.afterImg}" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff" />
+            <input class="input-sm" value="${state.popupNote.replace(/"/g,'&quot;')}" oninput="state.popupNote=this.value" placeholder="回车提交确认，或输入打回批注…" />
+          </div>
+          <div class="p-foot">
+            <span class="mono" style="font-size:11px;color:var(--muted)">Esc 隐藏 · Tab 切换下条待审</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-danger" onclick="popupAct('changes_requested')">打回修改</button>
+              <button class="btn btn-primary" onclick="popupAct('approved')">通过并下一条</button>
+            </div>
+          </div>
+        </div>`;
+    }
+  }
+
+  renderEmbed();
+  renderPopup();
+</script>
+</body>
+</html>

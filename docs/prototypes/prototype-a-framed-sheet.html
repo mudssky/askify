@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 方案 A — Framed Sheet（清爽亮色工作纸）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ground: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --active: #e8eef2;
+    --border: #e3e8ec;
+    --rule: #eef1f4;
+    --control: #cdd4db;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-soft: #e6f2f5;
+    --positive: #1e7b4f;
+    --positive-bg: #e3f7ec;
+    --negative: #c4242a;
+    --negative-bg: #fdecec;
+    --warning: #92400e;
+    --warning-bg: #fef6e4;
+    --radius-sheet: 16px;
+    --radius-card: 8px;
+    --radius-ctrl: 6px;
+    --font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--ground); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button, input, textarea { font: inherit; color: inherit; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* L-shaped tinted frame: no rule between sidebar and topbar */
+  .app { display: grid; grid-template-columns: 208px 1fr; grid-template-rows: 48px 1fr; height: 100vh; overflow: hidden; }
+
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+  .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 600; font-family: var(--font-mono); }
+  .brand-name { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+  .brand-tag { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 20px 0 8px; }
+  .topbar-left { display: flex; align-items: center; gap: 16px; }
+  .ws-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-ctrl); background: rgba(255,255,255,0.7); border: 1px solid var(--border); font-size: 12px; color: var(--text); }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--positive); }
+  .topbar-right { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .endpoint-chip { padding: 3px 8px; border-radius: var(--radius-ctrl); background: var(--raised); border: 1px solid var(--border); font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+  .sidebar { padding: 8px 12px 16px; display: flex; flex-direction: column; justify-content: space-between; }
+  .nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .nav-label { font-size: 11px; color: var(--muted); padding: 10px 10px 6px; font-weight: 500; }
+  .nav-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-ctrl); background: transparent; cursor: pointer; text-align: left; font-size: 13px; color: var(--muted); transition: background 0.12s; }
+  .nav-btn:hover { background: rgba(19,21,24,0.04); color: var(--text); }
+  .nav-btn.active { background: var(--active); color: var(--text); font-weight: 600; }
+  .nav-count { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+  .nav-btn.active .nav-count { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .sidebar-foot { padding: 10px; border-radius: var(--radius-card); background: rgba(255,255,255,0.55); border: 1px solid var(--border); font-size: 11px; color: var(--muted); line-height: 1.55; }
+  .sidebar-foot strong { color: var(--text); font-weight: 500; display: block; margin-bottom: 2px; }
+
+  /* Inset white sheet: signature Framed Sheet move */
+  .sheet-wrap { padding: 0 8px 8px 0; overflow: hidden; display: flex; }
+  .sheet { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sheet); display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Review split inside the white sheet */
+  .review-split { display: grid; grid-template-columns: 280px 1fr; flex: 1; min-height: 0; }
+  .queue-col { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+  .queue-head { padding: 14px 16px 0; border-bottom: 1px solid var(--border); }
+  .queue-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .queue-title-row h1 { font-size: 16px; font-weight: 600; }
+  .tabs { display: flex; gap: 16px; }
+  .tab { position: relative; border: 0; background: none; padding: 0 0 10px; cursor: pointer; font-size: 13px; color: var(--muted); }
+  .tab.active { color: var(--text); font-weight: 600; }
+  .tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
+
+  .queue-list { flex: 1; overflow-y: auto; }
+  .q-item { width: 100%; border: 0; border-bottom: 1px solid var(--rule); background: transparent; text-align: left; padding: 13px 16px; cursor: pointer; display: block; transition: background 0.1s; }
+  .q-item:hover { background: var(--raised); }
+  .q-item.selected { background: var(--accent-soft); }
+  .q-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .kind-tag { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .q-item.selected .kind-tag { color: var(--accent); font-weight: 500; }
+  .q-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 6px; line-height: 1.4; }
+  .q-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+  .status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 500; }
+  .status-pending { background: var(--warning-bg); color: var(--warning); }
+  .status-approved { background: var(--positive-bg); color: var(--positive); }
+  .status-changes_requested { background: var(--negative-bg); color: var(--negative); }
+  .status-answered { background: var(--accent-soft); color: var(--accent); }
+
+  /* Main review workspace */
+  .detail-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .detail-head { padding: 16px 24px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .detail-head h2 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .detail-sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .wait-pill { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--warning-bg); color: var(--warning); }
+
+  .detail-body { flex: 1; overflow-y: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .summary-box { font-size: 13px; color: var(--muted); background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: 10px 14px; }
+
+  /* Toolbar for visual diff */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .seg-group { display: inline-flex; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-ctrl); padding: 2px; gap: 2px; }
+  .seg-btn { border: 0; background: transparent; padding: 5px 10px; border-radius: 4px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .seg-btn.active { background: var(--surface); color: var(--text); font-weight: 500; border: 1px solid var(--border); margin: -1px; }
+
+  /* Pair strip */
+  .pair-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pair-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--radius-ctrl); border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 12px; }
+  .pair-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .ref-badge { font-family: var(--font-mono); font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--raised); color: var(--muted); border: 1px solid var(--border); }
+
+  /* Visual Diff Canvas */
+  .canvas-frame { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .canvas-meta { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted); gap: 12px; flex-wrap: wrap; }
+  .canvas-stage { padding: 20px; overflow: auto; min-height: 360px; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
+  .canvas-stage.bg-dark { background: #16191d; }
+  .canvas-stage.bg-light { background: #eef1f4; }
+  .canvas-stage.bg-checker {
+    background-color: #e6eaee;
+    background-image: linear-gradient(45deg, #d7dde3 25%, transparent 25%), linear-gradient(-45deg, #d7dde3 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d7dde3 75%), linear-gradient(-45deg, transparent 75%, #d7dde3 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+
+  .sbs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; transform-origin: top center; }
+  .img-pane { display: flex; flex-direction: column; gap: 6px; }
+  .img-cap { display: flex; justify-content: space-between; font-size: 11px; font-family: var(--font-mono); color: #9aa4b2; }
+  .bg-light .img-cap, .bg-checker .img-cap { color: var(--muted); }
+  .img-pane img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid rgba(128,128,128,0.28); background: #fff; }
+
+  /* Slider comparison */
+  .slider-box { position: relative; width: 100%; max-width: 720px; aspect-ratio: 640 / 420; border-radius: 8px; overflow: hidden; border: 1px solid rgba(128,128,128,0.3); user-select: none; cursor: ew-resize; background: #fff; }
+  .slider-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .slider-after-clip { position: absolute; inset: 0; overflow: hidden; }
+  .slider-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); pointer-events: none; }
+  .slider-knob { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 11px; font-family: var(--font-mono); border: 2px solid #fff; pointer-events: none; }
+  .slider-badge { position: absolute; top: 10px; padding: 2px 8px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; background: rgba(19,21,24,0.75); color: #fff; pointer-events: none; }
+  .slider-badge.left { left: 10px; }
+  .slider-badge.right { right: 10px; }
+
+  /* Toggle mode */
+  .toggle-box { position: relative; width: 100%; max-width: 720px; cursor: pointer; }
+  .toggle-box img { width: 100%; display: block; border-radius: 8px; border: 1px solid rgba(128,128,128,0.3); }
+
+  /* Prototype iframe */
+  .proto-shell { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .proto-urlbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 12px; gap: 10px; }
+  .proto-stage { background: var(--raised); padding: 16px; display: flex; justify-content: center; }
+  .proto-stage iframe { height: 380px; border: 1px solid var(--border); border-radius: 8px; background: #fff; transition: width 0.2s; }
+
+  /* Question card */
+  .q-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text); }
+  .opt-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+  .opt-card { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 12px 14px; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; background: var(--surface); }
+  .opt-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .opt-card input { margin-top: 3px; accent-color: var(--accent); }
+  .opt-title { font-size: 13px; font-weight: 500; }
+  .opt-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Docked decision bar */
+  .decision-bar { border-top: 1px solid var(--border); padding: 12px 24px; background: var(--surface); display: flex; align-items: center; gap: 12px; }
+  .decision-input { flex: 1; height: 36px; padding: 0 12px; border: 1px solid var(--control); border-radius: var(--radius-ctrl); background: var(--surface); font-size: 13px; outline: none; }
+  .decision-input:focus { border-color: var(--accent); }
+  .btn { height: 36px; padding: 0 14px; border-radius: var(--radius-ctrl); border: 1px solid var(--control); background: var(--surface); font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn:hover { background: var(--raised); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { filter: brightness(0.95); background: var(--accent); }
+  .btn-danger { color: var(--negative); border-color: #f0b8ba; background: var(--surface); }
+  .btn-danger:hover { background: var(--negative-bg); }
+  .kbd { font-family: var(--font-mono); font-size: 10px; padding: 1px 4px; border-radius: 3px; border: 1px solid currentColor; opacity: 0.65; }
+
+  /* Telemetry & Skills view */
+  .obs-wrap { padding: 20px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px; }
+  .obs-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .obs-head h1 { font-size: 20px; font-weight: 600; }
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+  .kpi-cell { padding: 14px 18px; border-right: 1px solid var(--border); background: var(--surface); }
+  .kpi-cell:last-child { border-right: 0; }
+  .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
+  .kpi-val { font-size: 26px; font-weight: 400; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .obs-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; }
+  .section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  td { padding: 10px 6px; border-bottom: 1px solid var(--rule); }
+  th.num, td.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* Receipt Drawer */
+  .receipt-banner { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--raised); padding: 12px 14px; font-size: 12px; }
+  .receipt-banner pre { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; overflow-x: auto; color: var(--text); line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="brand">
+    <div class="mark">ab</div>
+    <div>
+      <div class="brand-name">agent-bench</div>
+      <div class="brand-tag">方案 A · Framed Sheet</div>
+    </div>
+  </div>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="ws-pill"><span class="dot-live"></span> dev-workspace <span class="mono" style="color:var(--muted)">· Tailnet</span></div>
+      <span class="endpoint-chip">HTTP + SSE · /mcp ready</span>
+    </div>
+    <div class="topbar-right">
+      <span>引用模式：默认不存文件副本</span>
+      <span class="endpoint-chip">ntfy 门铃：可选已就绪</span>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div>
+      <div class="nav-label">工作桌面</div>
+      <div class="nav-group">
+        <button class="nav-btn active" data-view="review" onclick="switchView('review', this)">
+          <span>待审与反馈</span>
+          <span class="nav-count" id="nav-pending-count">3</span>
+        </button>
+        <button class="nav-btn" data-view="telemetry" onclick="switchView('telemetry', this)">
+          <span>工作区观测 (V1.1)</span>
+          <span class="nav-count">0.4</span>
+        </button>
+        <button class="nav-btn" data-view="skills" onclick="switchView('skills', this)">
+          <span>Skills 扩展 (规划)</span>
+          <span class="nav-count">4</span>
+        </button>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <strong>Framed Sheet 风格特征</strong>
+      低饱和蓝灰 L 型外框 + 内缩纯白工作纸 + 零阴影 + &lt;3% 品牌青绿点缀，适合白天长时间看图与阅读方案。
+    </div>
+  </aside>
+
+  <main class="sheet-wrap">
+    <div class="sheet" id="sheet-root"></div>
+  </main>
+</div>
+
+<script src="./shared-data.js"></script>
+<script>
+  const state = {
+    view: "review",
+    tab: "pending",
+    items: JSON.parse(JSON.stringify(window.AGENT_BENCH_DATA.items)),
+    selectedId: "rev-041",
+    pairIndex: 0,
+    diffMode: "sbs",     // sbs | slider | toggle
+    canvasBg: "dark",    // dark | light | checker
+    zoom: 1,
+    sliderPos: 50,
+    toggleShowAfter: true,
+    protoViewport: "desktop",
+    selectedOption: "token-cookie",
+    commentDraft: "",
+    lastReceipt: null
+  };
+
+  function pendingCount() {
+    return state.items.filter(i => i.status === "pending").length;
+  }
+
+  function switchView(view, btn) {
+    state.view = view;
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+    render();
+  }
+
+  function filteredItems() {
+    if (state.tab === "pending") return state.items.filter(i => i.status === "pending");
+    if (state.tab === "done") return state.items.filter(i => i.status !== "pending");
+    return state.items;
+  }
+
+  function statusLabel(status) {
+    return {
+      pending: "待处理",
+      approved: "已通过",
+      changes_requested: "已打回",
+      answered: "已回复"
+    }[status] || status;
+  }
+
+  function kindLabel(kind) {
+    return {
+      "visual-diff": "visual-diff",
+      "prototype": "prototype · url",
+      "question": "decision"
+    }[kind] || kind;
+  }
+
+  function submitDecision(decision) {
+    const item = state.items.find(i => i.id === state.selectedId);
+    if (!item) return;
+    const comment = state.commentDraft.trim();
+    if (decision === "changes_requested" && !comment) {
+      const input = document.getElementById("decision-input");
+      if (input) { input.focus(); input.placeholder = "请先写一句打回修改意见，再点击打回…"; }
+      return;
+    }
+    item.status = decision;
+    item.waiting = false;
+    const receipt = {
+      item_id: item.id,
+      decision,
+      comment: comment || (decision === "approved" ? "验收通过" : ""),
+      selected_option: item.kind === "question" ? state.selectedOption : undefined,
+      target_pair: item.kind === "visual-diff" ? item.pairs[state.pairIndex].id : undefined,
+      decided_at: new Date().toISOString()
+    };
+    item.feedback = receipt;
+    state.lastReceipt = receipt;
+    state.commentDraft = "";
+    render();
+  }
+
+  function renderReview() {
+    const list = filteredItems();
+    if (!list.some(i => i.id === state.selectedId) && list.length > 0) {
+      state.selectedId = list[0].id;
+      state.pairIndex = 0;
+    }
+    const item = state.items.find(i => i.id === state.selectedId);
+
+    const queueHtml = list.length ? list.map(i => `
+      <button class="q-item ${i.id === state.selectedId ? 'selected' : ''}" onclick="selectItem('${i.id}')">
+        <div class="q-top">
+          <span class="kind-tag">${kindLabel(i.kind)}</span>
+          <span class="status-pill status-${i.status}">${statusLabel(i.status)}</span>
+        </div>
+        <div class="q-title">${i.title}</div>
+        <div class="q-meta">
+          <span>${i.project}</span>
+          <span>${i.createdAt}</span>
+        </div>
+      </button>
+    `).join("") : `<div style="padding:36px 20px;text-align:center;color:var(--muted);font-size:13px;">全部待审条目已清零</div>`;
+
+    let detailHtml = `<div style="padding:48px;color:var(--muted);text-align:center;">选择左侧一条待审条目开始处理</div>`;
+    if (item) {
+      let bodyContent = "";
+      if (item.kind === "visual-diff") {
+        const pair = item.pairs[state.pairIndex] || item.pairs[0];
+        const refTag = pair.refType === "url" ? "URL 链接" : "本地路径引用";
+        let stageInner = "";
+        if (state.diffMode === "sbs") {
+          stageInner = `
+            <div class="sbs-grid" style="transform:scale(${state.zoom})">
+              <div class="img-pane">
+                <div class="img-cap"><span>改前 · BEFORE</span><span>${pair.dimensions}</span></div>
+                <img src="${pair.beforeImg}" alt="Before" />
+              </div>
+              <div class="img-pane">
+                <div class="img-cap"><span>改后 · AFTER</span><span>${pair.dimensions}</span></div>
+                <img src="${pair.afterImg}" alt="After" />
+              </div>
+            </div>`;
+        } else if (state.diffMode === "slider") {
+          stageInner = `
+            <div class="slider-box" id="slider-box" style="transform:scale(${state.zoom})">
+              <img src="${pair.beforeImg}" alt="Before" />
+              <div class="slider-after-clip" id="slider-clip" style="clip-path:inset(0 0 0 ${state.sliderPos}%)">
+                <img src="${pair.afterImg}" alt="After" />
+              </div>
+              <span class="slider-badge left">改前 BEFORE</span>
+              <span class="slider-badge right">改后 AFTER</span>
+              <div class="slider-line" id="slider-line" style="left:${state.sliderPos}%"></div>
+              <div class="slider-knob" id="slider-knob" style="left:${state.sliderPos}%">↔</div>
+            </div>`;
+        } else {
+          stageInner = `
+            <div class="toggle-box" onclick="toggleDiffImage()" style="transform:scale(${state.zoom})">
+              <img src="${state.toggleShowAfter ? pair.afterImg : pair.beforeImg}" alt="Toggle" />
+              <span class="slider-badge left">${state.toggleShowAfter ? '当前：改后 AFTER（点击切换改前）' : '当前：改前 BEFORE（点击切换改后）'}</span>
+            </div>`;
+        }
+
+        bodyContent = `
+          <div class="pair-strip">
+            ${item.pairs.map((p, idx) => `
+              <button class="pair-chip ${idx === state.pairIndex ? 'active' : ''}" onclick="selectPair(${idx})">
+                <span>${idx + 1}. ${p.label}</span>
+                <span class="ref-badge">${p.refType === 'url' ? 'URL' : 'PATH'}</span>
+              </button>
+            `).join("")}
+          </div>
+          <div class="toolbar">
+            <div class="seg-group">
+              <button class="seg-btn ${state.diffMode === 'sbs' ? 'active' : ''}" onclick="setDiffMode('sbs')">并排对比</button>
+              <button class="seg-btn ${state.diffMode === 'slider' ? 'active' : ''}" onclick="setDiffMode('slider')">卷帘滑块</button>
+              <button class="seg-btn ${state.diffMode === 'toggle' ? 'active' : ''}" onclick="setDiffMode('toggle')">点击切换</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <div class="seg-group">
+                <button class="seg-btn ${state.canvasBg === 'dark' ? 'active' : ''}" onclick="setCanvasBg('dark')">深底</button>
+                <button class="seg-btn ${state.canvasBg === 'light' ? 'active' : ''}" onclick="setCanvasBg('light')">浅底</button>
+                <button class="seg-btn ${state.canvasBg === 'checker' ? 'active' : ''}" onclick="setCanvasBg('checker')">棋盘</button>
+              </div>
+              <div class="seg-group">
+                <button class="seg-btn ${state.zoom === 1 ? 'active' : ''}" onclick="setZoom(1)">100%</button>
+                <button class="seg-btn ${state.zoom === 1.2 ? 'active' : ''}" onclick="setZoom(1.2)">120%</button>
+              </div>
+            </div>
+          </div>
+          <div class="canvas-frame">
+            <div class="canvas-meta mono">
+              <span>${refTag} · 改前: ${pair.beforeRef}</span>
+              <span>改后: ${pair.afterRef}</span>
+            </div>
+            <div class="canvas-stage bg-${state.canvasBg}">${stageInner}</div>
+          </div>`;
+      } else if (item.kind === "prototype") {
+        bodyContent = `
+          <div class="toolbar">
+            <div class="seg-group">
+              <button class="seg-btn ${state.protoViewport === 'desktop' ? 'active' : ''}" onclick="setProtoVp('desktop')">桌面视口 100%</button>
+              <button class="seg-btn ${state.protoViewport === 'mobile' ? 'active' : ''}" onclick="setProtoVp('mobile')">移动视口 390px</button>
+            </div>
+            <span class="mono" style="font-size:12px;color:var(--muted)">URL 引用 · 零拷贝代理</span>
+          </div>
+          <div class="proto-shell">
+            <div class="proto-urlbar">
+              <span class="mono" style="color:var(--muted)">${item.url}</span>
+              <span class="ref-badge">iframe sandbox</span>
+            </div>
+            <div class="proto-stage">
+              <iframe style="width:${state.protoViewport === 'mobile' ? '390px' : '100%'}" sandbox="allow-scripts" srcdoc="${item.htmlSrcDoc.replace(/"/g, '&quot;')}"></iframe>
+            </div>
+          </div>`;
+      } else if (item.kind === "question") {
+        bodyContent = `
+          <div class="q-body">
+            ${item.body.map(line => `<p>${line}</p>`).join("")}
+            <div class="opt-list">
+              ${item.options.map(opt => `
+                <label class="opt-card ${state.selectedOption === opt.key ? 'selected' : ''}" onclick="selectOpt('${opt.key}')">
+                  <input type="radio" name="qopt" ${state.selectedOption === opt.key ? 'checked' : ''} />
+                  <div>
+                    <div class="opt-title">${opt.label}</div>
+                    <div class="opt-desc">${opt.desc}</div>
+                  </div>
+                </label>
+              `).join("")}
+            </div>
+          </div>`;
+      }
+
+      const receiptHtml = state.lastReceipt && state.lastReceipt.item_id === item.id ? `
+        <div class="receipt-banner">
+          <strong>已生成结构化回执（已唤醒 CLI / MCP 等待进程）</strong>
+          <pre>${JSON.stringify(state.lastReceipt, null, 2)}</pre>
+        </div>` : "";
+
+      detailHtml = `
+        <div class="detail-head">
+          <div>
+            <h2>${item.title}</h2>
+            <div class="detail-sub">
+              <span class="mono">${item.id}</span>
+              <span class="mono">${item.project}</span>
+              <span>来源：${item.source}</span>
+              ${item.waiting ? `<span class="wait-pill">Agent 阻塞等待回执中</span>` : ""}
+            </div>
+          </div>
+          <span class="status-pill status-${item.status}">${statusLabel(item.status)}</span>
+        </div>
+        <div class="detail-body">
+          <div class="summary-box">${item.summary}</div>
+          ${bodyContent}
+          ${receiptHtml}
+        </div>
+        <div class="decision-bar">
+          <input id="decision-input" class="decision-input" value="${state.commentDraft.replace(/"/g, '&quot;')}"
+            oninput="state.commentDraft = this.value"
+            placeholder="${item.kind === 'question' ? '补充决策说明（可选）…' : '写下具体修改批注（打回时必填，通过时可选）…'}" />
+          ${item.kind === "question"
+            ? `<button class="btn btn-primary" onclick="submitDecision('answered')">提交决策回执 <span class="kbd">↵</span></button>`
+            : `<button class="btn btn-danger" onclick="submitDecision('changes_requested')">打回修改</button>
+               <button class="btn btn-primary" onclick="submitDecision('approved')">验收通过</button>`
+          }
+        </div>`;
+    }
+
+    return `
+      <div class="review-split">
+        <div class="queue-col">
+          <div class="queue-head">
+            <div class="queue-title-row">
+              <h1>审阅队列</h1>
+              <span class="mono" style="font-size:12px;color:var(--muted)">${list.length} 条</span>
+            </div>
+            <div class="tabs">
+              <button class="tab ${state.tab === 'pending' ? 'active' : ''}" onclick="setTab('pending')">待处理 (${pendingCount()})</button>
+              <button class="tab ${state.tab === 'done' ? 'active' : ''}" onclick="setTab('done')">已处理</button>
+              <button class="tab ${state.tab === 'all' ? 'active' : ''}" onclick="setTab('all')">全部</button>
+            </div>
+          </div>
+          <div class="queue-list">${queueHtml}</div>
+        </div>
+        <div class="detail-col">${detailHtml}</div>
+      </div>`;
+  }
+
+  function renderTelemetry() {
+    const t = window.AGENT_BENCH_DATA.telemetry;
+    const totalCalls = t.commands.reduce((s, c) => s + c.calls, 0);
+    const failedCalls = t.commands.reduce((s, c) => s + c.failed, 0);
+    const activeTasks = t.tasks.filter(x => x.status !== "completed").length;
+    const zombieCount = t.specs.filter(x => x.status === "zombie").length;
+
+    return `
+      <div class="obs-wrap">
+        <div class="obs-head">
+          <div>
+            <h1>工作区观测 · ${t.workspace}</h1>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">只读消费 FernFlow v${t.fernflowVersion} JSON 契约与 .runtime/events-*.jsonl · 最近 ${t.windowDays} 天</div>
+          </div>
+          <span class="endpoint-chip">Adapter: fernflow (只读)</span>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-cell"><div class="kpi-label">活跃任务</div><div class="kpi-val">${activeTasks}</div><div class="kpi-sub">总计 ${t.tasks.length} 条任务</div></div>
+          <div class="kpi-cell"><div class="kpi-label">CLI 总调用</div><div class="kpi-val">${totalCalls}</div><div class="kpi-sub">最近 ${t.windowDays} 天全量重算</div></div>
+          <div class="kpi-cell"><div class="kpi-label">命令失败数</div><div class="kpi-val" style="color:${failedCalls ? 'var(--negative)' : 'var(--text)'}">${failedCalls}</div><div class="kpi-sub">失败率 ${((failedCalls / totalCalls) * 100).toFixed(1)}%</div></div>
+          <div class="kpi-cell"><div class="kpi-label">僵尸 Spec</div><div class="kpi-val" style="color:${zombieCount ? 'var(--warning)' : 'var(--text)'}">${zombieCount}</div><div class="kpi-sub">${t.windowDays} 天零命中</div></div>
+        </div>
+        <div class="obs-grid">
+          <div>
+            <div class="section-title"><span>任务清单</span><span class="mono" style="font-size:12px;color:var(--muted)">${t.tasks.length} 项</span></div>
+            <table>
+              <thead><tr><th>任务</th><th>域</th><th>状态</th><th class="num">优先级</th></tr></thead>
+              <tbody>
+                ${t.tasks.map(task => `
+                  <tr>
+                    <td><div style="font-weight:500">${task.title}</div><div class="mono" style="font-size:11px;color:var(--muted)">${task.dir}</div></td>
+                    <td class="mono">${task.scope}</td>
+                    <td><span class="status-pill ${task.status === 'completed' ? 'status-approved' : task.status === 'in_progress' ? 'status-answered' : 'status-pending'}">${task.status}</span></td>
+                    <td class="num">${task.priority}</td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <div class="section-title"><span>Spec 召回与体检</span><span class="mono" style="font-size:12px;color:var(--muted)">${t.specs.length} 篇</span></div>
+            <table>
+              <thead><tr><th>规范路径</th><th class="num">命中</th><th class="num">体积</th><th>健康</th></tr></thead>
+              <tbody>
+                ${t.specs.map(sp => `
+                  <tr>
+                    <td class="mono" style="font-size:12px">${sp.path}</td>
+                    <td class="num">${sp.hits}</td>
+                    <td class="num">${(sp.bytes / 1024).toFixed(1)} KB</td>
+                    <td><span class="status-pill ${sp.status === 'healthy' ? 'status-approved' : sp.status === 'oversized' ? 'status-changes_requested' : 'status-pending'}">${sp.status}</span></td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderSkills() {
+    const skills = window.AGENT_BENCH_DATA.telemetry.skills;
+    return `
+      <div class="obs-wrap">
+        <div class="obs-head">
+          <div>
+            <h1>Skills 扩展台（后续迭代占位）</h1>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">展示 agent-bench 综合扩展能力：本地已安装 Skill 状态、stageHooks 命中频次与版本核对。</div>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Skill 名称</th><th>层级</th><th>版本</th><th class="num">近 30 天触发</th><th>状态</th></tr></thead>
+          <tbody>
+            ${skills.map(s => `
+              <tr>
+                <td class="mono" style="font-weight:500">${s.name}</td>
+                <td>${s.scope}</td>
+                <td class="mono">${s.version}</td>
+                <td class="num">${s.fired}</td>
+                <td><span class="status-pill status-approved">${s.status}</span></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function bindSlider() {
+    const box = document.getElementById("slider-box");
+    if (!box) return;
+    let dragging = false;
+    function update(clientX) {
+      const rect = box.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      state.sliderPos = pct;
+      const clip = document.getElementById("slider-clip");
+      const line = document.getElementById("slider-line");
+      const knob = document.getElementById("slider-knob");
+      if (clip) clip.style.clipPath = `inset(0 0 0 ${pct}%)`;
+      if (line) line.style.left = pct + "%";
+      if (knob) knob.style.left = pct + "%";
+    }
+    box.addEventListener("pointerdown", e => { dragging = true; box.setPointerCapture(e.pointerId); update(e.clientX); });
+    box.addEventListener("pointermove", e => { if (dragging) update(e.clientX); });
+    box.addEventListener("pointerup", () => { dragging = false; });
+  }
+
+  function selectItem(id) { state.selectedId = id; state.pairIndex = 0; render(); }
+  function setTab(t) { state.tab = t; render(); }
+  function selectPair(idx) { state.pairIndex = idx; render(); }
+  function setDiffMode(m) { state.diffMode = m; render(); }
+  function setCanvasBg(b) { state.canvasBg = b; render(); }
+  function setZoom(z) { state.zoom = z; render(); }
+  function toggleDiffImage() { state.toggleShowAfter = !state.toggleShowAfter; render(); }
+  function setProtoVp(vp) { state.protoViewport = vp; render(); }
+  function selectOpt(key) { state.selectedOption = key; render(); }
+
+  function render() {
+    document.getElementById("nav-pending-count").textContent = String(pendingCount());
+    const root = document.getElementById("sheet-root");
+    if (state.view === "review") root.innerHTML = renderReview();
+    else if (state.view === "telemetry") root.innerHTML = renderTelemetry();
+    else root.innerHTML = renderSkills();
+    bindSlider();
+  }
+
+  render();
+</script>
+</body>
+</html>

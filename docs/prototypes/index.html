@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · UI 原型方案对比台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: #111316; color: #eef1f5; overflow: hidden; }
+  .shell { display: flex; flex-direction: column; height: 100vh; }
+  .switcher { height: 46px; padding: 0 16px; background: #14171c; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+  .left { display: flex; align-items: center; gap: 14px; }
+  .title { font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .badge { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: #9aa4b2; }
+  .tabs { display: flex; gap: 4px; background: #0d0f12; padding: 3px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); }
+  .tab { border: 0; background: transparent; color: #9aa4b2; padding: 5px 12px; border-radius: 6px; font-size: 12.5px; cursor: pointer; transition: all 0.12s; }
+  .tab:hover { color: #fff; }
+  .tab.active { background: #222730; color: #fff; font-weight: 500; }
+  .right { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #9aa4b2; }
+  .link-btn { color: #cbd5e1; text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); font-size: 12px; }
+  .link-btn:hover { background: rgba(255,255,255,0.06); }
+  .frame-wrap { flex: 1; position: relative; }
+  iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="switcher">
+    <div class="left">
+      <div class="title"><span>agent-bench 原型评审</span><span class="badge">4 个交互视图</span></div>
+      <nav class="tabs">
+        <button class="tab active" onclick="loadProto('prototype-a-framed-sheet.html', this)">方案 A · 清爽工作纸</button>
+        <button class="tab" onclick="loadProto('prototype-b-darkroom.html', this)">方案 B · 暗房看图台</button>
+        <button class="tab" onclick="loadProto('prototype-c-editorial-desk.html', this)">方案 C · 暖纸工作桌</button>
+        <button class="tab" onclick="loadProto('prototype-d-embed-and-popup.html', this)">专项 D · 嵌入态 &amp; 桌面弹窗</button>
+      </nav>
+    </div>
+    <div class="right">
+      <span id="hint">均可直接拖动卷帘、切换条目与模拟审批回执</span>
+      <a class="link-btn" id="open-raw" href="./prototype-a-framed-sheet.html" target="_blank">独立标签打开 ↗</a>
+    </div>
+  </header>
+  <main class="frame-wrap">
+    <iframe id="viewer" src="./prototype-a-framed-sheet.html"></iframe>
+  </main>
+</div>
+<script>
+  function loadProto(file, btn) {
+    document.getElementById("viewer").src = "./" + file;
+    document.getElementById("open-raw").href = "./" + file;
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    btn.classList.add("active");
+  }
+</script>
+</body>
+</html>
