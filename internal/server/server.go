@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +37,8 @@ type Server struct {
 	maxArchiveBytes int64
 	token           string
 	version         string
+	bootID          string
+	uiHash          string
 	webFS           fs.FS
 	mux             *http.ServeMux
 	handler         http.Handler
@@ -54,6 +58,14 @@ func New(opts Options) *Server {
 		maxArchive = opts.MaxArchiveBytes
 	}
 
+	uiHash := ""
+	if opts.WebFS != nil {
+		if indexBytes, err := fs.ReadFile(opts.WebFS, "index.html"); err == nil {
+			sum := sha256.Sum256(indexBytes)
+			uiHash = hex.EncodeToString(sum[:6])
+		}
+	}
+
 	s := &Server{
 		store:           opts.Store,
 		blobs:           opts.Blobs,
@@ -61,6 +73,8 @@ func New(opts Options) *Server {
 		maxArchiveBytes: maxArchive,
 		token:           strings.TrimSpace(opts.Token),
 		version:         ver,
+		bootID:          fmt.Sprintf("%d", time.Now().UTC().UnixNano()),
+		uiHash:          uiHash,
 		webFS:           opts.WebFS,
 		mux:             http.NewServeMux(),
 	}
@@ -120,6 +134,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
 		"version":       s.version,
+		"boot_id":       s.bootID,
+		"ui_hash":       s.uiHash,
 		"mode":          mode.DefaultMode,
 		"queue_order":   mode.Queue.Order,
 		"pending_count": pending,
@@ -248,8 +264,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	ch, unsub := s.store.Bus().Subscribe(64)
 	defer unsub()
 
-	// 立即发送一条注释帧确保客户端收到连接建立信号。
-	_, _ = fmt.Fprint(w, ": connected\n\n")
+	// 立即下发短重连间隔与 hello 握手帧，方便前端检测服务重启/前端构建变更并自动补齐状态。
+	helloPayload, _ := json.Marshal(map[string]string{
+		"boot_id": s.bootID,
+		"ui_hash": s.uiHash,
+	})
+	_, _ = fmt.Fprintf(w, "retry: 1500\nevent: hello\ndata: %s\n\n", helloPayload)
 	flusher.Flush()
 
 	heartbeat := time.NewTicker(20 * time.Second)

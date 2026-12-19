@@ -6,6 +6,7 @@ import {
   defaultCompareViewForItem,
   detectStageMode,
   inferCandidateMediaKind,
+  matchSubmitShortcut,
   parseRuntimeEnv,
   selectNextItemAfterDecision,
   shouldAutoFocusIncoming,
@@ -140,6 +141,13 @@ describe('workbench core logic', () => {
     )
     expect(selectNextItemAfterDecision(list, 'ab-1', true)).toBe('ab-2')
     expect(selectNextItemAfterDecision(list, 'ab-1', false)).toBe('ab-1')
+    // 当队列全部清零且开启 autoAdvance 时应返回 null，切入「全部已处理完毕」态
+    const allDone = [
+      makeItem({ id: 'ab-1', status: 'approved' }),
+      makeItem({ id: 'ab-2', status: 'answered' }),
+    ]
+    expect(selectNextItemAfterDecision(allDone, 'ab-2', true)).toBeNull()
+    expect(selectNextItemAfterDecision(allDone, 'ab-2', false)).toBe('ab-2')
 
     expect(shouldAutoFocusIncoming(makeItem({ status: 'pending' }), false)).toBe(false)
     expect(shouldAutoFocusIncoming(makeItem({ status: 'approved' }), true)).toBe(false)
@@ -148,6 +156,22 @@ describe('workbench core logic', () => {
 
     const merged = upsertItem(list, makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }), q)
     expect(merged[0].id).toBe('ab-3')
+  })
+
+  it('matches configurable submit shortcuts and respects IME composing', () => {
+    const base = { key: 'Enter', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
+    // ctrl_enter 默认防误触模式
+    expect(matchSubmitShortcut(base, 'ctrl_enter')).toBeNull()
+    expect(matchSubmitShortcut({ ...base, ctrlKey: true }, 'ctrl_enter')).toBe('approve')
+    expect(matchSubmitShortcut({ ...base, metaKey: true }, 'ctrl_enter')).toBe('approve')
+    expect(matchSubmitShortcut({ ...base, ctrlKey: true, shiftKey: true }, 'ctrl_enter')).toBe('reject')
+    // enter 高频极速模式
+    expect(matchSubmitShortcut(base, 'enter')).toBe('approve')
+    expect(matchSubmitShortcut({ ...base, shiftKey: true }, 'enter')).toBeNull()
+    expect(matchSubmitShortcut({ ...base, ctrlKey: true, shiftKey: true }, 'enter')).toBe('reject')
+    // 中文输入法候选词回车绝不误触发
+    expect(matchSubmitShortcut({ ...base, isComposing: true }, 'enter')).toBeNull()
+    expect(matchSubmitShortcut({ ...base, ctrlKey: true, isComposing: true }, 'ctrl_enter')).toBeNull()
   })
 
   it('builds structured copyable feedback directive', () => {

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Database, HardDrive, Palette, Route, Shield, Sliders } from 'lucide-react'
-import type { HealthStatus, ModeConfig, QueueOrder, RoutingMode, ThemeName } from '../lib/types'
+import { Check, Copy, Database, HardDrive, Keyboard, Palette, Route, Shield, Sliders } from 'lucide-react'
+import type { HealthStatus, ModeConfig, QueueOrder, RoutingMode, SubmitShortcut, ThemeName } from '../lib/types'
 
 interface SettingsViewProps {
   mode: ModeConfig
   health: HealthStatus | null
   theme: ThemeName
+  submitShortcut: SubmitShortcut
   saving: boolean
   onSaveMode: (next: ModeConfig) => Promise<void>
   onThemeChange: (theme: ThemeName) => void
+  onSubmitShortcutChange: (next: SubmitShortcut) => void
 }
 
 const PROMPT_TEMPLATE = `需要向用户提问拍板、展示单份页面/截图/报告，或对比多个 UI 方案时，优先使用 \`abench\`（或 MCP \`agent_bench\`）而非终端内置 Ask UI：
@@ -21,9 +23,11 @@ export function SettingsView({
   mode,
   health,
   theme,
+  submitShortcut,
   saving,
   onSaveMode,
   onThemeChange,
+  onSubmitShortcutChange,
 }: SettingsViewProps) {
   const [draft, setDraft] = useState<ModeConfig>(mode)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
@@ -154,6 +158,66 @@ export function SettingsView({
                 </button>
               )
             })}
+          </div>
+        </section>
+
+        {/* 快捷键与提交偏好 */}
+        <section
+          className="rounded-xl border p-4"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <Keyboard className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+            <span>提交快捷键与键盘操作（本机浏览器自动记忆）</span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {(
+              [
+                [
+                  'ctrl_enter',
+                  'Ctrl / ⌘ + Enter 提交（默认防误触）',
+                  'Enter 换行，Ctrl/⌘+Enter 通过，Ctrl/⌘+Shift+Enter 打回修改',
+                ],
+                [
+                  'enter',
+                  'Enter 直接提交（高频连审模式）',
+                  'Enter 通过，Shift+Enter 换行，Ctrl/⌘+Shift+Enter 打回修改',
+                ],
+              ] as const
+            ).map(([key, title, desc]) => {
+              const active = submitShortcut === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onSubmitShortcutChange(key)}
+                  className="rounded-lg border p-3 text-left transition-colors"
+                  style={{
+                    borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                    background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                  }}
+                >
+                  <div className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    {title}
+                  </div>
+                  <div className="mt-1 text-[11.5px] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                    {desc}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+          <div
+            className="font-mono-tabular mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]"
+            style={{ color: 'var(--ab-muted)' }}
+          >
+            <span>非输入态快捷：</span>
+            <span>A 通过</span>
+            <span>C / R 聚焦批注</span>
+            <span>F 沉浸全屏</span>
+            <span>Esc 退出沉浸</span>
+            <span>1–5 切对比视图</span>
+            <span>← / → 翻页</span>
           </div>
         </section>
 

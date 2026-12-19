@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Check, CheckCircle2, Copy, RotateCcw, Star, XCircle } from 'lucide-react'
-import { buildCopyableDirective } from '../lib/workbench'
-import type { Feedback, Item } from '../lib/types'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Check, CheckCircle2, Copy, Keyboard, RotateCcw, Star, XCircle } from 'lucide-react'
+import { buildCopyableDirective, matchSubmitShortcut } from '../lib/workbench'
+import type { Feedback, Item, SubmitShortcut } from '../lib/types'
 
 interface DecisionBarProps {
   item: Item
@@ -10,9 +10,12 @@ interface DecisionBarProps {
   eliminatedIds: string[]
   comment: string
   submitting: boolean
+  submitShortcut: SubmitShortcut
   immersive?: boolean
   embed?: boolean
+  inputRef?: RefObject<HTMLTextAreaElement | null>
   onCommentChange: (value: string) => void
+  onSubmitShortcutChange: (next: SubmitShortcut) => void
   onSubmit: (feedback: Feedback) => Promise<void>
 }
 
@@ -23,14 +26,30 @@ export function DecisionBar({
   eliminatedIds,
   comment,
   submitting,
+  submitShortcut,
   immersive = false,
   embed = false,
+  inputRef,
   onCommentChange,
+  onSubmitShortcutChange,
   onSubmit,
 }: DecisionBarProps) {
   const [copied, setCopied] = useState(false)
+  const localRef = useRef<HTMLTextAreaElement | null>(null)
+  const textareaRef = inputRef ?? localRef
   const isTerminal = item.status !== 'pending'
   const winnerCandidate = item.candidates?.find((c) => c.id === winnerId)
+
+  // 根据输入内容自动调整多行输入框高度（默认 1 行紧凑，溢出或换行平滑增高至 120px 后内部滚动）
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) {
+      return
+    }
+    el.style.height = 'auto'
+    const nextHeight = Math.min(120, Math.max(34, el.scrollHeight))
+    el.style.height = `${nextHeight}px`
+  }, [comment, item.id, textareaRef])
 
   const handleAction = async (decision: 'approved' | 'changes_requested' | 'dismissed') => {
     if (isTerminal || submitting) {
@@ -119,9 +138,16 @@ export function DecisionBar({
     )
   }
 
+  const approveHint = submitShortcut === 'enter' ? '↵' : 'Ctrl+↵'
+  const placeholderText = embed
+    ? '写下批注或直接拍板…'
+    : submitShortcut === 'enter'
+      ? '写下审阅批注（Enter 通过 · Shift+Enter 换行 · Ctrl+Shift+Enter 打回）…'
+      : '写下审阅批注（Enter 换行 · Ctrl/⌘+Enter 通过 · Ctrl/⌘+Shift+Enter 打回）…'
+
   return (
     <footer
-      className={`flex flex-wrap items-center gap-2 border-t px-3 py-2.5 sm:px-4 ${
+      className={`flex flex-wrap items-end gap-2 border-t px-3 py-2.5 sm:px-4 ${
         immersive ? 'immersive-hud' : ''
       }`}
       style={{
@@ -129,8 +155,8 @@ export function DecisionBar({
         background: 'var(--ab-surface)',
       }}
     >
-      {!embed && (
-        <div className="flex items-center gap-1.5 text-xs">
+      {!embed && (winnerCandidate || starredIds.length > 0 || eliminatedIds.length > 0) && (
+        <div className="flex items-center gap-1.5 self-center text-xs">
           {winnerCandidate && (
             <span
               className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
@@ -164,22 +190,33 @@ export function DecisionBar({
         </div>
       )}
 
-      <input
-        type="text"
+      <textarea
+        ref={textareaRef}
+        rows={1}
         value={comment}
         onChange={(e) => onCommentChange(e.target.value)}
         onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          const action = matchSubmitShortcut(
+            {
+              key: e.key,
+              ctrlKey: e.ctrlKey,
+              metaKey: e.metaKey,
+              shiftKey: e.shiftKey,
+              altKey: e.altKey,
+              isComposing: e.nativeEvent.isComposing,
+            },
+            submitShortcut,
+          )
+          if (action === 'approve') {
             e.preventDefault()
             void handleAction('approved')
+          } else if (action === 'reject') {
+            e.preventDefault()
+            void handleAction('changes_requested')
           }
         }}
-        placeholder={
-          embed
-            ? '写下批注或直接拍板…'
-            : '写下审阅批注、调整要求或采纳意见（Ctrl/⌘ + Enter 快速通过）…'
-        }
-        className="h-8 min-w-[140px] flex-1 rounded-md border px-2.5 text-[13px] outline-none"
+        placeholder={placeholderText}
+        className="max-h-[120px] min-h-[34px] min-w-[160px] flex-1 resize-none overflow-y-auto rounded-md border px-2.5 py-1.5 text-[13px] leading-[1.45] outline-none"
         style={{
           borderColor: 'var(--ab-control)',
           background: 'var(--ab-surface)',
@@ -188,11 +225,31 @@ export function DecisionBar({
       />
 
       <div className="flex items-center gap-1.5">
+        {!embed && (
+          <button
+            type="button"
+            onClick={() =>
+              onSubmitShortcutChange(submitShortcut === 'ctrl_enter' ? 'enter' : 'ctrl_enter')
+            }
+            title="点击切换输入框提交快捷键（Ctrl+Enter 防误触 / Enter 极速提交）"
+            className="font-mono-tabular hidden h-[34px] items-center gap-1 rounded-md border px-2 text-[11px] transition-colors sm:inline-flex"
+            style={{
+              borderColor: 'var(--ab-border)',
+              background: 'var(--ab-raised)',
+              color: 'var(--ab-muted)',
+            }}
+          >
+            <Keyboard className="h-3 w-3" />
+            <span>{submitShortcut === 'enter' ? '↵ 提交' : 'Ctrl+↵'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           disabled={submitting}
           onClick={() => void handleAction('changes_requested')}
-          className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity disabled:opacity-50"
+          title="打回修改（输入框内按 Ctrl/⌘ + Shift + Enter）"
+          className="inline-flex h-[34px] items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity disabled:opacity-50"
           style={{
             borderColor: 'var(--ab-negative-bg)',
             background: 'var(--ab-negative-bg)',
@@ -207,14 +264,21 @@ export function DecisionBar({
           type="button"
           disabled={submitting}
           onClick={() => void handleAction('approved')}
-          className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-xs font-semibold transition-opacity disabled:opacity-50"
+          title={`通过 / 采纳（快捷键 ${approveHint}，非输入态按 A）`}
+          className="inline-flex h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-opacity disabled:opacity-50"
           style={{
             background: 'var(--ab-accent)',
             color: 'var(--ab-accent-fg)',
           }}
         >
           <Check className="h-3.5 w-3.5" />
-          <span>{winnerCandidate ? '采纳选中并继续' : '通过 / 已阅'}</span>
+          <span>{winnerCandidate ? '采纳并继续' : '通过'}</span>
+          <kbd
+            className="font-mono-tabular hidden rounded px-1 py-0 text-[10px] opacity-85 sm:inline"
+            style={{ background: 'rgba(255,255,255,0.18)' }}
+          >
+            {approveHint}
+          </kbd>
         </button>
       </div>
     </footer>

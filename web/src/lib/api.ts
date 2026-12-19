@@ -5,6 +5,7 @@ import type {
   Item,
   ModeConfig,
   ServerEvent,
+  ServerHello,
 } from './types'
 
 async function requestJSON<T>(url: string, init?: RequestInit): Promise<T> {
@@ -104,35 +105,92 @@ export function resolveCandidateUrl(itemId: string, candidate: Candidate): strin
 }
 
 /**
- * 订阅服务端 SSE 事件流，自动重连并分发 item.created / item.updated / mode.changed。
+ * 订阅服务端 SSE 实时事件流：
+ * - 支持自动重连与主动重建看门狗（浏览器断开后 1.5s–5s 内自动重连，无需手动刷新）；
+ * - 区分首次建连与断线重连（isReconnect），方便前端在重连后自动拉齐断线期间遗漏的推送；
+ * - 监听 hello 握手帧以感知服务端重启或前端构建版本升级。
  */
 export function subscribeEvents(
   onEvent: (ev: ServerEvent) => void,
-  onStatus?: (connected: boolean) => void,
+  onStatus?: (connected: boolean, isReconnect: boolean) => void,
+  onHello?: (hello: ServerHello) => void,
 ): () => void {
-  const es = new EventSource('/api/events', { withCredentials: true })
+  let closed = false
+  let hasConnectedOnce = false
+  let retryDelay = 1500
+  let retryTimer: number | null = null
+  let es: EventSource | null = null
 
-  es.onopen = () => {
-    onStatus?.(true)
-  }
-  es.onerror = () => {
-    onStatus?.(false)
-  }
-
-  const handle = (raw: MessageEvent<string>) => {
-    try {
-      const parsed = JSON.parse(raw.data) as ServerEvent
-      onEvent(parsed)
-    } catch {
-      // ignore malformed SSE frame
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer)
+      retryTimer = null
     }
   }
 
-  es.addEventListener('item.created', handle as EventListener)
-  es.addEventListener('item.updated', handle as EventListener)
-  es.addEventListener('mode.changed', handle as EventListener)
+  const connect = () => {
+    if (closed) {
+      return
+    }
+    clearRetry()
+    const current = new EventSource('/api/events', { withCredentials: true })
+    es = current
+
+    current.onopen = () => {
+      if (closed || es !== current) {
+        return
+      }
+      const isReconnect = hasConnectedOnce
+      hasConnectedOnce = true
+      retryDelay = 1500
+      onStatus?.(true, isReconnect)
+    }
+
+    current.onerror = () => {
+      if (closed || es !== current) {
+        return
+      }
+      onStatus?.(false, false)
+      // 若连接彻底进入 CLOSED 状态（例如服务重启或代理中断），主动按短退避重建。
+      if (current.readyState === EventSource.CLOSED) {
+        current.close()
+        clearRetry()
+        const waitMs = retryDelay
+        retryDelay = Math.min(5000, Math.round(retryDelay * 1.5))
+        retryTimer = window.setTimeout(connect, waitMs)
+      }
+    }
+
+    const handleEvent = (raw: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(raw.data) as ServerEvent
+        onEvent(parsed)
+      } catch {
+        // ignore malformed SSE frame
+      }
+    }
+
+    const handleHello = (raw: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(raw.data) as ServerHello
+        onHello?.(parsed)
+      } catch {
+        // ignore malformed hello frame
+      }
+    }
+
+    current.addEventListener('hello', handleHello as EventListener)
+    current.addEventListener('item.created', handleEvent as EventListener)
+    current.addEventListener('item.updated', handleEvent as EventListener)
+    current.addEventListener('mode.changed', handleEvent as EventListener)
+  }
+
+  connect()
 
   return () => {
-    es.close()
+    closed = true
+    clearRetry()
+    es?.close()
+    es = null
   }
 }

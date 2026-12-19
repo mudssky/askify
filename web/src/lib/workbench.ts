@@ -5,6 +5,7 @@ import type {
   ItemPriority,
   ModeConfig,
   QueueConfig,
+  SubmitShortcut,
   ThemeName,
 } from './types'
 
@@ -215,7 +216,9 @@ export function upsertItem(
 }
 
 /**
- * 提交当前条目的决策后，根据 auto_advance 策略决定下一个应聚焦的条目 ID。
+ * 提交当前条目的决策后，根据 auto_advance 策略决定下一个应聚焦的条目 ID：
+ * - 开启自动推进时，若还有待审条目则跳到下一条；若队列已全部清零则返回 null，进入「全部已清零」态；
+ * - 关闭自动推进时，停留在当前刚处理的条目。
  */
 export function selectNextItemAfterDecision(
   sortedItems: readonly Item[],
@@ -228,7 +231,47 @@ export function selectNextItemAfterDecision(
   const nextPending = sortedItems.find(
     (it) => it.id !== decidedId && it.status === 'pending',
   )
-  return nextPending ? nextPending.id : decidedId
+  return nextPending ? nextPending.id : null
+}
+
+export interface KeyEventLike {
+  key: string
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+  isComposing?: boolean
+}
+
+export type ShortcutAction = 'approve' | 'reject' | null
+
+/**
+ * 统一判定输入框内的提交快捷键（严格忽略中文输入法选词中的 isComposing 回车）：
+ * - ctrl_enter 模式（默认防误触）：Ctrl/⌘ + Enter 通过；Ctrl/⌘ + Shift + Enter 打回修改；Enter 换行；
+ * - enter 模式（高频极速连审）：Enter 直接通过；Shift + Enter 换行；Ctrl/⌘ + Shift + Enter 打回修改。
+ */
+export function matchSubmitShortcut(
+  ev: KeyEventLike,
+  mode: SubmitShortcut,
+): ShortcutAction {
+  if (ev.isComposing || ev.key !== 'Enter') {
+    return null
+  }
+  const mod = ev.ctrlKey || ev.metaKey
+  if (mod && ev.shiftKey) {
+    return 'reject'
+  }
+  if (mode === 'ctrl_enter') {
+    if (mod && !ev.shiftKey && !ev.altKey) {
+      return 'approve'
+    }
+    return null
+  }
+  // enter 极速模式：裸 Enter 或 Ctrl/⌘+Enter 均提交通过，Shift+Enter 留给换行
+  if (!ev.shiftKey && !ev.altKey) {
+    return 'approve'
+  }
+  return null
 }
 
 /**

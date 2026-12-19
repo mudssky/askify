@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Check, CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react'
-import type { Feedback, Item } from '../lib/types'
+import { matchSubmitShortcut } from '../lib/workbench'
+import type { Feedback, Item, SubmitShortcut } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 import { SessionContextPanel } from './SessionContextPanel'
 
 interface AskCardProps {
   item: Item
   submitting: boolean
+  submitShortcut: SubmitShortcut
   onSubmit: (feedback: Feedback) => Promise<void>
   onComposingChange?: (composing: boolean) => void
 }
@@ -14,6 +16,7 @@ interface AskCardProps {
 export function AskCard({
   item,
   submitting,
+  submitShortcut,
   onSubmit,
   onComposingChange,
 }: AskCardProps) {
@@ -235,12 +238,27 @@ export function AskCard({
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  const action = matchSubmitShortcut(
+                    {
+                      key: e.key,
+                      ctrlKey: e.ctrlKey,
+                      metaKey: e.metaKey,
+                      shiftKey: e.shiftKey,
+                      altKey: e.altKey,
+                      isComposing: e.nativeEvent.isComposing,
+                    },
+                    submitShortcut,
+                  )
+                  if (action === 'approve') {
                     e.preventDefault()
                     void handleSubmit()
                   }
                 }}
-                placeholder="输入具体决策、限制条件或下一步指令（Ctrl/⌘ + Enter 提交）…"
+                placeholder={
+                  submitShortcut === 'enter'
+                    ? '输入具体决策、限制条件或下一步指令（Enter 提交 · Shift+Enter 换行）…'
+                    : '输入具体决策、限制条件或下一步指令（Enter 换行 · Ctrl/⌘ + Enter 提交）…'
+                }
                 className="w-full resize-y rounded-lg border px-3 py-2 text-[13.5px] outline-none"
                 style={{
                   background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',

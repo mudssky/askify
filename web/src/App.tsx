@@ -37,6 +37,7 @@ import type {
   ModeConfig,
   NavRailState,
   RoutingMode,
+  SubmitShortcut,
   ThemeName,
 } from './lib/types'
 import { AskCard } from './components/AskCard'
@@ -47,6 +48,7 @@ import { SettingsView } from './components/SettingsView'
 type MainTab = 'workbench' | 'history' | 'settings'
 
 const THEME_STORAGE_KEY = 'agent-bench:theme'
+const SHORTCUT_STORAGE_KEY = 'agent-bench:submit-shortcut'
 
 function loadSavedTheme(urlTheme: ThemeName | null): ThemeName {
   if (urlTheme) {
@@ -63,9 +65,24 @@ function loadSavedTheme(urlTheme: ThemeName | null): ThemeName {
   return 'sheet'
 }
 
+function loadSavedSubmitShortcut(): SubmitShortcut {
+  try {
+    const raw = window.localStorage.getItem(SHORTCUT_STORAGE_KEY)
+    if (raw === 'enter' || raw === 'ctrl_enter') {
+      return raw
+    }
+  } catch {
+    // ignore storage restriction
+  }
+  return 'ctrl_enter'
+}
+
 export function App() {
   const runtimeEnv = useMemo(() => parseRuntimeEnv(window.location.search), [])
   const [theme, setTheme] = useState<ThemeName>(() => loadSavedTheme(runtimeEnv.initialTheme))
+  const [submitShortcut, setSubmitShortcut] = useState<SubmitShortcut>(() =>
+    loadSavedSubmitShortcut(),
+  )
   // 方案 I 默认：54px 图标轨 + 队列默认收起，把最大画布空间留给作品本身
   const [navState, setNavState] = useState<NavRailState>('rail')
   const [queueOpen, setQueueOpen] = useState(false)
@@ -77,7 +94,9 @@ export function App() {
   const [mode, setMode] = useState<ModeConfig>(DEFAULT_MODE_CONFIG)
   const [items, setItems] = useState<Item[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(runtimeEnv.initialItemId)
+  const [lastDecidedItem, setLastDecidedItem] = useState<Item | null>(null)
   const [sseConnected, setSseConnected] = useState(false)
+  const [uiUpdateAvailable, setUiUpdateAvailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -97,6 +116,9 @@ export function App() {
   const [savingMode, setSavingMode] = useState(false)
   const [incomingToast, setIncomingToast] = useState<Item | null>(null)
 
+  const decisionInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const uiHashRef = useRef<string>('')
+  const lastSyncAtRef = useRef<number>(0)
   const modeRef = useRef(mode)
   modeRef.current = mode
   const selectedIdRef = useRef(selectedId)
@@ -115,6 +137,15 @@ export function App() {
       // ignore storage restriction
     }
   }, [theme])
+
+  // 持久化提交快捷键偏好
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SHORTCUT_STORAGE_KEY, submitShortcut)
+    } catch {
+      // ignore storage restriction
+    }
+  }, [submitShortcut])
 
   // 支持宿主（DSH 插件 / WebView / iframe）通过 postMessage 同步主题或变量
   useEffect(() => {
@@ -141,45 +172,60 @@ export function App() {
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
-  // 初始数据加载
-  useEffect(() => {
-    let active = true
-    Promise.all([fetchHealth(), fetchMode(), fetchItems('all')])
-      .then(([h, m, list]) => {
-        if (!active) {
-          return
-        }
-        setHealth(h)
-        setMode(m)
-        const sorted = sortItemsByQueue(list, m.queue)
-        setItems(sorted)
-        setSelectedId((prev) => {
-          if (prev && sorted.some((it) => it.id === prev)) {
-            return prev
+  // 全量同步服务端状态（用于首次加载、SSE 断线重连补齐、窗口回到前台静默对账）
+  const syncAll = useCallback(async (isInitial: boolean) => {
+    const now = Date.now()
+    if (!isInitial && now - lastSyncAtRef.current < 1500) {
+      return
+    }
+    lastSyncAtRef.current = now
+    try {
+      const [h, m, list] = await Promise.all([fetchHealth(), fetchMode(), fetchItems('all')])
+      if (h.ui_hash) {
+        if (uiHashRef.current && uiHashRef.current !== h.ui_hash) {
+          if (!composingRef.current) {
+            window.location.reload()
+            return
           }
-          const firstPending = sorted.find((it) => it.status === 'pending')
-          return firstPending?.id ?? sorted[0]?.id ?? null
-        })
-        setErrorMsg(null)
-      })
-      .catch((err: unknown) => {
-        if (!active) {
-          return
+          setUiUpdateAvailable(true)
+        } else {
+          uiHashRef.current = h.ui_hash
         }
-        setErrorMsg(err instanceof Error ? err.message : '无法连接 agent-bench 控制面')
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false)
-        }
-      })
+      }
+      setHealth(h)
+      setMode(m)
+      const sorted = sortItemsByQueue(list, m.queue)
+      setItems(sorted)
 
-    return () => {
-      active = false
+      setSelectedId((prev) => {
+        if (prev && sorted.some((it) => it.id === prev)) {
+          return prev
+        }
+        const firstPending = sorted.find((it) => it.status === 'pending')
+        if (firstPending) {
+          return firstPending.id
+        }
+        // 无待办且未显式指定 ?item= 时保持 null，展示清爽的「待办队列已清零」态
+        return null
+      })
+      setErrorMsg(null)
+    } catch (err: unknown) {
+      if (isInitial) {
+        setErrorMsg(err instanceof Error ? err.message : '无法连接 agent-bench 控制面')
+      }
+    } finally {
+      if (isInitial) {
+        setLoading(false)
+      }
     }
   }, [])
 
-  // SSE 实时推送订阅
+  // 初始数据加载
+  useEffect(() => {
+    void syncAll(true)
+  }, [syncAll])
+
+  // SSE 实时推送订阅 + 重连自动补齐 + 服务端版本升级检测
   useEffect(() => {
     const unsub = subscribeEvents(
       (ev) => {
@@ -204,10 +250,46 @@ export function App() {
           }
         }
       },
-      (connected) => setSseConnected(connected),
+      (connected, isReconnect) => {
+        setSseConnected(connected)
+        if (connected && isReconnect) {
+          void syncAll(false)
+        }
+      },
+      (hello) => {
+        if (hello.ui_hash) {
+          if (uiHashRef.current && uiHashRef.current !== hello.ui_hash) {
+            if (!composingRef.current) {
+              window.location.reload()
+              return
+            }
+            setUiUpdateAvailable(true)
+          } else {
+            uiHashRef.current = hello.ui_hash
+          }
+        }
+      },
     )
     return unsub
-  }, [])
+  }, [syncAll])
+
+  // 标签页切回前台或网络恢复时静默补齐，彻底告别手动 F5 刷新
+  useEffect(() => {
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        void syncAll(false)
+      }
+    }
+    const onOnline = () => void syncAll(false)
+    document.addEventListener('visibilitychange', onResume)
+    window.addEventListener('focus', onResume)
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onResume)
+      window.removeEventListener('focus', onResume)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [syncAll])
 
   // 后端 FTS5 全文搜索防抖查询
   useEffect(() => {
@@ -255,12 +337,42 @@ export function App() {
     }
   }, [selectedItem?.id])
 
-  // 全局快捷键：F 切换漫画沉浸，Esc 退出沉浸
+  const handleSubmitFeedback = useCallback(
+    async (feedback: Feedback) => {
+      if (!selectedItem) {
+        return
+      }
+      setSubmitting(true)
+      setErrorMsg(null)
+      try {
+        const updated = await submitFeedback(selectedItem.id, feedback)
+        const nextList = upsertItem(itemsRef.current, updated, modeRef.current.queue)
+        setItems(nextList)
+        setLastDecidedItem(updated)
+        const nextId = selectNextItemAfterDecision(
+          nextList,
+          updated.id,
+          modeRef.current.queue.auto_advance,
+        )
+        setSelectedId(nextId)
+        if (nextId === null) {
+          setImmersive(false)
+        }
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : '提交反馈失败')
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [selectedItem],
+  )
+
+  // 全局快捷键：F 切换漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注输入框
   useEffect(() => {
-    if (runtimeEnv.embed) {
-      return
-    }
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
+        return
+      }
       const target = e.target as HTMLElement | null
       const inEditable =
         target &&
@@ -272,14 +384,47 @@ export function App() {
         setImmersive(false)
         return
       }
-      if (!inEditable && (e.key === 'f' || e.key === 'F') && activeTab === 'workbench') {
+      if (inEditable || activeTab !== 'workbench') {
+        return
+      }
+      if (!runtimeEnv.embed && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault()
         setImmersive((v) => !v)
+        return
+      }
+      if (selectedItem && selectedItem.status === 'pending' && selectedItem.kind !== 'ask') {
+        if (e.key === 'c' || e.key === 'C' || e.key === 'r' || e.key === 'R') {
+          e.preventDefault()
+          decisionInputRef.current?.focus()
+          return
+        }
+        if ((e.key === 'a' || e.key === 'A') && !submitting) {
+          e.preventDefault()
+          void handleSubmitFeedback({
+            decision: 'approved',
+            answered_by: 'human',
+            winner: winnerId || undefined,
+            starred: starredIds.length > 0 ? starredIds : undefined,
+            eliminated: eliminatedIds.length > 0 ? eliminatedIds : undefined,
+            comment: comment.trim() || undefined,
+          })
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [immersive, activeTab, runtimeEnv.embed])
+  }, [
+    immersive,
+    activeTab,
+    runtimeEnv.embed,
+    selectedItem,
+    submitting,
+    winnerId,
+    starredIds,
+    eliminatedIds,
+    comment,
+    handleSubmitFeedback,
+  ])
 
   // 漫画沉浸态下静止 2.5s 自动淡出 HUD
   useEffect(() => {
@@ -323,32 +468,6 @@ export function App() {
   const cycleNavState = () => {
     setNavState((cur) => (cur === 'rail' ? 'expanded' : cur === 'expanded' ? 'hidden' : 'rail'))
   }
-
-  const handleSubmitFeedback = useCallback(
-    async (feedback: Feedback) => {
-      if (!selectedItem) {
-        return
-      }
-      setSubmitting(true)
-      setErrorMsg(null)
-      try {
-        const updated = await submitFeedback(selectedItem.id, feedback)
-        const nextList = upsertItem(itemsRef.current, updated, modeRef.current.queue)
-        setItems(nextList)
-        const nextId = selectNextItemAfterDecision(
-          nextList,
-          updated.id,
-          modeRef.current.queue.auto_advance,
-        )
-        setSelectedId(nextId)
-      } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : '提交反馈失败')
-      } finally {
-        setSubmitting(false)
-      }
-    },
-    [selectedItem],
-  )
 
   const handleQuickRoutingMode = async (nextRouting: RoutingMode) => {
     if (nextRouting === mode.default_mode || savingMode) {
@@ -434,26 +553,91 @@ export function App() {
     }
 
     if (!selectedItem) {
+      const doneCount = items.filter((it) => it.status !== 'pending').length
+      const recentDone = lastDecidedItem ?? items.find((it) => it.status !== 'pending') ?? null
       return (
         <div
-          className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+          className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center"
           style={{ background: 'var(--ab-canvas-well)' }}
         >
           <div
             className="flex h-12 w-12 items-center justify-center rounded-full border"
-            style={{ background: 'var(--ab-surface)', borderColor: 'var(--ab-border)' }}
+            style={{ background: 'var(--ab-positive-bg)', borderColor: 'var(--ab-border)' }}
           >
             <CheckCircle2 className="h-6 w-6" style={{ color: 'var(--ab-positive)' }} />
           </div>
-          <div>
+          <div className="space-y-1">
             <h2 className="text-base font-semibold" style={{ color: 'var(--ab-text)' }}>
-              待办队列已清零
+              {lastDecidedItem ? '全部待办已处理完毕' : '待办队列已清零'}
             </h2>
-            <p className="mt-1 max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-              在任意机器运行 <code className="font-mono-tabular">abench ask</code> 或{' '}
-              <code className="font-mono-tabular">abench push --wait</code>，待审条目将通过 SSE 实时出现在这里。
+            <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+              当前待审 0 条{doneCount > 0 ? ` · 累计已处理 ${doneCount} 条` : ''}。
+              新推送将通过实时通道自动到达并聚焦，无需手动刷新页面。
             </p>
           </div>
+
+          {recentDone && (
+            <div
+              className="flex w-full max-w-md flex-col gap-2 rounded-xl border p-3.5 text-left text-xs"
+              style={{ background: 'var(--ab-surface)', borderColor: 'var(--ab-border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                  最近完成 · {recentDone.id}
+                </span>
+                <span
+                  className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  style={{
+                    background:
+                      recentDone.status === 'changes_requested'
+                        ? 'var(--ab-negative-bg)'
+                        : 'var(--ab-positive-bg)',
+                    color:
+                      recentDone.status === 'changes_requested'
+                        ? 'var(--ab-negative)'
+                        : 'var(--ab-positive)',
+                  }}
+                >
+                  {recentDone.status}
+                </span>
+              </div>
+              <div className="truncate font-medium" style={{ color: 'var(--ab-text)' }}>
+                {recentDone.title}
+              </div>
+              {recentDone.feedback?.comment && (
+                <div className="truncate" style={{ color: 'var(--ab-muted)' }}>
+                  批注：{recentDone.feedback.comment}
+                </div>
+              )}
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(recentDone.id)}
+                  className="rounded-md border px-2.5 py-1 text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-text)',
+                  }}
+                >
+                  回看此条回执
+                </button>
+                {!runtimeEnv.embed && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('history')}
+                    className="rounded-md px-2.5 py-1 text-xs font-medium"
+                    style={{
+                      background: 'var(--ab-accent-soft)',
+                      color: 'var(--ab-accent)',
+                    }}
+                  >
+                    打开历史检索 ({doneCount})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )
     }
@@ -463,6 +647,7 @@ export function App() {
         <AskCard
           item={selectedItem}
           submitting={submitting}
+          submitShortcut={submitShortcut}
           onSubmit={handleSubmitFeedback}
           onComposingChange={setAskComposing}
         />
@@ -492,9 +677,12 @@ export function App() {
           eliminatedIds={eliminatedIds}
           comment={comment}
           submitting={submitting}
+          submitShortcut={submitShortcut}
           immersive={immersive}
           embed={runtimeEnv.embed}
+          inputRef={decisionInputRef}
           onCommentChange={setComment}
+          onSubmitShortcutChange={setSubmitShortcut}
           onSubmit={handleSubmitFeedback}
         />
       </>
@@ -826,14 +1014,36 @@ export function App() {
             </div>
           )}
 
+          {uiUpdateAvailable && (
+            <div
+              className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
+              style={{
+                background: 'var(--ab-accent-soft)',
+                borderColor: 'var(--ab-border)',
+                color: 'var(--ab-accent)',
+              }}
+            >
+              <span>检测到服务端已更新新版界面，提交完当前内容后可立即加载。</span>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="font-semibold underline"
+              >
+                立即加载新版
+              </button>
+            </div>
+          )}
+
           {activeTab === 'settings' && (
             <SettingsView
               mode={mode}
               health={health}
               theme={theme}
+              submitShortcut={submitShortcut}
               saving={savingMode}
               onSaveMode={handleSaveModeConfig}
               onThemeChange={setTheme}
+              onSubmitShortcutChange={setSubmitShortcut}
             />
           )}
 

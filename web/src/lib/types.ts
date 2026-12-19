@@ -17,6 +17,8 @@ export type QueueOrder = 'priority_fifo' | 'priority_lifo' | 'fifo' | 'lifo'
 
 export type ThemeName = 'sheet' | 'sepia' | 'darkroom'
 
+export type SubmitShortcut = 'ctrl_enter' | 'enter'
+
 export type NavRailState = 'rail' | 'expanded' | 'hidden'
 
 export type CompareViewMode = 'grid' | 'flip' | 'vsnap' | 'hsnap' | 'pk'
@@ -113,6 +115,8 @@ export interface ModeConfig {
 export interface HealthStatus {
   ok: boolean
   version: string
+  boot_id?: string
+  ui_hash?: string
   mode: RoutingMode
   queue_order: QueueOrder
   pending_count: number
@@ -120,6 +124,11 @@ export interface HealthStatus {
   db_driver?: string
   blob_driver?: string
   direct_upload?: boolean
+}
+
+export interface ServerHello {
+  boot_id?: string
+  ui_hash?: string
 }
 
 export interface ServerEvent {
