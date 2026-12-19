@@ -479,3 +479,73 @@ func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
 	}
 }
 
+func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
+	customCache := filepath.Join(t.TempDir(), "custom-cache")
+	t.Setenv("ABENCH_CACHE_DIR", customCache)
+	if got := DefaultCacheDir(); got != customCache {
+		t.Fatalf("DefaultCacheDir() = %q, want %q", got, customCache)
+	}
+
+	cfgDir := t.TempDir()
+	globalPath := filepath.Join(cfgDir, "config.json")
+	projectPath := filepath.Join(cfgDir, ".agent-bench.json")
+	rawGlobal := `{
+		"server": "http://127.0.0.1:4173",
+		"desktop": {
+			"mode": "remote",
+			"cache_max_mb": 4096,
+			"notify_enabled": false,
+			"close_to_tray": false,
+			"local_listen": "127.0.0.1:5173"
+		}
+	}`
+	if err := os.WriteFile(globalPath, []byte(rawGlobal), 0o600); err != nil {
+		t.Fatalf("write global config: %v", err)
+	}
+	rawProject := `{
+		"desktop": {
+			"mode": "local"
+		}
+	}`
+	if err := os.WriteFile(projectPath, []byte(rawProject), 0o600); err != nil {
+		t.Fatalf("write project config: %v", err)
+	}
+
+	envMap := map[string]string{
+		"ABENCH_CACHE_MAX_MB":         "1024",
+		"ABENCH_DESKTOP_LOCAL_LISTEN": "127.0.0.1:6173",
+	}
+	cfg, err := LoadLayeredConfig(globalPath, projectPath, func(k string) string { return envMap[k] })
+	if err != nil {
+		t.Fatalf("LoadLayeredConfig failed: %v", err)
+	}
+	if cfg.Desktop.Mode != DesktopModeLocal {
+		t.Fatalf("desktop.mode = %q, want local", cfg.Desktop.Mode)
+	}
+	if cfg.Desktop.CacheMaxMB != 1024 {
+		t.Fatalf("desktop.cache_max_mb = %d, want 1024", cfg.Desktop.CacheMaxMB)
+	}
+	if cfg.Desktop.EffectiveNotifyEnabled() {
+		t.Fatal("expected notify_enabled=false to be preserved")
+	}
+	if cfg.Desktop.EffectiveCloseToTray() {
+		t.Fatal("expected close_to_tray=false to be preserved")
+	}
+	if cfg.Desktop.LocalListen != "127.0.0.1:6173" {
+		t.Fatalf("desktop.local_listen = %q, want 127.0.0.1:6173", cfg.Desktop.LocalListen)
+	}
+
+	// SaveConfig -> LoadConfig round-trip 保留 desktop 配置
+	roundTripPath := filepath.Join(cfgDir, "saved.json")
+	if err := SaveConfig(roundTripPath, cfg); err != nil {
+		t.Fatalf("SaveConfig failed: %v", err)
+	}
+	loaded, err := LoadConfig(roundTripPath)
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	if loaded.Desktop.Mode != DesktopModeLocal || loaded.Desktop.CacheMaxMB != 1024 || loaded.Desktop.EffectiveCloseToTray() {
+		t.Fatalf("round-trip desktop config mismatch: %+v", loaded.Desktop)
+	}
+}
+

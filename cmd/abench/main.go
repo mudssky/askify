@@ -1422,20 +1422,7 @@ func reorderFlagArgs(args []string, valueFlags map[string]bool) []string {
 }
 
 func initBlobStore(dataDir string, cfg core.StorageConfig) (blob.Store, error) {
-	if cfg.EffectiveDriver() == "s3" {
-		return blob.NewS3Store(blob.S3Options{
-			Endpoint:       cfg.S3.Endpoint,
-			PublicEndpoint: cfg.S3.PublicEndpoint,
-			Region:         cfg.S3.Region,
-			Bucket:         cfg.S3.Bucket,
-			AccessKey:      cfg.S3.AccessKey,
-			SecretKey:      cfg.S3.SecretKey,
-			Prefix:         cfg.S3.Prefix,
-			ForcePathStyle: cfg.S3.EffectiveForcePathStyle(),
-			DirectUpload:   cfg.S3.EffectiveDirectUpload(),
-		})
-	}
-	return blob.NewLocalStore(filepath.Join(dataDir, "blobs"))
+	return blob.NewFromConfig(dataDir, cfg)
 }
 
 func currentHostname() string {

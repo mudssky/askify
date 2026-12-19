@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
@@ -204,11 +205,22 @@ func (s *Server) handleBlobRead(w http.ResponseWriter, r *http.Request) {
 	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	if rs, ok := rc.(io.ReadSeeker); ok {
+		name := subPath
+		if name == "" {
+			name = meta.Filename
+		}
+		if name == "" {
+			name = blobID
+		}
+		http.ServeContent(w, r, name, time.Time{}, rs)
+		return
+	}
 	if size >= 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)
 }

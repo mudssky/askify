@@ -13,10 +13,87 @@ import (
 )
 
 const (
-	DefaultListenAddr   = "127.0.0.1:4173"
-	DefaultMaxFileMB    = 20
-	DefaultMaxArchiveMB = 50
+	DefaultListenAddr        = "127.0.0.1:4173"
+	DefaultMaxFileMB         = 20
+	DefaultMaxArchiveMB      = 50
+	DefaultDesktopCacheMaxMB = 2048
 )
+
+// DesktopMode 控制桌面客户端的默认连接策略。
+type DesktopMode string
+
+const (
+	DesktopModeAuto   DesktopMode = "auto"
+	DesktopModeRemote DesktopMode = "remote"
+	DesktopModeLocal  DesktopMode = "local"
+)
+
+func (m DesktopMode) IsValid() bool {
+	switch m {
+	case DesktopModeAuto, DesktopModeRemote, DesktopModeLocal:
+		return true
+	default:
+		return false
+	}
+}
+
+// DesktopConfig 定义 V2 桌面壳连接、本地缓存与系统托盘行为配置。
+type DesktopConfig struct {
+	Mode          DesktopMode `json:"mode,omitempty"`
+	CacheDir      string      `json:"cache_dir,omitempty"`
+	CacheMaxMB    int         `json:"cache_max_mb,omitempty"`
+	NotifyEnabled *bool       `json:"notify_enabled,omitempty"`
+	CloseToTray   *bool       `json:"close_to_tray,omitempty"`
+	LocalListen   string      `json:"local_listen,omitempty"`
+}
+
+func (d DesktopConfig) EffectiveNotifyEnabled() bool {
+	if d.NotifyEnabled == nil {
+		return true
+	}
+	return *d.NotifyEnabled
+}
+
+func (d DesktopConfig) EffectiveCloseToTray() bool {
+	if d.CloseToTray == nil {
+		return true
+	}
+	return *d.CloseToTray
+}
+
+func (d DesktopConfig) CacheMaxBytes() int64 {
+	mb := d.CacheMaxMB
+	if mb <= 0 {
+		mb = DefaultDesktopCacheMaxMB
+	}
+	return int64(mb) * 1024 * 1024
+}
+
+func (d DesktopConfig) EffectiveCacheDir() string {
+	if s := strings.TrimSpace(d.CacheDir); s != "" {
+		return s
+	}
+	return DefaultCacheDir()
+}
+
+func (d DesktopConfig) EffectiveLocalListen() string {
+	if s := strings.TrimSpace(d.LocalListen); s != "" {
+		return s
+	}
+	return DefaultListenAddr
+}
+
+func DefaultDesktopConfig() DesktopConfig {
+	notify := true
+	closeToTray := true
+	return DesktopConfig{
+		Mode:          DesktopModeAuto,
+		CacheMaxMB:    DefaultDesktopCacheMaxMB,
+		NotifyEnabled: &notify,
+		CloseToTray:   &closeToTray,
+		LocalListen:   DefaultListenAddr,
+	}
+}
 
 // S3Config 定义 S3 兼容对象存储连接参数（兼容 RustFS、阿里云 OSS、MinIO、Cloudflare R2）。
 type S3Config struct {
@@ -153,6 +230,7 @@ type Config struct {
 	PublicURL  string           `json:"public_url,omitempty"`
 	Workspaces []WorkspaceMount `json:"workspaces,omitempty"`
 	Storage    StorageConfig    `json:"storage,omitempty"`
+	Desktop    DesktopConfig    `json:"desktop,omitempty"`
 	Mode       ModeConfig       `json:"mode"`
 }
 
@@ -164,7 +242,8 @@ func DefaultConfig() Config {
 			MaxFileMB:    DefaultMaxFileMB,
 			MaxArchiveMB: DefaultMaxArchiveMB,
 		},
-		Mode: DefaultModeConfig(),
+		Desktop: DefaultDesktopConfig(),
+		Mode:    DefaultModeConfig(),
 	}
 }
 
@@ -261,10 +340,36 @@ func mergeConfigFile(dst *Config, path string) error {
 	if _, ok := raw["storage"]; ok {
 		mergeStorage(&dst.Storage, layer.Storage)
 	}
+	if _, ok := raw["desktop"]; ok {
+		mergeDesktop(&dst.Desktop, layer.Desktop)
+	}
 	if rawMode, ok := raw["mode"]; ok {
 		mergeMode(&dst.Mode, layer.Mode, rawMode)
 	}
 	return nil
+}
+
+func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
+	if src.Mode != "" {
+		dst.Mode = src.Mode
+	}
+	if src.CacheDir != "" {
+		dst.CacheDir = src.CacheDir
+	}
+	if src.CacheMaxMB > 0 {
+		dst.CacheMaxMB = src.CacheMaxMB
+	}
+	if src.NotifyEnabled != nil {
+		b := *src.NotifyEnabled
+		dst.NotifyEnabled = &b
+	}
+	if src.CloseToTray != nil {
+		b := *src.CloseToTray
+		dst.CloseToTray = &b
+	}
+	if src.LocalListen != "" {
+		dst.LocalListen = src.LocalListen
+	}
 }
 
 func mergeStorage(dst *StorageConfig, src StorageConfig) {
@@ -409,6 +514,19 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) {
 			cfg.Storage.MaxArchiveMB = n
 		}
 	}
+	if v := strings.TrimSpace(getenv("ABENCH_DESKTOP_MODE")); v != "" {
+		m := DesktopMode(strings.ToLower(v))
+		if m.IsValid() {
+			cfg.Desktop.Mode = m
+		}
+	}
+	setStr("ABENCH_CACHE_DIR", &cfg.Desktop.CacheDir)
+	if v := strings.TrimSpace(getenv("ABENCH_CACHE_MAX_MB")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.Desktop.CacheMaxMB = n
+		}
+	}
+	setStr("ABENCH_DESKTOP_LOCAL_LISTEN", &cfg.Desktop.LocalListen)
 }
 
 func normalizeConfig(cfg *Config) {
@@ -420,6 +538,15 @@ func normalizeConfig(cfg *Config) {
 	}
 	if cfg.Storage.MaxArchiveMB <= 0 {
 		cfg.Storage.MaxArchiveMB = DefaultMaxArchiveMB
+	}
+	if !cfg.Desktop.Mode.IsValid() {
+		cfg.Desktop.Mode = DesktopModeAuto
+	}
+	if cfg.Desktop.CacheMaxMB <= 0 {
+		cfg.Desktop.CacheMaxMB = DefaultDesktopCacheMaxMB
+	}
+	if cfg.Desktop.LocalListen == "" {
+		cfg.Desktop.LocalListen = DefaultListenAddr
 	}
 	if !cfg.Mode.DefaultMode.IsValid() {
 		cfg.Mode.DefaultMode = ModeManual

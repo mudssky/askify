@@ -51,3 +51,33 @@ func DefaultConfigDir() string {
 	}
 	return filepath.Join(home, ".config", appDirName)
 }
+
+// DefaultCacheDir 返回桌面端与本地大文件缓存默认目录：
+// 1. 优先使用环境变量 ABENCH_CACHE_DIR；
+// 2. Windows 下落到 %LOCALAPPDATA%\agent-bench\cache，避免与 DefaultDataDir (%LOCALAPPDATA%\agent-bench) 目录冲突；
+// 3. macOS 遵循 os.UserCacheDir()（~/Library/Caches/agent-bench），Linux 遵循 XDG_CACHE_HOME（默认 ~/.cache/agent-bench）。
+func DefaultCacheDir() string {
+	if env := os.Getenv("ABENCH_CACHE_DIR"); env != "" {
+		return env
+	}
+	if runtime.GOOS == "windows" {
+		if base := os.Getenv("LOCALAPPDATA"); base != "" {
+			return filepath.Join(base, appDirName, "cache")
+		}
+		if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
+			return filepath.Join(cacheDir, appDirName, "cache")
+		}
+	}
+	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
+		return filepath.Join(xdg, appDirName)
+	}
+	if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
+		return filepath.Join(cacheDir, appDirName)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return filepath.Join(".", ".agent-bench-cache")
+	}
+	return filepath.Join(home, ".cache", appDirName)
+}
+
