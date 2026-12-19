@@ -77,12 +77,16 @@ func runCLI(args []string, ioSet cliIO) error {
 		return runList(rest, ioSet)
 	case "wait":
 		return runWait(rest, ioSet)
+	case "collect":
+		return runCollect(rest, ioSet)
 	case "feedback":
 		return runFeedback(rest, ioSet)
 	case "reply":
 		return runReply(rest, ioSet)
 	case "mode":
 		return runMode(rest, ioSet)
+	case "storage":
+		return runStorage(rest, ioSet)
 	case "mcp":
 		return runMCP(rest, ioSet)
 	default:
@@ -96,18 +100,21 @@ func printUsage(w io.Writer) {
 
 用法:
   abench serve    [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
-  abench ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--priority high] [--require-human]
-  abench push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--wait]
-  abench list     [--status pending|done|all] [--project NAME] [--kind visual|prototype|markdown|ask] [--json]
-  abench wait     <item-id> [--timeout 0]
+  abench ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--batch NAME] [--priority high] [--require-human]
+  abench push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--batch NAME] [--serve-assets] [--wait]
+  abench list     [--status pending|done|all] [--mine] [--batch NAME] [--project NAME] [--q KEYWORD] [--json]
+  abench wait     [item-id ...] [--batch NAME] [--timeout 0]   (省略 ID 自动等待本会话所有待审项)
+  abench collect  [--batch NAME] [--project NAME] [--all] [--peek]   (免 ID 批量拉取未消费回执)
   abench feedback <item-id>
   abench reply    <item-id> [--decision approved|changes_requested|answered|dismissed] [--winner ID] [-m "说明"] [--by agent:lead] [--escalate]
   abench mode     [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
+  abench storage  check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
   abench mcp      [--server http://127.0.0.1:4173]
 
 环境变量:
   ABENCH_SERVER      默认服务端地址（如 http://127.0.0.1:4173）
   ABENCH_TOKEN       鉴权 Bearer Token（非 loopback 监听时必填）
+  ABENCH_SERVE_HOST  --serve-assets 临时托管对外 IP/域名覆盖
   ABENCH_DATA_DIR    覆盖数据目录（默认 ~/.local/share/agent-bench）
   ABENCH_CONFIG_DIR  覆盖配置目录（默认 ~/.config/agent-bench）`)
 }
@@ -298,17 +305,19 @@ func runAsk(args []string, ioSet cliIO) error {
 		summaryFlag  string
 		projectFlag  string
 		sourceFlag   string
-		priorityFlag  string
-		optionsFlag   stringSliceFlag
-		multiSelect   bool
-		allowText     bool
-		requireHuman  bool
-		noWait        bool
-		timeoutFlag   string
-		sessionFlag   string
-		agentFlag     string
-		noSession     bool
-		sessionTurns  int
+		priorityFlag   string
+		batchFlag      string
+		sessionKeyFlag string
+		optionsFlag    stringSliceFlag
+		multiSelect    bool
+		allowText      bool
+		requireHuman   bool
+		noWait         bool
+		timeoutFlag    string
+		sessionFlag    string
+		agentFlag      string
+		noSession      bool
+		sessionTurns   int
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -318,6 +327,8 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识（如 claude-code / codex / cli）")
 	fs.StringVar(&priorityFlag, "priority", "", "队列优先级（urgent|high|normal|low）")
+	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 abench wait/collect --batch 批量回收）")
+	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
 	fs.Var(&optionsFlag, "o", "选项，格式 key:标签 或 key:标签|说明（可重复传入）")
 	fs.Var(&optionsFlag, "option", "同 -o")
 	fs.BoolVar(&multiSelect, "multi", false, "是否允许多选")
@@ -333,8 +344,8 @@ func runAsk(args []string, ioSet cliIO) error {
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "question": true,
 		"summary": true, "project": true, "source": true, "priority": true,
-		"o": true, "option": true, "timeout": true, "session": true,
-		"agent": true, "session-turns": true,
+		"batch": true, "session-key": true, "o": true, "option": true,
+		"timeout": true, "session": true, "agent": true, "session-turns": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -373,6 +384,14 @@ func runAsk(args []string, ioSet cliIO) error {
 		}
 	}
 
+	sessionKey := strings.TrimSpace(sessionKeyFlag)
+	if sessionKey == "" {
+		sessionKey = session.ResolveKey(session.Options{
+			Explicit:  sessionFlag,
+			AgentHint: agentFlag,
+		})
+	}
+
 	item, err := client.createItem(ctx, core.CreateItemRequest{
 		Kind:         core.KindAsk,
 		Title:        question,
@@ -380,6 +399,8 @@ func runAsk(args []string, ioSet cliIO) error {
 		Project:      projectFlag,
 		Host:         currentHostname(),
 		Source:       sourceFlag,
+		SessionKey:   sessionKey,
+		Batch:        batchFlag,
 		Priority:     core.ItemPriority(priorityFlag),
 		RequireHuman: requireHuman,
 		Ask: &core.AskSpec{
@@ -473,16 +494,20 @@ func runPush(args []string, ioSet cliIO) error {
 		markdownFlag string
 		urlsFlag     stringSliceFlag
 		filesFlag    stringSliceFlag
-		requireHuman  bool
-		waitFlag      bool
-		timeoutFlag   string
-		localRefFlag  bool
-		forceUpload   bool
-		hostFlag      string
-		attachSession bool
-		sessionFlag   string
-		agentFlag     string
-		sessionTurns  int
+		requireHuman   bool
+		waitFlag       bool
+		timeoutFlag    string
+		localRefFlag   bool
+		serveAssets    bool
+		serveHostFlag  string
+		forceUpload    bool
+		hostFlag       string
+		batchFlag      string
+		sessionKeyFlag string
+		attachSession  bool
+		sessionFlag    string
+		agentFlag      string
+		sessionTurns   int
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -493,6 +518,8 @@ func runPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
 	fs.StringVar(&hostFlag, "host", "", "覆盖来源机器名（默认自动读取当前主机名）")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识")
+	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 abench wait/collect --batch 批量回收）")
+	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
 	fs.StringVar(&priorityFlag, "priority", "", "队列优先级（urgent|high|normal|low）")
 	fs.StringVar(&beforeFlag, "before", "", "改前截图路径或 URL")
 	fs.StringVar(&afterFlag, "after", "", "改后截图路径或 URL")
@@ -504,6 +531,8 @@ func runPush(args []string, ioSet cliIO) error {
 	fs.BoolVar(&waitFlag, "wait", false, "阻塞等待反馈回执")
 	fs.StringVar(&timeoutFlag, "timeout", "0", "等待超时（如 10m、30s，0 表示无限等待）")
 	fs.BoolVar(&localRefFlag, "local-ref", false, "仅记录本地路径引用而不上传（仅限 CLI 与服务端同机且超大文件场景）")
+	fs.BoolVar(&serveAssets, "serve-assets", false, "在 CLI 进程内临时起 HTTP Range 文件服务托管大文件（自动开启 --wait，审完即退）")
+	fs.StringVar(&serveHostFlag, "serve-host", "", "覆盖 --serve-assets 对外宣告的 IP/域名（默认自动识别 Tailscale/局域网 IP）")
 	fs.BoolVar(&forceUpload, "force-upload", false, "跳过默认单文件/目录体积阈值保护强制上传")
 	fs.BoolVar(&attachSession, "attach-session", false, "附带当前 Agent 最近会话上下文")
 	fs.StringVar(&sessionFlag, "session", "", "显式指定会话文件或会话 ID（自动开启附带）")
@@ -512,9 +541,10 @@ func runPush(args []string, ioSet cliIO) error {
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "title": true, "summary": true,
-		"kind": true, "project": true, "host": true, "source": true, "priority": true,
-		"before": true, "after": true, "manifest": true, "markdown": true, "url": true,
-		"file": true, "timeout": true, "session": true, "agent": true, "session-turns": true,
+		"kind": true, "project": true, "host": true, "source": true, "batch": true,
+		"session-key": true, "priority": true, "before": true, "after": true,
+		"manifest": true, "markdown": true, "url": true, "file": true, "timeout": true,
+		"serve-host": true, "session": true, "agent": true, "session-turns": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -632,16 +662,55 @@ func runPush(args []string, ioSet cliIO) error {
 	}
 
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	req.Host = strings.TrimSpace(hostFlag)
 	if req.Host == "" {
 		req.Host = currentHostname()
 	}
+	req.Batch = strings.TrimSpace(batchFlag)
+	req.SessionKey = strings.TrimSpace(sessionKeyFlag)
+	if req.SessionKey == "" {
+		req.SessionKey = session.ResolveKey(session.Options{
+			Explicit:  sessionFlag,
+			AgentHint: agentFlag,
+		})
+	}
 
-	// 默认采用客户端上传模式（支持 S3/RustFS 预签名直传与服务端本地 blobs 目录），保证离开工作机仍可回看历史；
-	// 显式指定 --local-ref 时保留本地路径引用。
-	if !localRefFlag {
+	// 资产提供策略（三选一，清晰分层）：
+	// 1. --serve-assets：超大素材（3D/录屏/目录）在 CLI 进程内临时起 HTTP Range 服务，审完自动退出，0 常驻进程；
+	// 2. --local-ref：同机只记受控本地路径引用；
+	// 3. 默认上传模式：上传到中心服务端或预签名直传 RustFS/OSS，离机永久可回看。
+	if serveAssets {
+		var localIndices []int
+		var localPaths []string
+		for i, c := range req.Candidates {
+			if c.RefType == core.RefPath {
+				localIndices = append(localIndices, i)
+				localPaths = append(localPaths, c.Ref)
+			}
+		}
+		if len(localPaths) > 0 {
+			advHost := detectAdvertiseHost(serveHostFlag, client.baseURL)
+			assetSrv, urls, srvErr := startEphemeralAssetServer(advHost, localPaths)
+			if srvErr != nil {
+				return fmt.Errorf("start ephemeral asset server: %w", srvErr)
+			}
+			defer assetSrv.Close()
+			for idx, candIdx := range localIndices {
+				c := &req.Candidates[candIdx]
+				if c.Note == "" {
+					c.Note = filepath.Base(c.Ref)
+				}
+				c.RefType = core.RefURL
+				c.Ref = urls[idx]
+				c.AssetID = ""
+			}
+			waitFlag = true
+			fmt.Fprintf(ioSet.err, "serving %d ephemeral asset(s) at %s (auto-stops after review)\n", len(localPaths), assetSrv.baseURL)
+		}
+	} else if !localRefFlag {
 		for i := range req.Candidates {
 			c := &req.Candidates[i]
 			if c.RefType != core.RefPath {
@@ -744,15 +813,19 @@ func runList(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag  string
-		tokenFlag   string
-		configFlag  string
-		statusFlag  string
-		projectFlag string
-		hostFlag    string
-		kindFlag    string
-		queryFlag   string
-		jsonFlag    bool
+		serverFlag      string
+		tokenFlag       string
+		configFlag      string
+		statusFlag      string
+		projectFlag     string
+		hostFlag        string
+		kindFlag        string
+		batchFlag       string
+		sessionKeyFlag  string
+		mineFlag        bool
+		uncollectedFlag bool
+		queryFlag       string
+		jsonFlag        bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -761,6 +834,10 @@ func runList(args []string, ioSet cliIO) error {
 	fs.StringVar(&projectFlag, "project", "", "按项目筛选")
 	fs.StringVar(&hostFlag, "host", "", "按来源机器名筛选")
 	fs.StringVar(&kindFlag, "kind", "", "按类型筛选")
+	fs.StringVar(&batchFlag, "batch", "", "按批次标签筛选")
+	fs.StringVar(&sessionKeyFlag, "session-key", "", "按会话绑定键筛选")
+	fs.BoolVar(&mineFlag, "mine", false, "仅显示当前 Agent 会话推送的条目")
+	fs.BoolVar(&uncollectedFlag, "uncollected", false, "仅显示尚未被 collect 消费的条目")
 	fs.StringVar(&queryFlag, "q", "", "全文检索关键词（匹配标题、批注、项目、主机与会话上下文）")
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 输出")
 
@@ -768,8 +845,22 @@ func runList(args []string, ioSet cliIO) error {
 		return err
 	}
 
+	sKey := strings.TrimSpace(sessionKeyFlag)
+	if sKey == "" && mineFlag {
+		sKey = session.ResolveKey(session.Options{})
+	}
+
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
-	items, err := client.listItems(context.Background(), statusFlag, projectFlag, hostFlag, kindFlag, queryFlag)
+	items, err := client.listItems(context.Background(), core.ListFilter{
+		Status:          statusFlag,
+		Project:         projectFlag,
+		Host:            hostFlag,
+		Kind:            kindFlag,
+		SessionKey:      sKey,
+		Batch:           batchFlag,
+		UncollectedOnly: uncollectedFlag,
+		Query:           queryFlag,
+	})
 	if err != nil {
 		return err
 	}
@@ -806,40 +897,79 @@ func runWait(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag  string
-		tokenFlag   string
-		configFlag  string
-		timeoutFlag string
+		serverFlag     string
+		tokenFlag      string
+		configFlag     string
+		timeoutFlag    string
+		batchFlag      string
+		sessionKeyFlag string
+		allPendingFlag bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "配置文件路径")
 	fs.StringVar(&timeoutFlag, "timeout", "0", "等待超时（如 10m、30s，0 表示无限等待）")
+	fs.StringVar(&batchFlag, "batch", "", "按批次标签免 ID 批量等待")
+	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
+	fs.BoolVar(&allPendingFlag, "all", false, "等待队列中全部 pending 条目（不限定当前会话）")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "timeout": true,
+		"batch": true, "session-key": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
-	}
-	if fs.NArg() < 1 {
-		return errors.New("wait requires at least one <item-id>")
 	}
 	timeout, err := parseOptionalDuration(timeoutFlag)
 	if err != nil {
 		return err
 	}
+
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
+	ctx := context.Background()
 	ids := fs.Args()
-	if len(ids) == 1 {
-		done, err := client.waitItem(context.Background(), ids[0], timeout)
+
+	// 零参数免输 ID 模式：按 --batch 或当前会话 session_key 自动定位全部待审项并发等待。
+	autoMode := len(ids) == 0
+	var filterSessionKey string
+	if autoMode {
+		if !allPendingFlag && strings.TrimSpace(batchFlag) == "" {
+			filterSessionKey = strings.TrimSpace(sessionKeyFlag)
+			if filterSessionKey == "" {
+				filterSessionKey = session.ResolveKey(session.Options{})
+			}
+		}
+		pending, listErr := client.listItems(ctx, core.ListFilter{
+			Status:     string(core.StatusPending),
+			SessionKey: filterSessionKey,
+			Batch:      batchFlag,
+		})
+		if listErr != nil {
+			return listErr
+		}
+		if len(pending) == 0 {
+			// 若用户在 Agent 调用 wait 前已经全部答完，直接通过 collect 顺手返回未消费回执，避免空等或扑空。
+			collected, colErr := client.collectItems(ctx, filterSessionKey, batchFlag, "", "", false)
+			if colErr != nil {
+				return colErr
+			}
+			return writePrettyJSON(ioSet.out, collected)
+		}
+		for _, it := range pending {
+			ids = append(ids, it.ID)
+		}
+		fmt.Fprintf(ioSet.err, "waiting for %d item(s): %s\n", len(ids), strings.Join(ids, ", "))
+	}
+
+	if !autoMode && len(ids) == 1 {
+		done, err := client.waitItem(ctx, ids[0], timeout)
 		if err != nil {
 			return err
 		}
 		return writePrettyJSON(ioSet.out, done)
 	}
 
-	// 多 ID 并发等待：全部离开 pending 后按原传入顺序一次性输出 JSON 数组。
+	// 多 ID 或零参数自动批量模式：并发等待全部离开 pending 后按顺序输出 JSON 数组。
 	type waitResult struct {
 		idx  int
 		item *core.Item
@@ -848,7 +978,7 @@ func runWait(args []string, ioSet cliIO) error {
 	ch := make(chan waitResult, len(ids))
 	for i, id := range ids {
 		go func(index int, itemID string) {
-			it, wErr := client.waitItem(context.Background(), itemID, timeout)
+			it, wErr := client.waitItem(ctx, itemID, timeout)
 			ch <- waitResult{idx: index, item: it, err: wErr}
 		}(i, id)
 	}
@@ -860,7 +990,56 @@ func runWait(args []string, ioSet cliIO) error {
 		}
 		results[res.idx] = res.item
 	}
+	if autoMode {
+		// 顺手消费已读游标，防止后续 abench collect 重复返回同一批结果。
+		_, _ = client.collectItems(ctx, filterSessionKey, batchFlag, "", "", false)
+	}
 	return writePrettyJSON(ioSet.out, results)
+}
+
+func runCollect(args []string, ioSet cliIO) error {
+	fs := flag.NewFlagSet("collect", flag.ContinueOnError)
+	fs.SetOutput(ioSet.err)
+
+	var (
+		serverFlag     string
+		tokenFlag      string
+		configFlag     string
+		batchFlag      string
+		projectFlag    string
+		hostFlag       string
+		sessionKeyFlag string
+		allFlag        bool
+		peekFlag       bool
+	)
+	fs.StringVar(&serverFlag, "server", "", "服务端地址")
+	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
+	fs.StringVar(&configFlag, "config", "", "配置文件路径")
+	fs.StringVar(&batchFlag, "batch", "", "按批次标签拉取未消费回执")
+	fs.StringVar(&projectFlag, "project", "", "按项目筛选")
+	fs.StringVar(&hostFlag, "host", "", "按来源机器名筛选")
+	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
+	fs.BoolVar(&allFlag, "all", false, "拉取所有会话的未消费回执（不限定当前会话）")
+	fs.BoolVar(&peekFlag, "peek", false, "仅查看不标记已读游标")
+
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	sKey := strings.TrimSpace(sessionKeyFlag)
+	if !allFlag && strings.TrimSpace(batchFlag) == "" && sKey == "" {
+		sKey = session.ResolveKey(session.Options{})
+	}
+
+	client := newAPIClient(serverFlag, tokenFlag, configFlag)
+	items, err := client.collectItems(context.Background(), sKey, batchFlag, projectFlag, hostFlag, peekFlag)
+	if err != nil {
+		return err
+	}
+	return writePrettyJSON(ioSet.out, map[string]any{
+		"items": items,
+		"count": len(items),
+	})
 }
 
 func runFeedback(args []string, ioSet cliIO) error {

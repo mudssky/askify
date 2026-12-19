@@ -321,22 +321,31 @@ func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Durati
 	return &out, nil
 }
 
-func (c *apiClient) listItems(ctx context.Context, status, project, host, kind, query string) ([]*core.Item, error) {
+func (c *apiClient) listItems(ctx context.Context, filter core.ListFilter) ([]*core.Item, error) {
 	q := url.Values{}
-	if status != "" {
-		q.Set("status", status)
+	if filter.Status != "" {
+		q.Set("status", filter.Status)
 	}
-	if project != "" {
-		q.Set("project", project)
+	if filter.Project != "" {
+		q.Set("project", filter.Project)
 	}
-	if host != "" {
-		q.Set("host", host)
+	if filter.Host != "" {
+		q.Set("host", filter.Host)
 	}
-	if kind != "" {
-		q.Set("kind", kind)
+	if filter.Kind != "" {
+		q.Set("kind", filter.Kind)
 	}
-	if query != "" {
-		q.Set("q", query)
+	if filter.SessionKey != "" {
+		q.Set("session_key", filter.SessionKey)
+	}
+	if filter.Batch != "" {
+		q.Set("batch", filter.Batch)
+	}
+	if filter.UncollectedOnly {
+		q.Set("uncollected", "1")
+	}
+	if filter.Query != "" {
+		q.Set("q", filter.Query)
 	}
 	path := "/api/items"
 	if encoded := q.Encode(); encoded != "" {
@@ -346,6 +355,23 @@ func (c *apiClient) listItems(ctx context.Context, status, project, host, kind, 
 		Items []*core.Item `json:"items"`
 	}
 	if err := c.doJSON(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Items, nil
+}
+
+func (c *apiClient) collectItems(ctx context.Context, sessionKey, batch, project, host string, peek bool) ([]*core.Item, error) {
+	payload := map[string]any{
+		"session_key": sessionKey,
+		"batch":       batch,
+		"project":     project,
+		"host":        host,
+		"peek":        peek,
+	}
+	var out struct {
+		Items []*core.Item `json:"items"`
+	}
+	if err := c.doJSON(ctx, http.MethodPost, "/api/items/collect", payload, &out); err != nil {
 		return nil, err
 	}
 	return out.Items, nil
