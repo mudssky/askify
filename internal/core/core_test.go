@@ -453,5 +453,29 @@ func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
 	if merged.Mode.DefaultMode != ModeSupervisor || merged.Mode.Queue.AutoAdvance {
 		t.Fatalf("expected project mode=supervisor and preserved global auto_advance=false, got %+v", merged.Mode)
 	}
+
+	// 验证自定义音效配置校验（合法 blob / 拒绝非法路径穿越与危险 URL scheme）
+	goodMode := DefaultModeConfig()
+	goodMode.Sounds = map[string]SoundAsset{
+		"incoming": {Source: "blob", BlobID: "f-0123456789abcdef", Filename: "ding.mp3"},
+		"clear":    {Source: "builtin", Preset: "arcade"},
+	}
+	if _, err := store.SetMode(goodMode); err != nil {
+		t.Fatalf("SetMode with valid sounds failed: %v", err)
+	}
+	badBlobMode := DefaultModeConfig()
+	badBlobMode.Sounds = map[string]SoundAsset{
+		"incoming": {Source: "blob", BlobID: "../etc/passwd"},
+	}
+	if _, err := store.SetMode(badBlobMode); err == nil {
+		t.Fatal("expected traversal sound blob_id to be rejected")
+	}
+	badURLMode := DefaultModeConfig()
+	badURLMode.Sounds = map[string]SoundAsset{
+		"incoming": {Source: "url", URL: "javascript:alert(1)"},
+	}
+	if _, err := store.SetMode(badURLMode); err == nil {
+		t.Fatal("expected dangerous sound URL scheme to be rejected")
+	}
 }
 

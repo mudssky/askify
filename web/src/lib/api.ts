@@ -6,6 +6,7 @@ import type {
   ModeConfig,
   ServerEvent,
   ServerHello,
+  UploadedBlobMeta,
 } from './types'
 
 async function requestJSON<T>(url: string, init?: RequestInit): Promise<T> {
@@ -81,6 +82,37 @@ export async function fetchAssetText(url: string): Promise<string> {
     throw new Error(`无法加载文本资产（HTTP ${resp.status}）`)
   }
   return resp.text()
+}
+
+/**
+ * 上传用户选择的单文件（如自定义提示音效 MP3/WAV/OGG）到中心控制面 BlobStore（Local 或 RustFS S3）。
+ */
+export async function uploadBlobFile(file: File): Promise<UploadedBlobMeta> {
+  const params = new URLSearchParams({
+    kind: 'file',
+    filename: file.name || 'sound.audio',
+  })
+  const resp = await fetch(`/api/blobs?${params.toString()}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+    },
+    body: file,
+  })
+  if (!resp.ok) {
+    let message = `上传失败（HTTP ${resp.status}）`
+    try {
+      const payload = (await resp.json()) as { error?: string }
+      if (payload.error) {
+        message = payload.error
+      }
+    } catch {
+      // ignore non-json error
+    }
+    throw new Error(message)
+  }
+  return (await resp.json()) as UploadedBlobMeta
 }
 
 /**

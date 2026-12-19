@@ -104,12 +104,31 @@ export interface QueueConfig {
   project_priorities?: Record<string, ItemPriority>
 }
 
+export type BuiltinSoundPreset = 'chime' | 'wood' | 'arcade' | 'soft'
+
+export interface SoundAsset {
+  source: 'builtin' | 'blob' | 'url'
+  preset?: BuiltinSoundPreset
+  blob_id?: string
+  url?: string
+  filename?: string
+}
+
+export interface UploadedBlobMeta {
+  id: string
+  kind: 'file' | 'archive'
+  filename?: string
+  content_type?: string
+  size: number
+}
+
 export interface ModeConfig {
   default_mode: RoutingMode
   project_modes?: Record<string, RoutingMode>
   auto_reply: string
   auto_pick_recommended: boolean
   queue: QueueConfig
+  sounds?: Record<string, SoundAsset>
 }
 
 export interface HealthStatus {

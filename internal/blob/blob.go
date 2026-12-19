@@ -153,6 +153,20 @@ func DetectContentType(filename string, sample []byte) string {
 			return "text/css; charset=utf-8"
 		case ".json":
 			return "application/json; charset=utf-8"
+		case ".mp3":
+			return "audio/mpeg"
+		case ".wav":
+			return "audio/wav"
+		case ".ogg", ".oga":
+			return "audio/ogg"
+		case ".m4a":
+			return "audio/mp4"
+		case ".webm":
+			return "audio/webm"
+		case ".flac":
+			return "audio/flac"
+		case ".aac":
+			return "audio/aac"
 		}
 		if m := mime.TypeByExtension(ext); m != "" {
 			return m

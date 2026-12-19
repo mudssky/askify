@@ -4,6 +4,7 @@ import { resolveCandidateUrl } from './api'
 import {
   DEFAULT_SOUND_SETTINGS,
   normalizeSoundSettings,
+  resolveCustomSoundUrl,
   shouldPlaySoundCue,
 } from './sound'
 import {
@@ -219,5 +220,16 @@ describe('workbench core logic', () => {
     expect(shouldPlaySoundCue('step', clamped)).toBe(false)
     expect(shouldPlaySoundCue('step', clamped, true)).toBe(true)
     expect(shouldPlaySoundCue('clear', { ...DEFAULT_SOUND_SETTINGS, enabled: false })).toBe(false)
+
+    expect(
+      resolveCustomSoundUrl({ source: 'blob', blob_id: 'f-abc123', filename: 'ding.mp3' }),
+    ).toBe('/api/blobs/f-abc123')
+    expect(
+      resolveCustomSoundUrl({ source: 'url', url: 'https://example.com/bell.ogg' }),
+    ).toBe('https://example.com/bell.ogg')
+    expect(
+      resolveCustomSoundUrl({ source: 'url', url: 'javascript:alert(1)' }),
+    ).toBeNull()
+    expect(resolveCustomSoundUrl({ source: 'builtin', preset: 'wood' })).toBeNull()
   })
 })

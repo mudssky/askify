@@ -310,7 +310,7 @@ export function App() {
               incoming.escalated || incoming.priority === 'urgent'
                 ? 'incoming_urgent'
                 : 'incoming'
-            playSoundCue(cue, soundSettingsRef.current)
+            playSoundCue(cue, soundSettingsRef.current, modeRef.current.sounds)
             const cur = itemsRef.current.find((it) => it.id === selectedIdRef.current)
             if (shouldAutoFocusIncoming(cur, composingRef.current)) {
               setSelectedId(incoming.id)
@@ -431,9 +431,9 @@ export function App() {
           setCelebrationKind((prev) => pickRandomCelebration(prev))
           setCelebrationCheer(pickRandomCheer())
           setCelebrationKey((k) => k + 1)
-          playSoundCue('clear', soundSettingsRef.current)
+          playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds)
         } else {
-          playSoundCue('step', soundSettingsRef.current)
+          playSoundCue('step', soundSettingsRef.current, modeRef.current.sounds)
         }
       } catch (err: unknown) {
         setErrorMsg(err instanceof Error ? err.message : '提交反馈失败')
@@ -673,7 +673,7 @@ export function App() {
                   setCelebrationKind((prev) => pickRandomCelebration(prev))
                   setCelebrationCheer(pickRandomCheer())
                   setCelebrationKey((k) => k + 1)
-                  playSoundCue('clear', soundSettingsRef.current)
+                  playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds)
                 }}
                 className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors hover:opacity-85"
                 style={{
@@ -1015,7 +1015,7 @@ export function App() {
               const next = { ...soundSettings, enabled: nextEnabled }
               setSoundSettings(next)
               if (nextEnabled) {
-                playSoundCue('step', next, true)
+                playSoundCue('step', next, modeRef.current.sounds, true)
                 emitToast('已开启提示音效', 'info')
               } else {
                 emitToast('已静音提示音效', 'info')

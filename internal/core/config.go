@@ -307,6 +307,14 @@ func mergeMode(dst *ModeConfig, src ModeConfig, rawMode json.RawMessage) {
 			}
 		}
 	}
+	if _, ok := fields["sounds"]; ok {
+		if dst.Sounds == nil {
+			dst.Sounds = map[string]SoundAsset{}
+		}
+		for k, v := range src.Sounds {
+			dst.Sounds[k] = v
+		}
+	}
 }
 
 func applyEnvOverrides(cfg *Config, getenv func(string) string) {
@@ -374,6 +382,9 @@ func normalizeConfig(cfg *Config) {
 	}
 	if cfg.Mode.Queue.ProjectPriorities == nil {
 		cfg.Mode.Queue.ProjectPriorities = map[string]ItemPriority{}
+	}
+	if cfg.Mode.Sounds == nil {
+		cfg.Mode.Sounds = map[string]SoundAsset{}
 	}
 }
 

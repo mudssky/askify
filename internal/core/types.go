@@ -326,13 +326,23 @@ type CreateItemRequest struct {
 	Session      *SessionContext `json:"session,omitempty"`
 }
 
-// ModeConfig 描述全局默认、按项目覆盖的决策路由策略与队列调度偏好。
+// SoundAsset 描述某个提示音槽位绑定的音效来源（内置合成预设、上传到 BlobStore 的自定义音频或外部 URL）。
+type SoundAsset struct {
+	Source   string `json:"source"`             // "builtin" | "blob" | "url"
+	Preset   string `json:"preset,omitempty"`   // "chime" | "wood" | "arcade" | "soft"
+	BlobID   string `json:"blob_id,omitempty"`  // 上传至服务端/RustFS 的内容寻址 Blob ID
+	URL      string `json:"url,omitempty"`      // 可选外部 http(s):// 音频地址
+	Filename string `json:"filename,omitempty"` // 原始音频文件名（用于设置页展示）
+}
+
+// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好与跨端同步的提示音配置。
 type ModeConfig struct {
 	DefaultMode         RoutingMode            `json:"default_mode"`
 	ProjectModes        map[string]RoutingMode `json:"project_modes,omitempty"`
 	AutoReply           string                 `json:"auto_reply"`
 	AutoPickRecommended bool                   `json:"auto_pick_recommended"`
 	Queue               QueueConfig            `json:"queue"`
+	Sounds              map[string]SoundAsset  `json:"sounds,omitempty"`
 }
 
 // DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列）。
@@ -343,6 +353,7 @@ func DefaultModeConfig() ModeConfig {
 		AutoReply:           "继续，按计划全自主开发",
 		AutoPickRecommended: true,
 		Queue:               DefaultQueueConfig(),
+		Sounds:              map[string]SoundAsset{},
 	}
 }
 
@@ -354,6 +365,10 @@ func (m ModeConfig) Clone() ModeConfig {
 		cp.ProjectModes[k] = v
 	}
 	cp.Queue = m.Queue.Clone()
+	cp.Sounds = make(map[string]SoundAsset, len(m.Sounds))
+	for k, v := range m.Sounds {
+		cp.Sounds[k] = v
+	}
 	return cp
 }
 

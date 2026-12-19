@@ -773,6 +773,27 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 			return ModeConfig{}, fmt.Errorf("%w: invalid project priority %q for %q", ErrInvalidInput, pp, proj)
 		}
 	}
+	for cue, asset := range next.Sounds {
+		if strings.TrimSpace(cue) == "" {
+			return ModeConfig{}, fmt.Errorf("%w: empty sound cue key", ErrInvalidInput)
+		}
+		src := strings.ToLower(strings.TrimSpace(asset.Source))
+		switch src {
+		case "", "builtin":
+			// 内置合成预设，无需额外校验
+		case "blob":
+			bid := strings.TrimSpace(asset.BlobID)
+			if bid == "" || strings.Contains(bid, "..") || strings.ContainsAny(bid, `/\`) {
+				return ModeConfig{}, fmt.Errorf("%w: invalid sound blob_id %q for %q", ErrInvalidInput, asset.BlobID, cue)
+			}
+		case "url":
+			if err := ValidateURLRef(asset.URL); err != nil {
+				return ModeConfig{}, fmt.Errorf("sound %q: %w", cue, err)
+			}
+		default:
+			return ModeConfig{}, fmt.Errorf("%w: invalid sound source %q for %q", ErrInvalidInput, asset.Source, cue)
+		}
+	}
 
 	clean := next.Clone()
 	now := s.now().UTC()
