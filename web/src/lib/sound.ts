@@ -10,6 +10,8 @@ export interface SoundSettings {
 
 export type SoundCue = 'incoming' | 'incoming_urgent' | 'step' | 'clear'
 
+export type ClearSoundVariant = 'confetti' | 'firework' | 'ripples' | 'meteors'
+
 export const BUILTIN_SOUND_PRESETS: readonly {
   key: BuiltinSoundPreset
   label: string
@@ -285,25 +287,74 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
   }
 }
 
-function playBuiltinSynth(cue: SoundCue, preset: BuiltinSoundPreset, volume: number): boolean {
+function getClearVariantTones(
+  preset: BuiltinSoundPreset,
+  variant: ClearSoundVariant,
+): ToneSpec[] {
+  const baseWave: OscillatorType =
+    preset === 'arcade' ? 'square' : preset === 'wood' ? 'triangle' : 'sine'
+  const gainScale = preset === 'arcade' ? 0.62 : preset === 'soft' ? 0.78 : 0.9
+
+  switch (variant) {
+    case 'firework':
+      // 先短促升空音，再绽放明亮高音和弦
+      return [
+        { freq: 340, endFreq: 760, delay: 0, duration: 0.14, gain: 0.55 * gainScale, type: 'sine' },
+        { freq: 880, delay: 0.16, duration: 0.24, gain: 0.85 * gainScale, type: baseWave },
+        { freq: 1108.73, delay: 0.19, duration: 0.28, gain: 0.8 * gainScale, type: 'triangle' },
+        { freq: 1318.51, delay: 0.23, duration: 0.42, gain: 0.9 * gainScale, type: 'sine' },
+      ]
+    case 'ripples':
+      // 空灵柔和的五度水滴波纹滑音
+      return [
+        { freq: 587.33, delay: 0, duration: 0.34, gain: 0.72 * gainScale, type: 'sine' },
+        { freq: 880.0, delay: 0.14, duration: 0.42, gain: 0.76 * gainScale, type: 'sine' },
+        { freq: 1174.66, delay: 0.28, duration: 0.56, gain: 0.82 * gainScale, type: 'sine' },
+      ]
+    case 'meteors':
+      // 星辉划空：轻盈快速上行四音
+      return [
+        { freq: 783.99, delay: 0, duration: 0.16, gain: 0.72 * gainScale, type: baseWave },
+        { freq: 987.77, delay: 0.06, duration: 0.18, gain: 0.78 * gainScale, type: baseWave },
+        { freq: 1174.66, delay: 0.12, duration: 0.22, gain: 0.82 * gainScale, type: 'triangle' },
+        { freq: 1567.98, delay: 0.18, duration: 0.44, gain: 0.86 * gainScale, type: 'sine' },
+      ]
+    case 'confetti':
+    default:
+      return getPresetTones('clear', preset)
+  }
+}
+
+function playBuiltinSynth(
+  cue: SoundCue,
+  preset: BuiltinSoundPreset,
+  volume: number,
+  clearVariant?: ClearSoundVariant,
+): boolean {
   const ctx = getAudioContext()
   if (!ctx) {
     return false
   }
-  scheduleTones(ctx, getPresetTones(cue, preset), volume)
+  const tones =
+    cue === 'clear' && clearVariant
+      ? getClearVariantTones(preset, clearVariant)
+      : getPresetTones(cue, preset)
+  scheduleTones(ctx, tones, volume)
   return true
 }
 
 /**
  * 播放提示音效：
  * - 优先使用用户在服务端绑定的自定义上传音频（blob / url，跨设备同步）；
- * - 若未上传或自定义音频解码失败，自动无缝回退到所选内置合成预设（chime / wood / arcade / soft）。
+ * - 若未上传或自定义音频解码失败，自动无缝回退到所选内置合成预设（chime / wood / arcade / soft），
+ *   清零场景还会随特效类型（彩带/烟花/水波/流星）自动变化音型。
  */
 export function playSoundCue(
   cue: SoundCue,
   settings: SoundSettings,
   serverSounds?: Record<string, SoundAsset>,
   force = false,
+  clearVariant?: ClearSoundVariant,
 ): boolean {
   if (!shouldPlaySoundCue(cue, settings, force)) {
     return false
@@ -320,13 +371,13 @@ export function playSoundCue(
       audio.volume = Math.max(0, Math.min(1, vol))
       audio.play().catch(() => {
         // 自定义文件加载或解码失败时自动回退内置音色，确保不错过提醒
-        playBuiltinSynth(cue, preset, vol)
+        playBuiltinSynth(cue, preset, vol, clearVariant)
       })
       return true
     } catch {
-      return playBuiltinSynth(cue, preset, vol)
+      return playBuiltinSynth(cue, preset, vol, clearVariant)
     }
   }
 
-  return playBuiltinSynth(cue, preset, vol)
+  return playBuiltinSynth(cue, preset, vol, clearVariant)
 }

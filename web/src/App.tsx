@@ -427,11 +427,12 @@ export function App() {
         )
         setSelectedId(nextId)
         if (nextId === null) {
+          const nextKind = pickRandomCelebration(celebrationKind)
           setImmersive(false)
-          setCelebrationKind((prev) => pickRandomCelebration(prev))
+          setCelebrationKind(nextKind)
           setCelebrationCheer(pickRandomCheer())
           setCelebrationKey((k) => k + 1)
-          playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds)
+          playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds, false, nextKind)
         } else {
           playSoundCue('step', soundSettingsRef.current, modeRef.current.sounds)
         }
@@ -441,7 +442,7 @@ export function App() {
         setSubmitting(false)
       }
     },
-    [selectedItem],
+    [selectedItem, celebrationKind],
   )
 
   // 全局快捷键：? 快捷键面板，Q 队列抽屉，F 漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注框
@@ -670,10 +671,11 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setCelebrationKind((prev) => pickRandomCelebration(prev))
+                  const nextKind = pickRandomCelebration(celebrationKind)
+                  setCelebrationKind(nextKind)
                   setCelebrationCheer(pickRandomCheer())
                   setCelebrationKey((k) => k + 1)
-                  playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds)
+                  playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds, true, nextKind)
                 }}
                 className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors hover:opacity-85"
                 style={{

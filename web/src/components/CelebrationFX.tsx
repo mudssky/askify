@@ -75,6 +75,9 @@ interface Meteor {
 
 const PALETTE = ['#1b6c80', '#1e7b4f', '#2f70bb', '#f59e0b', '#34d399', '#ec4899', '#8b5cf6']
 
+// 记录最近已播放过的 triggerKey，防止切换左侧标签页导致组件重新挂载时反复重放同一次清零特效。
+let lastPlayedTriggerKey = 0
+
 /**
  * 待办全部清零时的轻量 Canvas 随机惊喜特效（零第三方动画库依赖，尊重 prefers-reduced-motion）。
  */
@@ -82,9 +85,10 @@ export function CelebrationFX({ kind, triggerKey }: CelebrationFXProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
-    if (triggerKey <= 0) {
+    if (triggerKey <= 0 || triggerKey <= lastPlayedTriggerKey) {
       return
     }
+    lastPlayedTriggerKey = triggerKey
     if (
       typeof window !== 'undefined' &&
       window.matchMedia &&
