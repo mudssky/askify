@@ -1,0 +1,519 @@
+package server
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/blob"
+	"github.com/mudssky/agent-bench/internal/core"
+)
+
+func newTestServer(t *testing.T, token string) (*Server, *core.Store) {
+	t.Helper()
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	blobs, err := blob.NewLocalStore(filepath.Join(dataDir, "blobs"))
+	if err != nil {
+		t.Fatalf("NewLocalStore failed: %v", err)
+	}
+	webFS := fstest.MapFS{
+		"index.html": {Data: []byte("<!doctype html><html><body>agent-bench-ui</body></html>")},
+		"app.js":     {Data: []byte("console.log('ok');")},
+	}
+	srv := New(Options{
+		Store:   store,
+		Blobs:   blobs,
+		Token:   token,
+		Version: "0.1.0-test",
+		WebFS:   webFS,
+	})
+	return srv, store
+}
+
+func TestIsLoopbackListen(t *testing.T) {
+	cases := []struct {
+		addr string
+		want bool
+	}{
+		{"127.0.0.1:4173", true},
+		{"localhost:4173", true},
+		{"[::1]:4173", true},
+		{"0.0.0.0:4173", false},
+		{":4173", false},
+		{"198.51.100.10:4173", false},
+	}
+	for _, tc := range cases {
+		if got := IsLoopbackListen(tc.addr); got != tc.want {
+			t.Errorf("IsLoopbackListen(%q) = %v, want %v", tc.addr, got, tc.want)
+		}
+	}
+}
+
+func TestAuthTokenCookieFlowAndBearer(t *testing.T) {
+	const secret = "test-secret-token-123456"
+	srv, _ := newTestServer(t, secret)
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 1. /api/health 免鉴权放行
+	resp, err := http.Get(ts.URL + "/api/health")
+	if err != nil {
+		t.Fatalf("health failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on health, got %d", resp.StatusCode)
+	}
+
+	// 2. 未携带凭据调用 /api/items 必须 401
+	resp, err = http.Get(ts.URL + "/api/items")
+	if err != nil {
+		t.Fatalf("unauth items failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without token, got %d", resp.StatusCode)
+	}
+
+	// 3. 浏览器首次带 ?token=... 访问 -> 种 HttpOnly + SameSite=Lax Cookie 且 302 剥离 token 参数
+	noRedirectClient := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err = noRedirectClient.Get(ts.URL + "/?item=ab-1&token=" + secret)
+	if err != nil {
+		t.Fatalf("query token request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("expected 302 redirect on query token, got %d", resp.StatusCode)
+	}
+	loc := resp.Header.Get("Location")
+	if loc != "/?item=ab-1" {
+		t.Fatalf("expected stripped redirect location /?item=ab-1, got %q", loc)
+	}
+	cookies := resp.Cookies()
+	if len(cookies) == 0 || cookies[0].Name != authCookieName || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+		t.Fatalf("expected HttpOnly SameSite=Lax cookie, got %+v", cookies)
+	}
+
+	// 4. 携带 Cookie 访问 API 成功
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/items", nil)
+	req.AddCookie(cookies[0])
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("cookie request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 with session cookie, got %d", resp.StatusCode)
+	}
+
+	// 5. 携带 Bearer Token 访问 API 成功
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/items", nil)
+	req.Header.Set("Authorization", "Bearer "+secret)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("bearer request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 with bearer token, got %d", resp.StatusCode)
+	}
+}
+
+func TestSafeAssetProxyBlocksTraversalAndSymlinkEscape(t *testing.T) {
+	srv, store := newTestServer(t, "")
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	baseDir := t.TempDir()
+	protoDir := filepath.Join(baseDir, "proto")
+	if err := os.MkdirAll(filepath.Join(protoDir, "assets"), 0o755); err != nil {
+		t.Fatalf("mkdir proto failed: %v", err)
+	}
+	outsideFile := filepath.Join(baseDir, "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("TOP-SECRET"), 0o600); err != nil {
+		t.Fatalf("write outside file failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(protoDir, "index.html"), []byte("<h1>Prototype OK</h1>"), 0o644); err != nil {
+		t.Fatalf("write index failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(protoDir, "assets", "app.js"), []byte("window.ok = true;"), 0o644); err != nil {
+		t.Fatalf("write app.js failed: %v", err)
+	}
+	// 在合法目录中放置一个指向目录外 secret.txt 的符号链接，模拟符号链接逃逸攻击。
+	if err := os.Symlink(outsideFile, filepath.Join(protoDir, "escape.txt")); err != nil {
+		t.Fatalf("create symlink failed: %v", err)
+	}
+
+	singleImg := filepath.Join(baseDir, "shot.png")
+	if err := os.WriteFile(singleImg, []byte("PNGDATA"), 0o644); err != nil {
+		t.Fatalf("write singleImg failed: %v", err)
+	}
+
+	item, err := store.CreateItem(core.CreateItemRequest{
+		Kind:  core.KindPrototype,
+		Title: "安全资源代理测试",
+		Candidates: []core.Candidate{
+			{ID: "dir", Label: "目录原型", RefType: core.RefPath, Ref: protoDir},
+			{ID: "img", Label: "单文件截图", RefType: core.RefPath, Ref: singleImg},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem failed: %v", err)
+	}
+
+	dirAssetID := item.Candidates[0].AssetID
+	fileAssetID := item.Candidates[1].AssetID
+
+	// 1. 合法目录入口（自动补齐斜杠并读取 index.html）
+	resp, err := http.Get(ts.URL + "/api/assets/" + item.ID + "/" + dirAssetID)
+	if err != nil {
+		t.Fatalf("get dir asset failed: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Prototype OK") {
+		t.Fatalf("expected dir index.html 200, got status=%d body=%q", resp.StatusCode, string(body))
+	}
+
+	// 2. 合法子资源访问
+	resp, err = http.Get(ts.URL + "/api/assets/" + item.ID + "/" + dirAssetID + "/assets/app.js")
+	if err != nil {
+		t.Fatalf("get sub asset failed: %v", err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "window.ok") {
+		t.Fatalf("expected sub asset 200, got status=%d body=%q", resp.StatusCode, string(body))
+	}
+
+	// 3. 符号链接逃逸必须被拒绝（403）
+	resp, err = http.Get(ts.URL + "/api/assets/" + item.ID + "/" + dirAssetID + "/escape.txt")
+	if err != nil {
+		t.Fatalf("symlink request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 on symlink escape, got %d", resp.StatusCode)
+	}
+
+	// 4. 路径穿越必须被拒绝（测试直接调用 resolveSafeAssetPath 以绕过 http.ServeMux 路径规范化）
+	if _, _, status, err := resolveSafeAssetPath(protoDir, "../secret.txt"); err == nil || status != http.StatusForbidden {
+		t.Fatalf("expected path traversal rejection 403, got status=%d err=%v", status, err)
+	}
+
+	// 5. 单文件资产合法读取 & 拒绝附带子路径
+	resp, err = http.Get(ts.URL + "/api/assets/" + item.ID + "/" + fileAssetID)
+	if err != nil {
+		t.Fatalf("get file asset failed: %v", err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != "PNGDATA" {
+		t.Fatalf("expected file asset 200 PNGDATA, got status=%d body=%q", resp.StatusCode, string(body))
+	}
+	resp, err = http.Get(ts.URL + "/api/assets/" + item.ID + "/" + fileAssetID + "/extra")
+	if err != nil {
+		t.Fatalf("get file subpath failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for file asset subpath, got %d", resp.StatusCode)
+	}
+
+	// 6. 未登记的 assetId 返回 404
+	resp, err = http.Get(ts.URL + "/api/assets/" + item.ID + "/unknown")
+	if err != nil {
+		t.Fatalf("get unknown asset failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for unregistered asset, got %d", resp.StatusCode)
+	}
+}
+
+func TestSSERealtimeAndWaitEndpoint(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 连接 SSE
+	sseResp, err := http.Get(ts.URL + "/api/events")
+	if err != nil {
+		t.Fatalf("connect SSE failed: %v", err)
+	}
+	defer sseResp.Body.Close()
+
+	lineCh := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(sseResp.Body)
+		for sc.Scan() {
+			lineCh <- sc.Text()
+		}
+	}()
+
+	// 创建一条 pending ask
+	createBody := `{"kind":"ask","title":"确认部署方案？","ask":{"options":[{"key":"a","label":"方案 A","recommended":true}]}}`
+	resp, err := http.Post(ts.URL+"/api/items", "application/json", strings.NewReader(createBody))
+	if err != nil {
+		t.Fatalf("POST /api/items failed: %v", err)
+	}
+	var created core.Item
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode created failed: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	// 验证 SSE 收到 item.created
+	gotCreatedEvent := false
+	deadline := time.After(2 * time.Second)
+	for !gotCreatedEvent {
+		select {
+		case line := <-lineCh:
+			if strings.Contains(line, "event: item.created") {
+				gotCreatedEvent = true
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for SSE item.created")
+		}
+	}
+
+	// 启动 /wait 长连接，并在另一协程提交反馈
+	waitDone := make(chan core.Item, 1)
+	go func() {
+		wResp, wErr := http.Get(ts.URL + "/api/items/" + created.ID + "/wait?timeout=5s")
+		if wErr != nil {
+			return
+		}
+		defer wResp.Body.Close()
+		var doneItem core.Item
+		if json.NewDecoder(wResp.Body).Decode(&doneItem) == nil {
+			waitDone <- doneItem
+		}
+	}()
+
+	time.Sleep(40 * time.Millisecond)
+	fbResp, err := http.Post(
+		ts.URL+"/api/items/"+created.ID+"/feedback",
+		"application/json",
+		strings.NewReader(`{"decision":"answered","selected_options":["a"],"comment":"就按方案 A"}`),
+	)
+	if err != nil || fbResp.StatusCode != http.StatusOK {
+		t.Fatalf("submit feedback failed: err=%v status=%v", err, fbResp)
+	}
+	_ = fbResp.Body.Close()
+
+	select {
+	case done := <-waitDone:
+		if done.Status != core.StatusAnswered || done.Feedback == nil || done.Feedback.Comment != "就按方案 A" {
+			t.Fatalf("unexpected waited result: %+v", done)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for /wait response")
+	}
+}
+
+func TestMCPEndpointEndToEnd(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	callMCP := func(payload map[string]any) jsonRPCResponse {
+		t.Helper()
+		raw, _ := json.Marshal(payload)
+		resp, err := http.Post(ts.URL+"/mcp", "application/json", bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("POST /mcp failed: %v", err)
+		}
+		defer resp.Body.Close()
+		var out jsonRPCResponse
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatalf("decode mcp response failed: %v", err)
+		}
+		return out
+	}
+
+	// 1. initialize
+	initResp := callMCP(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+	if initResp.Error != nil {
+		t.Fatalf("initialize error: %+v", initResp.Error)
+	}
+
+	// 2. tools/list
+	listResp := callMCP(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+	if listResp.Error != nil {
+		t.Fatalf("tools/list error: %+v", listResp.Error)
+	}
+
+	// 3. tools/call agent_bench_ask (wait=false)
+	askResp := callMCP(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      3,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "agent_bench_ask",
+			"arguments": map[string]any{
+				"question": "是否合并重构分支？",
+				"project":  "demo",
+				"wait":     false,
+			},
+		},
+	})
+	if askResp.Error != nil {
+		t.Fatalf("agent_bench_ask error: %+v", askResp.Error)
+	}
+	resMap := askResp.Result.(map[string]any)
+	itemMap := resMap["structuredContent"].(map[string]any)
+	itemID := itemMap["id"].(string)
+
+	// 4. tools/call agent_bench_reply (主 Agent 代答)
+	replyResp := callMCP(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      4,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "agent_bench_reply",
+			"arguments": map[string]any{
+				"id":       itemID,
+				"decision": "answered",
+				"comment":  "已核验单测全绿，允许合并",
+				"by":       "agent:supervisor",
+			},
+		},
+	})
+	if replyResp.Error != nil {
+		t.Fatalf("agent_bench_reply error: %+v", replyResp.Error)
+	}
+	replyMap := replyResp.Result.(map[string]any)["structuredContent"].(map[string]any)
+	if replyMap["status"] != "answered" {
+		t.Fatalf("expected answered after mcp reply, got %+v", replyMap)
+	}
+}
+
+func TestBlobEndpointsAndSearchAPI(t *testing.T) {
+	srv, _ := newTestServer(t, "")
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 1. presign 在 local 模式下应返回 strategy="server"
+	payload := []byte("HELLO-PNG-DATA")
+	sum := sha256.Sum256(payload)
+	hexSum := hex.EncodeToString(sum[:])
+
+	presignBody, _ := json.Marshal(map[string]any{
+		"sha256":   hexSum,
+		"filename": "hello.png",
+		"size":     len(payload),
+	})
+	pResp, err := http.Post(ts.URL+"/api/blobs/presign", "application/json", bytes.NewReader(presignBody))
+	if err != nil || pResp.StatusCode != http.StatusOK {
+		t.Fatalf("presign failed: err=%v resp=%v", err, pResp)
+	}
+	var pOut presignResponse
+	_ = json.NewDecoder(pResp.Body).Decode(&pOut)
+	_ = pResp.Body.Close()
+	if pOut.Strategy != "server" {
+		t.Fatalf("expected local strategy=server, got %+v", pOut)
+	}
+
+	// 2. 上传单文件到 /api/blobs
+	uResp, err := http.Post(ts.URL+"/api/blobs?kind=file&filename=hello.png", "image/png", bytes.NewReader(payload))
+	if err != nil || uResp.StatusCode != http.StatusCreated {
+		t.Fatalf("blob upload failed: err=%v resp=%v", err, uResp)
+	}
+	var meta blob.Meta
+	_ = json.NewDecoder(uResp.Body).Decode(&meta)
+	_ = uResp.Body.Close()
+	if meta.ID == "" {
+		t.Fatalf("expected non-empty blob id, got %+v", meta)
+	}
+
+	// 3. 再次 presign 同一文件应触发秒传去重 strategy="exists"
+	pResp2, err := http.Post(ts.URL+"/api/blobs/presign", "application/json", bytes.NewReader(presignBody))
+	if err != nil || pResp2.StatusCode != http.StatusOK {
+		t.Fatalf("second presign failed: err=%v resp=%v", err, pResp2)
+	}
+	var pOut2 presignResponse
+	_ = json.NewDecoder(pResp2.Body).Decode(&pOut2)
+	_ = pResp2.Body.Close()
+	if pOut2.Strategy != "exists" || pOut2.BlobID != meta.ID {
+		t.Fatalf("expected dedup strategy=exists id=%s, got %+v", meta.ID, pOut2)
+	}
+
+	// 4. 受控读取 /api/blobs/{id}
+	gResp, err := http.Get(ts.URL + "/api/blobs/" + meta.ID)
+	if err != nil || gResp.StatusCode != http.StatusOK {
+		t.Fatalf("get blob failed: err=%v resp=%v", err, gResp)
+	}
+	gotBytes, _ := io.ReadAll(gResp.Body)
+	_ = gResp.Body.Close()
+	if string(gotBytes) != string(payload) {
+		t.Fatalf("blob content mismatch: got %q", string(gotBytes))
+	}
+
+	// 5. HTML 目录归档上传与子路径访问
+	protoDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(protoDir, "index.html"), []byte("<h1>Uploaded Proto</h1>"), 0o644)
+	_ = os.WriteFile(filepath.Join(protoDir, "app.js"), []byte("window.uploaded=true;"), 0o644)
+	var tarBuf bytes.Buffer
+	if _, _, err := blob.PackDirectoryTarGz(protoDir, &tarBuf, 1024*1024); err != nil {
+		t.Fatalf("PackDirectoryTarGz failed: %v", err)
+	}
+	aResp, err := http.Post(ts.URL+"/api/blobs?kind=archive&filename=proto", "application/gzip", &tarBuf)
+	if err != nil || aResp.StatusCode != http.StatusCreated {
+		t.Fatalf("archive upload failed: err=%v resp=%v", err, aResp)
+	}
+	var archMeta blob.Meta
+	_ = json.NewDecoder(aResp.Body).Decode(&archMeta)
+	_ = aResp.Body.Close()
+
+	subResp, err := http.Get(ts.URL + "/api/blobs/" + archMeta.ID + "/app.js")
+	if err != nil || subResp.StatusCode != http.StatusOK {
+		t.Fatalf("get archive subfile failed: err=%v resp=%v", err, subResp)
+	}
+	subBytes, _ := io.ReadAll(subResp.Body)
+	_ = subResp.Body.Close()
+	if !strings.Contains(string(subBytes), "window.uploaded=true") {
+		t.Fatalf("unexpected subfile content: %q", string(subBytes))
+	}
+
+	// 6. 创建带 host 与 blob 的条目并验证 ?q= 全文搜索与 ?host= 过滤
+	createPayload := `{"kind":"visual","title":"移动端暗房主题验收","host":"workstation-a","candidates":[{"id":"c1","label":"方案1","ref_type":"blob","ref":"` + meta.ID + `"}]}`
+	cResp, err := http.Post(ts.URL+"/api/items", "application/json", strings.NewReader(createPayload))
+	if err != nil || cResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create blob item failed: err=%v resp=%v", err, cResp)
+	}
+	_ = cResp.Body.Close()
+
+	sResp, err := http.Get(ts.URL + "/api/items?status=all&q=" + "暗房主题" + "&host=workstation-a")
+	if err != nil || sResp.StatusCode != http.StatusOK {
+		t.Fatalf("search items failed: err=%v resp=%v", err, sResp)
+	}
+	var sOut struct {
+		Count int `json:"count"`
+	}
+	_ = json.NewDecoder(sResp.Body).Decode(&sOut)
+	_ = sResp.Body.Close()
+	if sOut.Count != 1 {
+		t.Fatalf("expected 1 search result, got %d", sOut.Count)
+	}
+}

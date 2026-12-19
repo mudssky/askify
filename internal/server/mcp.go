@@ -1,0 +1,432 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/core"
+)
+
+const mcpProtocolVersion = "2025-03-26"
+
+type jsonRPCRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type jsonRPCResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Result  any             `json:"result,omitempty"`
+	Error   *jsonRPCError   `json:"error,omitempty"`
+}
+
+type jsonRPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// handleMCPGet 兼容 Streamable HTTP 规范：携带 text/event-stream 时复用 SSE 事件流，否则返回 405。
+func (s *Server) handleMCPGet(w http.ResponseWriter, r *http.Request) {
+	if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		s.handleEvents(w, r)
+		return
+	}
+	w.Header().Set("Allow", "POST, GET")
+	writeJSONError(w, http.StatusMethodNotAllowed, "use POST /mcp for JSON-RPC requests or GET with Accept: text/event-stream")
+}
+
+// handleMCPPost 实现 Streamable HTTP MCP 端点，供 Claude Code / Codex / OMP 与 abench mcp 桥接器共用。
+func (s *Server) handleMCPPost(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, jsonRPCResponse{
+			JSONRPC: "2.0",
+			Error:   &jsonRPCError{Code: -32700, Message: "failed to read request body"},
+		})
+		return
+	}
+
+	var req jsonRPCRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, jsonRPCResponse{
+			JSONRPC: "2.0",
+			Error:   &jsonRPCError{Code: -32700, Message: "parse error: " + err.Error()},
+		})
+		return
+	}
+
+	// JSON-RPC 通知无 id，直接返回 202 Accepted。
+	if len(req.ID) == 0 || string(req.ID) == "null" {
+		if strings.HasPrefix(req.Method, "notifications/") {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+	}
+
+	resp := s.dispatchMCP(r.Context(), req)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) dispatchMCP(ctx context.Context, req jsonRPCRequest) jsonRPCResponse {
+	switch req.Method {
+	case "initialize":
+		return jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Result: map[string]any{
+				"protocolVersion": mcpProtocolVersion,
+				"capabilities": map[string]any{
+					"tools": map[string]any{},
+				},
+				"serverInfo": map[string]any{
+					"name":    "agent-bench",
+					"version": s.version,
+				},
+			},
+		}
+	case "ping":
+		return jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Result:  map[string]any{},
+		}
+	case "tools/list":
+		return jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Result: map[string]any{
+				"tools": mcpToolDefinitions(),
+			},
+		}
+	case "tools/call":
+		var params struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			return jsonRPCResponse{
+				JSONRPC: "2.0",
+				ID:      req.ID,
+				Error:   &jsonRPCError{Code: -32602, Message: "invalid tools/call params: " + err.Error()},
+			}
+		}
+		res, isErr := s.executeMCPTool(ctx, params.Name, params.Arguments)
+		payloadBytes, _ := json.MarshalIndent(res, "", "  ")
+		return jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Result: map[string]any{
+				"content": []map[string]any{
+					{
+						"type": "text",
+						"text": string(payloadBytes),
+					},
+				},
+				"structuredContent": res,
+				"isError":           isErr,
+			},
+		}
+	default:
+		return jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Error:   &jsonRPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)},
+		}
+	}
+}
+
+func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) (any, bool) {
+	if len(rawArgs) == 0 {
+		rawArgs = []byte("{}")
+	}
+
+	switch name {
+	case "agent_bench_ask":
+		var args struct {
+			Question       string           `json:"question"`
+			Summary        string           `json:"summary"`
+			Options        []core.AskOption `json:"options"`
+			MultiSelect    bool             `json:"multi_select"`
+			AllowFreeText  *bool            `json:"allow_free_text"`
+			Project        string           `json:"project"`
+			Priority       string           `json:"priority"`
+			RequireHuman   bool             `json:"require_human"`
+			Wait           *bool            `json:"wait"`
+			TimeoutSeconds int              `json:"timeout_seconds"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		allowFreeText := true
+		if args.AllowFreeText != nil {
+			allowFreeText = *args.AllowFreeText
+		}
+		shouldWait := true
+		if args.Wait != nil {
+			shouldWait = *args.Wait
+		}
+
+		item, err := s.store.CreateItem(core.CreateItemRequest{
+			Kind:         core.KindAsk,
+			Title:        args.Question,
+			Summary:      args.Summary,
+			Project:      args.Project,
+			Source:       "mcp",
+			Priority:     core.ItemPriority(args.Priority),
+			RequireHuman: args.RequireHuman,
+			Ask: &core.AskSpec{
+				Options:       args.Options,
+				MultiSelect:   args.MultiSelect,
+				AllowFreeText: allowFreeText,
+			},
+		})
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		if !shouldWait || item.Status.IsTerminal() {
+			return item, false
+		}
+		return s.waitForMCPItem(ctx, item.ID, args.TimeoutSeconds)
+
+	case "agent_bench_push":
+		var args struct {
+			Kind           string           `json:"kind"`
+			Title          string           `json:"title"`
+			Summary        string           `json:"summary"`
+			Project        string           `json:"project"`
+			Priority       string           `json:"priority"`
+			RequireHuman   bool             `json:"require_human"`
+			Candidates     []core.Candidate `json:"candidates"`
+			Wait           bool             `json:"wait"`
+			TimeoutSeconds int              `json:"timeout_seconds"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		kind := core.ItemKind(strings.TrimSpace(args.Kind))
+		if kind == "" {
+			kind = inferKindFromCandidates(args.Candidates)
+		}
+		item, err := s.store.CreateItem(core.CreateItemRequest{
+			Kind:         kind,
+			Title:        args.Title,
+			Summary:      args.Summary,
+			Project:      args.Project,
+			Source:       "mcp",
+			Priority:     core.ItemPriority(args.Priority),
+			RequireHuman: args.RequireHuman,
+			Candidates:   args.Candidates,
+		})
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		if !args.Wait || item.Status.IsTerminal() {
+			return item, false
+		}
+		return s.waitForMCPItem(ctx, item.ID, args.TimeoutSeconds)
+
+	case "agent_bench_list":
+		var args struct {
+			Status  string `json:"status"`
+			Project string `json:"project"`
+			Kind    string `json:"kind"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		items := s.store.ListItems(core.ListFilter{
+			Status:  args.Status,
+			Project: args.Project,
+			Kind:    args.Kind,
+		})
+		return map[string]any{
+			"items": items,
+			"count": len(items),
+		}, false
+
+	case "agent_bench_reply":
+		var args struct {
+			ID              string   `json:"id"`
+			Decision        string   `json:"decision"`
+			Winner          string   `json:"winner"`
+			SelectedOptions []string `json:"selected_options"`
+			Starred         []string `json:"starred"`
+			Eliminated      []string `json:"eliminated"`
+			Comment         string   `json:"comment"`
+			By              string   `json:"by"`
+			Escalate        bool     `json:"escalate"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		if args.Escalate {
+			item, err := s.store.EscalateItem(args.ID, args.By, args.Comment)
+			if err != nil {
+				return map[string]string{"error": err.Error()}, true
+			}
+			return item, false
+		}
+		by := strings.TrimSpace(args.By)
+		if by == "" {
+			by = "agent:mcp"
+		}
+		item, err := s.store.SubmitFeedback(args.ID, core.Feedback{
+			Decision:        core.ItemStatus(args.Decision),
+			AnsweredBy:      by,
+			Winner:          args.Winner,
+			SelectedOptions: args.SelectedOptions,
+			Starred:         args.Starred,
+			Eliminated:      args.Eliminated,
+			Comment:         args.Comment,
+		})
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return item, false
+
+	default:
+		return map[string]string{"error": fmt.Sprintf("unknown tool %q", name)}, true
+	}
+}
+
+func (s *Server) waitForMCPItem(ctx context.Context, id string, timeoutSeconds int) (any, bool) {
+	waitCtx := ctx
+	if timeoutSeconds > 0 {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
+		defer cancel()
+	}
+	done, err := s.store.Wait(waitCtx, id)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return map[string]string{"error": "wait timed out", "id": id}, true
+		}
+		return map[string]string{"error": err.Error(), "id": id}, true
+	}
+	return done, false
+}
+
+func inferKindFromCandidates(cands []core.Candidate) core.ItemKind {
+	if len(cands) == 0 {
+		return core.KindMarkdown
+	}
+	for _, c := range cands {
+		ref := strings.ToLower(strings.TrimSpace(c.Ref))
+		if c.RefType == core.RefInline || strings.HasSuffix(ref, ".md") {
+			return core.KindMarkdown
+		}
+		if c.RefType == core.RefURL || strings.HasSuffix(ref, ".html") || strings.HasSuffix(ref, ".htm") {
+			return core.KindPrototype
+		}
+	}
+	return core.KindVisual
+}
+
+func mcpToolDefinitions() []map[string]any {
+	return []map[string]any{
+		{
+			"name":        "agent_bench_ask",
+			"description": "向 agent-bench 推送提问确认卡（替代终端内置 Ask UI），默认阻塞等待人/规则/主 Agent 决策并返回结构化回执。",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"question"},
+				"properties": map[string]any{
+					"question": map[string]any{"type": "string", "description": "核心问题标题"},
+					"summary":  map[string]any{"type": "string", "description": "可选背景说明（支持 Markdown）"},
+					"options": map[string]any{
+						"type": "array",
+						"items": map[string]any{
+							"type":     "object",
+							"required": []string{"key", "label"},
+							"properties": map[string]any{
+								"key":         map[string]any{"type": "string"},
+								"label":       map[string]any{"type": "string"},
+								"desc":        map[string]any{"type": "string"},
+								"recommended": map[string]any{"type": "boolean"},
+							},
+						},
+					},
+					"multi_select":    map[string]any{"type": "boolean"},
+					"allow_free_text": map[string]any{"type": "boolean"},
+					"project":         map[string]any{"type": "string"},
+					"priority":        map[string]any{"type": "string", "enum": []string{"urgent", "high", "normal", "low"}},
+					"require_human":   map[string]any{"type": "boolean"},
+					"wait":            map[string]any{"type": "boolean", "default": true},
+					"timeout_seconds": map[string]any{"type": "integer", "minimum": 0},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_push",
+			"description": "推送单产物展示或 2..N 方案对比（截图路径、本地 HTML 原型目录、http(s) URL 或内联 Markdown）并可选阻塞等待反馈。",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"title"},
+				"properties": map[string]any{
+					"kind":          map[string]any{"type": "string", "enum": []string{"visual", "prototype", "markdown"}},
+					"title":         map[string]any{"type": "string"},
+					"summary":       map[string]any{"type": "string"},
+					"project":       map[string]any{"type": "string"},
+					"priority":      map[string]any{"type": "string", "enum": []string{"urgent", "high", "normal", "low"}},
+					"require_human": map[string]any{"type": "boolean"},
+					"candidates": map[string]any{
+						"type": "array",
+						"items": map[string]any{
+							"type":     "object",
+							"required": []string{"ref"},
+							"properties": map[string]any{
+								"id":       map[string]any{"type": "string"},
+								"label":    map[string]any{"type": "string"},
+								"ref_type": map[string]any{"type": "string", "enum": []string{"path", "url", "inline"}},
+								"ref":      map[string]any{"type": "string"},
+								"note":     map[string]any{"type": "string"},
+							},
+						},
+					},
+					"wait":            map[string]any{"type": "boolean", "default": false},
+					"timeout_seconds": map[string]any{"type": "integer", "minimum": 0},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_list",
+			"description": "按队列优先级顺序查询待处理（pending）或历史条目，供主 Agent 巡检调度。",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"status":  map[string]any{"type": "string", "enum": []string{"pending", "done", "all", "approved", "changes_requested", "answered", "dismissed"}},
+					"project": map[string]any{"type": "string"},
+					"kind":    map[string]any{"type": "string", "enum": []string{"visual", "prototype", "markdown", "ask"}},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_reply",
+			"description": "由外部脚本或主 Agent 提交代答回执，或将疑难条目升级转人工处理（escalate=true）。",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id"},
+				"properties": map[string]any{
+					"id":               map[string]any{"type": "string"},
+					"decision":         map[string]any{"type": "string", "enum": []string{"approved", "changes_requested", "answered", "dismissed"}},
+					"winner":           map[string]any{"type": "string"},
+					"selected_options": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"starred":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"eliminated":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"comment":          map[string]any{"type": "string"},
+					"by":               map[string]any{"type": "string"},
+					"escalate":         map[string]any{"type": "boolean"},
+				},
+			},
+		},
+	}
+}

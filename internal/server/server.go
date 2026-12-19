@@ -1,0 +1,368 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/blob"
+	"github.com/mudssky/agent-bench/internal/core"
+)
+
+// Options 配置 HTTP 控制面服务。
+type Options struct {
+	Store           *core.Store
+	Blobs           blob.Store
+	MaxFileBytes    int64
+	MaxArchiveBytes int64
+	Token           string
+	Version         string
+	WebFS           fs.FS
+}
+
+// Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + /mcp + 嵌入 WebUI）。
+type Server struct {
+	store           *core.Store
+	blobs           blob.Store
+	maxFileBytes    int64
+	maxArchiveBytes int64
+	token           string
+	version         string
+	webFS           fs.FS
+	mux             *http.ServeMux
+	handler         http.Handler
+}
+
+// New 创建并装配全部路由与安全中间件。
+func New(opts Options) *Server {
+	ver := strings.TrimSpace(opts.Version)
+	if ver == "" {
+		ver = "dev"
+	}
+	maxFile, maxArchive := defaultBlobLimits(core.DefaultConfig().Storage)
+	if opts.MaxFileBytes > 0 {
+		maxFile = opts.MaxFileBytes
+	}
+	if opts.MaxArchiveBytes > 0 {
+		maxArchive = opts.MaxArchiveBytes
+	}
+
+	s := &Server{
+		store:           opts.Store,
+		blobs:           opts.Blobs,
+		maxFileBytes:    maxFile,
+		maxArchiveBytes: maxArchive,
+		token:           strings.TrimSpace(opts.Token),
+		version:         ver,
+		webFS:           opts.WebFS,
+		mux:             http.NewServeMux(),
+	}
+
+	s.registerRoutes()
+	s.handler = authMiddleware(s.token, s.mux)
+	return s
+}
+
+// ServeHTTP 实现 http.Handler 接口。
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+func (s *Server) registerRoutes() {
+	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/items", s.handleListItems)
+	s.mux.HandleFunc("POST /api/items", s.handleCreateItem)
+	s.mux.HandleFunc("GET /api/items/{id}", s.handleGetItem)
+	s.mux.HandleFunc("POST /api/items/{id}/feedback", s.handleSubmitFeedback)
+	s.mux.HandleFunc("POST /api/items/{id}/escalate", s.handleEscalateItem)
+	s.mux.HandleFunc("GET /api/items/{id}/wait", s.handleWaitItem)
+	s.mux.HandleFunc("GET /api/events", s.handleEvents)
+	s.mux.HandleFunc("GET /api/mode", s.handleGetMode)
+	s.mux.HandleFunc("PUT /api/mode", s.handleSetMode)
+
+	// 上传资产通道（支持 S3/RustFS 预签名直传、服务端本地目录上传与受控读取）。
+	s.mux.HandleFunc("POST /api/blobs/presign", s.handleBlobPresign)
+	s.mux.HandleFunc("POST /api/blobs/complete", s.handleBlobComplete)
+	s.mux.HandleFunc("POST /api/blobs", s.handleBlobUpload)
+	s.mux.HandleFunc("GET /api/blobs/{blobId}", s.handleBlobRead)
+	s.mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", s.handleBlobRead)
+
+	// 受控只读本地资产代理（可选 --local-ref 模式，支持单文件与静态 HTML 目录子资源）。
+	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}", s.handleAsset)
+	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}/{subpath...}", s.handleAsset)
+
+	// Streamable HTTP MCP 端点（由 mcp.go 实现）。
+	s.mux.HandleFunc("POST /mcp", s.handleMCPPost)
+	s.mux.HandleFunc("GET /mcp", s.handleMCPGet)
+
+	// 前端 SPA 静态托管。
+	s.mux.HandleFunc("/", s.handleWebUI)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	mode := s.store.GetMode()
+	pending := len(s.store.ListItems(core.ListFilter{Status: string(core.StatusPending)}))
+	blobDriver := "none"
+	directUpload := false
+	if s.blobs != nil {
+		blobDriver = s.blobs.Driver()
+		if du, ok := s.blobs.(blob.DirectUploader); ok && du.DirectUploadEnabled() {
+			directUpload = true
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"version":       s.version,
+		"mode":          mode.DefaultMode,
+		"queue_order":   mode.Queue.Order,
+		"pending_count": pending,
+		"auth_required": s.token != "",
+		"db_driver":     s.store.DBDriver(),
+		"blob_driver":   blobDriver,
+		"direct_upload": directUpload,
+	})
+}
+
+func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	items := s.store.ListItems(core.ListFilter{
+		Status:  q.Get("status"),
+		Project: q.Get("project"),
+		Host:    q.Get("host"),
+		Kind:    q.Get("kind"),
+		Query:   q.Get("q"),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items,
+		"count": len(items),
+	})
+}
+
+func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
+	var req core.CreateItemRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	item, err := s.store.CreateItem(req)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	item, ok := s.store.GetItem(id)
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "item not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var fb core.Feedback
+	if err := decodeJSONBody(r, &fb); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	item, err := s.store.SubmitFeedback(id, fb)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+type escalateRequest struct {
+	By   string `json:"by,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
+func (s *Server) handleEscalateItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req escalateRequest
+	if r.Body != nil {
+		_ = decodeJSONBody(r, &req)
+	}
+	item, err := s.store.EscalateItem(id, req.By, req.Note)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handleWaitItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ctx := r.Context()
+
+	if rawTimeout := strings.TrimSpace(r.URL.Query().Get("timeout")); rawTimeout != "" && rawTimeout != "0" {
+		dur, err := time.ParseDuration(rawTimeout)
+		if err != nil || dur < 0 {
+			writeJSONError(w, http.StatusBadRequest, "invalid timeout duration (e.g. 30s, 5m, 0)")
+			return
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, dur)
+		defer cancel()
+	}
+
+	item, err := s.store.Wait(ctx, id)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			writeJSONError(w, http.StatusRequestTimeout, "wait timed out")
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			return
+		}
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeJSONError(w, http.StatusInternalServerError, "streaming unsupported")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	ch, unsub := s.store.Bus().Subscribe(64)
+	defer unsub()
+
+	// 立即发送一条注释帧确保客户端收到连接建立信号。
+	_, _ = fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(20 * time.Second)
+	defer heartbeat.Stop()
+
+	ctx := r.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-heartbeat.C:
+			_, _ = fmt.Fprint(w, ": keepalive\n\n")
+			flusher.Flush()
+		case ev, open := <-ch:
+			if !open {
+				return
+			}
+			payload, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, payload)
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) handleGetMode(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.store.GetMode())
+}
+
+func (s *Server) handleSetMode(w http.ResponseWriter, r *http.Request) {
+	var next core.ModeConfig
+	if err := decodeJSONBody(r, &next); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	updated, err := s.store.SetMode(next)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		writeJSONError(w, http.StatusNotFound, "api route not found")
+		return
+	}
+	if s.webFS == nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>agent-bench</title><body style="font-family:system-ui;padding:32px;color:#131518"><h1>agent-bench 控制面运行中</h1><p>未嵌入前端静态构建产物（web/dist）。请执行前端构建后重新编译。</p></body></html>`))
+		return
+	}
+
+	reqPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	if reqPath == "" {
+		reqPath = "index.html"
+	}
+
+	// 检查精确静态资源文件；未命中时回落至 SPA 入口 index.html。
+	if f, err := s.webFS.Open(reqPath); err == nil {
+		info, statErr := f.Stat()
+		_ = f.Close()
+		if statErr == nil && !info.IsDir() {
+			http.FileServer(http.FS(s.webFS)).ServeHTTP(w, r)
+			return
+		}
+	}
+
+	indexBytes, err := fs.ReadFile(s.webFS, "index.html")
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "web ui index.html not found")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(indexBytes)
+}
+
+func decodeJSONBody(r *http.Request, dst any) error {
+	if r.Body == nil {
+		return errors.New("empty request body")
+	}
+	limited := io.LimitReader(r.Body, 4*1024*1024)
+	dec := json.NewDecoder(limited)
+	if err := dec.Decode(dst); err != nil {
+		return fmt.Errorf("invalid json payload: %w", err)
+	}
+	return nil
+}
+
+func writeStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, core.ErrInvalidInput):
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, core.ErrAlreadyDecided):
+		writeJSONError(w, http.StatusConflict, err.Error())
+	default:
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
