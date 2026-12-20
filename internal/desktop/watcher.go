@@ -15,9 +15,10 @@ import (
 )
 
 type eventWatcher struct {
-	onPendingCount func(int)
-	onItemCreated  func(*core.Item)
-	onNotice       func(*core.Notice)
+	onPendingCount   func(int)
+	onItemCreated    func(*core.Item)
+	onNotice         func(*core.Notice)
+	onDesktopRouting func(*core.DesktopPopupRoutingSnapshot)
 
 	mu          sync.Mutex
 	gen         uint64
@@ -30,12 +31,14 @@ func newEventWatcher(
 	onPendingCount func(int),
 	onItemCreated func(*core.Item),
 	onNotice func(*core.Notice),
+	onDesktopRouting func(*core.DesktopPopupRoutingSnapshot),
 ) *eventWatcher {
 	return &eventWatcher{
-		onPendingCount: onPendingCount,
-		onItemCreated:  onItemCreated,
-		onNotice:       onNotice,
-		notifiedIDs:    make(map[string]struct{}),
+		onPendingCount:   onPendingCount,
+		onItemCreated:    onItemCreated,
+		onNotice:         onNotice,
+		onDesktopRouting: onDesktopRouting,
+		notifiedIDs:      make(map[string]struct{}),
 	}
 }
 
@@ -231,6 +234,14 @@ func (w *eventWatcher) streamOnce(
 			n := ev.Notice
 			if n.ID != "" && w.markNotified("notice:"+n.ID) && w.onNotice != nil {
 				w.onNotice(n)
+			}
+		case string(core.EventDesktopRoutingChanged):
+			var ev core.Event
+			if jsonErr := json.Unmarshal([]byte(rawData), &ev); jsonErr != nil || ev.DesktopRouting == nil {
+				return
+			}
+			if w.onDesktopRouting != nil {
+				w.onDesktopRouting(ev.DesktopRouting)
 			}
 		}
 	}

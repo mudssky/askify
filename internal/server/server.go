@@ -54,6 +54,7 @@ type Server struct {
 	webFS           fs.FS
 	releasesDir     string
 	releaseHashes   releaseHashCache
+	desktopDevices  *desktopDeviceRegistry
 	mux             *http.ServeMux
 	handler         http.Handler
 }
@@ -118,6 +119,7 @@ func New(opts Options) *Server {
 		popupETag:       popupETag,
 		webFS:           opts.WebFS,
 		releasesDir:     strings.TrimSpace(opts.ReleasesDir),
+		desktopDevices:  newDesktopDeviceRegistry(),
 		mux:             http.NewServeMux(),
 	}
 
@@ -201,9 +203,12 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/task-sources/{id}/sync", s.handleSyncTaskSource)
 	s.mux.HandleFunc("POST /api/task-sources/{id}/clean", s.handleCleanTaskSource)
 
-	// 桌面端自更新产物分发接口（按 <dataDir>/releases 目录扫描或 manifest.json 提供最新版本与二进制下载）。
+	// 桌面端自更新产物分发与多桌面端弹窗路由协调接口。
 	s.mux.HandleFunc("GET /api/desktop/release", s.handleDesktopReleaseLatest)
 	s.mux.HandleFunc("GET /api/desktop/release/download/{filename}", s.handleDesktopReleaseDownload)
+	s.mux.HandleFunc("POST /api/desktop/devices/heartbeat", s.handleDesktopDeviceHeartbeat)
+	s.mux.HandleFunc("GET /api/desktop/devices", s.handleListDesktopDevices)
+	s.mux.HandleFunc("PUT /api/desktop/popup-routing", s.handleUpdateDesktopPopupRouting)
 
 	// Streamable HTTP MCP 端点（由 mcp.go 实现）。
 	s.mux.HandleFunc("POST /mcp", s.handleMCPPost)

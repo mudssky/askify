@@ -113,6 +113,11 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 }
 
 func (mc *mainWindowController) attachClosingHook(win *application.WebviewWindow) {
+	win.RegisterHook(events.Common.WindowFocus, func(_ *application.WindowEvent) {
+		if mc.ctrl != nil {
+			mc.ctrl.MarkActive()
+		}
+	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if mc.quitting != nil && mc.quitting.Load() {
 			return
@@ -145,6 +150,7 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 	if mc == nil || mc.app == nil || mc.ctrl == nil {
 		return
 	}
+	mc.ctrl.MarkActive()
 	mc.idleSched.Cancel()
 
 	application.InvokeAsync(func() {

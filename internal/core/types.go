@@ -335,17 +335,82 @@ type SoundAsset struct {
 	Filename string `json:"filename,omitempty"` // 原始音频文件名（用于设置页展示）
 }
 
-// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好与跨端同步的提示音配置。
-type ModeConfig struct {
-	DefaultMode         RoutingMode            `json:"default_mode"`
-	ProjectModes        map[string]RoutingMode `json:"project_modes,omitempty"`
-	AutoReply           string                 `json:"auto_reply"`
-	AutoPickRecommended bool                   `json:"auto_pick_recommended"`
-	Queue               QueueConfig            `json:"queue"`
-	Sounds              map[string]SoundAsset  `json:"sounds,omitempty"`
+// DesktopPopupRoutingMode 控制多台桌面端同时连接中心服务端时的置顶弹窗路由策略。
+type DesktopPopupRoutingMode string
+
+const (
+	// PopupRoutingFollowActive 自动跟随最近活跃（且未勿扰、未锁屏）的桌面端。
+	PopupRoutingFollowActive DesktopPopupRoutingMode = "follow_active"
+	// PopupRoutingSingleDevice 仅由手动锁定的单台桌面端接收置顶弹窗。
+	PopupRoutingSingleDevice DesktopPopupRoutingMode = "single_device"
+	// PopupRoutingMuteAll 所有桌面端统一静音，不弹出置顶浮窗。
+	PopupRoutingMuteAll DesktopPopupRoutingMode = "mute_all"
+	// PopupRoutingAllDevices 兼容旧行为，所有非勿扰/未锁屏的在线桌面端均弹窗。
+	PopupRoutingAllDevices DesktopPopupRoutingMode = "all_devices"
+)
+
+func (m DesktopPopupRoutingMode) IsValid() bool {
+	switch m {
+	case PopupRoutingFollowActive, PopupRoutingSingleDevice, PopupRoutingMuteAll, PopupRoutingAllDevices:
+		return true
+	default:
+		return false
+	}
 }
 
-// DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列）。
+// DesktopPopupRoutingConfig 持久化中心服务端的多桌面端弹窗路由策略。
+type DesktopPopupRoutingConfig struct {
+	Mode             DesktopPopupRoutingMode `json:"mode,omitempty"`
+	ActiveDeviceID   string                  `json:"active_device_id,omitempty"`
+	ActiveDeviceName string                  `json:"active_device_name,omitempty"`
+	UpdatedAt        string                  `json:"updated_at,omitempty"`
+}
+
+// EffectiveMode 返回合法生效的多设备路由模式（默认 follow_active）。
+func (c DesktopPopupRoutingConfig) EffectiveMode() DesktopPopupRoutingMode {
+	if c.Mode.IsValid() {
+		return c.Mode
+	}
+	return PopupRoutingFollowActive
+}
+
+// DesktopDeviceInfo 描述一台连接到中心服务端的桌面客户端实时在线与防打扰状态。
+type DesktopDeviceInfo struct {
+	DeviceID     string `json:"device_id"`
+	Name         string `json:"name"`
+	OS           string `json:"os,omitempty"`
+	Arch         string `json:"arch,omitempty"`
+	LastSeenAt   string `json:"last_seen_at,omitempty"`
+	LastActiveAt string `json:"last_active_at,omitempty"`
+	DNDActive    bool   `json:"dnd_active"`
+	DNDUntil     string `json:"dnd_until,omitempty"`
+	Locked       bool   `json:"locked"`
+	Online       bool   `json:"online"`
+}
+
+// DesktopPopupRoutingSnapshot 描述多桌面端弹窗路由配置与实时在线设备快照。
+type DesktopPopupRoutingSnapshot struct {
+	Mode                DesktopPopupRoutingMode `json:"mode"`
+	ActiveDeviceID      string                  `json:"active_device_id,omitempty"`
+	ActiveDeviceName    string                  `json:"active_device_name,omitempty"`
+	EffectiveDeviceID   string                  `json:"effective_device_id,omitempty"`
+	EffectiveDeviceName string                  `json:"effective_device_name,omitempty"`
+	Devices             []DesktopDeviceInfo     `json:"devices"`
+	UpdatedAt           string                  `json:"updated_at,omitempty"`
+}
+
+// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好、提示音与多桌面端弹窗路由配置。
+type ModeConfig struct {
+	DefaultMode         RoutingMode               `json:"default_mode"`
+	ProjectModes        map[string]RoutingMode    `json:"project_modes,omitempty"`
+	AutoReply           string                    `json:"auto_reply"`
+	AutoPickRecommended bool                      `json:"auto_pick_recommended"`
+	Queue               QueueConfig               `json:"queue"`
+	Sounds              map[string]SoundAsset     `json:"sounds,omitempty"`
+	PopupRouting        DesktopPopupRoutingConfig `json:"popup_routing,omitempty"`
+}
+
+// DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列 + 自动跟随最近活跃桌面端）。
 func DefaultModeConfig() ModeConfig {
 	return ModeConfig{
 		DefaultMode:         ModeManual,
@@ -354,6 +419,9 @@ func DefaultModeConfig() ModeConfig {
 		AutoPickRecommended: true,
 		Queue:               DefaultQueueConfig(),
 		Sounds:              map[string]SoundAsset{},
+		PopupRouting: DesktopPopupRoutingConfig{
+			Mode: PopupRoutingFollowActive,
+		},
 	}
 }
 
@@ -389,11 +457,12 @@ func (m ModeConfig) EffectiveMode(project string) RoutingMode {
 type EventType string
 
 const (
-	EventItemCreated      EventType = "item.created"
-	EventItemUpdated      EventType = "item.updated"
-	EventModeChanged      EventType = "mode.changed"
-	EventWorkspaceUpdated EventType = "workspace.updated"
-	EventNoticeCreated    EventType = "notice.created"
+	EventItemCreated           EventType = "item.created"
+	EventItemUpdated           EventType = "item.updated"
+	EventModeChanged           EventType = "mode.changed"
+	EventWorkspaceUpdated      EventType = "workspace.updated"
+	EventNoticeCreated         EventType = "notice.created"
+	EventDesktopRoutingChanged EventType = "desktop_routing.changed"
 )
 
 // NoticeLevel 定义单向非阻塞通知的视觉与紧急程度级别。
@@ -464,12 +533,13 @@ type WorkspaceUpdate struct {
 
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
-	Type      EventType        `json:"type"`
-	Item      *Item            `json:"item,omitempty"`
-	Mode      *ModeConfig      `json:"mode,omitempty"`
-	Workspace *WorkspaceUpdate `json:"workspace,omitempty"`
-	Notice    *Notice          `json:"notice,omitempty"`
-	Timestamp time.Time        `json:"timestamp"`
+	Type           EventType                    `json:"type"`
+	Item           *Item                        `json:"item,omitempty"`
+	Mode           *ModeConfig                  `json:"mode,omitempty"`
+	Workspace      *WorkspaceUpdate             `json:"workspace,omitempty"`
+	Notice         *Notice                      `json:"notice,omitempty"`
+	DesktopRouting *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
+	Timestamp      time.Time                    `json:"timestamp"`
 }
 
 // ListFilter 定义查询条目列表时的过滤与全文检索条件。

@@ -205,6 +205,8 @@ func main() {
 		},
 	})
 
+	ctrl.SetScreenLockChecker(isOSScreenLocked)
+
 	startCtx, startCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	if err := ctrl.Start(startCtx); err != nil {
 		startCancel()

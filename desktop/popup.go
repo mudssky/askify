@@ -64,6 +64,9 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 	if pc == nil || pc.app == nil || pc.ctrl == nil {
 		return
 	}
+	if !pc.ctrl.ShouldAlertNow(ev.Force).Allow {
+		return
+	}
 	mode := pc.ctrl.PopupMode()
 	if !ev.Force && mode == core.PopupModeOff {
 		return

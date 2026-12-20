@@ -15,6 +15,7 @@ import (
 
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/cache"
+	"github.com/mudssky/agent-bench/internal/core"
 )
 
 type gatewayServer struct {
@@ -99,6 +100,9 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/popup/ready", gw.handlePopupReady)
 	mux.HandleFunc("POST /_desktop/api/popup/drag", gw.handlePopupDrag)
 	mux.HandleFunc("POST /_desktop/api/memory/release", gw.handleReleaseMemory)
+	mux.HandleFunc("POST /_desktop/api/dnd", gw.handleSetDND)
+	mux.HandleFunc("POST /_desktop/api/popup-routing", gw.handleUpdatePopupRouting)
+	mux.HandleFunc("POST /_desktop/api/heartbeat", gw.handleTriggerHeartbeat)
 	mux.HandleFunc("POST /_desktop/api/update/check", gw.handleUpdateCheck)
 	mux.HandleFunc("POST /_desktop/api/update/apply", gw.handleUpdateApply)
 	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
@@ -270,6 +274,69 @@ func (g *gatewayServer) handleReleaseMemory(w http.ResponseWriter, r *http.Reque
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
 	}
 	g.ctrl.RequestReleaseMemory(payload.Target)
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleSetDND(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		Enabled         bool `json:"enabled"`
+		DurationMinutes int  `json:"duration_minutes,omitempty"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid dnd payload"})
+		return
+	}
+	dur := time.Duration(0)
+	if payload.Enabled && payload.DurationMinutes > 0 {
+		dur = time.Duration(payload.DurationMinutes) * time.Minute
+	}
+	if err := g.ctrl.SetDND(payload.Enabled, dur); err != nil {
+		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleUpdatePopupRouting(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		Mode             core.DesktopPopupRoutingMode `json:"mode,omitempty"`
+		ActiveDeviceID   string                       `json:"active_device_id,omitempty"`
+		ActiveDeviceName string                       `json:"active_device_name,omitempty"`
+		ClaimSelf        bool                         `json:"claim_self,omitempty"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid popup routing payload"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+
+	var err error
+	if payload.ClaimSelf {
+		_, err = g.ctrl.ClaimPopupOwnership(ctx)
+	} else {
+		_, err = g.ctrl.UpdateRemotePopupRouting(ctx, payload.Mode, payload.ActiveDeviceID, payload.ActiveDeviceName)
+	}
+	if err != nil {
+		writeDesktopJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleTriggerHeartbeat(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	_, _ = g.ctrl.SendHeartbeat(ctx)
 	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
 }
 

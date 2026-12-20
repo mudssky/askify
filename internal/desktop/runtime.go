@@ -46,9 +46,16 @@ const (
 
 // Snapshot 是桌面运行时向 UI、托盘与 /_desktop/status 暴露的只读状态快照（绝不包含明文 Token）。
 type Snapshot struct {
-	Mode                 core.DesktopMode                 `json:"mode"`
-	ConfiguredMode       core.DesktopMode                 `json:"configured_mode"`
-	LocalKind            LocalKind                        `json:"local_kind,omitempty"`
+	Mode                 core.DesktopMode                  `json:"mode"`
+	ConfiguredMode       core.DesktopMode                  `json:"configured_mode"`
+	DeviceID             string                            `json:"device_id,omitempty"`
+	DeviceName           string                            `json:"device_name,omitempty"`
+	DNDActive            bool                              `json:"dnd_active"`
+	DNDUntil             string                            `json:"dnd_until,omitempty"`
+	ScreenLocked         bool                              `json:"screen_locked"`
+	IsPopupOwner         bool                              `json:"is_popup_owner"`
+	PopupRouting         *core.DesktopPopupRoutingSnapshot `json:"popup_routing,omitempty"`
+	LocalKind            LocalKind                         `json:"local_kind,omitempty"`
 	State                State                            `json:"state"`
 	TargetURL            string                           `json:"target_url,omitempty"`
 	RemoteURL            string                           `json:"remote_url,omitempty"`
@@ -232,9 +239,14 @@ type Controller struct {
 	selfArch        string
 	minReleaseBytes int64
 	spawnRestart    func(exePath string, args []string) error
-	latestRelease   *DesktopReleaseInfo
-	updateState     UpdateState
-	updateLoopStop  chan struct{}
+	latestRelease        *DesktopReleaseInfo
+	updateState          UpdateState
+	updateLoopStop       chan struct{}
+	screenLockChecker    func() bool
+	lastActiveAt         time.Time
+	lastActiveReportedAt time.Time
+	remoteRouting        *core.DesktopPopupRoutingSnapshot
+	heartbeatStop        chan struct{}
 }
 
 // NewController 创建一个新的桌面运行时控制器实例。
@@ -302,12 +314,27 @@ func (c *Controller) Start(ctx context.Context) error {
 	c.cfg = cfg
 	c.configuredMode = cfg.Desktop.Mode
 	c.cache = diskCache
+	identityGenerated := c.ensureDeviceIdentityLocked()
+	devID := c.cfg.Desktop.DeviceID
+	devName := c.cfg.Desktop.DeviceName
 	c.mu.Unlock()
+
+	if identityGenerated {
+		_ = c.persistDesktopFields(func(fileCfg *core.Config) {
+			if strings.TrimSpace(fileCfg.Desktop.DeviceID) == "" {
+				fileCfg.Desktop.DeviceID = devID
+			}
+			if strings.TrimSpace(fileCfg.Desktop.DeviceName) == "" {
+				fileCfg.Desktop.DeviceName = devName
+			}
+		})
+	}
 
 	c.watcher = newEventWatcher(
 		c.handleWatcherPendingCount,
 		c.handleWatcherItemCreated,
 		c.handleWatcherNotice,
+		c.handleWatcherDesktopRouting,
 	)
 
 	gw, err := newGatewayServer(c)
@@ -346,11 +373,13 @@ func (c *Controller) Start(ctx context.Context) error {
 	}
 
 	c.startAutoUpdateLoop()
+	c.startHeartbeatLoop()
 	return nil
 }
 
 // Shutdown 优雅停止 SSE 监听、本地网关以及可能运行中的内嵌本机服务端。
 func (c *Controller) Shutdown(ctx context.Context) error {
+	c.stopHeartbeatLoop()
 	c.stopAutoUpdateLoop()
 	c.mu.Lock()
 	if c.closed {
@@ -660,6 +689,9 @@ func (c *Controller) RequestDragPopup() {
 
 // Snapshot 返回当前桌面运行时的只读状态快照。
 func (c *Controller) Snapshot() Snapshot {
+	now := time.Now().UTC()
+	locked := c.IsScreenLocked()
+
 	c.mu.RLock()
 	gwURL := ""
 	if c.gateway != nil {
@@ -674,9 +706,36 @@ func (c *Controller) Snapshot() Snapshot {
 	if popupSt == "" {
 		popupSt = WindowStateReleased
 	}
+	dndActive := c.cfg.Desktop.EffectiveDNDActive(now)
+	dndUntil := ""
+	if dndActive {
+		dndUntil = strings.TrimSpace(c.cfg.Desktop.DNDUntil)
+	}
+	var routingCopy *core.DesktopPopupRoutingSnapshot
+	if c.remoteRouting != nil {
+		cp := *c.remoteRouting
+		cp.Devices = append([]core.DesktopDeviceInfo(nil), c.remoteRouting.Devices...)
+		routingCopy = &cp
+	}
+	selfID := strings.TrimSpace(c.cfg.Desktop.DeviceID)
+	decision := EvaluatePopupDecision(PopupDecisionInput{
+		Force:        false,
+		Mode:         c.mode,
+		SelfDeviceID: selfID,
+		DNDActive:    dndActive,
+		ScreenLocked: locked,
+		Routing:      routingCopy,
+	})
 	snap := Snapshot{
 		Mode:                 c.mode,
 		ConfiguredMode:       c.configuredMode,
+		DeviceID:             selfID,
+		DeviceName:           c.cfg.Desktop.EffectiveDeviceName(),
+		DNDActive:            dndActive,
+		DNDUntil:             dndUntil,
+		ScreenLocked:         locked,
+		IsPopupOwner:         decision.Allow,
+		PopupRouting:         routingCopy,
 		LocalKind:            c.localKind,
 		State:                c.state,
 		TargetURL:            c.targetURL,
@@ -945,6 +1004,11 @@ func (c *Controller) connectRemote(ctx context.Context, rawURL, rawToken string,
 	if watcher != nil {
 		watcher.Restart(normURL, tok)
 	}
+	go func() {
+		hbCtx, cancel := context.WithTimeout(context.Background(), desktopHeartbeatHTTPTimeout)
+		defer cancel()
+		_, _ = c.SendHeartbeat(hbCtx)
+	}()
 	c.emitPendingCount(probe.PendingCount)
 	c.emitStateChange()
 	return nil
@@ -1221,14 +1285,19 @@ func (c *Controller) handleWatcherItemCreated(it *core.Item) {
 	if it == nil {
 		return
 	}
-	if c.NotifyEnabled() && c.onNotify != nil {
-		c.onNotify(buildNotificationEvent(it))
-	}
 	popupEv := buildItemPopupEvent(it)
 	c.mu.Lock()
 	cp := popupEv
 	c.latestPopup = &cp
 	c.mu.Unlock()
+
+	// 多桌面端互斥路由 / 本机勿扰 / 系统锁屏：非活跃或静默设备仅更新待办角标，绝不弹屏也不发系统通知
+	if !c.ShouldAlertNow(false).Allow {
+		return
+	}
+	if c.NotifyEnabled() && c.onNotify != nil {
+		c.onNotify(buildNotificationEvent(it))
+	}
 	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
 		c.onPopup(popupEv)
 	}
@@ -1238,14 +1307,18 @@ func (c *Controller) handleWatcherNotice(n *core.Notice) {
 	if n == nil {
 		return
 	}
-	if c.NotifyEnabled() && c.onNotify != nil {
-		c.onNotify(buildNoticeNotificationEvent(n))
-	}
 	popupEv := buildNoticePopupEvent(n)
 	c.mu.Lock()
 	cp := popupEv
 	c.latestPopup = &cp
 	c.mu.Unlock()
+
+	if !c.ShouldAlertNow(false).Allow {
+		return
+	}
+	if c.NotifyEnabled() && c.onNotify != nil {
+		c.onNotify(buildNoticeNotificationEvent(n))
+	}
 	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
 		c.onPopup(popupEv)
 	}

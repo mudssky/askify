@@ -877,6 +877,12 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 	now := s.now().UTC()
 
 	s.mu.Lock()
+	// 兼容旧客户端 PUT /api/mode 未携带 popup_routing 字段时保留既有服务端弹窗路由配置
+	if clean.PopupRouting.Mode == "" && strings.TrimSpace(clean.PopupRouting.ActiveDeviceID) == "" {
+		clean.PopupRouting = s.mode.PopupRouting
+	} else if !clean.PopupRouting.Mode.IsValid() {
+		clean.PopupRouting.Mode = PopupRoutingFollowActive
+	}
 	if s.onModeSave != nil {
 		if err := s.onModeSave(clean.Clone()); err != nil {
 			s.mu.Unlock()
@@ -894,6 +900,39 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 		Timestamp: now,
 	})
 	return out, nil
+}
+
+// GetDesktopPopupRouting 返回当前持久化的多桌面端弹窗路由策略。
+func (s *Store) GetDesktopPopupRouting() DesktopPopupRoutingConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	cfg := s.mode.PopupRouting
+	cfg.Mode = cfg.EffectiveMode()
+	return cfg
+}
+
+// SetDesktopPopupRouting 原子更新并持久化多桌面端弹窗路由策略（如切换模式或指定活跃接管设备）。
+func (s *Store) SetDesktopPopupRouting(next DesktopPopupRoutingConfig) (DesktopPopupRoutingConfig, error) {
+	if !next.Mode.IsValid() {
+		return DesktopPopupRoutingConfig{}, fmt.Errorf("%w: invalid popup routing mode %q", ErrInvalidInput, next.Mode)
+	}
+	now := s.now().UTC()
+	next.ActiveDeviceID = strings.TrimSpace(next.ActiveDeviceID)
+	next.ActiveDeviceName = strings.TrimSpace(next.ActiveDeviceName)
+	next.UpdatedAt = now.Format(time.RFC3339)
+
+	s.mu.Lock()
+	updatedMode := s.mode.Clone()
+	updatedMode.PopupRouting = next
+	if s.onModeSave != nil {
+		if err := s.onModeSave(updatedMode.Clone()); err != nil {
+			s.mu.Unlock()
+			return DesktopPopupRoutingConfig{}, err
+		}
+	}
+	s.mode = updatedMode
+	s.mu.Unlock()
+	return next, nil
 }
 
 func cloneSession(src *SessionContext) *SessionContext {

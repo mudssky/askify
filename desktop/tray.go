@@ -21,13 +21,16 @@ type trayController struct {
 	openSetup  func()
 	quitApp    func()
 
-	mu          sync.Mutex
-	statusItem  *application.MenuItem
-	openItem    *application.MenuItem
-	updateItem  *application.MenuItem
-	remoteItem  *application.MenuItem
-	localItem   *application.MenuItem
-	cacheStatIt *application.MenuItem
+	mu             sync.Mutex
+	statusItem     *application.MenuItem
+	openItem       *application.MenuItem
+	claimPopupItem *application.MenuItem
+	dndStatusItem  *application.MenuItem
+	dndOffItem     *application.MenuItem
+	updateItem     *application.MenuItem
+	remoteItem     *application.MenuItem
+	localItem      *application.MenuItem
+	cacheStatIt    *application.MenuItem
 }
 
 func newTrayController(
@@ -62,6 +65,40 @@ func newTrayController(
 	tc.menu.Add("桌面与连接设置…").OnClick(func(_ *application.Context) {
 		tc.openSetup()
 	})
+	tc.claimPopupItem = tc.menu.AddCheckbox("由本机接收弹窗", true).OnClick(func(_ *application.Context) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			_, _ = tc.ctrl.ClaimPopupOwnership(ctx)
+			tc.Update(tc.ctrl.Snapshot())
+		}()
+	})
+
+	dndSub := tc.menu.AddSubmenu("勿扰模式（本机静默）")
+	tc.dndStatusItem = dndSub.Add("状态：正常接收").SetEnabled(false)
+	dndSub.AddSeparator()
+	dndSub.Add("开启勿扰（直到手动关闭）").OnClick(func(_ *application.Context) {
+		go func() {
+			_ = tc.ctrl.SetDND(true, 0)
+		}()
+	})
+	dndSub.Add("勿扰 1 小时").OnClick(func(_ *application.Context) {
+		go func() {
+			_ = tc.ctrl.SetDND(true, time.Hour)
+		}()
+	})
+	dndSub.Add("勿扰 2 小时").OnClick(func(_ *application.Context) {
+		go func() {
+			_ = tc.ctrl.SetDND(true, 2*time.Hour)
+		}()
+	})
+	dndSub.AddSeparator()
+	tc.dndOffItem = dndSub.Add("关闭勿扰，恢复弹窗").OnClick(func(_ *application.Context) {
+		go func() {
+			_ = tc.ctrl.SetDND(false, 0)
+		}()
+	})
+
 	tc.updateItem = tc.menu.Add("检查桌面端更新").OnClick(func(_ *application.Context) {
 		go tc.handleUpdateClick()
 	})
@@ -203,9 +240,46 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 				tc.tray.SetLabel("")
 			}
 		}
+		if snap.DNDActive {
+			modeText += " · 勿扰中"
+		}
 		tc.tray.SetTooltip(fmt.Sprintf("agent-bench · %s · %s", modeText, pendingText))
 
 		tc.statusItem.SetLabel(fmt.Sprintf("状态：%s · %s", modeText, pendingText))
+		if tc.claimPopupItem != nil {
+			if snap.Mode == core.DesktopModeRemote && snap.State == desktop.StateConnected {
+				tc.claimPopupItem.SetEnabled(true)
+				tc.claimPopupItem.SetChecked(snap.IsPopupOwner)
+				if snap.IsPopupOwner {
+					tc.claimPopupItem.SetLabel("本机正在接收弹窗（点击锁定本机）")
+				} else if snap.PopupRouting != nil && snap.PopupRouting.EffectiveDeviceName != "" {
+					tc.claimPopupItem.SetLabel(fmt.Sprintf("由本机接收弹窗（当前：%s）", snap.PopupRouting.EffectiveDeviceName))
+				} else {
+					tc.claimPopupItem.SetLabel("由本机接收弹窗")
+				}
+			} else {
+				tc.claimPopupItem.SetEnabled(false)
+				tc.claimPopupItem.SetChecked(true)
+				tc.claimPopupItem.SetLabel("由本机接收弹窗（单机模式）")
+			}
+		}
+		if tc.dndStatusItem != nil && tc.dndOffItem != nil {
+			if snap.DNDActive {
+				if snap.DNDUntil != "" {
+					if t, err := time.Parse(time.RFC3339, snap.DNDUntil); err == nil {
+						tc.dndStatusItem.SetLabel(fmt.Sprintf("状态：勿扰中（至 %s）", t.Local().Format("15:04")))
+					} else {
+						tc.dndStatusItem.SetLabel("状态：勿扰中")
+					}
+				} else {
+					tc.dndStatusItem.SetLabel("状态：勿扰中（直到手动关闭）")
+				}
+				tc.dndOffItem.SetEnabled(true)
+			} else {
+				tc.dndStatusItem.SetLabel("状态：正常接收弹窗")
+				tc.dndOffItem.SetEnabled(false)
+			}
+		}
 		if snap.PendingCount > 0 {
 			tc.openItem.SetLabel(fmt.Sprintf("打开工作台（%d 待办）", snap.PendingCount))
 		} else {

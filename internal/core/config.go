@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -158,9 +159,13 @@ func DefaultNotifyPopupPosition() DesktopPopupPosition {
 	return PopupPosTopRight
 }
 
-// DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘、独立弹窗与可选低内存行为配置。
+// DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘、独立弹窗、设备身份、勿扰模式与可选低内存行为配置。
 type DesktopConfig struct {
 	Mode                 DesktopMode                 `json:"mode,omitempty"`
+	DeviceID             string                      `json:"device_id,omitempty"`
+	DeviceName           string                      `json:"device_name,omitempty"`
+	DNDEnabled           *bool                       `json:"dnd_enabled,omitempty"`
+	DNDUntil             string                      `json:"dnd_until,omitempty"`
 	CacheDir             string                      `json:"cache_dir,omitempty"`
 	CacheMaxMB           int                         `json:"cache_max_mb,omitempty"`
 	NotifyEnabled        *bool                       `json:"notify_enabled,omitempty"`
@@ -176,6 +181,40 @@ type DesktopConfig struct {
 	LocalListen          string                      `json:"local_listen,omitempty"`
 	// GatewayPort 指定桌面端本地回环网关首选端口（默认 41740），用于保住 WebView2 跨重启 HTTP 缓存；占用时自动回退随机端口。
 	GatewayPort int `json:"gateway_port,omitempty"`
+}
+
+// EffectiveDNDActive 判断本机勿扰模式在给定时刻是否仍处于生效状态（支持持续勿扰与定时截止自动恢复）。
+func (d DesktopConfig) EffectiveDNDActive(now time.Time) bool {
+	if d.DNDEnabled == nil || !*d.DNDEnabled {
+		return false
+	}
+	untilStr := strings.TrimSpace(d.DNDUntil)
+	if untilStr == "" {
+		return true
+	}
+	until, err := time.Parse(time.RFC3339, untilStr)
+	if err != nil {
+		return true
+	}
+	return now.Before(until)
+}
+
+// EffectiveDeviceName 返回本机在多设备列表中的展示名（未自定义时默认取主机名）。
+func (d DesktopConfig) EffectiveDeviceName() string {
+	if s := strings.TrimSpace(d.DeviceName); s != "" {
+		return s
+	}
+	if h, err := os.Hostname(); err == nil && strings.TrimSpace(h) != "" {
+		return strings.TrimSpace(h)
+	}
+	return "desktop-" + runtime.GOOS
+}
+
+// GenerateDeviceID 生成匿名且稳定的桌面设备唯一标识（dev-<16位随机十六进制>）。
+func GenerateDeviceID() string {
+	buf := make([]byte, 8)
+	_, _ = rand.Read(buf)
+	return "dev-" + hex.EncodeToString(buf)
 }
 
 func (d DesktopConfig) EffectiveNotifyEnabled() bool {
@@ -584,6 +623,19 @@ func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
 	if src.Mode != "" {
 		dst.Mode = src.Mode
 	}
+	if strings.TrimSpace(src.DeviceID) != "" {
+		dst.DeviceID = strings.TrimSpace(src.DeviceID)
+	}
+	if strings.TrimSpace(src.DeviceName) != "" {
+		dst.DeviceName = strings.TrimSpace(src.DeviceName)
+	}
+	if src.DNDEnabled != nil {
+		b := *src.DNDEnabled
+		dst.DNDEnabled = &b
+		dst.DNDUntil = strings.TrimSpace(src.DNDUntil)
+	} else if strings.TrimSpace(src.DNDUntil) != "" {
+		dst.DNDUntil = strings.TrimSpace(src.DNDUntil)
+	}
 	if src.CacheDir != "" {
 		dst.CacheDir = src.CacheDir
 	}
@@ -727,6 +779,14 @@ func mergeMode(dst *ModeConfig, src ModeConfig, rawMode json.RawMessage) {
 			dst.Sounds[k] = v
 		}
 	}
+	if _, ok := fields["popup_routing"]; ok {
+		if src.PopupRouting.Mode.IsValid() {
+			dst.PopupRouting.Mode = src.PopupRouting.Mode
+		}
+		dst.PopupRouting.ActiveDeviceID = strings.TrimSpace(src.PopupRouting.ActiveDeviceID)
+		dst.PopupRouting.ActiveDeviceName = strings.TrimSpace(src.PopupRouting.ActiveDeviceName)
+		dst.PopupRouting.UpdatedAt = strings.TrimSpace(src.PopupRouting.UpdatedAt)
+	}
 }
 
 func applyEnvOverrides(cfg *Config, getenv func(string) string) {
@@ -835,6 +895,9 @@ func normalizeConfig(cfg *Config) {
 	}
 	if cfg.Mode.Sounds == nil {
 		cfg.Mode.Sounds = map[string]SoundAsset{}
+	}
+	if !cfg.Mode.PopupRouting.Mode.IsValid() {
+		cfg.Mode.PopupRouting.Mode = PopupRoutingFollowActive
 	}
 }
 
