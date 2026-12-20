@@ -44,31 +44,60 @@ const (
 
 // Snapshot 是桌面运行时向 UI、托盘与 /_desktop/status 暴露的只读状态快照（绝不包含明文 Token）。
 type Snapshot struct {
-	Mode           core.DesktopMode `json:"mode"`
-	ConfiguredMode core.DesktopMode `json:"configured_mode"`
-	LocalKind      LocalKind        `json:"local_kind,omitempty"`
-	State          State            `json:"state"`
-	TargetURL      string           `json:"target_url,omitempty"`
-	RemoteURL      string           `json:"remote_url,omitempty"`
-	HasToken       bool             `json:"has_token"`
-	GatewayURL     string           `json:"gateway_url,omitempty"`
-	PendingCount   int              `json:"pending_count"`
-	LastError      string           `json:"last_error,omitempty"`
-	Cache          cache.Stats      `json:"cache"`
-	NotifyEnabled  bool             `json:"notify_enabled"`
-	CloseToTray    bool             `json:"close_to_tray"`
-	LocalListen    string           `json:"local_listen"`
-	BlobDriver     string           `json:"blob_driver,omitempty"`
+	Mode           core.DesktopMode          `json:"mode"`
+	ConfiguredMode core.DesktopMode          `json:"configured_mode"`
+	LocalKind      LocalKind                 `json:"local_kind,omitempty"`
+	State          State                     `json:"state"`
+	TargetURL      string                    `json:"target_url,omitempty"`
+	RemoteURL      string                    `json:"remote_url,omitempty"`
+	HasToken       bool                      `json:"has_token"`
+	GatewayURL     string                    `json:"gateway_url,omitempty"`
+	PendingCount   int                       `json:"pending_count"`
+	LastError      string                    `json:"last_error,omitempty"`
+	Cache          cache.Stats               `json:"cache"`
+	NotifyEnabled  bool                      `json:"notify_enabled"`
+	CloseToTray    bool                      `json:"close_to_tray"`
+	PopupMode      core.DesktopPopupMode     `json:"popup_mode"`
+	PopupPosition  core.DesktopPopupPosition `json:"popup_position"`
+	LocalListen    string                    `json:"local_listen"`
+	BlobDriver     string                    `json:"blob_driver,omitempty"`
 }
 
-// NotificationEvent 是需要推送给操作系统原生通知的新待办事件。
+// NotificationEvent 是需要推送给操作系统原生通知的新事件（待办条目或单向通知）。
 type NotificationEvent struct {
-	ItemID   string            `json:"item_id"`
+	ID       string            `json:"id,omitempty"`
+	ItemID   string            `json:"item_id,omitempty"`
 	Title    string            `json:"title"`
 	Body     string            `json:"body"`
 	Project  string            `json:"project,omitempty"`
-	Kind     core.ItemKind     `json:"kind"`
+	Kind     core.ItemKind     `json:"kind,omitempty"`
 	Priority core.ItemPriority `json:"priority,omitempty"`
+	Level    core.NoticeLevel  `json:"level,omitempty"`
+}
+
+// PopupKind 区分桌面置顶浮窗承载的事件类型。
+type PopupKind string
+
+const (
+	PopupKindItem   PopupKind = "item"
+	PopupKindNotice PopupKind = "notice"
+	PopupKindTest   PopupKind = "test"
+)
+
+// PopupEvent 描述一次桌面自绘置顶弹窗的展示载荷。
+type PopupEvent struct {
+	Kind      PopupKind         `json:"kind"`
+	ID        string            `json:"id"`
+	ItemID    string            `json:"item_id,omitempty"`
+	ItemKind  core.ItemKind     `json:"item_kind,omitempty"`
+	Title     string            `json:"title"`
+	Body      string            `json:"body,omitempty"`
+	Level     core.NoticeLevel  `json:"level,omitempty"`
+	Project   string            `json:"project,omitempty"`
+	Priority  core.ItemPriority `json:"priority,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Force     bool              `json:"force,omitempty"`
+	CreatedAt time.Time         `json:"created_at"`
 }
 
 // Options 配置纯 Go 桌面运行时控制器（零 Wails 依赖）。
@@ -79,6 +108,9 @@ type Options struct {
 	WebFS          fs.FS
 	OnPendingCount func(count int)
 	OnNotify       func(ev NotificationEvent)
+	OnPopup        func(ev PopupEvent)
+	OnOpenMain     func(itemID string)
+	OnDismissPopup func()
 	OnStateChange  func(snap Snapshot)
 }
 
@@ -115,6 +147,9 @@ type Controller struct {
 
 	onPendingCount func(int)
 	onNotify       func(NotificationEvent)
+	onPopup        func(PopupEvent)
+	onOpenMain     func(string)
+	onDismissPopup func()
 	onStateChange  func(Snapshot)
 
 	cache   *cache.DiskCache
@@ -132,6 +167,7 @@ type Controller struct {
 	blobDriver     string
 	lastErr        string
 	pendingCount   int
+	latestPopup    *PopupEvent
 	embedded       *embeddedBackend
 	started        bool
 	closed         bool
@@ -158,6 +194,9 @@ func NewController(opts Options) *Controller {
 		webFS:          opts.WebFS,
 		onPendingCount: opts.OnPendingCount,
 		onNotify:       opts.OnNotify,
+		onPopup:        opts.OnPopup,
+		onOpenMain:     opts.OnOpenMain,
+		onDismissPopup: opts.OnDismissPopup,
 		onStateChange:  opts.OnStateChange,
 		state:          StateConnecting,
 	}
@@ -190,7 +229,11 @@ func (c *Controller) Start(ctx context.Context) error {
 	c.cache = diskCache
 	c.mu.Unlock()
 
-	c.watcher = newEventWatcher(c.handleWatcherPendingCount, c.handleWatcherNotify)
+	c.watcher = newEventWatcher(
+		c.handleWatcherPendingCount,
+		c.handleWatcherItemCreated,
+		c.handleWatcherNotice,
+	)
 
 	gw, err := newGatewayServer(c)
 	if err != nil {
@@ -304,6 +347,68 @@ func (c *Controller) NotifyEnabled() bool {
 	return c.cfg.Desktop.EffectiveNotifyEnabled()
 }
 
+// PopupMode 返回桌面置顶自绘弹窗的触发策略（background / always / off）。
+func (c *Controller) PopupMode() core.DesktopPopupMode {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectivePopupMode()
+}
+
+// PopupPosition 返回桌面置顶自绘弹窗的停靠角落（top-right / bottom-right）。
+func (c *Controller) PopupPosition() core.DesktopPopupPosition {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectivePopupPosition()
+}
+
+// LatestPopup 返回最近一次桌面弹窗载荷的副本（尚无弹窗时返回 nil）。
+func (c *Controller) LatestPopup() *PopupEvent {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.latestPopup == nil {
+		return nil
+	}
+	cp := *c.latestPopup
+	return &cp
+}
+
+// TriggerTestPopup 构造并立刻触发一条强制展示的桌面测试弹窗（不受 background/off 策略限制）。
+func (c *Controller) TriggerTestPopup() PopupEvent {
+	now := time.Now().UTC()
+	ev := PopupEvent{
+		Kind:      PopupKindTest,
+		ID:        fmt.Sprintf("test-%d", now.UnixMilli()),
+		Title:     "agent-bench 桌面弹窗测试",
+		Body:      "置顶浮窗工作正常！当主窗在后台或失焦时，新的 Agent 审阅请求与 abench notify 通知会在此快速弹出。",
+		Level:     core.NoticeSuccess,
+		Project:   "desktop",
+		Force:     true,
+		CreatedAt: now,
+	}
+	c.mu.Lock()
+	cp := ev
+	c.latestPopup = &cp
+	c.mu.Unlock()
+	if c.onPopup != nil {
+		c.onPopup(ev)
+	}
+	return ev
+}
+
+// RequestOpenMain 请求宿主外壳唤起并聚焦主工作台窗口，可选定位到指定条目 ID。
+func (c *Controller) RequestOpenMain(itemID string) {
+	if c.onOpenMain != nil {
+		c.onOpenMain(strings.TrimSpace(itemID))
+	}
+}
+
+// RequestDismissPopup 请求宿主外壳隐藏当前自绘浮窗。
+func (c *Controller) RequestDismissPopup() {
+	if c.onDismissPopup != nil {
+		c.onDismissPopup()
+	}
+}
+
 // Snapshot 返回当前桌面运行时的只读状态快照。
 func (c *Controller) Snapshot() Snapshot {
 	c.mu.RLock()
@@ -325,6 +430,8 @@ func (c *Controller) Snapshot() Snapshot {
 		LastError:      c.lastErr,
 		NotifyEnabled:  c.cfg.Desktop.EffectiveNotifyEnabled(),
 		CloseToTray:    c.cfg.Desktop.EffectiveCloseToTray(),
+		PopupMode:      c.cfg.Desktop.EffectivePopupMode(),
+		PopupPosition:  c.cfg.Desktop.EffectivePopupPosition(),
 		LocalListen:    c.cfg.Desktop.EffectiveLocalListen(),
 		BlobDriver:     c.blobDriver,
 	}
@@ -386,8 +493,27 @@ func (c *Controller) SwitchToLocal(ctx context.Context, saveConfig bool) error {
 	return c.connectLocal(ctx, saveConfig)
 }
 
-// UpdatePrefs 更新桌面端偏好（通知开关 / 关闭驻留托盘）并持久化到 config.json。
-func (c *Controller) UpdatePrefs(notifyEnabled, closeToTray *bool) error {
+// UpdatePrefs 更新桌面端偏好（原生通知 / 关闭驻留托盘 / 弹窗策略与停靠角）并持久化到 config.json。
+func (c *Controller) UpdatePrefs(
+	notifyEnabled, closeToTray *bool,
+	popupMode *core.DesktopPopupMode,
+	popupPosition *core.DesktopPopupPosition,
+) error {
+	if popupMode != nil {
+		m := core.DesktopPopupMode(strings.ToLower(strings.TrimSpace(string(*popupMode))))
+		if !m.IsValid() {
+			return fmt.Errorf("无效的 popup_mode: %q（可选 background | always | off）", *popupMode)
+		}
+		*popupMode = m
+	}
+	if popupPosition != nil {
+		p := core.DesktopPopupPosition(strings.ToLower(strings.TrimSpace(string(*popupPosition))))
+		if !p.IsValid() {
+			return fmt.Errorf("无效的 popup_position: %q（可选 top-right | bottom-right）", *popupPosition)
+		}
+		*popupPosition = p
+	}
+
 	c.mu.Lock()
 	if notifyEnabled != nil {
 		v := *notifyEnabled
@@ -397,12 +523,20 @@ func (c *Controller) UpdatePrefs(notifyEnabled, closeToTray *bool) error {
 		v := *closeToTray
 		c.cfg.Desktop.CloseToTray = &v
 	}
+	if popupMode != nil {
+		c.cfg.Desktop.PopupMode = *popupMode
+	}
+	if popupPosition != nil {
+		c.cfg.Desktop.PopupPosition = *popupPosition
+	}
 	cfgSnapshot := c.cfg
 	c.mu.Unlock()
 
 	if err := c.persistDesktopFields(func(fileCfg *core.Config) {
 		fileCfg.Desktop.NotifyEnabled = cfgSnapshot.Desktop.NotifyEnabled
 		fileCfg.Desktop.CloseToTray = cfgSnapshot.Desktop.CloseToTray
+		fileCfg.Desktop.PopupMode = cfgSnapshot.Desktop.PopupMode
+		fileCfg.Desktop.PopupPosition = cfgSnapshot.Desktop.PopupPosition
 	}); err != nil {
 		return err
 	}
@@ -717,12 +851,37 @@ func (c *Controller) handleWatcherPendingCount(count int) {
 	}
 }
 
-func (c *Controller) handleWatcherNotify(ev NotificationEvent) {
-	if !c.NotifyEnabled() {
+func (c *Controller) handleWatcherItemCreated(it *core.Item) {
+	if it == nil {
 		return
 	}
-	if c.onNotify != nil {
-		c.onNotify(ev)
+	if c.NotifyEnabled() && c.onNotify != nil {
+		c.onNotify(buildNotificationEvent(it))
+	}
+	popupEv := buildItemPopupEvent(it)
+	c.mu.Lock()
+	cp := popupEv
+	c.latestPopup = &cp
+	c.mu.Unlock()
+	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
+		c.onPopup(popupEv)
+	}
+}
+
+func (c *Controller) handleWatcherNotice(n *core.Notice) {
+	if n == nil {
+		return
+	}
+	if c.NotifyEnabled() && c.onNotify != nil {
+		c.onNotify(buildNoticeNotificationEvent(n))
+	}
+	popupEv := buildNoticePopupEvent(n)
+	c.mu.Lock()
+	cp := popupEv
+	c.latestPopup = &cp
+	c.mu.Unlock()
+	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
+		c.onPopup(popupEv)
 	}
 }
 

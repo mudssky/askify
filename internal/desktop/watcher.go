@@ -16,7 +16,8 @@ import (
 
 type eventWatcher struct {
 	onPendingCount func(int)
-	onNotify       func(NotificationEvent)
+	onItemCreated  func(*core.Item)
+	onNotice       func(*core.Notice)
 
 	mu          sync.Mutex
 	gen         uint64
@@ -25,10 +26,15 @@ type eventWatcher struct {
 	notifiedIDs map[string]struct{}
 }
 
-func newEventWatcher(onPendingCount func(int), onNotify func(NotificationEvent)) *eventWatcher {
+func newEventWatcher(
+	onPendingCount func(int),
+	onItemCreated func(*core.Item),
+	onNotice func(*core.Notice),
+) *eventWatcher {
 	return &eventWatcher{
 		onPendingCount: onPendingCount,
-		onNotify:       onNotify,
+		onItemCreated:  onItemCreated,
+		onNotice:       onNotice,
 		notifiedIDs:    make(map[string]struct{}),
 	}
 }
@@ -213,9 +219,18 @@ func (w *eventWatcher) streamOnce(
 				w.onPendingCount(len(pendingIDs))
 			}
 			if evType == string(core.EventItemCreated) && it.Status == core.StatusPending {
-				if w.markNotified(it.ID) && w.onNotify != nil {
-					w.onNotify(buildNotificationEvent(it))
+				if w.markNotified(it.ID) && w.onItemCreated != nil {
+					w.onItemCreated(it)
 				}
+			}
+		case string(core.EventNoticeCreated):
+			var ev core.Event
+			if jsonErr := json.Unmarshal([]byte(rawData), &ev); jsonErr != nil || ev.Notice == nil {
+				return
+			}
+			n := ev.Notice
+			if n.ID != "" && w.markNotified("notice:"+n.ID) && w.onNotice != nil {
+				w.onNotice(n)
 			}
 		}
 	}
@@ -298,11 +313,84 @@ func buildNotificationEvent(it *core.Item) NotificationEvent {
 		body = "有新的待处理条目"
 	}
 	return NotificationEvent{
+		ID:       it.ID,
 		ItemID:   it.ID,
 		Title:    title,
 		Body:     body,
 		Project:  it.Project,
 		Kind:     it.Kind,
 		Priority: it.Priority,
+	}
+}
+
+func buildNoticeNotificationEvent(n *core.Notice) NotificationEvent {
+	prefix := "通知"
+	switch n.Level {
+	case core.NoticeSuccess:
+		prefix = "已完成"
+	case core.NoticeWarn:
+		prefix = "警告"
+	case core.NoticeError:
+		prefix = "错误"
+	}
+	title := strings.TrimSpace(n.Title)
+	if title == "" {
+		title = prefix
+	} else if n.Project != "" {
+		title = fmt.Sprintf("[%s] %s", n.Project, title)
+	}
+	body := strings.TrimSpace(n.Body)
+	if body == "" {
+		body = title
+	}
+	return NotificationEvent{
+		ID:      n.ID,
+		Title:   title,
+		Body:    body,
+		Project: n.Project,
+		Level:   n.Level,
+	}
+}
+
+func buildItemPopupEvent(it *core.Item) PopupEvent {
+	title := strings.TrimSpace(it.Title)
+	if title == "" {
+		title = "有新的待审阅条目"
+	}
+	createdAt := it.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	return PopupEvent{
+		Kind:      PopupKindItem,
+		ID:        it.ID,
+		ItemID:    it.ID,
+		ItemKind:  it.Kind,
+		Title:     title,
+		Body:      strings.TrimSpace(it.Summary),
+		Project:   it.Project,
+		Priority:  it.Priority,
+		CreatedAt: createdAt,
+	}
+}
+
+func buildNoticePopupEvent(n *core.Notice) PopupEvent {
+	createdAt := n.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	level := n.Level
+	if !level.IsValid() {
+		level = core.NoticeInfo
+	}
+	return PopupEvent{
+		Kind:      PopupKindNotice,
+		ID:        n.ID,
+		Title:     strings.TrimSpace(n.Title),
+		Body:      strings.TrimSpace(n.Body),
+		Level:     level,
+		Project:   n.Project,
+		URL:       n.URL,
+		CreatedAt: createdAt,
 	}
 }

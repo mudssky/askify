@@ -348,11 +348,32 @@ func renderSetupPage(initial Snapshot) string {
       </section>
 
       <section class="card full">
-        <h2>桌面原生行为</h2>
+        <h2>桌面弹窗与原生行为</h2>
+        <div class="toggle-row">
+          <div>
+            <strong>桌面置顶自绘弹窗</strong>
+            <div class="mono">新待审条目或 abench notify 到达时，在屏幕角落弹出置顶浮窗（支持快捷回复，不受系统勿扰静音影响）</div>
+          </div>
+          <select id="popupModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px">
+            <option value="background">仅主窗后台/失焦时弹出（推荐）</option>
+            <option value="always">始终弹出</option>
+            <option value="off">关闭自绘弹窗</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>浮窗停靠位置</strong>
+            <div class="mono">按主显示器可用工作区自动避让任务栏与菜单栏</div>
+          </div>
+          <select id="popupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px">
+            <option value="top-right">右上角（默认）</option>
+            <option value="bottom-right">右下角</option>
+          </select>
+        </div>
         <div class="toggle-row">
           <div>
             <strong>操作系统原生通知</strong>
-            <div class="mono">新待审条目入队时发送系统通知，点击直达对应条目</div>
+            <div class="mono">新待审条目或单向通知入队时发送系统通知，点击直达对应条目</div>
           </div>
           <input id="notifyToggle" type="checkbox" />
         </div>
@@ -362,6 +383,9 @@ func renderSetupPage(initial Snapshot) string {
             <div class="mono">避免误关窗口错过 Agent 提问，可在托盘菜单随时退出</div>
           </div>
           <input id="trayToggle" type="checkbox" />
+        </div>
+        <div class="btn-row">
+          <button id="testPopupBtn" class="primary" type="button">发送测试弹窗</button>
         </div>
       </section>
     </div>
@@ -433,6 +457,8 @@ func renderSetupPage(initial Snapshot) string {
 
       document.getElementById('notifyToggle').checked = !!snap.notify_enabled;
       document.getElementById('trayToggle').checked = !!snap.close_to_tray;
+      document.getElementById('popupModeSelect').value = snap.popup_mode || 'background';
+      document.getElementById('popupPosSelect').value = snap.popup_position || 'top-right';
     }
 
     async function postJSON(url, body) {
@@ -511,9 +537,11 @@ func renderSetupPage(initial Snapshot) string {
 
     async function savePrefs() {
       try {
-        const snap = await postJSON('/_desktop/prefs', {
+        const snap = await postJSON('/_desktop/api/prefs', {
           notify_enabled: document.getElementById('notifyToggle').checked,
-          close_to_tray: document.getElementById('trayToggle').checked
+          close_to_tray: document.getElementById('trayToggle').checked,
+          popup_mode: document.getElementById('popupModeSelect').value,
+          popup_position: document.getElementById('popupPosSelect').value
         });
         render(snap);
         showAlert('ok', '桌面偏好已保存');
@@ -523,6 +551,21 @@ func renderSetupPage(initial Snapshot) string {
     }
     document.getElementById('notifyToggle').addEventListener('change', savePrefs);
     document.getElementById('trayToggle').addEventListener('change', savePrefs);
+    document.getElementById('popupModeSelect').addEventListener('change', savePrefs);
+    document.getElementById('popupPosSelect').addEventListener('change', savePrefs);
+
+    document.getElementById('testPopupBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('testPopupBtn');
+      btn.disabled = true;
+      try {
+        await postJSON('/_desktop/api/test-popup', {});
+        showAlert('ok', '已发送测试弹窗，请留意屏幕角落的置顶浮窗');
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     render(INITIAL);
   </script>

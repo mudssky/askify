@@ -49,9 +49,25 @@ func main() {
 
 	var (
 		trayCtrl   atomic.Pointer[trayController]
+		popupCtrl  atomic.Pointer[popupController]
 		mainWinPtr atomic.Pointer[application.WebviewWindow]
 		quitting   atomic.Bool
 	)
+
+	showMainWindow := func(targetURL string) {
+		application.InvokeAsync(func() {
+			win := mainWinPtr.Load()
+			if win == nil {
+				return
+			}
+			if targetURL != "" {
+				win.SetURL(targetURL)
+			}
+			win.UnMinimise()
+			win.Show()
+			win.Focus()
+		})
+	}
 
 	notifier := notifications.New()
 
@@ -71,15 +87,57 @@ func main() {
 			}
 		},
 		OnNotify: func(ev desktop.NotificationEvent) {
-			_ = notifier.SendNotification(notifications.NotificationOptions{
-				ID:       ev.ItemID,
+			notifID := strings.TrimSpace(ev.ID)
+			if notifID == "" {
+				notifID = strings.TrimSpace(ev.ItemID)
+			}
+			data := map[string]any{}
+			if strings.TrimSpace(ev.ItemID) != "" {
+				data["item_id"] = strings.TrimSpace(ev.ItemID)
+			}
+			if err := notifier.SendNotification(notifications.NotificationOptions{
+				ID:       notifID,
 				Title:    ev.Title,
 				Subtitle: ev.Project,
 				Body:     ev.Body,
-				Data: map[string]any{
-					"item_id": ev.ItemID,
-				},
-			})
+				Data:     data,
+			}); err != nil {
+				log.Printf("send os notification failed: %v", err)
+			}
+		},
+		OnPopup: func(ev desktop.PopupEvent) {
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.Show(ev)
+			}
+		},
+		OnOpenMain: func(itemID string) {
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.Hide()
+			}
+			if ctrl == nil {
+				showMainWindow("")
+				return
+			}
+			gw := ctrl.GatewayURL()
+			if gw == "" {
+				showMainWindow("")
+				return
+			}
+			if strings.TrimSpace(itemID) != "" {
+				showMainWindow(fmt.Sprintf("%s/?item=%s", gw, url.QueryEscape(strings.TrimSpace(itemID))))
+				return
+			}
+			snap := ctrl.Snapshot()
+			if snap.State == desktop.StateConnected {
+				showMainWindow(gw + "/")
+				return
+			}
+			showMainWindow(ctrl.SetupURL())
+		},
+		OnDismissPopup: func() {
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.Hide()
+			}
 		},
 	})
 
@@ -89,21 +147,6 @@ func main() {
 		log.Fatalf("start agent-bench desktop runtime: %v", err)
 	}
 	startCancel()
-
-	showMainWindow := func(targetURL string) {
-		application.InvokeAsync(func() {
-			win := mainWinPtr.Load()
-			if win == nil {
-				return
-			}
-			if targetURL != "" {
-				win.SetURL(targetURL)
-			}
-			win.UnMinimise()
-			win.Show()
-			win.Focus()
-		})
-	}
 
 	var app *application.App
 	app = application.New(application.Options{
@@ -169,16 +212,19 @@ func main() {
 		}()
 	})
 
-	// 点击原生系统通知后，聚焦主窗并精准跳转到对应待审条目 /?item=<id>。
+	// 点击原生系统通知后，聚焦主窗并精准跳转到对应待审条目 /?item=<id>（单向通知则打开工作台首页）。
 	notifier.OnNotificationResponse(func(result notifications.NotificationResult) {
 		if result.Error != nil {
 			return
 		}
-		itemID := strings.TrimSpace(result.Response.ID)
+		itemID := ""
 		if result.Response.UserInfo != nil {
 			if raw, ok := result.Response.UserInfo["item_id"].(string); ok && strings.TrimSpace(raw) != "" {
 				itemID = strings.TrimSpace(raw)
 			}
+		}
+		if itemID == "" && strings.HasPrefix(strings.TrimSpace(result.Response.ID), "ab-") {
+			itemID = strings.TrimSpace(result.Response.ID)
 		}
 		gw := ctrl.GatewayURL()
 		if gw == "" {
@@ -207,6 +253,9 @@ func main() {
 		quitting.Store(true)
 		app.Quit()
 	}
+
+	pc := newPopupController(app, ctrl, &mainWinPtr, &quitting)
+	popupCtrl.Store(pc)
 
 	tc := newTrayController(app, ctrl, openMain, openSetup, quitApp)
 	trayCtrl.Store(tc)

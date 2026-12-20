@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -405,5 +406,173 @@ func TestDesktopLocalEmbeddedAttachAndHotSwitch(t *testing.T) {
 	_ = setupResp.Body.Close()
 	if setupResp.StatusCode != http.StatusOK || strings.Contains(strings.ToLower(string(setupHTML)), "wails") {
 		t.Fatalf("unexpected setup page: status=%d", setupResp.StatusCode)
+	}
+}
+
+func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
+	t.Setenv("ABENCH_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
+
+	remoteTS, remoteStore, _ := startMockRemoteServer(t, "tok-popup-secret")
+	cfg := core.DefaultConfig()
+	cfg.Server = remoteTS.URL
+	cfg.Token = "tok-popup-secret"
+	cfg.Desktop.Mode = core.DesktopModeRemote
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+
+	popupCh := make(chan PopupEvent, 8)
+	openMainCh := make(chan string, 4)
+	dismissCh := make(chan struct{}, 4)
+
+	ctrl := NewController(Options{
+		ConfigPath: cfgPath,
+		DataDir:    t.TempDir(),
+		OnPopup: func(ev PopupEvent) {
+			popupCh <- ev
+		},
+		OnOpenMain: func(itemID string) {
+			openMainCh <- itemID
+		},
+		OnDismissPopup: func() {
+			dismissCh <- struct{}{}
+		},
+	})
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("ctrl.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = ctrl.Shutdown(context.Background()) })
+
+	gw := ctrl.GatewayURL()
+
+	// 1. GET /_desktop/api/status 不泄露明文 Token，并返回默认 popup 策略。
+	statusResp, err := http.Get(gw + "/_desktop/api/status")
+	if err != nil {
+		t.Fatalf("GET /_desktop/api/status: %v", err)
+	}
+	statusBody, _ := io.ReadAll(statusResp.Body)
+	_ = statusResp.Body.Close()
+	if statusResp.StatusCode != http.StatusOK {
+		t.Fatalf("status HTTP %d: %s", statusResp.StatusCode, string(statusBody))
+	}
+	if strings.Contains(string(statusBody), "tok-popup-secret") {
+		t.Fatalf("status leaked secret token: %s", string(statusBody))
+	}
+	var snap Snapshot
+	if err := json.Unmarshal(statusBody, &snap); err != nil {
+		t.Fatalf("unmarshal snapshot: %v", err)
+	}
+	if snap.PopupMode != core.PopupModeBackground || snap.PopupPosition != core.PopupPosTopRight {
+		t.Fatalf("unexpected default popup snapshot: %+v", snap)
+	}
+
+	// 2. POST /_desktop/api/prefs 更新并持久化 popup_mode 与 popup_position，非法值返回 400。
+	postJSON := func(path, body, origin string) *http.Response {
+		req, _ := http.NewRequest(http.MethodPost, gw+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("POST %s failed: %v", path, err)
+		}
+		return resp
+	}
+
+	badPrefs := postJSON("/_desktop/api/prefs", `{"popup_mode":"invalid"}`, gw)
+	_ = badPrefs.Body.Close()
+	if badPrefs.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid popup_mode, got %d", badPrefs.StatusCode)
+	}
+
+	okPrefs := postJSON("/_desktop/api/prefs", `{"popup_mode":"always","popup_position":"bottom-right"}`, gw)
+	_ = okPrefs.Body.Close()
+	if okPrefs.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for valid prefs, got %d", okPrefs.StatusCode)
+	}
+	reloaded, err := core.LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig after prefs: %v", err)
+	}
+	if reloaded.Desktop.PopupMode != core.PopupModeAlways || reloaded.Desktop.PopupPosition != core.PopupPosBottomRight {
+		t.Fatalf("persisted desktop popup prefs mismatch: %+v", reloaded.Desktop)
+	}
+
+	// 3. POST /_desktop/api/test-popup 触发测试弹窗，且 GET /_desktop/api/popup-event 可读回。
+	testResp := postJSON("/_desktop/api/test-popup", `{}`, gw)
+	_ = testResp.Body.Close()
+	if testResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for test-popup, got %d", testResp.StatusCode)
+	}
+	select {
+	case ev := <-popupCh:
+		if ev.Kind != PopupKindTest || !ev.Force {
+			t.Fatalf("unexpected test popup event: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for test popup callback")
+	}
+
+	evResp, err := http.Get(gw + "/_desktop/api/popup-event")
+	if err != nil {
+		t.Fatalf("GET /_desktop/api/popup-event: %v", err)
+	}
+	var latest PopupEvent
+	_ = json.NewDecoder(evResp.Body).Decode(&latest)
+	_ = evResp.Body.Close()
+	if evResp.StatusCode != http.StatusOK || latest.Kind != PopupKindTest {
+		t.Fatalf("unexpected latest popup event: status=%d ev=%+v", evResp.StatusCode, latest)
+	}
+
+	// 4. POST /_desktop/api/open-main 与 /_desktop/api/dismiss-popup 触发宿主回调。
+	openResp := postJSON("/_desktop/api/open-main", `{"item_id":"ab-demo-1"}`, gw)
+	_ = openResp.Body.Close()
+	if openResp.StatusCode != http.StatusOK {
+		t.Fatalf("open-main status = %d", openResp.StatusCode)
+	}
+	select {
+	case id := <-openMainCh:
+		if id != "ab-demo-1" {
+			t.Fatalf("openMain itemID = %q, want ab-demo-1", id)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for openMain callback")
+	}
+
+	dismissResp := postJSON("/_desktop/api/dismiss-popup", `{}`, gw)
+	_ = dismissResp.Body.Close()
+	if dismissResp.StatusCode != http.StatusOK {
+		t.Fatalf("dismiss-popup status = %d", dismissResp.StatusCode)
+	}
+	select {
+	case <-dismissCh:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for dismissPopup callback")
+	}
+
+	// 5. 上游推送 notice.created -> SSE watcher 触发 OnPopup（不增加 pending_count）。
+	// 给 SSE 连接建立留出短窗口后发送单向通知。
+	time.Sleep(150 * time.Millisecond)
+	notice, err := remoteStore.CreateNotice(core.CreateNoticeRequest{
+		Title:   "构建完成",
+		Body:    "CI 流水线已全部通过",
+		Level:   core.NoticeSuccess,
+		Project: "demo-repo",
+	})
+	if err != nil {
+		t.Fatalf("CreateNotice: %v", err)
+	}
+	select {
+	case ev := <-popupCh:
+		if ev.Kind != PopupKindNotice || ev.ID != notice.ID || ev.Level != core.NoticeSuccess {
+			t.Fatalf("unexpected notice popup event: %+v", ev)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("timed out waiting for notice.created popup event")
+	}
+	if snapAfter := ctrl.Snapshot(); snapAfter.PendingCount != 0 {
+		t.Fatalf("notice should not affect pending_count, got %d", snapAfter.PendingCount)
 	}
 }

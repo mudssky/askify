@@ -15,6 +15,7 @@ import (
 
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/cache"
+	"github.com/mudssky/agent-bench/internal/core"
 )
 
 type gatewayServer struct {
@@ -72,6 +73,13 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/connect", gw.handleConnect)
 	mux.HandleFunc("POST /_desktop/cache/clear", gw.handleCacheClear)
 	mux.HandleFunc("POST /_desktop/prefs", gw.handlePrefs)
+	// V2.1 桌面增强 API 命名空间（供前端设置页与自绘浮窗零 Wails SDK 通信使用）
+	mux.HandleFunc("GET /_desktop/api/status", gw.handleStatus)
+	mux.HandleFunc("GET /_desktop/api/popup-event", gw.handlePopupEvent)
+	mux.HandleFunc("POST /_desktop/api/prefs", gw.handlePrefs)
+	mux.HandleFunc("POST /_desktop/api/test-popup", gw.handleTestPopup)
+	mux.HandleFunc("POST /_desktop/api/open-main", gw.handleOpenMain)
+	mux.HandleFunc("POST /_desktop/api/dismiss-popup", gw.handleDismissPopup)
 	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
 	mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", gw.handleBlobProxy)
 	mux.HandleFunc("/", gw.handleUpstreamProxy)
@@ -161,18 +169,63 @@ func (g *gatewayServer) handlePrefs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		NotifyEnabled *bool `json:"notify_enabled,omitempty"`
-		CloseToTray   *bool `json:"close_to_tray,omitempty"`
+		NotifyEnabled *bool                      `json:"notify_enabled,omitempty"`
+		CloseToTray   *bool                      `json:"close_to_tray,omitempty"`
+		PopupMode     *core.DesktopPopupMode     `json:"popup_mode,omitempty"`
+		PopupPosition *core.DesktopPopupPosition `json:"popup_position,omitempty"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
 		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "请求体 JSON 格式错误"})
 		return
 	}
-	if err := g.ctrl.UpdatePrefs(payload.NotifyEnabled, payload.CloseToTray); err != nil {
+	if err := g.ctrl.UpdatePrefs(payload.NotifyEnabled, payload.CloseToTray, payload.PopupMode, payload.PopupPosition); err != nil {
+		if strings.Contains(err.Error(), "无效的") {
+			writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handlePopupEvent(w http.ResponseWriter, r *http.Request) {
+	ev := g.ctrl.LatestPopup()
+	if ev == nil {
+		writeDesktopJSON(w, http.StatusNotFound, map[string]string{"error": "暂无桌面弹窗事件"})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, ev)
+}
+
+func (g *gatewayServer) handleTestPopup(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	ev := g.ctrl.TriggerTestPopup()
+	writeDesktopJSON(w, http.StatusOK, ev)
+}
+
+func (g *gatewayServer) handleOpenMain(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		ItemID string `json:"item_id,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	g.ctrl.RequestOpenMain(payload.ItemID)
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handleDismissPopup(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	g.ctrl.RequestDismissPopup()
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (g *gatewayServer) verifyDesktopMutation(w http.ResponseWriter, r *http.Request) bool {

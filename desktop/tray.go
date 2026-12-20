@@ -61,6 +61,11 @@ func newTrayController(
 	tc.menu.Add("连接与缓存设置…").OnClick(func(_ *application.Context) {
 		tc.openSetup()
 	})
+	tc.menu.Add("发送测试弹窗").OnClick(func(_ *application.Context) {
+		go func() {
+			tc.ctrl.TriggerTestPopup()
+		}()
+	})
 
 	tc.menu.AddSeparator()
 
