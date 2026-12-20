@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -20,7 +21,12 @@ import (
 
 var version = "0.2.0-dev"
 
+const defaultDesktopGoMemoryLimitBytes = 256 * 1024 * 1024
+
 func main() {
+	if strings.TrimSpace(os.Getenv("GOMEMLIMIT")) == "" {
+		debug.SetMemoryLimit(defaultDesktopGoMemoryLimitBytes)
+	}
 	var (
 		configFlag    string
 		dataDirFlag   string
@@ -55,26 +61,18 @@ func main() {
 	}
 
 	var (
-		trayCtrl   atomic.Pointer[trayController]
-		popupCtrl  atomic.Pointer[popupController]
-		mainWinPtr atomic.Pointer[application.WebviewWindow]
-		appPtr     atomic.Pointer[application.App]
-		quitting   atomic.Bool
+		trayCtrl    atomic.Pointer[trayController]
+		popupCtrl   atomic.Pointer[popupController]
+		mainWinCtrl atomic.Pointer[mainWindowController]
+		mainWinPtr  atomic.Pointer[application.WebviewWindow]
+		appPtr      atomic.Pointer[application.App]
+		quitting    atomic.Bool
 	)
 
-	showMainWindow := func(targetURL string) {
-		application.InvokeAsync(func() {
-			win := mainWinPtr.Load()
-			if win == nil {
-				return
-			}
-			if targetURL != "" {
-				win.SetURL(targetURL)
-			}
-			win.UnMinimise()
-			win.Show()
-			win.Focus()
-		})
+	showMainWindow := func(targetURL string, softEvent *desktop.DesktopClientEvent) {
+		if mc := mainWinCtrl.Load(); mc != nil {
+			mc.Show(targetURL, softEvent)
+		}
 	}
 
 	notifier := notifications.New()
@@ -123,24 +121,34 @@ func main() {
 				pc.Hide()
 			}
 			if ctrl == nil {
-				showMainWindow("")
+				showMainWindow("", nil)
 				return
 			}
 			gw := ctrl.GatewayURL()
 			if gw == "" {
-				showMainWindow("")
+				showMainWindow("", nil)
 				return
 			}
-			if strings.TrimSpace(itemID) != "" {
-				showMainWindow(fmt.Sprintf("%s/?item=%s", gw, url.QueryEscape(strings.TrimSpace(itemID))))
+			trimmedID := strings.TrimSpace(itemID)
+			if trimmedID != "" {
+				showMainWindow(
+					fmt.Sprintf("%s/?item=%s", gw, url.QueryEscape(trimmedID)),
+					&desktop.DesktopClientEvent{
+						Type:   "desktop.focus_item",
+						ItemID: trimmedID,
+					},
+				)
 				return
 			}
 			snap := ctrl.Snapshot()
 			if snap.State == desktop.StateConnected {
-				showMainWindow(gw + "/")
+				showMainWindow(gw+"/", &desktop.DesktopClientEvent{
+					Type: "desktop.navigate_tab",
+					Tab:  "workbench",
+				})
 				return
 			}
-			showMainWindow(ctrl.SetupURL())
+			showMainWindow(ctrl.SetupURL(), nil)
 		},
 		OnDismissPopup: func() {
 			if pc := popupCtrl.Load(); pc != nil {
@@ -152,9 +160,41 @@ func main() {
 				pc.Reveal(id)
 			}
 		},
+		OnMainReady: func() {
+			if mc := mainWinCtrl.Load(); mc != nil {
+				mc.Reveal()
+			}
+		},
 		OnDragPopup: func() {
 			if pc := popupCtrl.Load(); pc != nil {
 				pc.StartDrag()
+			}
+		},
+		OnReleaseMemory: func(target string) {
+			switch target {
+			case "main":
+				if mc := mainWinCtrl.Load(); mc != nil {
+					mc.ReleaseIfHidden()
+				}
+			case "popup":
+				if pc := popupCtrl.Load(); pc != nil {
+					pc.ReleaseIfHidden()
+				}
+			default:
+				if mc := mainWinCtrl.Load(); mc != nil {
+					mc.ReleaseIfHidden()
+				}
+				if pc := popupCtrl.Load(); pc != nil {
+					pc.ReleaseIfHidden()
+				}
+			}
+		},
+		OnMemoryPolicyChanged: func() {
+			if mc := mainWinCtrl.Load(); mc != nil {
+				mc.OnPolicyChanged()
+			}
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.OnPolicyChanged()
 			}
 		},
 		OnRequestRestart: func() {
@@ -195,10 +235,16 @@ func main() {
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.mudssky.agent-bench",
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
-				showMainWindow("")
+				showMainWindow("", nil)
 			},
 		},
 		OnShutdown: func() {
+			if mc := mainWinCtrl.Load(); mc != nil {
+				mc.Stop()
+			}
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.Stop()
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			_ = ctrl.Shutdown(ctx)
@@ -206,29 +252,13 @@ func main() {
 	})
 	appPtr.Store(app)
 
-	mainWin := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      "main",
-		Title:     "agent-bench",
-		Width:     1320,
-		Height:    860,
-		MinWidth:  420,
-		MinHeight: 540,
-		Hidden:    minimizedFlag,
-		URL:       ctrl.InitialURL(),
-	})
-	mainWinPtr.Store(mainWin)
+	mc := newMainWindowController(app, ctrl, &mainWinPtr, &quitting)
+	mainWinCtrl.Store(mc)
+	mc.InitStartup(minimizedFlag)
 
-	// 开启 close_to_tray 时，点击关闭按钮仅隐藏窗口驻留后台托盘，避免漏掉 Agent 阻塞提问。
-	mainWin.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		if !quitting.Load() && ctrl.CloseToTray() {
-			mainWin.Hide()
-			e.Cancel()
-		}
-	})
-
-	// macOS 点击 Dock 图标时立即恢复隐藏的主窗口。
+	// macOS 点击 Dock 图标时立即恢复隐藏或已释放的主窗口。
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(_ *application.ApplicationEvent) {
-		showMainWindow("")
+		showMainWindow("", nil)
 	})
 
 	// 应用启动后主动检查并申请系统通知权限（macOS UserNotifications 必需）。
@@ -256,31 +286,43 @@ func main() {
 		}
 		gw := ctrl.GatewayURL()
 		if gw == "" {
-			showMainWindow("")
+			showMainWindow("", nil)
 			return
 		}
 		if itemID != "" {
-			showMainWindow(fmt.Sprintf("%s/?item=%s", gw, url.QueryEscape(itemID)))
+			showMainWindow(
+				fmt.Sprintf("%s/?item=%s", gw, url.QueryEscape(itemID)),
+				&desktop.DesktopClientEvent{
+					Type:   "desktop.focus_item",
+					ItemID: itemID,
+				},
+			)
 			return
 		}
-		showMainWindow(gw + "/")
+		showMainWindow(gw+"/", &desktop.DesktopClientEvent{
+			Type: "desktop.navigate_tab",
+			Tab:  "workbench",
+		})
 	})
 
 	openMain := func() {
 		snap := ctrl.Snapshot()
 		if snap.State == desktop.StateConnected {
-			showMainWindow(ctrl.GatewayURL() + "/")
+			showMainWindow(ctrl.GatewayURL()+"/", nil)
 			return
 		}
-		showMainWindow(ctrl.SetupURL())
+		showMainWindow(ctrl.SetupURL(), nil)
 	}
 	openSetup := func() {
 		snap := ctrl.Snapshot()
 		if snap.State == desktop.StateConnected {
-			showMainWindow(ctrl.GatewayURL() + "/?tab=settings")
+			showMainWindow(ctrl.GatewayURL()+"/?tab=settings", &desktop.DesktopClientEvent{
+				Type: "desktop.navigate_tab",
+				Tab:  "settings",
+			})
 			return
 		}
-		showMainWindow(ctrl.SetupURL())
+		showMainWindow(ctrl.SetupURL(), nil)
 	}
 	quitApp := func() {
 		quitting.Store(true)

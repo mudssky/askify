@@ -87,6 +87,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/prefs", gw.handlePrefs)
 	// V2.1 桌面增强 API 命名空间（供前端设置页与自绘浮窗零 Wails SDK 通信使用）
 	mux.HandleFunc("GET /_desktop/api/status", gw.handleStatus)
+	mux.HandleFunc("GET /_desktop/api/events", gw.handleDesktopEvents)
 	mux.HandleFunc("GET /_desktop/api/popup-event", gw.handlePopupEvent)
 	mux.HandleFunc("POST /_desktop/api/connect", gw.handleConnect)
 	mux.HandleFunc("POST /_desktop/api/cache/clear", gw.handleCacheClear)
@@ -94,8 +95,10 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/test-popup", gw.handleTestPopup)
 	mux.HandleFunc("POST /_desktop/api/open-main", gw.handleOpenMain)
 	mux.HandleFunc("POST /_desktop/api/dismiss-popup", gw.handleDismissPopup)
+	mux.HandleFunc("POST /_desktop/api/main/ready", gw.handleMainReady)
 	mux.HandleFunc("POST /_desktop/api/popup/ready", gw.handlePopupReady)
 	mux.HandleFunc("POST /_desktop/api/popup/drag", gw.handlePopupDrag)
+	mux.HandleFunc("POST /_desktop/api/memory/release", gw.handleReleaseMemory)
 	mux.HandleFunc("POST /_desktop/api/update/check", gw.handleUpdateCheck)
 	mux.HandleFunc("POST /_desktop/api/update/apply", gw.handleUpdateApply)
 	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
@@ -246,6 +249,76 @@ func (g *gatewayServer) handleDismissPopup(w http.ResponseWriter, r *http.Reques
 	}
 	g.ctrl.RequestDismissPopup()
 	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handleMainReady(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	g.ctrl.RequestMainReady()
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handleReleaseMemory(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		Target string `json:"target,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	g.ctrl.RequestReleaseMemory(payload.Target)
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+// handleDesktopEvents 向本地主窗前端推送纯桌面控制事件（如 desktop.focus_item / desktop.navigate_tab），
+// 使点击通知或弹窗跳转条目免于整页 SetURL 硬重载白屏，同时保持前后端零 Wails JS 绑定。
+func (g *gatewayServer) handleDesktopEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": "streaming unsupported"})
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache, no-store")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	ch, unsub := g.ctrl.SubscribeDesktopEvents()
+	defer unsub()
+
+	_, _ = io.WriteString(w, "event: ready\ndata: {}\n\n")
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+
+	ctx := r.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-heartbeat.C:
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case ev, open := <-ch:
+			if !open {
+				return
+			}
+			raw, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "event: desktop\ndata: %s\n\n", raw); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
 }
 
 func (g *gatewayServer) handlePopupReady(w http.ResponseWriter, r *http.Request) {

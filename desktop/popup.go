@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,9 +28,12 @@ type popupController struct {
 	ctrl       *desktop.Controller
 	mainWinPtr *atomic.Pointer[application.WebviewWindow]
 	quitting   *atomic.Bool
+	idleSched  *desktop.IdleReleaseScheduler
 
 	mu             sync.Mutex
 	win            *application.WebviewWindow
+	hidden         bool
+	releasing      bool
 	seq            uint64
 	pendingVisible bool
 	pendingID      string
@@ -50,6 +54,7 @@ func newPopupController(
 		ctrl:       ctrl,
 		mainWinPtr: mainWinPtr,
 		quitting:   quitting,
+		idleSched:  desktop.NewIdleReleaseScheduler(),
 	}
 }
 
@@ -87,10 +92,13 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 			time.Now().UnixNano(),
 		)
 
+		pc.idleSched.Cancel()
+
 		pc.mu.Lock()
 		pc.seq++
 		seq := pc.seq
 		pc.pendingVisible = true
+		pc.hidden = false
 		pc.pendingID = ev.ID
 		pc.pendingW = w
 		pc.pendingH = h
@@ -99,6 +107,7 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 
 		win := pc.win
 		if win == nil {
+			r, g, b := core.ThemePopupRGB(pc.ctrl.Theme())
 			win = pc.app.Window.NewWithOptions(application.WebviewWindowOptions{
 				Name:             "popup",
 				Title:            "agent-bench 通知",
@@ -110,7 +119,7 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 				AlwaysOnTop:      true,
 				DisableResize:    true,
 				Hidden:           true,
-				BackgroundColour: application.NewRGB(251, 250, 248),
+				BackgroundColour: application.NewRGB(r, g, b),
 				URL:              targetURL,
 				Windows: application.WindowsWindow{
 					HiddenOnTaskbar: true,
@@ -120,13 +129,23 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 				},
 			})
 			win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-				if pc.quitting == nil || !pc.quitting.Load() {
-					pc.mu.Lock()
-					pc.pendingVisible = false
-					pc.mu.Unlock()
-					win.Hide()
-					e.Cancel()
+				if pc.quitting != nil && pc.quitting.Load() {
+					return
 				}
+				pc.mu.Lock()
+				isReleasing := pc.releasing && pc.win == win
+				pc.mu.Unlock()
+				if isReleasing {
+					return
+				}
+				pc.mu.Lock()
+				pc.pendingVisible = false
+				pc.hidden = true
+				pc.mu.Unlock()
+				win.Hide()
+				e.Cancel()
+				pc.ctrl.SetPopupWindowState(desktop.WindowStateHidden)
+				pc.scheduleIdleReleaseIfNeeded()
 			})
 			pc.win = win
 			pc.mu.Unlock()
@@ -139,6 +158,7 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 			win.SetPosition(x, y)
 			win.SetURL(targetURL)
 		}
+		pc.ctrl.SetPopupWindowState(desktop.WindowStateActive)
 
 		// 安全兜底：若旧版前端未回调 /_desktop/api/popup/ready 或网络较慢，超时后自动显现，绝不永久隐身
 		time.AfterFunc(popupRevealFallback, func() {
@@ -211,7 +231,7 @@ func (pc *popupController) revealBySeq(seq uint64) {
 	})
 }
 
-// Hide 隐藏当前置顶浮窗而不销毁底层 WebView。
+// Hide 隐藏当前置顶浮窗；若开启了可选的弹窗闲置自动回收，则安排延迟销毁以节省后台内存。
 func (pc *popupController) Hide() {
 	if pc == nil {
 		return
@@ -219,12 +239,86 @@ func (pc *popupController) Hide() {
 	application.InvokeAsync(func() {
 		pc.mu.Lock()
 		pc.pendingVisible = false
+		pc.hidden = true
 		win := pc.win
 		pc.mu.Unlock()
 		if win != nil {
 			win.Hide()
+			if pc.ctrl != nil {
+				pc.ctrl.SetPopupWindowState(desktop.WindowStateHidden)
+			}
+			pc.scheduleIdleReleaseIfNeeded()
 		}
 	})
+}
+
+// OnPolicyChanged 在用户切换弹窗闲置自动回收开关后重新评估定时器。
+func (pc *popupController) OnPolicyChanged() {
+	if pc == nil {
+		return
+	}
+	pc.mu.Lock()
+	hidden := pc.hidden && pc.win != nil
+	pc.mu.Unlock()
+	if !hidden {
+		pc.idleSched.Cancel()
+		return
+	}
+	pc.scheduleIdleReleaseIfNeeded()
+}
+
+func (pc *popupController) scheduleIdleReleaseIfNeeded() {
+	if pc == nil || pc.ctrl == nil {
+		return
+	}
+	if !pc.ctrl.PopupIdleRelease() {
+		pc.idleSched.Cancel()
+		return
+	}
+	pc.idleSched.Schedule(time.Duration(core.DefaultPopupIdleReleaseMinutes)*time.Minute, func() {
+		pc.ReleaseIfHidden()
+	})
+}
+
+// ReleaseIfHidden 若弹窗当前处于隐藏状态，彻底销毁其 WebView 释放内存。
+func (pc *popupController) ReleaseIfHidden() {
+	if pc == nil || pc.ctrl == nil {
+		return
+	}
+	pc.idleSched.Cancel()
+	application.InvokeAsync(func() {
+		if pc.quitting != nil && pc.quitting.Load() {
+			return
+		}
+		pc.mu.Lock()
+		if !pc.hidden || pc.win == nil {
+			pc.mu.Unlock()
+			return
+		}
+		win := pc.win
+		pc.releasing = true
+		pc.pendingVisible = false
+		pc.mu.Unlock()
+
+		win.Close()
+
+		pc.mu.Lock()
+		if pc.win == win {
+			pc.win = nil
+		}
+		pc.releasing = false
+		pc.mu.Unlock()
+
+		pc.ctrl.SetPopupWindowState(desktop.WindowStateReleased)
+		debug.FreeOSMemory()
+	})
+}
+
+// Stop 在应用退出时停止弹窗闲置回收计时器。
+func (pc *popupController) Stop() {
+	if pc != nil && pc.idleSched != nil {
+		pc.idleSched.Stop()
+	}
 }
 
 func isAskStylePopup(ev desktop.PopupEvent) bool {

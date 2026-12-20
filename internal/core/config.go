@@ -14,14 +14,79 @@ import (
 )
 
 const (
-	DefaultListenAddr         = "127.0.0.1:4173"
-	DefaultMaxFileMB          = 20
-	DefaultMaxArchiveMB       = 50
-	DefaultDesktopCacheMaxMB  = 2048
-	MinDesktopCacheMaxMB      = 64
-	MaxDesktopCacheMaxMB      = 65536
-	DefaultDesktopGatewayPort = 41740
+	DefaultListenAddr              = "127.0.0.1:4173"
+	DefaultMaxFileMB               = 20
+	DefaultMaxArchiveMB            = 50
+	DefaultDesktopCacheMaxMB       = 2048
+	MinDesktopCacheMaxMB           = 64
+	MaxDesktopCacheMaxMB           = 65536
+	DefaultDesktopGatewayPort      = 41740
+	DefaultDesktopIdleReleaseMins  = 5
+	MinDesktopIdleReleaseMins      = 1
+	MaxDesktopIdleReleaseMins      = 120
+	DefaultPopupIdleReleaseMinutes = 3
 )
+
+// DesktopTheme 记录桌面端最近生效的皮肤名称，用于原生窗体底色与防白屏对齐。
+type DesktopTheme string
+
+const (
+	DesktopThemeSheet    DesktopTheme = "sheet"
+	DesktopThemeSepia    DesktopTheme = "sepia"
+	DesktopThemeDarkroom DesktopTheme = "darkroom"
+)
+
+func (t DesktopTheme) IsValid() bool {
+	switch t {
+	case DesktopThemeSheet, DesktopThemeSepia, DesktopThemeDarkroom:
+		return true
+	default:
+		return false
+	}
+}
+
+// ThemeGroundRGB 返回对应皮肤的主窗口外框底色 RGB（与 tokens.css --ab-ground 对齐）。
+func ThemeGroundRGB(theme DesktopTheme) (uint8, uint8, uint8) {
+	switch theme {
+	case DesktopThemeSepia:
+		return 241, 236, 226 // #f1ece2
+	case DesktopThemeDarkroom:
+		return 14, 16, 19 // #0e1013
+	default:
+		return 243, 246, 248 // #f3f6f8
+	}
+}
+
+// ThemePopupRGB 返回对应皮肤的置顶弹窗表面底色 RGB（与 tokens.css --ab-surface 对齐）。
+func ThemePopupRGB(theme DesktopTheme) (uint8, uint8, uint8) {
+	switch theme {
+	case DesktopThemeSepia:
+		return 253, 251, 246 // #fdfbf6
+	case DesktopThemeDarkroom:
+		return 21, 24, 29 // #15181d
+	default:
+		return 255, 255, 255 // #ffffff
+	}
+}
+
+// DesktopBackgroundMemoryMode 控制主窗最小化/关闭到托盘后的后台 WebView 内存策略。
+// 默认保持 keep（常驻不释放，确保秒开体验）；内存吃紧的设备可按需切到 idle 或 aggressive。
+type DesktopBackgroundMemoryMode string
+
+const (
+	BackgroundMemoryKeep       DesktopBackgroundMemoryMode = "keep"
+	BackgroundMemoryIdle       DesktopBackgroundMemoryMode = "idle"
+	BackgroundMemoryAggressive DesktopBackgroundMemoryMode = "aggressive"
+)
+
+func (m DesktopBackgroundMemoryMode) IsValid() bool {
+	switch m {
+	case BackgroundMemoryKeep, BackgroundMemoryIdle, BackgroundMemoryAggressive:
+		return true
+	default:
+		return false
+	}
+}
 
 // DesktopMode 控制桌面客户端的默认连接策略。
 type DesktopMode string
@@ -93,18 +158,22 @@ func DefaultNotifyPopupPosition() DesktopPopupPosition {
 	return PopupPosTopRight
 }
 
-// DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘与独立弹窗行为配置。
+// DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘、独立弹窗与可选低内存行为配置。
 type DesktopConfig struct {
-	Mode                DesktopMode          `json:"mode,omitempty"`
-	CacheDir            string               `json:"cache_dir,omitempty"`
-	CacheMaxMB          int                  `json:"cache_max_mb,omitempty"`
-	NotifyEnabled       *bool                `json:"notify_enabled,omitempty"`
-	CloseToTray         *bool                `json:"close_to_tray,omitempty"`
-	PopupMode           DesktopPopupMode     `json:"popup_mode,omitempty"`
-	PopupPosition       DesktopPopupPosition `json:"popup_position,omitempty"`
-	AskPopupPosition    DesktopPopupPosition `json:"ask_popup_position,omitempty"`
-	NotifyPopupPosition DesktopPopupPosition `json:"notify_popup_position,omitempty"`
-	LocalListen         string               `json:"local_listen,omitempty"`
+	Mode                 DesktopMode                 `json:"mode,omitempty"`
+	CacheDir             string                      `json:"cache_dir,omitempty"`
+	CacheMaxMB           int                         `json:"cache_max_mb,omitempty"`
+	NotifyEnabled        *bool                       `json:"notify_enabled,omitempty"`
+	CloseToTray          *bool                       `json:"close_to_tray,omitempty"`
+	PopupMode            DesktopPopupMode            `json:"popup_mode,omitempty"`
+	PopupPosition        DesktopPopupPosition        `json:"popup_position,omitempty"`
+	AskPopupPosition     DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
+	NotifyPopupPosition  DesktopPopupPosition        `json:"notify_popup_position,omitempty"`
+	Theme                DesktopTheme                `json:"theme,omitempty"`
+	BackgroundMemoryMode DesktopBackgroundMemoryMode `json:"background_memory_mode,omitempty"`
+	IdleReleaseMinutes   int                         `json:"idle_release_minutes,omitempty"`
+	PopupIdleRelease     *bool                       `json:"popup_idle_release,omitempty"`
+	LocalListen          string                      `json:"local_listen,omitempty"`
 	// GatewayPort 指定桌面端本地回环网关首选端口（默认 41740），用于保住 WebView2 跨重启 HTTP 缓存；占用时自动回退随机端口。
 	GatewayPort int `json:"gateway_port,omitempty"`
 }
@@ -187,21 +256,58 @@ func (d DesktopConfig) EffectiveGatewayPort() int {
 	return DefaultDesktopGatewayPort
 }
 
+// EffectiveTheme 返回最近同步的有效皮肤，非法或空值默认 sheet。
+func (d DesktopConfig) EffectiveTheme() DesktopTheme {
+	if d.Theme.IsValid() {
+		return d.Theme
+	}
+	return DesktopThemeSheet
+}
+
+// EffectiveBackgroundMemoryMode 返回后台内存策略（默认 keep，确保日常秒开体验）。
+func (d DesktopConfig) EffectiveBackgroundMemoryMode() DesktopBackgroundMemoryMode {
+	if d.BackgroundMemoryMode.IsValid() {
+		return d.BackgroundMemoryMode
+	}
+	return BackgroundMemoryKeep
+}
+
+// EffectiveIdleReleaseMinutes 返回 idle 模式的闲置释放分钟数（默认 5 分钟）。
+func (d DesktopConfig) EffectiveIdleReleaseMinutes() int {
+	if d.IdleReleaseMinutes >= MinDesktopIdleReleaseMins && d.IdleReleaseMinutes <= MaxDesktopIdleReleaseMins {
+		return d.IdleReleaseMinutes
+	}
+	return DefaultDesktopIdleReleaseMins
+}
+
+// EffectivePopupIdleRelease 返回置顶弹窗隐藏后是否闲置自动销毁（默认 false，保住零延迟复用）。
+func (d DesktopConfig) EffectivePopupIdleRelease() bool {
+	if d.PopupIdleRelease == nil {
+		return false
+	}
+	return *d.PopupIdleRelease
+}
+
 func DefaultDesktopConfig() DesktopConfig {
 	notify := true
 	closeToTray := true
+	popupIdleRelease := false
 	notifyPos := DefaultNotifyPopupPosition()
 	return DesktopConfig{
-		Mode:                DesktopModeAuto,
-		CacheMaxMB:          DefaultDesktopCacheMaxMB,
-		NotifyEnabled:       &notify,
-		CloseToTray:         &closeToTray,
-		PopupMode:           PopupModeBackground,
-		PopupPosition:       notifyPos,
-		AskPopupPosition:    PopupPosCenter,
-		NotifyPopupPosition: notifyPos,
-		LocalListen:         DefaultListenAddr,
-		GatewayPort:         DefaultDesktopGatewayPort,
+		Mode:                 DesktopModeAuto,
+		CacheMaxMB:           DefaultDesktopCacheMaxMB,
+		NotifyEnabled:        &notify,
+		CloseToTray:          &closeToTray,
+		PopupMode:            PopupModeBackground,
+		PopupPosition:        notifyPos,
+		AskPopupPosition:     PopupPosCenter,
+		NotifyPopupPosition:  notifyPos,
+		Theme:                DesktopThemeSheet,
+		BackgroundMemoryMode: BackgroundMemoryKeep,
+		IdleReleaseMinutes:   DefaultDesktopIdleReleaseMins,
+		PopupIdleRelease:     &popupIdleRelease,
+		LocalListen:          DefaultListenAddr,
+		GatewayPort:          DefaultDesktopGatewayPort,
 	}
 }
 
@@ -492,6 +598,19 @@ func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
 	}
 	if src.NotifyPopupPosition.IsValid() {
 		dst.NotifyPopupPosition = src.NotifyPopupPosition
+	}
+	if src.Theme.IsValid() {
+		dst.Theme = src.Theme
+	}
+	if src.BackgroundMemoryMode.IsValid() {
+		dst.BackgroundMemoryMode = src.BackgroundMemoryMode
+	}
+	if src.IdleReleaseMinutes >= MinDesktopIdleReleaseMins && src.IdleReleaseMinutes <= MaxDesktopIdleReleaseMins {
+		dst.IdleReleaseMinutes = src.IdleReleaseMinutes
+	}
+	if src.PopupIdleRelease != nil {
+		b := *src.PopupIdleRelease
+		dst.PopupIdleRelease = &b
 	}
 	if src.LocalListen != "" {
 		dst.LocalListen = src.LocalListen

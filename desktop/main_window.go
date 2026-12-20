@@ -1,0 +1,341 @@
+package main
+
+import (
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/agent-bench/internal/desktop"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+)
+
+const (
+	mainRevealFallback     = 1500 * time.Millisecond
+	aggressiveReleaseDelay = 300 * time.Millisecond
+)
+
+// mainWindowController 统一管理主工作台窗口的防白屏首帧显现、SSE 软导航免重载，
+// 以及面向低内存设备的可选后台 WebView 释放与按需重建（默认 keep 不释放）。
+type mainWindowController struct {
+	app        *application.App
+	ctrl       *desktop.Controller
+	mainWinPtr *atomic.Pointer[application.WebviewWindow]
+	quitting   *atomic.Bool
+	idleSched  *desktop.IdleReleaseScheduler
+
+	mu          sync.Mutex
+	win         *application.WebviewWindow
+	hidden      bool
+	releasing   bool
+	pendingShow bool
+	seq         uint64
+}
+
+func newMainWindowController(
+	app *application.App,
+	ctrl *desktop.Controller,
+	mainWinPtr *atomic.Pointer[application.WebviewWindow],
+	quitting *atomic.Bool,
+) *mainWindowController {
+	return &mainWindowController{
+		app:        app,
+		ctrl:       ctrl,
+		mainWinPtr: mainWinPtr,
+		quitting:   quitting,
+		idleSched:  desktop.NewIdleReleaseScheduler(),
+	}
+}
+
+// InitStartup 在应用启动阶段按当前皮肤底色创建主窗。
+// 无论是否 --minimized，均以 Hidden: true 创建；正常启动时等待前端首帧回调 /_desktop/api/main/ready 后再显现，消除白屏。
+func (mc *mainWindowController) InitStartup(minimized bool) {
+	if mc == nil || mc.app == nil || mc.ctrl == nil {
+		return
+	}
+	initialURL := mc.ctrl.InitialURL()
+	if minimized {
+		// --minimized 静默启动：若开启了 aggressive，连初始主窗都不必创建，直接驻留纯 Go 托盘省内存
+		if mc.ctrl.BackgroundMemoryMode() == core.BackgroundMemoryAggressive {
+			mc.mu.Lock()
+			mc.hidden = true
+			mc.mu.Unlock()
+			mc.ctrl.SetMainWindowState(desktop.WindowStateReleased)
+			return
+		}
+		mc.createWindowLockedSync(initialURL, false)
+		mc.mu.Lock()
+		mc.hidden = true
+		mc.mu.Unlock()
+		mc.ctrl.SetMainWindowState(desktop.WindowStateHidden)
+		mc.scheduleReleaseIfNeeded()
+		return
+	}
+	mc.createWindowLockedSync(initialURL, true)
+}
+
+func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealOnReady bool) {
+	r, g, b := core.ThemeGroundRGB(mc.ctrl.Theme())
+	win := mc.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            "agent-bench",
+		Width:            1320,
+		Height:           860,
+		MinWidth:         420,
+		MinHeight:        540,
+		Hidden:           true,
+		BackgroundColour: application.NewRGB(r, g, b),
+		URL:              targetURL,
+	})
+
+	mc.attachClosingHook(win)
+
+	mc.mu.Lock()
+	mc.seq++
+	seq := mc.seq
+	mc.win = win
+	mc.hidden = !revealOnReady
+	mc.releasing = false
+	mc.pendingShow = revealOnReady
+	mc.mu.Unlock()
+
+	if mc.mainWinPtr != nil {
+		mc.mainWinPtr.Store(win)
+	}
+	if revealOnReady {
+		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+		time.AfterFunc(mainRevealFallback, func() {
+			mc.revealBySeq(seq)
+		})
+	}
+}
+
+func (mc *mainWindowController) attachClosingHook(win *application.WebviewWindow) {
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if mc.quitting != nil && mc.quitting.Load() {
+			return
+		}
+		mc.mu.Lock()
+		isReleasing := mc.releasing && mc.win == win
+		mc.mu.Unlock()
+		if isReleasing {
+			// 由后台低内存策略主动销毁窗口：放行关闭以彻底释放底层 WebView 进程
+			return
+		}
+		if mc.ctrl != nil && mc.ctrl.CloseToTray() {
+			mc.mu.Lock()
+			mc.pendingShow = false
+			mc.hidden = true
+			mc.mu.Unlock()
+			win.Hide()
+			e.Cancel()
+			mc.ctrl.SetMainWindowState(desktop.WindowStateHidden)
+			mc.scheduleReleaseIfNeeded()
+		}
+	})
+}
+
+// Show 唤起并聚焦主窗口：
+// 1. 立即取消任何待触发的闲置释放计时器；
+// 2. 若主窗已存活且前端已连接本地 SSE，优先通过 softEvent 做零刷新软导航（彻底避免 SetURL 整页白屏）；
+// 3. 若主窗已被低内存策略释放，则按当前皮肤底色按需重建并走首帧就绪再显现流程。
+func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.DesktopClientEvent) {
+	if mc == nil || mc.app == nil || mc.ctrl == nil {
+		return
+	}
+	mc.idleSched.Cancel()
+
+	application.InvokeAsync(func() {
+		mc.mu.Lock()
+		win := mc.win
+		mc.mu.Unlock()
+
+		if win == nil {
+			urlToLoad := targetURL
+			if urlToLoad == "" {
+				urlToLoad = mc.ctrl.InitialURL()
+			}
+			mc.createWindowLockedSync(urlToLoad, true)
+			return
+		}
+
+		// 软导航优先：主窗已加载且与回环网关 SSE 保持连接时，直接推送控制事件免整页重载
+		if softEvent != nil && mc.ctrl.HasActiveDesktopClients() {
+			delivered := mc.ctrl.PublishDesktopEvent(*softEvent)
+			if delivered > 0 {
+				mc.mu.Lock()
+				mc.hidden = false
+				mc.pendingShow = false
+				mc.mu.Unlock()
+				mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+				win.UnMinimise()
+				win.Show()
+				win.Focus()
+				return
+			}
+		}
+
+		if targetURL != "" {
+			// 仅在必要导航（如尚未连上 SPA 或切往 setup 页）时才使用 SetURL，并配合首帧就绪显示
+			mc.mu.Lock()
+			wasHidden := mc.hidden
+			mc.hidden = false
+			if wasHidden {
+				mc.seq++
+				seq := mc.seq
+				mc.pendingShow = true
+				mc.mu.Unlock()
+				mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+				win.SetURL(targetURL)
+				time.AfterFunc(mainRevealFallback, func() {
+					mc.revealBySeq(seq)
+				})
+				return
+			}
+			mc.pendingShow = false
+			mc.mu.Unlock()
+			mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+			win.SetURL(targetURL)
+			win.UnMinimise()
+			win.Show()
+			win.Focus()
+			return
+		}
+
+		mc.mu.Lock()
+		mc.hidden = false
+		mc.pendingShow = false
+		mc.mu.Unlock()
+		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+		win.UnMinimise()
+		win.Show()
+		win.Focus()
+	})
+}
+
+// Reveal 在主窗前端完成首帧挂载并回调 /_desktop/api/main/ready 后显现窗口，消除启动瞬间白屏。
+func (mc *mainWindowController) Reveal() {
+	if mc == nil {
+		return
+	}
+	application.InvokeAsync(func() {
+		mc.mu.Lock()
+		if !mc.pendingShow || mc.win == nil {
+			mc.mu.Unlock()
+			return
+		}
+		win := mc.win
+		mc.pendingShow = false
+		mc.hidden = false
+		mc.mu.Unlock()
+
+		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+		win.UnMinimise()
+		win.Show()
+		win.Focus()
+	})
+}
+
+func (mc *mainWindowController) revealBySeq(seq uint64) {
+	if mc == nil {
+		return
+	}
+	application.InvokeAsync(func() {
+		mc.mu.Lock()
+		if !mc.pendingShow || mc.seq != seq || mc.win == nil {
+			mc.mu.Unlock()
+			return
+		}
+		win := mc.win
+		mc.pendingShow = false
+		mc.hidden = false
+		mc.mu.Unlock()
+
+		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+		win.UnMinimise()
+		win.Show()
+		win.Focus()
+	})
+}
+
+// OnPolicyChanged 在用户修改后台内存策略后重新评估当前隐藏状态下的释放计时器。
+func (mc *mainWindowController) OnPolicyChanged() {
+	if mc == nil {
+		return
+	}
+	mc.mu.Lock()
+	hidden := mc.hidden && mc.win != nil
+	mc.mu.Unlock()
+	if !hidden {
+		mc.idleSched.Cancel()
+		return
+	}
+	mc.scheduleReleaseIfNeeded()
+}
+
+func (mc *mainWindowController) scheduleReleaseIfNeeded() {
+	if mc == nil || mc.ctrl == nil {
+		return
+	}
+	mode := mc.ctrl.BackgroundMemoryMode()
+	switch mode {
+	case core.BackgroundMemoryAggressive:
+		mc.idleSched.Schedule(aggressiveReleaseDelay, func() {
+			mc.ReleaseIfHidden()
+		})
+	case core.BackgroundMemoryIdle:
+		delay := time.Duration(mc.ctrl.IdleReleaseMinutes()) * time.Minute
+		mc.idleSched.Schedule(delay, func() {
+			mc.ReleaseIfHidden()
+		})
+	default:
+		// keep（默认）：常驻极速，不释放主窗 WebView
+		mc.idleSched.Cancel()
+	}
+}
+
+// ReleaseIfHidden 若主窗当前处于隐藏状态，销毁其 WebView 实例以释放后台内存，纯 Go 托盘与通知保持常驻。
+func (mc *mainWindowController) ReleaseIfHidden() {
+	if mc == nil || mc.ctrl == nil {
+		return
+	}
+	mc.idleSched.Cancel()
+	application.InvokeAsync(func() {
+		if mc.quitting != nil && mc.quitting.Load() {
+			return
+		}
+		mc.mu.Lock()
+		if !mc.hidden || mc.win == nil {
+			mc.mu.Unlock()
+			return
+		}
+		win := mc.win
+		mc.releasing = true
+		mc.pendingShow = false
+		mc.mu.Unlock()
+
+		win.Close()
+
+		mc.mu.Lock()
+		if mc.win == win {
+			mc.win = nil
+		}
+		mc.releasing = false
+		mc.mu.Unlock()
+
+		if mc.mainWinPtr != nil {
+			mc.mainWinPtr.Store(nil)
+		}
+		mc.ctrl.SetMainWindowState(desktop.WindowStateReleased)
+		debug.FreeOSMemory()
+	})
+}
+
+// Stop 在应用退出时停止后台释放定时器。
+func (mc *mainWindowController) Stop() {
+	if mc != nil && mc.idleSched != nil {
+		mc.idleSched.Stop()
+	}
+}

@@ -95,6 +95,12 @@ func newTrayController(
 			tc.Update(tc.ctrl.Snapshot())
 		}()
 	})
+	toolsSub.Add("释放后台 WebView 内存").OnClick(func(_ *application.Context) {
+		go func() {
+			tc.ctrl.RequestReleaseMemory("all")
+			tc.Update(tc.ctrl.Snapshot())
+		}()
+	})
 	toolsSub.AddSeparator()
 	toolsSub.Add("在浏览器打开").OnClick(func(_ *application.Context) {
 		if gw := tc.ctrl.GatewayURL(); gw != "" {

@@ -629,6 +629,15 @@ func renderSetupPage(initial Snapshot) string {
     });
 
     render(INITIAL);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        fetch('/_desktop/api/main/ready', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        }).catch(() => {});
+      });
+    });
   </script>
 </body>
 </html>`
