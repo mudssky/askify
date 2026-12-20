@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveCandidateUrl } from './api'
 import {
   DEFAULT_SOUND_SETTINGS,
+  claimSoundEvent,
   normalizeSoundSettings,
   resolveCustomSoundUrl,
   shouldPlaySoundCue,
@@ -38,7 +39,7 @@ function makeItem(overrides: Partial<Item>): Item {
 }
 
 describe('workbench core logic', () => {
-  it('parses ?embed=1, ?popup=1, ?item, and ?theme query params accurately', () => {
+  it('parses ?embed=1, ?popup=1, ?item, ?tab, and ?theme query params accurately', () => {
     expect(parseRuntimeEnv('?embed=1&item=ab-20261219-003&theme=darkroom')).toEqual({
       embed: true,
       popup: false,
@@ -46,6 +47,7 @@ describe('workbench core logic', () => {
       popupId: null,
       initialItemId: 'ab-20261219-003',
       initialTheme: 'darkroom',
+      initialTab: null,
     })
     expect(parseRuntimeEnv('?popup=1&kind=notice&id=nt-20261220-001&theme=sepia')).toEqual({
       embed: false,
@@ -54,14 +56,25 @@ describe('workbench core logic', () => {
       popupId: 'nt-20261220-001',
       initialItemId: null,
       initialTheme: 'sepia',
+      initialTab: null,
     })
-    expect(parseRuntimeEnv('?theme=unknown&kind=invalid')).toEqual({
+    expect(parseRuntimeEnv('?tab=settings')).toEqual({
       embed: false,
       popup: false,
       popupKind: null,
       popupId: null,
       initialItemId: null,
       initialTheme: null,
+      initialTab: 'settings',
+    })
+    expect(parseRuntimeEnv('?theme=unknown&kind=invalid&tab=other')).toEqual({
+      embed: false,
+      popup: false,
+      popupKind: null,
+      popupId: null,
+      initialItemId: null,
+      initialTheme: null,
+      initialTab: null,
     })
   })
 
@@ -300,5 +313,31 @@ describe('workbench core logic', () => {
       resolveCustomSoundUrl({ source: 'url', url: 'javascript:alert(1)' }),
     ).toBeNull()
     expect(resolveCustomSoundUrl({ source: 'builtin', preset: 'wood' })).toBeNull()
+
+    // 跨窗音效去重：无 window 环境兜底返回 true；有 localStorage 时同窗口内去重、超时后放行
+    const store = new Map<string, string>()
+    const origWindow = globalThis.window
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            store.set(k, v)
+          },
+        },
+      },
+    })
+    try {
+      expect(claimSoundEvent('item:ab-1', 5000, 1000)).toBe(true)
+      expect(claimSoundEvent('item:ab-1', 5000, 2500)).toBe(false)
+      expect(claimSoundEvent('item:ab-2', 5000, 2500)).toBe(true)
+      expect(claimSoundEvent('item:ab-1', 5000, 7000)).toBe(true)
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: origWindow,
+      })
+    }
   })
 })

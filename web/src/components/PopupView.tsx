@@ -14,9 +14,18 @@ import {
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
   fetchItem,
+  fetchMode,
+  notifyDesktopPopupReady,
   openDesktopMainWindow,
+  startDesktopPopupDrag,
   submitFeedback,
 } from '../lib/api'
+import {
+  claimSoundEvent,
+  loadSoundSettings,
+  playSoundCue,
+  unlockAudioContext,
+} from '../lib/sound'
 import {
   canQuickReplyAskInPopup,
   isSafeExternalUrl,
@@ -26,6 +35,7 @@ import {
 import type {
   DesktopPopupEvent,
   Item,
+  ModeConfig,
   NoticeLevel,
   ThemeName,
 } from '../lib/types'
@@ -114,25 +124,42 @@ function itemKindLabel(kind: string | undefined): string {
 export function PopupView({ runtimeEnv }: PopupViewProps) {
   const [event, setEvent] = useState<DesktopPopupEvent | null>(null)
   const [item, setItem] = useState<Item | null>(null)
+  const [serverMode, setServerMode] = useState<ModeConfig | null>(null)
   const [loading, setLoading] = useState(true)
   const [submittingKey, setSubmittingKey] = useState<string | null>(null)
   const [doneMessage, setDoneMessage] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [hovered, setHovered] = useState(false)
   const [remainingMs, setRemainingMs] = useState(NOTICE_AUTO_DISMISS_MS)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const dismissedRef = useRef(false)
+  const soundPlayedKeyRef = useRef<string | null>(null)
+  const readySentKeyRef = useRef<string | null>(null)
 
-  // 同步当前主题，与主窗保持一致
+  // 同步当前主题，与主窗保持一致（含热复用时的主题同步）
   useEffect(() => {
     const theme = loadPopupTheme(runtimeEnv.initialTheme)
     document.body.setAttribute('data-theme', theme)
-  }, [runtimeEnv.initialTheme])
+  }, [runtimeEnv.initialTheme, refreshNonce])
+
+  // 监听宿主桌面端复用的 CustomEvent 刷新信号：无需重载整套 SPA，实现无黑屏瞬时换卡
+  useEffect(() => {
+    const onRefresh = () => {
+      dismissedRef.current = false
+      setDoneMessage(null)
+      setSubmittingKey(null)
+      setErrorMsg(null)
+      setHovered(false)
+      setRemainingMs(NOTICE_AUTO_DISMISS_MS)
+      setRefreshNonce((n) => n + 1)
+    }
+    window.addEventListener('agent-bench:popup-refresh', onRefresh)
+    return () => {
+      window.removeEventListener('agent-bench:popup-refresh', onRefresh)
+    }
+  }, [])
 
   const handleDismiss = useCallback(() => {
-    if (dismissedRef.current) {
-      return
-    }
-    dismissedRef.current = true
     void dismissDesktopPopup().catch(() => {
       window.close()
     })
@@ -147,23 +174,29 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       void openDesktopMainWindow(itemId)
         .catch(() => undefined)
         .finally(() => {
+          dismissedRef.current = false
           void dismissDesktopPopup().catch(() => undefined)
         })
     },
     [],
   )
 
-  // 加载桌面网关最新弹窗载荷；若是条目类型，进一步拉取完整条目以支持 1..4 快捷单选直答
+  // 加载桌面网关最新弹窗载荷与服务端音效配置；若是条目类型，进一步拉取完整条目以支持 1..4 快捷单选直答
   useEffect(() => {
     let active = true
     const load = async () => {
       setLoading(true)
       setErrorMsg(null)
       try {
-        const ev = await fetchDesktopPopupEvent()
+        const [ev, modeCfg] = await Promise.all([
+          fetchDesktopPopupEvent(),
+          fetchMode().catch(() => null),
+        ])
         if (!active) {
           return
         }
+        setServerMode(modeCfg)
+
         const effectiveEvent: DesktopPopupEvent | null =
           ev ??
           (runtimeEnv.popupKind
@@ -181,14 +214,44 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           effectiveEvent?.kind === 'item'
             ? (effectiveEvent.item_id || effectiveEvent.id || runtimeEnv.popupId || '')
             : ''
+        let loadedItem: Item | null = null
         if (targetItemId) {
           try {
-            const loaded = await fetchItem(targetItemId)
+            loadedItem = await fetchItem(targetItemId)
             if (active) {
-              setItem(loaded)
+              setItem(loadedItem)
             }
           } catch {
+            if (active) {
+              setItem(null)
+            }
             // 拉取条目详情失败时保留基础标题与「打开主窗」兜底按钮
+          }
+        } else if (active) {
+          setItem(null)
+        }
+
+        // 弹窗出现即播放对应提示音，并通过 localStorage 窗口与主窗跨窗去重避免重复响两声
+        if (effectiveEvent) {
+          const soundEventKey =
+            effectiveEvent.kind === 'item'
+              ? `item:${targetItemId || effectiveEvent.id}`
+              : effectiveEvent.kind === 'notice'
+                ? `notice:${effectiveEvent.id}`
+                : `test:${effectiveEvent.id}`
+          if (soundPlayedKeyRef.current !== soundEventKey) {
+            soundPlayedKeyRef.current = soundEventKey
+            const isUrgent =
+              loadedItem?.priority === 'urgent' ||
+              Boolean(loadedItem?.escalated) ||
+              effectiveEvent.priority === 'urgent' ||
+              effectiveEvent.level === 'error'
+            const cue = isUrgent ? 'incoming_urgent' : 'incoming'
+            const soundSettings = loadSoundSettings()
+            unlockAudioContext()
+            if (claimSoundEvent(soundEventKey)) {
+              playSoundCue(cue, soundSettings, modeCfg?.sounds)
+            }
           }
         }
       } finally {
@@ -201,14 +264,54 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
     return () => {
       active = false
     }
-  }, [runtimeEnv.popupId, runtimeEnv.popupKind])
+  }, [runtimeEnv.popupId, runtimeEnv.popupKind, refreshNonce])
 
-  const quickReply = canQuickReplyAskInPopup(item)
-  const options = item?.ask?.options ?? []
+  // 隐藏态 WebView2 会暂停 requestAnimationFrame，改为同步布局后 20ms 回调 /_desktop/api/popup/ready
+  useEffect(() => {
+    if (loading) {
+      return
+    }
+    const readyKey = `${refreshNonce}:${event?.id ?? ''}`
+    if (readySentKeyRef.current === readyKey) {
+      return
+    }
+    let cancelled = false
+    void document.body.offsetHeight
+    const timer = window.setTimeout(() => {
+      if (cancelled) {
+        return
+      }
+      readySentKeyRef.current = readyKey
+      void notifyDesktopPopupReady(event?.id)
+    }, 20)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [loading, event?.id, refreshNonce])
+
+  const isTestAsk =
+    event?.kind === 'test' &&
+    event?.item_kind === 'ask' &&
+    (event.options?.length ?? 0) > 0
+  const quickReply = canQuickReplyAskInPopup(item) || isTestAsk
+  const options = isTestAsk ? (event?.options ?? []) : (item?.ask?.options ?? [])
 
   const handleQuickAnswer = useCallback(
     async (optionKey: string, optionLabel: string) => {
-      if (!item || submittingKey || doneMessage) {
+      if (submittingKey || doneMessage) {
+        return
+      }
+      if (isTestAsk) {
+        setSubmittingKey(optionKey)
+        playSoundCue('step', loadSoundSettings(), serverMode?.sounds)
+        setDoneMessage(`测试回执预览：已选择「${optionLabel}」`)
+        window.setTimeout(() => {
+          handleDismiss()
+        }, 2200)
+        return
+      }
+      if (!item) {
         return
       }
       setSubmittingKey(optionKey)
@@ -219,16 +322,17 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           answered_by: 'human',
           selected_options: [optionKey],
         })
+        playSoundCue('step', loadSoundSettings(), serverMode?.sounds)
         setDoneMessage(`已回复「${optionLabel}」`)
         window.setTimeout(() => {
           handleDismiss()
-        }, 480)
+        }, 1200)
       } catch (err: unknown) {
         setErrorMsg(err instanceof Error ? err.message : '提交回执失败')
         setSubmittingKey(null)
       }
     },
-    [doneMessage, handleDismiss, item, submittingKey],
+    [doneMessage, handleDismiss, isTestAsk, item, serverMode?.sounds, submittingKey],
   )
 
   // 全局键盘支持：Esc 关闭浮窗；单选快答态下支持数字键 1..4 直接提交
@@ -255,8 +359,8 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [doneMessage, handleDismiss, handleQuickAnswer, options, quickReply, submittingKey])
 
-  // notice / test 弹窗 6 秒自动淡出倒计时（鼠标悬停暂停）
-  const isNoticeStyle = event?.kind === 'notice' || event?.kind === 'test'
+  // 单向通知（及非提问测试弹窗）6 秒自动淡出倒计时（鼠标悬停暂停）
+  const isNoticeStyle = event?.kind === 'notice' || (event?.kind === 'test' && !isTestAsk)
   useEffect(() => {
     if (!isNoticeStyle || loading || hovered) {
       return
@@ -304,9 +408,21 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       {/* 顶部语义色条 */}
       <div className="h-[3px] w-full shrink-0" style={{ background: topStripeColor }} />
 
-      {/* 顶部栏：类型标签 + 项目名 + 关闭按钮 */}
+      {/* 顶部栏：类型标签 + 项目名 + 关闭按钮（支持按住顶栏拖动浮窗） */}
       <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2"
+        title="按住拖动弹窗位置"
+        onMouseDown={(e) => {
+          if (e.button !== 0) {
+            return
+          }
+          const target = e.target as HTMLElement | null
+          if (target?.closest('button, a, input, textarea, select')) {
+            return
+          }
+          e.preventDefault()
+          void startDesktopPopupDrag()
+        }}
+        className="flex shrink-0 cursor-grab items-center justify-between gap-2 border-b px-3.5 py-2 active:cursor-grabbing"
         style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-raised)' }}
       >
         <div className="flex min-w-0 items-center gap-1.5 text-[11.5px]">
@@ -328,7 +444,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               ) : (
                 <Bell className="h-3 w-3" />
               )}
-              <span>{itemKindLabel(item?.kind ?? event?.item_kind)}</span>
+              <span>
+                {isTestAsk ? '测试提问' : itemKindLabel(item?.kind ?? event?.item_kind)}
+              </span>
             </span>
           )}
           {project && (
@@ -379,7 +497,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               {doneMessage}
             </div>
             <div className="text-[11.5px]" style={{ color: 'var(--ab-muted)' }}>
-              已唤醒对应 Agent，浮窗即将自动收起
+              {isTestAsk ? '测试预览不写入队列，浮窗即将自动收起' : '已唤醒对应 Agent，浮窗即将自动收起'}
             </div>
           </div>
         ) : (
@@ -523,15 +641,21 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                 </>
               ) : quickReply ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenMain(targetItemId)}
-                    className="inline-flex items-center gap-1 text-[11.5px] font-medium hover:underline"
-                    style={{ color: 'var(--ab-accent)' }}
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    <span>主窗展开（可写批注）</span>
-                  </button>
+                  {isTestAsk ? (
+                    <span className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                      点击选项或按数字键 1–{options.length} 预览快答
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenMain(targetItemId)}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium hover:underline"
+                      style={{ color: 'var(--ab-accent)' }}
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>主窗展开（可写批注）</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleDismiss}
@@ -542,7 +666,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       color: 'var(--ab-muted)',
                     }}
                   >
-                    稍后
+                    {isTestAsk ? '关闭预览' : '稍后'}
                   </button>
                 </>
               ) : (

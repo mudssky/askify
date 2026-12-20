@@ -1,24 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   ArrowUp,
   BellRing,
   Check,
   Copy,
   Database,
-  ExternalLink,
+  Download,
   HardDrive,
   Keyboard,
+  Link2,
+  Monitor,
   Palette,
   Play,
+  RefreshCw,
   RotateCcw,
   Route,
   Send,
   Shield,
   Sliders,
+  Trash2,
   Upload,
   Volume2,
 } from 'lucide-react'
 import {
+  applyDesktopUpdate,
+  checkDesktopUpdate,
+  clearDesktopCache,
+  connectDesktop,
   fetchDesktopStatus,
   triggerDesktopTestPopup,
   updateDesktopPrefs,
@@ -62,6 +71,74 @@ const PROMPT_TEMPLATE = `需要向用户提问拍板、展示截图/原型/报�
 发 ask/push 前在聊天窗口先写 1–2 行零废话核心摘要；需回复项必须阻塞等待或挂后台 \`abench wait\`，纯提醒走 \`abench notify\`。`
 
 const MAX_SOUND_UPLOAD_BYTES = 5 * 1024 * 1024
+
+const MIN_DESKTOP_CACHE_MB = 64
+const MAX_DESKTOP_CACHE_MB = 65536
+const CACHE_SIZE_PRESETS_MB = [512, 1024, 2048, 4096, 8192] as const
+
+const POPUP_POSITION_GRID: readonly { value: DesktopPopupPosition; short: string; label: string }[] = [
+  { value: 'top-left', short: '左上', label: '屏幕左上角' },
+  { value: 'top-center', short: '顶中', label: '屏幕顶部居中' },
+  { value: 'top-right', short: '右上', label: '屏幕右上角' },
+  { value: 'center-left', short: '左中', label: '屏幕左侧居中' },
+  { value: 'center', short: '正中', label: '屏幕正中' },
+  { value: 'center-right', short: '右中', label: '屏幕右侧居中' },
+  { value: 'bottom-left', short: '左下', label: '屏幕左下角' },
+  { value: 'bottom-center', short: '底中', label: '屏幕底部居中' },
+  { value: 'bottom-right', short: '右下', label: '屏幕右下角' },
+]
+
+function formatCacheBytes(bytes: number | undefined): string {
+  const n = typeof bytes === 'number' && Number.isFinite(bytes) && bytes >= 0 ? bytes : 0
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+function popupPositionLabel(pos: DesktopPopupPosition | undefined): string {
+  const found = POPUP_POSITION_GRID.find((cell) => cell.value === pos)
+  return found ? found.label : pos ?? '未设置'
+}
+
+interface PopupPositionPickerProps {
+  value: DesktopPopupPosition
+  disabled: boolean
+  onChange: (pos: DesktopPopupPosition) => void
+}
+
+function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerProps) {
+  return (
+    <div
+      className="grid grid-cols-3 gap-1.5 rounded-lg border p-2"
+      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+      role="radiogroup"
+    >
+      {POPUP_POSITION_GRID.map((cell) => {
+        const active = value === cell.value
+        return (
+          <button
+            key={cell.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={cell.label}
+            disabled={disabled}
+            onClick={() => onChange(cell.value)}
+            className="flex h-8 items-center justify-center rounded-md border text-[11px] font-medium transition-colors disabled:opacity-50"
+            style={{
+              borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+              background: active ? 'var(--ab-accent)' : 'var(--ab-raised)',
+              color: active ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+            }}
+          >
+            {cell.short}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 const BASE_TOC_SECTIONS = [
   { id: 'sec-overview', label: '服务概览' },
@@ -123,8 +200,21 @@ export function SettingsView({
   const [uploadingCue, setUploadingCue] = useState<SoundCue | null>(null)
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null)
   const [desktopSaving, setDesktopSaving] = useState(false)
-  const [testingPopup, setTestingPopup] = useState(false)
+  const [testingPopupKind, setTestingPopupKind] = useState<'ask' | 'notify' | null>(null)
+  const [remoteServerInput, setRemoteServerInput] = useState('')
+  const [remoteTokenInput, setRemoteTokenInput] = useState('')
+  const [connectingMode, setConnectingMode] = useState<'remote' | 'local' | null>(null)
+  const [cacheMaxMBInput, setCacheMaxMBInput] = useState('2048')
+  const [clearingCache, setClearingCache] = useState(false)
+  const [refreshingDesktop, setRefreshingDesktop] = useState(false)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [applyingUpdate, setApplyingUpdate] = useState(false)
   const [activeSection, setActiveSection] = useState<string>(BASE_TOC_SECTIONS[0].id)
+
+  const isLegacyDesktopShell = Boolean(
+    desktopStatus &&
+      (desktopStatus.ask_popup_position === undefined || desktopStatus.update === undefined),
+  )
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const fileInputRefs = useRef<Partial<Record<SoundCue, HTMLInputElement | null>>>({})
@@ -135,17 +225,30 @@ export function SettingsView({
     }
     return [
       BASE_TOC_SECTIONS[0],
-      { id: 'sec-desktop', label: '桌面弹窗' },
+      { id: 'sec-desktop-conn', label: '连接与缓存' },
+      { id: 'sec-desktop-popup', label: '桌面弹窗' },
       ...BASE_TOC_SECTIONS.slice(1),
     ]
   }, [desktopStatus])
+
+  const syncDesktopForm = (st: DesktopStatus) => {
+    setDesktopStatus(st)
+    setRemoteServerInput((prev) => prev || st.remote_url || st.target_url || '')
+    const mb =
+      st.cache_max_mb && st.cache_max_mb > 0
+        ? st.cache_max_mb
+        : st.cache?.max_bytes
+          ? Math.round(st.cache.max_bytes / (1024 * 1024))
+          : 2048
+    setCacheMaxMBInput(String(mb))
+  }
 
   // 自动探测是否运行在桌面壳网关下（纯浏览器访问时静默隐藏桌面端设置卡）
   useEffect(() => {
     let active = true
     void fetchDesktopStatus().then((st) => {
-      if (active) {
-        setDesktopStatus(st)
+      if (active && st) {
+        syncDesktopForm(st)
       }
     })
     return () => {
@@ -183,17 +286,44 @@ export function SettingsView({
     return () => container.removeEventListener('scroll', updateActive)
   }, [tocSections])
 
-  const handleDesktopPrefPatch = async (patch: {
-    notify_enabled?: boolean
-    close_to_tray?: boolean
-    popup_mode?: DesktopPopupMode
-    popup_position?: DesktopPopupPosition
-  }) => {
+  const handleRefreshDesktopStatus = async () => {
+    setRefreshingDesktop(true)
+    try {
+      const st = await fetchDesktopStatus()
+      if (st) {
+        setDesktopStatus(st)
+        if (st.remote_url) {
+          setRemoteServerInput(st.remote_url)
+        }
+        if (st.cache_max_mb && st.cache_max_mb > 0) {
+          setCacheMaxMBInput(String(st.cache_max_mb))
+        }
+      }
+    } finally {
+      setRefreshingDesktop(false)
+    }
+  }
+
+  const handleDesktopPrefPatch = async (
+    patch: {
+      notify_enabled?: boolean
+      close_to_tray?: boolean
+      popup_mode?: DesktopPopupMode
+      popup_position?: DesktopPopupPosition
+      ask_popup_position?: DesktopPopupPosition
+      notify_popup_position?: DesktopPopupPosition
+      cache_max_mb?: number
+    },
+    successText = '桌面偏好已保存',
+  ) => {
     setDesktopSaving(true)
     try {
       const next = await updateDesktopPrefs(patch)
       setDesktopStatus(next)
-      emitToast('桌面通知与弹窗偏好已保存', 'positive')
+      if (next.cache_max_mb && next.cache_max_mb > 0) {
+        setCacheMaxMBInput(String(next.cache_max_mb))
+      }
+      emitToast(successText, 'positive')
     } catch (err: unknown) {
       emitToast(err instanceof Error ? err.message : '保存桌面偏好失败', 'negative')
     } finally {
@@ -201,15 +331,137 @@ export function SettingsView({
     }
   }
 
-  const handleSendTestPopup = async () => {
-    setTestingPopup(true)
+  const handleConnectRemote = async () => {
+    const server = remoteServerInput.trim()
+    if (!server) {
+      emitToast('请先填写远端服务端地址', 'negative')
+      return
+    }
+    setConnectingMode('remote')
     try {
-      await triggerDesktopTestPopup()
-      emitToast('已触发桌面置顶测试弹窗', 'info')
+      const next = await connectDesktop({
+        mode: 'remote',
+        server,
+        token: remoteTokenInput.trim() || undefined,
+        save: true,
+      })
+      setDesktopStatus(next)
+      setRemoteTokenInput('')
+      emitToast('已切换到远端服务端，正在刷新工作台…', 'positive')
+      window.setTimeout(() => window.location.reload(), 450)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '连接远端服务端失败', 'negative')
+    } finally {
+      setConnectingMode(null)
+    }
+  }
+
+  const handleConnectLocal = async () => {
+    setConnectingMode('local')
+    try {
+      const next = await connectDesktop({ mode: 'local', save: true })
+      setDesktopStatus(next)
+      emitToast('已切换到本机单机模式，正在刷新工作台…', 'positive')
+      window.setTimeout(() => window.location.reload(), 450)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '切换本机模式失败', 'negative')
+    } finally {
+      setConnectingMode(null)
+    }
+  }
+
+  const handleSaveCacheMaxMB = async (mbOverride?: number) => {
+    const parsed = mbOverride ?? Number.parseInt(cacheMaxMBInput.trim(), 10)
+    if (!Number.isFinite(parsed) || parsed < MIN_DESKTOP_CACHE_MB || parsed > MAX_DESKTOP_CACHE_MB) {
+      emitToast(`缓存上限需在 ${MIN_DESKTOP_CACHE_MB}–${MAX_DESKTOP_CACHE_MB} MB 之间`, 'negative')
+      return
+    }
+    setCacheMaxMBInput(String(parsed))
+    await handleDesktopPrefPatch(
+      { cache_max_mb: parsed },
+      `缓存上限已更新为 ${parsed >= 1024 && parsed % 1024 === 0 ? `${parsed / 1024} GB` : `${parsed} MB`}`,
+    )
+  }
+
+  const handleClearDesktopCache = async () => {
+    setClearingCache(true)
+    try {
+      const next = await clearDesktopCache()
+      setDesktopStatus(next)
+      emitToast('本地磁盘缓存已清空', 'info')
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '清空缓存失败', 'negative')
+    } finally {
+      setClearingCache(false)
+    }
+  }
+
+  // 下载或应用桌面端更新时轮询进度，直到新进程重启接管
+  useEffect(() => {
+    const st = desktopStatus?.update?.status
+    if (st !== 'downloading' && st !== 'applying') {
+      return
+    }
+    const timer = window.setInterval(() => {
+      void fetchDesktopStatus().then((next) => {
+        if (next) {
+          setDesktopStatus(next)
+          if (next.update?.status === 'error') {
+            setApplyingUpdate(false)
+            emitToast(next.update.error || '桌面端更新失败', 'negative')
+          } else if (next.update?.status === 'up_to_date') {
+            setApplyingUpdate(false)
+            emitToast('桌面端已更新到最新版本', 'positive')
+          }
+        }
+      })
+    }, 450)
+    return () => window.clearInterval(timer)
+  }, [desktopStatus?.update?.status])
+
+  const handleCheckDesktopUpdate = async () => {
+    setCheckingUpdate(true)
+    try {
+      const next = await checkDesktopUpdate()
+      setDesktopStatus(next)
+      const u = next.update
+      if (u?.status === 'available') {
+        emitToast(`发现桌面端新版（${u.latest_version || '最新构建'}），可一键更新并重启`, 'positive')
+      } else if (u?.status === 'up_to_date') {
+        emitToast('当前桌面端已是最新版本', 'info')
+      } else if (u?.status === 'unavailable') {
+        emitToast(u.error || '服务端暂未发布当前平台的桌面端安装包', 'info')
+      } else if (u?.status === 'error') {
+        emitToast(u.error || '检查更新失败', 'negative')
+      }
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '检查更新失败', 'negative')
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
+
+  const handleApplyDesktopUpdate = async () => {
+    setApplyingUpdate(true)
+    try {
+      const next = await applyDesktopUpdate()
+      setDesktopStatus(next)
+      emitToast('开始下载新版桌面端，校验完成后将自动替换并重启…', 'info')
+    } catch (err: unknown) {
+      setApplyingUpdate(false)
+      emitToast(err instanceof Error ? err.message : '启动自动更新失败', 'negative')
+    }
+  }
+
+  const handleSendTestPopup = async (kind: 'ask' | 'notify') => {
+    setTestingPopupKind(kind)
+    try {
+      await triggerDesktopTestPopup(kind)
+      emitToast(kind === 'ask' ? '已触发测试提问弹窗' : '已触发测试单向通知弹窗', 'info')
     } catch (err: unknown) {
       emitToast(err instanceof Error ? err.message : '发送测试弹窗失败', 'negative')
     } finally {
-      setTestingPopup(false)
+      setTestingPopupKind(null)
     }
   }
 
@@ -404,138 +656,621 @@ export function SettingsView({
               )}
             </div>
 
-            {/* 桌面壳专属：置顶弹窗通知与托盘设置（仅在桌面端运行时自动出现） */}
+            {/* 桌面壳专属：连接模式与本地磁盘缓存（与主设置页统一融合，不再割裂到独立页面） */}
             {desktopStatus && (
-              <section
-                id="sec-desktop"
-                className="scroll-mt-4 rounded-xl border p-4"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-              >
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold">
-                    <BellRing className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-                    <span>桌面置顶弹窗与托盘通知（本机桌面端）</span>
-                  </div>
-                  <div className="flex items-center gap-2">
+              <>
+                <section
+                  id="sec-desktop-conn"
+                  className="scroll-mt-4 rounded-xl border p-4"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <Link2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                      <span>桌面端连接与本地缓存</span>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                        style={{
+                          background:
+                            desktopStatus.state === 'connected'
+                              ? 'var(--ab-positive-bg)'
+                              : 'var(--ab-warning-bg)',
+                          color:
+                            desktopStatus.state === 'connected'
+                              ? 'var(--ab-positive)'
+                              : 'var(--ab-warning)',
+                        }}
+                      >
+                        {desktopStatus.mode === 'local'
+                          ? desktopStatus.local_kind === 'attached'
+                            ? '本机已复用'
+                            : '本机内嵌'
+                          : desktopStatus.state === 'connected'
+                            ? '远端已连接'
+                            : '未连接'}
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      disabled={testingPopup}
-                      onClick={() => void handleSendTestPopup()}
-                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-opacity disabled:opacity-50"
-                      style={{
-                        background: 'var(--ab-accent)',
-                        color: 'var(--ab-accent-fg)',
-                      }}
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      <span>{testingPopup ? '发送中…' : '发送测试弹窗'}</span>
-                    </button>
-                    <a
-                      href="/_desktop/setup"
-                      className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs transition-colors hover:opacity-85"
+                      disabled={refreshingDesktop}
+                      onClick={() => void handleRefreshDesktopStatus()}
+                      className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors hover:opacity-85 disabled:opacity-50"
                       style={{
                         borderColor: 'var(--ab-control)',
                         background: 'var(--ab-raised)',
-                        color: 'var(--ab-text)',
+                        color: 'var(--ab-muted)',
                       }}
                     >
-                      <ExternalLink className="h-3 w-3" />
-                      <span>连接与缓存</span>
-                    </a>
+                      <RefreshCw className={`h-3 w-3 ${refreshingDesktop ? 'animate-spin' : ''}`} />
+                      <span>刷新状态</span>
+                    </button>
                   </div>
-                </div>
 
-                <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-                  自绘 AlwaysOnTop 浮窗绕过系统免打扰静默；单选 Ask（1–4 项）可直接点选或按数字键 1–4 极速回执，其余条目点击直达主窗。
-                </p>
-
-                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="desktop-popup-mode"
-                      className="mb-1 block font-medium"
-                      style={{ color: 'var(--ab-muted)' }}
-                    >
-                      置顶弹窗触发时机
-                    </label>
-                    <select
-                      id="desktop-popup-mode"
-                      disabled={desktopSaving}
-                      value={desktopStatus.popup_mode}
-                      onChange={(e) =>
-                        void handleDesktopPrefPatch({
-                          popup_mode: e.target.value as DesktopPopupMode,
-                        })
-                      }
-                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                  {/* 旧版桌面壳兼容提示：远端 WebUI 已更新，但本机运行的旧版桌面壳尚不支持新 API */}
+                  {isLegacyDesktopShell && (
+                    <div
+                      className="mb-3 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs leading-relaxed"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--ab-warning)',
+                        background: 'var(--ab-warning-bg)',
+                        color: 'var(--ab-warning)',
                       }}
                     >
-                      <option value="background">仅主窗后台或失焦时弹出（推荐）</option>
-                      <option value="always">始终弹出置顶浮窗</option>
-                      <option value="off">关闭置顶浮窗（仅用托盘/系统通知）</option>
-                    </select>
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div>
+                        <div className="font-semibold">
+                          检测到本机运行的桌面端程序版本较旧（当前界面由远端控制面实时下发）
+                        </div>
+                        <div className="mt-0.5 opacity-90">
+                          九宫格分场景定位、缓存上限热调整、无黑屏弹窗与一键自动更新需要替换并重启一次最新版桌面程序；替换这一次后，以后即可直接点击下方「一键更新并重启」。
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 桌面客户端版本与一键自动更新 */}
+                  {desktopStatus.update && (
+                    <div
+                      className="mb-3 rounded-lg border p-3 text-xs"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 font-semibold">
+                            <Download className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                            <span>桌面端程序更新</span>
+                            <span
+                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px] font-normal"
+                              style={{ background: 'var(--ab-surface)', color: 'var(--ab-muted)' }}
+                            >
+                              {desktopStatus.desktop_version || desktopStatus.update.current_version}
+                              {desktopStatus.desktop_sha256
+                                ? ` · ${desktopStatus.desktop_sha256.slice(0, 8)}`
+                                : ''}
+                            </span>
+                            {desktopStatus.update.status === 'available' && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                style={{
+                                  background: 'var(--ab-accent-soft)',
+                                  color: 'var(--ab-accent)',
+                                }}
+                              >
+                                发现新版{' '}
+                                {desktopStatus.update.latest_sha256
+                                  ? desktopStatus.update.latest_sha256.slice(0, 8)
+                                  : desktopStatus.update.latest_version}
+                              </span>
+                            )}
+                            {desktopStatus.update.status === 'up_to_date' && (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                style={{
+                                  background: 'var(--ab-positive-bg)',
+                                  color: 'var(--ab-positive)',
+                                }}
+                              >
+                                已是最新
+                              </span>
+                            )}
+                          </div>
+                          {desktopStatus.update.notes && (
+                            <p className="mt-1 text-[11.5px]" style={{ color: 'var(--ab-muted)' }}>
+                              {desktopStatus.update.notes}
+                            </p>
+                          )}
+                          {desktopStatus.update.status === 'error' && desktopStatus.update.error && (
+                            <p className="mt-1 text-[11.5px]" style={{ color: 'var(--ab-negative)' }}>
+                              {desktopStatus.update.error}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={
+                              checkingUpdate ||
+                              applyingUpdate ||
+                              desktopStatus.update.status === 'downloading' ||
+                              desktopStatus.update.status === 'applying'
+                            }
+                            onClick={() => void handleCheckDesktopUpdate()}
+                            className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                            style={{
+                              borderColor: 'var(--ab-control)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-text)',
+                            }}
+                          >
+                            <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                            <span>{checkingUpdate ? '检查中…' : '检查更新'}</span>
+                          </button>
+
+                          {desktopStatus.update.status === 'available' && (
+                            <button
+                              type="button"
+                              disabled={applyingUpdate}
+                              onClick={() => void handleApplyDesktopUpdate()}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-opacity disabled:opacity-50"
+                              style={{
+                                background: 'var(--ab-accent)',
+                                color: 'var(--ab-accent-fg)',
+                              }}
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              <span>{applyingUpdate ? '准备下载…' : '一键更新并重启'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {(desktopStatus.update.status === 'downloading' ||
+                        desktopStatus.update.status === 'applying') && (
+                        <div className="mt-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span style={{ color: 'var(--ab-accent)' }}>
+                              {desktopStatus.update.status === 'applying'
+                                ? 'SHA-256 校验通过，正在原子替换程序并自动重启…'
+                                : `正在下载新版桌面端（${desktopStatus.update.progress ?? 0}%）…`}
+                            </span>
+                            {desktopStatus.update.size ? (
+                              <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                                {formatCacheBytes(desktopStatus.update.downloaded_bytes ?? 0)} /{' '}
+                                {formatCacheBytes(desktopStatus.update.size)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div
+                            className="h-1.5 w-full overflow-hidden rounded-full"
+                            style={{ background: 'var(--ab-border)' }}
+                          >
+                            <div
+                              className="h-full rounded-full transition-[width] duration-200"
+                              style={{
+                                width: `${desktopStatus.update.status === 'applying' ? 100 : (desktopStatus.update.progress ?? 0)}%`,
+                                background: 'var(--ab-accent)',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 上游连接切换：远端服务端 / 本机单机模式 */}
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr]">
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <div className="mb-2 flex items-center justify-between text-xs font-semibold">
+                        <span>远端服务端（LAN / Tailnet / HTTPS）</span>
+                        {desktopStatus.mode === 'remote' && (
+                          <span className="text-[11px]" style={{ color: 'var(--ab-accent)' }}>
+                            当前激活
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-2 text-xs">
+                        <div>
+                          <label
+                            htmlFor="desktop-remote-url"
+                            className="mb-1 block text-[11px]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
+                            服务端地址
+                          </label>
+                          <input
+                            id="desktop-remote-url"
+                            type="url"
+                            value={remoteServerInput}
+                            onChange={(e) => setRemoteServerInput(e.target.value)}
+                            placeholder="http://127.0.0.1:4173"
+                            className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                            style={{
+                              borderColor: 'var(--ab-control)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-text)',
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="desktop-remote-token"
+                            className="mb-1 block text-[11px]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
+                            访问 Token（可选）
+                          </label>
+                          <input
+                            id="desktop-remote-token"
+                            type="password"
+                            autoComplete="off"
+                            value={remoteTokenInput}
+                            onChange={(e) => setRemoteTokenInput(e.target.value)}
+                            placeholder={
+                              desktopStatus.has_token
+                                ? '已保存凭据，留空保持不变'
+                                : '输入 ABENCH_TOKEN 或留空'
+                            }
+                            className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                            style={{
+                              borderColor: 'var(--ab-control)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-text)',
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={connectingMode !== null}
+                          onClick={() => void handleConnectRemote()}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-opacity disabled:opacity-50"
+                          style={{
+                            background: 'var(--ab-accent)',
+                            color: 'var(--ab-accent-fg)',
+                          }}
+                        >
+                          <span>{connectingMode === 'remote' ? '连接中…' : '连接远端并保存'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className="flex flex-col justify-between rounded-lg border p-3"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+                          <span>本机单机模式</span>
+                          {desktopStatus.mode === 'local' && (
+                            <span className="text-[11px]" style={{ color: 'var(--ab-accent)' }}>
+                              当前激活
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                          优先复用本机运行中的 <code className="font-mono-tabular">abench serve</code>
+                          ；未启动时自动在桌面进程内拉起本地控制面，零外部依赖。
+                        </p>
+                        <div
+                          className="font-mono-tabular mt-2.5 rounded-md border px-2.5 py-1.5 text-[11px]"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-muted)',
+                          }}
+                        >
+                          本机监听：{desktopStatus.local_listen || '127.0.0.1:4173'}
+                        </div>
+                      </div>
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          disabled={connectingMode !== null}
+                          onClick={() => void handleConnectLocal()}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        >
+                          <Monitor className="h-3.5 w-3.5" />
+                          <span>{connectingMode === 'local' ? '切换中…' : '切换到本机模式'}</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="desktop-popup-position"
-                      className="mb-1 block font-medium"
-                      style={{ color: 'var(--ab-muted)' }}
+                  {/* 本地 SHA-256 LRU 磁盘缓存用量 + 上限配置 */}
+                  {desktopStatus.cache && (
+                    <div
+                      className="mt-3 rounded-lg border p-3 text-xs"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
                     >
-                      弹窗停靠角落
-                    </label>
-                    <select
-                      id="desktop-popup-position"
-                      disabled={desktopSaving}
-                      value={desktopStatus.popup_position}
-                      onChange={(e) =>
-                        void handleDesktopPrefPatch({
-                          popup_position: e.target.value as DesktopPopupPosition,
-                        })
-                      }
-                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
-                      }}
-                    >
-                      <option value="top-right">屏幕右上角（默认）</option>
-                      <option value="bottom-right">屏幕右下角（Windows 托盘上方）</option>
-                    </select>
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <HardDrive className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                          <span>本地内容寻址磁盘缓存（SHA-256 LRU）</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={clearingCache}
+                          onClick={() => void handleClearDesktopCache()}
+                          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                          style={{
+                            borderColor: 'var(--ab-negative)',
+                            background: 'var(--ab-negative-bg)',
+                            color: 'var(--ab-negative)',
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>{clearingCache ? '清空中…' : '清空本地缓存'}</span>
+                        </button>
+                      </div>
+
+                      {(() => {
+                        const used = desktopStatus.cache.total_bytes || 0
+                        const max = desktopStatus.cache.max_bytes || 2048 * 1024 * 1024
+                        const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0
+                        return (
+                          <div className="mb-2.5 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                              <span className="font-mono-tabular">
+                                已用 <strong>{formatCacheBytes(used)}</strong> /{' '}
+                                {formatCacheBytes(max)}（{pct}%）
+                              </span>
+                              <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                                {desktopStatus.cache.entry_count} 项 · 命中 {desktopStatus.cache.hits} / 未命中{' '}
+                                {desktopStatus.cache.misses}
+                              </span>
+                            </div>
+                            <div
+                              className="h-1.5 w-full overflow-hidden rounded-full"
+                              style={{ background: 'var(--ab-border)' }}
+                            >
+                              <div
+                                className="h-full rounded-full transition-[width] duration-200"
+                                style={{
+                                  width: `${pct}%`,
+                                  background: pct >= 90 ? 'var(--ab-warning)' : 'var(--ab-accent)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )
+                      })()}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          htmlFor="desktop-cache-max-mb"
+                          className="text-[11.5px] font-medium"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          最大上限 (MB)：
+                        </label>
+                        <input
+                          id="desktop-cache-max-mb"
+                          type="number"
+                          min={MIN_DESKTOP_CACHE_MB}
+                          max={MAX_DESKTOP_CACHE_MB}
+                          step={64}
+                          disabled={desktopSaving}
+                          value={cacheMaxMBInput}
+                          onChange={(e) => setCacheMaxMBInput(e.target.value)}
+                          className="font-mono-tabular h-7 w-24 rounded-md border px-2 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={desktopSaving}
+                          onClick={() => void handleSaveCacheMaxMB()}
+                          className="h-7 rounded-md px-2.5 text-[11.5px] font-medium transition-opacity disabled:opacity-50"
+                          style={{
+                            background: 'var(--ab-accent)',
+                            color: 'var(--ab-accent-fg)',
+                          }}
+                        >
+                          保存上限
+                        </button>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {CACHE_SIZE_PRESETS_MB.map((mb) => {
+                            const active = desktopStatus.cache_max_mb === mb
+                            const label = mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`
+                            return (
+                              <button
+                                key={mb}
+                                type="button"
+                                disabled={desktopSaving}
+                                onClick={() => void handleSaveCacheMaxMB(mb)}
+                                className="font-mono-tabular h-6 rounded border px-2 text-[11px] transition-colors disabled:opacity-50"
+                                style={{
+                                  borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                                  color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                }}
+                              >
+                                {label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      {desktopStatus.cache.dir && (
+                        <div
+                          className="font-mono-tabular mt-2 truncate text-[11px]"
+                          style={{ color: 'var(--ab-muted)' }}
+                          title={desktopStatus.cache.dir}
+                        >
+                          缓存目录：{desktopStatus.cache.dir}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                {/* 桌面壳专属：置顶弹窗与托盘通知（提问 vs 通知独立 9 宫格区域 + 各自测试按钮） */}
+                <section
+                  id="sec-desktop-popup"
+                  className="scroll-mt-4 rounded-xl border p-4"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                >
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <BellRing className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                      <span>桌面置顶弹窗与托盘通知</span>
+                    </div>
                   </div>
-                </div>
 
-                <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      disabled={desktopSaving}
-                      checked={desktopStatus.notify_enabled}
-                      onChange={(e) =>
-                        void handleDesktopPrefPatch({ notify_enabled: e.target.checked })
-                      }
-                    />
-                    <span>同时发送系统原生通知横幅</span>
-                  </label>
+                  <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                    自绘 AlwaysOnTop 浮窗绕过系统免打扰静默；单选 Ask（1–4 项）可直接点选或按数字键 1–4
+                    极速回执，其余条目点击直达主窗。浮窗提示音自动跟随下方「提示音效」配置，并与主窗自动去重。
+                  </p>
 
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      disabled={desktopSaving}
-                      checked={desktopStatus.close_to_tray}
-                      onChange={(e) =>
-                        void handleDesktopPrefPatch({ close_to_tray: e.target.checked })
-                      }
-                    />
-                    <span>关闭主窗时最小化到系统托盘</span>
-                  </label>
-                </div>
-              </section>
+                  <div className="mb-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="desktop-popup-mode"
+                        className="mb-1 block font-medium"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
+                        置顶弹窗触发时机
+                      </label>
+                      <select
+                        id="desktop-popup-mode"
+                        disabled={desktopSaving}
+                        value={desktopStatus.popup_mode}
+                        onChange={(e) =>
+                          void handleDesktopPrefPatch({
+                            popup_mode: e.target.value as DesktopPopupMode,
+                          })
+                        }
+                        className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--ab-control)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <option value="background">仅主窗后台或失焦时弹出（推荐）</option>
+                        <option value="always">始终弹出置顶浮窗</option>
+                        <option value="off">关闭置顶浮窗（仅用托盘/系统通知）</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col justify-end gap-2">
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={desktopSaving}
+                          checked={desktopStatus.notify_enabled}
+                          onChange={(e) =>
+                            void handleDesktopPrefPatch({ notify_enabled: e.target.checked })
+                          }
+                        />
+                        <span>同时发送系统原生通知横幅</span>
+                      </label>
+
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={desktopSaving}
+                          checked={desktopStatus.close_to_tray}
+                          onChange={(e) =>
+                            void handleDesktopPrefPatch({ close_to_tray: e.target.checked })
+                          }
+                        />
+                        <span>关闭主窗时最小化到系统托盘</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 提问/待审 vs 单向通知：分场景 3×3 九宫格显示区域 */}
+                  <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold">提问 / 待审弹窗位置</div>
+                          <div className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                            当前：{popupPositionLabel(desktopStatus.ask_popup_position)}（默认正中）
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={testingPopupKind !== null}
+                          onClick={() => void handleSendTestPopup('ask')}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-opacity disabled:opacity-50"
+                          style={{
+                            background: 'var(--ab-accent)',
+                            color: 'var(--ab-accent-fg)',
+                          }}
+                        >
+                          <Send className="h-3 w-3" />
+                          <span>{testingPopupKind === 'ask' ? '弹出中…' : '测试提问弹窗'}</span>
+                        </button>
+                      </div>
+                      <PopupPositionPicker
+                        value={desktopStatus.ask_popup_position || 'center'}
+                        disabled={desktopSaving}
+                        onChange={(pos) =>
+                          void handleDesktopPrefPatch(
+                            { ask_popup_position: pos },
+                            `提问弹窗位置已设为${popupPositionLabel(pos)}`,
+                          )
+                        }
+                      />
+                    </div>
+
+                    <div
+                      className="rounded-lg border p-3"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold">单向通知弹窗位置</div>
+                          <div className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                            当前：{popupPositionLabel(desktopStatus.notify_popup_position)}（默认贴角）
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={testingPopupKind !== null}
+                          onClick={() => void handleSendTestPopup('notify')}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        >
+                          <Send className="h-3 w-3" />
+                          <span>{testingPopupKind === 'notify' ? '弹出中…' : '测试通知弹窗'}</span>
+                        </button>
+                      </div>
+                      <PopupPositionPicker
+                        value={desktopStatus.notify_popup_position || desktopStatus.popup_position || 'bottom-right'}
+                        disabled={desktopSaving}
+                        onChange={(pos) =>
+                          void handleDesktopPrefPatch(
+                            { notify_popup_position: pos },
+                            `单向通知位置已设为${popupPositionLabel(pos)}`,
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                </section>
+              </>
             )}
 
             {/* 三套内置皮肤 */}

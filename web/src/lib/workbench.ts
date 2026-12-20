@@ -14,6 +14,8 @@ export type StageMode = 'ask' | 'single' | 'pair' | 'multi'
 
 export type CandidateMediaKind = 'image' | 'iframe' | 'markdown'
 
+export type InitialTab = 'workbench' | 'history' | 'workspaces' | 'settings'
+
 export interface RuntimeEmbedEnv {
   embed: boolean
   popup: boolean
@@ -21,6 +23,7 @@ export interface RuntimeEmbedEnv {
   popupId: string | null
   initialItemId: string | null
   initialTheme: ThemeName | null
+  initialTab: InitialTab | null
 }
 
 const PRIORITY_WEIGHT: Record<ItemPriority, number> = {
@@ -65,7 +68,17 @@ export function parseRuntimeEnv(search: string): RuntimeEmbedEnv {
   if (themeRaw === 'sheet' || themeRaw === 'sepia' || themeRaw === 'darkroom') {
     initialTheme = themeRaw
   }
-  return { embed, popup, popupKind, popupId, initialItemId, initialTheme }
+  const tabRaw = (params.get('tab') ?? '').toLowerCase()
+  let initialTab: InitialTab | null = null
+  if (
+    tabRaw === 'workbench' ||
+    tabRaw === 'history' ||
+    tabRaw === 'workspaces' ||
+    tabRaw === 'settings'
+  ) {
+    initialTab = tabRaw
+  }
+  return { embed, popup, popupKind, popupId, initialItemId, initialTheme, initialTab }
 }
 
 /**

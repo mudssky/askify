@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 
 export type CelebrationKind = 'confetti' | 'firework' | 'ripples' | 'meteors'
 
@@ -101,18 +102,14 @@ export function CelebrationFX({ kind, triggerKey }: CelebrationFXProps) {
     if (!canvas) {
       return
     }
-    const parent = canvas.parentElement
-    if (!parent) {
-      return
-    }
     const ctx = canvas.getContext('2d')
     if (!ctx) {
       return
     }
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const width = parent.clientWidth || 640
-    const height = parent.clientHeight || 420
+    const width = window.innerWidth || canvas.clientWidth || 640
+    const height = window.innerHeight || canvas.clientHeight || 420
     canvas.width = Math.floor(width * dpr)
     canvas.height = Math.floor(height * dpr)
     canvas.style.width = `${width}px`
@@ -336,11 +333,16 @@ export function CelebrationFX({ kind, triggerKey }: CelebrationFXProps) {
     }
   }, [kind, triggerKey])
 
-  return (
+  const canvasEl = (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-10"
+      className="pointer-events-none fixed inset-0 z-[45]"
     />
   )
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(canvasEl, document.body)
+  }
+  return canvasEl
 }

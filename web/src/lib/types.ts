@@ -376,9 +376,53 @@ export interface Notice {
 
 export type DesktopPopupMode = 'background' | 'always' | 'off'
 
-export type DesktopPopupPosition = 'top-right' | 'bottom-right'
+export type DesktopPopupPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'center-left'
+  | 'center'
+  | 'center-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right'
 
 export type DesktopPopupKind = 'item' | 'notice' | 'test'
+
+export interface DesktopCacheStats {
+  dir: string
+  entry_count: number
+  total_bytes: number
+  max_bytes: number
+  hits: number
+  misses: number
+}
+
+export type DesktopUpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'applying'
+  | 'up_to_date'
+  | 'unavailable'
+  | 'error'
+
+export interface DesktopUpdateState {
+  status: DesktopUpdateStatus
+  current_version: string
+  current_sha256?: string
+  latest_version?: string
+  latest_sha256?: string
+  filename?: string
+  size?: number
+  downloaded_bytes?: number
+  progress?: number
+  published_at?: string
+  notes?: string
+  error?: string
+  last_checked_at?: string
+}
 
 export interface DesktopStatus {
   mode: 'remote' | 'local' | string
@@ -395,8 +439,15 @@ export interface DesktopStatus {
   close_to_tray: boolean
   popup_mode: DesktopPopupMode
   popup_position: DesktopPopupPosition
+  ask_popup_position?: DesktopPopupPosition
+  notify_popup_position?: DesktopPopupPosition
+  cache_max_mb?: number
+  cache?: DesktopCacheStats
   local_listen?: string
   blob_driver?: string
+  desktop_version?: string
+  desktop_sha256?: string
+  update?: DesktopUpdateState
 }
 
 export interface DesktopPopupEvent {
@@ -410,6 +461,7 @@ export interface DesktopPopupEvent {
   project?: string
   priority?: ItemPriority
   url?: string
+  options?: AskOption[]
   force?: boolean
   created_at: string
 }

@@ -118,6 +118,9 @@ export async function updateDesktopPrefs(patch: {
   close_to_tray?: boolean
   popup_mode?: DesktopPopupMode
   popup_position?: DesktopPopupPosition
+  ask_popup_position?: DesktopPopupPosition
+  notify_popup_position?: DesktopPopupPosition
+  cache_max_mb?: number
 }): Promise<DesktopStatus> {
   return requestJSON<DesktopStatus>('/_desktop/api/prefs', {
     method: 'POST',
@@ -125,10 +128,31 @@ export async function updateDesktopPrefs(patch: {
   })
 }
 
-export async function triggerDesktopTestPopup(): Promise<DesktopPopupEvent> {
-  return requestJSON<DesktopPopupEvent>('/_desktop/api/test-popup', {
+export async function connectDesktop(payload: {
+  mode: 'remote' | 'local'
+  server?: string
+  token?: string
+  save?: boolean
+}): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/connect', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function clearDesktopCache(): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/cache/clear', {
     method: 'POST',
     body: JSON.stringify({}),
+  })
+}
+
+export async function triggerDesktopTestPopup(
+  kind?: 'ask' | 'notify',
+): Promise<DesktopPopupEvent> {
+  return requestJSON<DesktopPopupEvent>('/_desktop/api/test-popup', {
+    method: 'POST',
+    body: JSON.stringify(kind ? { kind } : {}),
   })
 }
 
@@ -141,6 +165,46 @@ export async function openDesktopMainWindow(itemId?: string): Promise<void> {
 
 export async function dismissDesktopPopup(): Promise<void> {
   await requestJSON<{ ok: boolean }>('/_desktop/api/dismiss-popup', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function notifyDesktopPopupReady(id?: string): Promise<void> {
+  try {
+    await fetch('/_desktop/api/popup/ready', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(id ? { id } : {}),
+    })
+  } catch {
+    // 旧版桌面壳不支持 /popup/ready 时静默忽略，由宿主兜底显现
+  }
+}
+
+export async function startDesktopPopupDrag(): Promise<void> {
+  try {
+    await fetch('/_desktop/api/popup/drag', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+  } catch {
+    // 非桌面环境或旧版桌面壳静默忽略
+  }
+}
+
+export async function checkDesktopUpdate(): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/update/check', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function applyDesktopUpdate(): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/update/apply', {
     method: 'POST',
     body: JSON.stringify({}),
   })

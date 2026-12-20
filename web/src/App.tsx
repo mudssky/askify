@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
@@ -27,6 +27,7 @@ import {
 } from './lib/api'
 import { emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
 import {
+  claimSoundEvent,
   loadSoundSettings,
   playSoundCue,
   saveSoundSettings,
@@ -63,12 +64,34 @@ import {
   pickRandomCheer,
   type CelebrationKind,
 } from './components/CelebrationFX'
-import { CompareStage } from './components/CompareStage'
 import { DecisionBar } from './components/DecisionBar'
-import { PopupView } from './components/PopupView'
-import { SettingsView } from './components/SettingsView'
-import { ShortcutModal } from './components/ShortcutModal'
-import { WorkspaceView } from './components/WorkspaceView'
+
+const LazyCompareStage = lazy(() =>
+  import('./components/CompareStage').then((m) => ({ default: m.CompareStage })),
+)
+const LazyPopupView = lazy(() =>
+  import('./components/PopupView').then((m) => ({ default: m.PopupView })),
+)
+const LazySettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+)
+const LazyShortcutModal = lazy(() =>
+  import('./components/ShortcutModal').then((m) => ({ default: m.ShortcutModal })),
+)
+const LazyWorkspaceView = lazy(() =>
+  import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView })),
+)
+
+function StageChunkFallback({ label = '正在加载模块…' }: { label?: string }) {
+  return (
+    <div
+      className="flex min-h-0 flex-1 items-center justify-center text-xs"
+      style={{ color: 'var(--ab-muted)' }}
+    >
+      {label}
+    </div>
+  )
+}
 
 type MainTab = 'workbench' | 'history' | 'workspaces' | 'settings'
 
@@ -105,7 +128,11 @@ function loadSavedSubmitShortcut(): SubmitShortcut {
 export function App() {
   const runtimeEnv = useMemo(() => parseRuntimeEnv(window.location.search), [])
   if (runtimeEnv.popup) {
-    return <PopupView runtimeEnv={runtimeEnv} />
+    return (
+      <Suspense fallback={<StageChunkFallback label="正在载入通知…" />}>
+        <LazyPopupView runtimeEnv={runtimeEnv} />
+      </Suspense>
+    )
   }
   return <WorkbenchApp runtimeEnv={runtimeEnv} />
 }
@@ -119,7 +146,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   // 方案 I 默认：54px 图标轨 + 队列默认收起，把最大画布空间留给作品本身
   const [navState, setNavState] = useState<NavRailState>('rail')
   const [queueOpen, setQueueOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<MainTab>('workbench')
+  const [activeTab, setActiveTab] = useState<MainTab>(runtimeEnv.initialTab ?? 'workbench')
   const [immersive, setImmersive] = useState(false)
   const [hudQuiet, setHudQuiet] = useState(false)
 
@@ -383,11 +410,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           const tone =
             n.level === 'error' ? 'negative' : n.level === 'success' ? 'positive' : 'info'
           emitToast(`${prefix}${n.title}${detail}`, tone)
-          playSoundCue(
-            n.level === 'error' ? 'incoming_urgent' : 'incoming',
-            soundSettingsRef.current,
-            modeRef.current.sounds,
-          )
+          if (claimSoundEvent(`notice:${n.id}`)) {
+            playSoundCue(
+              n.level === 'error' ? 'incoming_urgent' : 'incoming',
+              soundSettingsRef.current,
+              modeRef.current.sounds,
+            )
+          }
           return
         }
         if (ev.type === 'mode.changed' && ev.mode) {
@@ -405,7 +434,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               incoming.escalated || incoming.priority === 'urgent'
                 ? 'incoming_urgent'
                 : 'incoming'
-            playSoundCue(cue, soundSettingsRef.current, modeRef.current.sounds)
+            if (claimSoundEvent(`item:${incoming.id}`)) {
+              playSoundCue(cue, soundSettingsRef.current, modeRef.current.sounds)
+            }
             const cur = itemsRef.current.find((it) => it.id === selectedIdRef.current)
             if (shouldAutoFocusIncoming(cur, composingRef.current)) {
               setSelectedId(incoming.id)
@@ -870,20 +901,22 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
     return (
       <>
-        <CompareStage
-          item={selectedItem}
-          winnerId={winnerId}
-          starredIds={starredIds}
-          eliminatedIds={eliminatedIds}
-          canvasTone={canvasTone}
-          immersive={immersive}
-          embed={runtimeEnv.embed}
-          onSelectWinner={setWinnerId}
-          onToggleStar={toggleStar}
-          onToggleEliminate={toggleEliminate}
-          onCanvasToneChange={setCanvasTone}
-          onToggleImmersive={() => setImmersive((v) => !v)}
-        />
+        <Suspense fallback={<StageChunkFallback label="正在加载对比舞台…" />}>
+          <LazyCompareStage
+            item={selectedItem}
+            winnerId={winnerId}
+            starredIds={starredIds}
+            eliminatedIds={eliminatedIds}
+            canvasTone={canvasTone}
+            immersive={immersive}
+            embed={runtimeEnv.embed}
+            onSelectWinner={setWinnerId}
+            onToggleStar={toggleStar}
+            onToggleEliminate={toggleEliminate}
+            onCanvasToneChange={setCanvasTone}
+            onToggleImmersive={() => setImmersive((v) => !v)}
+          />
+        </Suspense>
         <DecisionBar
           item={selectedItem}
           winnerId={winnerId}
@@ -1311,27 +1344,31 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           )}
 
           {activeTab === 'workspaces' && (
-            <WorkspaceView
-              workspaces={workspaces}
-              onRefreshWorkspaces={refreshWorkspaces}
-              workspaceVersion={workspaceSyncTick.version}
-              changedWorkspaceIds={workspaceSyncTick.workspaceIds}
-            />
+            <Suspense fallback={<StageChunkFallback label="正在加载工作区观测台…" />}>
+              <LazyWorkspaceView
+                workspaces={workspaces}
+                onRefreshWorkspaces={refreshWorkspaces}
+                workspaceVersion={workspaceSyncTick.version}
+                changedWorkspaceIds={workspaceSyncTick.workspaceIds}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'settings' && (
-            <SettingsView
-              mode={mode}
-              health={health}
-              theme={theme}
-              submitShortcut={submitShortcut}
-              soundSettings={soundSettings}
-              saving={savingMode}
-              onSaveMode={handleSaveModeConfig}
-              onThemeChange={setTheme}
-              onSubmitShortcutChange={setSubmitShortcut}
-              onSoundSettingsChange={setSoundSettings}
-            />
+            <Suspense fallback={<StageChunkFallback label="正在加载设置页…" />}>
+              <LazySettingsView
+                mode={mode}
+                health={health}
+                theme={theme}
+                submitShortcut={submitShortcut}
+                soundSettings={soundSettings}
+                saving={savingMode}
+                onSaveMode={handleSaveModeConfig}
+                onThemeChange={setTheme}
+                onSubmitShortcutChange={setSubmitShortcut}
+                onSoundSettingsChange={setSoundSettings}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'history' && (
@@ -1645,12 +1682,16 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         </div>
       )}
 
-      <ShortcutModal
-        open={shortcutModalOpen}
-        submitShortcut={submitShortcut}
-        onClose={() => setShortcutModalOpen(false)}
-        onSubmitShortcutChange={setSubmitShortcut}
-      />
+      {shortcutModalOpen && (
+        <Suspense fallback={null}>
+          <LazyShortcutModal
+            open={shortcutModalOpen}
+            submitShortcut={submitShortcut}
+            onClose={() => setShortcutModalOpen(false)}
+            onSubmitShortcutChange={setSubmitShortcut}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

@@ -32,6 +32,47 @@ export const DEFAULT_SOUND_SETTINGS: SoundSettings = {
 }
 
 const SOUND_STORAGE_KEY = 'agent-bench:sound-settings'
+const SOUND_DEDUP_STORAGE_KEY = 'agent-bench:last-sound-events'
+
+/**
+ * 跨窗口短时间窗口去重锁（基于同源 localStorage）：
+ * 桌面主窗与独立置顶浮窗共享 127.0.0.1 网关源，同一条 item.created / notice.created
+ * 事件在 windowMs（默认 5 秒）内只允许第一个抢占成功的窗口发声，避免双响回音。
+ */
+export function claimSoundEvent(
+  eventKey: string,
+  windowMs = 5000,
+  now = Date.now(),
+): boolean {
+  const key = eventKey.trim()
+  if (!key) {
+    return true
+  }
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return true
+  }
+  try {
+    const raw = window.localStorage.getItem(SOUND_DEDUP_STORAGE_KEY)
+    const map: Record<string, number> = raw ? (JSON.parse(raw) as Record<string, number>) : {}
+    const next: Record<string, number> = {}
+    for (const [k, ts] of Object.entries(map)) {
+      if (typeof ts === 'number' && now - ts < Math.max(windowMs, 10000)) {
+        next[k] = ts
+      }
+    }
+    const prevTs = next[key]
+    if (typeof prevTs === 'number' && now - prevTs < windowMs) {
+      return false
+    }
+    next[key] = now
+    // 最多保留最近 24 个事件键，避免 localStorage 无限增长
+    const entries = Object.entries(next).sort((a, b) => b[1] - a[1]).slice(0, 24)
+    window.localStorage.setItem(SOUND_DEDUP_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)))
+    return true
+  } catch {
+    return true
+  }
+}
 
 /**
  * 规范化音效设置，保证音量处于 [0, 1] 区间。
@@ -339,6 +380,19 @@ function playBuiltinSynth(
     cue === 'clear' && clearVariant
       ? getClearVariantTones(preset, clearVariant)
       : getPresetTones(cue, preset)
+  if (ctx.state === 'suspended') {
+    void ctx
+      .resume()
+      .then(() => {
+        if (ctx.state === 'running') {
+          scheduleTones(ctx, tones, volume)
+        }
+      })
+      .catch(() => {
+        // autoplay blocked until next user gesture
+      })
+    return true
+  }
   scheduleTones(ctx, tones, volume)
   return true
 }
