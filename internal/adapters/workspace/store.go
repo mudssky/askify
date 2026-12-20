@@ -936,7 +936,7 @@ func isDocUnderSkippedDir(relPath string, skippedDirs map[string]bool) bool {
 // DeleteWorkspace 删除单个工作区及其全部投影数据（用于移除外部任务源或手动清理失效工作区）。
 func (s *Store) DeleteWorkspace(workspaceID string) (bool, error) {
 	id := strings.TrimSpace(workspaceID)
-	if id == "" || isAllWorkspacesID(id) {
+	if id == "" || isAggregateWorkspacesID(id) {
 		return false, nil
 	}
 	s.mu.Lock()
@@ -978,7 +978,7 @@ func (s *Store) DeleteWorkspace(workspaceID string) (bool, error) {
 // PruneArchivedTasks 清理指定工作区的已归档任务与关联文档（olderThanDate 为空时清理全部已归档项，非空 YYYY-MM-DD 时清理早于该日期的归档项）。
 func (s *Store) PruneArchivedTasks(workspaceID, olderThanDate string) (int, int, error) {
 	id := strings.TrimSpace(workspaceID)
-	if id == "" || isAllWorkspacesID(id) {
+	if id == "" || isAggregateWorkspacesID(id) {
 		return 0, 0, nil
 	}
 	cutoff := strings.TrimSpace(olderThanDate)
@@ -1143,25 +1143,46 @@ func (s *Store) CountWorkspaces() int {
 	return n
 }
 
+const localWorkspaceFilterCond = `LOWER(COALESCE(w.kind, '')) NOT IN ('gitlab', 'gitea', 'github') AND LOWER(COALESCE(w.source_mode, '')) != 'external'`
+
 func isAllWorkspacesID(workspaceID string) bool {
 	return strings.TrimSpace(workspaceID) == AllWorkspacesID
 }
 
-// Overview 从 SQLite 快速读取单个工作区或全部工作区（AllWorkspacesID）的完整观测快照（所有切片保证非 nil）。
+func isLocalWorkspacesID(workspaceID string) bool {
+	return strings.TrimSpace(workspaceID) == LocalWorkspacesID
+}
+
+func isAggregateWorkspacesID(workspaceID string) bool {
+	return isAllWorkspacesID(workspaceID) || isLocalWorkspacesID(workspaceID)
+}
+
+// Overview 从 SQLite 快速读取单个工作区、全部本地工作区（LocalWorkspacesID）或全局聚合（AllWorkspacesID）的完整观测快照。
 func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	allMode := isAllWorkspacesID(workspaceID)
+	localMode := isLocalWorkspacesID(workspaceID)
 	var ws *WorkspaceSummary
-	if allMode {
+	if allMode || localMode {
 		var wsCount int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ws_workspaces`).Scan(&wsCount); err != nil {
+		countSQL := `SELECT COUNT(*) FROM ws_workspaces w`
+		if localMode {
+			countSQL += ` WHERE ` + localWorkspaceFilterCond
+		}
+		if err := s.db.QueryRow(countSQL).Scan(&wsCount); err != nil {
 			return nil, err
 		}
+		wsID := AllWorkspacesID
+		wsName := "全部工作区"
+		if localMode {
+			wsID = LocalWorkspacesID
+			wsName = "全部本地工作区"
+		}
 		ws = &WorkspaceSummary{
-			ID:          AllWorkspacesID,
-			Name:        "全部工作区",
+			ID:          wsID,
+			Name:        wsName,
 			Kind:        FrameworkHybrid,
 			DataDirName: fmt.Sprintf("%d 个工作区", wsCount),
 			SourceMode:  "aggregate",
@@ -1304,7 +1325,8 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 	defer s.mu.Unlock()
 
 	allMode := isAllWorkspacesID(workspaceID)
-	if !allMode {
+	localMode := isLocalWorkspacesID(workspaceID)
+	if !allMode && !localMode {
 		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
 			return nil, err
 		}
@@ -1317,7 +1339,9 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 
 	where := []string{"1 = 1"}
 	args := []any{}
-	if !allMode {
+	if localMode {
+		where = append(where, "("+localWorkspaceFilterCond+")")
+	} else if !allMode {
 		where = append(where, "t.workspace_id = ?")
 		args = append(args, workspaceID)
 	}
@@ -1506,7 +1530,7 @@ func (s *Store) ListEvents(workspaceID string, filter EventFilter, now time.Time
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if !isAllWorkspacesID(workspaceID) {
+	if !isAggregateWorkspacesID(workspaceID) {
 		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
 			return nil, 0, err
 		}
@@ -1599,6 +1623,14 @@ func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode
 			WHERE t.archived = ?`,
 			boolToInt(archived),
 		)
+	} else if isLocalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(
+			`SELECT `+taskSelectColumns+`
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.archived = ? AND (`+localWorkspaceFilterCond+`)`,
+			boolToInt(archived),
+		)
 	} else {
 		rows, err = s.db.Query(
 			`SELECT `+taskSelectColumns+`
@@ -1656,6 +1688,15 @@ func (s *Store) queryArchiveMonthsLocked(workspaceID string) ([]ArchiveMonthStat
 			GROUP BY m
 			ORDER BY m DESC
 		`)
+	} else if isLocalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT CASE WHEN t.archive_month = '' THEN '未分组' ELSE t.archive_month END AS m, COUNT(*)
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.archived = 1 AND (` + localWorkspaceFilterCond + `)
+			GROUP BY m
+			ORDER BY m DESC
+		`)
 	} else {
 		rows, err = s.db.Query(`
 			SELECT CASE WHEN archive_month = '' THEN '未分组' ELSE archive_month END AS m, COUNT(*)
@@ -1696,6 +1737,17 @@ func (s *Store) queryAllEventsLocked(workspaceID string) ([]TelemetryEvent, erro
 			       e.task_id, e.args_json, e.payload_json
 			FROM ws_events e
 			LEFT JOIN ws_workspaces w ON w.id = e.workspace_id
+			ORDER BY e.ts DESC, e.event_id DESC
+		`)
+	} else if isLocalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT e.workspace_id, COALESCE(w.name, e.workspace_id),
+			       e.event_id, e.ts, e.action, e.subaction, e.duration_ms, e.ok, e.exit_code,
+			       e.error_type, e.error_code, e.host, e.cwd_rel, e.scope, e.repos_json,
+			       e.task_id, e.args_json, e.payload_json
+			FROM ws_events e
+			LEFT JOIN ws_workspaces w ON w.id = e.workspace_id
+			WHERE (` + localWorkspaceFilterCond + `)
 			ORDER BY e.ts DESC, e.event_id DESC
 		`)
 	} else {
@@ -1756,6 +1808,17 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 			       s.oversized, s.template_stub, s.unverified, s.stale, s.issues_json
 			FROM ws_specs s
 			LEFT JOIN ws_workspaces w ON w.id = s.workspace_id
+			ORDER BY s.rel_path ASC, s.workspace_id ASC
+		`)
+	} else if isLocalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT s.workspace_id, COALESCE(w.name, s.workspace_id),
+			       s.rel_path, s.title, s.status, s.scope, s.repos_json, s.last_verified,
+			       s.has_frontmatter, s.legacy_format, s.size_bytes, s.line_count,
+			       s.oversized, s.template_stub, s.unverified, s.stale, s.issues_json
+			FROM ws_specs s
+			LEFT JOIN ws_workspaces w ON w.id = s.workspace_id
+			WHERE (` + localWorkspaceFilterCond + `)
 			ORDER BY s.rel_path ASC, s.workspace_id ASC
 		`)
 	} else {

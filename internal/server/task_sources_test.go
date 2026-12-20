@@ -84,8 +84,8 @@ func TestTaskSourcesHTTPCrudSyncSSEAndRedaction(t *testing.T) {
 		TaskSources: mgr,
 	})
 
-	// 订阅 SSE 总线以验证同步后广播 workspace.updated
-	evCh, unsub := store.Bus().Subscribe(8)
+	// 订阅 SSE 总线以验证同步过程中广播 sync_progress 与 workspace.updated
+	evCh, unsub := store.Bus().Subscribe(32)
 	defer unsub()
 
 	// 1. 测试连接
@@ -127,13 +127,29 @@ func TestTaskSourcesHTTPCrudSyncSSEAndRedaction(t *testing.T) {
 		t.Fatalf("POST /api/task-sources/{id}/sync status=%d body=%s", syncRec.Code, syncRec.Body.String())
 	}
 
-	select {
-	case ev := <-evCh:
-		if ev.Type != core.EventWorkspaceUpdated || ev.Workspace == nil || ev.Workspace.TasksUpserted != 1 {
-			t.Fatalf("unexpected SSE event: %+v", ev)
+	gotProgress := false
+	gotWorkspaceUpdate := false
+	deadline := time.After(2 * time.Second)
+	for !(gotProgress && gotWorkspaceUpdate) {
+		select {
+		case ev := <-evCh:
+			if ev.Type == core.EventTaskSourceSyncProgress && ev.SyncProgress != nil {
+				gotProgress = true
+			}
+			if ev.Type == core.EventWorkspaceUpdated && ev.Workspace != nil && ev.Workspace.TasksUpserted == 1 {
+				gotWorkspaceUpdate = true
+			}
+		case <-deadline:
+			t.Fatalf("expected both sync_progress and workspace.updated SSE events (gotProgress=%v gotWorkspaceUpdate=%v)", gotProgress, gotWorkspaceUpdate)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatalf("expected workspace.updated SSE event after task source sync")
+	}
+
+	// 验证 GET /api/workspaces/sync/progress 返回最近完成的进度项
+	progReq := httptest.NewRequest(http.MethodGet, "/api/workspaces/sync/progress", nil)
+	progRec := httptest.NewRecorder()
+	srv.ServeHTTP(progRec, progReq)
+	if progRec.Code != http.StatusOK || !strings.Contains(progRec.Body.String(), created.ID) {
+		t.Fatalf("GET /api/workspaces/sync/progress unexpected: status=%d body=%s", progRec.Code, progRec.Body.String())
 	}
 
 	// 4. 在全局工作区任务接口按多维条件查询刚同步的 GitLab Issue

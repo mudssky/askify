@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -358,7 +359,8 @@ func streamSyncEventsOnce(
 	baseURL, token string,
 	onTrigger func(core.TaskSourceSyncRequest),
 ) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/api/events", nil)
+	evURL := strings.TrimRight(baseURL, "/") + "/api/events?role=edge&host=" + url.QueryEscape(currentHostname())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, evURL, nil)
 	if err != nil {
 		return false, err
 	}

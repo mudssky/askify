@@ -22,6 +22,7 @@ import {
   fetchItems,
   fetchMode,
   fetchWorkspaces,
+  fetchWorkspaceSyncProgress,
   notifyDesktopMainReady,
   submitFeedback,
   subscribeDesktopEvents,
@@ -64,6 +65,7 @@ import {
   upsertItem,
   type RuntimeEmbedEnv,
 } from './lib/workbench'
+import { isSyncProgressRunning, upsertSyncProgressEvent } from './lib/workspace'
 import type {
   AppearanceSettings,
   CanvasWellTone,
@@ -74,6 +76,7 @@ import type {
   NavRailState,
   RoutingMode,
   SubmitShortcut,
+  SyncProgressEvent,
   ThemeName,
   WorkspaceSummary,
 } from './lib/types'
@@ -185,6 +188,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     version: number
     workspaceIds?: string[]
   }>({ version: 0 })
+  const [syncProgressItems, setSyncProgressItems] = useState<SyncProgressEvent[]>([])
   const [mode, setMode] = useState<ModeConfig>(DEFAULT_MODE_CONFIG)
   const [items, setItems] = useState<Item[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(runtimeEnv.initialItemId)
@@ -542,12 +546,52 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
   }, [])
 
+  // 首次切入工作区时向服务端拉取进行中的同步进度，避免中途打开或刷新看不到状态
+  useEffect(() => {
+    if (activeTab !== 'workspaces') {
+      return
+    }
+    let cancelled = false
+    void fetchWorkspaceSyncProgress()
+      .then((res) => {
+        if (!cancelled && res.items.length > 0) {
+          setSyncProgressItems(res.items)
+        }
+      })
+      .catch(() => {
+        // ignore legacy server without /progress
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab])
+
+  // 当全部进度均进入 done 终态且无报错时，停留 4.5 秒后自动淡出收起，保持看板干净
+  useEffect(() => {
+    if (syncProgressItems.length === 0) {
+      return
+    }
+    const anyRunning = syncProgressItems.some((item) => isSyncProgressRunning(item))
+    const anyError = syncProgressItems.some((item) => item.phase === 'error')
+    if (anyRunning || anyError) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setSyncProgressItems([])
+    }, 4500)
+    return () => window.clearTimeout(timer)
+  }, [syncProgressItems])
+
   // SSE 实时推送订阅 + 重连自动补齐 + 服务端版本升级检测
   useEffect(() => {
     const unsub = subscribeEvents(
       (ev) => {
         if (ev.type === 'workspace.updated') {
           scheduleWorkspaceRefresh(ev.workspace?.workspace_ids)
+          return
+        }
+        if (ev.type === 'task_source.sync_progress' && ev.sync_progress) {
+          setSyncProgressItems((prev) => upsertSyncProgressEvent(prev, ev.sync_progress!))
           return
         }
         if (ev.type === 'notice.created' && ev.notice) {
@@ -1529,6 +1573,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 onRefreshWorkspaces={refreshWorkspaces}
                 workspaceVersion={workspaceSyncTick.version}
                 changedWorkspaceIds={workspaceSyncTick.workspaceIds}
+                syncProgressItems={syncProgressItems}
+                onDismissSyncProgress={(sourceId) =>
+                  setSyncProgressItems((prev) =>
+                    sourceId ? prev.filter((item) => item.source_id !== sourceId) : [],
+                  )
+                }
               />
             </Suspense>
           )}

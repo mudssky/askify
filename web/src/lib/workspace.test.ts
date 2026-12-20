@@ -14,12 +14,15 @@ import {
   groupTasksIntoLabelColumns,
   isAllWorkspaces,
   isSafeExternalUrl,
+  isSyncProgressRunning,
+  normalizePersistedWorkspaceFilters,
   parseCustomLabelList,
   resolveDefaultWorkspaceId,
   resolveTimeRangeBounds,
   selectSpecDocs,
   shouldRefreshWorkspace,
   UNASSIGNED_FILTER_VALUE,
+  upsertSyncProgressEvent,
 } from './workspace'
 import type { WorkspaceSpecReport, WorkspaceSummary, WorkspaceTaskNode } from './types'
 
@@ -393,5 +396,74 @@ describe('workspace observer helpers', () => {
     expect(chips.filter((c) => c.dimension === 'source')).toHaveLength(2)
     expect(isSafeExternalUrl(tasks[1].external_url)).toBe(true)
     expect(isSafeExternalUrl(tasks[2].external_url)).toBe(false)
+  })
+
+  it('normalizes persisted workspace filters cleanly across tab switches', () => {
+    const parsed = normalizePersistedWorkspaceFilters({
+      subTab: 'tasks',
+      taskScope: 'archived',
+      taskLayout: 'list',
+      archiveMonth: '2026-12',
+      specTab: 'zombie',
+      specQuery: 'api',
+      taskFilter: {
+        query: 'workorder',
+        sources: ['gitlab', 'gitlab'],
+        statuses: ['in_progress'],
+        priorities: ['P0', 'P1'],
+        labels: ['bug'],
+        assignees: ['alice'],
+        timeField: 'created_at',
+        timePreset: '30d',
+        since: '',
+        until: '',
+        sort: 'priority',
+      },
+    })
+    expect(parsed.taskScope).toBe('archived')
+    expect(parsed.taskLayout).toBe('list')
+    expect(parsed.archiveMonth).toBe('2026-12')
+    expect(parsed.taskFilter.sources).toEqual(['gitlab'])
+    expect(parsed.taskFilter.timePreset).toBe('30d')
+    expect(parsed.taskFilter.sort).toBe('priority')
+
+    const fallback = normalizePersistedWorkspaceFilters({
+      subTab: 'invalid',
+      taskFilter: { timeField: 'bad', timePreset: 'bad', sort: 'bad' },
+    })
+    expect(fallback.subTab).toBe('tasks')
+    expect(fallback.taskFilter.timeField).toBe('updated_at')
+    expect(fallback.taskFilter.timePreset).toBe('all')
+    expect(fallback.taskFilter.sort).toBe('default')
+  })
+
+  it('merges SSE sync progress items and replaces edge wakeup placeholder', () => {
+    let list = upsertSyncProgressEvent([], {
+      source_id: '__edge_wakeup__',
+      phase: 'queued',
+      message: '已唤醒边缘节点',
+    })
+    expect(list).toHaveLength(1)
+    expect(isSyncProgressRunning(list[0])).toBe(true)
+
+    list = upsertSyncProgressEvent(list, {
+      source_id: 'workorders',
+      source_name: 'AI Workorders',
+      phase: 'comments',
+      current: 10,
+      total: 28,
+    })
+    expect(list).toHaveLength(1)
+    expect(list[0].source_id).toBe('workorders')
+
+    list = upsertSyncProgressEvent(list, {
+      source_id: 'workorders',
+      source_name: 'AI Workorders',
+      phase: 'done',
+      current: 28,
+      total: 28,
+    })
+    expect(list).toHaveLength(1)
+    expect(isSyncProgressRunning(list[0])).toBe(false)
   })
 })

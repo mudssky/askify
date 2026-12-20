@@ -11,8 +11,11 @@ const (
 	FrameworkGitea    FrameworkKind = "gitea"
 	FrameworkGitHub   FrameworkKind = "github"
 
-	// AllWorkspacesID 表示跨全部已同步工作区的全局聚合视角虚拟 ID。
+	// AllWorkspacesID 表示跨全部已同步工作区（含本地仓库与外部任务源）的全局聚合视角虚拟 ID。
 	AllWorkspacesID = "__all__"
+
+	// LocalWorkspacesID 表示仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含外部 Issue 源）的虚拟 ID。
+	LocalWorkspacesID = "__local__"
 
 	// UnassignedFilterValue 表示筛选「未指派负责人」任务的特殊哨兵值。
 	UnassignedFilterValue = "__unassigned__"

@@ -651,6 +651,19 @@ func TestMultiDimensionalTaskFiltersAndSort(t *testing.T) {
 		t.Fatalf("expected match by external_id, got %+v", res)
 	}
 
+	// 4.5 LocalWorkspacesID (__local__) 应仅聚合本地/跨机 FernFlow/Trellis 仓库，排除外部 GitLab 源
+	localOv, err := st.Overview(LocalWorkspacesID, 90, now)
+	if err != nil {
+		t.Fatalf("Overview(__local__) failed: %v", err)
+	}
+	if localOv.Workspace.ID != LocalWorkspacesID || localOv.TaskStats.Active != 1 || localOv.TaskStats.Archived != 1 {
+		t.Fatalf("expected __local__ to only include local tasks (1 active, 1 archived), got %+v", localOv.TaskStats)
+	}
+	localList, err := st.ListTasks(LocalWorkspacesID, TaskFilter{})
+	if err != nil || localList.Total != 2 {
+		t.Fatalf("ListTasks(__local__) expected 2 local tasks, got total=%d err=%v", localList.Total, err)
+	}
+
 	// 5. 删除单个外部工作区不误伤本地工作区
 	deleted, err := st.DeleteWorkspace("src-gl-1")
 	if err != nil || !deleted {

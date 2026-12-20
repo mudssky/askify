@@ -241,6 +241,13 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 		labelsOpt = &lo
 	}
 
+	emitProgress := func(phase, message string, current, total int) {
+		if cursor.OnProgress != nil {
+			cursor.OnProgress(phase, message, current, total)
+		}
+	}
+
+	emitProgress("fetching", "正在连接 GitLab 拉取 Issue 列表…", 0, 0)
 	for _, pass := range passes {
 		for _, scope := range scopes {
 			fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, pass.state, pass.updatedAfter, labelsOpt)
@@ -261,6 +268,7 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 				}
 				issuesByKey[key] = iss
 			}
+			emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 		}
 	}
 
@@ -273,9 +281,18 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 
 	seenTaskRelDirs := map[string]bool{}
 	seenDocRelPaths := map[string]bool{}
+	totalIssues := len(keys)
+	lastProgressAt := time.Time{}
+	if totalIssues > 0 {
+		emitProgress("comments", fmt.Sprintf("正在同步正文与评论（0/%d）…", totalIssues), 0, totalIssues)
+	}
 
-	for _, k := range keys {
+	for idx, k := range keys {
 		iss := issuesByKey[k]
+		if idx == totalIssues-1 || time.Since(lastProgressAt) >= 350*time.Millisecond {
+			lastProgressAt = time.Now()
+			emitProgress("comments", fmt.Sprintf("正在处理 Issue 正文与评论（%d/%d）…", idx+1, totalIssues), idx+1, totalIssues)
+		}
 		relDir := gitlabIssueRelDir(iss)
 		seenTaskRelDirs[relDir] = true
 

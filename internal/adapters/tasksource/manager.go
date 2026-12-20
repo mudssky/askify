@@ -117,6 +117,7 @@ type ManagerOptions struct {
 	Workspaces *workspace.Registry
 	Providers  []Provider
 	OnSave     func([]core.TaskSourceConfig) error
+	OnProgress func(core.SyncProgressEvent)
 	Now        func() time.Time
 }
 
@@ -128,6 +129,7 @@ type Manager struct {
 	providers  map[core.TaskSourceKind]Provider
 	workspaces *workspace.Registry
 	onSave     func([]core.TaskSourceConfig) error
+	onProgress func(core.SyncProgressEvent)
 	now        func() time.Time
 }
 
@@ -143,6 +145,7 @@ func NewManager(opts ManagerOptions) *Manager {
 		providers:  map[core.TaskSourceKind]Provider{},
 		workspaces: opts.Workspaces,
 		onSave:     opts.OnSave,
+		onProgress: opts.OnProgress,
 		now:        nowFn,
 	}
 	if len(opts.Providers) == 0 {
@@ -163,6 +166,28 @@ func NewManager(opts ManagerOptions) *Manager {
 		}
 	}
 	return m
+}
+
+// SetOnProgress 绑定或更新同步进度回调（供中心服务端将直连源进度实时广播给 SSE 前端）。
+func (m *Manager) SetOnProgress(fn func(core.SyncProgressEvent)) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.onProgress = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) emitProgress(ev core.SyncProgressEvent) {
+	if m == nil {
+		return
+	}
+	m.mu.RLock()
+	fn := m.onProgress
+	m.mu.RUnlock()
+	if fn != nil {
+		fn(ev)
+	}
 }
 
 // RegisterProvider 注册或替换指定平台的任务源 Provider（如 gitlab / gitea / github）。
@@ -556,15 +581,77 @@ func (m *Manager) SyncOne(ctx context.Context, id string, forceFull bool) (SyncS
 		}
 	}
 
+	runID := fmt.Sprintf("srv-%s-%d", cfg.ID, now.UnixNano())
+	m.emitProgress(core.SyncProgressEvent{
+		RunID:       runID,
+		SourceID:    cfg.ID,
+		SourceName:  cfg.Name,
+		WorkspaceID: cfg.WorkspaceID(),
+		Host:        "server",
+		Phase:       "fetching",
+		Message:     "正在拉取远端任务…",
+	})
+
 	payload, syncErr := provider.Sync(ctx, cfg, SyncCursor{
 		UpdatedAfter:   cursorAt,
 		ExistingHashes: existingHashes,
 		Now:            now,
+		OnProgress: func(phase, message string, current, total int) {
+			m.emitProgress(core.SyncProgressEvent{
+				RunID:       runID,
+				SourceID:    cfg.ID,
+				SourceName:  cfg.Name,
+				WorkspaceID: cfg.WorkspaceID(),
+				Host:        "server",
+				Phase:       phase,
+				Message:     message,
+				Current:     current,
+				Total:       total,
+			})
+		},
 	})
 
 	var wsRes workspace.SyncResult
 	if syncErr == nil && ws != nil {
+		m.emitProgress(core.SyncProgressEvent{
+			RunID:       runID,
+			SourceID:    cfg.ID,
+			SourceName:  cfg.Name,
+			WorkspaceID: cfg.WorkspaceID(),
+			Host:        "server",
+			Phase:       "pushing",
+			Message:     "正在写入中心投影库…",
+		})
 		wsRes, syncErr = ws.SyncExternal(payload)
+	}
+
+	if syncErr != nil {
+		m.emitProgress(core.SyncProgressEvent{
+			RunID:       runID,
+			SourceID:    cfg.ID,
+			SourceName:  cfg.Name,
+			WorkspaceID: cfg.WorkspaceID(),
+			Host:        "server",
+			Phase:       "error",
+			Message:     "同步失败",
+			Error:       syncErr.Error(),
+		})
+	} else {
+		msg := "已是最新（无变动）"
+		if wsRes.TasksUpserted > 0 || wsRes.DocsUpserted > 0 {
+			msg = fmt.Sprintf("同步完成（任务 +%d / 文档 +%d）", wsRes.TasksUpserted, wsRes.DocsUpserted)
+		}
+		m.emitProgress(core.SyncProgressEvent{
+			RunID:         runID,
+			SourceID:      cfg.ID,
+			SourceName:    cfg.Name,
+			WorkspaceID:   cfg.WorkspaceID(),
+			Host:          "server",
+			Phase:         "done",
+			Message:       msg,
+			TasksUpserted: wsRes.TasksUpserted,
+			DocsUpserted:  wsRes.DocsUpserted,
+		})
 	}
 
 	m.mu.Lock()

@@ -464,6 +464,7 @@ const (
 	EventNoticeCreated           EventType = "notice.created"
 	EventDesktopRoutingChanged   EventType = "desktop_routing.changed"
 	EventTaskSourceSyncRequested EventType = "task_source.sync_requested"
+	EventTaskSourceSyncProgress  EventType = "task_source.sync_progress"
 )
 
 // NoticeLevel 定义单向非阻塞通知的视觉与紧急程度级别。
@@ -538,6 +539,23 @@ type TaskSourceSyncRequest struct {
 	Full     bool   `json:"full,omitempty"`
 }
 
+// SyncProgressEvent 描述单次本地/直连/边缘任务源同步的实时分阶段进度（经 SSE 实时推给前端进度条）。
+type SyncProgressEvent struct {
+	RunID         string `json:"run_id,omitempty"`
+	SourceID      string `json:"source_id"`
+	SourceName    string `json:"source_name,omitempty"`
+	WorkspaceID   string `json:"workspace_id,omitempty"`
+	Host          string `json:"host,omitempty"`
+	Phase         string `json:"phase"` // queued | fetching | comments | pushing | done | error
+	Message       string `json:"message,omitempty"`
+	Current       int    `json:"current,omitempty"`
+	Total         int    `json:"total,omitempty"`
+	TasksUpserted int    `json:"tasks_upserted,omitempty"`
+	DocsUpserted  int    `json:"docs_upserted,omitempty"`
+	Error         string `json:"error,omitempty"`
+	UpdatedAt     string `json:"updated_at,omitempty"`
+}
+
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
 	Type           EventType                    `json:"type"`
@@ -547,6 +565,7 @@ type Event struct {
 	Notice         *Notice                      `json:"notice,omitempty"`
 	DesktopRouting *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
 	SyncRequest    *TaskSourceSyncRequest       `json:"sync_request,omitempty"`
+	SyncProgress   *SyncProgressEvent           `json:"sync_progress,omitempty"`
 	Timestamp      time.Time                    `json:"timestamp"`
 }
 

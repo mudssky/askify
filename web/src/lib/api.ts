@@ -14,6 +14,7 @@ import type {
   Notice,
   ServerEvent,
   ServerHello,
+  SyncProgressEvent,
   TaskSourceCleanResult,
   TaskSourceListResponse,
   TaskSourceSummary,
@@ -393,16 +394,32 @@ export async function triggerWorkspaceSync(): Promise<{
   result: WorkspaceSyncResult
   workspaces?: WorkspaceSummary[]
   edge_notified?: boolean
+  edge_count?: number
 }> {
   return requestJSON<{
     mode: string
     result: WorkspaceSyncResult
     workspaces?: WorkspaceSummary[]
     edge_notified?: boolean
+    edge_count?: number
   }>('/api/workspaces/sync', {
     method: 'POST',
     body: JSON.stringify({}),
   })
+}
+
+export async function fetchWorkspaceSyncProgress(): Promise<{
+  items: SyncProgressEvent[]
+  edge_hosts: string[]
+}> {
+  const data = await requestJSON<{
+    items?: SyncProgressEvent[]
+    edge_hosts?: string[]
+  }>('/api/workspaces/sync/progress')
+  return {
+    items: data.items ?? [],
+    edge_hosts: data.edge_hosts ?? [],
+  }
 }
 
 export async function fetchWorkspaceOverview(
@@ -745,6 +762,7 @@ export function subscribeEvents(
     current.addEventListener('mode.changed', handleEvent as EventListener)
     current.addEventListener('workspace.updated', handleEvent as EventListener)
     current.addEventListener('notice.created', handleEvent as EventListener)
+    current.addEventListener('task_source.sync_progress', handleEvent as EventListener)
   }
 
   connect()

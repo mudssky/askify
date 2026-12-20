@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -50,10 +50,13 @@ import {
   hasActiveTaskFilters,
   isAllWorkspaces,
   isSafeExternalUrl,
+  isSyncProgressRunning,
+  loadPersistedWorkspaceFilters,
   loadTaskBoardPrefs,
   parseCustomLabelList,
   resolveDefaultWorkspaceId,
   resolveTimeRangeBounds,
+  savePersistedWorkspaceFilters,
   saveTaskBoardPrefs,
   selectSpecDocs,
   shouldRefreshWorkspace,
@@ -68,6 +71,7 @@ import {
   type TaskFilterState,
 } from '../lib/workspace'
 import type {
+  SyncProgressEvent,
   TaskSortOrder,
   TaskTimeField,
   TaskTimePreset,
@@ -92,6 +96,8 @@ interface WorkspaceViewProps {
   onRefreshWorkspaces: () => Promise<void>
   workspaceVersion?: number
   changedWorkspaceIds?: string[]
+  syncProgressItems?: SyncProgressEvent[]
+  onDismissSyncProgress?: (sourceId?: string) => void
 }
 
 interface DrawerContext {
@@ -184,11 +190,15 @@ export function WorkspaceView({
   onRefreshWorkspaces,
   workspaceVersion = 0,
   changedWorkspaceIds,
+  syncProgressItems = [],
+  onDismissSyncProgress,
 }: WorkspaceViewProps) {
+  const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
+
   const [selectedWsId, setSelectedWsId] = useState<string>(() =>
     resolveDefaultWorkspaceId(workspaces, loadPersistedViewState().selectedWorkspaceId ?? ''),
   )
-  const [subTab, setSubTab] = useState<ObserverSubTab>('tasks')
+  const [subTab, setSubTab] = useState<ObserverSubTab>(initialPersisted.subTab)
   const [days, setDays] = useState<number>(90)
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
@@ -196,16 +206,16 @@ export function WorkspaceView({
   const [syncing, setSyncing] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // 任务视图：活跃/归档切换、列表/看板切换、多维多选筛选与时间范围、看板自定义标签列偏好
-  const [taskScope, setTaskScope] = useState<TaskScopeTab>('active')
-  const [taskLayout, setTaskLayout] = useState<TaskLayoutMode>('kanban')
-  const [taskFilter, setTaskFilter] = useState<TaskFilterState>(() => ({ ...DEFAULT_TASK_FILTER }))
+  // 任务视图：活跃/归档切换、列表/看板切换、多维多选筛选与时间范围、看板自定义标签列偏好（自动跨 Tab 持久化）
+  const [taskScope, setTaskScope] = useState<TaskScopeTab>(initialPersisted.taskScope)
+  const [taskLayout, setTaskLayout] = useState<TaskLayoutMode>(initialPersisted.taskLayout)
+  const [taskFilter, setTaskFilter] = useState<TaskFilterState>(initialPersisted.taskFilter)
   const [boardPrefs, setBoardPrefs] = useState<TaskBoardPrefs>(() => loadTaskBoardPrefs())
   const [labelConfigOpen, setLabelConfigOpen] = useState(false)
   const [labelConfigDraft, setLabelConfigDraft] = useState('')
 
   // 归档任务分页与按月检索（走后端 SQLite 含正文检索 + 多维筛选）
-  const [archiveMonth, setArchiveMonth] = useState<string>('all')
+  const [archiveMonth, setArchiveMonth] = useState<string>(initialPersisted.archiveMonth)
   const [archiveTasks, setArchiveTasks] = useState<WorkspaceTaskNode[]>([])
   const [archiveMonths, setArchiveMonths] = useState<WorkspaceArchiveMonthStat[]>([])
   const [archiveTotal, setArchiveTotal] = useState<number>(0)
@@ -213,8 +223,8 @@ export function WorkspaceView({
   const [archiveLoading, setArchiveLoading] = useState(false)
 
   // Spec 体检筛选
-  const [specTab, setSpecTab] = useState<SpecFilterTab>('all')
-  const [specQuery, setSpecQuery] = useState('')
+  const [specTab, setSpecTab] = useState<SpecFilterTab>(initialPersisted.specTab)
+  const [specQuery, setSpecQuery] = useState(initialPersisted.specQuery)
 
   // Telemetry 原始事件下钻
   const [events, setEvents] = useState<WorkspaceTelemetryEvent[]>([])
@@ -295,12 +305,31 @@ export function WorkspaceView({
     [selectedWsId, days],
   )
 
-  // 仅在切换工作区时重置抽屉与归档分页状态，避免 SSE 增量刷新打断用户阅读
+  const prevWsIdRef = useRef<string>(selectedWsId)
+
+  // 仅在真正切换工作区时重置抽屉与归档分页状态（避免首次挂载或从其他主 Tab 切回时误清空已选月份）
   useEffect(() => {
+    if (prevWsIdRef.current === selectedWsId) {
+      return
+    }
+    prevWsIdRef.current = selectedWsId
     closeDrawer()
     setArchiveMonth('all')
     setArchiveLimit(80)
   }, [selectedWsId, closeDrawer])
+
+  // 自动持久化任务筛选与视图状态，确保切换主 Tab（待审/历史/设置）再回来时零丢失
+  useEffect(() => {
+    savePersistedWorkspaceFilters({
+      subTab,
+      taskScope,
+      taskLayout,
+      taskFilter,
+      archiveMonth,
+      specTab,
+      specQuery,
+    })
+  }, [subTab, taskScope, taskLayout, taskFilter, archiveMonth, specTab, specQuery])
 
   useEffect(() => {
     void loadOverview(false)
@@ -1100,23 +1129,125 @@ export function WorkspaceView({
             })}
           </div>
 
-          <button
-            type="button"
-            disabled={syncing || loading}
-            onClick={() => void handleTriggerSync()}
-            title="触发服务端 SQLite 增量同步（仅重读改动文件）"
-            className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-50"
-            style={{
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-muted)',
-            }}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing || loading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">{syncing ? '同步中…' : '增量同步'}</span>
-          </button>
+          {(() => {
+            const hasActiveProgress = syncProgressItems.some((item) => isSyncProgressRunning(item))
+            const isSyncBusy = syncing || hasActiveProgress
+            return (
+              <button
+                type="button"
+                disabled={syncing || loading}
+                onClick={() => void handleTriggerSync()}
+                title="触发服务端增量同步并唤醒在线边缘采集节点"
+                className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-50"
+                style={{
+                  borderColor: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-border)',
+                  background: isSyncBusy ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                  color: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                }}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncBusy || loading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{isSyncBusy ? '同步中…' : '增量同步'}</span>
+              </button>
+            )
+          })()}
         </div>
       </div>
+
+      {/* 按需展开的实时同步进度条（覆盖直连外部源与边缘采集节点，平时零占位） */}
+      {syncProgressItems.length > 0 && (
+        <div
+          className="space-y-1.5 border-b px-4 py-2 text-xs"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+        >
+          {syncProgressItems.map((prog) => {
+            const running = isSyncProgressRunning(prog)
+            const isError = prog.phase === 'error'
+            const isDone = prog.phase === 'done'
+            const hasPct = (prog.total ?? 0) > 0 && (prog.current ?? 0) >= 0
+            const pct = hasPct
+              ? Math.min(100, Math.max(4, Math.round(((prog.current ?? 0) / (prog.total ?? 1)) * 100)))
+              : isDone
+                ? 100
+                : 35
+            const barColor = isError
+              ? 'var(--ab-negative)'
+              : isDone
+                ? 'var(--ab-positive)'
+                : 'var(--ab-accent)'
+
+            return (
+              <div key={prog.source_id} className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {running ? (
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" style={{ color: 'var(--ab-accent)' }} />
+                    ) : isError ? (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-negative)' }} />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-positive)' }} />
+                    )}
+                    <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                      {prog.source_name || prog.source_id}
+                    </span>
+                    {prog.host && (
+                      <span
+                        className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10px]"
+                        style={{
+                          borderColor: 'var(--ab-border)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-muted)',
+                        }}
+                      >
+                        @{prog.host}
+                      </span>
+                    )}
+                    <span
+                      className="truncate text-[11.5px]"
+                      style={{ color: isError ? 'var(--ab-negative)' : 'var(--ab-muted)' }}
+                    >
+                      {isError && prog.error ? `${prog.message || '同步失败'}: ${prog.error}` : prog.message}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {hasPct && (
+                      <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                        {prog.current}/{prog.total} ({pct}%)
+                      </span>
+                    )}
+                    {onDismissSyncProgress && (
+                      <button
+                        type="button"
+                        onClick={() => onDismissSyncProgress(prog.source_id)}
+                        aria-label="关闭同步进度提示"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-80"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  className="h-1 w-full overflow-hidden rounded-full"
+                  style={{ background: 'var(--ab-border)' }}
+                >
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-200 ${
+                      running && !hasPct ? 'animate-pulse' : ''
+                    }`}
+                    style={{
+                      width: `${pct}%`,
+                      background: barColor,
+                    }}
+                  />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {errorMsg && (
         <div

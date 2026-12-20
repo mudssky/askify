@@ -243,9 +243,14 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 	return total, nil
 }
 
-// SyncRemote 接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
+// SyncRemote 接收跨机 CLI（abench workspace sync / abench task-source sync）推送的增量批次并落盘 SQLite。
 func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
-	return r.syncPayloadWithMode(payload, "remote")
+	mode := "remote"
+	switch payload.Workspace.Kind {
+	case FrameworkGitLab, FrameworkGitea, FrameworkGitHub:
+		mode = "external"
+	}
+	return r.syncPayloadWithMode(payload, mode)
 }
 
 // SyncExternal 接收外部任务源 Provider（如 GitLab / Gitea / GitHub）产出的只读投影批次并落盘 SQLite。

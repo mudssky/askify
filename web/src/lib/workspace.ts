@@ -1,5 +1,6 @@
 import type {
   KanbanGroupMode,
+  SyncProgressEvent,
   TaskSortOrder,
   TaskTimeField,
   TaskTimePreset,
@@ -13,6 +14,13 @@ import type {
  * 跨全部已同步工作区的全局聚合视角虚拟 ID（与后端 workspace.AllWorkspacesID 保持一致）。
  */
 export const ALL_WORKSPACES_ID = '__all__'
+
+/**
+ * 仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含外部 Issue 源）的虚拟 ID。
+ */
+export const LOCAL_WORKSPACES_ID = '__local__'
+
+export const WORKSPACE_FILTER_STORAGE_KEY = 'agent-bench:workspace-view-filters'
 
 /**
  * 筛选「未指派负责人」任务的特殊哨兵值（与后端 workspace.UnassignedFilterValue 一致）。
@@ -1022,7 +1030,7 @@ export function shouldRefreshWorkspace(
   if (!id) {
     return false
   }
-  if (id === ALL_WORKSPACES_ID) {
+  if (id === ALL_WORKSPACES_ID || id === LOCAL_WORKSPACES_ID) {
     return true
   }
   if (!changedIds || changedIds.length === 0) {
@@ -1030,3 +1038,181 @@ export function shouldRefreshWorkspace(
   }
   return changedIds.includes(id)
 }
+
+export interface PersistedWorkspaceFilters {
+  subTab: 'tasks' | 'specs' | 'telemetry'
+  taskScope: 'active' | 'archived'
+  taskLayout: 'list' | 'kanban'
+  taskFilter: TaskFilterState
+  archiveMonth: string
+  specTab: SpecFilterTab
+  specQuery: string
+}
+
+export const DEFAULT_PERSISTED_WORKSPACE_FILTERS: PersistedWorkspaceFilters = {
+  subTab: 'tasks',
+  taskScope: 'active',
+  taskLayout: 'kanban',
+  taskFilter: { ...DEFAULT_TASK_FILTER },
+  archiveMonth: 'all',
+  specTab: 'all',
+  specQuery: '',
+}
+
+function sanitizeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string') {
+      continue
+    }
+    const trimmed = item.trim()
+    if (!trimmed || seen.has(trimmed)) {
+      continue
+    }
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  return out
+}
+
+/**
+ * 规范化工作区观测台持久化筛选状态（对非法/陈旧字段安全回退，保证切换主 Tab 后无损恢复）。
+ */
+export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorkspaceFilters {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_PERSISTED_WORKSPACE_FILTERS,
+      taskFilter: { ...DEFAULT_TASK_FILTER },
+    }
+  }
+  const obj = raw as Record<string, unknown>
+  const subTab =
+    obj.subTab === 'specs' || obj.subTab === 'telemetry' ? obj.subTab : 'tasks'
+  const taskScope = obj.taskScope === 'archived' ? 'archived' : 'active'
+  const taskLayout = obj.taskLayout === 'list' ? 'list' : 'kanban'
+  const archiveMonth =
+    typeof obj.archiveMonth === 'string' && obj.archiveMonth.trim()
+      ? obj.archiveMonth.trim()
+      : 'all'
+  const specTab: SpecFilterTab =
+    obj.specTab === 'issues' ||
+    obj.specTab === 'legacy' ||
+    obj.specTab === 'zombie' ||
+    obj.specTab === 'fragile' ||
+    obj.specTab === 'hot'
+      ? obj.specTab
+      : 'all'
+  const specQuery = typeof obj.specQuery === 'string' ? obj.specQuery : ''
+
+  const tf =
+    obj.taskFilter && typeof obj.taskFilter === 'object'
+      ? (obj.taskFilter as Record<string, unknown>)
+      : {}
+  const timeField: TaskTimeField =
+    tf.timeField === 'created_at' || tf.timeField === 'completed_at'
+      ? tf.timeField
+      : 'updated_at'
+  const timePreset: TaskTimePreset =
+    tf.timePreset === 'today' ||
+    tf.timePreset === '7d' ||
+    tf.timePreset === '30d' ||
+    tf.timePreset === 'month' ||
+    tf.timePreset === 'custom'
+      ? tf.timePreset
+      : 'all'
+  const sort: TaskSortOrder =
+    tf.sort === 'updated_desc' || tf.sort === 'created_desc' || tf.sort === 'priority'
+      ? tf.sort
+      : 'default'
+
+  return {
+    subTab,
+    taskScope,
+    taskLayout,
+    archiveMonth,
+    specTab,
+    specQuery,
+    taskFilter: {
+      query: typeof tf.query === 'string' ? tf.query : '',
+      sources: sanitizeStringArray(tf.sources),
+      statuses: sanitizeStringArray(tf.statuses),
+      priorities: sanitizeStringArray(tf.priorities),
+      labels: sanitizeStringArray(tf.labels),
+      assignees: sanitizeStringArray(tf.assignees),
+      timeField,
+      timePreset,
+      since: typeof tf.since === 'string' ? tf.since : '',
+      until: typeof tf.until === 'string' ? tf.until : '',
+      sort,
+    },
+  }
+}
+
+/**
+ * 读取本地持久化的工作区视图与筛选状态，解决切换主 Tab（待审/历史/设置）再切回时筛选丢失问题。
+ */
+export function loadPersistedWorkspaceFilters(): PersistedWorkspaceFilters {
+  if (typeof window === 'undefined') {
+    return normalizePersistedWorkspaceFilters(null)
+  }
+  try {
+    const raw = window.localStorage.getItem(WORKSPACE_FILTER_STORAGE_KEY)
+    if (!raw) {
+      return normalizePersistedWorkspaceFilters(null)
+    }
+    return normalizePersistedWorkspaceFilters(JSON.parse(raw))
+  } catch {
+    return normalizePersistedWorkspaceFilters(null)
+  }
+}
+
+/**
+ * 保存工作区视图与筛选状态到 localStorage。
+ */
+export function savePersistedWorkspaceFilters(state: PersistedWorkspaceFilters): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.setItem(WORKSPACE_FILTER_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+/**
+ * 判断一条同步进度事件是否仍处于进行中（未进入 done / error 终态）。
+ */
+export function isSyncProgressRunning(ev: Pick<SyncProgressEvent, 'phase'>): boolean {
+  return ev.phase !== 'done' && ev.phase !== 'error'
+}
+
+/**
+ * 合并一条新的 SSE 同步进度事件到进度列表：
+ * - 按 source_id 原地更新或插入头部；
+ * - 当真实数据源开始执行（非 queued）时自动清除占位 __edge_wakeup__ 提示。
+ */
+export function upsertSyncProgressEvent(
+  prev: readonly SyncProgressEvent[],
+  incoming: SyncProgressEvent,
+): SyncProgressEvent[] {
+  const sourceId = (incoming.source_id || '').trim()
+  if (!sourceId) {
+    return [...prev]
+  }
+  const filtered = prev.filter((item) => {
+    if (item.source_id === sourceId) {
+      return false
+    }
+    if (sourceId !== '__edge_wakeup__' && incoming.phase !== 'queued' && item.source_id === '__edge_wakeup__') {
+      return false
+    }
+    return true
+  })
+  return [incoming, ...filtered].slice(0, 8)
+}
+

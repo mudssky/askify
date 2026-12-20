@@ -55,6 +55,7 @@ type Server struct {
 	releasesDir     string
 	releaseHashes   releaseHashCache
 	desktopDevices  *desktopDeviceRegistry
+	syncProgress    *syncProgressHub
 	mux             *http.ServeMux
 	handler         http.Handler
 }
@@ -120,7 +121,14 @@ func New(opts Options) *Server {
 		webFS:           opts.WebFS,
 		releasesDir:     strings.TrimSpace(opts.ReleasesDir),
 		desktopDevices:  newDesktopDeviceRegistry(),
+		syncProgress:    newSyncProgressHub(),
 		mux:             http.NewServeMux(),
+	}
+
+	if s.taskSources != nil {
+		s.taskSources.SetOnProgress(func(ev core.SyncProgressEvent) {
+			s.recordAndPublishSyncProgress(ev)
+		})
 	}
 
 	if s.workspaces != nil && s.store != nil {
@@ -187,6 +195,8 @@ func (s *Server) registerRoutes() {
 	// V1.1 FernFlow / Trellis 多仓工作区只读观测与增量同步接口（SQLite 投影）。
 	s.mux.HandleFunc("GET /api/workspaces", s.handleListWorkspaces)
 	s.mux.HandleFunc("POST /api/workspaces/sync", s.handleSyncWorkspaces)
+	s.mux.HandleFunc("GET /api/workspaces/sync/progress", s.handleGetWorkspaceSyncProgress)
+	s.mux.HandleFunc("POST /api/workspaces/sync/progress", s.handlePostWorkspaceSyncProgress)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/hashes", s.handleWorkspaceHashes)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/overview", s.handleWorkspaceOverview)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/tasks", s.handleWorkspaceTasks)
@@ -431,6 +441,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	ch, unsub := s.store.Bus().Subscribe(64)
 	defer unsub()
+
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("role")), "edge") {
+		unregEdge := s.syncProgress.registerEdgeClient(r.URL.Query().Get("host"))
+		defer unregEdge()
+	}
 
 	// 立即下发短重连间隔与 hello 握手帧，方便前端检测服务重启/前端构建变更并自动补齐状态。
 	helloPayload, _ := json.Marshal(map[string]string{

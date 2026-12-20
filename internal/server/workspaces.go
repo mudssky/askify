@@ -47,7 +47,7 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "{}" {
 		// 立即广播 SSE 唤醒所有在线的边缘采集器（如内网 GitLab 采集节点），零入站端口实现一键触发。
-		s.publishTaskSourceSyncRequest("", false)
+		edgeCount := s.notifyEdgeCollectorsQueued("", false)
 		res, err := s.workspaces.SyncLocal()
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, err.Error())
@@ -66,7 +66,8 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 			"mode":          "local",
 			"result":        res,
 			"workspaces":    s.workspaces.List(),
-			"edge_notified": true,
+			"edge_notified": edgeCount > 0,
+			"edge_count":    edgeCount,
 		})
 		return
 	}
@@ -77,7 +78,7 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(payload.Workspace.ID) == "" {
-		s.publishTaskSourceSyncRequest("", false)
+		edgeCount := s.notifyEdgeCollectorsQueued("", false)
 		res, err := s.workspaces.SyncLocal()
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, err.Error())
@@ -96,7 +97,8 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 			"mode":          "local",
 			"result":        res,
 			"workspaces":    s.workspaces.List(),
-			"edge_notified": true,
+			"edge_notified": edgeCount > 0,
+			"edge_count":    edgeCount,
 		})
 		return
 	}

@@ -545,6 +545,16 @@ func (c *apiClient) setMode(ctx context.Context, mode core.ModeConfig) (core.Mod
 	return out, nil
 }
 
+// reportSyncProgressBestEffort 向中心服务端上报边缘任务源同步的实时阶段进度（静默降级，不阻塞同步主链路）。
+func (c *apiClient) reportSyncProgressBestEffort(ctx context.Context, ev core.SyncProgressEvent) {
+	if c == nil || strings.TrimSpace(c.baseURL) == "" {
+		return
+	}
+	pCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_ = c.doJSON(pCtx, http.MethodPost, "/api/workspaces/sync/progress", ev, nil)
+}
+
 func (c *apiClient) forwardMCP(ctx context.Context, rawLine []byte) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/mcp", bytes.NewReader(rawLine))
 	if err != nil {

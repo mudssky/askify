@@ -689,6 +689,24 @@ export interface DesktopPopupEvent {
   created_at: string
 }
 
+export type SyncProgressPhase = 'queued' | 'fetching' | 'comments' | 'pushing' | 'done' | 'error'
+
+export interface SyncProgressEvent {
+  run_id?: string
+  source_id: string
+  source_name?: string
+  workspace_id?: string
+  host?: string
+  phase: SyncProgressPhase | string
+  message?: string
+  current?: number
+  total?: number
+  tasks_upserted?: number
+  docs_upserted?: number
+  error?: string
+  updated_at?: string
+}
+
 export interface ServerHello {
   boot_id?: string
   ui_hash?: string
@@ -701,9 +719,11 @@ export interface ServerEvent {
     | 'mode.changed'
     | 'workspace.updated'
     | 'notice.created'
+    | 'task_source.sync_progress'
   item?: Item
   mode?: ModeConfig
   workspace?: WorkspaceUpdatePayload
   notice?: Notice
+  sync_progress?: SyncProgressEvent
   timestamp: string
 }

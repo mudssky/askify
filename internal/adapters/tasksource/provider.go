@@ -8,11 +8,15 @@ import (
 	"github.com/mudssky/agent-bench/internal/core"
 )
 
+// SyncProgressFunc 接收 Provider 同步过程中的分阶段进度通知（phase: fetching | comments）。
+type SyncProgressFunc func(phase, message string, current, total int)
+
 // SyncCursor 携带增量同步上下文，便于 Provider 使用服务端时间戳游标与已有哈希跳过未变更正文/评论。
 type SyncCursor struct {
 	UpdatedAfter   time.Time
 	ExistingHashes map[string]string
 	Now            time.Time
+	OnProgress     SyncProgressFunc
 }
 
 // TestResult 表示外部任务源连通性与鉴权校验结果（绝不含明文 Token）。

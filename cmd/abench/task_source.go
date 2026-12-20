@@ -369,15 +369,38 @@ func syncEdgeTaskSourcesOnce(
 		}
 
 		now := time.Now().UTC()
+		runID := fmt.Sprintf("edge-%s-%d", src.ID, now.UnixNano())
+		reportProgress := func(phase, msg string, current, total, tasksUpserted, docsUpserted int, errMsg string) {
+			client.reportSyncProgressBestEffort(ctx, core.SyncProgressEvent{
+				RunID:         runID,
+				SourceID:      src.ID,
+				SourceName:    src.Name,
+				WorkspaceID:   wsID,
+				Host:          host,
+				Phase:         phase,
+				Message:       msg,
+				Current:       current,
+				Total:         total,
+				TasksUpserted: tasksUpserted,
+				DocsUpserted:  docsUpserted,
+				Error:         errMsg,
+			})
+		}
+
+		reportProgress("fetching", "正在连接外部源拉取任务…", 0, 0, 0, 0, "")
 		payload, err := provider.Sync(ctx, src, tasksource.SyncCursor{
 			UpdatedAfter:   updatedAfter,
 			ExistingHashes: existingHashes,
 			Now:            now,
+			OnProgress: func(phase, message string, current, total int) {
+				reportProgress(phase, message, current, total, 0, 0, "")
+			},
 		})
 		if err != nil {
 			item.Error = err.Error()
 			summary.SourcesFailed++
 			summary.Items = append(summary.Items, item)
+			reportProgress("error", "拉取失败", 0, 0, 0, 0, err.Error())
 			if firstErr == nil {
 				firstErr = fmt.Errorf("source %s: %w", src.ID, err)
 			}
@@ -395,14 +418,17 @@ func syncEdgeTaskSourcesOnce(
 			summary.Items = append(summary.Items, item)
 			cursors[src.ID] = now.Add(-2 * time.Second).Format(time.RFC3339)
 			cursorsDirty = true
+			reportProgress("done", "已是最新（无新增变动）", 1, 1, 0, 0, "")
 			continue
 		}
 
+		reportProgress("pushing", fmt.Sprintf("正在推送至中心库（任务 %d / 文档 %d）…", len(payload.UpsertTasks), len(payload.UpsertDocs)), 0, 0, len(payload.UpsertTasks), len(payload.UpsertDocs), "")
 		wsRes, pushErr := client.pushWorkspaceSync(ctx, payload)
 		if pushErr != nil {
 			item.Error = pushErr.Error()
 			summary.SourcesFailed++
 			summary.Items = append(summary.Items, item)
+			reportProgress("error", "推送中心库失败", 0, 0, 0, 0, pushErr.Error())
 			if firstErr == nil {
 				firstErr = fmt.Errorf("push source %s: %w", src.ID, pushErr)
 			}
@@ -422,6 +448,7 @@ func syncEdgeTaskSourcesOnce(
 
 		cursors[src.ID] = now.Add(-2 * time.Second).Format(time.RFC3339)
 		cursorsDirty = true
+		reportProgress("done", fmt.Sprintf("同步完成（任务 +%d / 文档 +%d）", wsRes.TasksUpserted, wsRes.DocsUpserted), 1, 1, wsRes.TasksUpserted, wsRes.DocsUpserted, "")
 	}
 
 	if cursorsDirty {
