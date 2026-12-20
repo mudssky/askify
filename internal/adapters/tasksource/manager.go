@@ -62,7 +62,7 @@ type SourceUpsertInput struct {
 	FilterLabels        []string                    `json:"filter_labels,omitempty"`
 	IncludeClosedDays   *int                        `json:"include_closed_days,omitempty"`
 	IncludeSystemNotes  bool                        `json:"include_system_notes,omitempty"`
-	PollIntervalSeconds int                         `json:"poll_interval_seconds,omitempty"`
+	PollIntervalSeconds *int                        `json:"poll_interval_seconds,omitempty"`
 	Mapping             core.TaskBoardMappingConfig `json:"mapping,omitempty"`
 }
 
@@ -671,7 +671,12 @@ func (m *Manager) syncDueSources(ctx context.Context) {
 		if st != nil && st.syncing {
 			continue
 		}
-		interval := time.Duration(src.EffectivePollIntervalSeconds()) * time.Second
+		intervalSec := src.EffectivePollIntervalSeconds()
+		if intervalSec <= 0 {
+			// 显式设为 0 表示仅手动触发同步，不走后台定时轮询
+			continue
+		}
+		interval := time.Duration(intervalSec) * time.Second
 		if st == nil || st.lastSyncedAt.IsZero() || now.Sub(st.lastSyncedAt) >= interval {
 			dueIDs = append(dueIDs, src.ID)
 		}
@@ -750,7 +755,8 @@ func normalizeSourceConfig(src core.TaskSourceConfig) core.TaskSourceConfig {
 	cp.FilterLabels = cleanAliasSlice(cp.FilterLabels)
 	closedDays := cp.EffectiveIncludeClosedDays()
 	cp.IncludeClosedDays = &closedDays
-	cp.PollIntervalSeconds = cp.EffectivePollIntervalSeconds()
+	pollSec := cp.EffectivePollIntervalSeconds()
+	cp.PollIntervalSeconds = &pollSec
 	enabled := cp.EffectiveEnabled()
 	cp.Enabled = &enabled
 	return cp

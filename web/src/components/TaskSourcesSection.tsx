@@ -27,6 +27,8 @@ import {
   applyDefaultMappingToDraft,
   buildTaskSourceUpsertPayload,
   createDefaultTaskSourceDraft,
+  formatPollIntervalLabel,
+  POLL_INTERVAL_PRESETS,
   summaryToTaskSourceDraft,
   validateTaskSourceDraft,
   type TaskSourceFormDraft,
@@ -385,7 +387,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                             <span>群组: {item.group_ids!.join(', ')}</span>
                           )}
                           <span>已同步 {item.synced_tasks} 条任务</span>
-                          <span>轮询 {item.poll_interval_seconds}s</span>
+                          <span>同步频率: {formatPollIntervalLabel(item.poll_interval_seconds)}</span>
                           {item.last_synced_at && (
                             <span>最近同步: {formatTaskTimestamp(item.last_synced_at)}</span>
                           )}
@@ -757,16 +759,20 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                          轮询间隔（秒，30–3600）
+                          后台轮询间隔（秒，0=仅手动，默认 7200）
                         </label>
                         <input
                           type="number"
-                          min={30}
-                          max={3600}
+                          min={0}
+                          max={86400}
                           value={draft.pollIntervalSeconds}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, pollIntervalSeconds: Number(e.target.value) || 180 }))
-                          }
+                          onChange={(e) => {
+                            const raw = e.target.value.trim()
+                            setDraft((d) => ({
+                              ...d,
+                              pollIntervalSeconds: raw === '' ? 0 : Math.max(0, Number(raw) || 0),
+                            }))
+                          }}
                           className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--ab-control)',
@@ -774,6 +780,28 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                             color: 'var(--ab-text)',
                           }}
                         />
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {POLL_INTERVAL_PRESETS.map((preset) => {
+                            const active = draft.pollIntervalSeconds === preset.seconds
+                            return (
+                              <button
+                                key={preset.seconds}
+                                type="button"
+                                onClick={() =>
+                                  setDraft((d) => ({ ...d, pollIntervalSeconds: preset.seconds }))
+                                }
+                                className="rounded border px-1.5 py-0.5 text-[10px] transition-colors"
+                                style={{
+                                  borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                                  color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                }}
+                              >
+                                {preset.label}
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
                     </div>
                     <label className="inline-flex cursor-pointer items-center gap-1.5 sm:col-span-2">

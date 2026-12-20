@@ -60,8 +60,35 @@ export function formatCommaTokens(items?: readonly string[]): string {
   return (items ?? []).filter(Boolean).join(', ')
 }
 
+export const DEFAULT_POLL_INTERVAL_SECONDS = 7200
+export const MIN_POLL_INTERVAL_SECONDS = 60
+export const MAX_POLL_INTERVAL_SECONDS = 86400
+
+export const POLL_INTERVAL_PRESETS: readonly { seconds: number; label: string }[] = [
+  { seconds: 0, label: '仅手动' },
+  { seconds: 3600, label: '1 小时' },
+  { seconds: 7200, label: '2 小时' },
+  { seconds: 14400, label: '4 小时' },
+]
+
 /**
- * 创建新增外部任务源时的默认表单草稿（默认勾选「指派给我 + 我创建的」）。
+ * 将轮询间隔秒数格式化为可读中文标签（0 表示仅手动同步）。
+ */
+export function formatPollIntervalLabel(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return '仅手动同步'
+  }
+  if (seconds % 3600 === 0) {
+    return `每 ${seconds / 3600} 小时`
+  }
+  if (seconds % 60 === 0) {
+    return `每 ${seconds / 60} 分钟`
+  }
+  return `每 ${seconds} 秒`
+}
+
+/**
+ * 创建新增外部任务源时的默认表单草稿（默认勾选「指派给我 + 我创建的」、默认 2 小时低频轮询）。
  */
 export function createDefaultTaskSourceDraft(): TaskSourceFormDraft {
   return {
@@ -79,7 +106,7 @@ export function createDefaultTaskSourceDraft(): TaskSourceFormDraft {
     filterLabelsText: '',
     includeClosedDays: 30,
     includeSystemNotes: false,
-    pollIntervalSeconds: 180,
+    pollIntervalSeconds: DEFAULT_POLL_INTERVAL_SECONDS,
     statusTodoText: '',
     statusInProgressText: '',
     statusBlockedText: '',
@@ -115,7 +142,10 @@ export function summaryToTaskSourceDraft(summary: TaskSourceSummary): TaskSource
     filterLabelsText: formatCommaTokens(summary.filter_labels),
     includeClosedDays: summary.include_closed_days ?? 30,
     includeSystemNotes: Boolean(summary.include_system_notes),
-    pollIntervalSeconds: summary.poll_interval_seconds || 180,
+    pollIntervalSeconds:
+      typeof summary.poll_interval_seconds === 'number' && Number.isFinite(summary.poll_interval_seconds)
+        ? summary.poll_interval_seconds
+        : DEFAULT_POLL_INTERVAL_SECONDS,
     statusTodoText: formatCommaTokens(sl?.todo),
     statusInProgressText: formatCommaTokens(sl?.in_progress),
     statusBlockedText: formatCommaTokens(sl?.blocked),
@@ -206,9 +236,15 @@ export function buildTaskSourceUpsertPayload(
   const closedDays = Number.isFinite(draft.includeClosedDays)
     ? Math.max(0, Math.min(365, Math.round(draft.includeClosedDays)))
     : 30
-  const pollSeconds = Number.isFinite(draft.pollIntervalSeconds)
-    ? Math.max(30, Math.min(3600, Math.round(draft.pollIntervalSeconds)))
-    : 180
+  let pollSeconds = DEFAULT_POLL_INTERVAL_SECONDS
+  if (Number.isFinite(draft.pollIntervalSeconds)) {
+    const rounded = Math.round(draft.pollIntervalSeconds)
+    if (rounded <= 0) {
+      pollSeconds = 0
+    } else {
+      pollSeconds = Math.max(MIN_POLL_INTERVAL_SECONDS, Math.min(MAX_POLL_INTERVAL_SECONDS, rounded))
+    }
+  }
 
   const mapping: TaskBoardMappingConfig = {
     status_labels: {

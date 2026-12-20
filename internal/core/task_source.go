@@ -6,9 +6,9 @@ import (
 )
 
 const (
-	DefaultTaskSourcePollSeconds      = 180
-	MinTaskSourcePollSeconds          = 30
-	MaxTaskSourcePollSeconds          = 3600
+	DefaultTaskSourcePollSeconds      = 7200 // 默认 2 小时轮询一次，避免高频请求外部平台
+	MinTaskSourcePollSeconds          = 60
+	MaxTaskSourcePollSeconds          = 86400 // 上限 24 小时
 	DefaultTaskSourceIncludeClosedDay = 30
 )
 
@@ -69,7 +69,7 @@ type TaskSourceConfig struct {
 	FilterLabels        []string               `json:"filter_labels,omitempty"`
 	IncludeClosedDays   *int                   `json:"include_closed_days,omitempty"` // <=0 表示不拉取已关闭项，默认 30 天
 	IncludeSystemNotes  bool                   `json:"include_system_notes,omitempty"`
-	PollIntervalSeconds int                    `json:"poll_interval_seconds,omitempty"`
+	PollIntervalSeconds *int                   `json:"poll_interval_seconds,omitempty"` // nil=默认 7200s(2h)，0=仅手动同步
 	Mapping             TaskBoardMappingConfig `json:"mapping,omitempty"`
 }
 
@@ -119,18 +119,22 @@ func (c TaskSourceConfig) EffectiveIncludeClosedDays() int {
 	return *c.IncludeClosedDays
 }
 
-// EffectivePollIntervalSeconds 返回后台轮询间隔秒数（默认 180 秒，范围 [30, 3600]）。
+// EffectivePollIntervalSeconds 返回后台轮询间隔秒数（未设置默认 7200 秒即 2 小时；显式 0 表示仅手动同步；非零范围 [60, 86400]）。
 func (c TaskSourceConfig) EffectivePollIntervalSeconds() int {
-	if c.PollIntervalSeconds < MinTaskSourcePollSeconds {
-		if c.PollIntervalSeconds <= 0 {
-			return DefaultTaskSourcePollSeconds
-		}
+	if c.PollIntervalSeconds == nil {
+		return DefaultTaskSourcePollSeconds
+	}
+	v := *c.PollIntervalSeconds
+	if v <= 0 {
+		return 0
+	}
+	if v < MinTaskSourcePollSeconds {
 		return MinTaskSourcePollSeconds
 	}
-	if c.PollIntervalSeconds > MaxTaskSourcePollSeconds {
+	if v > MaxTaskSourcePollSeconds {
 		return MaxTaskSourcePollSeconds
 	}
-	return c.PollIntervalSeconds
+	return v
 }
 
 // NormalizedBaseURL 规范化并校验 BaseURL（仅允许 http/https，移除末尾斜杠）。
@@ -167,6 +171,10 @@ func (c TaskSourceConfig) Clone() TaskSourceConfig {
 	if c.IncludeClosedDays != nil {
 		d := *c.IncludeClosedDays
 		cp.IncludeClosedDays = &d
+	}
+	if c.PollIntervalSeconds != nil {
+		p := *c.PollIntervalSeconds
+		cp.PollIntervalSeconds = &p
 	}
 	cp.Scopes = append([]string(nil), c.Scopes...)
 	cp.ProjectIDs = append([]string(nil), c.ProjectIDs...)

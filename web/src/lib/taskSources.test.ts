@@ -3,6 +3,7 @@ import {
   applyDefaultMappingToDraft,
   buildTaskSourceUpsertPayload,
   createDefaultTaskSourceDraft,
+  formatPollIntervalLabel,
   parseCommaTokens,
   summaryToTaskSourceDraft,
   validateTaskSourceDraft,
@@ -88,7 +89,13 @@ describe('task source form helpers', () => {
     expect(payload.token).toBeUndefined()
     expect(payload.scopes).toEqual(['assigned_to_me'])
     expect(payload.include_closed_days).toBe(365)
-    expect(payload.poll_interval_seconds).toBe(30)
+    expect(payload.poll_interval_seconds).toBe(60)
     expect(payload.mapping?.status_labels?.in_progress).toEqual(['coding', 'wip'])
+
+    // 0 explicitly preserves manual-only sync mode
+    const manualPayload = buildTaskSourceUpsertPayload({ ...draft, pollIntervalSeconds: 0 })
+    expect(manualPayload.poll_interval_seconds).toBe(0)
+    expect(formatPollIntervalLabel(0)).toBe('仅手动同步')
+    expect(formatPollIntervalLabel(7200)).toBe('每 2 小时')
   })
 })
