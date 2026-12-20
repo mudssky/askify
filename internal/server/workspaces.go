@@ -51,6 +51,15 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if s.taskSources != nil {
+			extRes := s.taskSources.SyncAll(r.Context())
+			res.WorkspacesSynced += extRes.SourcesSynced
+			res.TasksUpserted += extRes.TasksUpserted
+			res.TasksDeleted += extRes.TasksDeleted
+			res.DocsUpserted += extRes.DocsUpserted
+			res.DocsDeleted += extRes.DocsDeleted
+			res.ElapsedMs += extRes.ElapsedMs
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"mode":       "local",
 			"result":     res,
@@ -69,6 +78,15 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
+		}
+		if s.taskSources != nil {
+			extRes := s.taskSources.SyncAll(r.Context())
+			res.WorkspacesSynced += extRes.SourcesSynced
+			res.TasksUpserted += extRes.TasksUpserted
+			res.TasksDeleted += extRes.TasksDeleted
+			res.DocsUpserted += extRes.DocsUpserted
+			res.DocsDeleted += extRes.DocsDeleted
+			res.ElapsedMs += extRes.ElapsedMs
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"mode":       "local",
@@ -134,6 +152,24 @@ func (s *Server) handleWorkspaceOverview(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, ov)
 }
 
+func parseMultiQueryParam(q map[string][]string, keys ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, key := range keys {
+		for _, raw := range q[key] {
+			for _, part := range strings.Split(raw, ",") {
+				v := strings.TrimSpace(part)
+				if v == "" || seen[v] {
+					continue
+				}
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
 func (s *Server) handleWorkspaceTasks(w http.ResponseWriter, r *http.Request) {
 	if s.workspaces == nil {
 		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
@@ -161,12 +197,21 @@ func (s *Server) handleWorkspaceTasks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := s.workspaces.ListTasks(wsID, workspace.TaskFilter{
-		Archived: archivedPtr,
-		Month:    q.Get("month"),
-		Status:   q.Get("status"),
-		Query:    q.Get("q"),
-		Limit:    limit,
-		Offset:   offset,
+		Archived:   archivedPtr,
+		Month:      q.Get("month"),
+		Status:     q.Get("status"),
+		Statuses:   parseMultiQueryParam(q, "statuses", "status"),
+		Sources:    parseMultiQueryParam(q, "sources", "source"),
+		Priorities: parseMultiQueryParam(q, "priorities", "priority"),
+		Labels:     parseMultiQueryParam(q, "labels", "label"),
+		Assignees:  parseMultiQueryParam(q, "assignees", "assignee"),
+		TimeField:  q.Get("time_field"),
+		Since:      q.Get("since"),
+		Until:      q.Get("until"),
+		Sort:       q.Get("sort"),
+		Query:      q.Get("q"),
+		Limit:      limit,
+		Offset:     offset,
 	})
 	if err != nil {
 		if errors.Is(err, workspace.ErrWorkspaceNotFound) {

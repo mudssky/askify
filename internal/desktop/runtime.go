@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
 	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/cache"
@@ -1107,10 +1108,24 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		}()
 	}
 
+	taskSourceMgr := tasksource.NewManager(tasksource.ManagerOptions{
+		Sources:    cfg.TaskSources,
+		Workspaces: wsRegistry,
+		OnSave: func(updated []core.TaskSourceConfig) error {
+			latest, loadErr := core.LoadConfig(cfgPath)
+			if loadErr != nil {
+				latest = core.DefaultConfig()
+			}
+			latest.TaskSources = updated
+			return core.SaveConfig(cfgPath, latest)
+		},
+	})
+
 	srv := server.New(server.Options{
 		Store:           store,
 		Blobs:           blobStore,
 		Workspaces:      wsRegistry,
+		TaskSources:     taskSourceMgr,
 		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		Token:           "", // 仅监听本机回环，免鉴权

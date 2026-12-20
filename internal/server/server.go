@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
 	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
@@ -25,6 +26,7 @@ type Options struct {
 	Store           *core.Store
 	Blobs           blob.Store
 	Workspaces      *workspace.Registry
+	TaskSources     *tasksource.Manager
 	MaxFileBytes    int64
 	MaxArchiveBytes int64
 	Token           string
@@ -33,11 +35,12 @@ type Options struct {
 	ReleasesDir     string
 }
 
-// Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + /mcp + 嵌入 WebUI）。
+// Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + 外部任务源同步 + /mcp + 嵌入 WebUI）。
 type Server struct {
 	store           *core.Store
 	blobs           blob.Store
 	workspaces      *workspace.Registry
+	taskSources     *tasksource.Manager
 	maxFileBytes    int64
 	maxArchiveBytes int64
 	token           string
@@ -102,6 +105,7 @@ func New(opts Options) *Server {
 		store:           opts.Store,
 		blobs:           opts.Blobs,
 		workspaces:      opts.Workspaces,
+		taskSources:     opts.TaskSources,
 		maxFileBytes:    maxFile,
 		maxArchiveBytes: maxArchive,
 		token:           strings.TrimSpace(opts.Token),
@@ -186,6 +190,16 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/workspaces/{id}/tasks", s.handleWorkspaceTasks)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)
+
+	// 外部只读任务源（GitLab 等）管理、连通测试与手动同步接口（Token 仅落盘服务端、状态返回脱敏摘要）。
+	s.mux.HandleFunc("GET /api/task-sources", s.handleListTaskSources)
+	s.mux.HandleFunc("POST /api/task-sources", s.handleCreateTaskSource)
+	s.mux.HandleFunc("PUT /api/task-sources/{id}", s.handleUpdateTaskSource)
+	s.mux.HandleFunc("DELETE /api/task-sources/{id}", s.handleDeleteTaskSource)
+	s.mux.HandleFunc("POST /api/task-sources/test", s.handleTestTaskSource)
+	s.mux.HandleFunc("POST /api/task-sources/sync", s.handleSyncAllTaskSources)
+	s.mux.HandleFunc("POST /api/task-sources/{id}/sync", s.handleSyncTaskSource)
+	s.mux.HandleFunc("POST /api/task-sources/{id}/clean", s.handleCleanTaskSource)
 
 	// 桌面端自更新产物分发接口（按 <dataDir>/releases 目录扫描或 manifest.json 提供最新版本与二进制下载）。
 	s.mux.HandleFunc("GET /api/desktop/release", s.handleDesktopReleaseLatest)

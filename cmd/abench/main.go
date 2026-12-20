@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
 	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/core"
@@ -271,6 +272,19 @@ func runServe(args []string, ioSet cliIO) error {
 		}
 	}
 
+	taskSourceMgr := tasksource.NewManager(tasksource.ManagerOptions{
+		Sources:    cfg.TaskSources,
+		Workspaces: wsRegistry,
+		OnSave: func(updated []core.TaskSourceConfig) error {
+			latest, loadErr := core.LoadConfig(cfgPath)
+			if loadErr != nil {
+				latest = core.DefaultConfig()
+			}
+			latest.TaskSources = updated
+			return core.SaveConfig(cfgPath, latest)
+		},
+	})
+
 	releasesDir := strings.TrimSpace(os.Getenv("ABENCH_RELEASES_DIR"))
 	if releasesDir == "" {
 		releasesDir = filepath.Join(dataDir, "releases")
@@ -280,6 +294,7 @@ func runServe(args []string, ioSet cliIO) error {
 		Store:           store,
 		Blobs:           blobStore,
 		Workspaces:      wsRegistry,
+		TaskSources:     taskSourceMgr,
 		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		Token:           activeToken,
@@ -331,6 +346,7 @@ func runServe(args []string, ioSet cliIO) error {
 	defer stop()
 
 	wsRegistry.StartBackgroundSync(ctx, 2*time.Minute)
+	taskSourceMgr.StartBackgroundSync(ctx)
 
 	errCh := make(chan error, 1)
 	go func() {
