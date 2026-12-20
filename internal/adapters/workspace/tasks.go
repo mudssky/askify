@@ -340,6 +340,14 @@ func parseTaskRepos(raw json.RawMessage) []string {
 	return nil
 }
 
+func scopedTaskKey(workspaceID, key string) string {
+	ws := strings.TrimSpace(workspaceID)
+	if ws == "" {
+		return key
+	}
+	return ws + "\x00" + key
+}
+
 func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, TaskStats) {
 	stats := TaskStats{
 		Total:         len(tasks) + archivedCount,
@@ -363,15 +371,16 @@ func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, T
 		cp := *t
 		cp.Children = nil
 		cloned = append(cloned, &cp)
-		byKey[cp.DirName] = &cp
+		// 按 workspace_id 隔离父子索引，避免全局视角下不同仓库的同名任务发生误挂接。
+		byKey[scopedTaskKey(cp.WorkspaceID, cp.DirName)] = &cp
 		if cp.RelDir != "" {
-			byKey[cp.RelDir] = &cp
+			byKey[scopedTaskKey(cp.WorkspaceID, cp.RelDir)] = &cp
 		}
-		if _, exists := byKey[cp.ID]; !exists {
-			byKey[cp.ID] = &cp
+		if _, exists := byKey[scopedTaskKey(cp.WorkspaceID, cp.ID)]; !exists {
+			byKey[scopedTaskKey(cp.WorkspaceID, cp.ID)] = &cp
 		}
-		if _, exists := byKey[cp.Name]; !exists {
-			byKey[cp.Name] = &cp
+		if _, exists := byKey[scopedTaskKey(cp.WorkspaceID, cp.Name)]; !exists {
+			byKey[scopedTaskKey(cp.WorkspaceID, cp.Name)] = &cp
 		}
 	}
 
@@ -382,7 +391,7 @@ func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, T
 			roots = append(roots, node)
 			continue
 		}
-		parentNode, ok := byKey[parentKey]
+		parentNode, ok := byKey[scopedTaskKey(node.WorkspaceID, parentKey)]
 		if !ok || parentNode == node || wouldCycle(parentNode, node) {
 			roots = append(roots, node)
 			continue

@@ -20,6 +20,14 @@ var (
 	specDateRe        = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
+func scopedSpecKey(workspaceID, normRel string) string {
+	ws := strings.TrimSpace(workspaceID)
+	if ws == "" {
+		return normRel
+	}
+	return ws + "\x00" + normRel
+}
+
 // buildSpecReport 结合 SQLite 中的 Spec 清单与运行期 Telemetry 事件生成完整体检与分榜报表。
 func buildSpecReport(docs []SpecDoc, events []TelemetryEvent) SpecReport {
 	report := SpecReport{
@@ -34,14 +42,15 @@ func buildSpecReport(docs []SpecDoc, events []TelemetryEvent) SpecReport {
 
 	hitCounts := map[string]int{}
 	staleHits := map[string]int{}
-	hasMatchTelemetry := false
+	hasMatchByWorkspace := map[string]bool{}
 	for _, ev := range events {
+		wsKey := strings.TrimSpace(ev.WorkspaceID)
 		if ev.Action == "spec" && ev.Subaction == "match" {
-			hasMatchTelemetry = true
+			hasMatchByWorkspace[wsKey] = true
 			for _, rel := range extractStringSlice(ev.Payload, "matched_specs") {
 				norm := normalizeSpecRel(rel)
 				if norm != "" {
-					hitCounts[norm]++
+					hitCounts[scopedSpecKey(wsKey, norm)]++
 				}
 			}
 		}
@@ -49,14 +58,15 @@ func buildSpecReport(docs []SpecDoc, events []TelemetryEvent) SpecReport {
 			for _, rel := range extractStringSlice(ev.Payload, "stale_paths_by_spec") {
 				norm := normalizeSpecRel(rel)
 				if norm != "" {
-					staleHits[norm]++
+					staleHits[scopedSpecKey(wsKey, norm)]++
 				}
 			}
 		}
 	}
 
 	for _, doc := range docs {
-		normKey := normalizeSpecRel(doc.RelPath)
+		wsKey := strings.TrimSpace(doc.WorkspaceID)
+		normKey := scopedSpecKey(wsKey, normalizeSpecRel(doc.RelPath))
 		doc.HitCount = hitCounts[normKey]
 		doc.StaleHits = staleHits[normKey]
 
@@ -95,7 +105,7 @@ func buildSpecReport(docs []SpecDoc, events []TelemetryEvent) SpecReport {
 		if doc.Status == "active" && doc.HitCount > 0 {
 			report.HotSpecs = append(report.HotSpecs, doc)
 		}
-		if hasMatchTelemetry && doc.Status == "active" && doc.HitCount == 0 && !isIndexDoc(doc.RelPath) {
+		if hasMatchByWorkspace[wsKey] && doc.Status == "active" && doc.HitCount == 0 && !isIndexDoc(doc.RelPath) {
 			report.Summary.ZombieCount++
 			report.ZombieSpecs = append(report.ZombieSpecs, doc)
 		}
@@ -106,31 +116,46 @@ func buildSpecReport(docs []SpecDoc, events []TelemetryEvent) SpecReport {
 	}
 
 	sort.Slice(report.Docs, func(i, j int) bool {
-		return report.Docs[i].RelPath < report.Docs[j].RelPath
+		if report.Docs[i].RelPath != report.Docs[j].RelPath {
+			return report.Docs[i].RelPath < report.Docs[j].RelPath
+		}
+		return report.Docs[i].WorkspaceID < report.Docs[j].WorkspaceID
 	})
 	sort.Slice(report.OversizedDocs, func(i, j int) bool {
 		if report.OversizedDocs[i].LineCount != report.OversizedDocs[j].LineCount {
 			return report.OversizedDocs[i].LineCount > report.OversizedDocs[j].LineCount
 		}
-		return report.OversizedDocs[i].SizeBytes > report.OversizedDocs[j].SizeBytes
+		if report.OversizedDocs[i].SizeBytes != report.OversizedDocs[j].SizeBytes {
+			return report.OversizedDocs[i].SizeBytes > report.OversizedDocs[j].SizeBytes
+		}
+		return report.OversizedDocs[i].WorkspaceID < report.OversizedDocs[j].WorkspaceID
 	})
 	sort.Slice(report.HotSpecs, func(i, j int) bool {
 		if report.HotSpecs[i].HitCount != report.HotSpecs[j].HitCount {
 			return report.HotSpecs[i].HitCount > report.HotSpecs[j].HitCount
 		}
-		return report.HotSpecs[i].RelPath < report.HotSpecs[j].RelPath
+		if report.HotSpecs[i].RelPath != report.HotSpecs[j].RelPath {
+			return report.HotSpecs[i].RelPath < report.HotSpecs[j].RelPath
+		}
+		return report.HotSpecs[i].WorkspaceID < report.HotSpecs[j].WorkspaceID
 	})
 	sort.Slice(report.FragileSpecs, func(i, j int) bool {
 		if report.FragileSpecs[i].StaleHits != report.FragileSpecs[j].StaleHits {
 			return report.FragileSpecs[i].StaleHits > report.FragileSpecs[j].StaleHits
 		}
-		return report.FragileSpecs[i].RelPath < report.FragileSpecs[j].RelPath
+		if report.FragileSpecs[i].RelPath != report.FragileSpecs[j].RelPath {
+			return report.FragileSpecs[i].RelPath < report.FragileSpecs[j].RelPath
+		}
+		return report.FragileSpecs[i].WorkspaceID < report.FragileSpecs[j].WorkspaceID
 	})
 	sort.Slice(report.ZombieSpecs, func(i, j int) bool {
 		if report.ZombieSpecs[i].SizeBytes != report.ZombieSpecs[j].SizeBytes {
 			return report.ZombieSpecs[i].SizeBytes > report.ZombieSpecs[j].SizeBytes
 		}
-		return report.ZombieSpecs[i].RelPath < report.ZombieSpecs[j].RelPath
+		if report.ZombieSpecs[i].RelPath != report.ZombieSpecs[j].RelPath {
+			return report.ZombieSpecs[i].RelPath < report.ZombieSpecs[j].RelPath
+		}
+		return report.ZombieSpecs[i].WorkspaceID < report.ZombieSpecs[j].WorkspaceID
 	})
 
 	return report

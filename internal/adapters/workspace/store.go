@@ -980,14 +980,35 @@ func (s *Store) CountWorkspaces() int {
 	return n
 }
 
-// Overview 从 SQLite 快速读取单个工作区的完整观测快照（所有切片保证非 nil）。
+func isAllWorkspacesID(workspaceID string) bool {
+	return strings.TrimSpace(workspaceID) == AllWorkspacesID
+}
+
+// Overview 从 SQLite 快速读取单个工作区或全部工作区（AllWorkspacesID）的完整观测快照（所有切片保证非 nil）。
 func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	ws, err := s.getWorkspaceLocked(workspaceID)
-	if err != nil {
-		return nil, err
+	allMode := isAllWorkspacesID(workspaceID)
+	var ws *WorkspaceSummary
+	if allMode {
+		var wsCount int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ws_workspaces`).Scan(&wsCount); err != nil {
+			return nil, err
+		}
+		ws = &WorkspaceSummary{
+			ID:          AllWorkspacesID,
+			Name:        "全部工作区",
+			Kind:        FrameworkHybrid,
+			DataDirName: fmt.Sprintf("%d 个工作区", wsCount),
+			SourceMode:  "aggregate",
+		}
+	} else {
+		var err error
+		ws, err = s.getWorkspaceLocked(workspaceID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if days < 0 {
 		days = 90
@@ -1041,12 +1062,16 @@ func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview
 }
 
 // ListTasks 从 SQLite 按活跃/归档、月份、状态与关键词（含已同步 Markdown 正文）查询任务。
+// 当 workspaceID == AllWorkspacesID 时，聚合检索全部已同步工作区并附带所属工作区元信息。
 func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
-		return nil, err
+	allMode := isAllWorkspacesID(workspaceID)
+	if !allMode {
+		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
+			return nil, err
+		}
 	}
 
 	months, _, err := s.queryArchiveMonthsLocked(workspaceID)
@@ -1054,8 +1079,12 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		return nil, err
 	}
 
-	where := []string{"t.workspace_id = ?"}
-	args := []any{workspaceID}
+	where := []string{"1 = 1"}
+	args := []any{}
+	if !allMode {
+		where = append(where, "t.workspace_id = ?")
+		args = append(args, workspaceID)
+	}
 
 	if filter.Archived != nil {
 		where = append(where, "t.archived = ?")
@@ -1078,6 +1107,8 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 			LOWER(t.id) LIKE ? OR
 			LOWER(t.scope) LIKE ? OR
 			LOWER(t.repos_json) LIKE ? OR
+			LOWER(COALESCE(w.name, t.workspace_id)) LIKE ? OR
+			LOWER(t.workspace_id) LIKE ? OR
 			EXISTS (
 				SELECT 1 FROM ws_docs d
 				WHERE d.workspace_id = t.workspace_id
@@ -1086,12 +1117,15 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 				  AND LOWER(d.content) LIKE ?
 			)
 		)`)
-		args = append(args, like, like, like, like, like, like, like)
+		args = append(args, like, like, like, like, like, like, like, like, like)
 	}
 
 	whereSQL := strings.Join(where, " AND ")
 	var total int
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM ws_tasks t WHERE "+whereSQL, args...).Scan(&total); err != nil {
+	if err := s.db.QueryRow(
+		"SELECT COUNT(*) FROM ws_tasks t LEFT JOIN ws_workspaces w ON w.id = t.workspace_id WHERE "+whereSQL,
+		args...,
+	).Scan(&total); err != nil {
 		return nil, err
 	}
 
@@ -1109,11 +1143,13 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 
 	orderSQL := `ORDER BY t.archived ASC, t.archive_month DESC, t.completed_at DESC, t.created_at DESC, t.dir_name DESC`
 	querySQL := `
-		SELECT t.rel_dir, t.dir_name, t.archived, t.archive_month,
+		SELECT t.workspace_id, COALESCE(w.name, t.workspace_id),
+		       t.rel_dir, t.dir_name, t.archived, t.archive_month,
 		       t.id, t.name, t.title, t.description, t.status, t.priority,
 		       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
 		       t.created_at, t.completed_at, t.docs_json, t.source_host
 		FROM ws_tasks t
+		LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
 		WHERE ` + whereSQL + ` ` + orderSQL + ` LIMIT ? OFFSET ?`
 	queryArgs := append(append([]any{}, args...), limit, offset)
 
@@ -1143,13 +1179,15 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 	}, nil
 }
 
-// ListEvents 从 SQLite 过滤查询脱敏调用事件列表。
+// ListEvents 从 SQLite 过滤查询脱敏调用事件列表（支持 AllWorkspacesID 跨仓聚合）。
 func (s *Store) ListEvents(workspaceID string, filter EventFilter, now time.Time) ([]TelemetryEvent, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
-		return nil, 0, err
+	if !isAllWorkspacesID(workspaceID) {
+		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
+			return nil, 0, err
+		}
 	}
 	all, err := s.queryAllEventsLocked(workspaceID)
 	if err != nil {
@@ -1227,14 +1265,33 @@ func (s *Store) getWorkspaceLocked(workspaceID string) (*WorkspaceSummary, error
 }
 
 func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode, error) {
-	rows, err := s.db.Query(`
-		SELECT rel_dir, dir_name, archived, archive_month,
-		       id, name, title, description, status, priority,
-		       scope, assignee, parent, repos_json, branch,
-		       created_at, completed_at, docs_json, source_host
-		FROM ws_tasks
-		WHERE workspace_id = ? AND archived = ?
-	`, workspaceID, boolToInt(archived))
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if isAllWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT t.workspace_id, COALESCE(w.name, t.workspace_id),
+			       t.rel_dir, t.dir_name, t.archived, t.archive_month,
+			       t.id, t.name, t.title, t.description, t.status, t.priority,
+			       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
+			       t.created_at, t.completed_at, t.docs_json, t.source_host
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.archived = ?
+		`, boolToInt(archived))
+	} else {
+		rows, err = s.db.Query(`
+			SELECT t.workspace_id, COALESCE(w.name, t.workspace_id),
+			       t.rel_dir, t.dir_name, t.archived, t.archive_month,
+			       t.id, t.name, t.title, t.description, t.status, t.priority,
+			       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
+			       t.created_at, t.completed_at, t.docs_json, t.source_host
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.workspace_id = ? AND t.archived = ?
+		`, workspaceID, boolToInt(archived))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1262,19 +1319,36 @@ func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode
 		if tasks[i].CreatedAt != tasks[j].CreatedAt {
 			return tasks[i].CreatedAt > tasks[j].CreatedAt
 		}
+		if tasks[i].WorkspaceName != tasks[j].WorkspaceName {
+			return tasks[i].WorkspaceName < tasks[j].WorkspaceName
+		}
 		return tasks[i].DirName < tasks[j].DirName
 	})
 	return tasks, nil
 }
 
 func (s *Store) queryArchiveMonthsLocked(workspaceID string) ([]ArchiveMonthStat, int, error) {
-	rows, err := s.db.Query(`
-		SELECT CASE WHEN archive_month = '' THEN '未分组' ELSE archive_month END AS m, COUNT(*)
-		FROM ws_tasks
-		WHERE workspace_id = ? AND archived = 1
-		GROUP BY m
-		ORDER BY m DESC
-	`, workspaceID)
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if isAllWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT CASE WHEN archive_month = '' THEN '未分组' ELSE archive_month END AS m, COUNT(*)
+			FROM ws_tasks
+			WHERE archived = 1
+			GROUP BY m
+			ORDER BY m DESC
+		`)
+	} else {
+		rows, err = s.db.Query(`
+			SELECT CASE WHEN archive_month = '' THEN '未分组' ELSE archive_month END AS m, COUNT(*)
+			FROM ws_tasks
+			WHERE workspace_id = ? AND archived = 1
+			GROUP BY m
+			ORDER BY m DESC
+		`, workspaceID)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1294,14 +1368,32 @@ func (s *Store) queryArchiveMonthsLocked(workspaceID string) ([]ArchiveMonthStat
 }
 
 func (s *Store) queryAllEventsLocked(workspaceID string) ([]TelemetryEvent, error) {
-	rows, err := s.db.Query(`
-		SELECT event_id, ts, action, subaction, duration_ms, ok, exit_code,
-		       error_type, error_code, host, cwd_rel, scope, repos_json,
-		       task_id, args_json, payload_json
-		FROM ws_events
-		WHERE workspace_id = ?
-		ORDER BY ts DESC, event_id DESC
-	`, workspaceID)
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if isAllWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT e.workspace_id, COALESCE(w.name, e.workspace_id),
+			       e.event_id, e.ts, e.action, e.subaction, e.duration_ms, e.ok, e.exit_code,
+			       e.error_type, e.error_code, e.host, e.cwd_rel, e.scope, e.repos_json,
+			       e.task_id, e.args_json, e.payload_json
+			FROM ws_events e
+			LEFT JOIN ws_workspaces w ON w.id = e.workspace_id
+			ORDER BY e.ts DESC, e.event_id DESC
+		`)
+	} else {
+		rows, err = s.db.Query(`
+			SELECT e.workspace_id, COALESCE(w.name, e.workspace_id),
+			       e.event_id, e.ts, e.action, e.subaction, e.duration_ms, e.ok, e.exit_code,
+			       e.error_type, e.error_code, e.host, e.cwd_rel, e.scope, e.repos_json,
+			       e.task_id, e.args_json, e.payload_json
+			FROM ws_events e
+			LEFT JOIN ws_workspaces w ON w.id = e.workspace_id
+			WHERE e.workspace_id = ?
+			ORDER BY e.ts DESC, e.event_id DESC
+		`, workspaceID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1313,6 +1405,7 @@ func (s *Store) queryAllEventsLocked(workspaceID string) ([]TelemetryEvent, erro
 		var okInt int
 		var reposJSON, argsJSON, payloadJSON string
 		if err := rows.Scan(
+			&ev.WorkspaceID, &ev.WorkspaceName,
 			&ev.EventID, &ev.Timestamp, &ev.Action, &ev.Subaction, &ev.DurationMs,
 			&okInt, &ev.ExitCode, &ev.ErrorType, &ev.ErrorCode, &ev.Host, &ev.CwdRel,
 			&ev.Scope, &reposJSON, &ev.TaskID, &argsJSON, &payloadJSON,
@@ -1335,14 +1428,32 @@ func (s *Store) queryAllEventsLocked(workspaceID string) ([]TelemetryEvent, erro
 }
 
 func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEvent) (SpecReport, error) {
-	rows, err := s.db.Query(`
-		SELECT rel_path, title, status, scope, repos_json, last_verified,
-		       has_frontmatter, legacy_format, size_bytes, line_count,
-		       oversized, template_stub, unverified, stale, issues_json
-		FROM ws_specs
-		WHERE workspace_id = ?
-		ORDER BY rel_path ASC
-	`, workspaceID)
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if isAllWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT s.workspace_id, COALESCE(w.name, s.workspace_id),
+			       s.rel_path, s.title, s.status, s.scope, s.repos_json, s.last_verified,
+			       s.has_frontmatter, s.legacy_format, s.size_bytes, s.line_count,
+			       s.oversized, s.template_stub, s.unverified, s.stale, s.issues_json
+			FROM ws_specs s
+			LEFT JOIN ws_workspaces w ON w.id = s.workspace_id
+			ORDER BY s.rel_path ASC, s.workspace_id ASC
+		`)
+	} else {
+		rows, err = s.db.Query(`
+			SELECT s.workspace_id, COALESCE(w.name, s.workspace_id),
+			       s.rel_path, s.title, s.status, s.scope, s.repos_json, s.last_verified,
+			       s.has_frontmatter, s.legacy_format, s.size_bytes, s.line_count,
+			       s.oversized, s.template_stub, s.unverified, s.stale, s.issues_json
+			FROM ws_specs s
+			LEFT JOIN ws_workspaces w ON w.id = s.workspace_id
+			WHERE s.workspace_id = ?
+			ORDER BY s.rel_path ASC
+		`, workspaceID)
+	}
 	if err != nil {
 		return SpecReport{}, err
 	}
@@ -1354,6 +1465,7 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 		var reposJSON, issuesJSON string
 		var hasFM, legacy, oversized, stub, unverified, stale int
 		if err := rows.Scan(
+			&d.WorkspaceID, &d.WorkspaceName,
 			&d.RelPath, &d.Title, &d.Status, &d.Scope, &reposJSON, &d.LastVerified,
 			&hasFM, &legacy, &d.SizeBytes, &d.LineCount,
 			&oversized, &stub, &unverified, &stale, &issuesJSON,
@@ -1381,6 +1493,7 @@ func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
 	var archivedInt int
 	var reposJSON, docsJSON string
 	if err := rows.Scan(
+		&t.WorkspaceID, &t.WorkspaceName,
 		&t.RelDir, &t.DirName, &archivedInt, &t.ArchiveMonth,
 		&t.ID, &t.Name, &t.Title, &t.Description, &t.Status, &t.Priority,
 		&t.Scope, &t.Assignee, &t.Parent, &reposJSON, &t.Branch,

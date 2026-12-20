@@ -7,6 +7,9 @@ const (
 	FrameworkFernFlow FrameworkKind = "fernflow"
 	FrameworkTrellis  FrameworkKind = "trellis"
 	FrameworkHybrid   FrameworkKind = "hybrid"
+
+	// AllWorkspacesID 表示跨全部已同步工作区的全局聚合视角虚拟 ID。
+	AllWorkspacesID = "__all__"
 )
 
 // WorkspaceSummary 描述单个已同步工作区的轻量摘要（用于列表与切换器）。
@@ -31,7 +34,9 @@ type WorkspaceSummary struct {
 
 // TaskNode 描述一条 FernFlow / Trellis 任务（含活跃与归档）及其子任务树节点。
 type TaskNode struct {
-	DirName      string      `json:"dir_name"`
+	WorkspaceID   string      `json:"workspace_id,omitempty"`
+	WorkspaceName string      `json:"workspace_name,omitempty"`
+	DirName       string      `json:"dir_name"`
 	RelDir       string      `json:"rel_dir"`                 // 相对 tasks/ 根路径（如 12-19-foo 或 archive/2026-12/12-13-bar）
 	ArchiveMonth string      `json:"archive_month,omitempty"` // 归档月份（如 2026-12）
 	ID           string      `json:"id"`
@@ -89,6 +94,8 @@ type TaskListResult struct {
 
 // SpecDoc 描述单篇 Spec 文档的静态元信息与健康指标。
 type SpecDoc struct {
+	WorkspaceID    string   `json:"workspace_id,omitempty"`
+	WorkspaceName  string   `json:"workspace_name,omitempty"`
 	RelPath        string   `json:"rel_path"`
 	Title          string   `json:"title"`
 	Status         string   `json:"status"`
@@ -140,6 +147,8 @@ type SpecReport struct {
 
 // TelemetryEvent 表示一条来自 .runtime/events-YYYY-MM.jsonl 的脱敏调用事件。
 type TelemetryEvent struct {
+	WorkspaceID   string         `json:"workspace_id,omitempty"`
+	WorkspaceName string         `json:"workspace_name,omitempty"`
 	SchemaVersion int            `json:"schema_version"`
 	EventID       string         `json:"event_id"`
 	Timestamp     string         `json:"ts"`

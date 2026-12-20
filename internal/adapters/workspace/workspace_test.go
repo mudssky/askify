@@ -259,6 +259,215 @@ repos: [agents/agent-bench]
 	}
 }
 
+func TestAllWorkspacesAggregation(t *testing.T) {
+	st, err := NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+	// 仓库 A：有父子任务、1 条归档任务、1 篇 Spec 且命中 telemetry
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "ws-alpha",
+			Name:        "alpha-repo",
+			Kind:        FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceMode:  "local",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					DirName:   "12-20-shared-dir",
+					RelDir:    "12-20-shared-dir",
+					ID:        "12-20-shared-dir",
+					Name:      "12-20-shared-dir",
+					Title:     "Alpha 父任务",
+					Status:    "in_progress",
+					Priority:  "P1",
+					CreatedAt: "2026-12-20",
+				},
+			},
+			{
+				Task: TaskNode{
+					DirName:   "12-20-child",
+					RelDir:    "12-20-child",
+					ID:        "12-20-child",
+					Name:      "12-20-child",
+					Title:     "Alpha 子任务",
+					Status:    "planning",
+					Parent:    "12-20-shared-dir",
+					CreatedAt: "2026-12-20",
+				},
+			},
+			{
+				Task: TaskNode{
+					DirName:      "12-01-old",
+					RelDir:       "archive/2026-12/12-01-old",
+					ArchiveMonth: "2026-12",
+					Archived:     true,
+					ID:           "12-01-old",
+					Name:         "12-01-old",
+					Title:        "Alpha 归档任务",
+					Status:       "completed",
+					CompletedAt:  "2026-12-05",
+				},
+			},
+		},
+		UpsertSpecs: []SyncSpecRecord{
+			{
+				Spec: SpecDoc{
+					RelPath:        "backend/api.md",
+					Title:          "Alpha API 规范",
+					Status:         "active",
+					HasFrontmatter: true,
+					LastVerified:   "2026-12-19",
+					SizeBytes:      1024,
+					LineCount:      40,
+				},
+			},
+		},
+		UpsertEvents: []TelemetryEvent{
+			{
+				EventID:    "ev-alpha-1",
+				Timestamp:  "2026-12-20T08:00:00Z",
+				Action:     "spec",
+				Subaction:  "match",
+				DurationMs: 12,
+				OK:         true,
+				Host:       "host-a",
+				Payload: map[string]any{
+					"matched_specs": []any{"backend/api.md"},
+				},
+			},
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("ApplySync ws-alpha failed: %v", err)
+	}
+
+	// 仓库 B：故意使用与 A 相同的任务目录名 12-20-shared-dir 与 Spec 路径 backend/api.md，且无 telemetry
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "ws-beta",
+			Name:        "beta-service",
+			Kind:        FrameworkTrellis,
+			DataDirName: ".trellis",
+			SourceMode:  "remote",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					DirName:   "12-20-shared-dir",
+					RelDir:    "12-20-shared-dir",
+					ID:        "12-20-shared-dir",
+					Name:      "12-20-shared-dir",
+					Title:     "Beta 独立任务",
+					Status:    "todo",
+					Priority:  "P2",
+					CreatedAt: "2026-12-19",
+				},
+			},
+			{
+				Task: TaskNode{
+					DirName:      "11-15-legacy",
+					RelDir:       "archive/2026-11/11-15-legacy",
+					ArchiveMonth: "2026-11",
+					Archived:     true,
+					ID:           "11-15-legacy",
+					Name:         "11-15-legacy",
+					Title:        "Beta 归档任务",
+					Status:       "done",
+					CompletedAt:  "2026-11-20",
+				},
+			},
+		},
+		UpsertSpecs: []SyncSpecRecord{
+			{
+				Spec: SpecDoc{
+					RelPath:        "backend/api.md",
+					Title:          "Beta API 规范",
+					Status:         "active",
+					HasFrontmatter: true,
+					LastVerified:   "2026-12-19",
+					SizeBytes:      800,
+					LineCount:      30,
+				},
+			},
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("ApplySync ws-beta failed: %v", err)
+	}
+
+	ov, err := st.Overview(AllWorkspacesID, 90, now)
+	if err != nil {
+		t.Fatalf("Overview(__all__) failed: %v", err)
+	}
+	if ov.Workspace.ID != AllWorkspacesID || ov.Workspace.Name != "全部工作区" {
+		t.Fatalf("unexpected aggregate workspace meta: %+v", ov.Workspace)
+	}
+	if ov.TaskStats.Active != 3 || ov.TaskStats.Archived != 2 || ov.TaskStats.Total != 5 {
+		t.Fatalf("unexpected aggregate task stats: %+v", ov.TaskStats)
+	}
+	// 树根节点应为 2 条（Alpha 父任务 + Beta 独立任务），Alpha 子任务只挂在 Alpha 父任务下
+	if len(ov.TaskTree) != 2 {
+		t.Fatalf("expected 2 root nodes in aggregate task tree, got %d", len(ov.TaskTree))
+	}
+	for _, root := range ov.TaskTree {
+		if root.WorkspaceID == "ws-alpha" {
+			if root.WorkspaceName != "alpha-repo" || len(root.Children) != 1 || root.Children[0].ID != "12-20-child" {
+				t.Fatalf("alpha root mismatch: %+v", root)
+			}
+		} else if root.WorkspaceID == "ws-beta" {
+			if root.WorkspaceName != "beta-service" || len(root.Children) != 0 {
+				t.Fatalf("beta root should not inherit alpha child: %+v", root)
+			}
+		} else {
+			t.Fatalf("unexpected root workspace_id: %+v", root)
+		}
+	}
+
+	// Spec 聚合：两篇同名 backend/api.md 应分属各自工作区，且无 telemetry 的 Beta 不应被误判为僵尸 Spec
+	if ov.Specs.Summary.Total != 2 {
+		t.Fatalf("expected 2 aggregate specs, got %d", ov.Specs.Summary.Total)
+	}
+	if ov.Specs.Summary.ZombieCount != 0 {
+		t.Fatalf("beta spec without telemetry must not be flagged as zombie, got %d", ov.Specs.Summary.ZombieCount)
+	}
+	if len(ov.Specs.HotSpecs) != 1 || ov.Specs.HotSpecs[0].WorkspaceID != "ws-alpha" || ov.Specs.HotSpecs[0].HitCount != 1 {
+		t.Fatalf("unexpected hot specs: %+v", ov.Specs.HotSpecs)
+	}
+
+	// 归档列表跨仓聚合与按工作区名称检索
+	archivedOnly := true
+	archRes, err := st.ListTasks(AllWorkspacesID, TaskFilter{Archived: &archivedOnly})
+	if err != nil {
+		t.Fatalf("ListTasks(__all__, archived) failed: %v", err)
+	}
+	if archRes.Total != 2 || len(archRes.Months) != 2 {
+		t.Fatalf("unexpected aggregate archived result: total=%d months=%+v", archRes.Total, archRes.Months)
+	}
+	betaRes, err := st.ListTasks(AllWorkspacesID, TaskFilter{Archived: &archivedOnly, Query: "beta-service"})
+	if err != nil {
+		t.Fatalf("ListTasks(__all__, query workspace name) failed: %v", err)
+	}
+	if betaRes.Total != 1 || betaRes.Tasks[0].WorkspaceID != "ws-beta" {
+		t.Fatalf("expected 1 task matching beta-service, got %+v", betaRes)
+	}
+
+	// 调用事件跨仓聚合
+	evs, evTotal, err := st.ListEvents(AllWorkspacesID, EventFilter{Days: 90, Query: "alpha-repo"}, now)
+	if err != nil {
+		t.Fatalf("ListEvents(__all__) failed: %v", err)
+	}
+	if evTotal != 1 || len(evs) != 1 || evs[0].WorkspaceName != "alpha-repo" {
+		t.Fatalf("unexpected aggregate events: total=%d evs=%+v", evTotal, evs)
+	}
+}
+
 func mustWriteFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

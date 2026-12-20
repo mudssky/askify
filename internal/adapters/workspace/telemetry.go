@@ -60,6 +60,8 @@ func filterTelemetryEvents(all []TelemetryEvent, filter EventFilter, now time.Ti
 		}
 		if queryFilter != "" {
 			haystack := strings.ToLower(strings.Join([]string{
+				ev.WorkspaceID,
+				ev.WorkspaceName,
 				ev.Action,
 				ev.Subaction,
 				ev.Host,
