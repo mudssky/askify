@@ -1,0 +1,32 @@
+{
+  "id": "task-source-gitea-github",
+  "name": "task-source-gitea-github",
+  "title": "Gitea 与 GitHub Issues 任务源扩展（后置）",
+  "description": "复用 TaskProvider 契约与统一设置页数据源面板，扩展接入 Gitea Issues 与 GitHub Issues 只读增量同步（后置独立交付）。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-20",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-20-task-board-multi-source-gitlab-and-filters",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-20-task-source-gitlab"
+      ]
+    }
+  }
+}

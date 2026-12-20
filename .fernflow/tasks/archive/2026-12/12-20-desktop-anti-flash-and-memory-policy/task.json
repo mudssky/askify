@@ -1,0 +1,32 @@
+{
+  "id": "desktop-anti-flash-and-memory-policy",
+  "name": "desktop-anti-flash-and-memory-policy",
+  "title": "桌面壳防白屏与后台低内存策略：原生底色同步、首帧显现、软导航与可选 WebView 释放",
+  "description": "在 Wails v3 桌面壳与回环网关实现原生底色同步、主窗首帧显现与 SSE 软导航消白屏，并提供默认不释放的可选后台低内存策略。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-20",
+  "completedAt": "2026-12-20",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-20-desktop-appearance-anti-flash-and-memory",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-20-appearance-typography-and-reading-prefs"
+      ]
+    }
+  }
+}

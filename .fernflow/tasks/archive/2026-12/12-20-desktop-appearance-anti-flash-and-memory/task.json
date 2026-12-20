@@ -1,0 +1,29 @@
+{
+  "id": "desktop-appearance-anti-flash-and-memory",
+  "name": "desktop-appearance-anti-flash-and-memory",
+  "title": "桌面与外观体验增强：字体设置、WebView 防白屏与后台内存治理",
+  "description": "在统一设置页新增字体与外观定制能力，消除桌面端主窗/弹窗打开瞬间白屏，并引入后台驻留时的低内存策略。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-20",
+  "completedAt": "2026-12-20",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-20-appearance-typography-and-reading-prefs",
+    "12-20-desktop-anti-flash-and-memory-policy"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

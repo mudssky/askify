@@ -1,0 +1,32 @@
+{
+  "id": "task-source-gitlab",
+  "name": "task-source-gitlab",
+  "title": "GitLab Issues 任务源接入：通用只读同步、正文评论抽屉与设置页源管理",
+  "description": "基于 TaskProvider 接入通用 GitLab REST API v4（兼容自托管实例），默认合并拉取指派给我与我创建的 Issue，支持增量同步正文与评论并在设置页管理多数据源。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-20",
+  "completedAt": "2026-12-20",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-20-task-board-multi-source-gitlab-and-filters",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-20-task-board-model-and-filters"
+      ]
+    }
+  }
+}

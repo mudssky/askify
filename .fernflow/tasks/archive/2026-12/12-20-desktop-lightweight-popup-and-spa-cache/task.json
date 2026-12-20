@@ -1,0 +1,32 @@
+{
+  "id": "desktop-lightweight-popup-and-spa-cache",
+  "name": "desktop-lightweight-popup-and-spa-cache",
+  "title": "前端与桌面加载性能优化：轻量弹窗独立入口与 SPA 三层缓存",
+  "description": "将桌面置顶弹窗从 1.1MB 主 SPA 中拆出独立超轻量入口，并补齐服务端强缓存头、桌面网关静态资源磁盘缓存与固定回环端口",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-20",
+  "completedAt": "2026-12-20",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-20-desktop-popup-notify-and-agent-loop"
+      ]
+    }
+  }
+}

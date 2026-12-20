@@ -1,0 +1,32 @@
+{
+  "id": "webhook-and-windows-notification-hub",
+  "name": "webhook-and-windows-notification-hub",
+  "title": "通知中枢扩展：Webhook 接入与 Windows 系统通知接管",
+  "description": "在 V2.1 notify 与自绘浮窗基础上，扩展通用 Inbound/Outbound Webhook 接入，并优先实现 Windows 系统通知接管（筛选、静音、统一浮窗呈现），macOS 接管作为低优先级二期预研",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-20",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-20-desktop-popup-notify-and-agent-loop"
+      ]
+    }
+  }
+}
