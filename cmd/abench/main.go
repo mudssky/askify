@@ -117,13 +117,15 @@ func printUsage(w io.Writer) {
   abench reply    <item-id> [--decision approved|changes_requested|answered|dismissed] [--winner ID] [-m "说明"] [--by agent:lead] [--escalate]
   abench mode        [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
   abench storage     check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
-  abench workspace   sync [PATH] [--name NAME] [--no-sub] [--json]   (按哈希增量同步工作区任务、Spec 与日志到中心库)
+  abench workspace   sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--json]   (按哈希增量同步工作区到中心库)
+  abench workspace   hook-snippet [agent|git]   (输出非阻塞自动同步 Hook 模板)
   abench healthcheck [--url http://127.0.0.1:4173/api/health] [--timeout 3s]   (容器与守护进程健康检查)
   abench mcp         [--server http://127.0.0.1:4173]
 
 环境变量:
   ABENCH_SERVER      默认服务端地址（如 http://127.0.0.1:4173）
   ABENCH_TOKEN       鉴权 Bearer Token（非 loopback 监听时必填）
+  ABENCH_SYNC_ON_PUSH 开启后 ask/push 时顺手静默增量同步当前工作区（true/1）
   ABENCH_SERVE_HOST  --serve-assets 临时托管对外 IP/域名覆盖
   ABENCH_DATA_DIR    覆盖数据目录（默认 ~/.local/share/agent-bench）
   ABENCH_CONFIG_DIR  覆盖配置目录（默认 ~/.config/agent-bench）`)
@@ -460,6 +462,7 @@ func runAsk(args []string, ioSet cliIO) error {
 	if err != nil {
 		return err
 	}
+	syncNearestWorkspaceBestEffort(client)
 
 	if noWait || item.Status.IsTerminal() {
 		return writePrettyJSON(ioSet.out, item)
@@ -792,6 +795,7 @@ func runPush(args []string, ioSet cliIO) error {
 	if err != nil {
 		return err
 	}
+	syncNearestWorkspaceBestEffort(client)
 
 	if !waitFlag || item.Status.IsTerminal() {
 		fmt.Fprintf(ioSet.err, "pushed %s -> %s\n", item.ID, client.itemPreviewURL(item.ID))

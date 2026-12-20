@@ -24,6 +24,7 @@ type apiClient struct {
 	token           string
 	maxFileBytes    int64
 	maxArchiveBytes int64
+	syncOnPush      bool
 	http            *http.Client
 }
 
@@ -63,6 +64,7 @@ func newAPIClient(serverFlag, tokenFlag, configPath string) *apiClient {
 		token:           token,
 		maxFileBytes:    cfg.Storage.MaxFileBytes(),
 		maxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
+		syncOnPush:      cfg.SyncOnPush,
 		http:            &http.Client{},
 	}
 }

@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -315,5 +317,125 @@ func TestCLIWorkspaceSyncIncremental(t *testing.T) {
 	second := runSync()
 	if second.TasksUpserted != 0 || second.DocsUpserted != 0 || second.SpecsUpserted != 0 {
 		t.Fatalf("expected 0 upserts on unchanged second cli sync, got %+v", second)
+	}
+}
+
+func TestCLIWorkspaceLiveTrackingFeatures(t *testing.T) {
+	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	wsReg, err := workspace.NewRegistryWithDB(filepath.Join(dataDir, "workspaces.db"), nil)
+	if err != nil {
+		t.Fatalf("NewRegistryWithDB failed: %v", err)
+	}
+	t.Cleanup(func() { _ = wsReg.Close() })
+
+	srv := server.New(server.Options{
+		Store:      store,
+		Workspaces: wsReg,
+		Version:    "test",
+	})
+
+	var postSyncCount atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/workspaces/sync" {
+			postSyncCount.Add(1)
+		}
+		srv.ServeHTTP(w, r)
+	}))
+	defer ts.Close()
+
+	// 1. 构建工作区及其深层子目录
+	wsRoot := t.TempDir()
+	taskDir := filepath.Join(wsRoot, ".fernflow", "tasks", "12-20-live")
+	subDir := filepath.Join(wsRoot, "apps", "web", "src")
+	_ = os.MkdirAll(taskDir, 0o755)
+	_ = os.MkdirAll(subDir, 0o755)
+	_ = os.WriteFile(filepath.Join(taskDir, "task.json"),
+		[]byte(`{"id":"12-20-live","title":"Live Sync","status":"in_progress"}`), 0o600)
+
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	if err := os.Chdir(subDir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	// 省略 PATH 从子目录执行 + 显式 --id + --quiet
+	var out1, err1 bytes.Buffer
+	if err := runCLI([]string{
+		"workspace", "sync",
+		"--id", "explicit-team-ws",
+		"--no-sub",
+		"--quiet",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(""), out: &out1, err: &err1}); err != nil {
+		t.Fatalf("first quiet sync failed: %v (stderr=%s)", err, err1.String())
+	}
+	if out1.Len() != 0 {
+		t.Fatalf("expected 0 stdout with --quiet, got %q", out1.String())
+	}
+	if postSyncCount.Load() != 1 {
+		t.Fatalf("expected 1 POST /api/workspaces/sync on first sync, got %d", postSyncCount.Load())
+	}
+	if _, err := wsReg.Overview("explicit-team-ws", 7); err != nil {
+		t.Fatalf("expected workspace registered under explicit-team-ws, err=%v", err)
+	}
+
+	// 2. 无变更二次执行 --quiet：应 0 POST、0 stdout
+	var out2, err2 bytes.Buffer
+	if err := runCLI([]string{
+		"workspace", "sync",
+		"--id", "explicit-team-ws",
+		"--no-sub",
+		"--quiet",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(""), out: &out2, err: &err2}); err != nil {
+		t.Fatalf("second quiet sync failed: %v (stderr=%s)", err, err2.String())
+	}
+	if out2.Len() != 0 {
+		t.Fatalf("expected 0 stdout on unchanged --quiet sync, got %q", out2.String())
+	}
+	if postSyncCount.Load() != 1 {
+		t.Fatalf("expected 0 additional POST on unchanged sync (total 1), got %d", postSyncCount.Load())
+	}
+
+	// 3. hook-snippet 输出 Agent 与 Git 非阻塞模板
+	var snippetOut, snippetErr bytes.Buffer
+	if err := runCLI([]string{"workspace", "hook-snippet"}, cliIO{
+		in: strings.NewReader(""), out: &snippetOut, err: &snippetErr,
+	}); err != nil {
+		t.Fatalf("hook-snippet failed: %v", err)
+	}
+	snippetText := snippetOut.String()
+	if !strings.Contains(snippetText, "PostToolUse") ||
+		!strings.Contains(snippetText, "post-commit") ||
+		!strings.Contains(snippetText, "abench workspace sync --no-sub --quiet") {
+		t.Fatalf("unexpected hook-snippet output:\n%s", snippetText)
+	}
+
+	// 4. 开启 ABENCH_SYNC_ON_PUSH=true 时，abench ask --no-wait 顺手增量同步当前工作区
+	t.Setenv("ABENCH_SYNC_ON_PUSH", "true")
+	_ = os.WriteFile(filepath.Join(taskDir, "task.json"),
+		[]byte(`{"id":"12-20-live","title":"Live Sync","status":"completed"}`), 0o600)
+	beforePosts := postSyncCount.Load()
+	var askOut, askErr bytes.Buffer
+	if err := runCLI([]string{
+		"ask", "sync on push check?",
+		"--no-wait", "--no-session",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(""), out: &askOut, err: &askErr}); err != nil {
+		t.Fatalf("ask with ABENCH_SYNC_ON_PUSH failed: %v (stderr=%s)", err, askErr.String())
+	}
+	if postSyncCount.Load() != beforePosts+1 {
+		t.Fatalf("expected ABENCH_SYNC_ON_PUSH to trigger 1 workspace sync POST, before=%d after=%d",
+			beforePosts, postSyncCount.Load())
 	}
 }

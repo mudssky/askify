@@ -95,6 +95,22 @@ ABENCH_WORKSPACES="dev=/path/to/workspace" ./abench serve
 }
 ```
 
+### 工作区任务状态与归档实时跟踪（事件驱动 · 0 常驻进程）
+
+面向「单中心服务端 + 多机无状态 CLI」架构，工作机无需常驻文件监听守护进程：
+
+```bash
+# 增量同步当前工作区（省略 PATH 自动向上定位最近 .fernflow/.trellis 根；无变更直接 0 POST 跳过）
+abench workspace sync --no-sub --quiet
+
+# 一键输出非阻塞自动同步模板（Claude Code PostToolUse Hook / Git post-commit·post-merge·post-checkout）
+abench workspace hook-snippet
+```
+
+- **自动 SSE 实时刷新**：服务端仅在 SQLite 发生真实变更时广播 `workspace.updated`，浏览器与桌面端看板自动静默刷新，不关闭文档抽屉、不重置筛选条件。
+- **多机同仓合并与防旧覆盖**：同一仓库在不同机器检出时自动按脱敏后的 Git `origin` URL（`repo_key`）合并为一个工作区（无 Git remote 时可用 `--id <name>` 指定），跨机同步自动保护较新的状态修改与归档，防止未拉取代码的旧机器回退新状态。
+- **可选顺手同步**：在配置中设置 `"sync_on_push": true` 或环境变量 `ABENCH_SYNC_ON_PUSH=true`，即可在 `abench ask` / `push` 时顺手静默增量同步当前工作区。
+
 ### 桌面客户端（V2.0 · Wails v3.1.0 + 内容寻址本地磁盘缓存）
 
 桌面客户端位于独立 Go 子模块 `desktop/`（不污染根目录 `go.mod` 与服务端纯 Go 零 CGO 构建），与浏览器端共享 **100% 同一套 `web/` 前端代码**：
