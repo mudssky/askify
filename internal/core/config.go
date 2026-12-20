@@ -8,15 +8,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
 
 const (
-	DefaultListenAddr        = "127.0.0.1:4173"
-	DefaultMaxFileMB         = 20
-	DefaultMaxArchiveMB      = 50
-	DefaultDesktopCacheMaxMB = 2048
+	DefaultListenAddr         = "127.0.0.1:4173"
+	DefaultMaxFileMB          = 20
+	DefaultMaxArchiveMB       = 50
+	DefaultDesktopCacheMaxMB  = 2048
+	MinDesktopCacheMaxMB      = 64
+	MaxDesktopCacheMaxMB      = 65536
+	DefaultDesktopGatewayPort = 41740
 )
 
 // DesktopMode 控制桌面客户端的默认连接策略。
@@ -55,33 +59,54 @@ func (m DesktopPopupMode) IsValid() bool {
 	}
 }
 
-// DesktopPopupPosition 控制桌面端独立置顶弹窗在屏幕上的停靠角落。
+// DesktopPopupPosition 控制桌面端独立置顶弹窗在屏幕工作区的九宫格定位。
 type DesktopPopupPosition string
 
 const (
-	PopupPosTopRight    DesktopPopupPosition = "top-right"
-	PopupPosBottomRight DesktopPopupPosition = "bottom-right"
+	PopupPosTopLeft      DesktopPopupPosition = "top-left"
+	PopupPosTopCenter    DesktopPopupPosition = "top-center"
+	PopupPosTopRight     DesktopPopupPosition = "top-right"
+	PopupPosCenterLeft   DesktopPopupPosition = "center-left"
+	PopupPosCenter       DesktopPopupPosition = "center"
+	PopupPosCenterRight  DesktopPopupPosition = "center-right"
+	PopupPosBottomLeft   DesktopPopupPosition = "bottom-left"
+	PopupPosBottomCenter DesktopPopupPosition = "bottom-center"
+	PopupPosBottomRight  DesktopPopupPosition = "bottom-right"
 )
 
 func (p DesktopPopupPosition) IsValid() bool {
 	switch p {
-	case PopupPosTopRight, PopupPosBottomRight:
+	case PopupPosTopLeft, PopupPosTopCenter, PopupPosTopRight,
+		PopupPosCenterLeft, PopupPosCenter, PopupPosCenterRight,
+		PopupPosBottomLeft, PopupPosBottomCenter, PopupPosBottomRight:
 		return true
 	default:
 		return false
 	}
 }
 
+// DefaultNotifyPopupPosition 返回贴合当前操作系统通知习惯的默认单向通知浮窗位置。
+func DefaultNotifyPopupPosition() DesktopPopupPosition {
+	if runtime.GOOS == "windows" {
+		return PopupPosBottomRight
+	}
+	return PopupPosTopRight
+}
+
 // DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘与独立弹窗行为配置。
 type DesktopConfig struct {
-	Mode          DesktopMode          `json:"mode,omitempty"`
-	CacheDir      string               `json:"cache_dir,omitempty"`
-	CacheMaxMB    int                  `json:"cache_max_mb,omitempty"`
-	NotifyEnabled *bool                `json:"notify_enabled,omitempty"`
-	CloseToTray   *bool                `json:"close_to_tray,omitempty"`
-	PopupMode     DesktopPopupMode     `json:"popup_mode,omitempty"`
-	PopupPosition DesktopPopupPosition `json:"popup_position,omitempty"`
-	LocalListen   string               `json:"local_listen,omitempty"`
+	Mode                DesktopMode          `json:"mode,omitempty"`
+	CacheDir            string               `json:"cache_dir,omitempty"`
+	CacheMaxMB          int                  `json:"cache_max_mb,omitempty"`
+	NotifyEnabled       *bool                `json:"notify_enabled,omitempty"`
+	CloseToTray         *bool                `json:"close_to_tray,omitempty"`
+	PopupMode           DesktopPopupMode     `json:"popup_mode,omitempty"`
+	PopupPosition       DesktopPopupPosition `json:"popup_position,omitempty"`
+	AskPopupPosition    DesktopPopupPosition `json:"ask_popup_position,omitempty"`
+	NotifyPopupPosition DesktopPopupPosition `json:"notify_popup_position,omitempty"`
+	LocalListen         string               `json:"local_listen,omitempty"`
+	// GatewayPort 指定桌面端本地回环网关首选端口（默认 41740），用于保住 WebView2 跨重启 HTTP 缓存；占用时自动回退随机端口。
+	GatewayPort int `json:"gateway_port,omitempty"`
 }
 
 func (d DesktopConfig) EffectiveNotifyEnabled() bool {
@@ -105,19 +130,39 @@ func (d DesktopConfig) EffectivePopupMode() DesktopPopupMode {
 	return PopupModeBackground
 }
 
-func (d DesktopConfig) EffectivePopupPosition() DesktopPopupPosition {
+// EffectiveAskPopupPosition 返回提问与待审条目的弹窗位置（默认居中，便于立刻专注决策）。
+func (d DesktopConfig) EffectiveAskPopupPosition() DesktopPopupPosition {
+	if d.AskPopupPosition.IsValid() {
+		return d.AskPopupPosition
+	}
+	return PopupPosCenter
+}
+
+// EffectiveNotifyPopupPosition 返回单向通知的弹窗位置（兼容旧字段 popup_position；未配置时贴合系统习惯）。
+func (d DesktopConfig) EffectiveNotifyPopupPosition() DesktopPopupPosition {
+	if d.NotifyPopupPosition.IsValid() {
+		return d.NotifyPopupPosition
+	}
 	if d.PopupPosition.IsValid() {
 		return d.PopupPosition
 	}
-	return PopupPosTopRight
+	return DefaultNotifyPopupPosition()
+}
+
+// EffectivePopupPosition 保留向后兼容，返回当前生效的单向通知弹窗位置。
+func (d DesktopConfig) EffectivePopupPosition() DesktopPopupPosition {
+	return d.EffectiveNotifyPopupPosition()
+}
+
+func (d DesktopConfig) EffectiveCacheMaxMB() int {
+	if d.CacheMaxMB <= 0 {
+		return DefaultDesktopCacheMaxMB
+	}
+	return d.CacheMaxMB
 }
 
 func (d DesktopConfig) CacheMaxBytes() int64 {
-	mb := d.CacheMaxMB
-	if mb <= 0 {
-		mb = DefaultDesktopCacheMaxMB
-	}
-	return int64(mb) * 1024 * 1024
+	return int64(d.EffectiveCacheMaxMB()) * 1024 * 1024
 }
 
 func (d DesktopConfig) EffectiveCacheDir() string {
@@ -134,17 +179,29 @@ func (d DesktopConfig) EffectiveLocalListen() string {
 	return DefaultListenAddr
 }
 
+// EffectiveGatewayPort 返回桌面本地回环网关首选端口（非法值自动回退 41740）。
+func (d DesktopConfig) EffectiveGatewayPort() int {
+	if d.GatewayPort >= 1 && d.GatewayPort <= 65535 {
+		return d.GatewayPort
+	}
+	return DefaultDesktopGatewayPort
+}
+
 func DefaultDesktopConfig() DesktopConfig {
 	notify := true
 	closeToTray := true
+	notifyPos := DefaultNotifyPopupPosition()
 	return DesktopConfig{
-		Mode:          DesktopModeAuto,
-		CacheMaxMB:    DefaultDesktopCacheMaxMB,
-		NotifyEnabled: &notify,
-		CloseToTray:   &closeToTray,
-		PopupMode:     PopupModeBackground,
-		PopupPosition: PopupPosTopRight,
-		LocalListen:   DefaultListenAddr,
+		Mode:                DesktopModeAuto,
+		CacheMaxMB:          DefaultDesktopCacheMaxMB,
+		NotifyEnabled:       &notify,
+		CloseToTray:         &closeToTray,
+		PopupMode:           PopupModeBackground,
+		PopupPosition:       notifyPos,
+		AskPopupPosition:    PopupPosCenter,
+		NotifyPopupPosition: notifyPos,
+		LocalListen:         DefaultListenAddr,
+		GatewayPort:         DefaultDesktopGatewayPort,
 	}
 }
 
@@ -430,8 +487,17 @@ func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
 	if src.PopupPosition.IsValid() {
 		dst.PopupPosition = src.PopupPosition
 	}
+	if src.AskPopupPosition.IsValid() {
+		dst.AskPopupPosition = src.AskPopupPosition
+	}
+	if src.NotifyPopupPosition.IsValid() {
+		dst.NotifyPopupPosition = src.NotifyPopupPosition
+	}
 	if src.LocalListen != "" {
 		dst.LocalListen = src.LocalListen
+	}
+	if src.GatewayPort >= 1 && src.GatewayPort <= 65535 {
+		dst.GatewayPort = src.GatewayPort
 	}
 }
 
@@ -593,6 +659,11 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) {
 		}
 	}
 	setStr("ABENCH_DESKTOP_LOCAL_LISTEN", &cfg.Desktop.LocalListen)
+	if v := strings.TrimSpace(getenv("ABENCH_DESKTOP_GATEWAY_PORT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 65535 {
+			cfg.Desktop.GatewayPort = n
+		}
+	}
 }
 
 func normalizeConfig(cfg *Config) {
@@ -613,6 +684,9 @@ func normalizeConfig(cfg *Config) {
 	}
 	if cfg.Desktop.LocalListen == "" {
 		cfg.Desktop.LocalListen = DefaultListenAddr
+	}
+	if cfg.Desktop.GatewayPort <= 0 || cfg.Desktop.GatewayPort > 65535 {
+		cfg.Desktop.GatewayPort = DefaultDesktopGatewayPort
 	}
 	if !cfg.Mode.DefaultMode.IsValid() {
 		cfg.Mode.DefaultMode = ModeManual

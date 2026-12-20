@@ -30,6 +30,7 @@ type Options struct {
 	Token           string
 	Version         string
 	WebFS           fs.FS
+	ReleasesDir     string
 }
 
 // Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + /mcp + 嵌入 WebUI）。
@@ -43,7 +44,13 @@ type Server struct {
 	version         string
 	bootID          string
 	uiHash          string
+	indexHTML       []byte
+	indexETag       string
+	popupHTML       []byte
+	popupETag       string
 	webFS           fs.FS
+	releasesDir     string
+	releaseHashes   releaseHashCache
 	mux             *http.ServeMux
 	handler         http.Handler
 }
@@ -62,11 +69,32 @@ func New(opts Options) *Server {
 		maxArchive = opts.MaxArchiveBytes
 	}
 
-	uiHash := ""
+	var (
+		uiHash     string
+		indexHTML  []byte
+		indexETag  string
+		popupHTML  []byte
+		popupETag  string
+	)
 	if opts.WebFS != nil {
-		if indexBytes, err := fs.ReadFile(opts.WebFS, "index.html"); err == nil {
-			sum := sha256.Sum256(indexBytes)
-			uiHash = hex.EncodeToString(sum[:6])
+		if b, err := fs.ReadFile(opts.WebFS, "index.html"); err == nil {
+			indexHTML = b
+			sum := sha256.Sum256(b)
+			indexETag = hex.EncodeToString(sum[:8])
+		}
+		if b, err := fs.ReadFile(opts.WebFS, "popup.html"); err == nil {
+			popupHTML = b
+			sum := sha256.Sum256(b)
+			popupETag = hex.EncodeToString(sum[:8])
+		}
+		if len(indexHTML) > 0 || len(popupHTML) > 0 {
+			h := sha256.New()
+			h.Write(indexHTML)
+			if len(popupHTML) > 0 {
+				h.Write([]byte{0})
+				h.Write(popupHTML)
+			}
+			uiHash = hex.EncodeToString(h.Sum(nil)[:6])
 		}
 	}
 
@@ -80,7 +108,12 @@ func New(opts Options) *Server {
 		version:         ver,
 		bootID:          fmt.Sprintf("%d", time.Now().UTC().UnixNano()),
 		uiHash:          uiHash,
+		indexHTML:       indexHTML,
+		indexETag:       indexETag,
+		popupHTML:       popupHTML,
+		popupETag:       popupETag,
 		webFS:           opts.WebFS,
+		releasesDir:     strings.TrimSpace(opts.ReleasesDir),
 		mux:             http.NewServeMux(),
 	}
 
@@ -153,6 +186,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/workspaces/{id}/tasks", s.handleWorkspaceTasks)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)
+
+	// 桌面端自更新产物分发接口（按 <dataDir>/releases 目录扫描或 manifest.json 提供最新版本与二进制下载）。
+	s.mux.HandleFunc("GET /api/desktop/release", s.handleDesktopReleaseLatest)
+	s.mux.HandleFunc("GET /api/desktop/release/download/{filename}", s.handleDesktopReleaseDownload)
 
 	// Streamable HTTP MCP 端点（由 mcp.go 实现）。
 	s.mux.HandleFunc("POST /mcp", s.handleMCPPost)
@@ -440,8 +477,17 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reqPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-	if reqPath == "" {
-		reqPath = "index.html"
+	if reqPath == "" || reqPath == "index.html" {
+		if len(s.indexHTML) == 0 {
+			writeJSONError(w, http.StatusNotFound, "web ui index.html not found")
+			return
+		}
+		serveHTMLWithETag(w, r, s.indexHTML, s.indexETag)
+		return
+	}
+	if reqPath == "popup.html" && len(s.popupHTML) > 0 {
+		serveHTMLWithETag(w, r, s.popupHTML, s.popupETag)
+		return
 	}
 
 	// 检查精确静态资源文件；未命中时回落至 SPA 入口 index.html。
@@ -449,19 +495,59 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 		info, statErr := f.Stat()
 		_ = f.Close()
 		if statErr == nil && !info.IsDir() {
+			switch {
+			case strings.HasPrefix(reqPath, "assets/"):
+				// Vite 产出的 /assets/* 均带内容哈希，允许浏览器与桌面网关强缓存 1 年。
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			case strings.HasSuffix(strings.ToLower(reqPath), ".html"):
+				w.Header().Set("Cache-Control", "no-cache")
+			default:
+				w.Header().Set("Cache-Control", "public, max-age=3600")
+			}
 			http.FileServer(http.FS(s.webFS)).ServeHTTP(w, r)
 			return
 		}
 	}
 
-	indexBytes, err := fs.ReadFile(s.webFS, "index.html")
-	if err != nil {
+	if len(s.indexHTML) == 0 {
 		writeJSONError(w, http.StatusNotFound, "web ui index.html not found")
 		return
 	}
+	serveHTMLWithETag(w, r, s.indexHTML, s.indexETag)
+}
+
+func serveHTMLWithETag(w http.ResponseWriter, r *http.Request, data []byte, etag string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	if etag != "" {
+		quoted := `"` + etag + `"`
+		w.Header().Set("ETag", quoted)
+		if etagMatches(r.Header.Get("If-None-Match"), quoted) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(indexBytes)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
+func etagMatches(headerVal, target string) bool {
+	if headerVal == "" || target == "" {
+		return false
+	}
+	for _, part := range strings.Split(headerVal, ",") {
+		cand := strings.TrimSpace(part)
+		if cand == "*" {
+			return true
+		}
+		cand = strings.TrimPrefix(cand, "W/")
+		if cand == target {
+			return true
+		}
+	}
+	return false
 }
 
 func decodeJSONBody(r *http.Request, dst any) error {

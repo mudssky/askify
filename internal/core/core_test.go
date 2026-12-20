@@ -497,6 +497,8 @@ func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
 			"cache_max_mb": 4096,
 			"notify_enabled": false,
 			"close_to_tray": false,
+			"ask_popup_position": "top-center",
+			"notify_popup_position": "bottom-left",
 			"local_listen": "127.0.0.1:5173"
 		}
 	}`
@@ -534,6 +536,16 @@ func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
 	}
 	if cfg.Desktop.LocalListen != "127.0.0.1:6173" {
 		t.Fatalf("desktop.local_listen = %q, want 127.0.0.1:6173", cfg.Desktop.LocalListen)
+	}
+	if cfg.Desktop.EffectiveAskPopupPosition() != PopupPosTopCenter {
+		t.Fatalf("ask_popup_position = %q, want top-center", cfg.Desktop.EffectiveAskPopupPosition())
+	}
+	if cfg.Desktop.EffectiveNotifyPopupPosition() != PopupPosBottomLeft {
+		t.Fatalf("notify_popup_position = %q, want bottom-left", cfg.Desktop.EffectiveNotifyPopupPosition())
+	}
+	defDesktop := DefaultDesktopConfig()
+	if defDesktop.EffectiveAskPopupPosition() != PopupPosCenter || defDesktop.EffectiveNotifyPopupPosition() != DefaultNotifyPopupPosition() {
+		t.Fatalf("unexpected default desktop popup positions: %+v", defDesktop)
 	}
 
 	// SaveConfig -> LoadConfig round-trip 保留 desktop 配置

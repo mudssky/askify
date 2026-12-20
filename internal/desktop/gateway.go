@@ -15,7 +15,6 @@ import (
 
 	"github.com/mudssky/agent-bench/internal/blob"
 	"github.com/mudssky/agent-bench/internal/cache"
-	"github.com/mudssky/agent-bench/internal/core"
 )
 
 type gatewayServer struct {
@@ -29,8 +28,21 @@ type gatewayServer struct {
 	blobClient     *http.Client
 }
 
+func listenPreferredGateway(preferredPort int) (net.Listener, error) {
+	if preferredPort >= 1 && preferredPort <= 65535 {
+		if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", preferredPort)); err == nil {
+			return ln, nil
+		}
+	}
+	return net.Listen("tcp", "127.0.0.1:0")
+}
+
 func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ctrl.mu.RLock()
+	preferredPort := ctrl.cfg.Desktop.EffectiveGatewayPort()
+	ctrl.mu.RUnlock()
+
+	ln, err := listenPreferredGateway(preferredPort)
 	if err != nil {
 		return nil, err
 	}
@@ -76,12 +88,19 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	// V2.1 桌面增强 API 命名空间（供前端设置页与自绘浮窗零 Wails SDK 通信使用）
 	mux.HandleFunc("GET /_desktop/api/status", gw.handleStatus)
 	mux.HandleFunc("GET /_desktop/api/popup-event", gw.handlePopupEvent)
+	mux.HandleFunc("POST /_desktop/api/connect", gw.handleConnect)
+	mux.HandleFunc("POST /_desktop/api/cache/clear", gw.handleCacheClear)
 	mux.HandleFunc("POST /_desktop/api/prefs", gw.handlePrefs)
 	mux.HandleFunc("POST /_desktop/api/test-popup", gw.handleTestPopup)
 	mux.HandleFunc("POST /_desktop/api/open-main", gw.handleOpenMain)
 	mux.HandleFunc("POST /_desktop/api/dismiss-popup", gw.handleDismissPopup)
+	mux.HandleFunc("POST /_desktop/api/popup/ready", gw.handlePopupReady)
+	mux.HandleFunc("POST /_desktop/api/popup/drag", gw.handlePopupDrag)
+	mux.HandleFunc("POST /_desktop/api/update/check", gw.handleUpdateCheck)
+	mux.HandleFunc("POST /_desktop/api/update/apply", gw.handleUpdateApply)
 	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
 	mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", gw.handleBlobProxy)
+	mux.HandleFunc("GET /assets/{subpath...}", gw.handleAssetProxy)
 	mux.HandleFunc("/", gw.handleUpstreamProxy)
 
 	gw.httpServer = &http.Server{
@@ -168,17 +187,12 @@ func (g *gatewayServer) handlePrefs(w http.ResponseWriter, r *http.Request) {
 	if !g.verifyDesktopMutation(w, r) {
 		return
 	}
-	var payload struct {
-		NotifyEnabled *bool                      `json:"notify_enabled,omitempty"`
-		CloseToTray   *bool                      `json:"close_to_tray,omitempty"`
-		PopupMode     *core.DesktopPopupMode     `json:"popup_mode,omitempty"`
-		PopupPosition *core.DesktopPopupPosition `json:"popup_position,omitempty"`
-	}
+	var payload PrefsPatch
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
 		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "请求体 JSON 格式错误"})
 		return
 	}
-	if err := g.ctrl.UpdatePrefs(payload.NotifyEnabled, payload.CloseToTray, payload.PopupMode, payload.PopupPosition); err != nil {
+	if err := g.ctrl.UpdatePrefs(payload); err != nil {
 		if strings.Contains(err.Error(), "无效的") {
 			writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -202,7 +216,13 @@ func (g *gatewayServer) handleTestPopup(w http.ResponseWriter, r *http.Request) 
 	if !g.verifyDesktopMutation(w, r) {
 		return
 	}
-	ev := g.ctrl.TriggerTestPopup()
+	var payload struct {
+		Kind string `json:"kind,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	ev := g.ctrl.TriggerTestPopup(payload.Kind)
 	writeDesktopJSON(w, http.StatusOK, ev)
 }
 
@@ -226,6 +246,47 @@ func (g *gatewayServer) handleDismissPopup(w http.ResponseWriter, r *http.Reques
 	}
 	g.ctrl.RequestDismissPopup()
 	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handlePopupReady(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		ID string `json:"id,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	g.ctrl.RequestPopupReady(payload.ID)
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handlePopupDrag(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	g.ctrl.RequestDragPopup()
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	_, _ = g.ctrl.CheckForUpdate(r.Context())
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	if _, err := g.ctrl.StartApplyUpdate(); err != nil {
+		writeDesktopJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusAccepted, g.ctrl.Snapshot())
 }
 
 func (g *gatewayServer) verifyDesktopMutation(w http.ResponseWriter, r *http.Request) bool {
@@ -309,6 +370,64 @@ func (g *gatewayServer) handleBlobProxy(w http.ResponseWriter, r *http.Request) 
 	if err := diskCache.ServeOrFetch(w, r, blobID, cacheSubPath, fetchFn); err != nil {
 		writeDesktopJSON(w, http.StatusBadGateway, map[string]string{
 			"error": fmt.Sprintf("读取资产失败: %v", err),
+		})
+	}
+}
+
+// handleAssetProxy 将前端带内容哈希的 /assets/* 静态资源接入本地 DiskCache：
+// 远端模式首次拉取后即落盘，后续重启桌面或打开弹窗完全零远端请求，并携带 immutable 强缓存头。
+func (g *gatewayServer) handleAssetProxy(w http.ResponseWriter, r *http.Request) {
+	targetURL, token, _, localKind, connected := g.ctrl.activeUpstream()
+	if !connected {
+		writeDesktopJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "desktop gateway not connected"})
+		return
+	}
+	// 本机内嵌服务直接由内存 embed.FS 提供，无需二次写磁盘。
+	if localKind == LocalKindEmbedded {
+		g.proxyTo(w, r, targetURL, token)
+		return
+	}
+
+	subPath := r.PathValue("subpath")
+	cleanSub, err := blob.CleanSubPath(subPath)
+	if err != nil || cleanSub == "" {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "非法静态资源路径"})
+		return
+	}
+
+	g.ctrl.mu.RLock()
+	diskCache := g.ctrl.cache
+	g.ctrl.mu.RUnlock()
+	if diskCache == nil {
+		g.proxyTo(w, r, targetURL, token)
+		return
+	}
+
+	upstreamPath := r.URL.EscapedPath()
+	fetchFn := func(ctx context.Context) (*cache.FetchResult, error) {
+		upReq, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL+upstreamPath, nil)
+		if err != nil {
+			return nil, err
+		}
+		if token != "" {
+			upReq.Header.Set("Authorization", "Bearer "+token)
+		}
+		// 刻意不透传 Range / If-* / Cookie，确保首次完整回源落盘。
+		resp, err := g.blobClient.Do(upReq)
+		if err != nil {
+			return nil, err
+		}
+		return &cache.FetchResult{
+			StatusCode:  resp.StatusCode,
+			ContentType: resp.Header.Get("Content-Type"),
+			Header:      resp.Header,
+			Body:        resp.Body,
+		}, nil
+	}
+
+	if err := diskCache.ServeOrFetchAsset(w, r, cleanSub, fetchFn); err != nil {
+		writeDesktopJSON(w, http.StatusBadGateway, map[string]string{
+			"error": fmt.Sprintf("读取静态资源失败: %v", err),
 		})
 	}
 }

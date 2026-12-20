@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	popupMarginPx = 16
-	popupItemW    = 408
-	popupItemH    = 336
-	popupNoticeW  = 388
-	popupNoticeH  = 196
+	popupMarginPx       = 16
+	popupItemW          = 408
+	popupItemH          = 336
+	popupNoticeW        = 388
+	popupNoticeH        = 196
+	popupRevealFallback = 1200 * time.Millisecond
 )
 
 type popupController struct {
@@ -27,8 +28,15 @@ type popupController struct {
 	mainWinPtr *atomic.Pointer[application.WebviewWindow]
 	quitting   *atomic.Bool
 
-	mu  sync.Mutex
-	win *application.WebviewWindow
+	mu             sync.Mutex
+	win            *application.WebviewWindow
+	seq            uint64
+	pendingVisible bool
+	pendingID      string
+	pendingW       int
+	pendingH       int
+	pendingX       int
+	pendingY       int
 }
 
 func newPopupController(
@@ -67,10 +75,12 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 			}
 		}
 
-		w, h := popupDimensions(ev.Kind)
-		x, y := pc.computePosition(w, h)
+		w, h := popupDimensions(ev)
+		x, y := pc.computePosition(ev, w, h)
+		// 优先加载零 React 的独立超轻量入口 /popup.html；若对接旧版远端（无该文件），
+		// 远端 SPA fallback 返回 index.html 时仍可借由 ?popup=1 优雅回退至旧版 PopupView。
 		targetURL := fmt.Sprintf(
-			"%s/?popup=1&kind=%s&id=%s&ts=%d",
+			"%s/popup.html?popup=1&kind=%s&id=%s&ts=%d",
 			gw,
 			url.QueryEscape(string(ev.Kind)),
 			url.QueryEscape(ev.ID),
@@ -78,20 +88,30 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 		)
 
 		pc.mu.Lock()
+		pc.seq++
+		seq := pc.seq
+		pc.pendingVisible = true
+		pc.pendingID = ev.ID
+		pc.pendingW = w
+		pc.pendingH = h
+		pc.pendingX = x
+		pc.pendingY = y
+
 		win := pc.win
 		if win == nil {
 			win = pc.app.Window.NewWithOptions(application.WebviewWindowOptions{
-				Name:          "popup",
-				Title:         "agent-bench 通知",
-				Width:         w,
-				Height:        h,
-				X:             x,
-				Y:             y,
-				Frameless:     true,
-				AlwaysOnTop:   true,
-				DisableResize: true,
-				Hidden:        true,
-				URL:           targetURL,
+				Name:             "popup",
+				Title:            "agent-bench 通知",
+				Width:            w,
+				Height:           h,
+				X:                x,
+				Y:                y,
+				Frameless:        true,
+				AlwaysOnTop:      true,
+				DisableResize:    true,
+				Hidden:           true,
+				BackgroundColour: application.NewRGB(251, 250, 248),
+				URL:              targetURL,
 				Windows: application.WindowsWindow{
 					HiddenOnTaskbar: true,
 				},
@@ -101,17 +121,90 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 			})
 			win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 				if pc.quitting == nil || !pc.quitting.Load() {
+					pc.mu.Lock()
+					pc.pendingVisible = false
+					pc.mu.Unlock()
 					win.Hide()
 					e.Cancel()
 				}
 			})
 			pc.win = win
+			pc.mu.Unlock()
 		} else {
+			pc.mu.Unlock()
+			// 先隐藏再导航：因零 Wails JS 运行时，Wails v3 的 ExecJS 会被缓存进 pendingJS 永不执行；
+			// 而轻量独立入口 /popup.html 仅 ~12 KB gzip 且全部命中本地缓存，直接 SetURL 即可毫秒级全新换卡并彻底清空旧状态。
+			win.Hide()
 			win.SetSize(w, h)
+			win.SetPosition(x, y)
 			win.SetURL(targetURL)
 		}
+
+		// 安全兜底：若旧版前端未回调 /_desktop/api/popup/ready 或网络较慢，超时后自动显现，绝不永久隐身
+		time.AfterFunc(popupRevealFallback, func() {
+			pc.revealBySeq(seq)
+		})
+	})
+}
+
+// Reveal 在前端完成卡片首帧绘制并回调 /_desktop/api/popup/ready 后安全展示浮窗，消除 Windows WebView2 黑屏。
+func (pc *popupController) Reveal(id string) {
+	if pc == nil {
+		return
+	}
+	application.InvokeAsync(func() {
+		pc.mu.Lock()
+		if !pc.pendingVisible || pc.win == nil {
+			pc.mu.Unlock()
+			return
+		}
+		if id != "" && pc.pendingID != "" && id != pc.pendingID {
+			pc.mu.Unlock()
+			return
+		}
+		win := pc.win
+		w, h, x, y := pc.pendingW, pc.pendingH, pc.pendingX, pc.pendingY
+		pc.pendingVisible = false
 		pc.mu.Unlock()
 
+		win.SetSize(w, h)
+		win.SetPosition(x, y)
+		win.SetAlwaysOnTop(true)
+		win.Show()
+	})
+}
+
+// StartDrag 对无边框置顶浮窗发起原生系统拖动（Windows WM_NCLBUTTONDOWN/HTCAPTION、macOS performWindowDragWithEvent）。
+// 注意：HandleMessage("wails:drag") 内部会调用 InvokeSync 切回主线程，必须在独立 goroutine 中调用避免主线程重入死锁。
+func (pc *popupController) StartDrag() {
+	if pc == nil {
+		return
+	}
+	pc.mu.Lock()
+	win := pc.win
+	pc.mu.Unlock()
+	if win == nil {
+		return
+	}
+	go win.HandleMessage("wails:drag")
+}
+
+func (pc *popupController) revealBySeq(seq uint64) {
+	if pc == nil {
+		return
+	}
+	application.InvokeAsync(func() {
+		pc.mu.Lock()
+		if !pc.pendingVisible || pc.seq != seq || pc.win == nil {
+			pc.mu.Unlock()
+			return
+		}
+		win := pc.win
+		w, h, x, y := pc.pendingW, pc.pendingH, pc.pendingX, pc.pendingY
+		pc.pendingVisible = false
+		pc.mu.Unlock()
+
+		win.SetSize(w, h)
 		win.SetPosition(x, y)
 		win.SetAlwaysOnTop(true)
 		win.Show()
@@ -125,6 +218,7 @@ func (pc *popupController) Hide() {
 	}
 	application.InvokeAsync(func() {
 		pc.mu.Lock()
+		pc.pendingVisible = false
 		win := pc.win
 		pc.mu.Unlock()
 		if win != nil {
@@ -133,8 +227,18 @@ func (pc *popupController) Hide() {
 	})
 }
 
-func (pc *popupController) computePosition(w, h int) (int, int) {
-	pos := pc.ctrl.PopupPosition()
+func isAskStylePopup(ev desktop.PopupEvent) bool {
+	if ev.Kind == desktop.PopupKindItem {
+		return true
+	}
+	return ev.Kind == desktop.PopupKindTest && ev.ItemKind == core.KindAsk
+}
+
+func (pc *popupController) computePosition(ev desktop.PopupEvent, w, h int) (int, int) {
+	pos := pc.ctrl.NotifyPopupPosition()
+	if isAskStylePopup(ev) {
+		pos = pc.ctrl.AskPopupPosition()
+	}
 	var primary *application.Screen
 	if pc.app != nil && pc.app.Screen != nil {
 		primary = pc.app.Screen.GetPrimary()
@@ -142,8 +246,8 @@ func (pc *popupController) computePosition(w, h int) (int, int) {
 	return computePopupCoords(primary, pos, w, h)
 }
 
-func popupDimensions(kind desktop.PopupKind) (int, int) {
-	if kind == desktop.PopupKindItem {
+func popupDimensions(ev desktop.PopupEvent) (int, int) {
+	if isAskStylePopup(ev) {
 		return popupItemW, popupItemH
 	}
 	return popupNoticeW, popupNoticeH
@@ -154,15 +258,38 @@ func computePopupCoords(screen *application.Screen, pos core.DesktopPopupPositio
 		return 40, 40
 	}
 	wa := screen.WorkArea
-	x := wa.X + wa.Width - w - popupMarginPx
+	var x, y int
+
+	switch pos {
+	case core.PopupPosTopLeft, core.PopupPosCenterLeft, core.PopupPosBottomLeft:
+		x = wa.X + popupMarginPx
+	case core.PopupPosTopCenter, core.PopupPosCenter, core.PopupPosBottomCenter:
+		x = wa.X + (wa.Width-w)/2
+	default:
+		// top-right / center-right / bottom-right
+		x = wa.X + wa.Width - w - popupMarginPx
+	}
+
+	switch pos {
+	case core.PopupPosTopLeft, core.PopupPosTopCenter, core.PopupPosTopRight:
+		y = wa.Y + popupMarginPx
+	case core.PopupPosCenterLeft, core.PopupPosCenter, core.PopupPosCenterRight:
+		y = wa.Y + (wa.Height-h)/2
+	default:
+		// bottom-left / bottom-center / bottom-right
+		y = wa.Y + wa.Height - h - popupMarginPx
+	}
+
+	maxX := wa.X + wa.Width - w
+	if x > maxX {
+		x = maxX
+	}
 	if x < wa.X {
 		x = wa.X
 	}
-	var y int
-	if pos == core.PopupPosBottomRight {
-		y = wa.Y + wa.Height - h - popupMarginPx
-	} else {
-		y = wa.Y + popupMarginPx
+	maxY := wa.Y + wa.Height - h
+	if y > maxY {
+		y = maxY
 	}
 	if y < wa.Y {
 		y = wa.Y

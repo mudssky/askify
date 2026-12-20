@@ -21,12 +21,13 @@ type trayController struct {
 	openSetup  func()
 	quitApp    func()
 
-	mu           sync.Mutex
-	statusItem   *application.MenuItem
-	openItem     *application.MenuItem
-	remoteItem   *application.MenuItem
-	localItem    *application.MenuItem
-	cacheStatIt  *application.MenuItem
+	mu          sync.Mutex
+	statusItem  *application.MenuItem
+	openItem    *application.MenuItem
+	updateItem  *application.MenuItem
+	remoteItem  *application.MenuItem
+	localItem   *application.MenuItem
+	cacheStatIt *application.MenuItem
 }
 
 func newTrayController(
@@ -58,41 +59,51 @@ func newTrayController(
 	tc.openItem = tc.menu.Add("打开工作台").OnClick(func(_ *application.Context) {
 		tc.openMain()
 	})
-	tc.menu.Add("连接与缓存设置…").OnClick(func(_ *application.Context) {
+	tc.menu.Add("桌面与连接设置…").OnClick(func(_ *application.Context) {
 		tc.openSetup()
 	})
-	tc.menu.Add("发送测试弹窗").OnClick(func(_ *application.Context) {
-		go func() {
-			tc.ctrl.TriggerTestPopup()
-		}()
+	tc.updateItem = tc.menu.Add("检查桌面端更新").OnClick(func(_ *application.Context) {
+		go tc.handleUpdateClick()
 	})
 
 	tc.menu.AddSeparator()
 
-	tc.remoteItem = tc.menu.AddCheckbox("远端模式", false).OnClick(func(_ *application.Context) {
+	modeSub := tc.menu.AddSubmenu("连接模式")
+	tc.remoteItem = modeSub.AddCheckbox("远端模式", false).OnClick(func(_ *application.Context) {
 		go tc.switchToRemote()
 	})
-	tc.localItem = tc.menu.AddCheckbox("本机模式", false).OnClick(func(_ *application.Context) {
+	tc.localItem = modeSub.AddCheckbox("本机模式", false).OnClick(func(_ *application.Context) {
 		go tc.switchToLocal()
 	})
 
-	tc.menu.AddSeparator()
-
-	tc.cacheStatIt = tc.menu.Add("缓存：0 B").SetEnabled(false)
-	tc.menu.Add("清空本地缓存").OnClick(func(_ *application.Context) {
+	toolsSub := tc.menu.AddSubmenu("工具与维护")
+	toolsSub.Add("测试提问弹窗").OnClick(func(_ *application.Context) {
+		go func() {
+			tc.ctrl.TriggerTestPopup("ask")
+		}()
+	})
+	toolsSub.Add("测试通知弹窗").OnClick(func(_ *application.Context) {
+		go func() {
+			tc.ctrl.TriggerTestPopup("notify")
+		}()
+	})
+	toolsSub.AddSeparator()
+	tc.cacheStatIt = toolsSub.Add("缓存：0 B").SetEnabled(false)
+	toolsSub.Add("清空本地缓存").OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.ClearCache()
 			tc.Update(tc.ctrl.Snapshot())
 		}()
 	})
-
-	tc.menu.AddSeparator()
-
-	tc.menu.Add("在浏览器打开").OnClick(func(_ *application.Context) {
+	toolsSub.AddSeparator()
+	toolsSub.Add("在浏览器打开").OnClick(func(_ *application.Context) {
 		if gw := tc.ctrl.GatewayURL(); gw != "" {
 			_ = tc.app.Browser.OpenURL(gw + "/")
 		}
 	})
+
+	tc.menu.AddSeparator()
+
 	tc.menu.Add("退出 agent-bench").OnClick(func(_ *application.Context) {
 		tc.quitApp()
 	})
@@ -121,6 +132,20 @@ func (tc *trayController) switchToRemote() {
 		return
 	}
 	tc.openMain()
+}
+
+func (tc *trayController) handleUpdateClick() {
+	snap := tc.ctrl.Snapshot()
+	if snap.Update.Status == desktop.UpdateStatusAvailable {
+		_, _ = tc.ctrl.StartApplyUpdate()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	st, err := tc.ctrl.CheckForUpdate(ctx)
+	if err == nil && st.Status == desktop.UpdateStatusAvailable {
+		tc.openSetup()
+	}
 }
 
 func (tc *trayController) switchToLocal() {
@@ -186,6 +211,28 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		cacheUsed := formatCompactBytes(snap.Cache.TotalBytes)
 		cacheMax := formatCompactBytes(snap.Cache.MaxBytes)
 		tc.cacheStatIt.SetLabel(fmt.Sprintf("缓存：%s / %s（%d 项）", cacheUsed, cacheMax, snap.Cache.EntryCount))
+		if tc.updateItem != nil {
+			switch snap.Update.Status {
+			case desktop.UpdateStatusAvailable:
+				tc.updateItem.SetLabel("发现新版 · 点击更新并重启")
+				tc.updateItem.SetEnabled(true)
+			case desktop.UpdateStatusDownloading:
+				tc.updateItem.SetLabel(fmt.Sprintf("正在下载更新（%d%%）…", snap.Update.Progress))
+				tc.updateItem.SetEnabled(false)
+			case desktop.UpdateStatusApplying:
+				tc.updateItem.SetLabel("正在替换并重启…")
+				tc.updateItem.SetEnabled(false)
+			case desktop.UpdateStatusChecking:
+				tc.updateItem.SetLabel("正在检查更新…")
+				tc.updateItem.SetEnabled(false)
+			case desktop.UpdateStatusUpToDate:
+				tc.updateItem.SetLabel("检查桌面端更新（已是最新）")
+				tc.updateItem.SetEnabled(true)
+			default:
+				tc.updateItem.SetLabel("检查桌面端更新")
+				tc.updateItem.SetEnabled(true)
+			}
+		}
 		tc.menu.Update()
 	})
 }

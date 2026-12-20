@@ -174,3 +174,99 @@ func TestDiskCacheLRUEvictionAndNon200Passthrough(t *testing.T) {
 		t.Fatalf("expected empty cache after Clear, got %+v", st)
 	}
 }
+
+func TestDiskCacheSetMaxBytesEvictsImmediately(t *testing.T) {
+	dc, err := NewDiskCache(t.TempDir(), 500)
+	if err != nil {
+		t.Fatalf("NewDiskCache failed: %v", err)
+	}
+
+	put := func(id string, size int) {
+		req := httptest.NewRequest(http.MethodGet, "/api/blobs/"+id, nil)
+		rec := httptest.NewRecorder()
+		err := dc.ServeOrFetch(rec, req, id, "", func(ctx context.Context) (*FetchResult, error) {
+			return &FetchResult{
+				StatusCode:  http.StatusOK,
+				ContentType: "application/octet-stream",
+				Body:        io.NopCloser(strings.NewReader(strings.Repeat("x", size))),
+			}, nil
+		})
+		if err != nil {
+			t.Fatalf("put %s failed: %v", id, err)
+		}
+	}
+
+	put("f-1111111111111111", 120)
+	time.Sleep(5 * time.Millisecond)
+	put("f-2222222222222222", 120)
+	time.Sleep(5 * time.Millisecond)
+	put("f-3333333333333333", 120)
+
+	if st := dc.Stats(); st.EntryCount != 3 || st.TotalBytes != 360 {
+		t.Fatalf("expected 3 entries (360B), got %+v", st)
+	}
+
+	// 动态调小上限到 250B，应立即淘汰最老条目并更新 MaxBytes
+	dc.SetMaxBytes(250)
+	st := dc.Stats()
+	if st.MaxBytes != 250 {
+		t.Fatalf("MaxBytes = %d, want 250", st.MaxBytes)
+	}
+	if st.TotalBytes > 250 || st.EntryCount != 2 {
+		t.Fatalf("expected immediate LRU eviction to <=250B (2 entries), got %+v", st)
+	}
+}
+
+func TestDiskCacheServeOrFetchAsset(t *testing.T) {
+	dc, err := NewDiskCache(t.TempDir(), 4096)
+	if err != nil {
+		t.Fatalf("NewDiskCache: %v", err)
+	}
+
+	// 1. 非法路径穿越必须被拒绝
+	if _, _, err := AssetCacheKey("../secret.js"); err == nil {
+		t.Fatalf("expected path traversal rejection")
+	}
+	if _, _, err := AssetCacheKey(""); err == nil {
+		t.Fatalf("expected empty asset path rejection")
+	}
+
+	// 2. 首次回源 MISS + immutable 强缓存头，二次直接命中 HIT 且零回源
+	var calls int
+	fetch := func(_ context.Context) (*FetchResult, error) {
+		calls++
+		return &FetchResult{
+			StatusCode:  http.StatusOK,
+			ContentType: "application/javascript; charset=utf-8",
+			Body:        io.NopCloser(strings.NewReader("export const ok = 1;")),
+		}, nil
+	}
+
+	rec1 := httptest.NewRecorder()
+	req1 := httptest.NewRequest(http.MethodGet, "/assets/popup-aaa111.js", nil)
+	if err := dc.ServeOrFetchAsset(rec1, req1, "popup-aaa111.js", fetch); err != nil {
+		t.Fatalf("first ServeOrFetchAsset: %v", err)
+	}
+	if rec1.Code != http.StatusOK || rec1.Header().Get("X-ABench-Cache") != "MISS" {
+		t.Fatalf("unexpected first response: code=%d cache=%q", rec1.Code, rec1.Header().Get("X-ABench-Cache"))
+	}
+	if got := rec1.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Fatalf("Cache-Control = %q, want immutable", got)
+	}
+
+	rec2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest(http.MethodGet, "/assets/popup-aaa111.js", nil)
+	if err := dc.ServeOrFetchAsset(rec2, req2, "popup-aaa111.js", fetch); err != nil {
+		t.Fatalf("second ServeOrFetchAsset: %v", err)
+	}
+	if rec2.Code != http.StatusOK || rec2.Header().Get("X-ABench-Cache") != "HIT" {
+		t.Fatalf("unexpected second response: code=%d cache=%q", rec2.Code, rec2.Header().Get("X-ABench-Cache"))
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1 fetch call, got %d", calls)
+	}
+	if rec2.Body.String() != "export const ok = 1;" {
+		t.Fatalf("unexpected body: %q", rec2.Body.String())
+	}
+}
+

@@ -342,6 +342,9 @@ func renderSetupPage(initial Snapshot) string {
         <div class="bar"><span id="cacheBar"></span></div>
         <div class="mono" id="cacheDirVal">缓存目录：—</div>
         <div class="btn-row">
+          <label for="cacheMaxInput" class="mono" style="color:var(--ab-ink);font-weight:600">容量上限 (MB)</label>
+          <input id="cacheMaxInput" type="number" min="64" max="65536" step="128" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px" />
+          <button id="saveCacheMaxBtn" type="button">保存上限</button>
           <button id="clearCacheBtn" type="button">清空本地缓存</button>
           <button id="refreshBtn" type="button">刷新状态</button>
         </div>
@@ -352,9 +355,9 @@ func renderSetupPage(initial Snapshot) string {
         <div class="toggle-row">
           <div>
             <strong>桌面置顶自绘弹窗</strong>
-            <div class="mono">新待审条目或 abench notify 到达时，在屏幕角落弹出置顶浮窗（支持快捷回复，不受系统勿扰静音影响）</div>
+            <div class="mono">新待审条目或 abench notify 到达时，弹出置顶浮窗（支持快捷回复与音效，不受系统勿扰静音影响）</div>
           </div>
-          <select id="popupModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px">
+          <select id="popupModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
             <option value="background">仅主窗后台/失焦时弹出（推荐）</option>
             <option value="always">始终弹出</option>
             <option value="off">关闭自绘弹窗</option>
@@ -362,11 +365,35 @@ func renderSetupPage(initial Snapshot) string {
         </div>
         <div class="toggle-row">
           <div>
-            <strong>浮窗停靠位置</strong>
-            <div class="mono">按主显示器可用工作区自动避让任务栏与菜单栏</div>
+            <strong>提问 / 待审弹窗位置</strong>
+            <div class="mono">Ask 提问与审阅确认弹窗默认居中展示，可按需调整到屏幕任意九宫格区域</div>
           </div>
-          <select id="popupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px">
-            <option value="top-right">右上角（默认）</option>
+          <select id="askPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
+            <option value="top-left">左上角</option>
+            <option value="top-center">顶部居中</option>
+            <option value="top-right">右上角</option>
+            <option value="center-left">左侧居中</option>
+            <option value="center">屏幕正中（默认）</option>
+            <option value="center-right">右侧居中</option>
+            <option value="bottom-left">左下角</option>
+            <option value="bottom-center">底部居中</option>
+            <option value="bottom-right">右下角</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>单向通知弹窗位置</strong>
+            <div class="mono">abench notify 轻提醒贴合系统通知习惯（Windows 默认右下角，macOS/Linux 默认右上角）</div>
+          </div>
+          <select id="notifyPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
+            <option value="top-left">左上角</option>
+            <option value="top-center">顶部居中</option>
+            <option value="top-right">右上角</option>
+            <option value="center-left">左侧居中</option>
+            <option value="center">屏幕正中</option>
+            <option value="center-right">右侧居中</option>
+            <option value="bottom-left">左下角</option>
+            <option value="bottom-center">底部居中</option>
             <option value="bottom-right">右下角</option>
           </select>
         </div>
@@ -385,7 +412,8 @@ func renderSetupPage(initial Snapshot) string {
           <input id="trayToggle" type="checkbox" />
         </div>
         <div class="btn-row">
-          <button id="testPopupBtn" class="primary" type="button">发送测试弹窗</button>
+          <button id="testAskPopupBtn" class="primary" type="button">测试提问弹窗</button>
+          <button id="testNotifyPopupBtn" type="button">测试通知弹窗</button>
         </div>
       </section>
     </div>
@@ -455,10 +483,16 @@ func renderSetupPage(initial Snapshot) string {
       const pct = max > 0 ? Math.min(100, (used / max) * 100) : 0;
       document.getElementById('cacheBar').style.width = pct.toFixed(1) + '%';
 
+      const cacheMaxInput = document.getElementById('cacheMaxInput');
+      if (cacheMaxInput && document.activeElement !== cacheMaxInput) {
+        cacheMaxInput.value = String(snap.cache_max_mb || Math.round(max / (1024 * 1024)) || 2048);
+      }
+
       document.getElementById('notifyToggle').checked = !!snap.notify_enabled;
       document.getElementById('trayToggle').checked = !!snap.close_to_tray;
       document.getElementById('popupModeSelect').value = snap.popup_mode || 'background';
-      document.getElementById('popupPosSelect').value = snap.popup_position || 'top-right';
+      document.getElementById('askPopupPosSelect').value = snap.ask_popup_position || 'center';
+      document.getElementById('notifyPopupPosSelect').value = snap.notify_popup_position || snap.popup_position || 'top-right';
     }
 
     async function postJSON(url, body) {
@@ -535,13 +569,33 @@ func renderSetupPage(initial Snapshot) string {
       }
     });
 
+    document.getElementById('saveCacheMaxBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('saveCacheMaxBtn');
+      const raw = Number(document.getElementById('cacheMaxInput').value);
+      if (!Number.isFinite(raw) || raw < 64 || raw > 65536) {
+        showAlert('err', '缓存上限需在 64 ~ 65536 MB 之间');
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const snap = await postJSON('/_desktop/api/prefs', { cache_max_mb: Math.round(raw) });
+        render(snap);
+        showAlert('ok', '本地缓存上限已更新为 ' + Math.round(raw) + ' MB');
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     async function savePrefs() {
       try {
         const snap = await postJSON('/_desktop/api/prefs', {
           notify_enabled: document.getElementById('notifyToggle').checked,
           close_to_tray: document.getElementById('trayToggle').checked,
           popup_mode: document.getElementById('popupModeSelect').value,
-          popup_position: document.getElementById('popupPosSelect').value
+          ask_popup_position: document.getElementById('askPopupPosSelect').value,
+          notify_popup_position: document.getElementById('notifyPopupPosSelect').value
         });
         render(snap);
         showAlert('ok', '桌面偏好已保存');
@@ -552,19 +606,26 @@ func renderSetupPage(initial Snapshot) string {
     document.getElementById('notifyToggle').addEventListener('change', savePrefs);
     document.getElementById('trayToggle').addEventListener('change', savePrefs);
     document.getElementById('popupModeSelect').addEventListener('change', savePrefs);
-    document.getElementById('popupPosSelect').addEventListener('change', savePrefs);
+    document.getElementById('askPopupPosSelect').addEventListener('change', savePrefs);
+    document.getElementById('notifyPopupPosSelect').addEventListener('change', savePrefs);
 
-    document.getElementById('testPopupBtn').addEventListener('click', async () => {
-      const btn = document.getElementById('testPopupBtn');
+    async function triggerTest(kind, btnId, okMsg) {
+      const btn = document.getElementById(btnId);
       btn.disabled = true;
       try {
-        await postJSON('/_desktop/api/test-popup', {});
-        showAlert('ok', '已发送测试弹窗，请留意屏幕角落的置顶浮窗');
+        await postJSON('/_desktop/api/test-popup', { kind });
+        showAlert('ok', okMsg);
       } catch (err) {
         showAlert('err', err.message || String(err));
       } finally {
         btn.disabled = false;
       }
+    }
+    document.getElementById('testAskPopupBtn').addEventListener('click', () => {
+      triggerTest('ask', 'testAskPopupBtn', '已发送测试提问弹窗，请留意对应区域与提示音');
+    });
+    document.getElementById('testNotifyPopupBtn').addEventListener('click', () => {
+      triggerTest('notify', 'testNotifyPopupBtn', '已发送测试通知弹窗，请留意对应区域与提示音');
     });
 
     render(INITIAL);

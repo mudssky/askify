@@ -463,11 +463,14 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 	if err := json.Unmarshal(statusBody, &snap); err != nil {
 		t.Fatalf("unmarshal snapshot: %v", err)
 	}
-	if snap.PopupMode != core.PopupModeBackground || snap.PopupPosition != core.PopupPosTopRight {
+	if snap.PopupMode != core.PopupModeBackground ||
+		snap.AskPopupPosition != core.PopupPosCenter ||
+		snap.NotifyPopupPosition != core.DefaultNotifyPopupPosition() ||
+		snap.CacheMaxMB != core.DefaultDesktopCacheMaxMB {
 		t.Fatalf("unexpected default popup snapshot: %+v", snap)
 	}
 
-	// 2. POST /_desktop/api/prefs 更新并持久化 popup_mode 与 popup_position，非法值返回 400。
+	// 2. POST /_desktop/api/prefs 更新并持久化分场景位置与 cache_max_mb，非法值返回 400。
 	postJSON := func(path, body, origin string) *http.Response {
 		req, _ := http.NewRequest(http.MethodPost, gw+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -486,8 +489,13 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 	if badPrefs.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid popup_mode, got %d", badPrefs.StatusCode)
 	}
+	badCache := postJSON("/_desktop/api/prefs", `{"cache_max_mb":16}`, gw)
+	_ = badCache.Body.Close()
+	if badCache.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for out-of-range cache_max_mb, got %d", badCache.StatusCode)
+	}
 
-	okPrefs := postJSON("/_desktop/api/prefs", `{"popup_mode":"always","popup_position":"bottom-right"}`, gw)
+	okPrefs := postJSON("/_desktop/api/prefs", `{"popup_mode":"always","ask_popup_position":"center-left","notify_popup_position":"bottom-right","cache_max_mb":512}`, gw)
 	_ = okPrefs.Body.Close()
 	if okPrefs.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for valid prefs, got %d", okPrefs.StatusCode)
@@ -496,23 +504,49 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig after prefs: %v", err)
 	}
-	if reloaded.Desktop.PopupMode != core.PopupModeAlways || reloaded.Desktop.PopupPosition != core.PopupPosBottomRight {
+	if reloaded.Desktop.PopupMode != core.PopupModeAlways ||
+		reloaded.Desktop.AskPopupPosition != core.PopupPosCenterLeft ||
+		reloaded.Desktop.NotifyPopupPosition != core.PopupPosBottomRight ||
+		reloaded.Desktop.CacheMaxMB != 512 {
 		t.Fatalf("persisted desktop popup prefs mismatch: %+v", reloaded.Desktop)
 	}
+	if snapAfterPrefs := ctrl.Snapshot(); snapAfterPrefs.CacheMaxMB != 512 || snapAfterPrefs.Cache.MaxBytes != 512*1024*1024 {
+		t.Fatalf("live cache max_bytes not updated: %+v", snapAfterPrefs)
+	}
 
-	// 3. POST /_desktop/api/test-popup 触发测试弹窗，且 GET /_desktop/api/popup-event 可读回。
-	testResp := postJSON("/_desktop/api/test-popup", `{}`, gw)
-	_ = testResp.Body.Close()
-	if testResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 for test-popup, got %d", testResp.StatusCode)
+	clearResp := postJSON("/_desktop/api/cache/clear", `{}`, gw)
+	_ = clearResp.Body.Close()
+	if clearResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for /_desktop/api/cache/clear, got %d", clearResp.StatusCode)
+	}
+
+	// 3. POST /_desktop/api/test-popup 支持提问预览（kind=ask）与单向通知（kind=notify），且 GET /_desktop/api/popup-event 可读回。
+	askTestResp := postJSON("/_desktop/api/test-popup", `{"kind":"ask"}`, gw)
+	_ = askTestResp.Body.Close()
+	if askTestResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for ask test-popup, got %d", askTestResp.StatusCode)
 	}
 	select {
 	case ev := <-popupCh:
-		if ev.Kind != PopupKindTest || !ev.Force {
-			t.Fatalf("unexpected test popup event: %+v", ev)
+		if ev.Kind != PopupKindTest || ev.ItemKind != core.KindAsk || !ev.Force || len(ev.Options) != 3 {
+			t.Fatalf("unexpected ask test popup event: %+v", ev)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for test popup callback")
+		t.Fatal("timed out waiting for ask test popup callback")
+	}
+
+	testResp := postJSON("/_desktop/api/test-popup", `{"kind":"notify"}`, gw)
+	_ = testResp.Body.Close()
+	if testResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for notify test-popup, got %d", testResp.StatusCode)
+	}
+	select {
+	case ev := <-popupCh:
+		if ev.Kind != PopupKindTest || ev.ItemKind != "" || !ev.Force {
+			t.Fatalf("unexpected notify test popup event: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for notify test popup callback")
 	}
 
 	evResp, err := http.Get(gw + "/_desktop/api/popup-event")

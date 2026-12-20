@@ -178,6 +178,19 @@ func CacheKey(blobID, subPath string) (string, string, error) {
 	return hex.EncodeToString(sum[:]), cleanSub, nil
 }
 
+// AssetCacheKey 计算前端不可变静态资源（如 /assets/popup-xxx.js）的内容寻址键。
+func AssetCacheKey(assetPath string) (string, string, error) {
+	cleanSub, err := blob.CleanSubPath(assetPath)
+	if err != nil {
+		return "", "", err
+	}
+	if cleanSub == "" {
+		return "", "", errors.New("empty asset path")
+	}
+	sum := sha256.Sum256([]byte("asset\x00" + cleanSub))
+	return hex.EncodeToString(sum[:]), cleanSub, nil
+}
+
 func (c *DiskCache) shardDir(key string) string {
 	return filepath.Join(c.root, "entries", key[:2])
 }
@@ -230,14 +243,26 @@ func (c *DiskCache) ServeOrFetch(w http.ResponseWriter, r *http.Request, blobID,
 	if err != nil {
 		return err
 	}
+	return c.serveOrFetchByKey(w, r, key, blobID, cleanSub, "private, max-age=86400", fetch)
+}
 
+// ServeOrFetchAsset 专用于缓存带内容哈希的前端静态资源（/assets/*），返回 immutable 强缓存头。
+func (c *DiskCache) ServeOrFetchAsset(w http.ResponseWriter, r *http.Request, assetPath string, fetch FetchFunc) error {
+	key, cleanSub, err := AssetCacheKey(assetPath)
+	if err != nil {
+		return err
+	}
+	return c.serveOrFetchByKey(w, r, key, "asset", cleanSub, "public, max-age=31536000, immutable", fetch)
+}
+
+func (c *DiskCache) serveOrFetchByKey(w http.ResponseWriter, r *http.Request, key, blobID, cleanSub, cacheControl string, fetch FetchFunc) error {
 	// 1. 快路径：命中本地磁盘缓存（完全离线可读）
 	if file, meta, ok := c.acquireForRead(key, true); ok {
 		defer func() {
 			_ = file.Close()
 			c.releaseRead(key)
 		}()
-		serveCachedFile(w, r, file, meta, "HIT")
+		serveCachedFile(w, r, file, meta, "HIT", cacheControl)
 		return nil
 	}
 
@@ -259,7 +284,7 @@ func (c *DiskCache) ServeOrFetch(w http.ResponseWriter, r *http.Request, blobID,
 					_ = file.Close()
 					c.releaseRead(key)
 				}()
-				serveCachedFile(w, r, file, meta, "HIT")
+				serveCachedFile(w, r, file, meta, "HIT", cacheControl)
 				return nil
 			}
 		}
@@ -318,7 +343,7 @@ func (c *DiskCache) ServeOrFetch(w http.ResponseWriter, r *http.Request, blobID,
 			return openErr
 		}
 		defer func() { _ = f.Close() }()
-		serveCachedFile(w, r, f, meta, "BYPASS")
+		serveCachedFile(w, r, f, meta, "BYPASS", cacheControl)
 		servedAlready = true
 		return nil
 	}
@@ -336,7 +361,7 @@ func (c *DiskCache) ServeOrFetch(w http.ResponseWriter, r *http.Request, blobID,
 			_ = file.Close()
 			c.releaseRead(key)
 		}()
-		serveCachedFile(w, r, file, committedMeta, "MISS")
+		serveCachedFile(w, r, file, committedMeta, "MISS", cacheControl)
 	}
 	return nil
 }
@@ -415,8 +440,22 @@ func (c *DiskCache) writeTemp(key, blobID, cleanSub, contentType string, body io
 		Size:        n,
 		LastAccess:  time.Now().UnixNano(),
 	}
-	oversized := n > c.maxBytes
+	c.mu.Lock()
+	maxBytes := c.maxBytes
+	c.mu.Unlock()
+	oversized := n > maxBytes
 	return meta, oversized, tmpPath, nil
+}
+
+// SetMaxBytes 动态调整本地磁盘缓存容量上限（字节），并立即按 LRU 淘汰超出上限的未活跃条目。
+func (c *DiskCache) SetMaxBytes(maxBytes int64) {
+	if maxBytes <= 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.maxBytes = maxBytes
+	c.evictLocked("")
 }
 
 func (c *DiskCache) commitAndAcquire(tmpPath string, meta entryMeta) (*os.File, entryMeta, error) {
@@ -510,12 +549,15 @@ func writeMetaAtomic(path string, meta entryMeta) error {
 	return nil
 }
 
-func serveCachedFile(w http.ResponseWriter, r *http.Request, file *os.File, meta entryMeta, cacheState string) {
+func serveCachedFile(w http.ResponseWriter, r *http.Request, file *os.File, meta entryMeta, cacheState, cacheControl string) {
 	if meta.ContentType != "" {
 		w.Header().Set("Content-Type", meta.ContentType)
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	if cacheControl == "" {
+		cacheControl = "private, max-age=86400"
+	}
+	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("X-ABench-Cache", cacheState)
 	name := meta.SubPath
 	if name == "" {

@@ -28,6 +28,7 @@ func main() {
 		serverFlag    string
 		tokenFlag     string
 		minimizedFlag bool
+		waitPIDFlag   int
 	)
 	flag.StringVar(&configFlag, "config", "", "配置文件路径（默认 ~/.config/agent-bench/config.json）")
 	flag.StringVar(&dataDirFlag, "data-dir", "", "本机模式数据目录（默认 XDG / LocalAppData）")
@@ -35,7 +36,13 @@ func main() {
 	flag.StringVar(&serverFlag, "server", "", "覆盖远端服务地址")
 	flag.StringVar(&tokenFlag, "token", "", "覆盖远端访问 Token")
 	flag.BoolVar(&minimizedFlag, "minimized", false, "启动后直接最小化驻留托盘")
+	flag.IntVar(&waitPIDFlag, "wait-pid", 0, "内部参数：自更新重启时等待上一代进程退出")
 	flag.Parse()
+
+	if waitPIDFlag > 0 {
+		desktop.WaitForPIDExit(waitPIDFlag, 6*time.Second)
+	}
+	desktop.CleanupOldExecutable()
 
 	if strings.TrimSpace(modeFlag) != "" {
 		_ = os.Setenv("ABENCH_DESKTOP_MODE", strings.TrimSpace(modeFlag))
@@ -51,6 +58,7 @@ func main() {
 		trayCtrl   atomic.Pointer[trayController]
 		popupCtrl  atomic.Pointer[popupController]
 		mainWinPtr atomic.Pointer[application.WebviewWindow]
+		appPtr     atomic.Pointer[application.App]
 		quitting   atomic.Bool
 	)
 
@@ -139,6 +147,22 @@ func main() {
 				pc.Hide()
 			}
 		},
+		OnPopupReady: func(id string) {
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.Reveal(id)
+			}
+		},
+		OnDragPopup: func() {
+			if pc := popupCtrl.Load(); pc != nil {
+				pc.StartDrag()
+			}
+		},
+		OnRequestRestart: func() {
+			quitting.Store(true)
+			if a := appPtr.Load(); a != nil {
+				a.Quit()
+			}
+		},
 	})
 
 	startCtx, startCancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -155,6 +179,9 @@ func main() {
 		Icon:        appIconPNG,
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+		Windows: application.WindowsOptions{
+			AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"},
 		},
 		Assets: application.AssetOptions{
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +204,7 @@ func main() {
 			_ = ctrl.Shutdown(ctx)
 		},
 	})
+	appPtr.Store(app)
 
 	mainWin := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
@@ -247,6 +275,11 @@ func main() {
 		showMainWindow(ctrl.SetupURL())
 	}
 	openSetup := func() {
+		snap := ctrl.Snapshot()
+		if snap.State == desktop.StateConnected {
+			showMainWindow(ctrl.GatewayURL() + "/?tab=settings")
+			return
+		}
 		showMainWindow(ctrl.SetupURL())
 	}
 	quitApp := func() {

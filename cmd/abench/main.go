@@ -271,6 +271,11 @@ func runServe(args []string, ioSet cliIO) error {
 		}
 	}
 
+	releasesDir := strings.TrimSpace(os.Getenv("ABENCH_RELEASES_DIR"))
+	if releasesDir == "" {
+		releasesDir = filepath.Join(dataDir, "releases")
+	}
+
 	srv := server.New(server.Options{
 		Store:           store,
 		Blobs:           blobStore,
@@ -280,6 +285,7 @@ func runServe(args []string, ioSet cliIO) error {
 		Token:           activeToken,
 		Version:         version,
 		WebFS:           webFS,
+		ReleasesDir:     releasesDir,
 	})
 
 	ln, err := net.Listen("tcp", cfg.Listen)
