@@ -327,7 +327,7 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
           </p>
           <pre>
             <code>
-              {`abench push --kind prototype --project agent-bench --title "对比全局工作区看板与实时外观预览效果" --url "http://agent-bench.internal/?tab=settings&theme=darkroom&preview=live-typography"`}
+              {`abench push --kind prototype --project agent-bench --title "对比全局工作区看板与实时外观预览效果" --url "https://bench.example.com/?tab=settings&theme=darkroom&preview=live-typography"`}
             </code>
           </pre>
         </div>

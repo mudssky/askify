@@ -17,6 +17,9 @@ const (
 	// LocalWorkspacesID 表示仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含外部 Issue 源）的虚拟 ID。
 	LocalWorkspacesID = "__local__"
 
+	// ExternalWorkspacesID 表示仅聚合外部 Issue 任务源（GitLab / Gitea / GitHub）并按 external_id 自动去重的虚拟 ID。
+	ExternalWorkspacesID = "__external__"
+
 	// UnassignedFilterValue 表示筛选「未指派负责人」任务的特殊哨兵值。
 	UnassignedFilterValue = "__unassigned__"
 )

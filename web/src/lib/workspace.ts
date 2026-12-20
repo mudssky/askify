@@ -20,6 +20,13 @@ export const ALL_WORKSPACES_ID = '__all__'
  */
 export const LOCAL_WORKSPACES_ID = '__local__'
 
+/**
+ * 仅聚合外部 Issue 任务源（GitLab / Gitea / GitHub，自动按 external_id 跨规则去重）的虚拟 ID。
+ */
+export const EXTERNAL_WORKSPACES_ID = '__external__'
+
+export type WorkspacePartition = 'local' | 'external'
+
 export const WORKSPACE_FILTER_STORAGE_KEY = 'agent-bench:workspace-view-filters'
 
 /**
@@ -159,6 +166,74 @@ export const TASK_SORT_LABEL: Record<TaskSortOrder, string> = {
  */
 export function isAllWorkspaces(workspaceId: string): boolean {
   return workspaceId.trim() === ALL_WORKSPACES_ID
+}
+
+/**
+ * 判断当前是否处于虚拟聚合视角（__all__ / __local__ / __external__）。
+ */
+export function isAggregateWorkspace(workspaceId: string): boolean {
+  const id = workspaceId.trim()
+  return id === ALL_WORKSPACES_ID || id === LOCAL_WORKSPACES_ID || id === EXTERNAL_WORKSPACES_ID
+}
+
+/**
+ * 判断某个工作区摘要是否属于外部 Issue 任务源（GitLab / Gitea / GitHub）。
+ */
+export function isExternalWorkspace(
+  ws: Pick<WorkspaceSummary, 'kind' | 'source_mode'>,
+): boolean {
+  const mode = (ws.source_mode ?? '').trim().toLowerCase()
+  if (mode === 'external') {
+    return true
+  }
+  const kind = (ws.kind ?? '').trim().toLowerCase()
+  return kind === 'gitlab' || kind === 'gitea' || kind === 'github'
+}
+
+/**
+ * 按任务形态将工作区列表拆分为「本地工作区」与「外部 Issues」两个独立分区。
+ */
+export function partitionWorkspaces(workspaces: readonly WorkspaceSummary[]): {
+  local: WorkspaceSummary[]
+  external: WorkspaceSummary[]
+} {
+  const local: WorkspaceSummary[] = []
+  const external: WorkspaceSummary[] = []
+  for (const ws of workspaces) {
+    if (isExternalWorkspace(ws)) {
+      external.push(ws)
+    } else {
+      local.push(ws)
+    }
+  }
+  return { local, external }
+}
+
+/**
+ * 计算某个分区（local / external）下的默认或回退选中工作区 ID：
+ * - 分区为空时返回空串；
+ * - 已有合法选中值（具体成员或对应分区聚合 ID）时保持不变；
+ * - 存在多个成员时默认进入该分区聚合视角（__local__ 或自动去重的 __external__），单成员则直接选中该成员。
+ */
+export function resolvePartitionWorkspaceId(
+  partition: WorkspacePartition,
+  workspaces: readonly WorkspaceSummary[],
+  currentId = '',
+): string {
+  const { local, external } = partitionWorkspaces(workspaces)
+  const slice = partition === 'external' ? external : local
+  const aggregateId = partition === 'external' ? EXTERNAL_WORKSPACES_ID : LOCAL_WORKSPACES_ID
+  if (slice.length === 0) {
+    return ''
+  }
+  const trimmed = currentId.trim()
+  if (trimmed === aggregateId) {
+    return slice.length > 1 ? aggregateId : slice[0].id
+  }
+  if (trimmed && slice.some((w) => w.id === trimmed)) {
+    return trimmed
+  }
+  return slice.length > 1 ? aggregateId : slice[0].id
 }
 
 /**
@@ -1030,7 +1105,7 @@ export function shouldRefreshWorkspace(
   if (!id) {
     return false
   }
-  if (id === ALL_WORKSPACES_ID || id === LOCAL_WORKSPACES_ID) {
+  if (isAggregateWorkspace(id)) {
     return true
   }
   if (!changedIds || changedIds.length === 0) {
@@ -1039,24 +1114,41 @@ export function shouldRefreshWorkspace(
   return changedIds.includes(id)
 }
 
-export interface PersistedWorkspaceFilters {
-  subTab: 'tasks' | 'specs' | 'telemetry'
+export interface PartitionViewState {
+  selectedWorkspaceId: string
   taskScope: 'active' | 'archived'
   taskLayout: 'list' | 'kanban'
   taskFilter: TaskFilterState
   archiveMonth: string
+}
+
+export interface PersistedWorkspaceFilters {
+  activePartition: WorkspacePartition
+  subTab: 'tasks' | 'specs' | 'telemetry'
   specTab: SpecFilterTab
   specQuery: string
+  partitions: Record<WorkspacePartition, PartitionViewState>
+}
+
+export function createDefaultPartitionViewState(): PartitionViewState {
+  return {
+    selectedWorkspaceId: '',
+    taskScope: 'active',
+    taskLayout: 'kanban',
+    taskFilter: { ...DEFAULT_TASK_FILTER },
+    archiveMonth: 'all',
+  }
 }
 
 export const DEFAULT_PERSISTED_WORKSPACE_FILTERS: PersistedWorkspaceFilters = {
+  activePartition: 'local',
   subTab: 'tasks',
-  taskScope: 'active',
-  taskLayout: 'kanban',
-  taskFilter: { ...DEFAULT_TASK_FILTER },
-  archiveMonth: 'all',
   specTab: 'all',
   specQuery: '',
+  partitions: {
+    local: createDefaultPartitionViewState(),
+    external: createDefaultPartitionViewState(),
+  },
 }
 
 function sanitizeStringArray(raw: unknown): string[] {
@@ -1079,39 +1171,8 @@ function sanitizeStringArray(raw: unknown): string[] {
   return out
 }
 
-/**
- * 规范化工作区观测台持久化筛选状态（对非法/陈旧字段安全回退，保证切换主 Tab 后无损恢复）。
- */
-export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorkspaceFilters {
-  if (!raw || typeof raw !== 'object') {
-    return {
-      ...DEFAULT_PERSISTED_WORKSPACE_FILTERS,
-      taskFilter: { ...DEFAULT_TASK_FILTER },
-    }
-  }
-  const obj = raw as Record<string, unknown>
-  const subTab =
-    obj.subTab === 'specs' || obj.subTab === 'telemetry' ? obj.subTab : 'tasks'
-  const taskScope = obj.taskScope === 'archived' ? 'archived' : 'active'
-  const taskLayout = obj.taskLayout === 'list' ? 'list' : 'kanban'
-  const archiveMonth =
-    typeof obj.archiveMonth === 'string' && obj.archiveMonth.trim()
-      ? obj.archiveMonth.trim()
-      : 'all'
-  const specTab: SpecFilterTab =
-    obj.specTab === 'issues' ||
-    obj.specTab === 'legacy' ||
-    obj.specTab === 'zombie' ||
-    obj.specTab === 'fragile' ||
-    obj.specTab === 'hot'
-      ? obj.specTab
-      : 'all'
-  const specQuery = typeof obj.specQuery === 'string' ? obj.specQuery : ''
-
-  const tf =
-    obj.taskFilter && typeof obj.taskFilter === 'object'
-      ? (obj.taskFilter as Record<string, unknown>)
-      : {}
+function normalizeTaskFilterState(raw: unknown): TaskFilterState {
+  const tf = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const timeField: TaskTimeField =
     tf.timeField === 'created_at' || tf.timeField === 'completed_at'
       ? tf.timeField
@@ -1128,26 +1189,100 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
     tf.sort === 'updated_desc' || tf.sort === 'created_desc' || tf.sort === 'priority'
       ? tf.sort
       : 'default'
-
   return {
+    query: typeof tf.query === 'string' ? tf.query : '',
+    sources: sanitizeStringArray(tf.sources),
+    statuses: sanitizeStringArray(tf.statuses),
+    priorities: sanitizeStringArray(tf.priorities),
+    labels: sanitizeStringArray(tf.labels),
+    assignees: sanitizeStringArray(tf.assignees),
+    timeField,
+    timePreset,
+    since: typeof tf.since === 'string' ? tf.since : '',
+    until: typeof tf.until === 'string' ? tf.until : '',
+    sort,
+  }
+}
+
+function normalizePartitionViewState(raw: unknown): PartitionViewState {
+  if (!raw || typeof raw !== 'object') {
+    return createDefaultPartitionViewState()
+  }
+  const obj = raw as Record<string, unknown>
+  return {
+    selectedWorkspaceId:
+      typeof obj.selectedWorkspaceId === 'string' ? obj.selectedWorkspaceId.trim() : '',
+    taskScope: obj.taskScope === 'archived' ? 'archived' : 'active',
+    taskLayout: obj.taskLayout === 'list' ? 'list' : 'kanban',
+    archiveMonth:
+      typeof obj.archiveMonth === 'string' && obj.archiveMonth.trim()
+        ? obj.archiveMonth.trim()
+        : 'all',
+    taskFilter: normalizeTaskFilterState(obj.taskFilter),
+  }
+}
+
+/**
+ * 规范化工作区观测台持久化筛选状态：
+ * - 按「本地工作区 / 外部 Issues」分区独立持久化选中源与筛选条件，切分区或切主 Tab 均零丢失、互不串台；
+ * - 向前兼容旧版平铺格式（自动迁移至 local 分区）。
+ */
+export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorkspaceFilters {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      activePartition: 'local',
+      subTab: 'tasks',
+      specTab: 'all',
+      specQuery: '',
+      partitions: {
+        local: createDefaultPartitionViewState(),
+        external: createDefaultPartitionViewState(),
+      },
+    }
+  }
+  const obj = raw as Record<string, unknown>
+  const activePartition: WorkspacePartition =
+    obj.activePartition === 'external' ? 'external' : 'local'
+  const subTab =
+    obj.subTab === 'specs' || obj.subTab === 'telemetry' ? obj.subTab : 'tasks'
+  const specTab: SpecFilterTab =
+    obj.specTab === 'issues' ||
+    obj.specTab === 'legacy' ||
+    obj.specTab === 'zombie' ||
+    obj.specTab === 'fragile' ||
+    obj.specTab === 'hot'
+      ? obj.specTab
+      : 'all'
+  const specQuery = typeof obj.specQuery === 'string' ? obj.specQuery : ''
+
+  const rawPartitions =
+    obj.partitions && typeof obj.partitions === 'object'
+      ? (obj.partitions as Record<string, unknown>)
+      : null
+
+  if (rawPartitions) {
+    return {
+      activePartition,
+      subTab,
+      specTab,
+      specQuery,
+      partitions: {
+        local: normalizePartitionViewState(rawPartitions.local),
+        external: normalizePartitionViewState(rawPartitions.external),
+      },
+    }
+  }
+
+  // 向后兼容旧版平铺结构：迁移至 local 分区，external 分区保持全新默认状态
+  const legacyLocal = normalizePartitionViewState(obj)
+  return {
+    activePartition: 'local',
     subTab,
-    taskScope,
-    taskLayout,
-    archiveMonth,
     specTab,
     specQuery,
-    taskFilter: {
-      query: typeof tf.query === 'string' ? tf.query : '',
-      sources: sanitizeStringArray(tf.sources),
-      statuses: sanitizeStringArray(tf.statuses),
-      priorities: sanitizeStringArray(tf.priorities),
-      labels: sanitizeStringArray(tf.labels),
-      assignees: sanitizeStringArray(tf.assignees),
-      timeField,
-      timePreset,
-      since: typeof tf.since === 'string' ? tf.since : '',
-      until: typeof tf.until === 'string' ? tf.until : '',
-      sort,
+    partitions: {
+      local: legacyLocal,
+      external: createDefaultPartitionViewState(),
     },
   }
 }

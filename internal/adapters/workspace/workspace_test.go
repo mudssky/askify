@@ -678,6 +678,116 @@ func TestMultiDimensionalTaskFiltersAndSort(t *testing.T) {
 	}
 }
 
+func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
+	st, err := NewStore(filepath.Join(t.TempDir(), "workspaces.db"))
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer st.Close()
+
+	now := time.Date(2026, 12, 20, 14, 0, 0, 0, time.UTC)
+
+	// 1. 本地 FernFlow 仓库（1 活跃 + 1 归档，无 external_id，绝不被误去重）
+	if _, err := st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID: "local-repo", Name: "Local Repo", Kind: FrameworkFernFlow, DataDirName: ".fernflow", SourceMode: "local",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{Task: TaskNode{SourceKind: "fernflow", RelDir: "t1", DirName: "t1", ID: "t1", Title: "本地任务", Status: "in_progress", UpdatedAt: "2026-12-20T09:00:00Z"}},
+			{Task: TaskNode{SourceKind: "fernflow", RelDir: "archive/2026-12/t2", DirName: "t2", ID: "t2", Title: "本地归档", Status: "completed", Archived: true, ArchiveMonth: "2026-12", UpdatedAt: "2026-12-18T09:00:00Z"}},
+		},
+	}, now); err != nil {
+		t.Fatalf("ApplySync local: %v", err)
+	}
+
+	// 2. 外部规则 A（如「指派给我」）：包含 #10(旧 todo)、#11(独有)、#20(旧未归档)、#30(归档)
+	if _, err := st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID: "src-gl-assigned", Name: "GitLab Assigned", Kind: FrameworkGitLab, DataDirName: "gitlab", SourceMode: "external",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#10", RelDir: "gl-10", DirName: "gl-10", ID: "10", Title: "重叠工单 #10（旧快照）", Status: "todo", Assignee: "alice", UpdatedAt: "2026-12-20T08:00:00Z"}},
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#11", RelDir: "gl-11", DirName: "gl-11", ID: "11", Title: "仅指派给我 #11", Status: "in_progress", Assignee: "alice", UpdatedAt: "2026-12-20T09:00:00Z"}},
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#20", RelDir: "gl-20", DirName: "gl-20", ID: "20", Title: "即将关闭 #20（旧活跃快照）", Status: "in_progress", Assignee: "alice", UpdatedAt: "2026-12-19T12:00:00Z"}},
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#30", RelDir: "gl-30", DirName: "gl-30", ID: "30", Title: "重叠归档 #30", Status: "completed", Archived: true, ArchiveMonth: "2026-12", Assignee: "alice", UpdatedAt: "2026-12-15T10:00:00Z"}},
+		},
+	}, now); err != nil {
+		t.Fatalf("ApplySync src-gl-assigned: %v", err)
+	}
+
+	// 3. 外部规则 B（如「指定项目全量」）：包含 #10(新 in_progress)、#12(独有)、#20(新已关闭归档)、#30(归档)
+	if _, err := st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID: "src-gl-project", Name: "GitLab Project", Kind: FrameworkGitLab, DataDirName: "gitlab", SourceMode: "external",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#10", RelDir: "gl-10", DirName: "gl-10", ID: "10", Title: "重叠工单 #10（最新快照）", Status: "in_progress", Assignee: "alice", UpdatedAt: "2026-12-20T11:00:00Z"}},
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#12", RelDir: "gl-12", DirName: "gl-12", ID: "12", Title: "仅项目全量 #12", Status: "todo", Assignee: "bob", UpdatedAt: "2026-12-20T10:00:00Z"}},
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#20", RelDir: "gl-20", DirName: "gl-20", ID: "20", Title: "已关闭 #20（最新归档快照）", Status: "completed", Archived: true, ArchiveMonth: "2026-12", Assignee: "alice", UpdatedAt: "2026-12-20T12:00:00Z"}},
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/app#30", RelDir: "gl-30", DirName: "gl-30", ID: "30", Title: "重叠归档 #30", Status: "completed", Archived: true, ArchiveMonth: "2026-12", Assignee: "alice", UpdatedAt: "2026-12-16T10:00:00Z"}},
+		},
+	}, now); err != nil {
+		t.Fatalf("ApplySync src-gl-project: %v", err)
+	}
+
+	// 验证 __external__ Overview：活跃应为 #10/#11/#12 共 3 条；归档应为 #20/#30 共 2 条（#20 不应再出现在活跃里，#30 不重复计数）
+	extOv, err := st.Overview(ExternalWorkspacesID, 90, now)
+	if err != nil {
+		t.Fatalf("Overview(__external__): %v", err)
+	}
+	if extOv.Workspace.ID != ExternalWorkspacesID || extOv.TaskStats.Active != 3 || extOv.TaskStats.Archived != 2 {
+		t.Fatalf("expected __external__ 3 active + 2 archived, got %+v", extOv.TaskStats)
+	}
+	if len(extOv.TaskStats.ArchiveMonths) != 1 || extOv.TaskStats.ArchiveMonths[0].Month != "2026-12" || extOv.TaskStats.ArchiveMonths[0].Count != 2 {
+		t.Fatalf("expected deduplicated archive month 2026-12 count=2, got %+v", extOv.TaskStats.ArchiveMonths)
+	}
+	for _, task := range extOv.Tasks {
+		if task.ExternalID == "team/app#10" && task.Status != "in_progress" {
+			t.Fatalf("expected #10 to keep newest status in_progress, got %q", task.Status)
+		}
+		if task.ExternalID == "team/app#20" {
+			t.Fatalf("#20 was closed in newer snapshot and must not appear in active tasks")
+		}
+	}
+
+	// 验证 __external__ ListTasks：筛选 status=todo 不应“复活” #10 的旧 todo 快照，只应命中 #12
+	todoRes, err := st.ListTasks(ExternalWorkspacesID, TaskFilter{Statuses: []string{"todo"}})
+	if err != nil {
+		t.Fatalf("ListTasks(__external__, todo): %v", err)
+	}
+	if todoRes.Total != 1 || len(todoRes.Tasks) != 1 || todoRes.Tasks[0].ExternalID != "team/app#12" {
+		t.Fatalf("expected only #12 for status=todo after dedup, got total=%d tasks=%+v", todoRes.Total, todoRes.Tasks)
+	}
+
+	// 验证按负责人筛选（指派给我）在去重后精确返回 alice 的 2 条归档（#20, #30）
+	archivedTrue := true
+	aliceArchived, err := st.ListTasks(ExternalWorkspacesID, TaskFilter{Archived: &archivedTrue, Assignees: []string{"alice"}})
+	if err != nil {
+		t.Fatalf("ListTasks(__external__, archived, alice): %v", err)
+	}
+	if aliceArchived.Total != 2 {
+		t.Fatalf("expected 2 deduplicated archived tasks for alice, got %d", aliceArchived.Total)
+	}
+
+	// 验证 __local__ 只含本地 1 活跃 + 1 归档
+	localOv, err := st.Overview(LocalWorkspacesID, 90, now)
+	if err != nil {
+		t.Fatalf("Overview(__local__): %v", err)
+	}
+	if localOv.TaskStats.Active != 1 || localOv.TaskStats.Archived != 1 {
+		t.Fatalf("expected __local__ 1 active + 1 archived, got %+v", localOv.TaskStats)
+	}
+
+	// 验证 __all__ 同样自动去重（本地 1+1 + 外部去重 3+2 = 4 活跃 + 3 归档）
+	allOv, err := st.Overview(AllWorkspacesID, 90, now)
+	if err != nil {
+		t.Fatalf("Overview(__all__): %v", err)
+	}
+	if allOv.TaskStats.Active != 4 || allOv.TaskStats.Archived != 3 {
+		t.Fatalf("expected __all__ 4 active + 3 archived, got %+v", allOv.TaskStats)
+	}
+}
+
 func mustWriteFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

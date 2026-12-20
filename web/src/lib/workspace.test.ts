@@ -4,6 +4,7 @@ import {
   buildActiveFilterChips,
   collectTaskFilterFacets,
   DEFAULT_TASK_FILTER,
+  EXTERNAL_WORKSPACES_ID,
   filterTasksMulti,
   filterTaskTree,
   flattenTaskTree,
@@ -13,11 +14,15 @@ import {
   groupTasksIntoKanbanColumns,
   groupTasksIntoLabelColumns,
   isAllWorkspaces,
+  isExternalWorkspace,
   isSafeExternalUrl,
   isSyncProgressRunning,
+  LOCAL_WORKSPACES_ID,
   normalizePersistedWorkspaceFilters,
   parseCustomLabelList,
+  partitionWorkspaces,
   resolveDefaultWorkspaceId,
+  resolvePartitionWorkspaceId,
   resolveTimeRangeBounds,
   selectSpecDocs,
   shouldRefreshWorkspace,
@@ -398,8 +403,9 @@ describe('workspace observer helpers', () => {
     expect(isSafeExternalUrl(tasks[2].external_url)).toBe(false)
   })
 
-  it('normalizes persisted workspace filters cleanly across tab switches', () => {
-    const parsed = normalizePersistedWorkspaceFilters({
+  it('normalizes persisted workspace filters per partition and migrates legacy flat format', () => {
+    // 1. Legacy flat v1 format migrates into partitions.local while keeping external clean
+    const migrated = normalizePersistedWorkspaceFilters({
       subTab: 'tasks',
       taskScope: 'archived',
       taskLayout: 'list',
@@ -420,21 +426,138 @@ describe('workspace observer helpers', () => {
         sort: 'priority',
       },
     })
-    expect(parsed.taskScope).toBe('archived')
-    expect(parsed.taskLayout).toBe('list')
-    expect(parsed.archiveMonth).toBe('2026-12')
-    expect(parsed.taskFilter.sources).toEqual(['gitlab'])
-    expect(parsed.taskFilter.timePreset).toBe('30d')
-    expect(parsed.taskFilter.sort).toBe('priority')
+    expect(migrated.activePartition).toBe('local')
+    expect(migrated.partitions.local.taskScope).toBe('archived')
+    expect(migrated.partitions.local.taskLayout).toBe('list')
+    expect(migrated.partitions.local.archiveMonth).toBe('2026-12')
+    expect(migrated.partitions.local.taskFilter.sources).toEqual(['gitlab'])
+    expect(migrated.partitions.local.taskFilter.timePreset).toBe('30d')
+    expect(migrated.partitions.local.taskFilter.sort).toBe('priority')
+    expect(migrated.partitions.external.taskScope).toBe('active')
+    expect(migrated.partitions.external.taskFilter.query).toBe('')
+
+    // 2. V2 partitioned format preserves local & external independently
+    const partitioned = normalizePersistedWorkspaceFilters({
+      activePartition: 'external',
+      subTab: 'specs',
+      specTab: 'issues',
+      specQuery: 'auth',
+      partitions: {
+        local: {
+          selectedWorkspaceId: 'repo-a',
+          taskScope: 'active',
+          taskLayout: 'list',
+          archiveMonth: 'all',
+          taskFilter: { ...DEFAULT_TASK_FILTER, query: 'spec' },
+        },
+        external: {
+          selectedWorkspaceId: EXTERNAL_WORKSPACES_ID,
+          taskScope: 'archived',
+          taskLayout: 'kanban',
+          archiveMonth: '2026-12',
+          taskFilter: { ...DEFAULT_TASK_FILTER, assignees: ['alice'], timePreset: '7d' },
+        },
+      },
+    })
+    expect(partitioned.activePartition).toBe('external')
+    expect(partitioned.partitions.local.selectedWorkspaceId).toBe('repo-a')
+    expect(partitioned.partitions.local.taskFilter.query).toBe('spec')
+    expect(partitioned.partitions.external.selectedWorkspaceId).toBe(EXTERNAL_WORKSPACES_ID)
+    expect(partitioned.partitions.external.taskFilter.assignees).toEqual(['alice'])
+    expect(partitioned.partitions.external.archiveMonth).toBe('2026-12')
 
     const fallback = normalizePersistedWorkspaceFilters({
+      activePartition: 'bad',
       subTab: 'invalid',
       taskFilter: { timeField: 'bad', timePreset: 'bad', sort: 'bad' },
     })
+    expect(fallback.activePartition).toBe('local')
     expect(fallback.subTab).toBe('tasks')
-    expect(fallback.taskFilter.timeField).toBe('updated_at')
-    expect(fallback.taskFilter.timePreset).toBe('all')
-    expect(fallback.taskFilter.sort).toBe('default')
+    expect(fallback.partitions.local.taskFilter.timeField).toBe('updated_at')
+    expect(fallback.partitions.local.taskFilter.timePreset).toBe('all')
+    expect(fallback.partitions.local.taskFilter.sort).toBe('default')
+  })
+
+  it('partitions local workspaces and external issue sources cleanly', () => {
+    const list: WorkspaceSummary[] = [
+      {
+        id: 'repo-1',
+        name: 'repo-1',
+        kind: 'fernflow',
+        data_dir_name: '.fernflow',
+        source_mode: 'local',
+        active_tasks: 2,
+        archived_tasks: 5,
+        spec_count: 3,
+        event_count: 10,
+        has_tasks: true,
+        has_specs: true,
+        has_telemetry: true,
+      },
+      {
+        id: 'repo-2',
+        name: 'repo-2',
+        kind: 'trellis',
+        data_dir_name: '.trellis',
+        source_mode: 'remote',
+        active_tasks: 1,
+        archived_tasks: 0,
+        spec_count: 1,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: true,
+        has_telemetry: false,
+      },
+      {
+        id: 'src-gl-1',
+        name: 'GitLab Assigned',
+        kind: 'gitlab',
+        data_dir_name: 'gitlab',
+        source_mode: 'external',
+        active_tasks: 10,
+        archived_tasks: 20,
+        spec_count: 0,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: false,
+        has_telemetry: false,
+      },
+      {
+        id: 'src-gl-2',
+        name: 'GitLab Project',
+        kind: 'gitlab',
+        data_dir_name: 'gitlab',
+        source_mode: 'remote', // legacy edge-pushed external workspace
+        active_tasks: 30,
+        archived_tasks: 50,
+        spec_count: 0,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: false,
+        has_telemetry: false,
+      },
+    ]
+
+    expect(isExternalWorkspace(list[0])).toBe(false)
+    expect(isExternalWorkspace(list[2])).toBe(true)
+    expect(isExternalWorkspace(list[3])).toBe(true)
+
+    const { local, external } = partitionWorkspaces(list)
+    expect(local.map((w) => w.id)).toEqual(['repo-1', 'repo-2'])
+    expect(external.map((w) => w.id)).toEqual(['src-gl-1', 'src-gl-2'])
+
+    // Multiple items default to partition aggregate ID
+    expect(resolvePartitionWorkspaceId('local', list)).toBe(LOCAL_WORKSPACES_ID)
+    expect(resolvePartitionWorkspaceId('external', list)).toBe(EXTERNAL_WORKSPACES_ID)
+    // Valid specific item stays selected; cross-partition ID falls back cleanly
+    expect(resolvePartitionWorkspaceId('local', list, 'repo-2')).toBe('repo-2')
+    expect(resolvePartitionWorkspaceId('local', list, 'src-gl-1')).toBe(LOCAL_WORKSPACES_ID)
+    expect(resolvePartitionWorkspaceId('external', list, 'src-gl-2')).toBe('src-gl-2')
+    // Single item selects directly without virtual aggregate
+    expect(resolvePartitionWorkspaceId('external', [list[0], list[2]])).toBe('src-gl-1')
+    // SSE refresh check covers __local__ and __external__
+    expect(shouldRefreshWorkspace(LOCAL_WORKSPACES_ID, ['repo-1'])).toBe(true)
+    expect(shouldRefreshWorkspace(EXTERNAL_WORKSPACES_ID, ['src-gl-1'])).toBe(true)
   })
 
   it('merges SSE sync progress items and replaces edge wakeup placeholder', () => {

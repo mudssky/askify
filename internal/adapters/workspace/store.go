@@ -1143,7 +1143,12 @@ func (s *Store) CountWorkspaces() int {
 	return n
 }
 
-const localWorkspaceFilterCond = `LOWER(COALESCE(w.kind, '')) NOT IN ('gitlab', 'gitea', 'github') AND LOWER(COALESCE(w.source_mode, '')) != 'external'`
+const (
+	localWorkspaceFilterCond    = `LOWER(COALESCE(w.kind, '')) NOT IN ('gitlab', 'gitea', 'github') AND LOWER(COALESCE(w.source_mode, '')) != 'external'`
+	externalWorkspaceFilterCond = `LOWER(COALESCE(w.kind, '')) IN ('gitlab', 'gitea', 'github') OR LOWER(COALESCE(w.source_mode, '')) = 'external'`
+	// 跨规则聚合去重键：有 external_id 的外部 Issue 按「平台:external_id」去重，本地任务按「workspace_id:rel_dir」永不误合并。
+	taskDedupKeyExpr = `CASE WHEN TRIM(t.external_id) != '' THEN LOWER(COALESCE(NULLIF(t.source_kind, ''), w.kind, '')) || ':' || LOWER(TRIM(t.external_id)) ELSE t.workspace_id || ':' || t.rel_dir END`
+)
 
 func isAllWorkspacesID(workspaceID string) bool {
 	return strings.TrimSpace(workspaceID) == AllWorkspacesID
@@ -1153,38 +1158,52 @@ func isLocalWorkspacesID(workspaceID string) bool {
 	return strings.TrimSpace(workspaceID) == LocalWorkspacesID
 }
 
-func isAggregateWorkspacesID(workspaceID string) bool {
-	return isAllWorkspacesID(workspaceID) || isLocalWorkspacesID(workspaceID)
+func isExternalWorkspacesID(workspaceID string) bool {
+	return strings.TrimSpace(workspaceID) == ExternalWorkspacesID
 }
 
-// Overview 从 SQLite 快速读取单个工作区、全部本地工作区（LocalWorkspacesID）或全局聚合（AllWorkspacesID）的完整观测快照。
+func isAggregateWorkspacesID(workspaceID string) bool {
+	return isAllWorkspacesID(workspaceID) || isLocalWorkspacesID(workspaceID) || isExternalWorkspacesID(workspaceID)
+}
+
+// Overview 从 SQLite 快速读取单个工作区、全部本地工作区（__local__）、全部外部 Issues（__external__）或全局聚合（__all__）的完整观测快照。
 func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	allMode := isAllWorkspacesID(workspaceID)
 	localMode := isLocalWorkspacesID(workspaceID)
+	externalMode := isExternalWorkspacesID(workspaceID)
 	var ws *WorkspaceSummary
-	if allMode || localMode {
+	if allMode || localMode || externalMode {
 		var wsCount int
 		countSQL := `SELECT COUNT(*) FROM ws_workspaces w`
 		if localMode {
 			countSQL += ` WHERE ` + localWorkspaceFilterCond
+		} else if externalMode {
+			countSQL += ` WHERE ` + externalWorkspaceFilterCond
 		}
 		if err := s.db.QueryRow(countSQL).Scan(&wsCount); err != nil {
 			return nil, err
 		}
 		wsID := AllWorkspacesID
 		wsName := "全部工作区"
+		wsKind := FrameworkHybrid
+		dataDir := fmt.Sprintf("%d 个工作区", wsCount)
 		if localMode {
 			wsID = LocalWorkspacesID
 			wsName = "全部本地工作区"
+		} else if externalMode {
+			wsID = ExternalWorkspacesID
+			wsName = "全部外部 Issues"
+			wsKind = FrameworkGitLab
+			dataDir = fmt.Sprintf("%d 个数据源", wsCount)
 		}
 		ws = &WorkspaceSummary{
 			ID:          wsID,
 			Name:        wsName,
-			Kind:        FrameworkHybrid,
-			DataDirName: fmt.Sprintf("%d 个工作区", wsCount),
+			Kind:        wsKind,
+			DataDirName: dataDir,
 			SourceMode:  "aggregate",
 		}
 	} else {
@@ -1326,7 +1345,8 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 
 	allMode := isAllWorkspacesID(workspaceID)
 	localMode := isLocalWorkspacesID(workspaceID)
-	if !allMode && !localMode {
+	externalMode := isExternalWorkspacesID(workspaceID)
+	if !allMode && !localMode && !externalMode {
 		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
 			return nil, err
 		}
@@ -1341,6 +1361,8 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 	args := []any{}
 	if localMode {
 		where = append(where, "("+localWorkspaceFilterCond+")")
+	} else if externalMode {
+		where = append(where, "("+externalWorkspaceFilterCond+")")
 	} else if !allMode {
 		where = append(where, "t.workspace_id = ?")
 		args = append(args, workspaceID)
@@ -1463,12 +1485,41 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 	}
 
 	whereSQL := strings.Join(where, " AND ")
+	dedupAggregate := allMode || externalMode
+	dedupScopeWhere := ""
+	if externalMode {
+		dedupScopeWhere = "WHERE (" + externalWorkspaceFilterCond + ")"
+	}
+	rankedCTE := `
+			WITH ranked AS (
+				SELECT t.workspace_id, t.rel_dir,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY ` + taskDedupKeyExpr + `
+				         ORDER BY ` + effectiveUpdatedExpr + ` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+				` + dedupScopeWhere + `
+			)`
+
 	var total int
-	if err := s.db.QueryRow(
-		"SELECT COUNT(*) FROM ws_tasks t LEFT JOIN ws_workspaces w ON w.id = t.workspace_id WHERE "+whereSQL,
-		args...,
-	).Scan(&total); err != nil {
-		return nil, err
+	if dedupAggregate {
+		countSQL := rankedCTE + `
+			SELECT COUNT(*)
+			FROM ranked r
+			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE r.rn = 1 AND ` + whereSQL
+		if err := s.db.QueryRow(countSQL, args...).Scan(&total); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := s.db.QueryRow(
+			"SELECT COUNT(*) FROM ws_tasks t LEFT JOIN ws_workspaces w ON w.id = t.workspace_id WHERE "+whereSQL,
+			args...,
+		).Scan(&total); err != nil {
+			return nil, err
+		}
 	}
 
 	limit := filter.Limit
@@ -1493,10 +1544,21 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		orderSQL = `ORDER BY CASE UPPER(t.priority) WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END ASC, ` + effectiveUpdatedExpr + ` DESC, t.dir_name DESC`
 	}
 
-	querySQL := `SELECT ` + taskSelectColumns + `
-		FROM ws_tasks t
-		LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
-		WHERE ` + whereSQL + ` ` + orderSQL + ` LIMIT ? OFFSET ?`
+	var querySQL string
+	if dedupAggregate {
+		// 跨规则聚合时（如「指派给我」与「单项目全量」有重叠工单），先按 dedup_key 取最新快照去重，再应用筛选条件。
+		querySQL = rankedCTE + `
+			SELECT ` + taskSelectColumns + `
+			FROM ranked r
+			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE r.rn = 1 AND ` + whereSQL + ` ` + orderSQL + ` LIMIT ? OFFSET ?`
+	} else {
+		querySQL = `SELECT ` + taskSelectColumns + `
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE ` + whereSQL + ` ` + orderSQL + ` LIMIT ? OFFSET ?`
+	}
 	queryArgs := append(append([]any{}, args...), limit, offset)
 
 	rows, err := s.db.Query(querySQL, queryArgs...)
@@ -1616,11 +1678,40 @@ func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode
 		err  error
 	)
 	if isAllWorkspacesID(workspaceID) {
-		rows, err = s.db.Query(
-			`SELECT `+taskSelectColumns+`
-			FROM ws_tasks t
+		rows, err = s.db.Query(`
+			WITH ranked AS (
+				SELECT t.workspace_id, t.rel_dir,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY `+taskDedupKeyExpr+`
+				         ORDER BY `+effectiveUpdatedExpr+` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			)
+			SELECT `+taskSelectColumns+`
+			FROM ranked r
+			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
 			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
-			WHERE t.archived = ?`,
+			WHERE r.rn = 1 AND t.archived = ?`,
+			boolToInt(archived),
+		)
+	} else if isExternalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			WITH ranked AS (
+				SELECT t.workspace_id, t.rel_dir,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY `+taskDedupKeyExpr+`
+				         ORDER BY `+effectiveUpdatedExpr+` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+				WHERE (`+externalWorkspaceFilterCond+`)
+			)
+			SELECT `+taskSelectColumns+`
+			FROM ranked r
+			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE r.rn = 1 AND t.archived = ?`,
 			boolToInt(archived),
 		)
 	} else if isLocalWorkspacesID(workspaceID) {
@@ -1682,9 +1773,36 @@ func (s *Store) queryArchiveMonthsLocked(workspaceID string) ([]ArchiveMonthStat
 	)
 	if isAllWorkspacesID(workspaceID) {
 		rows, err = s.db.Query(`
+			WITH dedup AS (
+				SELECT t.archive_month, t.archived,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY ` + taskDedupKeyExpr + `
+				         ORDER BY ` + effectiveUpdatedExpr + ` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			)
 			SELECT CASE WHEN archive_month = '' THEN '未分组' ELSE archive_month END AS m, COUNT(*)
-			FROM ws_tasks
-			WHERE archived = 1
+			FROM dedup
+			WHERE rn = 1 AND archived = 1
+			GROUP BY m
+			ORDER BY m DESC
+		`)
+	} else if isExternalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			WITH dedup AS (
+				SELECT t.archive_month, t.archived,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY ` + taskDedupKeyExpr + `
+				         ORDER BY ` + effectiveUpdatedExpr + ` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+				WHERE (` + externalWorkspaceFilterCond + `)
+			)
+			SELECT CASE WHEN archive_month = '' THEN '未分组' ELSE archive_month END AS m, COUNT(*)
+			FROM dedup
+			WHERE rn = 1 AND archived = 1
 			GROUP BY m
 			ORDER BY m DESC
 		`)
@@ -1750,6 +1868,8 @@ func (s *Store) queryAllEventsLocked(workspaceID string) ([]TelemetryEvent, erro
 			WHERE (` + localWorkspaceFilterCond + `)
 			ORDER BY e.ts DESC, e.event_id DESC
 		`)
+	} else if isExternalWorkspacesID(workspaceID) {
+		return []TelemetryEvent{}, nil
 	} else {
 		rows, err = s.db.Query(`
 			SELECT e.workspace_id, COALESCE(w.name, e.workspace_id),
@@ -1821,6 +1941,8 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 			WHERE (` + localWorkspaceFilterCond + `)
 			ORDER BY s.rel_path ASC, s.workspace_id ASC
 		`)
+	} else if isExternalWorkspacesID(workspaceID) {
+		return buildSpecReport([]SpecDoc{}, events), nil
 	} else {
 		rows, err = s.db.Query(`
 			SELECT s.workspace_id, COALESCE(w.name, s.workspace_id),

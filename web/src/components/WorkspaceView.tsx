@@ -32,10 +32,10 @@ import {
 import { emitToast } from '../lib/clipboard'
 import { loadPersistedViewState, savePersistedViewState } from '../lib/viewState'
 import {
-  ALL_WORKSPACES_ID,
   buildActiveFilterChips,
   collectTaskFilterFacets,
   DEFAULT_TASK_FILTER,
+  EXTERNAL_WORKSPACES_ID,
   filterTasksMulti,
   filterTaskTreeMulti,
   flattenTaskTree,
@@ -48,13 +48,15 @@ import {
   groupTasksIntoKanbanColumns,
   groupTasksIntoLabelColumns,
   hasActiveTaskFilters,
-  isAllWorkspaces,
+  isAggregateWorkspace,
   isSafeExternalUrl,
   isSyncProgressRunning,
   loadPersistedWorkspaceFilters,
   loadTaskBoardPrefs,
+  LOCAL_WORKSPACES_ID,
   parseCustomLabelList,
-  resolveDefaultWorkspaceId,
+  partitionWorkspaces,
+  resolvePartitionWorkspaceId,
   resolveTimeRangeBounds,
   savePersistedWorkspaceFilters,
   saveTaskBoardPrefs,
@@ -66,9 +68,11 @@ import {
   TASK_TIME_PRESET_LABEL,
   type ActiveFilterChip,
   type KanbanColumnKey,
+  type PartitionViewState,
   type SpecFilterTab,
   type TaskBoardPrefs,
   type TaskFilterState,
+  type WorkspacePartition,
 } from '../lib/workspace'
 import type {
   SyncProgressEvent,
@@ -195,10 +199,63 @@ export function WorkspaceView({
 }: WorkspaceViewProps) {
   const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
 
-  const [selectedWsId, setSelectedWsId] = useState<string>(() =>
-    resolveDefaultWorkspaceId(workspaces, loadPersistedViewState().selectedWorkspaceId ?? ''),
+  const { local: localWorkspaces, external: externalWorkspaces } = useMemo(
+    () => partitionWorkspaces(workspaces),
+    [workspaces],
   )
+
+  const [activePartition, setActivePartition] = useState<WorkspacePartition>(
+    initialPersisted.activePartition,
+  )
+  const [partitionStates, setPartitionStates] = useState<
+    Record<WorkspacePartition, PartitionViewState>
+  >(() => {
+    const legacySelected = loadPersistedViewState().selectedWorkspaceId ?? ''
+    const localSeed = initialPersisted.partitions.local.selectedWorkspaceId || legacySelected
+    const externalSeed = initialPersisted.partitions.external.selectedWorkspaceId || legacySelected
+    return {
+      local: {
+        ...initialPersisted.partitions.local,
+        selectedWorkspaceId: resolvePartitionWorkspaceId('local', workspaces, localSeed),
+      },
+      external: {
+        ...initialPersisted.partitions.external,
+        selectedWorkspaceId: resolvePartitionWorkspaceId('external', workspaces, externalSeed),
+      },
+    }
+  })
+
+  // 若当前选中的分区暂无数据，自动安全回退到有数据的分区
+  const effectivePartition: WorkspacePartition =
+    activePartition === 'external'
+      ? externalWorkspaces.length > 0
+        ? 'external'
+        : 'local'
+      : localWorkspaces.length > 0
+        ? 'local'
+        : externalWorkspaces.length > 0
+          ? 'external'
+          : 'local'
+
+  const currentPartitionState = partitionStates[effectivePartition]
+  const partitionWorkspacesList =
+    effectivePartition === 'external' ? externalWorkspaces : localWorkspaces
+  const partitionAggregateId =
+    effectivePartition === 'external' ? EXTERNAL_WORKSPACES_ID : LOCAL_WORKSPACES_ID
+  const selectedWsId = resolvePartitionWorkspaceId(
+    effectivePartition,
+    workspaces,
+    currentPartitionState.selectedWorkspaceId,
+  )
+  const taskScope = currentPartitionState.taskScope
+  const taskLayout = currentPartitionState.taskLayout
+  const taskFilter = currentPartitionState.taskFilter
+  const archiveMonth = currentPartitionState.archiveMonth
+
   const [subTab, setSubTab] = useState<ObserverSubTab>(initialPersisted.subTab)
+  // 外部 Issue 分区聚焦任务看板与归档检索，自动隐藏空的 Spec 体检与调用统计 Tab
+  const effectiveSubTab: ObserverSubTab =
+    effectivePartition === 'external' ? 'tasks' : subTab
   const [days, setDays] = useState<number>(90)
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
@@ -206,16 +263,11 @@ export function WorkspaceView({
   const [syncing, setSyncing] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // 任务视图：活跃/归档切换、列表/看板切换、多维多选筛选与时间范围、看板自定义标签列偏好（自动跨 Tab 持久化）
-  const [taskScope, setTaskScope] = useState<TaskScopeTab>(initialPersisted.taskScope)
-  const [taskLayout, setTaskLayout] = useState<TaskLayoutMode>(initialPersisted.taskLayout)
-  const [taskFilter, setTaskFilter] = useState<TaskFilterState>(initialPersisted.taskFilter)
   const [boardPrefs, setBoardPrefs] = useState<TaskBoardPrefs>(() => loadTaskBoardPrefs())
   const [labelConfigOpen, setLabelConfigOpen] = useState(false)
   const [labelConfigDraft, setLabelConfigDraft] = useState('')
 
   // 归档任务分页与按月检索（走后端 SQLite 含正文检索 + 多维筛选）
-  const [archiveMonth, setArchiveMonth] = useState<string>(initialPersisted.archiveMonth)
   const [archiveTasks, setArchiveTasks] = useState<WorkspaceTaskNode[]>([])
   const [archiveMonths, setArchiveMonths] = useState<WorkspaceArchiveMonthStat[]>([])
   const [archiveTotal, setArchiveTotal] = useState<number>(0)
@@ -241,8 +293,83 @@ export function WorkspaceView({
   const [docLoading, setDocLoading] = useState(false)
   const [docError, setDocError] = useState<string | null>(null)
 
+  const updateCurrentPartition = useCallback(
+    (updater: (prev: PartitionViewState) => PartitionViewState) => {
+      setPartitionStates((prev) => ({
+        ...prev,
+        [effectivePartition]: updater(prev[effectivePartition]),
+      }))
+    },
+    [effectivePartition],
+  )
+
+  const setSelectedWsId = useCallback(
+    (nextId: string) => {
+      updateCurrentPartition((prev) =>
+        prev.selectedWorkspaceId === nextId
+          ? prev
+          : { ...prev, selectedWorkspaceId: nextId, archiveMonth: 'all' },
+      )
+      setArchiveLimit(80)
+    },
+    [updateCurrentPartition],
+  )
+
+  const setTaskScope = useCallback(
+    (next: TaskScopeTab) => {
+      updateCurrentPartition((prev) => ({ ...prev, taskScope: next }))
+    },
+    [updateCurrentPartition],
+  )
+
+  const setTaskLayout = useCallback(
+    (next: TaskLayoutMode) => {
+      updateCurrentPartition((prev) => ({ ...prev, taskLayout: next }))
+    },
+    [updateCurrentPartition],
+  )
+
+  const setTaskFilter = useCallback(
+    (next: TaskFilterState | ((prev: TaskFilterState) => TaskFilterState)) => {
+      updateCurrentPartition((prev) => ({
+        ...prev,
+        taskFilter: typeof next === 'function' ? next(prev.taskFilter) : next,
+      }))
+    },
+    [updateCurrentPartition],
+  )
+
+  const setArchiveMonth = useCallback(
+    (next: string) => {
+      updateCurrentPartition((prev) => ({ ...prev, archiveMonth: next }))
+    },
+    [updateCurrentPartition],
+  )
+
+  // 工作区列表刷新后，同步修正各分区的有效选中值（绝不清空筛选条件）
   useEffect(() => {
-    setSelectedWsId((prev) => resolveDefaultWorkspaceId(workspaces, prev))
+    setPartitionStates((prev) => {
+      const nextLocalId = resolvePartitionWorkspaceId(
+        'local',
+        workspaces,
+        prev.local.selectedWorkspaceId,
+      )
+      const nextExternalId = resolvePartitionWorkspaceId(
+        'external',
+        workspaces,
+        prev.external.selectedWorkspaceId,
+      )
+      if (
+        nextLocalId === prev.local.selectedWorkspaceId &&
+        nextExternalId === prev.external.selectedWorkspaceId
+      ) {
+        return prev
+      }
+      return {
+        local: { ...prev.local, selectedWorkspaceId: nextLocalId },
+        external: { ...prev.external, selectedWorkspaceId: nextExternalId },
+      }
+    })
   }, [workspaces])
 
   useEffect(() => {
@@ -307,29 +434,26 @@ export function WorkspaceView({
 
   const prevWsIdRef = useRef<string>(selectedWsId)
 
-  // 仅在真正切换工作区时重置抽屉与归档分页状态（避免首次挂载或从其他主 Tab 切回时误清空已选月份）
+  // 切换分区或切换具体工作区时收起抽屉并重置分页上限（保留各自已持久化的归档月份与筛选条件）
   useEffect(() => {
     if (prevWsIdRef.current === selectedWsId) {
       return
     }
     prevWsIdRef.current = selectedWsId
     closeDrawer()
-    setArchiveMonth('all')
     setArchiveLimit(80)
   }, [selectedWsId, closeDrawer])
 
-  // 自动持久化任务筛选与视图状态，确保切换主 Tab（待审/历史/设置）再回来时零丢失
+  // 自动按分区持久化任务筛选与视图状态，确保切换分区或切换主 Tab（待审/历史/设置）再回来时零丢失、互不串台
   useEffect(() => {
     savePersistedWorkspaceFilters({
+      activePartition: effectivePartition,
       subTab,
-      taskScope,
-      taskLayout,
-      taskFilter,
-      archiveMonth,
       specTab,
       specQuery,
+      partitions: partitionStates,
     })
-  }, [subTab, taskScope, taskLayout, taskFilter, archiveMonth, specTab, specQuery])
+  }, [effectivePartition, subTab, specTab, specQuery, partitionStates])
 
   useEffect(() => {
     void loadOverview(false)
@@ -342,7 +466,7 @@ export function WorkspaceView({
   // 加载已归档任务（走 SQLite 支持按月、多维筛选、时间区间、排序与全文正文搜索）
   const loadArchivedTasks = useCallback(
     async (silent = false) => {
-      if (!selectedWsId || subTab !== 'tasks' || taskScope !== 'archived') {
+      if (!selectedWsId || effectiveSubTab !== 'tasks' || taskScope !== 'archived') {
         return
       }
       if (!silent) {
@@ -383,22 +507,22 @@ export function WorkspaceView({
         }
       }
     },
-    [selectedWsId, subTab, taskScope, archiveMonth, taskFilter, archiveLimit],
+    [selectedWsId, effectiveSubTab, taskScope, archiveMonth, taskFilter, archiveLimit],
   )
 
   useEffect(() => {
-    if (subTab !== 'tasks' || taskScope !== 'archived') {
+    if (effectiveSubTab !== 'tasks' || taskScope !== 'archived') {
       return
     }
     const timer = window.setTimeout(() => {
       void loadArchivedTasks(false)
     }, 140)
     return () => window.clearTimeout(timer)
-  }, [loadArchivedTasks, subTab, taskScope])
+  }, [loadArchivedTasks, effectiveSubTab, taskScope])
 
   const loadEvents = useCallback(
     async (silent = false) => {
-      if (!selectedWsId || subTab !== 'telemetry') {
+      if (!selectedWsId || effectiveSubTab !== 'telemetry') {
         return
       }
       if (!silent) {
@@ -425,18 +549,18 @@ export function WorkspaceView({
         }
       }
     },
-    [selectedWsId, subTab, days, eventActionFilter, eventOnlyFail, eventQuery],
+    [selectedWsId, effectiveSubTab, days, eventActionFilter, eventOnlyFail, eventQuery],
   )
 
   useEffect(() => {
-    if (subTab !== 'telemetry') {
+    if (effectiveSubTab !== 'telemetry') {
       return
     }
     const timer = window.setTimeout(() => {
       void loadEvents(false)
     }, 150)
     return () => window.clearTimeout(timer)
-  }, [loadEvents, subTab])
+  }, [loadEvents, effectiveSubTab])
 
   // SSE workspace.updated 增量静默刷新：不闪 Loading、不关闭抽屉、不重置筛选条件
   useEffect(() => {
@@ -447,10 +571,10 @@ export function WorkspaceView({
       return
     }
     void loadOverview(true)
-    if (subTab === 'tasks' && taskScope === 'archived') {
+    if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
       void loadArchivedTasks(true)
     }
-    if (subTab === 'telemetry') {
+    if (effectiveSubTab === 'telemetry') {
       void loadEvents(true)
     }
     // 仅在 workspaceVersion 递增时触发静默增量刷新，避免因筛选条件变化导致重复拉取
@@ -459,7 +583,7 @@ export function WorkspaceView({
 
   const loadDocContent = useCallback(
     async (workspaceId: string, kind: 'task' | 'spec', relPath: string) => {
-      if (!workspaceId || isAllWorkspaces(workspaceId) || !relPath) {
+      if (!workspaceId || isAggregateWorkspace(workspaceId) || !relPath) {
         setActiveDoc(null)
         return
       }
@@ -531,10 +655,10 @@ export function WorkspaceView({
       const resp = await triggerWorkspaceSync()
       await onRefreshWorkspaces()
       await loadOverview()
-      if (subTab === 'tasks' && taskScope === 'archived') {
+      if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
         await loadArchivedTasks()
       }
-      if (subTab === 'telemetry') {
+      if (effectiveSubTab === 'telemetry') {
         await loadEvents()
       }
       const r = resp.result
@@ -557,38 +681,44 @@ export function WorkspaceView({
     }
   }
 
-  const updateTaskFilter = useCallback((patch: Partial<TaskFilterState>) => {
-    setTaskFilter((prev) => ({ ...prev, ...patch }))
-  }, [])
+  const updateTaskFilter = useCallback(
+    (patch: Partial<TaskFilterState>) => {
+      setTaskFilter((prev) => ({ ...prev, ...patch }))
+    },
+    [setTaskFilter],
+  )
 
   const resetTaskFilters = useCallback(() => {
     setTaskFilter({ ...DEFAULT_TASK_FILTER })
-  }, [])
+  }, [setTaskFilter])
 
-  const removeFilterChip = useCallback((chip: ActiveFilterChip) => {
-    setTaskFilter((prev) => {
-      switch (chip.dimension) {
-        case 'source':
-          return { ...prev, sources: prev.sources.filter((v) => v !== chip.value) }
-        case 'status':
-          return { ...prev, statuses: prev.statuses.filter((v) => v !== chip.value) }
-        case 'priority':
-          return { ...prev, priorities: prev.priorities.filter((v) => v !== chip.value) }
-        case 'label':
-          return { ...prev, labels: prev.labels.filter((v) => v !== chip.value) }
-        case 'assignee':
-          return { ...prev, assignees: prev.assignees.filter((v) => v !== chip.value) }
-        case 'time':
-          return { ...prev, timePreset: 'all', since: '', until: '' }
-        case 'sort':
-          return { ...prev, sort: 'default' }
-        case 'query':
-          return { ...prev, query: '' }
-        default:
-          return prev
-      }
-    })
-  }, [])
+  const removeFilterChip = useCallback(
+    (chip: ActiveFilterChip) => {
+      setTaskFilter((prev) => {
+        switch (chip.dimension) {
+          case 'source':
+            return { ...prev, sources: prev.sources.filter((v) => v !== chip.value) }
+          case 'status':
+            return { ...prev, statuses: prev.statuses.filter((v) => v !== chip.value) }
+          case 'priority':
+            return { ...prev, priorities: prev.priorities.filter((v) => v !== chip.value) }
+          case 'label':
+            return { ...prev, labels: prev.labels.filter((v) => v !== chip.value) }
+          case 'assignee':
+            return { ...prev, assignees: prev.assignees.filter((v) => v !== chip.value) }
+          case 'time':
+            return { ...prev, timePreset: 'all', since: '', until: '' }
+          case 'sort':
+            return { ...prev, sort: 'default' }
+          case 'query':
+            return { ...prev, query: '' }
+          default:
+            return prev
+        }
+      })
+    },
+    [setTaskFilter],
+  )
 
   const facetSourceTasks = useMemo(() => {
     const active = overview?.tasks ?? []
@@ -687,7 +817,7 @@ export function WorkspaceView({
     return selectSpecDocs(overview.specs, specTab, specQuery)
   }, [overview, specTab, specQuery])
 
-  const inAllMode = isAllWorkspaces(selectedWsId)
+  const inAggregateMode = isAggregateWorkspace(selectedWsId)
 
   const workspaceTotals = useMemo(() => {
     let active = 0
@@ -695,7 +825,7 @@ export function WorkspaceView({
     let specs = 0
     let eventsCount = 0
     let activeWorkspaces = 0
-    for (const ws of workspaces) {
+    for (const ws of partitionWorkspacesList) {
       active += ws.active_tasks
       archived += ws.archived_tasks
       specs += ws.spec_count
@@ -705,22 +835,34 @@ export function WorkspaceView({
       }
     }
     return { active, archived, specs, eventsCount, activeWorkspaces }
-  }, [workspaces])
+  }, [partitionWorkspacesList])
 
   const workspaceSelectOptions = useMemo<SearchableSelectOption[]>(() => {
     const items: SearchableSelectOption[] = []
-    if (workspaces.length > 1) {
-      items.push({
-        value: ALL_WORKSPACES_ID,
-        label: '全部工作区',
-        badge: '全局',
-        description: `聚合 ${workspaces.length} 个已同步工作区（${workspaceTotals.activeWorkspaces} 个含活跃任务）`,
-        meta: `活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived} · Spec ${workspaceTotals.specs}`,
-        keywords: ['all', 'global', '全部', '全局', '所有', '工作区'],
-        pinned: true,
-      })
+    if (partitionWorkspacesList.length > 1) {
+      if (effectivePartition === 'external') {
+        items.push({
+          value: EXTERNAL_WORKSPACES_ID,
+          label: '全部外部 Issues',
+          badge: '自动去重',
+          description: `合并 ${partitionWorkspacesList.length} 条同步规则，相同工单按外部 ID 自动去重`,
+          meta: '跨规则去重聚合',
+          keywords: ['all', 'external', 'gitlab', 'gitea', 'github', 'issue', '全部', '外部', '去重'],
+          pinned: true,
+        })
+      } else {
+        items.push({
+          value: LOCAL_WORKSPACES_ID,
+          label: '全部本地工作区',
+          badge: '全部本地',
+          description: `聚合 ${partitionWorkspacesList.length} 个本地/同步仓库（${workspaceTotals.activeWorkspaces} 个含活跃任务）`,
+          meta: `活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived} · Spec ${workspaceTotals.specs}`,
+          keywords: ['all', 'local', '全部', '本地', '所有', '工作区'],
+          pinned: true,
+        })
+      }
     }
-    for (const ws of workspaces) {
+    for (const ws of partitionWorkspacesList) {
       const descParts: string[] = []
       if (ws.rel_path && ws.rel_path !== '.' && ws.rel_path !== ws.name) {
         descParts.push(ws.rel_path)
@@ -733,7 +875,10 @@ export function WorkspaceView({
         value: ws.id,
         label: ws.name,
         description: descParts.join(' · '),
-        meta: `活跃 ${ws.active_tasks} · 归档 ${ws.archived_tasks} · Spec ${ws.spec_count}`,
+        meta:
+          effectivePartition === 'external'
+            ? `活跃 ${ws.active_tasks} · 归档 ${ws.archived_tasks}`
+            : `活跃 ${ws.active_tasks} · 归档 ${ws.archived_tasks} · Spec ${ws.spec_count}`,
         keywords: [
           ws.id,
           ws.name,
@@ -746,7 +891,7 @@ export function WorkspaceView({
       })
     }
     return items
-  }, [workspaces, workspaceTotals])
+  }, [partitionWorkspacesList, effectivePartition, workspaceTotals])
 
   if (workspaces.length === 0) {
     return (
@@ -761,9 +906,11 @@ export function WorkspaceView({
     )
   }
 
-  const wsSummary = inAllMode
+  const wsSummary = inAggregateMode
     ? overview?.workspace
-    : (overview?.workspace ?? workspaces.find((w) => w.id === selectedWsId) ?? workspaces[0])
+    : (overview?.workspace ??
+        partitionWorkspacesList.find((w) => w.id === selectedWsId) ??
+        partitionWorkspacesList[0])
   const tel = overview?.telemetry
   const dailyTrend = tel?.daily_trend ?? []
   const byAction = tel?.by_action ?? []
@@ -773,18 +920,21 @@ export function WorkspaceView({
   const availableArchiveMonths =
     archiveMonths.length > 0 ? archiveMonths : (overview?.task_stats.archive_months ?? [])
   const activeTaskCount =
-    overview?.task_stats.active ?? (inAllMode ? workspaceTotals.active : (wsSummary?.active_tasks ?? 0))
+    overview?.task_stats.active ??
+    (inAggregateMode ? workspaceTotals.active : (wsSummary?.active_tasks ?? 0))
   const archivedTaskCount =
     overview?.task_stats.archived ??
-    (inAllMode ? workspaceTotals.archived : (wsSummary?.archived_tasks ?? 0))
+    (inAggregateMode ? workspaceTotals.archived : (wsSummary?.archived_tasks ?? 0))
   const totalTaskCount = activeTaskCount + archivedTaskCount
   const specTotalCount =
-    overview?.specs.summary.total ?? (inAllMode ? workspaceTotals.specs : (wsSummary?.spec_count ?? 0))
+    overview?.specs.summary.total ??
+    (inAggregateMode ? workspaceTotals.specs : (wsSummary?.spec_count ?? 0))
   const eventTotalCount =
-    tel?.total_events ?? (inAllMode ? workspaceTotals.eventsCount : (wsSummary?.event_count ?? 0))
+    tel?.total_events ?? (inAggregateMode ? workspaceTotals.eventsCount : (wsSummary?.event_count ?? 0))
 
   const renderWorkspaceOriginChip = (wsId?: string, wsName?: string) => {
-    if (!inAllMode || !wsName) {
+    // 外部 Issues 分区已按 external_id 跨规则去重，卡片顶部已展示「项目路径#编号」与平台徽标，不再展示同步规则名避免误解为多个重复来源
+    if (!inAggregateMode || effectivePartition === 'external' || !wsName) {
       return null
     }
     return (
@@ -1016,36 +1166,77 @@ export function WorkspaceView({
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       style={{ background: 'var(--ab-surface)' }}
     >
-      {/* 顶栏：多仓带搜索工作区选择器（默认全局全部工作区） + 子模块切换 + 增量同步 */}
+      {/* 顶栏：分区切换（本地工作区 / 外部 Issues）+ 分区内带搜索选择器 + 子模块切换 + 增量同步 */}
       <div
         className="ab-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {localWorkspaces.length > 0 && externalWorkspaces.length > 0 && (
+            <div
+              className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-xs"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            >
+              {(
+                [
+                  ['local', '本地工作区', FolderGit2, localWorkspaces.length],
+                  ['external', '外部 Issues', Globe, externalWorkspaces.length],
+                ] as const
+              ).map(([key, label, Icon, count]) => {
+                const active = effectivePartition === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setActivePartition(key)}
+                    className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                    <span className="font-mono-tabular text-[10.5px] opacity-80">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
           <SearchableSelect
-            ariaLabel="选择观测工作区"
+            ariaLabel={effectivePartition === 'external' ? '选择外部任务源' : '选择观测工作区'}
             options={workspaceSelectOptions}
             value={selectedWsId}
             onChange={setSelectedWsId}
-            searchPlaceholder="搜索工作区名称、路径、框架或主机…"
-            emptyText="未找到匹配的工作区"
+            searchPlaceholder={
+              effectivePartition === 'external'
+                ? '搜索外部任务源、平台或规则名…'
+                : '搜索工作区名称、路径、框架或主机…'
+            }
+            emptyText={
+              effectivePartition === 'external' ? '未找到匹配的外部任务源' : '未找到匹配的工作区'
+            }
             leadingIcon={
-              inAllMode ? (
+              inAggregateMode ? (
                 <Globe className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
               ) : (
                 <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
               )
             }
-            triggerClassName="h-7 max-w-[360px]"
+            triggerClassName="h-7 max-w-[340px]"
             popoverClassName="w-[min(92vw,420px)]"
             footer={
-              workspaces.length > 1
-                ? `共 ${workspaces.length} 个工作区 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
+              partitionWorkspacesList.length > 1
+                ? effectivePartition === 'external'
+                  ? `共 ${partitionWorkspacesList.length} 条同步规则 · 聚合视角自动按外部 ID 去重（↑↓ 选择，Enter 确认）`
+                  : `共 ${partitionWorkspacesList.length} 个本地工作区 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
                 : undefined
             }
           />
 
-          {inAllMode ? (
+          {inAggregateMode ? (
             <span
               className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
               style={{
@@ -1054,10 +1245,13 @@ export function WorkspaceView({
                 color: 'var(--ab-muted)',
               }}
             >
-              全局视图 · {workspaces.length} 个工作区
-              {workspaceTotals.activeWorkspaces > 0
-                ? ` · ${workspaceTotals.activeWorkspaces} 仓活跃`
-                : ''}
+              {effectivePartition === 'external'
+                ? `自动去重 · ${partitionWorkspacesList.length} 条同步规则`
+                : `本地聚合 · ${partitionWorkspacesList.length} 个仓库${
+                    workspaceTotals.activeWorkspaces > 0
+                      ? ` · ${workspaceTotals.activeWorkspaces} 仓活跃`
+                      : ''
+                  }`}
             </span>
           ) : (
             <>
@@ -1076,20 +1270,24 @@ export function WorkspaceView({
                     : ''}
                 </span>
               )}
-              {workspaces.length > 1 && (
+              {partitionWorkspacesList.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedWsId(ALL_WORKSPACES_ID)}
+                  onClick={() => setSelectedWsId(partitionAggregateId)}
                   className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition-colors hover:opacity-85"
                   style={{
                     borderColor: 'var(--ab-border)',
                     background: 'var(--ab-surface)',
                     color: 'var(--ab-accent)',
                   }}
-                  title="切回全部工作区全局视角"
+                  title={
+                    effectivePartition === 'external'
+                      ? '切回全部外部 Issues（自动去重）'
+                      : '切回全部本地工作区视角'
+                  }
                 >
                   <Globe className="h-3 w-3" />
-                  <span>查看全部</span>
+                  <span>{effectivePartition === 'external' ? '全部外部（去重）' : '查看全部'}</span>
                 </button>
               )}
             </>
@@ -1097,37 +1295,54 @@ export function WorkspaceView({
         </div>
 
         <div className="flex items-center gap-2">
-          <div
-            className="inline-flex items-center rounded-md border p-0.5 text-xs"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-          >
-            {(
-              [
-                ['tasks', '任务看板', FolderTree, totalTaskCount],
-                ['specs', 'Spec 体检', BookOpen, specTotalCount],
-                ['telemetry', '调用统计', BarChart3, eventTotalCount],
-              ] as const
-            ).map(([key, label, Icon, count]) => {
-              const active = subTab === key
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSubTab(key)}
-                  className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
-                  style={{
-                    background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                    color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                    fontWeight: active ? 600 : 400,
-                  }}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{label}</span>
-                  <span className="font-mono-tabular text-[10.5px] opacity-80">{count}</span>
-                </button>
-              )
-            })}
-          </div>
+          {effectivePartition === 'local' ? (
+            <div
+              className="inline-flex items-center rounded-md border p-0.5 text-xs"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            >
+              {(
+                [
+                  ['tasks', '任务看板', FolderTree, totalTaskCount],
+                  ['specs', 'Spec 体检', BookOpen, specTotalCount],
+                  ['telemetry', '调用统计', BarChart3, eventTotalCount],
+                ] as const
+              ).map(([key, label, Icon, count]) => {
+                const active = effectiveSubTab === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSubTab(key)}
+                    className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                    <span className="font-mono-tabular text-[10.5px] opacity-80">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <span
+              className="font-mono-tabular inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-surface)',
+                color: 'var(--ab-muted)',
+              }}
+            >
+              <FolderTree className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+              <span>总工单</span>
+              <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                {totalTaskCount}
+              </span>
+            </span>
+          )}
 
           {(() => {
             const hasActiveProgress = syncProgressItems.some((item) => isSyncProgressRunning(item))
@@ -1268,7 +1483,7 @@ export function WorkspaceView({
           <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
             正在加载工作区 SQLite 投影…
           </div>
-        ) : !overview ? null : subTab === 'tasks' ? (
+        ) : !overview ? null : effectiveSubTab === 'tasks' ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* 任务工具栏主行：活跃/归档切换 + 看板/列表与分组模式 + 排序 + 搜索 */}
             <div
@@ -2161,7 +2376,7 @@ export function WorkspaceView({
               </div>
             )}
           </div>
-        ) : subTab === 'specs' ? (
+        ) : effectiveSubTab === 'specs' ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Spec 健康概览 KPI 条 */}
             <div
@@ -2275,7 +2490,7 @@ export function WorkspaceView({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          {inAllMode && doc.workspace_name && (
+                          {inAggregateMode && doc.workspace_name && (
                             <span
                               className="font-mono-tabular inline-flex max-w-[160px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[10px]"
                               style={{
