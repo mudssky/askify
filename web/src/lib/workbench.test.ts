@@ -10,11 +10,14 @@ import {
 import {
   DEFAULT_MODE_CONFIG,
   buildCopyableDirective,
+  canQuickReplyAskInPopup,
   defaultCompareViewForItem,
   detectStageMode,
   inferCandidateMediaKind,
+  isSafeExternalUrl,
   matchSubmitShortcut,
   parseRuntimeEnv,
+  resolveNumericShortcutIndex,
   selectNextItemAfterDecision,
   shouldAutoFocusIncoming,
   sortItemsByQueue,
@@ -35,17 +38,83 @@ function makeItem(overrides: Partial<Item>): Item {
 }
 
 describe('workbench core logic', () => {
-  it('parses ?embed=1, ?item, and ?theme query params accurately', () => {
+  it('parses ?embed=1, ?popup=1, ?item, and ?theme query params accurately', () => {
     expect(parseRuntimeEnv('?embed=1&item=ab-20261219-003&theme=darkroom')).toEqual({
       embed: true,
+      popup: false,
+      popupKind: null,
+      popupId: null,
       initialItemId: 'ab-20261219-003',
       initialTheme: 'darkroom',
     })
-    expect(parseRuntimeEnv('?theme=unknown')).toEqual({
+    expect(parseRuntimeEnv('?popup=1&kind=notice&id=nt-20261220-001&theme=sepia')).toEqual({
       embed: false,
+      popup: true,
+      popupKind: 'notice',
+      popupId: 'nt-20261220-001',
+      initialItemId: null,
+      initialTheme: 'sepia',
+    })
+    expect(parseRuntimeEnv('?theme=unknown&kind=invalid')).toEqual({
+      embed: false,
+      popup: false,
+      popupKind: null,
+      popupId: null,
       initialItemId: null,
       initialTheme: null,
     })
+  })
+
+  it('evaluates popup quick-reply eligibility, numeric shortcuts, and safe URLs', () => {
+    const simpleAsk = makeItem({
+      kind: 'ask',
+      status: 'pending',
+      ask: {
+        options: [
+          { key: 'a', label: '方案 A' },
+          { key: 'b', label: '方案 B' },
+        ],
+      },
+    })
+    expect(canQuickReplyAskInPopup(simpleAsk)).toBe(true)
+    expect(
+      canQuickReplyAskInPopup({
+        ...simpleAsk,
+        ask: { ...simpleAsk.ask, multi_select: true },
+      }),
+    ).toBe(false)
+    expect(
+      canQuickReplyAskInPopup({
+        ...simpleAsk,
+        status: 'answered',
+      }),
+    ).toBe(false)
+    expect(
+      canQuickReplyAskInPopup({
+        ...simpleAsk,
+        ask: {
+          options: [
+            { key: '1', label: '1' },
+            { key: '2', label: '2' },
+            { key: '3', label: '3' },
+            { key: '4', label: '4' },
+            { key: '5', label: '5' },
+          ],
+        },
+      }),
+    ).toBe(false)
+    expect(canQuickReplyAskInPopup(makeItem({ kind: 'visual' }))).toBe(false)
+
+    expect(resolveNumericShortcutIndex('1', 4)).toBe(0)
+    expect(resolveNumericShortcutIndex('4', 4)).toBe(3)
+    expect(resolveNumericShortcutIndex('5', 4)).toBe(-1)
+    expect(resolveNumericShortcutIndex('0', 4)).toBe(-1)
+    expect(resolveNumericShortcutIndex('a', 4)).toBe(-1)
+
+    expect(isSafeExternalUrl('https://example.com/report')).toBe(true)
+    expect(isSafeExternalUrl('http://localhost:4173/')).toBe(true)
+    expect(isSafeExternalUrl('javascript:alert(1)')).toBe(false)
+    expect(isSafeExternalUrl('')).toBe(false)
   })
 
   it('detects all 4 stage modes and default compare views', () => {

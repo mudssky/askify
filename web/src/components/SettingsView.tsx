@@ -1,21 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
+  BellRing,
   Check,
   Copy,
   Database,
+  ExternalLink,
   HardDrive,
   Keyboard,
   Palette,
   Play,
   RotateCcw,
   Route,
+  Send,
   Shield,
   Sliders,
   Upload,
   Volume2,
 } from 'lucide-react'
-import { uploadBlobFile } from '../lib/api'
+import {
+  fetchDesktopStatus,
+  triggerDesktopTestPopup,
+  updateDesktopPrefs,
+  uploadBlobFile,
+} from '../lib/api'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
 import {
   BUILTIN_SOUND_PRESETS,
@@ -25,6 +33,9 @@ import {
 } from '../lib/sound'
 import type {
   BuiltinSoundPreset,
+  DesktopPopupMode,
+  DesktopPopupPosition,
+  DesktopStatus,
   HealthStatus,
   ModeConfig,
   QueueOrder,
@@ -47,12 +58,12 @@ interface SettingsViewProps {
   onSoundSettingsChange: (next: SoundSettings) => void
 }
 
-const PROMPT_TEMPLATE = `需要向用户提问拍板、展示截图/原型/报告或对比多方案时，用 \`abench\` 替代终端 Ask UI。
-不确定参数先运行 \`abench guide\`（或 \`abench guide ask|push|wait\`）；默认等待回执后直接继续，不要擅自猜测。`
+const PROMPT_TEMPLATE = `需要向用户提问拍板、展示截图/原型/报告或发送单向提醒时，用 \`abench\`（不确定参数先跑 \`abench guide\`）。
+发 ask/push 前在聊天窗口先写 1–2 行零废话核心摘要；需回复项必须阻塞等待或挂后台 \`abench wait\`，纯提醒走 \`abench notify\`。`
 
 const MAX_SOUND_UPLOAD_BYTES = 5 * 1024 * 1024
 
-const TOC_SECTIONS = [
+const BASE_TOC_SECTIONS = [
   { id: 'sec-overview', label: '服务概览' },
   { id: 'sec-theme', label: '外观皮肤' },
   { id: 'sec-shortcuts', label: '提交快捷键' },
@@ -110,10 +121,37 @@ export function SettingsView({
   const [copiedPrompt, setCopiedPrompt] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
   const [uploadingCue, setUploadingCue] = useState<SoundCue | null>(null)
-  const [activeSection, setActiveSection] = useState<string>(TOC_SECTIONS[0].id)
+  const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null)
+  const [desktopSaving, setDesktopSaving] = useState(false)
+  const [testingPopup, setTestingPopup] = useState(false)
+  const [activeSection, setActiveSection] = useState<string>(BASE_TOC_SECTIONS[0].id)
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const fileInputRefs = useRef<Partial<Record<SoundCue, HTMLInputElement | null>>>({})
+
+  const tocSections = useMemo(() => {
+    if (!desktopStatus) {
+      return [...BASE_TOC_SECTIONS]
+    }
+    return [
+      BASE_TOC_SECTIONS[0],
+      { id: 'sec-desktop', label: '桌面弹窗' },
+      ...BASE_TOC_SECTIONS.slice(1),
+    ]
+  }, [desktopStatus])
+
+  // 自动探测是否运行在桌面壳网关下（纯浏览器访问时静默隐藏桌面端设置卡）
+  useEffect(() => {
+    let active = true
+    void fetchDesktopStatus().then((st) => {
+      if (active) {
+        setDesktopStatus(st)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     setDraft(mode)
@@ -127,8 +165,8 @@ export function SettingsView({
     }
     const updateActive = () => {
       const containerTop = container.getBoundingClientRect().top
-      let current: string = TOC_SECTIONS[0].id
-      for (const sec of TOC_SECTIONS) {
+      let current: string = tocSections[0].id
+      for (const sec of tocSections) {
         const el = container.querySelector<HTMLElement>(`#${sec.id}`)
         if (!el) {
           continue
@@ -143,7 +181,37 @@ export function SettingsView({
     updateActive()
     container.addEventListener('scroll', updateActive, { passive: true })
     return () => container.removeEventListener('scroll', updateActive)
-  }, [])
+  }, [tocSections])
+
+  const handleDesktopPrefPatch = async (patch: {
+    notify_enabled?: boolean
+    close_to_tray?: boolean
+    popup_mode?: DesktopPopupMode
+    popup_position?: DesktopPopupPosition
+  }) => {
+    setDesktopSaving(true)
+    try {
+      const next = await updateDesktopPrefs(patch)
+      setDesktopStatus(next)
+      emitToast('桌面通知与弹窗偏好已保存', 'positive')
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '保存桌面偏好失败', 'negative')
+    } finally {
+      setDesktopSaving(false)
+    }
+  }
+
+  const handleSendTestPopup = async () => {
+    setTestingPopup(true)
+    try {
+      await triggerDesktopTestPopup()
+      emitToast('已触发桌面置顶测试弹窗', 'info')
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '发送测试弹窗失败', 'negative')
+    } finally {
+      setTestingPopup(false)
+    }
+  }
 
   const scrollToSection = (sectionId: string) => {
     const container = scrollContainerRef.current
@@ -256,7 +324,7 @@ export function SettingsView({
         className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-4 py-2 text-xs lg:hidden"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
       >
-        {TOC_SECTIONS.map((sec) => {
+        {tocSections.map((sec) => {
           const active = activeSection === sec.id
           return (
             <button
@@ -335,6 +403,140 @@ export function SettingsView({
                 </section>
               )}
             </div>
+
+            {/* 桌面壳专属：置顶弹窗通知与托盘设置（仅在桌面端运行时自动出现） */}
+            {desktopStatus && (
+              <section
+                id="sec-desktop"
+                className="scroll-mt-4 rounded-xl border p-4"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              >
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <BellRing className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                    <span>桌面置顶弹窗与托盘通知（本机桌面端）</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={testingPopup}
+                      onClick={() => void handleSendTestPopup()}
+                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-opacity disabled:opacity-50"
+                      style={{
+                        background: 'var(--ab-accent)',
+                        color: 'var(--ab-accent-fg)',
+                      }}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{testingPopup ? '发送中…' : '发送测试弹窗'}</span>
+                    </button>
+                    <a
+                      href="/_desktop/setup"
+                      className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs transition-colors hover:opacity-85"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-raised)',
+                        color: 'var(--ab-text)',
+                      }}
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>连接与缓存</span>
+                    </a>
+                  </div>
+                </div>
+
+                <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                  自绘 AlwaysOnTop 浮窗绕过系统免打扰静默；单选 Ask（1–4 项）可直接点选或按数字键 1–4 极速回执，其余条目点击直达主窗。
+                </p>
+
+                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="desktop-popup-mode"
+                      className="mb-1 block font-medium"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
+                      置顶弹窗触发时机
+                    </label>
+                    <select
+                      id="desktop-popup-mode"
+                      disabled={desktopSaving}
+                      value={desktopStatus.popup_mode}
+                      onChange={(e) =>
+                        void handleDesktopPrefPatch({
+                          popup_mode: e.target.value as DesktopPopupMode,
+                        })
+                      }
+                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    >
+                      <option value="background">仅主窗后台或失焦时弹出（推荐）</option>
+                      <option value="always">始终弹出置顶浮窗</option>
+                      <option value="off">关闭置顶浮窗（仅用托盘/系统通知）</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="desktop-popup-position"
+                      className="mb-1 block font-medium"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
+                      弹窗停靠角落
+                    </label>
+                    <select
+                      id="desktop-popup-position"
+                      disabled={desktopSaving}
+                      value={desktopStatus.popup_position}
+                      onChange={(e) =>
+                        void handleDesktopPrefPatch({
+                          popup_position: e.target.value as DesktopPopupPosition,
+                        })
+                      }
+                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    >
+                      <option value="top-right">屏幕右上角（默认）</option>
+                      <option value="bottom-right">屏幕右下角（Windows 托盘上方）</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      disabled={desktopSaving}
+                      checked={desktopStatus.notify_enabled}
+                      onChange={(e) =>
+                        void handleDesktopPrefPatch({ notify_enabled: e.target.checked })
+                      }
+                    />
+                    <span>同时发送系统原生通知横幅</span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      disabled={desktopSaving}
+                      checked={desktopStatus.close_to_tray}
+                      onChange={(e) =>
+                        void handleDesktopPrefPatch({ close_to_tray: e.target.checked })
+                      }
+                    />
+                    <span>关闭主窗时最小化到系统托盘</span>
+                  </label>
+                </div>
+              </section>
+            )}
 
             {/* 三套内置皮肤 */}
             <section
@@ -896,7 +1098,7 @@ export function SettingsView({
                 设置目录
               </div>
               <nav className="flex flex-col gap-0.5 text-xs">
-                {TOC_SECTIONS.map((sec) => {
+                {tocSections.map((sec) => {
                   const active = activeSection === sec.id
                   return (
                     <button

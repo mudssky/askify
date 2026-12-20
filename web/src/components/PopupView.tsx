@@ -1,0 +1,595 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  ExternalLink,
+  Info,
+  MessageSquare,
+  Sparkles,
+  X,
+  XCircle,
+} from 'lucide-react'
+import {
+  dismissDesktopPopup,
+  fetchDesktopPopupEvent,
+  fetchItem,
+  openDesktopMainWindow,
+  submitFeedback,
+} from '../lib/api'
+import {
+  canQuickReplyAskInPopup,
+  isSafeExternalUrl,
+  resolveNumericShortcutIndex,
+  type RuntimeEmbedEnv,
+} from '../lib/workbench'
+import type {
+  DesktopPopupEvent,
+  Item,
+  NoticeLevel,
+  ThemeName,
+} from '../lib/types'
+
+const THEME_STORAGE_KEY = 'agent-bench:theme'
+const NOTICE_AUTO_DISMISS_MS = 6000
+const NOTICE_TICK_MS = 50
+
+interface PopupViewProps {
+  runtimeEnv: RuntimeEmbedEnv
+}
+
+function loadPopupTheme(urlTheme: ThemeName | null): ThemeName {
+  if (urlTheme) {
+    return urlTheme
+  }
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
+    if (raw === 'sheet' || raw === 'sepia' || raw === 'darkroom') {
+      return raw
+    }
+  } catch {
+    // ignore storage restriction
+  }
+  return 'sheet'
+}
+
+function levelStyle(level: NoticeLevel | undefined): {
+  label: string
+  fg: string
+  bg: string
+  stripe: string
+  Icon: typeof Info
+} {
+  switch (level) {
+    case 'success':
+      return {
+        label: '完成',
+        fg: 'var(--ab-positive)',
+        bg: 'var(--ab-positive-bg)',
+        stripe: 'var(--ab-positive)',
+        Icon: CheckCircle2,
+      }
+    case 'warn':
+      return {
+        label: '提醒',
+        fg: 'var(--ab-warning)',
+        bg: 'var(--ab-warning-bg)',
+        stripe: 'var(--ab-warning)',
+        Icon: AlertTriangle,
+      }
+    case 'error':
+      return {
+        label: '告警',
+        fg: 'var(--ab-negative)',
+        bg: 'var(--ab-negative-bg)',
+        stripe: 'var(--ab-negative)',
+        Icon: XCircle,
+      }
+    default:
+      return {
+        label: '通知',
+        fg: 'var(--ab-accent)',
+        bg: 'var(--ab-accent-soft)',
+        stripe: 'var(--ab-accent)',
+        Icon: Info,
+      }
+  }
+}
+
+function itemKindLabel(kind: string | undefined): string {
+  switch (kind) {
+    case 'ask':
+      return 'ASK 提问'
+    case 'prototype':
+      return '原型预览'
+    case 'markdown':
+      return '报告审阅'
+    case 'visual':
+      return '视觉对比'
+    default:
+      return '待审推送'
+  }
+}
+
+export function PopupView({ runtimeEnv }: PopupViewProps) {
+  const [event, setEvent] = useState<DesktopPopupEvent | null>(null)
+  const [item, setItem] = useState<Item | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [submittingKey, setSubmittingKey] = useState<string | null>(null)
+  const [doneMessage, setDoneMessage] = useState<string | null>(null)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [hovered, setHovered] = useState(false)
+  const [remainingMs, setRemainingMs] = useState(NOTICE_AUTO_DISMISS_MS)
+  const dismissedRef = useRef(false)
+
+  // 同步当前主题，与主窗保持一致
+  useEffect(() => {
+    const theme = loadPopupTheme(runtimeEnv.initialTheme)
+    document.body.setAttribute('data-theme', theme)
+  }, [runtimeEnv.initialTheme])
+
+  const handleDismiss = useCallback(() => {
+    if (dismissedRef.current) {
+      return
+    }
+    dismissedRef.current = true
+    void dismissDesktopPopup().catch(() => {
+      window.close()
+    })
+  }, [])
+
+  const handleOpenMain = useCallback(
+    (itemId?: string) => {
+      if (dismissedRef.current) {
+        return
+      }
+      dismissedRef.current = true
+      void openDesktopMainWindow(itemId)
+        .catch(() => undefined)
+        .finally(() => {
+          void dismissDesktopPopup().catch(() => undefined)
+        })
+    },
+    [],
+  )
+
+  // 加载桌面网关最新弹窗载荷；若是条目类型，进一步拉取完整条目以支持 1..4 快捷单选直答
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      setLoading(true)
+      setErrorMsg(null)
+      try {
+        const ev = await fetchDesktopPopupEvent()
+        if (!active) {
+          return
+        }
+        const effectiveEvent: DesktopPopupEvent | null =
+          ev ??
+          (runtimeEnv.popupKind
+            ? {
+                kind: runtimeEnv.popupKind,
+                id: runtimeEnv.popupId ?? '',
+                item_id: runtimeEnv.popupKind === 'item' ? (runtimeEnv.popupId ?? '') : undefined,
+                title: 'agent-bench 通知',
+                created_at: new Date().toISOString(),
+              }
+            : null)
+        setEvent(effectiveEvent)
+
+        const targetItemId =
+          effectiveEvent?.kind === 'item'
+            ? (effectiveEvent.item_id || effectiveEvent.id || runtimeEnv.popupId || '')
+            : ''
+        if (targetItemId) {
+          try {
+            const loaded = await fetchItem(targetItemId)
+            if (active) {
+              setItem(loaded)
+            }
+          } catch {
+            // 拉取条目详情失败时保留基础标题与「打开主窗」兜底按钮
+          }
+        }
+      } finally {
+        if (active) {
+          setLoading(false)
+        }
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [runtimeEnv.popupId, runtimeEnv.popupKind])
+
+  const quickReply = canQuickReplyAskInPopup(item)
+  const options = item?.ask?.options ?? []
+
+  const handleQuickAnswer = useCallback(
+    async (optionKey: string, optionLabel: string) => {
+      if (!item || submittingKey || doneMessage) {
+        return
+      }
+      setSubmittingKey(optionKey)
+      setErrorMsg(null)
+      try {
+        await submitFeedback(item.id, {
+          decision: 'answered',
+          answered_by: 'human',
+          selected_options: [optionKey],
+        })
+        setDoneMessage(`已回复「${optionLabel}」`)
+        window.setTimeout(() => {
+          handleDismiss()
+        }, 480)
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : '提交回执失败')
+        setSubmittingKey(null)
+      }
+    },
+    [doneMessage, handleDismiss, item, submittingKey],
+  )
+
+  // 全局键盘支持：Esc 关闭浮窗；单选快答态下支持数字键 1..4 直接提交
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        handleDismiss()
+        return
+      }
+      if (quickReply && !submittingKey && !doneMessage) {
+        const idx = resolveNumericShortcutIndex(e.key, options.length)
+        if (idx >= 0) {
+          e.preventDefault()
+          const opt = options[idx]
+          void handleQuickAnswer(opt.key, opt.label)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [doneMessage, handleDismiss, handleQuickAnswer, options, quickReply, submittingKey])
+
+  // notice / test 弹窗 6 秒自动淡出倒计时（鼠标悬停暂停）
+  const isNoticeStyle = event?.kind === 'notice' || event?.kind === 'test'
+  useEffect(() => {
+    if (!isNoticeStyle || loading || hovered) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      setRemainingMs((prev) => {
+        const next = prev - NOTICE_TICK_MS
+        if (next <= 0) {
+          window.clearInterval(timer)
+          handleDismiss()
+          return 0
+        }
+        return next
+      })
+    }, NOTICE_TICK_MS)
+    return () => window.clearInterval(timer)
+  }, [handleDismiss, hovered, isNoticeStyle, loading])
+
+  const levelInfo = levelStyle(event?.level)
+  const LevelIcon = levelInfo.Icon
+  const topStripeColor = isNoticeStyle
+    ? levelInfo.stripe
+    : event?.priority === 'urgent'
+      ? 'var(--ab-negative)'
+      : 'var(--ab-accent)'
+  const progressPct = Math.max(0, Math.min(100, (remainingMs / NOTICE_AUTO_DISMISS_MS) * 100))
+
+  const title = item?.title || event?.title || 'agent-bench 通知'
+  const body = item?.summary || event?.body || ''
+  const project = item?.project || event?.project || ''
+  const targetItemId = item?.id || event?.item_id || (event?.kind === 'item' ? event.id : '')
+  const safeExternalUrl = isSafeExternalUrl(event?.url) ? event?.url?.trim() : ''
+
+  return (
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative flex h-screen w-screen flex-col overflow-hidden border select-none"
+      style={{
+        background: 'var(--ab-surface)',
+        borderColor: 'var(--ab-border)',
+        color: 'var(--ab-text)',
+      }}
+    >
+      {/* 顶部语义色条 */}
+      <div className="h-[3px] w-full shrink-0" style={{ background: topStripeColor }} />
+
+      {/* 顶部栏：类型标签 + 项目名 + 关闭按钮 */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2"
+        style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-raised)' }}
+      >
+        <div className="flex min-w-0 items-center gap-1.5 text-[11.5px]">
+          {isNoticeStyle ? (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+              style={{ background: levelInfo.bg, color: levelInfo.fg }}
+            >
+              <LevelIcon className="h-3 w-3" />
+              <span>{event?.kind === 'test' ? '测试弹窗' : levelInfo.label}</span>
+            </span>
+          ) : (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+              style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+            >
+              {event?.item_kind === 'ask' || item?.kind === 'ask' ? (
+                <MessageSquare className="h-3 w-3" />
+              ) : (
+                <Bell className="h-3 w-3" />
+              )}
+              <span>{itemKindLabel(item?.kind ?? event?.item_kind)}</span>
+            </span>
+          )}
+          {project && (
+            <span
+              className="font-mono-tabular truncate rounded px-1.5 py-0.5 text-[11px]"
+              style={{ background: 'var(--ab-surface)', color: 'var(--ab-muted)' }}
+            >
+              {project}
+            </span>
+          )}
+          {!isNoticeStyle && (item?.priority === 'urgent' || event?.priority === 'urgent') && (
+            <span
+              className="shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold"
+              style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+            >
+              紧急
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDismiss}
+          title="关闭（Esc）"
+          aria-label="关闭弹窗"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors hover:opacity-80"
+          style={{ color: 'var(--ab-muted)' }}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* 主体内容区 */}
+      <div className="flex min-h-0 flex-1 flex-col justify-between px-3.5 py-2.5">
+        {loading ? (
+          <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+            正在载入通知…
+          </div>
+        ) : doneMessage ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-full"
+              style={{ background: 'var(--ab-positive-bg)', color: 'var(--ab-positive)' }}
+            >
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <div className="text-sm font-semibold" style={{ color: 'var(--ab-positive)' }}>
+              {doneMessage}
+            </div>
+            <div className="text-[11.5px]" style={{ color: 'var(--ab-muted)' }}>
+              已唤醒对应 Agent，浮窗即将自动收起
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="min-h-0 space-y-1.5 overflow-y-auto pr-0.5">
+              <h1
+                className="line-clamp-2 text-[13.5px] font-semibold leading-snug"
+                style={{ color: 'var(--ab-text)' }}
+              >
+                {title}
+              </h1>
+              {body && (
+                <p
+                  className={quickReply ? 'line-clamp-2 text-xs leading-relaxed' : 'line-clamp-3 text-xs leading-relaxed'}
+                  style={{ color: 'var(--ab-muted)' }}
+                >
+                  {body}
+                </p>
+              )}
+
+              {/* 方案 B：1..4 项单选 Ask 支持在浮窗内直接点击或按数字键 1..4 秒回 */}
+              {quickReply && (
+                <div className="space-y-1.5 pt-1">
+                  {options.map((opt, idx) => {
+                    const busy = submittingKey === opt.key
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        disabled={Boolean(submittingKey)}
+                        onClick={() => void handleQuickAnswer(opt.key, opt.label)}
+                        className="flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-95 disabled:opacity-55"
+                        style={{
+                          borderColor: opt.recommended ? 'var(--ab-accent)' : 'var(--ab-border)',
+                          background: opt.recommended ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <kbd
+                          className="font-mono-tabular flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[11px] font-semibold"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        >
+                          {idx + 1}
+                        </kbd>
+                        <span className="min-w-0 flex-1 truncate font-medium">{opt.label}</span>
+                        {opt.recommended && (
+                          <span
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                            style={{
+                              background: 'var(--ab-positive-bg)',
+                              color: 'var(--ab-positive)',
+                            }}
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
+                            推荐
+                          </span>
+                        )}
+                        {busy && (
+                          <span className="text-[11px]" style={{ color: 'var(--ab-accent)' }}>
+                            提交中…
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {!isNoticeStyle && item && item.status !== 'pending' && (
+                <div
+                  className="mt-1 rounded-md border px-2.5 py-1.5 text-[11.5px]"
+                  style={{
+                    background: 'var(--ab-positive-bg)',
+                    borderColor: 'var(--ab-border)',
+                    color: 'var(--ab-positive)',
+                  }}
+                >
+                  该条目已处理（{item.status}）
+                </div>
+              )}
+
+              {errorMsg && (
+                <div
+                  className="mt-1 rounded-md border px-2.5 py-1 text-[11.5px]"
+                  style={{
+                    background: 'var(--ab-negative-bg)',
+                    borderColor: 'var(--ab-negative)',
+                    color: 'var(--ab-negative)',
+                  }}
+                >
+                  {errorMsg}
+                </div>
+              )}
+            </div>
+
+            {/* 底部动作条 */}
+            <div
+              className="mt-2 flex shrink-0 items-center justify-between gap-2 border-t pt-2"
+              style={{ borderColor: 'var(--ab-rule)' }}
+            >
+              {isNoticeStyle ? (
+                <>
+                  <span className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                    {hovered ? '已暂停倒计时' : `${Math.ceil(remainingMs / 1000)}s 后自动收起`}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {safeExternalUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.open(safeExternalUrl, '_blank', 'noopener,noreferrer')
+                          handleDismiss()
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11.5px] font-medium"
+                        style={{
+                          borderColor: 'var(--ab-control)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>查看链接</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleDismiss}
+                      className="rounded-md px-2.5 py-1 text-[11.5px] font-medium"
+                      style={{
+                        background: 'var(--ab-accent)',
+                        color: 'var(--ab-accent-fg)',
+                      }}
+                    >
+                      知道了
+                    </button>
+                  </div>
+                </>
+              ) : quickReply ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenMain(targetItemId)}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-medium hover:underline"
+                    style={{ color: 'var(--ab-accent)' }}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>主窗展开（可写批注）</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDismiss}
+                    className="rounded-md border px-2.5 py-1 text-[11.5px]"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-muted)',
+                    }}
+                  >
+                    稍后
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDismiss}
+                    className="rounded-md border px-2.5 py-1 text-[11.5px]"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-muted)',
+                    }}
+                  >
+                    稍后
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenMain(targetItemId)}
+                    className="inline-flex items-center gap-1 rounded-md px-3 py-1 text-[11.5px] font-semibold"
+                    style={{
+                      background: 'var(--ab-accent)',
+                      color: 'var(--ab-accent-fg)',
+                    }}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>打开主窗审阅</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 底部自动收起倒计时进度条（仅 notice / test） */}
+      {isNoticeStyle && !loading && (
+        <div className="h-[2.5px] w-full shrink-0" style={{ background: 'var(--ab-rule)' }}>
+          <div
+            className="h-full transition-[width] duration-75 ease-linear"
+            style={{
+              width: `${progressPct}%`,
+              background: topStripeColor,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

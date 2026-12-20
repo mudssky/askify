@@ -1,9 +1,14 @@
 import type {
   Candidate,
+  DesktopPopupEvent,
+  DesktopPopupMode,
+  DesktopPopupPosition,
+  DesktopStatus,
   Feedback,
   HealthStatus,
   Item,
   ModeConfig,
+  Notice,
   ServerEvent,
   ServerHello,
   UploadedBlobMeta,
@@ -62,6 +67,83 @@ export async function fetchItems(
   }
   const data = await requestJSON<{ items: Item[] }>(`/api/items?${params.toString()}`)
   return data.items ?? []
+}
+
+export async function fetchItem(itemId: string): Promise<Item> {
+  return requestJSON<Item>(`/api/items/${encodeURIComponent(itemId)}`)
+}
+
+export async function fetchNotices(limit?: number): Promise<Notice[]> {
+  const qs = limit && limit > 0 ? `?limit=${limit}` : ''
+  const data = await requestJSON<{ notices: Notice[] }>(`/api/notices${qs}`)
+  return data.notices ?? []
+}
+
+export async function fetchDesktopStatus(): Promise<DesktopStatus | null> {
+  try {
+    const resp = await fetch('/_desktop/api/status', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+    if (!resp.ok) {
+      return null
+    }
+    const contentType = (resp.headers.get('content-type') ?? '').toLowerCase()
+    if (!contentType.includes('application/json')) {
+      return null
+    }
+    return (await resp.json()) as DesktopStatus
+  } catch {
+    return null
+  }
+}
+
+export async function fetchDesktopPopupEvent(): Promise<DesktopPopupEvent | null> {
+  try {
+    const resp = await fetch('/_desktop/api/popup-event', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+    if (!resp.ok) {
+      return null
+    }
+    return (await resp.json()) as DesktopPopupEvent
+  } catch {
+    return null
+  }
+}
+
+export async function updateDesktopPrefs(patch: {
+  notify_enabled?: boolean
+  close_to_tray?: boolean
+  popup_mode?: DesktopPopupMode
+  popup_position?: DesktopPopupPosition
+}): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/prefs', {
+    method: 'POST',
+    body: JSON.stringify(patch),
+  })
+}
+
+export async function triggerDesktopTestPopup(): Promise<DesktopPopupEvent> {
+  return requestJSON<DesktopPopupEvent>('/_desktop/api/test-popup', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function openDesktopMainWindow(itemId?: string): Promise<void> {
+  await requestJSON<{ ok: boolean }>('/_desktop/api/open-main', {
+    method: 'POST',
+    body: JSON.stringify(itemId ? { item_id: itemId } : {}),
+  })
+}
+
+export async function dismissDesktopPopup(): Promise<void> {
+  await requestJSON<{ ok: boolean }>('/_desktop/api/dismiss-popup', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
 }
 
 export async function fetchMode(): Promise<ModeConfig> {
@@ -330,6 +412,7 @@ export function subscribeEvents(
     current.addEventListener('item.updated', handleEvent as EventListener)
     current.addEventListener('mode.changed', handleEvent as EventListener)
     current.addEventListener('workspace.updated', handleEvent as EventListener)
+    current.addEventListener('notice.created', handleEvent as EventListener)
   }
 
   connect()

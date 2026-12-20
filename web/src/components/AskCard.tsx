@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react'
-import { matchSubmitShortcut } from '../lib/workbench'
+import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
 import type { Feedback, Item, SubmitShortcut } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 import { SessionContextPanel } from './SessionContextPanel'
@@ -43,18 +43,51 @@ export function AskCard({
     onComposingChange?.(comment.trim().length > 0)
   }, [comment, onComposingChange])
 
-  const toggleOption = (key: string) => {
-    if (isTerminal) {
+  const toggleOption = useCallback(
+    (key: string) => {
+      if (isTerminal) {
+        return
+      }
+      if (multiSelect) {
+        setSelected((prev) =>
+          prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+        )
+      } else {
+        setSelected((prev) => (prev.includes(key) ? [] : [key]))
+      }
+    },
+    [isTerminal, multiSelect],
+  )
+
+  // 非输入态下支持按数字键 1..9 快速选中/切换对应选项
+  useEffect(() => {
+    if (isTerminal || options.length === 0) {
       return
     }
-    if (multiSelect) {
-      setSelected((prev) =>
-        prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
-      )
-    } else {
-      setSelected((prev) => (prev.includes(key) ? [] : [key]))
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
+        return
+      }
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      const idx = resolveNumericShortcutIndex(e.key, options.length)
+      if (idx < 0) {
+        return
+      }
+      e.preventDefault()
+      toggleOption(options[idx].key)
     }
-  }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isTerminal, options, toggleOption])
 
   const canSubmit = !isTerminal && !submitting && (selected.length > 0 || comment.trim().length > 0)
 
@@ -159,16 +192,21 @@ export function AskCard({
             <div className="mt-4 space-y-2">
               <div className="flex items-center justify-between text-xs" style={{ color: 'var(--ab-muted)' }}>
                 <span>{multiSelect ? '可多选以下方案' : '请选择一个方案'}</span>
-                <span className="font-mono-tabular">{options.length} 个选项</span>
+                <span className="font-mono-tabular">
+                  {options.length} 个选项
+                  {!isTerminal && ` · 数字键 1${options.length > 1 ? `–${Math.min(options.length, 9)}` : ''} 快选`}
+                </span>
               </div>
-              {options.map((opt) => {
+              {options.map((opt, idx) => {
                 const picked = selected.includes(opt.key)
+                const shortcutNum = idx < 9 ? idx + 1 : null
                 return (
                   <button
                     key={opt.key}
                     type="button"
                     disabled={isTerminal}
                     onClick={() => toggleOption(opt.key)}
+                    title={shortcutNum && !isTerminal ? `快捷键 ${shortcutNum}` : undefined}
                     className="flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:cursor-default"
                     style={{
                       background: picked ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
@@ -216,6 +254,18 @@ export function AskCard({
                         </p>
                       )}
                     </div>
+                    {shortcutNum !== null && (
+                      <kbd
+                        className="font-mono-tabular mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 text-[10.5px] font-medium"
+                        style={{
+                          borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
+                          background: picked ? 'var(--ab-surface)' : 'var(--ab-raised)',
+                          color: picked ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        }}
+                      >
+                        {shortcutNum}
+                      </kbd>
+                    )}
                   </button>
                 )
               })}

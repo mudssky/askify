@@ -41,7 +41,7 @@ make build
 # 2. 启动中心服务端（本机免鉴权；跨 Tailscale 传入 --listen 0.0.0.0:4173 自动生成 Token）
 ./abench serve
 
-# 3. 发起提问确认卡（自动附带当前 Agent 最近会话上下文，阻塞等待 JSON 回执）
+# 3. 发起提问确认卡（自动附带当前 Agent 最近会话上下文，25s 分段长轮询穿透反代超时等待 JSON 回执）
 ./abench ask "跨机资产存储使用哪种后端？" \
   -o "s3:RustFS 预签名直传（推荐）" \
   -o "local:服务端本地 blobs 目录"
@@ -50,7 +50,10 @@ make build
 ./abench push --title "首页视觉修复" --before ./before.png --after ./after.png --wait
 ./abench push --title "新页面原型" --file ./dist-preview --wait
 
-# 5. Agent 按需查看精简用法卡片（避免冗长参数手册常驻上下文）
+# 5. 发送单向非阻塞提醒（不进审阅 pending 队列，适合进度汇报 / 构建完成 / 异常告警）
+./abench notify "构建完成" -m "Windows 桌面包已就绪" --level success --project agent-bench
+
+# 6. Agent 按需查看精简用法卡片（避免冗长参数手册常驻上下文）
 ./abench guide          # 总览
 ./abench guide snippet  # 输出 2 行 AGENTS.md 极简提示词
 ```
@@ -120,7 +123,10 @@ abench workspace hook-snippet
   - **本机模式（Local）**：优先直连本机已在运行的 `abench serve`，若未启动则直接在桌面进程内嵌入启动完整服务端（无需手工开终端）；
   - 首次未配置时自动打开内置连接向导页（`/_desktop/setup`）。
 - **SHA-256 内容寻址 LRU 本地磁盘缓存（默认 2 GB）**：自动透明拦截 `/api/blobs/{blobId}`（支持 `f-*` 文件、`d-*` 归档与 HTTP `Range` 206 拖动），大体积 3D 模型/视频/截图二次打开毫秒级命中且离线可读。
-- **系统托盘与原生 OS 通知**：实时监听 SSE 待审数更新托盘标题与菜单、支持关窗最小化到托盘；新待审条目到达时触发系统原生通知，点击直接拉起主窗并定位到对应条目。
+- **系统托盘、原生 OS 通知与自绘 AlwaysOnTop 置顶浮窗（V2.1）**：
+  - 实时监听 SSE 待审数更新托盘标题与菜单、支持关窗最小化到托盘；
+  - 新待审条目或 `abench notify` 到达时，除原生系统通知外，支持在主窗后台/失焦时自动在屏幕角落（默认右上角，可切右下角）弹出无边框 AlwaysOnTop 浮窗，绕过系统免打扰静默；
+  - 单选 Ask（1–4 项）可在浮窗内直接点击或按数字键 `1–4` 秒回并唤醒 Agent，复杂条目一键打开主窗精准定位；桌面设置页与托盘均内置「发送测试弹窗」一键验收。
 
 ```bash
 # 构建 Windows x64 客户端（在 Linux / macOS / Windows 均可零 CGO 直接交叉编译）

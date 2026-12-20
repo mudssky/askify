@@ -41,6 +41,7 @@ import {
   shouldAutoFocusIncoming,
   sortItemsByQueue,
   upsertItem,
+  type RuntimeEmbedEnv,
 } from './lib/workbench'
 import type {
   CanvasWellTone,
@@ -64,6 +65,7 @@ import {
 } from './components/CelebrationFX'
 import { CompareStage } from './components/CompareStage'
 import { DecisionBar } from './components/DecisionBar'
+import { PopupView } from './components/PopupView'
 import { SettingsView } from './components/SettingsView'
 import { ShortcutModal } from './components/ShortcutModal'
 import { WorkspaceView } from './components/WorkspaceView'
@@ -102,6 +104,13 @@ function loadSavedSubmitShortcut(): SubmitShortcut {
 
 export function App() {
   const runtimeEnv = useMemo(() => parseRuntimeEnv(window.location.search), [])
+  if (runtimeEnv.popup) {
+    return <PopupView runtimeEnv={runtimeEnv} />
+  }
+  return <WorkbenchApp runtimeEnv={runtimeEnv} />
+}
+
+function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [theme, setTheme] = useState<ThemeName>(() => loadSavedTheme(runtimeEnv.initialTheme))
   const [submitShortcut, setSubmitShortcut] = useState<SubmitShortcut>(() =>
     loadSavedSubmitShortcut(),
@@ -365,6 +374,20 @@ export function App() {
       (ev) => {
         if (ev.type === 'workspace.updated') {
           scheduleWorkspaceRefresh(ev.workspace?.workspace_ids)
+          return
+        }
+        if (ev.type === 'notice.created' && ev.notice) {
+          const n = ev.notice
+          const prefix = n.project ? `[${n.project}] ` : ''
+          const detail = n.body ? ` · ${n.body}` : ''
+          const tone =
+            n.level === 'error' ? 'negative' : n.level === 'success' ? 'positive' : 'info'
+          emitToast(`${prefix}${n.title}${detail}`, tone)
+          playSoundCue(
+            n.level === 'error' ? 'incoming_urgent' : 'incoming',
+            soundSettingsRef.current,
+            modeRef.current.sounds,
+          )
           return
         }
         if (ev.type === 'mode.changed' && ev.mode) {

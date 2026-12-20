@@ -1,6 +1,7 @@
 import type {
   Candidate,
   CompareViewMode,
+  DesktopPopupKind,
   Item,
   ItemPriority,
   ModeConfig,
@@ -15,6 +16,9 @@ export type CandidateMediaKind = 'image' | 'iframe' | 'markdown'
 
 export interface RuntimeEmbedEnv {
   embed: boolean
+  popup: boolean
+  popupKind: DesktopPopupKind | null
+  popupId: string | null
   initialItemId: string | null
   initialTheme: ThemeName | null
 }
@@ -41,19 +45,73 @@ export const DEFAULT_MODE_CONFIG: ModeConfig = {
 }
 
 /**
- * 解析 URL 查询参数中的嵌入模式（?embed=1）、直达条目（?item=...）与皮肤预设（?theme=...）。
+ * 解析 URL 查询参数中的嵌入模式（?embed=1）、桌面浮窗（?popup=1&kind=...&id=...）、直达条目（?item=...）与皮肤预设（?theme=...）。
  */
 export function parseRuntimeEnv(search: string): RuntimeEmbedEnv {
   const params = new URLSearchParams(search)
   const embedRaw = (params.get('embed') ?? '').toLowerCase()
   const embed = embedRaw === '1' || embedRaw === 'true'
+  const popupRaw = (params.get('popup') ?? '').toLowerCase()
+  const popup = popupRaw === '1' || popupRaw === 'true'
+  const kindRaw = (params.get('kind') ?? '').toLowerCase()
+  let popupKind: DesktopPopupKind | null = null
+  if (kindRaw === 'item' || kindRaw === 'notice' || kindRaw === 'test') {
+    popupKind = kindRaw
+  }
+  const popupId = params.get('id')?.trim() || null
   const initialItemId = params.get('item')?.trim() || null
   const themeRaw = (params.get('theme') ?? '').toLowerCase()
   let initialTheme: ThemeName | null = null
   if (themeRaw === 'sheet' || themeRaw === 'sepia' || themeRaw === 'darkroom') {
     initialTheme = themeRaw
   }
-  return { embed, initialItemId, initialTheme }
+  return { embed, popup, popupKind, popupId, initialItemId, initialTheme }
+}
+
+/**
+ * 判断一条待审条目是否满足桌面浮窗「直接单选快答」条件（方案 B）：
+ * 仅对 pending 状态的单选 Ask（1..4 个预设选项）开启浮窗直答，其余复杂条目引导打开主窗。
+ */
+export function canQuickReplyAskInPopup(item: Item | null | undefined): boolean {
+  if (!item || item.kind !== 'ask' || item.status !== 'pending') {
+    return false
+  }
+  if (item.ask?.multi_select) {
+    return false
+  }
+  const count = item.ask?.options?.length ?? 0
+  return count >= 1 && count <= 4
+}
+
+/**
+ * 将数字键 `'1'..'9'` 映射为 0-based 选项索引；越界或非数字键返回 -1。
+ */
+export function resolveNumericShortcutIndex(key: string, optionCount: number): number {
+  if (optionCount <= 0 || key.length !== 1) {
+    return -1
+  }
+  const code = key.charCodeAt(0)
+  if (code < 49 || code > 57) {
+    return -1
+  }
+  const idx = code - 49
+  return idx < optionCount ? idx : -1
+}
+
+/**
+ * 校验外部跳转链接仅允许安全的 http(s) 协议。
+ */
+export function isSafeExternalUrl(raw?: string | null): boolean {
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed) {
+    return false
+  }
+  try {
+    const u = new URL(trimmed)
+    return u.protocol === 'http:' || u.protocol === 'https:'
+  } catch {
+    return false
+  }
 }
 
 /**

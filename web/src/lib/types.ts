@@ -360,15 +360,75 @@ export interface WorkspaceUpdatePayload {
   events_inserted?: number
 }
 
+export type NoticeLevel = 'info' | 'success' | 'warn' | 'error'
+
+export interface Notice {
+  id: string
+  title: string
+  body?: string
+  level: NoticeLevel
+  project?: string
+  host?: string
+  source?: string
+  url?: string
+  created_at: string
+}
+
+export type DesktopPopupMode = 'background' | 'always' | 'off'
+
+export type DesktopPopupPosition = 'top-right' | 'bottom-right'
+
+export type DesktopPopupKind = 'item' | 'notice' | 'test'
+
+export interface DesktopStatus {
+  mode: 'remote' | 'local' | string
+  configured_mode: 'remote' | 'local' | string
+  local_kind?: string
+  state: string
+  target_url?: string
+  remote_url?: string
+  has_token: boolean
+  gateway_url?: string
+  pending_count: number
+  last_error?: string
+  notify_enabled: boolean
+  close_to_tray: boolean
+  popup_mode: DesktopPopupMode
+  popup_position: DesktopPopupPosition
+  local_listen?: string
+  blob_driver?: string
+}
+
+export interface DesktopPopupEvent {
+  kind: DesktopPopupKind
+  id: string
+  item_id?: string
+  item_kind?: ItemKind
+  title: string
+  body?: string
+  level?: NoticeLevel
+  project?: string
+  priority?: ItemPriority
+  url?: string
+  force?: boolean
+  created_at: string
+}
+
 export interface ServerHello {
   boot_id?: string
   ui_hash?: string
 }
 
 export interface ServerEvent {
-  type: 'item.created' | 'item.updated' | 'mode.changed' | 'workspace.updated'
+  type:
+    | 'item.created'
+    | 'item.updated'
+    | 'mode.changed'
+    | 'workspace.updated'
+    | 'notice.created'
   item?: Item
   mode?: ModeConfig
   workspace?: WorkspaceUpdatePayload
+  notice?: Notice
   timestamp: string
 }

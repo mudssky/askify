@@ -352,7 +352,7 @@ export function CompareStage({
                       <Icon className="h-3.5 w-3.5" />
                       {!embed && <span>{label}</span>}
                       {!embed && (
-                        <kbd className="font-mono-tabular hidden text-[10px] opacity-55 xl:inline">
+                        <kbd className="font-mono-tabular hidden text-[10px] opacity-55 md:inline">
                           {hotkey}
                         </kbd>
                       )}

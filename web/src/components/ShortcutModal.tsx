@@ -58,6 +58,7 @@ export function ShortcutModal({
     {
       title: '快捷审阅（非输入状态）',
       items: [
+        { keys: ['1', '–', '9'], label: '提问卡快速选中 / 切换对应选项' },
         { keys: ['A'], label: '一键通过当前条目' },
         { keys: ['C', '或', 'R'], label: '立刻聚焦底部批注框' },
         { keys: ['Q'], label: '展开 / 收起左侧推送队列' },
