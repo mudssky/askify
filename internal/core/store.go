@@ -39,6 +39,8 @@ type Store struct {
 	items      map[string]*Item
 	waiters    map[string]chan struct{}
 	seqByDay   map[string]int
+	notices    []*Notice
+	noticeSeq  int64
 	mode       ModeConfig
 	bus        *EventBus
 	notifier   Notifier
@@ -646,6 +648,82 @@ func (s *Store) CollectItems(filter ListFilter, markCollected bool) ([]*Item, er
 		}
 	}
 	return out, nil
+}
+
+const maxNoticeHistory = 50
+
+// CreateNotice 创建一条单向非阻塞通知：写入内存环形缓冲并通过 SSE 广播 notice.created，
+// 不进入审阅 pending 队列，不影响 pending_count 统计。
+func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		return nil, fmt.Errorf("%w: notice title is required", ErrInvalidInput)
+	}
+	level := NoticeLevel(strings.ToLower(strings.TrimSpace(string(req.Level))))
+	if level == "" {
+		level = NoticeInfo
+	}
+	if !level.IsValid() {
+		return nil, fmt.Errorf("%w: invalid notice level %q (want info|success|warn|error)", ErrInvalidInput, req.Level)
+	}
+	linkURL := strings.TrimSpace(req.URL)
+	if linkURL != "" {
+		if err := ValidateURLRef(linkURL); err != nil {
+			return nil, err
+		}
+	}
+	source := strings.TrimSpace(req.Source)
+	if source == "" {
+		source = "cli"
+	}
+
+	now := s.now().UTC()
+
+	s.mu.Lock()
+	s.noticeSeq++
+	n := &Notice{
+		ID:        fmt.Sprintf("nt-%s-%03d", now.Format("20060102"), s.noticeSeq),
+		Title:     title,
+		Body:      strings.TrimSpace(req.Body),
+		Level:     level,
+		Project:   strings.TrimSpace(req.Project),
+		Host:      strings.TrimSpace(req.Host),
+		Source:    source,
+		URL:       linkURL,
+		CreatedAt: now,
+	}
+	s.notices = append(s.notices, n)
+	if len(s.notices) > maxNoticeHistory {
+		s.notices = s.notices[len(s.notices)-maxNoticeHistory:]
+	}
+	cloned := n.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventNoticeCreated,
+		Notice:    cloned.Clone(),
+		Timestamp: now,
+	})
+	return cloned, nil
+}
+
+// ListNotices 按时间倒序返回最近的单向非阻塞通知（默认返回全部环形缓冲条目）。
+func (s *Store) ListNotices(limit int) []*Notice {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	total := len(s.notices)
+	if total == 0 {
+		return []*Notice{}
+	}
+	if limit <= 0 || limit > total {
+		limit = total
+	}
+	out := make([]*Notice, 0, limit)
+	for i := total - 1; i >= total-limit; i-- {
+		out = append(out, s.notices[i].Clone())
+	}
+	return out
 }
 
 // SortItems 按队列策略对条目切片原地排序，供 Store 与前端/测试共享统一排序语义。

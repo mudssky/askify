@@ -393,7 +393,60 @@ const (
 	EventItemUpdated      EventType = "item.updated"
 	EventModeChanged      EventType = "mode.changed"
 	EventWorkspaceUpdated EventType = "workspace.updated"
+	EventNoticeCreated    EventType = "notice.created"
 )
+
+// NoticeLevel 定义单向非阻塞通知的视觉与紧急程度级别。
+type NoticeLevel string
+
+const (
+	NoticeInfo    NoticeLevel = "info"
+	NoticeSuccess NoticeLevel = "success"
+	NoticeWarn    NoticeLevel = "warn"
+	NoticeError   NoticeLevel = "error"
+)
+
+func (l NoticeLevel) IsValid() bool {
+	switch l {
+	case NoticeInfo, NoticeSuccess, NoticeWarn, NoticeError:
+		return true
+	default:
+		return false
+	}
+}
+
+// Notice 表示不进入审阅 pending 队列的单向轻量通知（用于 Agent 进度汇报、构建提醒等）。
+type Notice struct {
+	ID        string      `json:"id"`
+	Title     string      `json:"title"`
+	Body      string      `json:"body,omitempty"`
+	Level     NoticeLevel `json:"level"`
+	Project   string      `json:"project,omitempty"`
+	Host      string      `json:"host,omitempty"`
+	Source    string      `json:"source,omitempty"`
+	URL       string      `json:"url,omitempty"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+// Clone 返回 Notice 的深拷贝。
+func (n *Notice) Clone() *Notice {
+	if n == nil {
+		return nil
+	}
+	cp := *n
+	return &cp
+}
+
+// CreateNoticeRequest 是创建单向非阻塞通知时的输入负载。
+type CreateNoticeRequest struct {
+	Title   string      `json:"title"`
+	Body    string      `json:"body,omitempty"`
+	Level   NoticeLevel `json:"level,omitempty"`
+	Project string      `json:"project,omitempty"`
+	Host    string      `json:"host,omitempty"`
+	Source  string      `json:"source,omitempty"`
+	URL     string      `json:"url,omitempty"`
+}
 
 // WorkspaceUpdate 描述一次工作区增量同步的脱敏变更摘要（不携带文档正文或本地绝对路径）。
 type WorkspaceUpdate struct {
@@ -415,6 +468,7 @@ type Event struct {
 	Item      *Item            `json:"item,omitempty"`
 	Mode      *ModeConfig      `json:"mode,omitempty"`
 	Workspace *WorkspaceUpdate `json:"workspace,omitempty"`
+	Notice    *Notice          `json:"notice,omitempty"`
 	Timestamp time.Time        `json:"timestamp"`
 }
 

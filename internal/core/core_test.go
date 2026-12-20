@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -546,6 +547,53 @@ func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
 	}
 	if loaded.Desktop.Mode != DesktopModeLocal || loaded.Desktop.CacheMaxMB != 1024 || loaded.Desktop.EffectiveCloseToTray() {
 		t.Fatalf("round-trip desktop config mismatch: %+v", loaded.Desktop)
+	}
+}
+
+func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
+	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// 校验空标题、非法级别与危险 URL 均被拒绝
+	if _, err := store.CreateNotice(CreateNoticeRequest{Title: "   "}); err == nil {
+		t.Fatal("expected empty title to fail")
+	}
+	if _, err := store.CreateNotice(CreateNoticeRequest{Title: "x", Level: "fatal"}); err == nil {
+		t.Fatal("expected invalid level to fail")
+	}
+	if _, err := store.CreateNotice(CreateNoticeRequest{Title: "x", URL: "javascript:alert(1)"}); err == nil {
+		t.Fatal("expected dangerous URL scheme to fail")
+	}
+
+	// 写入超过 50 条验证环形缓冲淘汰与倒序输出
+	for i := 1; i <= 55; i++ {
+		if _, err := store.CreateNotice(CreateNoticeRequest{
+			Title: fmt.Sprintf("notice-%02d", i),
+			Level: NoticeInfo,
+		}); err != nil {
+			t.Fatalf("CreateNotice #%d failed: %v", i, err)
+		}
+	}
+	all := store.ListNotices(0)
+	if len(all) != 50 {
+		t.Fatalf("expected ring buffer cap 50, got %d", len(all))
+	}
+	if all[0].Title != "notice-55" || all[49].Title != "notice-06" {
+		t.Fatalf("unexpected ring order: first=%q last=%q", all[0].Title, all[49].Title)
+	}
+
+	// DesktopConfig popup 默认值与合并
+	def := DefaultDesktopConfig()
+	if def.EffectivePopupMode() != PopupModeBackground || def.EffectivePopupPosition() != PopupPosTopRight {
+		t.Fatalf("unexpected default popup config: %+v", def)
+	}
+	var merged DesktopConfig
+	mergeDesktop(&merged, DesktopConfig{PopupMode: PopupModeAlways, PopupPosition: PopupPosBottomRight})
+	if merged.EffectivePopupMode() != PopupModeAlways || merged.EffectivePopupPosition() != PopupPosBottomRight {
+		t.Fatalf("unexpected merged popup config: %+v", merged)
 	}
 }
 

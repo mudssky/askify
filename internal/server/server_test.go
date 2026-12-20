@@ -784,3 +784,77 @@ func TestWorkspaceSyncBroadcastsSSEOnlyOnChange(t *testing.T) {
 		t.Fatalf("expected merged hashes for demo-repo, got %+v", wh)
 	}
 }
+
+func TestNoticesAPIAndSSEBroadcast(t *testing.T) {
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	srv := New(Options{Store: store, Version: "test"})
+	ts := httptest.NewServer(srv)
+	defer func() {
+		ts.CloseClientConnections()
+		ts.Close()
+	}()
+
+	ch, unsub := store.Bus().Subscribe(8)
+	defer unsub()
+
+	resp, err := http.Post(ts.URL+"/api/notices", "application/json", strings.NewReader(`{
+		"title": "构建完成",
+		"body": "Windows 桌面壳编译成功",
+		"level": "success",
+		"project": "agent-bench",
+		"url": "https://example.com/build/1"
+	}`))
+	if err != nil || resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST /api/notices failed: err=%v resp=%v", err, resp)
+	}
+	var created core.Notice
+	_ = json.NewDecoder(resp.Body).Decode(&created)
+	_ = resp.Body.Close()
+	if created.ID == "" || created.Level != core.NoticeSuccess {
+		t.Fatalf("unexpected created notice: %+v", created)
+	}
+
+	// 1. 应通过 SSE 广播 notice.created
+	select {
+	case ev := <-ch:
+		if ev.Type != core.EventNoticeCreated || ev.Notice == nil || ev.Notice.ID != created.ID {
+			t.Fatalf("unexpected notice event: %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for notice.created event")
+	}
+
+	// 2. 不得污染审阅 pending_count
+	hResp, err := http.Get(ts.URL + "/api/health")
+	if err != nil || hResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/health failed: err=%v", err)
+	}
+	var health struct {
+		PendingCount int `json:"pending_count"`
+	}
+	_ = json.NewDecoder(hResp.Body).Decode(&health)
+	_ = hResp.Body.Close()
+	if health.PendingCount != 0 {
+		t.Fatalf("expected pending_count=0 after notice, got %d", health.PendingCount)
+	}
+
+	// 3. GET /api/notices 返回倒序列表
+	lResp, err := http.Get(ts.URL + "/api/notices?limit=5")
+	if err != nil || lResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/notices failed: err=%v", err)
+	}
+	var listed struct {
+		Notices []*core.Notice `json:"notices"`
+		Count   int            `json:"count"`
+	}
+	_ = json.NewDecoder(lResp.Body).Decode(&listed)
+	_ = lResp.Body.Close()
+	if listed.Count != 1 || listed.Notices[0].Title != "构建完成" {
+		t.Fatalf("unexpected listed notices: %+v", listed)
+	}
+}

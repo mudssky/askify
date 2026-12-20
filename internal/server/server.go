@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -127,6 +128,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/items/{id}/feedback", s.handleSubmitFeedback)
 	s.mux.HandleFunc("POST /api/items/{id}/escalate", s.handleEscalateItem)
 	s.mux.HandleFunc("GET /api/items/{id}/wait", s.handleWaitItem)
+	s.mux.HandleFunc("GET /api/notices", s.handleListNotices)
+	s.mux.HandleFunc("POST /api/notices", s.handleCreateNotice)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/mode", s.handleGetMode)
 	s.mux.HandleFunc("PUT /api/mode", s.handleSetMode)
@@ -328,6 +331,34 @@ func (s *Server) handleWaitItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handleListNotices(w http.ResponseWriter, r *http.Request) {
+	limit := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	notices := s.store.ListNotices(limit)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"notices": notices,
+		"count":   len(notices),
+	})
+}
+
+func (s *Server) handleCreateNotice(w http.ResponseWriter, r *http.Request) {
+	var req core.CreateNoticeRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	notice, err := s.store.CreateNotice(req)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, notice)
 }
 
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {

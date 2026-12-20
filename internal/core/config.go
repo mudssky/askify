@@ -37,14 +37,51 @@ func (m DesktopMode) IsValid() bool {
 	}
 }
 
-// DesktopConfig 定义 V2 桌面壳连接、本地缓存与系统托盘行为配置。
+// DesktopPopupMode 控制桌面端独立置顶弹窗的触发策略。
+type DesktopPopupMode string
+
+const (
+	PopupModeBackground DesktopPopupMode = "background"
+	PopupModeAlways     DesktopPopupMode = "always"
+	PopupModeOff        DesktopPopupMode = "off"
+)
+
+func (m DesktopPopupMode) IsValid() bool {
+	switch m {
+	case PopupModeBackground, PopupModeAlways, PopupModeOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// DesktopPopupPosition 控制桌面端独立置顶弹窗在屏幕上的停靠角落。
+type DesktopPopupPosition string
+
+const (
+	PopupPosTopRight    DesktopPopupPosition = "top-right"
+	PopupPosBottomRight DesktopPopupPosition = "bottom-right"
+)
+
+func (p DesktopPopupPosition) IsValid() bool {
+	switch p {
+	case PopupPosTopRight, PopupPosBottomRight:
+		return true
+	default:
+		return false
+	}
+}
+
+// DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘与独立弹窗行为配置。
 type DesktopConfig struct {
-	Mode          DesktopMode `json:"mode,omitempty"`
-	CacheDir      string      `json:"cache_dir,omitempty"`
-	CacheMaxMB    int         `json:"cache_max_mb,omitempty"`
-	NotifyEnabled *bool       `json:"notify_enabled,omitempty"`
-	CloseToTray   *bool       `json:"close_to_tray,omitempty"`
-	LocalListen   string      `json:"local_listen,omitempty"`
+	Mode          DesktopMode          `json:"mode,omitempty"`
+	CacheDir      string               `json:"cache_dir,omitempty"`
+	CacheMaxMB    int                  `json:"cache_max_mb,omitempty"`
+	NotifyEnabled *bool                `json:"notify_enabled,omitempty"`
+	CloseToTray   *bool                `json:"close_to_tray,omitempty"`
+	PopupMode     DesktopPopupMode     `json:"popup_mode,omitempty"`
+	PopupPosition DesktopPopupPosition `json:"popup_position,omitempty"`
+	LocalListen   string               `json:"local_listen,omitempty"`
 }
 
 func (d DesktopConfig) EffectiveNotifyEnabled() bool {
@@ -59,6 +96,20 @@ func (d DesktopConfig) EffectiveCloseToTray() bool {
 		return true
 	}
 	return *d.CloseToTray
+}
+
+func (d DesktopConfig) EffectivePopupMode() DesktopPopupMode {
+	if d.PopupMode.IsValid() {
+		return d.PopupMode
+	}
+	return PopupModeBackground
+}
+
+func (d DesktopConfig) EffectivePopupPosition() DesktopPopupPosition {
+	if d.PopupPosition.IsValid() {
+		return d.PopupPosition
+	}
+	return PopupPosTopRight
 }
 
 func (d DesktopConfig) CacheMaxBytes() int64 {
@@ -91,6 +142,8 @@ func DefaultDesktopConfig() DesktopConfig {
 		CacheMaxMB:    DefaultDesktopCacheMaxMB,
 		NotifyEnabled: &notify,
 		CloseToTray:   &closeToTray,
+		PopupMode:     PopupModeBackground,
+		PopupPosition: PopupPosTopRight,
 		LocalListen:   DefaultListenAddr,
 	}
 }
@@ -370,6 +423,12 @@ func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
 	if src.CloseToTray != nil {
 		b := *src.CloseToTray
 		dst.CloseToTray = &b
+	}
+	if src.PopupMode.IsValid() {
+		dst.PopupMode = src.PopupMode
+	}
+	if src.PopupPosition.IsValid() {
+		dst.PopupPosition = src.PopupPosition
 	}
 	if src.LocalListen != "" {
 		dst.LocalListen = src.LocalListen
