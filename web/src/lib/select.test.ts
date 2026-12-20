@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   filterSelectOptions,
+  formatMultiSelectTriggerLabel,
+  selectAllVisibleValues,
   stepEnabledOptionIndex,
+  toggleMultiSelectValue,
   type SearchableSelectOption,
 } from './select'
 
@@ -54,5 +57,21 @@ describe('searchable select helpers', () => {
     expect(stepEnabledOptionIndex(ordered, 2, 1)).toBe(0) // skips index 3 (disabled)
     expect(stepEnabledOptionIndex(ordered, 0, -1)).toBe(2) // wraps backwards skipping disabled
     expect(stepEnabledOptionIndex([{ value: 'x', label: 'x', disabled: true }], -1, 1)).toBe(-1)
+  })
+
+  it('toggles, selects all visible enabled options, and formats multi-select labels', () => {
+    expect(toggleMultiSelectValue([], 'bug')).toEqual(['bug'])
+    expect(toggleMultiSelectValue(['bug', 'feat'], 'bug')).toEqual(['feat'])
+    expect(selectAllVisibleValues(['ops'], options)).toEqual([
+      'ops',
+      'ws-sitehub',
+      '__all__',
+      'ws-bench',
+    ])
+    expect(formatMultiSelectTriggerLabel('标签', [], options)).toBe('标签')
+    expect(formatMultiSelectTriggerLabel('标签', ['ws-sitehub'], options)).toBe('标签: sitehub')
+    expect(formatMultiSelectTriggerLabel('标签', ['ws-sitehub', 'ws-bench'], options)).toBe(
+      '标签 (2)',
+    )
   })
 })

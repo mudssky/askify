@@ -5,8 +5,10 @@ import {
   Archive,
   BarChart3,
   BookOpen,
+  Calendar,
   CheckCircle2,
   Columns3,
+  ExternalLink,
   FileText,
   FolderGit2,
   FolderTree,
@@ -16,6 +18,8 @@ import {
   Minimize2,
   RefreshCw,
   Search,
+  SlidersHorizontal,
+  Tag,
   X,
 } from 'lucide-react'
 import {
@@ -29,20 +33,44 @@ import { emitToast } from '../lib/clipboard'
 import { loadPersistedViewState, savePersistedViewState } from '../lib/viewState'
 import {
   ALL_WORKSPACES_ID,
-  filterTaskTree,
+  buildActiveFilterChips,
+  collectTaskFilterFacets,
+  DEFAULT_TASK_FILTER,
+  filterTasksMulti,
+  filterTaskTreeMulti,
   flattenTaskTree,
   formatBytesCompact,
+  formatTaskTimestamp,
+  getEffectiveTaskSource,
+  getSourceDisplayLabel,
   getSpecUniqueKey,
   getTaskUniqueKey,
   groupTasksIntoKanbanColumns,
+  groupTasksIntoLabelColumns,
+  hasActiveTaskFilters,
   isAllWorkspaces,
+  isSafeExternalUrl,
+  loadTaskBoardPrefs,
+  parseCustomLabelList,
   resolveDefaultWorkspaceId,
+  resolveTimeRangeBounds,
+  saveTaskBoardPrefs,
   selectSpecDocs,
   shouldRefreshWorkspace,
+  TASK_SORT_LABEL,
+  TASK_STATUS_LABEL_MAP,
+  TASK_TIME_FIELD_LABEL,
+  TASK_TIME_PRESET_LABEL,
+  type ActiveFilterChip,
   type KanbanColumnKey,
   type SpecFilterTab,
+  type TaskBoardPrefs,
+  type TaskFilterState,
 } from '../lib/workspace'
 import type {
+  TaskSortOrder,
+  TaskTimeField,
+  TaskTimePreset,
   WorkspaceArchiveMonthStat,
   WorkspaceDocResponse,
   WorkspaceOverview,
@@ -52,6 +80,7 @@ import type {
   WorkspaceTelemetryEvent,
 } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
+import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
 
 type ObserverSubTab = 'tasks' | 'specs' | 'telemetry'
@@ -119,13 +148,19 @@ function statusBadgeColors(status: string): { bg: string; fg: string } {
 }
 
 function frameworkBadgeLabel(kind: WorkspaceSummary['kind']): string {
-  switch (kind) {
-    case 'fernflow':
-      return 'FernFlow'
-    case 'trellis':
-      return 'Trellis'
-    case 'hybrid':
-      return 'FernFlow + Trellis'
+  return getSourceDisplayLabel(kind)
+}
+
+function sourceBadgeStyle(sourceKind?: string): { bg: string; fg: string } {
+  switch ((sourceKind ?? '').trim().toLowerCase()) {
+    case 'gitlab':
+      return { bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+    case 'gitea':
+      return { bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+    case 'github':
+      return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+    default:
+      return { bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
   }
 }
 
@@ -161,13 +196,15 @@ export function WorkspaceView({
   const [syncing, setSyncing] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // 任务视图：活跃/归档切换、列表/看板切换、状态单选与搜索
+  // 任务视图：活跃/归档切换、列表/看板切换、多维多选筛选与时间范围、看板自定义标签列偏好
   const [taskScope, setTaskScope] = useState<TaskScopeTab>('active')
   const [taskLayout, setTaskLayout] = useState<TaskLayoutMode>('kanban')
-  const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all')
-  const [taskQuery, setTaskQuery] = useState('')
+  const [taskFilter, setTaskFilter] = useState<TaskFilterState>(() => ({ ...DEFAULT_TASK_FILTER }))
+  const [boardPrefs, setBoardPrefs] = useState<TaskBoardPrefs>(() => loadTaskBoardPrefs())
+  const [labelConfigOpen, setLabelConfigOpen] = useState(false)
+  const [labelConfigDraft, setLabelConfigDraft] = useState('')
 
-  // 归档任务分页与按月检索（走后端 SQLite 含正文检索）
+  // 归档任务分页与按月检索（走后端 SQLite 含正文检索 + 多维筛选）
   const [archiveMonth, setArchiveMonth] = useState<string>('all')
   const [archiveTasks, setArchiveTasks] = useState<WorkspaceTaskNode[]>([])
   const [archiveMonths, setArchiveMonths] = useState<WorkspaceArchiveMonthStat[]>([])
@@ -269,7 +306,11 @@ export function WorkspaceView({
     void loadOverview(false)
   }, [loadOverview])
 
-  // 加载已归档任务（走 SQLite 支持按月与全文正文搜索）
+  useEffect(() => {
+    saveTaskBoardPrefs(boardPrefs)
+  }, [boardPrefs])
+
+  // 加载已归档任务（走 SQLite 支持按月、多维筛选、时间区间、排序与全文正文搜索）
   const loadArchivedTasks = useCallback(
     async (silent = false) => {
       if (!selectedWsId || subTab !== 'tasks' || taskScope !== 'archived') {
@@ -279,10 +320,24 @@ export function WorkspaceView({
         setArchiveLoading(true)
       }
       try {
+        const { sinceDate, untilDate } = resolveTimeRangeBounds(
+          taskFilter.timePreset,
+          taskFilter.since,
+          taskFilter.until,
+        )
         const res = await fetchWorkspaceTasks(selectedWsId, {
           archived: true,
           month: archiveMonth,
-          query: taskQuery,
+          statuses: taskFilter.statuses,
+          sources: taskFilter.sources,
+          priorities: taskFilter.priorities,
+          labels: taskFilter.labels,
+          assignees: taskFilter.assignees,
+          timeField: taskFilter.timeField,
+          since: sinceDate,
+          until: untilDate,
+          sort: taskFilter.sort,
+          query: taskFilter.query,
           limit: archiveLimit,
         })
         setArchiveTasks(res.tasks ?? [])
@@ -299,7 +354,7 @@ export function WorkspaceView({
         }
       }
     },
-    [selectedWsId, subTab, taskScope, archiveMonth, taskQuery, archiveLimit],
+    [selectedWsId, subTab, taskScope, archiveMonth, taskFilter, archiveLimit],
   )
 
   useEffect(() => {
@@ -472,20 +527,128 @@ export function WorkspaceView({
     }
   }
 
+  const updateTaskFilter = useCallback((patch: Partial<TaskFilterState>) => {
+    setTaskFilter((prev) => ({ ...prev, ...patch }))
+  }, [])
+
+  const resetTaskFilters = useCallback(() => {
+    setTaskFilter({ ...DEFAULT_TASK_FILTER })
+  }, [])
+
+  const removeFilterChip = useCallback((chip: ActiveFilterChip) => {
+    setTaskFilter((prev) => {
+      switch (chip.dimension) {
+        case 'source':
+          return { ...prev, sources: prev.sources.filter((v) => v !== chip.value) }
+        case 'status':
+          return { ...prev, statuses: prev.statuses.filter((v) => v !== chip.value) }
+        case 'priority':
+          return { ...prev, priorities: prev.priorities.filter((v) => v !== chip.value) }
+        case 'label':
+          return { ...prev, labels: prev.labels.filter((v) => v !== chip.value) }
+        case 'assignee':
+          return { ...prev, assignees: prev.assignees.filter((v) => v !== chip.value) }
+        case 'time':
+          return { ...prev, timePreset: 'all', since: '', until: '' }
+        case 'sort':
+          return { ...prev, sort: 'default' }
+        case 'query':
+          return { ...prev, query: '' }
+        default:
+          return prev
+      }
+    })
+  }, [])
+
+  const facetSourceTasks = useMemo(() => {
+    const active = overview?.tasks ?? []
+    if (taskScope === 'archived' && archiveTasks.length > 0) {
+      return [...active, ...archiveTasks]
+    }
+    return active
+  }, [overview, taskScope, archiveTasks])
+
+  const taskFacets = useMemo(() => collectTaskFilterFacets(facetSourceTasks), [facetSourceTasks])
+
+  const filteredActiveTasks = useMemo(() => {
+    if (!overview) {
+      return []
+    }
+    return filterTasksMulti(overview.tasks ?? [], taskFilter)
+  }, [overview, taskFilter])
+
   const flattenedActiveTasks = useMemo(() => {
     if (!overview) {
       return []
     }
-    const filtered = filterTaskTree(overview.task_tree ?? [], taskStatusFilter, taskQuery)
+    const filtered = filterTaskTreeMulti(overview.task_tree ?? [], taskFilter)
     return flattenTaskTree(filtered)
-  }, [overview, taskStatusFilter, taskQuery])
+  }, [overview, taskFilter])
 
   const kanbanColumns = useMemo(() => {
     if (!overview) {
       return []
     }
-    return groupTasksIntoKanbanColumns(overview.tasks ?? [], taskQuery)
-  }, [overview, taskQuery])
+    return groupTasksIntoKanbanColumns(overview.tasks ?? [], taskFilter)
+  }, [overview, taskFilter])
+
+  const labelKanbanColumns = useMemo(
+    () => groupTasksIntoLabelColumns(filteredActiveTasks, boardPrefs.customLabelColumns),
+    [filteredActiveTasks, boardPrefs.customLabelColumns],
+  )
+
+  const activeFilterChips = useMemo(() => buildActiveFilterChips(taskFilter), [taskFilter])
+  const filtersActive = useMemo(() => hasActiveTaskFilters(taskFilter), [taskFilter])
+
+  const sourceSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      taskFacets.sources.map((item) => ({
+        value: item.value,
+        label: item.label,
+        meta: `${item.count}`,
+      })),
+    [taskFacets.sources],
+  )
+
+  const statusSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      taskFacets.statuses.map((item) => ({
+        value: item.value,
+        label: item.label,
+        meta: `${item.count}`,
+      })),
+    [taskFacets.statuses],
+  )
+
+  const prioritySelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      taskFacets.priorities.map((item) => ({
+        value: item.value,
+        label: item.label,
+        meta: `${item.count}`,
+      })),
+    [taskFacets.priorities],
+  )
+
+  const labelSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      taskFacets.labels.map((item) => ({
+        value: item.value,
+        label: item.label,
+        meta: `${item.count}`,
+      })),
+    [taskFacets.labels],
+  )
+
+  const assigneeSelectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      taskFacets.assignees.map((item) => ({
+        value: item.value,
+        label: item.label,
+        meta: `${item.count}`,
+      })),
+    [taskFacets.assignees],
+  )
 
   const filteredSpecs = useMemo(() => {
     if (!overview) {
@@ -614,6 +777,207 @@ export function WorkspaceView({
         <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
         <span className="truncate">{wsName}</span>
       </button>
+    )
+  }
+
+  const renderSourceBadge = (node: WorkspaceTaskNode) => {
+    const src = getEffectiveTaskSource(node)
+    const st = sourceBadgeStyle(src)
+    return (
+      <span
+        className="font-mono-tabular shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+        style={{ background: st.bg, color: st.fg }}
+      >
+        {getSourceDisplayLabel(src)}
+      </span>
+    )
+  }
+
+  const renderExternalLinkBtn = (url?: string, compact = true) => {
+    if (!isSafeExternalUrl(url)) {
+      return null
+    }
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        title="在新标签页打开原始任务页面"
+        className={`inline-flex shrink-0 items-center gap-1 rounded border transition-colors hover:opacity-85 ${
+          compact ? 'px-1.5 py-0.5 text-[10.5px]' : 'h-7 px-2.5 text-xs'
+        }`}
+        style={{
+          borderColor: 'var(--ab-control)',
+          background: 'var(--ab-surface)',
+          color: 'var(--ab-accent)',
+        }}
+      >
+        <ExternalLink className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
+        <span>原链接</span>
+      </a>
+    )
+  }
+
+  const renderKanbanTaskCard = (node: WorkspaceTaskNode, showStatusPill = false) => {
+    const hasDocs = (node.docs?.length ?? 0) > 0
+    const taskKey = getTaskUniqueKey(node)
+    const selected =
+      drawerCtx?.kind === 'task' &&
+      drawerCtx.task !== undefined &&
+      getTaskUniqueKey(drawerCtx.task) === taskKey
+    const stColors = statusBadgeColors(node.status)
+    const displayTime = formatTaskTimestamp(node.updated_at || node.created_at)
+    const labels = node.labels ?? []
+    return (
+      <article
+        key={taskKey}
+        onClick={() => openTaskDrawer(node)}
+        className="ab-density-card cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
+        style={{
+          borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
+          background: selected ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+        }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            {node.external_id && (
+              <div
+                className="font-mono-tabular mb-0.5 truncate text-[10.5px]"
+                style={{ color: 'var(--ab-muted)' }}
+              >
+                {node.external_id}
+              </div>
+            )}
+            <div className="text-[13px] font-medium leading-snug" style={{ color: 'var(--ab-text)' }}>
+              {node.title}
+            </div>
+          </div>
+          {node.priority && (
+            <span
+              className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: node.priority === 'P0' ? 'var(--ab-negative)' : 'var(--ab-text)',
+              }}
+            >
+              {node.priority}
+            </span>
+          )}
+        </div>
+
+        {node.description && (
+          <p
+            className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed"
+            style={{ color: 'var(--ab-muted)' }}
+          >
+            {node.description}
+          </p>
+        )}
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+          {renderSourceBadge(node)}
+          {showStatusPill && (
+            <span
+              className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+              style={{ background: stColors.bg, color: stColors.fg }}
+            >
+              {TASK_STATUS_LABEL_MAP[node.status.toLowerCase()] ?? node.status}
+            </span>
+          )}
+          {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
+          {node.scope && (
+            <span
+              className="font-mono-tabular rounded px-1.5 py-0.5"
+              style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
+            >
+              {node.scope}
+            </span>
+          )}
+          {labels.slice(0, 4).map((lb) => (
+            <span
+              key={lb}
+              className="inline-flex max-w-[140px] items-center gap-0.5 truncate rounded-full border px-1.5 py-0.5 text-[10px]"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: 'var(--ab-text)',
+              }}
+              title={lb}
+            >
+              <Tag className="h-2.5 w-2.5 shrink-0 opacity-70" />
+              <span className="truncate">{lb}</span>
+            </span>
+          ))}
+          {labels.length > 4 && (
+            <span className="font-mono-tabular text-[10px]" style={{ color: 'var(--ab-muted)' }}>
+              +{labels.length - 4}
+            </span>
+          )}
+          {node.parent && (
+            <span
+              className="font-mono-tabular truncate rounded px-1.5 py-0.5"
+              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              title={`父任务: ${node.parent}`}
+            >
+              ↳ {node.parent}
+            </span>
+          )}
+          {(node.repos ?? []).slice(0, 2).map((repo) => (
+            <span
+              key={repo}
+              className="font-mono-tabular truncate rounded px-1.5 py-0.5"
+              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+            >
+              {repo}
+            </span>
+          ))}
+        </div>
+
+        <div
+          className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2 text-[10.5px]"
+          style={{ borderColor: 'var(--ab-rule)' }}
+        >
+          <span
+            className="font-mono-tabular truncate"
+            style={{ color: 'var(--ab-muted)' }}
+            title={
+              node.updated_at
+                ? `更新: ${node.updated_at}${node.created_at ? ` · 创建: ${node.created_at}` : ''}`
+                : node.created_at || node.dir_name
+            }
+          >
+            {displayTime || node.dir_name}
+          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            {renderExternalLinkBtn(node.external_url, true)}
+            {hasDocs ? (
+              (node.docs ?? []).slice(0, 3).map((docPath) => (
+                <button
+                  key={docPath}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openTaskDrawer(node, docPath)
+                  }}
+                  className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-raised)',
+                    color: 'var(--ab-text)',
+                  }}
+                >
+                  <FileText className="h-2.5 w-2.5" />
+                  <span>{shortDocLabel(docPath, node.rel_dir || node.dir_name)}</span>
+                </button>
+              ))
+            ) : !isSafeExternalUrl(node.external_url) ? (
+              <span style={{ color: 'var(--ab-muted)' }}>无文档</span>
+            ) : null}
+          </div>
+        </div>
+      </article>
     )
   }
 
@@ -774,9 +1138,9 @@ export function WorkspaceView({
           </div>
         ) : !overview ? null : subTab === 'tasks' ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {/* 任务工具栏：活跃/归档单选 + 看板/列表切换 + 状态/月份筛选 + 搜索 */}
+            {/* 任务工具栏主行：活跃/归档切换 + 看板/列表与分组模式 + 排序 + 搜索 */}
             <div
-              className="ab-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
+              className="ab-density-pad flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
               style={{ borderColor: 'var(--ab-border)' }}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -849,64 +1213,376 @@ export function WorkspaceView({
                   </div>
                 )}
 
-                {/* 活跃列表模式：状态单选芯片 */}
-                {taskScope === 'active' && taskLayout === 'list' && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        ['all', `全部 (${overview.task_stats.active})`],
-                        ['in_progress', `进行中 (${overview.task_stats.by_status?.in_progress ?? 0})`],
-                        ['planning', `规划中 (${overview.task_stats.by_status?.planning ?? 0})`],
-                        ['blocked', `阻塞 (${overview.task_stats.by_status?.blocked ?? 0})`],
-                        ['completed', `已完成 (${overview.task_stats.by_status?.completed ?? 0})`],
-                      ] as const
-                    ).map(([stKey, label]) => {
-                      const active = taskStatusFilter === stKey
-                      return (
-                        <button
-                          key={stKey}
-                          type="button"
-                          onClick={() => setTaskStatusFilter(stKey)}
-                          className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors"
+                {/* 看板分组模式：按标准状态 4 列 vs 按自定义标签列 */}
+                {taskScope === 'active' && taskLayout === 'kanban' && (
+                  <div className="relative flex items-center gap-1.5">
+                    <div
+                      className="inline-flex items-center rounded-md border p-0.5 text-xs"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setBoardPrefs((p) => ({ ...p, groupMode: 'status' }))}
+                        className="rounded px-2 py-1 text-xs transition-colors"
+                        style={{
+                          background: boardPrefs.groupMode === 'status' ? 'var(--ab-surface)' : 'transparent',
+                          color: boardPrefs.groupMode === 'status' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                          fontWeight: boardPrefs.groupMode === 'status' ? 600 : 400,
+                        }}
+                      >
+                        按状态列
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBoardPrefs((p) => ({ ...p, groupMode: 'label' }))}
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors"
+                        style={{
+                          background: boardPrefs.groupMode === 'label' ? 'var(--ab-surface)' : 'transparent',
+                          color: boardPrefs.groupMode === 'label' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                          fontWeight: boardPrefs.groupMode === 'label' ? 600 : 400,
+                        }}
+                      >
+                        <Tag className="h-3 w-3" />
+                        <span>按标签列</span>
+                      </button>
+                    </div>
+
+                    {boardPrefs.groupMode === 'label' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLabelConfigDraft(boardPrefs.customLabelColumns.join(', '))
+                          setLabelConfigOpen((v) => !v)
+                        }}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors hover:opacity-85"
+                        style={{
+                          borderColor: labelConfigOpen ? 'var(--ab-accent)' : 'var(--ab-control)',
+                          background: labelConfigOpen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                          color: labelConfigOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        }}
+                      >
+                        <SlidersHorizontal className="h-3 w-3" />
+                        <span>列配置</span>
+                      </button>
+                    )}
+
+                    {labelConfigOpen && boardPrefs.groupMode === 'label' && (
+                      <div
+                        className="absolute left-0 top-full z-40 mt-1.5 w-[min(92vw,360px)] rounded-lg border p-3 shadow-lg"
+                        style={{
+                          borderColor: 'var(--ab-border)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+                          <span>自定义看板标签列</span>
+                          <button
+                            type="button"
+                            onClick={() => setLabelConfigOpen(false)}
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="mb-2 text-[11px] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                          逗号分隔要横向展开的标签名，未命中任务自动归入「其他」列（支持 GitLab scoped label 后缀匹配）。
+                        </p>
+                        <input
+                          type="text"
+                          value={labelConfigDraft}
+                          onChange={(e) => setLabelConfigDraft(e.target.value)}
+                          placeholder="例如：bug, feat, ops"
+                          className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                           style={{
-                            borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                            background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                            color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                            fontWeight: active ? 600 : 400,
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-raised)',
+                            color: 'var(--ab-text)',
                           }}
-                        >
-                          {label}
-                        </button>
-                      )
-                    })}
+                        />
+                        {taskFacets.labels.length > 0 && (
+                          <div className="mt-2">
+                            <div className="mb-1 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                              点击快速加入当前视图标签：
+                            </div>
+                            <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+                              {taskFacets.labels.slice(0, 18).map((item) => {
+                                const currentList = parseCustomLabelList(labelConfigDraft)
+                                const included = currentList.some(
+                                  (v) => v.toLowerCase() === item.value.toLowerCase(),
+                                )
+                                return (
+                                  <button
+                                    key={item.value}
+                                    type="button"
+                                    onClick={() => {
+                                      const next = included
+                                        ? currentList.filter((v) => v.toLowerCase() !== item.value.toLowerCase())
+                                        : [...currentList, item.value]
+                                      setLabelConfigDraft(next.join(', '))
+                                    }}
+                                    className="rounded-full border px-2 py-0.5 text-[10.5px] transition-colors"
+                                    style={{
+                                      borderColor: included ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                      background: included ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                                      color: included ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                    }}
+                                  >
+                                    {item.label} ({item.count})
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        <div className="mt-3 flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setLabelConfigOpen(false)}
+                            className="rounded-md border px-2.5 py-1 text-xs"
+                            style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parsed = parseCustomLabelList(labelConfigDraft)
+                              setBoardPrefs((p) => ({
+                                ...p,
+                                customLabelColumns: parsed.length > 0 ? parsed : ['bug', 'feat', 'ops'],
+                              }))
+                              setLabelConfigOpen(false)
+                            }}
+                            className="rounded-md px-3 py-1 text-xs font-medium"
+                            style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+                          >
+                            应用列配置
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* 搜索框（归档模式下支持穿透搜索已同步 Markdown 正文） */}
-              <div className="relative w-64">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                  style={{ color: 'var(--ab-muted)' }}
-                />
-                <input
-                  type="search"
-                  value={taskQuery}
-                  onChange={(e) => setTaskQuery(e.target.value)}
-                  placeholder={
-                    taskScope === 'archived'
-                      ? '搜索归档标题、ID 或文档正文…'
-                      : '过滤任务标题、ID、仓库…'
-                  }
-                  className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
+              {/* 排序 + 关键词搜索框 */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="任务排序方式"
+                  value={taskFilter.sort}
+                  onChange={(e) => updateTaskFilter({ sort: e.target.value as TaskSortOrder })}
+                  className="h-7 rounded-md border px-2 text-xs outline-none"
+                  style={{
+                    borderColor: taskFilter.sort !== 'default' ? 'var(--ab-accent)' : 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-text)',
+                  }}
+                >
+                  {(Object.keys(TASK_SORT_LABEL) as TaskSortOrder[]).map((k) => (
+                    <option key={k} value={k}>
+                      {TASK_SORT_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="relative w-60">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                    style={{ color: 'var(--ab-muted)' }}
+                  />
+                  <input
+                    type="search"
+                    value={taskFilter.query}
+                    onChange={(e) => updateTaskFilter({ query: e.target.value })}
+                    placeholder={
+                      taskScope === 'archived'
+                        ? '搜索归档标题、#ID、标签或正文…'
+                        : '过滤标题、#ID、标签、仓库…'
+                    }
+                    className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 主筛选行：时间筛选（维度 + 快捷/自定义范围）+ 多维多选下拉（来源 / 状态 / 优先级 / 标签 / 负责人） */}
+            <div
+              className="ab-density-pad flex flex-wrap items-center gap-2 border-b px-4 py-2"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            >
+              {/* 时间维度 + 范围 */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-muted)' }} />
+                <select
+                  aria-label="时间筛选维度"
+                  value={taskFilter.timeField}
+                  onChange={(e) => updateTaskFilter({ timeField: e.target.value as TaskTimeField })}
+                  className="h-7 rounded-md border px-2 text-xs outline-none"
                   style={{
                     borderColor: 'var(--ab-control)',
                     background: 'var(--ab-surface)',
                     color: 'var(--ab-text)',
                   }}
-                />
+                >
+                  {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => (
+                    <option key={k} value={k}>
+                      {TASK_TIME_FIELD_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="时间筛选范围"
+                  value={taskFilter.timePreset}
+                  onChange={(e) => {
+                    const preset = e.target.value as TaskTimePreset
+                    updateTaskFilter(
+                      preset === 'custom'
+                        ? { timePreset: preset }
+                        : { timePreset: preset, since: '', until: '' },
+                    )
+                  }}
+                  className="h-7 rounded-md border px-2 text-xs outline-none"
+                  style={{
+                    borderColor: taskFilter.timePreset !== 'all' ? 'var(--ab-accent)' : 'var(--ab-control)',
+                    background: taskFilter.timePreset !== 'all' ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                    color: taskFilter.timePreset !== 'all' ? 'var(--ab-accent)' : 'var(--ab-text)',
+                    fontWeight: taskFilter.timePreset !== 'all' ? 600 : 400,
+                  }}
+                >
+                  {(Object.keys(TASK_TIME_PRESET_LABEL) as TaskTimePreset[]).map((k) => (
+                    <option key={k} value={k}>
+                      {TASK_TIME_PRESET_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+
+                {taskFilter.timePreset === 'custom' && (
+                  <div className="flex items-center gap-1 text-xs">
+                    <input
+                      type="date"
+                      aria-label="开始日期"
+                      value={taskFilter.since}
+                      onChange={(e) => updateTaskFilter({ since: e.target.value })}
+                      className="font-mono-tabular h-7 rounded-md border px-1.5 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    />
+                    <span style={{ color: 'var(--ab-muted)' }}>~</span>
+                    <input
+                      type="date"
+                      aria-label="结束日期"
+                      value={taskFilter.until}
+                      onChange={(e) => updateTaskFilter({ until: e.target.value })}
+                      className="font-mono-tabular h-7 rounded-md border px-1.5 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    />
+                  </div>
+                )}
               </div>
+
+              <div className="h-4 w-px shrink-0" style={{ background: 'var(--ab-border)' }} />
+
+              {/* 多维多选下拉控件 */}
+              <SearchableMultiSelect
+                label="来源"
+                options={sourceSelectOptions}
+                values={taskFilter.sources}
+                onChange={(sources) => updateTaskFilter({ sources })}
+                searchPlaceholder="搜索任务来源…"
+                emptyText="暂无来源"
+              />
+              <SearchableMultiSelect
+                label="状态"
+                options={statusSelectOptions}
+                values={taskFilter.statuses}
+                onChange={(statuses) => updateTaskFilter({ statuses })}
+                searchPlaceholder="搜索任务状态…"
+                emptyText="暂无状态"
+              />
+              <SearchableMultiSelect
+                label="优先级"
+                options={prioritySelectOptions}
+                values={taskFilter.priorities}
+                onChange={(priorities) => updateTaskFilter({ priorities })}
+                searchPlaceholder="搜索优先级…"
+                emptyText="暂无优先级"
+              />
+              <SearchableMultiSelect
+                label="标签"
+                options={labelSelectOptions}
+                values={taskFilter.labels}
+                onChange={(labels) => updateTaskFilter({ labels })}
+                searchPlaceholder="搜索标签…"
+                emptyText="当前视图暂无标签"
+              />
+              <SearchableMultiSelect
+                label="负责人"
+                options={assigneeSelectOptions}
+                values={taskFilter.assignees}
+                onChange={(assignees) => updateTaskFilter({ assignees })}
+                searchPlaceholder="搜索负责人…"
+                emptyText="暂无负责人"
+              />
             </div>
+
+            {/* 独立次行：已选筛选条件芯片条（绝不覆盖或挤占主筛选行） */}
+            {filtersActive && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-1.5 text-[11px]"
+                style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-surface)' }}
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono-tabular shrink-0" style={{ color: 'var(--ab-muted)' }}>
+                    {taskScope === 'archived'
+                      ? `命中 ${archiveTotal} / ${archivedTaskCount} 条`
+                      : `命中 ${filteredActiveTasks.length} / ${activeTaskCount} 条`}
+                  </span>
+                  {activeFilterChips.map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={() => removeFilterChip(chip)}
+                      title="点击移除该筛选条件"
+                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-opacity hover:opacity-80"
+                      style={{
+                        borderColor: 'var(--ab-accent)',
+                        background: 'var(--ab-accent-soft)',
+                        color: 'var(--ab-accent)',
+                      }}
+                    >
+                      <span>{chip.text}</span>
+                      <X className="h-3 w-3 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={resetTaskFilters}
+                  className="shrink-0 rounded border px-2 py-0.5 text-[11px] transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-raised)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  清空筛选
+                </button>
+              </div>
+            )}
 
             {/* 归档模式：按月单选筛选条 */}
             {taskScope === 'archived' && availableArchiveMonths.length > 0 && (
@@ -955,163 +1631,102 @@ export function WorkspaceView({
               </div>
             )}
 
-            {/* 任务主体：活跃看板 / 活跃列表树 / 归档任务列表 */}
+            {/* 任务主体：活跃看板（状态列 / 自定义标签列） / 活跃列表树 / 归档任务列表 */}
             {taskScope === 'active' && taskLayout === 'kanban' ? (
               <div className="ab-density-board flex-1 overflow-x-auto overflow-y-hidden p-4">
-                <div className="grid h-full min-w-[820px] grid-cols-4 gap-3.5">
-                  {kanbanColumns.map((col) => (
-                    <section
-                      key={col.key}
-                      className="flex min-h-0 flex-col overflow-hidden rounded-xl border"
-                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
-                    >
-                      <header
-                        className="flex shrink-0 items-center justify-between border-b px-3 py-2.5"
-                        style={{ borderColor: 'var(--ab-border)' }}
+                {boardPrefs.groupMode === 'status' ? (
+                  <div className="grid h-full min-w-[820px] grid-cols-4 gap-3.5">
+                    {kanbanColumns.map((col) => (
+                      <section
+                        key={col.key}
+                        className="flex min-h-0 flex-col overflow-hidden rounded-xl border"
+                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
                       >
-                        <div className="flex items-center gap-2 text-xs font-semibold">
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ background: KANBAN_COLUMN_ACCENT[col.key] }}
-                          />
-                          <span>{col.label}</span>
-                        </div>
-                        <span
-                          className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
-                          style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-muted)',
-                          }}
+                        <header
+                          className="flex shrink-0 items-center justify-between border-b px-3 py-2.5"
+                          style={{ borderColor: 'var(--ab-border)' }}
                         >
-                          {col.items.length}
-                        </span>
-                      </header>
-
-                      <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
-                        {col.items.length === 0 ? (
-                          <div
-                            className="rounded-lg border border-dashed py-8 text-center text-[11.5px]"
-                            style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
-                          >
-                            暂无任务
+                          <div className="flex items-center gap-2 text-xs font-semibold">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ background: KANBAN_COLUMN_ACCENT[col.key] }}
+                            />
+                            <span>{col.label}</span>
                           </div>
-                        ) : (
-                          col.items.map((node) => {
-                            const hasDocs = (node.docs?.length ?? 0) > 0
-                            const taskKey = getTaskUniqueKey(node)
-                            const selected =
-                              drawerCtx?.kind === 'task' &&
-                              drawerCtx.task !== undefined &&
-                              getTaskUniqueKey(drawerCtx.task) === taskKey
-                            return (
-                              <article
-                                key={taskKey}
-                                onClick={() => openTaskDrawer(node)}
-                                className="ab-density-card cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
-                                style={{
-                                  borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
-                                  background: selected ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                                }}
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="text-[13px] font-medium leading-snug" style={{ color: 'var(--ab-text)' }}>
-                                    {node.title}
-                                  </div>
-                                  {node.priority && (
-                                    <span
-                                      className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
-                                      style={{
-                                        borderColor: 'var(--ab-border)',
-                                        background: 'var(--ab-raised)',
-                                        color: node.priority === 'P0' ? 'var(--ab-negative)' : 'var(--ab-text)',
-                                      }}
-                                    >
-                                      {node.priority}
-                                    </span>
-                                  )}
-                                </div>
+                          <span
+                            className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
+                            style={{
+                              borderColor: 'var(--ab-border)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-muted)',
+                            }}
+                          >
+                            {col.items.length}
+                          </span>
+                        </header>
 
-                                {node.description && (
-                                  <p
-                                    className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed"
-                                    style={{ color: 'var(--ab-muted)' }}
-                                  >
-                                    {node.description}
-                                  </p>
-                                )}
+                        <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
+                          {col.items.length === 0 ? (
+                            <div
+                              className="rounded-lg border border-dashed py-8 text-center text-[11.5px]"
+                              style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                            >
+                              暂无任务
+                            </div>
+                          ) : (
+                            col.items.map((node) => renderKanbanTaskCard(node, false))
+                          )}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex h-full min-w-max gap-3.5">
+                    {labelKanbanColumns.map((col) => (
+                      <section
+                        key={col.key}
+                        className="flex min-h-0 w-[300px] shrink-0 flex-col overflow-hidden rounded-xl border"
+                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                      >
+                        <header
+                          className="flex shrink-0 items-center justify-between border-b px-3 py-2.5"
+                          style={{ borderColor: 'var(--ab-border)' }}
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
+                            <Tag
+                              className="h-3.5 w-3.5 shrink-0"
+                              style={{ color: col.isOther ? 'var(--ab-muted)' : 'var(--ab-accent)' }}
+                            />
+                            <span className="truncate">{col.label}</span>
+                          </div>
+                          <span
+                            className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
+                            style={{
+                              borderColor: 'var(--ab-border)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-muted)',
+                            }}
+                          >
+                            {col.items.length}
+                          </span>
+                        </header>
 
-                                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                                  {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
-                                  {node.scope && (
-                                    <span
-                                      className="font-mono-tabular rounded px-1.5 py-0.5"
-                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
-                                    >
-                                      {node.scope}
-                                    </span>
-                                  )}
-                                  {node.parent && (
-                                    <span
-                                      className="font-mono-tabular truncate rounded px-1.5 py-0.5"
-                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
-                                      title={`父任务: ${node.parent}`}
-                                    >
-                                      ↳ {node.parent}
-                                    </span>
-                                  )}
-                                  {(node.repos ?? []).slice(0, 2).map((repo) => (
-                                    <span
-                                      key={repo}
-                                      className="font-mono-tabular truncate rounded px-1.5 py-0.5"
-                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
-                                    >
-                                      {repo}
-                                    </span>
-                                  ))}
-                                </div>
-
-                                <div
-                                  className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2 text-[10.5px]"
-                                  style={{ borderColor: 'var(--ab-rule)' }}
-                                >
-                                  <span className="font-mono-tabular truncate" style={{ color: 'var(--ab-muted)' }}>
-                                    {node.created_at || node.dir_name}
-                                  </span>
-                                  <div className="flex flex-wrap items-center justify-end gap-1">
-                                    {hasDocs ? (
-                                      (node.docs ?? []).slice(0, 3).map((docPath) => (
-                                        <button
-                                          key={docPath}
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation()
-                                            openTaskDrawer(node, docPath)
-                                          }}
-                                          className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
-                                          style={{
-                                            borderColor: 'var(--ab-control)',
-                                            background: 'var(--ab-raised)',
-                                            color: 'var(--ab-text)',
-                                          }}
-                                        >
-                                          <FileText className="h-2.5 w-2.5" />
-                                          <span>{shortDocLabel(docPath, node.rel_dir || node.dir_name)}</span>
-                                        </button>
-                                      ))
-                                    ) : (
-                                      <span style={{ color: 'var(--ab-muted)' }}>无文档</span>
-                                    )}
-                                  </div>
-                                </div>
-                              </article>
-                            )
-                          })
-                        )}
-                      </div>
-                    </section>
-                  ))}
-                </div>
+                        <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
+                          {col.items.length === 0 ? (
+                            <div
+                              className="rounded-lg border border-dashed py-8 text-center text-[11.5px]"
+                              style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                            >
+                              暂无匹配任务
+                            </div>
+                          ) : (
+                            col.items.map((node) => renderKanbanTaskCard(node, true))
+                          )}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : taskScope === 'active' ? (
               /* 活跃任务列表树视图 */
@@ -1146,6 +1761,7 @@ export function WorkspaceView({
                                 ↳
                               </span>
                             )}
+                            {renderSourceBadge(node)}
                             {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
                             <span
                               className="rounded-full px-2 py-0.5 text-[11px] font-medium"
@@ -1165,12 +1781,17 @@ export function WorkspaceView({
                                 {node.priority}
                               </span>
                             )}
+                            {node.external_id && (
+                              <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                                {node.external_id}
+                              </span>
+                            )}
                             <span className="text-[13.5px] font-medium" style={{ color: 'var(--ab-text)' }}>
                               {node.title}
                             </span>
                           </div>
                           <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                            {node.created_at || node.dir_name}
+                            {formatTaskTimestamp(node.updated_at || node.created_at) || node.dir_name}
                           </span>
                         </div>
 
@@ -1182,8 +1803,13 @@ export function WorkspaceView({
 
                         <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
                           <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                            {node.dir_name}
+                            {node.external_id || node.dir_name}
                           </span>
+                          {node.assignee && (
+                            <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                              @{node.assignee}
+                            </span>
+                          )}
                           {node.scope && (
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5"
@@ -1192,6 +1818,20 @@ export function WorkspaceView({
                               scope:{node.scope}
                             </span>
                           )}
+                          {(node.labels ?? []).map((lb) => (
+                            <span
+                              key={lb}
+                              className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px]"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-raised)',
+                                color: 'var(--ab-text)',
+                              }}
+                            >
+                              <Tag className="h-2.5 w-2.5 opacity-70" />
+                              <span>{lb}</span>
+                            </span>
+                          ))}
                           {(node.repos ?? []).map((repo) => (
                             <span
                               key={repo}
@@ -1201,6 +1841,7 @@ export function WorkspaceView({
                               {repo}
                             </span>
                           ))}
+                          {renderExternalLinkBtn(node.external_url, true)}
                           {(node.docs ?? []).map((docPath) => (
                             <button
                               key={docPath}
@@ -1268,6 +1909,7 @@ export function WorkspaceView({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              {renderSourceBadge(node)}
                               {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
                               {node.archive_month && (
                                 <span
@@ -1299,12 +1941,18 @@ export function WorkspaceView({
                                   {node.priority}
                                 </span>
                               )}
+                              {node.external_id && (
+                                <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                                  {node.external_id}
+                                </span>
+                              )}
                               <span className="text-[13.5px] font-medium" style={{ color: 'var(--ab-text)' }}>
                                 {node.title}
                               </span>
                             </div>
                             <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                              {node.completed_at || node.created_at || node.dir_name}
+                              {formatTaskTimestamp(node.completed_at || node.updated_at || node.created_at) ||
+                                node.dir_name}
                             </span>
                           </div>
 
@@ -1316,8 +1964,23 @@ export function WorkspaceView({
 
                           <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
                             <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                              {node.dir_name}
+                              {node.external_id || node.dir_name}
                             </span>
+                            {(node.labels ?? []).map((lb) => (
+                              <span
+                                key={lb}
+                                className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px]"
+                                style={{
+                                  borderColor: 'var(--ab-border)',
+                                  background: 'var(--ab-raised)',
+                                  color: 'var(--ab-text)',
+                                }}
+                              >
+                                <Tag className="h-2.5 w-2.5 opacity-70" />
+                                <span>{lb}</span>
+                              </span>
+                            ))}
+                            {renderExternalLinkBtn(node.external_url, true)}
                             {(node.docs ?? []).map((docPath) => (
                               <button
                                 key={docPath}
@@ -1927,6 +2590,7 @@ export function WorkspaceView({
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  {drawerCtx.task && renderSourceBadge(drawerCtx.task)}
                   {drawerCtx.workspaceName && (
                     <span
                       className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px]"
@@ -1949,6 +2613,11 @@ export function WorkspaceView({
                       }}
                     >
                       {TASK_STATUS_LABEL[drawerCtx.task.status] ?? drawerCtx.task.status}
+                    </span>
+                  )}
+                  {drawerCtx.task?.external_id && (
+                    <span className="font-mono-tabular text-xs" style={{ color: 'var(--ab-muted)' }}>
+                      {drawerCtx.task.external_id}
                     </span>
                   )}
                   {drawerCtx.task?.archived && (
@@ -1975,12 +2644,36 @@ export function WorkspaceView({
                     </span>
                   )}
                   {activeDoc && <span>{formatBytesCompact(activeDoc.size_bytes)}</span>}
-                  {drawerCtx.task?.created_at && <span>创建 {drawerCtx.task.created_at}</span>}
-                  {drawerCtx.task?.completed_at && <span>完成 {drawerCtx.task.completed_at}</span>}
+                  {drawerCtx.task?.author && <span>创建者 @{drawerCtx.task.author}</span>}
+                  {drawerCtx.task?.assignee && <span>负责人 @{drawerCtx.task.assignee}</span>}
+                  {drawerCtx.task?.milestone && <span>里程碑 {drawerCtx.task.milestone}</span>}
+                  {drawerCtx.task?.created_at && <span>创建 {formatTaskTimestamp(drawerCtx.task.created_at)}</span>}
+                  {drawerCtx.task?.updated_at && <span>更新 {formatTaskTimestamp(drawerCtx.task.updated_at)}</span>}
+                  {drawerCtx.task?.completed_at && <span>完成 {formatTaskTimestamp(drawerCtx.task.completed_at)}</span>}
                 </div>
+
+                {drawerCtx.task && (drawerCtx.task.labels?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {(drawerCtx.task.labels ?? []).map((lb) => (
+                      <span
+                        key={lb}
+                        className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10.5px]"
+                        style={{
+                          borderColor: 'var(--ab-border)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <Tag className="h-2.5 w-2.5 opacity-70" />
+                        <span>{lb}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
+                {renderExternalLinkBtn(drawerCtx.task?.external_url, false)}
                 <button
                   type="button"
                   onClick={() => setDrawerFullscreen((v) => !v)}

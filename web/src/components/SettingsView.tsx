@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowUp,
@@ -17,6 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   Route,
+  Search,
   Send,
   Shield,
   Sliders,
@@ -24,6 +25,7 @@ import {
   Type,
   Upload,
   Volume2,
+  X,
 } from 'lucide-react'
 import {
   applyDesktopUpdate,
@@ -51,7 +53,12 @@ import {
   InterfaceAppearancePreview,
   TypographyReadingPreview,
 } from './AppearancePreview'
+import { TaskSourcesSection } from './TaskSourcesSection'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
+import {
+  filterSettingsSections,
+  getAvailableSettingsSections,
+} from '../lib/settingsSearch'
 import {
   BUILTIN_SOUND_PRESETS,
   playSoundCue,
@@ -95,6 +102,7 @@ interface SettingsViewProps {
   onAppearanceChange: (next: AppearanceSettings) => void
   onSubmitShortcutChange: (next: SubmitShortcut) => void
   onSoundSettingsChange: (next: SoundSettings) => void
+  onRefreshWorkspaces?: () => Promise<void>
 }
 
 const PROMPT_TEMPLATE = `需要向用户提问拍板、展示截图/原型/报告或发送单向提醒时，用 \`abench\`（不确定参数先跑 \`abench guide\`）。
@@ -193,6 +201,7 @@ const BASE_TOC_SECTIONS = [
   { id: 'sec-typography', label: '字体排版' },
   { id: 'sec-shortcuts', label: '提交快捷键' },
   { id: 'sec-sounds', label: '提示音效' },
+  { id: 'sec-task-sources', label: '外部任务源' },
   { id: 'sec-routing', label: '决策路由' },
   { id: 'sec-queue', label: '队列调度' },
   { id: 'sec-prompt', label: 'Agent 模板' },
@@ -243,6 +252,7 @@ export function SettingsView({
   onAppearanceChange,
   onSubmitShortcutChange,
   onSoundSettingsChange,
+  onRefreshWorkspaces,
 }: SettingsViewProps) {
   const patchAppearance = (patch: Partial<AppearanceSettings>) => {
     onAppearanceChange({ ...appearance, ...patch })
@@ -268,6 +278,7 @@ export function SettingsView({
   const [refreshingDesktop, setRefreshingDesktop] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [applyingUpdate, setApplyingUpdate] = useState(false)
+  const [settingsQuery, setSettingsQuery] = useState('')
   const [activeSection, setActiveSection] = useState<string>(BASE_TOC_SECTIONS[0].id)
 
   const isLegacyDesktopShell = Boolean(
@@ -276,20 +287,57 @@ export function SettingsView({
   )
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const settingsSearchInputRef = useRef<HTMLInputElement | null>(null)
   const fileInputRefs = useRef<Partial<Record<SoundCue, HTMLInputElement | null>>>({})
 
-  const tocSections = useMemo(() => {
-    if (!desktopStatus) {
-      return [...BASE_TOC_SECTIONS]
+  const allSettingsSections = useMemo(
+    () => getAvailableSettingsSections(Boolean(desktopStatus)),
+    [desktopStatus],
+  )
+
+  const tocSections = useMemo(
+    () => filterSettingsSections(allSettingsSections, settingsQuery),
+    [allSettingsSections, settingsQuery],
+  )
+
+  const visibleSectionIds = useMemo(
+    () => new Set(tocSections.map((s) => s.id)),
+    [tocSections],
+  )
+
+  // 根据设置搜索词实时显隐对应设置区块，避免卸载子表单导致未保存草稿丢失
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current
+    if (!container) {
+      return
     }
-    return [
-      BASE_TOC_SECTIONS[0],
-      { id: 'sec-desktop-conn', label: '连接与缓存' },
-      { id: 'sec-desktop-popup', label: '桌面弹窗' },
-      { id: 'sec-desktop-memory', label: '内存策略' },
-      ...BASE_TOC_SECTIONS.slice(1),
-    ]
-  }, [desktopStatus])
+    const isFiltering = settingsQuery.trim() !== ''
+    for (const sec of allSettingsSections) {
+      const el = container.querySelector<HTMLElement>(`#${sec.id}`)
+      if (!el) {
+        continue
+      }
+      el.style.display = !isFiltering || visibleSectionIds.has(sec.id) ? '' : 'none'
+    }
+  }, [allSettingsSections, visibleSectionIds, settingsQuery])
+
+  // 支持按 / 快捷聚焦设置搜索框（非输入框焦点时）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) {
+        return
+      }
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return
+      }
+      e.preventDefault()
+      settingsSearchInputRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const syncDesktopForm = (st: DesktopStatus) => {
     setDesktopStatus(st)
@@ -327,6 +375,9 @@ export function SettingsView({
       return
     }
     const updateActive = () => {
+      if (tocSections.length === 0) {
+        return
+      }
       const containerTop = container.getBoundingClientRect().top
       let current: string = tocSections[0].id
       for (const sec of tocSections) {
@@ -635,6 +686,99 @@ export function SettingsView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ background: 'var(--ab-surface)' }}>
+      {/* 顶部吸顶设置搜索栏（全屏宽窄屏通用，输入关键字瞬间过滤设置区块与右侧目录） */}
+      <div
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5 sm:px-8"
+        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+      >
+        <div className="relative flex min-w-[220px] flex-1 items-center sm:max-w-md">
+          <Search
+            className="pointer-events-none absolute left-2.5 h-3.5 w-3.5"
+            style={{ color: 'var(--ab-muted)' }}
+          />
+          <input
+            ref={settingsSearchInputRef}
+            type="text"
+            value={settingsQuery}
+            onChange={(e) => setSettingsQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && settingsQuery) {
+                e.preventDefault()
+                setSettingsQuery('')
+              }
+            }}
+            placeholder="搜索设置项（如：GitLab、字体、暗色主题、内存、缓存、音效、快捷键…）"
+            aria-label="搜索设置项"
+            className="h-8 w-full rounded-md border pl-8 pr-16 text-xs outline-none transition-colors"
+            style={{
+              borderColor: settingsQuery.trim() ? 'var(--ab-accent)' : 'var(--ab-control)',
+              background: 'var(--ab-surface)',
+              color: 'var(--ab-text)',
+            }}
+          />
+          {settingsQuery ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsQuery('')
+                settingsSearchInputRef.current?.focus()
+              }}
+              aria-label="清空设置搜索"
+              className="absolute right-2 inline-flex h-5 items-center gap-0.5 rounded px-1.5 text-[11px] hover:opacity-80"
+              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+            >
+              <X className="h-3 w-3" />
+              <span>清空</span>
+            </button>
+          ) : (
+            <kbd
+              className="font-mono-tabular pointer-events-none absolute right-2.5 rounded border px-1.5 py-0.5 text-[10px]"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: 'var(--ab-muted)',
+              }}
+            >
+              /
+            </kbd>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {settingsQuery.trim() ? (
+            <span
+              className="font-mono-tabular rounded-full border px-2 py-0.5"
+              style={{
+                borderColor: tocSections.length > 0 ? 'var(--ab-accent)' : 'var(--ab-negative)',
+                background: tocSections.length > 0 ? 'var(--ab-accent-soft)' : 'var(--ab-negative-bg)',
+                color: tocSections.length > 0 ? 'var(--ab-accent)' : 'var(--ab-negative)',
+              }}
+            >
+              命中 {tocSections.length} / {allSettingsSections.length} 个区块
+            </span>
+          ) : (
+            <div className="hidden items-center gap-1 sm:flex">
+              <span style={{ color: 'var(--ab-muted)' }}>常搜：</span>
+              {['GitLab', '字体', '强调色', '音效', '路由'].map((kw) => (
+                <button
+                  key={kw}
+                  type="button"
+                  onClick={() => setSettingsQuery(kw)}
+                  className="rounded-full border px-2 py-0.5 transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  {kw}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* 窄屏顶部吸顶快捷目录条（宽屏自动由右侧大纲接管） */}
       <nav
         aria-label="设置页面目录"
@@ -669,6 +813,26 @@ export function SettingsView({
         <div className="mx-auto flex max-w-5xl items-start gap-8">
           {/* 左侧主设置内容流 */}
           <div className="min-w-0 flex-1 space-y-6 pb-16">
+            {settingsQuery.trim() && tocSections.length === 0 && (
+              <div
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center text-xs"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              >
+                <div>未找到与「{settingsQuery.trim()}」匹配的设置区块</div>
+                <button
+                  type="button"
+                  onClick={() => setSettingsQuery('')}
+                  className="mt-1 rounded-md border px-3 py-1 text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--ab-accent)',
+                    background: 'var(--ab-accent-soft)',
+                    color: 'var(--ab-accent)',
+                  }}
+                >
+                  清空搜索，显示全部设置
+                </button>
+              </div>
+            )}
             <div id="sec-overview" className="scroll-mt-4">
               <h1 className="text-lg font-semibold" style={{ color: 'var(--ab-text)' }}>
                 路由策略、队列调度与外观音效设置
@@ -2438,6 +2602,9 @@ export function SettingsView({
                 </div>
               </div>
             </section>
+
+            {/* 外部任务源管理（GitLab 等） */}
+            <TaskSourcesSection onWorkspacesChanged={onRefreshWorkspaces} />
 
             {/* 三态决策路由 */}
             <section

@@ -1,4 +1,8 @@
 import type {
+  KanbanGroupMode,
+  TaskSortOrder,
+  TaskTimeField,
+  TaskTimePreset,
   WorkspaceSpecDoc,
   WorkspaceSpecReport,
   WorkspaceSummary,
@@ -9,6 +13,13 @@ import type {
  * 跨全部已同步工作区的全局聚合视角虚拟 ID（与后端 workspace.AllWorkspacesID 保持一致）。
  */
 export const ALL_WORKSPACES_ID = '__all__'
+
+/**
+ * 筛选「未指派负责人」任务的特殊哨兵值（与后端 workspace.UnassignedFilterValue 一致）。
+ */
+export const UNASSIGNED_FILTER_VALUE = '__unassigned__'
+
+export const TASK_BOARD_PREFS_STORAGE_KEY = 'agent-bench:task-board-prefs'
 
 export type SpecFilterTab = 'all' | 'issues' | 'legacy' | 'zombie' | 'fragile' | 'hot'
 
@@ -23,6 +34,116 @@ export interface KanbanColumn {
   key: KanbanColumnKey
   label: string
   items: WorkspaceTaskNode[]
+}
+
+export interface LabelKanbanColumn {
+  key: string
+  label: string
+  isOther?: boolean
+  items: WorkspaceTaskNode[]
+}
+
+export interface TaskFilterState {
+  query: string
+  sources: string[]
+  statuses: string[]
+  priorities: string[]
+  labels: string[]
+  assignees: string[]
+  timeField: TaskTimeField
+  timePreset: TaskTimePreset
+  since: string
+  until: string
+  sort: TaskSortOrder
+}
+
+export const DEFAULT_TASK_FILTER: TaskFilterState = {
+  query: '',
+  sources: [],
+  statuses: [],
+  priorities: [],
+  labels: [],
+  assignees: [],
+  timeField: 'updated_at',
+  timePreset: 'all',
+  since: '',
+  until: '',
+  sort: 'default',
+}
+
+export interface TaskBoardPrefs {
+  groupMode: KanbanGroupMode
+  customLabelColumns: string[]
+}
+
+export const DEFAULT_TASK_BOARD_PREFS: TaskBoardPrefs = {
+  groupMode: 'status',
+  customLabelColumns: ['bug', 'feat', 'ops'],
+}
+
+export interface TaskFacetItem {
+  value: string
+  label: string
+  count: number
+}
+
+export interface TaskFilterFacets {
+  sources: TaskFacetItem[]
+  statuses: TaskFacetItem[]
+  priorities: TaskFacetItem[]
+  labels: TaskFacetItem[]
+  assignees: TaskFacetItem[]
+}
+
+export interface ActiveFilterChip {
+  key: string
+  dimension: 'source' | 'status' | 'priority' | 'label' | 'assignee' | 'time' | 'query' | 'sort'
+  value: string
+  text: string
+}
+
+export const TASK_SOURCE_LABEL: Record<string, string> = {
+  fernflow: 'FernFlow',
+  trellis: 'Trellis',
+  hybrid: 'FernFlow + Trellis',
+  gitlab: 'GitLab',
+  gitea: 'Gitea',
+  github: 'GitHub',
+  local: '本地工作区',
+}
+
+export const TASK_STATUS_LABEL_MAP: Record<string, string> = {
+  in_progress: '进行中',
+  doing: '进行中',
+  planning: '规划中',
+  todo: '待办',
+  blocked: '阻塞',
+  review: '待审阅',
+  completed: '已完成',
+  done: '已完成',
+  cancelled: '已取消',
+}
+
+export const TASK_TIME_FIELD_LABEL: Record<TaskTimeField, string> = {
+  updated_at: '更新时间',
+  created_at: '创建时间',
+  completed_at: '完成时间',
+}
+
+export const TASK_TIME_PRESET_LABEL: Record<TaskTimePreset, string> = {
+  all: '全部时间',
+  today: '今天',
+  '7d': '近 7 天',
+  '30d': '近 30 天',
+  month: '本月',
+  custom: '自定义日期',
+}
+
+export const TASK_SORT_LABEL: Record<TaskSortOrder, string> = {
+  default: '默认排序',
+  updated_desc: '最近更新',
+  created_desc: '最近创建',
+  priority: '优先级优先',
 }
 
 /**
@@ -90,7 +211,535 @@ export function formatBytesCompact(bytes: number): string {
 }
 
 /**
+ * 安全校验外部任务跳转链接，仅允许 http/https 协议，拦截 javascript: 等危险 URL。
+ */
+export function isSafeExternalUrl(raw?: string): boolean {
+  if (!raw || !raw.trim()) {
+    return false
+  }
+  try {
+    const parsed = new URL(raw.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 返回任务来源类型标识（小写归一化，缺省回退 local）。
+ */
+export function getEffectiveTaskSource(task: Pick<WorkspaceTaskNode, 'source_kind'>): string {
+  const s = (task.source_kind ?? '').trim().toLowerCase()
+  return s || 'local'
+}
+
+/**
+ * 返回任务来源的可读中文/品牌显示名称。
+ */
+export function getSourceDisplayLabel(sourceKind?: string): string {
+  const key = (sourceKind ?? '').trim().toLowerCase()
+  if (!key) {
+    return '本地'
+  }
+  return TASK_SOURCE_LABEL[key] ?? sourceKind ?? key
+}
+
+/**
+ * 将 ISO 时间戳或日期串格式化为卡片紧凑展示（如 2026-12-20 14:30 或 2026-12-20）。
+ */
+export function formatTaskTimestamp(raw?: string): string {
+  const s = (raw ?? '').trim()
+  if (!s) {
+    return ''
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return s
+  }
+  const d = new Date(s)
+  if (Number.isNaN(d.getTime())) {
+    return s.slice(0, 16).replace('T', ' ')
+  }
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mi = String(d.getMinutes()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`
+}
+
+function formatLocalDate(d: Date): string {
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+function normalizeDateInput(raw: string): string {
+  const trimmed = raw.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed
+  }
+  return ''
+}
+
+/**
+ * 将时间快捷预设或自定义日期解析为闭区间边界 [sinceDate, untilDate]（YYYY-MM-DD）。
+ * 与后端 SQLite substr(col, 1, 10) 日期过滤口径保持 100% 一致。
+ */
+export function resolveTimeRangeBounds(
+  preset: TaskTimePreset,
+  since = '',
+  until = '',
+  now: Date = new Date(),
+): { sinceDate: string; untilDate: string } {
+  const today = formatLocalDate(now)
+  switch (preset) {
+    case 'today':
+      return { sinceDate: today, untilDate: today }
+    case '7d': {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)
+      return { sinceDate: formatLocalDate(start), untilDate: today }
+    }
+    case '30d': {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)
+      return { sinceDate: formatLocalDate(start), untilDate: today }
+    }
+    case 'month': {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1)
+      return { sinceDate: formatLocalDate(start), untilDate: today }
+    }
+    case 'custom': {
+      let s = normalizeDateInput(since)
+      let u = normalizeDateInput(until)
+      if (s && u && s > u) {
+        const tmp = s
+        s = u
+        u = tmp
+      }
+      return { sinceDate: s, untilDate: u }
+    }
+    case 'all':
+    default:
+      return { sinceDate: '', untilDate: '' }
+  }
+}
+
+/**
+ * 提取任务在指定时间维度下的可比较日期键（YYYY-MM-DD）。
+ */
+export function extractTaskDateKey(
+  task: Pick<WorkspaceTaskNode, 'updated_at' | 'created_at' | 'completed_at'>,
+  timeField: TaskTimeField = 'updated_at',
+): string {
+  let raw = ''
+  if (timeField === 'created_at') {
+    raw = task.created_at ?? ''
+  } else if (timeField === 'completed_at') {
+    raw = task.completed_at ?? ''
+  } else {
+    raw = task.updated_at || task.completed_at || task.created_at || ''
+  }
+  const trimmed = raw.trim()
+  if (trimmed.length < 10) {
+    return ''
+  }
+  const head = trimmed.slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(head) ? head : ''
+}
+
+function buildTaskSearchHaystack(task: WorkspaceTaskNode): string {
+  return [
+    task.workspace_name ?? '',
+    task.workspace_id ?? '',
+    task.source_kind ?? '',
+    task.external_id ?? '',
+    task.id,
+    task.dir_name,
+    task.rel_dir ?? '',
+    task.title,
+    task.description ?? '',
+    task.scope ?? '',
+    task.priority ?? '',
+    task.author ?? '',
+    task.assignee ?? '',
+    task.milestone ?? '',
+    ...(task.labels ?? []),
+    ...(task.repos ?? []),
+  ]
+    .join(' ')
+    .toLowerCase()
+}
+
+/**
+ * 判断单条任务是否满足多维多选筛选与时间范围条件。
+ */
+export function matchesTaskFilter(
+  task: WorkspaceTaskNode,
+  filter: TaskFilterState,
+  now: Date = new Date(),
+): boolean {
+  if (filter.sources.length > 0) {
+    const src = getEffectiveTaskSource(task)
+    if (!filter.sources.some((s) => s.toLowerCase() === src)) {
+      return false
+    }
+  }
+
+  if (filter.statuses.length > 0) {
+    const st = (task.status ?? '').trim().toLowerCase()
+    if (!filter.statuses.some((s) => s.toLowerCase() === st)) {
+      return false
+    }
+  }
+
+  if (filter.priorities.length > 0) {
+    const prio = (task.priority ?? '').trim().toUpperCase() || 'NONE'
+    if (!filter.priorities.some((p) => p.toUpperCase() === prio)) {
+      return false
+    }
+  }
+
+  if (filter.labels.length > 0) {
+    const taskLabels = (task.labels ?? []).map((l) => l.trim().toLowerCase())
+    if (!filter.labels.some((selected) => taskLabels.includes(selected.trim().toLowerCase()))) {
+      return false
+    }
+  }
+
+  if (filter.assignees.length > 0) {
+    const assignee = (task.assignee ?? '').trim().toLowerCase()
+    const matched = filter.assignees.some((selected) => {
+      if (selected === UNASSIGNED_FILTER_VALUE) {
+        return assignee === ''
+      }
+      return assignee !== '' && assignee === selected.trim().toLowerCase()
+    })
+    if (!matched) {
+      return false
+    }
+  }
+
+  const { sinceDate, untilDate } = resolveTimeRangeBounds(
+    filter.timePreset,
+    filter.since,
+    filter.until,
+    now,
+  )
+  if (sinceDate || untilDate) {
+    const dateKey = extractTaskDateKey(task, filter.timeField)
+    if (!dateKey) {
+      return false
+    }
+    if (sinceDate && dateKey < sinceDate) {
+      return false
+    }
+    if (untilDate && dateKey > untilDate) {
+      return false
+    }
+  }
+
+  const q = filter.query.trim().toLowerCase()
+  if (q && !buildTaskSearchHaystack(task).includes(q)) {
+    return false
+  }
+
+  return true
+}
+
+function priorityRank(priority?: string): number {
+  switch ((priority ?? '').trim().toUpperCase()) {
+    case 'P0':
+      return 0
+    case 'P1':
+      return 1
+    case 'P2':
+      return 2
+    case 'P3':
+      return 3
+    default:
+      return 4
+  }
+}
+
+function effectiveUpdatedString(task: WorkspaceTaskNode): string {
+  return (task.updated_at || task.completed_at || task.created_at || '').trim()
+}
+
+/**
+ * 按选定排序规则对任务列表返回排序后的新切片（不修改入参）。
+ */
+export function sortTasks(
+  tasks: readonly WorkspaceTaskNode[],
+  sort: TaskSortOrder,
+): WorkspaceTaskNode[] {
+  const list = [...tasks]
+  if (sort === 'default') {
+    return list
+  }
+  list.sort((a, b) => {
+    if (sort === 'priority') {
+      const diff = priorityRank(a.priority) - priorityRank(b.priority)
+      if (diff !== 0) {
+        return diff
+      }
+      return effectiveUpdatedString(b).localeCompare(effectiveUpdatedString(a))
+    }
+    if (sort === 'created_desc') {
+      const diff = (b.created_at ?? '').localeCompare(a.created_at ?? '')
+      if (diff !== 0) {
+        return diff
+      }
+      return (b.dir_name ?? '').localeCompare(a.dir_name ?? '')
+    }
+    // updated_desc
+    const diff = effectiveUpdatedString(b).localeCompare(effectiveUpdatedString(a))
+    if (diff !== 0) {
+      return diff
+    }
+    return (b.dir_name ?? '').localeCompare(a.dir_name ?? '')
+  })
+  return list
+}
+
+/**
+ * 对扁平任务列表执行多维多选筛选与排序。
+ */
+export function filterTasksMulti(
+  tasks: readonly WorkspaceTaskNode[],
+  filter: TaskFilterState,
+  now: Date = new Date(),
+): WorkspaceTaskNode[] {
+  const matched = (tasks ?? []).filter((t) => matchesTaskFilter(t, filter, now))
+  return sortTasks(matched, filter.sort)
+}
+
+/**
+ * 按多维多选筛选条件递归过滤任务树：若子任务命中，自动保留父节点以维持层级上下文。
+ */
+export function filterTaskTreeMulti(
+  nodes: readonly WorkspaceTaskNode[],
+  filter: TaskFilterState,
+  now: Date = new Date(),
+): WorkspaceTaskNode[] {
+  const visit = (node: WorkspaceTaskNode): WorkspaceTaskNode | null => {
+    const filteredChildren = (node.children ?? [])
+      .map(visit)
+      .filter((n): n is WorkspaceTaskNode => n !== null)
+
+    const selfMatched = matchesTaskFilter(node, filter, now)
+    if (!selfMatched && filteredChildren.length === 0) {
+      return null
+    }
+    return {
+      ...node,
+      children: sortTasks(filteredChildren, filter.sort),
+    }
+  }
+
+  const roots = (nodes ?? [])
+    .map(visit)
+    .filter((n): n is WorkspaceTaskNode => n !== null)
+  return sortTasks(roots, filter.sort)
+}
+
+/**
+ * 判断当前是否激活了任意筛选或非默认排序条件。
+ */
+export function hasActiveTaskFilters(filter: TaskFilterState): boolean {
+  return (
+    filter.query.trim() !== '' ||
+    filter.sources.length > 0 ||
+    filter.statuses.length > 0 ||
+    filter.priorities.length > 0 ||
+    filter.labels.length > 0 ||
+    filter.assignees.length > 0 ||
+    filter.timePreset !== 'all' ||
+    filter.sort !== 'default'
+  )
+}
+
+/**
+ * 生成筛选栏独立次行展示的可点删已选条件芯片列表。
+ */
+export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChip[] {
+  const chips: ActiveFilterChip[] = []
+
+  if (filter.timePreset !== 'all') {
+    const fieldLabel = TASK_TIME_FIELD_LABEL[filter.timeField]
+    if (filter.timePreset === 'custom') {
+      const range =
+        filter.since && filter.until
+          ? `${filter.since} ~ ${filter.until}`
+          : filter.since
+            ? `${filter.since} 起`
+            : filter.until
+              ? `截至 ${filter.until}`
+              : '未选日期'
+      chips.push({
+        key: 'time',
+        dimension: 'time',
+        value: 'custom',
+        text: `${fieldLabel}: ${range}`,
+      })
+    } else {
+      chips.push({
+        key: 'time',
+        dimension: 'time',
+        value: filter.timePreset,
+        text: `${fieldLabel}: ${TASK_TIME_PRESET_LABEL[filter.timePreset]}`,
+      })
+    }
+  }
+
+  for (const s of filter.sources) {
+    chips.push({
+      key: `source:${s}`,
+      dimension: 'source',
+      value: s,
+      text: `来源: ${getSourceDisplayLabel(s)}`,
+    })
+  }
+  for (const st of filter.statuses) {
+    chips.push({
+      key: `status:${st}`,
+      dimension: 'status',
+      value: st,
+      text: `状态: ${TASK_STATUS_LABEL_MAP[st.toLowerCase()] ?? st}`,
+    })
+  }
+  for (const p of filter.priorities) {
+    chips.push({
+      key: `priority:${p}`,
+      dimension: 'priority',
+      value: p,
+      text: `优先级: ${p === 'NONE' ? '无优先级' : p}`,
+    })
+  }
+  for (const l of filter.labels) {
+    chips.push({
+      key: `label:${l}`,
+      dimension: 'label',
+      value: l,
+      text: `标签: ${l}`,
+    })
+  }
+  for (const a of filter.assignees) {
+    chips.push({
+      key: `assignee:${a}`,
+      dimension: 'assignee',
+      value: a,
+      text: `负责人: ${a === UNASSIGNED_FILTER_VALUE ? '未指派' : a}`,
+    })
+  }
+  if (filter.sort !== 'default') {
+    chips.push({
+      key: `sort:${filter.sort}`,
+      dimension: 'sort',
+      value: filter.sort,
+      text: `排序: ${TASK_SORT_LABEL[filter.sort]}`,
+    })
+  }
+  if (filter.query.trim()) {
+    chips.push({
+      key: 'query',
+      dimension: 'query',
+      value: filter.query.trim(),
+      text: `关键词: "${filter.query.trim()}"`,
+    })
+  }
+  return chips
+}
+
+/**
+ * 从当前任务集合自动聚合全部可用筛选维度选项（按频次/稳定序排序）。
+ */
+export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): TaskFilterFacets {
+  const sourceCounts = new Map<string, number>()
+  const statusCounts = new Map<string, number>()
+  const priorityCounts = new Map<string, number>()
+  const labelCounts = new Map<string, { display: string; count: number }>()
+  const assigneeCounts = new Map<string, { display: string; count: number }>()
+  let unassignedCount = 0
+
+  for (const task of tasks ?? []) {
+    const src = getEffectiveTaskSource(task)
+    sourceCounts.set(src, (sourceCounts.get(src) ?? 0) + 1)
+
+    const st = (task.status ?? '').trim().toLowerCase()
+    if (st) {
+      statusCounts.set(st, (statusCounts.get(st) ?? 0) + 1)
+    }
+
+    const prio = (task.priority ?? '').trim().toUpperCase() || 'NONE'
+    priorityCounts.set(prio, (priorityCounts.get(prio) ?? 0) + 1)
+
+    for (const rawLabel of task.labels ?? []) {
+      const trimmed = rawLabel.trim()
+      if (!trimmed) {
+        continue
+      }
+      const key = trimmed.toLowerCase()
+      const existing = labelCounts.get(key)
+      if (existing) {
+        existing.count++
+      } else {
+        labelCounts.set(key, { display: trimmed, count: 1 })
+      }
+    }
+
+    const assignee = (task.assignee ?? '').trim()
+    if (!assignee) {
+      unassignedCount++
+    } else {
+      const key = assignee.toLowerCase()
+      const existing = assigneeCounts.get(key)
+      if (existing) {
+        existing.count++
+      } else {
+        assigneeCounts.set(key, { display: assignee, count: 1 })
+      }
+    }
+  }
+
+  const sources: TaskFacetItem[] = Array.from(sourceCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([value, count]) => ({ value, label: getSourceDisplayLabel(value), count }))
+
+  const statusOrder = ['in_progress', 'planning', 'todo', 'blocked', 'review', 'completed', 'done', 'cancelled']
+  const statuses: TaskFacetItem[] = Array.from(statusCounts.entries())
+    .sort((a, b) => {
+      const ia = statusOrder.indexOf(a[0])
+      const ib = statusOrder.indexOf(b[0])
+      if (ia !== -1 || ib !== -1) {
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+      }
+      return b[1] - a[1]
+    })
+    .map(([value, count]) => ({ value, label: TASK_STATUS_LABEL_MAP[value] ?? value, count }))
+
+  const prioOrder = ['P0', 'P1', 'P2', 'P3', 'NONE']
+  const priorities: TaskFacetItem[] = Array.from(priorityCounts.entries())
+    .sort((a, b) => prioOrder.indexOf(a[0]) - prioOrder.indexOf(b[0]))
+    .map(([value, count]) => ({ value, label: value === 'NONE' ? '无优先级' : value, count }))
+
+  const labels: TaskFacetItem[] = Array.from(labelCounts.values())
+    .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
+    .map(({ display, count }) => ({ value: display, label: display, count }))
+
+  const assignees: TaskFacetItem[] = Array.from(assigneeCounts.values())
+    .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
+    .map(({ display, count }) => ({ value: display, label: display, count }))
+
+  if (unassignedCount > 0) {
+    assignees.push({ value: UNASSIGNED_FILTER_VALUE, label: '未指派', count: unassignedCount })
+  }
+
+  return { sources, statuses, priorities, labels, assignees }
+}
+
+/**
  * 按状态与关键词递归筛选任务树：若子任务命中，自动保留父节点以维持层级上下文。
+ * （保留向后兼容签名，内部委托多维筛选函数）
  */
 export function filterTaskTree(
   nodes: WorkspaceTaskNode[],
@@ -98,48 +747,11 @@ export function filterTaskTree(
   query: string,
 ): WorkspaceTaskNode[] {
   const normalizedStatus = statusFilter.trim().toLowerCase()
-  const q = query.trim().toLowerCase()
-
-  const visit = (node: WorkspaceTaskNode): WorkspaceTaskNode | null => {
-    const filteredChildren = (node.children ?? [])
-      .map(visit)
-      .filter((n): n is WorkspaceTaskNode => n !== null)
-
-    const statusOk =
-      !normalizedStatus ||
-      normalizedStatus === 'all' ||
-      node.status.toLowerCase() === normalizedStatus
-
-    const haystack = [
-      node.workspace_name ?? '',
-      node.workspace_id ?? '',
-      node.id,
-      node.dir_name,
-      node.rel_dir ?? '',
-      node.title,
-      node.description ?? '',
-      node.scope ?? '',
-      node.priority ?? '',
-      node.assignee ?? '',
-      ...(node.repos ?? []),
-    ]
-      .join(' ')
-      .toLowerCase()
-
-    const queryOk = !q || haystack.includes(q)
-    const selfMatched = statusOk && queryOk
-
-    if (!selfMatched && filteredChildren.length === 0) {
-      return null
-    }
-
-    return {
-      ...node,
-      children: filteredChildren,
-    }
-  }
-
-  return (nodes ?? []).map(visit).filter((n): n is WorkspaceTaskNode => n !== null)
+  return filterTaskTreeMulti(nodes, {
+    ...DEFAULT_TASK_FILTER,
+    statuses: normalizedStatus && normalizedStatus !== 'all' ? [normalizedStatus] : [],
+    query,
+  })
 }
 
 /**
@@ -179,13 +791,19 @@ export function mapStatusToKanbanColumn(status: string): KanbanColumnKey {
 }
 
 /**
- * 将任务列表分组为 4 列看板（待办 / 进行中 / 阻塞与待审 / 已完成），支持关键词筛选。
+ * 将任务列表分组为 4 列状态看板（待办 / 进行中 / 阻塞与待审 / 已完成），支持字符串关键词或完整多维筛选。
  */
 export function groupTasksIntoKanbanColumns(
   tasks: WorkspaceTaskNode[],
-  query = '',
+  filterOrQuery: string | TaskFilterState = '',
+  now: Date = new Date(),
 ): KanbanColumn[] {
-  const q = query.trim().toLowerCase()
+  const filter: TaskFilterState =
+    typeof filterOrQuery === 'string'
+      ? { ...DEFAULT_TASK_FILTER, query: filterOrQuery }
+      : filterOrQuery
+
+  const filtered = filterTasksMulti(tasks, filter, now)
   const cols: Record<KanbanColumnKey, WorkspaceTaskNode[]> = {
     todo: [],
     in_progress: [],
@@ -193,27 +811,7 @@ export function groupTasksIntoKanbanColumns(
     completed: [],
   }
 
-  for (const task of tasks ?? []) {
-    if (q) {
-      const haystack = [
-        task.workspace_name ?? '',
-        task.workspace_id ?? '',
-        task.id,
-        task.dir_name,
-        task.rel_dir ?? '',
-        task.title,
-        task.description ?? '',
-        task.scope ?? '',
-        task.priority ?? '',
-        task.assignee ?? '',
-        ...(task.repos ?? []),
-      ]
-        .join(' ')
-        .toLowerCase()
-      if (!haystack.includes(q)) {
-        continue
-      }
-    }
+  for (const task of filtered) {
     cols[mapStatusToKanbanColumn(task.status)].push(task)
   }
 
@@ -223,6 +821,138 @@ export function groupTasksIntoKanbanColumns(
     { key: 'blocked', label: '阻塞 / 待审', items: cols.blocked },
     { key: 'completed', label: '已完成', items: cols.completed },
   ]
+}
+
+function labelMatchesColumn(taskLabel: string, colLabel: string): boolean {
+  const a = taskLabel.trim().toLowerCase()
+  const b = colLabel.trim().toLowerCase()
+  if (!a || !b) {
+    return false
+  }
+  if (a === b) {
+    return true
+  }
+  // 兼容 GitLab Scoped Label（如 type::bug 匹配 bug 列）
+  const scopedIdx = a.lastIndexOf('::')
+  if (scopedIdx >= 0 && a.slice(scopedIdx + 2).trim() === b) {
+    return true
+  }
+  return false
+}
+
+/**
+ * 解析逗号/换行分隔的自定义标签列文本，去重并保留顺序。
+ */
+export function parseCustomLabelList(raw: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of raw.split(/[,，;\n]+/)) {
+    const cleaned = part.trim()
+    if (!cleaned) {
+      continue
+    }
+    const key = cleaned.toLowerCase()
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    out.push(cleaned)
+  }
+  return out
+}
+
+/**
+ * 按用户配置的标签列横向分组看板，未命中任何配置标签的任务统一归入「其他」列。
+ * 每条任务按配置列顺序落入首个匹配列，保证计数清晰不重复。
+ */
+export function groupTasksIntoLabelColumns(
+  tasks: readonly WorkspaceTaskNode[],
+  customLabels: readonly string[],
+): LabelKanbanColumn[] {
+  const normalizedCols: string[] = []
+  const seen = new Set<string>()
+  for (const raw of customLabels) {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      continue
+    }
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    normalizedCols.push(trimmed)
+  }
+
+  const buckets: LabelKanbanColumn[] = normalizedCols.map((label) => ({
+    key: `label:${label.toLowerCase()}`,
+    label,
+    items: [],
+  }))
+  const otherBucket: LabelKanbanColumn = {
+    key: 'other',
+    label: '其他',
+    isOther: true,
+    items: [],
+  }
+
+  for (const task of tasks ?? []) {
+    const taskLabels = task.labels ?? []
+    let matchedCol: LabelKanbanColumn | undefined
+    for (const col of buckets) {
+      if (taskLabels.some((tl) => labelMatchesColumn(tl, col.label))) {
+        matchedCol = col
+        break
+      }
+    }
+    if (matchedCol) {
+      matchedCol.items.push(task)
+    } else {
+      otherBucket.items.push(task)
+    }
+  }
+
+  return [...buckets, otherBucket]
+}
+
+/**
+ * 读取本地持久化的任务看板偏好（分组模式与自定义标签列）。
+ */
+export function loadTaskBoardPrefs(): TaskBoardPrefs {
+  if (typeof window === 'undefined') {
+    return { ...DEFAULT_TASK_BOARD_PREFS }
+  }
+  try {
+    const raw = window.localStorage.getItem(TASK_BOARD_PREFS_STORAGE_KEY)
+    if (!raw) {
+      return { ...DEFAULT_TASK_BOARD_PREFS }
+    }
+    const parsed = JSON.parse(raw) as Partial<TaskBoardPrefs>
+    const groupMode: KanbanGroupMode = parsed.groupMode === 'label' ? 'label' : 'status'
+    const cols = Array.isArray(parsed.customLabelColumns)
+      ? parseCustomLabelList(parsed.customLabelColumns.filter((v): v is string => typeof v === 'string').join(','))
+      : DEFAULT_TASK_BOARD_PREFS.customLabelColumns
+    return {
+      groupMode,
+      customLabelColumns: cols.length > 0 ? cols : [...DEFAULT_TASK_BOARD_PREFS.customLabelColumns],
+    }
+  } catch {
+    return { ...DEFAULT_TASK_BOARD_PREFS }
+  }
+}
+
+/**
+ * 持久化任务看板偏好到 localStorage。
+ */
+export function saveTaskBoardPrefs(prefs: TaskBoardPrefs): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.setItem(TASK_BOARD_PREFS_STORAGE_KEY, JSON.stringify(prefs))
+  } catch {
+    // ignore storage restriction
+  }
 }
 
 /**

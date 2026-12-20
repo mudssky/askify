@@ -194,7 +194,21 @@ export interface HealthStatus {
   workspace_count?: number
 }
 
-export type WorkspaceFrameworkKind = 'fernflow' | 'trellis' | 'hybrid'
+export type WorkspaceFrameworkKind =
+  | 'fernflow'
+  | 'trellis'
+  | 'hybrid'
+  | 'gitlab'
+  | 'gitea'
+  | 'github'
+
+export type TaskTimeField = 'updated_at' | 'created_at' | 'completed_at'
+
+export type TaskTimePreset = 'all' | 'today' | '7d' | '30d' | 'month' | 'custom'
+
+export type TaskSortOrder = 'default' | 'updated_desc' | 'created_desc' | 'priority'
+
+export type KanbanGroupMode = 'status' | 'label'
 
 export interface WorkspaceSummary {
   id: string
@@ -204,7 +218,7 @@ export interface WorkspaceSummary {
   kind: WorkspaceFrameworkKind
   data_dir_name: string
   source_host?: string
-  source_mode?: 'local' | 'remote' | string
+  source_mode?: 'local' | 'remote' | 'external' | string
   last_synced_at?: string
   has_tasks: boolean
   has_specs: boolean
@@ -218,6 +232,9 @@ export interface WorkspaceSummary {
 export interface WorkspaceTaskNode {
   workspace_id?: string
   workspace_name?: string
+  source_kind?: WorkspaceFrameworkKind | string
+  external_id?: string
+  external_url?: string
   dir_name: string
   rel_dir?: string
   archive_month?: string
@@ -228,12 +245,16 @@ export interface WorkspaceTaskNode {
   status: string
   priority?: string
   scope?: string
+  author?: string
   assignee?: string
+  milestone?: string
+  labels?: string[]
   parent?: string
   repos?: string[]
   branch?: string
   source_host?: string
   created_at?: string
+  updated_at?: string
   completed_at?: string
   docs?: string[]
   archived?: boolean
@@ -251,6 +272,7 @@ export interface WorkspaceTaskStats {
   archived: number
   by_status: Record<string, number>
   by_priority: Record<string, number>
+  by_source?: Record<string, number>
   archive_months?: WorkspaceArchiveMonthStat[]
 }
 
@@ -412,6 +434,100 @@ export interface WorkspaceUpdatePayload {
   docs_upserted?: number
   docs_deleted?: number
   events_inserted?: number
+}
+
+export type TaskSourceKind = 'gitlab' | 'gitea' | 'github'
+
+export type TaskSourceScope = 'assigned_to_me' | 'created_by_me' | 'all'
+
+export interface TaskStatusLabelMap {
+  todo?: string[]
+  in_progress?: string[]
+  blocked?: string[]
+  completed?: string[]
+}
+
+export interface TaskPriorityLabelMap {
+  p0?: string[]
+  p1?: string[]
+  p2?: string[]
+  p3?: string[]
+}
+
+export interface TaskBoardMappingConfig {
+  status_labels?: TaskStatusLabelMap
+  priority_labels?: TaskPriorityLabelMap
+  custom_columns?: string[]
+}
+
+export interface TaskSourceSummary {
+  id: string
+  name: string
+  kind: TaskSourceKind
+  enabled: boolean
+  base_url: string
+  has_token: boolean
+  scopes: string[]
+  project_ids?: string[]
+  group_ids?: string[]
+  filter_labels?: string[]
+  include_closed_days: number
+  include_system_notes: boolean
+  poll_interval_seconds: number
+  mapping: TaskBoardMappingConfig
+  workspace_id: string
+  last_synced_at?: string
+  last_error?: string
+  synced_tasks: number
+  syncing: boolean
+}
+
+export interface TaskSourceUpsertPayload {
+  id?: string
+  name: string
+  kind: TaskSourceKind
+  enabled?: boolean
+  base_url: string
+  token?: string
+  clear_token?: boolean
+  scopes?: string[]
+  project_ids?: string[]
+  group_ids?: string[]
+  filter_labels?: string[]
+  include_closed_days?: number
+  include_system_notes?: boolean
+  poll_interval_seconds?: number
+  mapping?: TaskBoardMappingConfig
+}
+
+export interface TaskSourceListResponse {
+  sources: TaskSourceSummary[]
+  supported_kinds: TaskSourceKind[]
+  default_mapping: TaskBoardMappingConfig
+  configured: boolean
+}
+
+export interface TaskSourceTestResult {
+  ok: boolean
+  username?: string
+  message?: string
+  preview_count?: number
+}
+
+export interface TaskSourceSyncResult {
+  source_id: string
+  result: WorkspaceSyncResult
+  summary: TaskSourceSummary
+  error?: string
+}
+
+export interface TaskSourceCleanResult {
+  source_id: string
+  mode: 'prune_closed' | 'clear_all' | string
+  tasks_deleted: number
+  docs_deleted: number
+  summary: TaskSourceSummary
+  sync_result?: TaskSourceSyncResult
 }
 
 export type NoticeLevel = 'info' | 'success' | 'warn' | 'error'

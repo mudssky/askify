@@ -74,3 +74,48 @@ export function stepEnabledOptionIndex(
   }
   return -1
 }
+
+/**
+ * 切换多选列表中的某一项：已选中则移除，未选中则追加（保持原序并自动去重）。
+ */
+export function toggleMultiSelectValue(selected: readonly string[], target: string): string[] {
+  if (selected.includes(target)) {
+    return selected.filter((v) => v !== target)
+  }
+  return [...selected, target]
+}
+
+/**
+ * 批量全选当前可见且未禁用的候选项（保留既有选中的不可见项并去重）。
+ */
+export function selectAllVisibleValues(
+  selected: readonly string[],
+  visibleOptions: readonly SearchableSelectOption[],
+): string[] {
+  const next = new Set(selected)
+  for (const opt of visibleOptions) {
+    if (!opt.disabled) {
+      next.add(opt.value)
+    }
+  }
+  return Array.from(next)
+}
+
+/**
+ * 格式化多选下拉按钮展示文案：未选显示标签名，单选显示对应项名，多选显示「前缀 · N 项」。
+ */
+export function formatMultiSelectTriggerLabel(
+  prefix: string,
+  selected: readonly string[],
+  options: readonly SearchableSelectOption[],
+): string {
+  if (selected.length === 0) {
+    return prefix
+  }
+  if (selected.length === 1) {
+    const match = options.find((opt) => opt.value === selected[0])
+    return `${prefix}: ${match?.label ?? selected[0]}`
+  }
+  return `${prefix} (${selected.length})`
+}
+

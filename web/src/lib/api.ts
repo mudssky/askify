@@ -13,6 +13,12 @@ import type {
   Notice,
   ServerEvent,
   ServerHello,
+  TaskSourceCleanResult,
+  TaskSourceListResponse,
+  TaskSourceSummary,
+  TaskSourceSyncResult,
+  TaskSourceTestResult,
+  TaskSourceUpsertPayload,
   ThemeName,
   UploadedBlobMeta,
   WorkspaceDocResponse,
@@ -374,6 +380,15 @@ export async function fetchWorkspaceTasks(
     archived?: boolean
     month?: string
     status?: string
+    statuses?: string[]
+    sources?: string[]
+    priorities?: string[]
+    labels?: string[]
+    assignees?: string[]
+    timeField?: string
+    since?: string
+    until?: string
+    sort?: string
     query?: string
     limit?: number
     offset?: number
@@ -388,6 +403,33 @@ export async function fetchWorkspaceTasks(
   }
   if (opts.status && opts.status !== 'all') {
     params.set('status', opts.status)
+  }
+  if (opts.statuses && opts.statuses.length > 0) {
+    params.set('statuses', opts.statuses.join(','))
+  }
+  if (opts.sources && opts.sources.length > 0) {
+    params.set('sources', opts.sources.join(','))
+  }
+  if (opts.priorities && opts.priorities.length > 0) {
+    params.set('priorities', opts.priorities.join(','))
+  }
+  if (opts.labels && opts.labels.length > 0) {
+    params.set('labels', opts.labels.join(','))
+  }
+  if (opts.assignees && opts.assignees.length > 0) {
+    params.set('assignees', opts.assignees.join(','))
+  }
+  if (opts.timeField && opts.timeField !== 'updated_at') {
+    params.set('time_field', opts.timeField)
+  }
+  if (opts.since?.trim()) {
+    params.set('since', opts.since.trim())
+  }
+  if (opts.until?.trim()) {
+    params.set('until', opts.until.trim())
+  }
+  if (opts.sort && opts.sort !== 'default') {
+    params.set('sort', opts.sort)
   }
   if (opts.query?.trim()) {
     params.set('q', opts.query.trim())
@@ -443,6 +485,81 @@ export async function fetchWorkspaceDoc(
   const params = new URLSearchParams({ kind, path: relPath })
   return requestJSON<WorkspaceDocResponse>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/doc?${params.toString()}`,
+  )
+}
+
+export async function fetchTaskSources(): Promise<TaskSourceListResponse> {
+  const data = await requestJSON<TaskSourceListResponse>('/api/task-sources')
+  return {
+    sources: data.sources ?? [],
+    supported_kinds: data.supported_kinds ?? [],
+    default_mapping: data.default_mapping ?? {},
+    configured: Boolean(data.configured),
+  }
+}
+
+export async function createTaskSource(
+  payload: TaskSourceUpsertPayload,
+): Promise<TaskSourceSummary> {
+  return requestJSON<TaskSourceSummary>('/api/task-sources', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateTaskSource(
+  id: string,
+  payload: TaskSourceUpsertPayload,
+): Promise<TaskSourceSummary> {
+  return requestJSON<TaskSourceSummary>(`/api/task-sources/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteTaskSource(id: string): Promise<void> {
+  await requestJSON<{ deleted: boolean }>(`/api/task-sources/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function testTaskSource(
+  payload: TaskSourceUpsertPayload,
+): Promise<TaskSourceTestResult> {
+  return requestJSON<TaskSourceTestResult>('/api/task-sources/test', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function syncTaskSource(
+  id: string,
+  full = false,
+): Promise<TaskSourceSyncResult> {
+  const qs = full ? '?full=1' : ''
+  return requestJSON<TaskSourceSyncResult>(
+    `/api/task-sources/${encodeURIComponent(id)}/sync${qs}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
+}
+
+export async function cleanTaskSource(
+  id: string,
+  opts: {
+    mode: 'prune_closed' | 'clear_all'
+    older_than_days?: number
+    resync?: boolean
+  },
+): Promise<TaskSourceCleanResult> {
+  return requestJSON<TaskSourceCleanResult>(
+    `/api/task-sources/${encodeURIComponent(id)}/clean`,
+    {
+      method: 'POST',
+      body: JSON.stringify(opts),
+    },
   )
 }
 

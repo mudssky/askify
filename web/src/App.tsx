@@ -1548,6 +1548,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 onAppearanceChange={handleAppearanceChange}
                 onSubmitShortcutChange={setSubmitShortcut}
                 onSoundSettingsChange={setSoundSettings}
+                onRefreshWorkspaces={refreshWorkspaces}
               />
             </Suspense>
           )}

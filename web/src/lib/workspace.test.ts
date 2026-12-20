@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import {
   ALL_WORKSPACES_ID,
+  buildActiveFilterChips,
+  collectTaskFilterFacets,
+  DEFAULT_TASK_FILTER,
+  filterTasksMulti,
   filterTaskTree,
   flattenTaskTree,
   formatBytesCompact,
   getSpecUniqueKey,
   getTaskUniqueKey,
   groupTasksIntoKanbanColumns,
+  groupTasksIntoLabelColumns,
   isAllWorkspaces,
+  isSafeExternalUrl,
+  parseCustomLabelList,
   resolveDefaultWorkspaceId,
+  resolveTimeRangeBounds,
   selectSpecDocs,
   shouldRefreshWorkspace,
+  UNASSIGNED_FILTER_VALUE,
 } from './workspace'
 import type { WorkspaceSpecReport, WorkspaceSummary, WorkspaceTaskNode } from './types'
 
@@ -263,5 +272,126 @@ describe('workspace observer helpers', () => {
     expect(cols.find((c) => c.key === 'in_progress')?.items.map((t) => t.workspace_id)).toEqual([
       'ws-b',
     ])
+  })
+
+  it('resolves time range presets and custom date boundaries deterministically', () => {
+    const now = new Date(2026, 11, 20, 15, 30, 0) // 2026-12-20 local
+    expect(resolveTimeRangeBounds('all', '', '', now)).toEqual({ sinceDate: '', untilDate: '' })
+    expect(resolveTimeRangeBounds('today', '', '', now)).toEqual({
+      sinceDate: '2026-12-20',
+      untilDate: '2026-12-20',
+    })
+    expect(resolveTimeRangeBounds('7d', '', '', now)).toEqual({
+      sinceDate: '2026-12-14',
+      untilDate: '2026-12-20',
+    })
+    expect(resolveTimeRangeBounds('30d', '', '', now)).toEqual({
+      sinceDate: '2026-11-21',
+      untilDate: '2026-12-20',
+    })
+    expect(resolveTimeRangeBounds('month', '', '', now)).toEqual({
+      sinceDate: '2026-12-01',
+      untilDate: '2026-12-20',
+    })
+    // Reversed custom dates are automatically normalized
+    expect(resolveTimeRangeBounds('custom', '2026-12-20', '2026-12-10', now)).toEqual({
+      sinceDate: '2026-12-10',
+      untilDate: '2026-12-20',
+    })
+  })
+
+  it('filters multi-source tasks across dimensions, sorts, groups by custom labels, and builds chips', () => {
+    const now = new Date(2026, 11, 20, 12, 0, 0)
+    const tasks: WorkspaceTaskNode[] = [
+      {
+        workspace_id: 'ws-local',
+        workspace_name: 'repo-a',
+        source_kind: 'fernflow',
+        dir_name: '12-10-api',
+        id: '12-10-api',
+        name: '12-10-api',
+        title: 'API 重构',
+        status: 'in_progress',
+        priority: 'P2',
+        assignee: 'alice',
+        labels: ['backend', 'api'],
+        created_at: '2026-12-10',
+        updated_at: '2026-12-15T10:00:00Z',
+      },
+      {
+        workspace_id: 'src-gl',
+        workspace_name: 'Example GitLab',
+        source_kind: 'gitlab',
+        external_id: 'team/app#42',
+        external_url: 'https://gitlab.example.com/team/app/-/issues/42',
+        dir_name: 'issue-42',
+        id: '42',
+        name: 'issue-42',
+        title: '修复弹窗白屏',
+        status: 'blocked',
+        priority: 'P0',
+        assignee: 'bob',
+        labels: ['type::bug', 'frontend'],
+        created_at: '2026-12-19T08:00:00Z',
+        updated_at: '2026-12-20T09:00:00Z',
+      },
+      {
+        workspace_id: 'src-gl',
+        workspace_name: 'Example GitLab',
+        source_kind: 'gitlab',
+        external_id: 'team/app#43',
+        external_url: 'javascript:alert(1)',
+        dir_name: 'issue-43',
+        id: '43',
+        name: 'issue-43',
+        title: '运维巡检脚本',
+        status: 'planning',
+        priority: '',
+        assignee: '',
+        labels: ['ops'],
+        created_at: '2026-12-18T08:00:00Z',
+        updated_at: '2026-12-18T08:00:00Z',
+      },
+    ]
+
+    // Facets auto-aggregation
+    const facets = collectTaskFilterFacets(tasks)
+    expect(facets.sources.map((s) => s.value)).toEqual(['gitlab', 'fernflow'])
+    expect(facets.assignees.map((a) => a.value)).toContain(UNASSIGNED_FILTER_VALUE)
+
+    // Multi-dimensional AND/OR filter + time window + priority sort
+    const filter = {
+      ...DEFAULT_TASK_FILTER,
+      sources: ['fernflow', 'gitlab'],
+      priorities: ['P0', 'P2'],
+      timeField: 'updated_at' as const,
+      timePreset: '7d' as const,
+      sort: 'priority' as const,
+    }
+    const matched = filterTasksMulti(tasks, filter, now)
+    expect(matched.map((t) => t.id)).toEqual(['42', '12-10-api'])
+
+    // Unassigned filter
+    const unassigned = filterTasksMulti(
+      tasks,
+      { ...DEFAULT_TASK_FILTER, assignees: [UNASSIGNED_FILTER_VALUE] },
+      now,
+    )
+    expect(unassigned.map((t) => t.id)).toEqual(['43'])
+
+    // Custom label column grouping (with scoped label suffix match + fallback to Other)
+    const labelCols = groupTasksIntoLabelColumns(tasks, parseCustomLabelList('bug, ops, BUG'))
+    expect(labelCols.map((c) => [c.label, c.items.map((i) => i.id)])).toEqual([
+      ['bug', ['42']],
+      ['ops', ['43']],
+      ['其他', ['12-10-api']],
+    ])
+
+    // Active chips generation & external URL safety check
+    const chips = buildActiveFilterChips(filter)
+    expect(chips.some((c) => c.dimension === 'time')).toBe(true)
+    expect(chips.filter((c) => c.dimension === 'source')).toHaveLength(2)
+    expect(isSafeExternalUrl(tasks[1].external_url)).toBe(true)
+    expect(isSafeExternalUrl(tasks[2].external_url)).toBe(false)
   })
 })
