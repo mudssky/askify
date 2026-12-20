@@ -125,7 +125,8 @@ func printUsage(w io.Writer) {
   abench storage     check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
   abench workspace   sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--json]   (按哈希增量同步工作区到中心库)
   abench workspace   hook-snippet [agent|git]   (输出非阻塞自动同步 Hook 模板)
-  abench task-source sync [--id ID] [--full] [--interval 3m] [--config PATH] [--json]   (边缘采集外部 GitLab 等任务源并增量推送至中心库)
+  abench task-source sync [--id ID] [--full] [--config PATH] [--json]   (边缘采集外部 GitLab 等任务源并增量推送至中心库)
+  abench task-source watch [--schedule "09:00,11:00,13:30,15:30,17:30,20:00"] [--tz Asia/Shanghai]   (轻量常驻：SSE 实时响应手动增量同步 + 白天定时采集)
   abench task-source test [--id ID] [--config PATH]   (测试本机配置的外部任务源连通性)
   abench healthcheck [--url http://127.0.0.1:4173/api/health] [--timeout 3s]   (容器与守护进程健康检查)
   abench mcp         [--server http://127.0.0.1:4173]

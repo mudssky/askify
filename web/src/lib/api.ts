@@ -392,11 +392,13 @@ export async function triggerWorkspaceSync(): Promise<{
   mode: string
   result: WorkspaceSyncResult
   workspaces?: WorkspaceSummary[]
+  edge_notified?: boolean
 }> {
   return requestJSON<{
     mode: string
     result: WorkspaceSyncResult
     workspaces?: WorkspaceSummary[]
+    edge_notified?: boolean
   }>('/api/workspaces/sync', {
     method: 'POST',
     body: JSON.stringify({}),

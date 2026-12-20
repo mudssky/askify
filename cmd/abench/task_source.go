@@ -44,10 +44,13 @@ type edgeTaskSourceSyncSummary struct {
 func runTaskSource(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench task-source sync [--id SOURCE_ID] [--full] [--interval 3m] [--config PATH] [--server URL] [--token TOKEN] [--quiet] [--json]
+  abench task-source sync [--id SOURCE_ID] [--full] [--interval 2h] [--config PATH] [--server URL] [--token TOKEN] [--quiet] [--json]
     在边缘工作机（如仅可访问内网 GitLab 的跳板机/办公机）读取本机 config.json 中的 task_sources，
     先向中心 agent-bench 服务端拉取哈希表，再按 updated_after + 内容哈希增量拉取外部 Issue 与评论并推送至中心库。
-    传入 --interval（如 3m）时以轻量定时采集模式持续运行，Ctrl+C / SIGTERM 优雅退出。
+
+  abench task-source watch [--id SOURCE_ID] [--schedule "09:00,11:00,13:30,15:30,17:30,20:00"] [--tz Asia/Shanghai] [--config PATH] [--server URL] [--token TOKEN] [--quiet]
+    轻量常驻边缘采集守护模式：单向订阅中心服务端 /api/events SSE，在网页/桌面端点击「增量同步」时毫秒级唤醒执行一次增量同步，
+    并按 --schedule 指定的白天时间点自动低频定时同步（每轮自动热重载本机 config.json，支持并发去重合并）。
 
   abench task-source test [--id SOURCE_ID] [--config PATH] [--json]
     校验本机 config.json 中配置的外部任务源连通性与 Token 权限（绝不输出明文 Token）。
@@ -61,12 +64,14 @@ func runTaskSource(args []string, ioSet cliIO) error {
 	switch sub {
 	case "sync":
 		return runTaskSourceSync(args[1:], ioSet)
+	case "watch":
+		return runTaskSourceWatch(args[1:], ioSet)
 	case "test":
 		return runTaskSourceTest(args[1:], ioSet)
 	case "list":
 		return runTaskSourceList(args[1:], ioSet)
 	default:
-		return fmt.Errorf("unknown task-source subcommand %q (want: sync, test, list)", sub)
+		return fmt.Errorf("unknown task-source subcommand %q (want: sync, watch, test, list)", sub)
 	}
 }
 

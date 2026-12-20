@@ -4,10 +4,25 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
 	"github.com/mudssky/agent-bench/internal/core"
 )
+
+func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool) {
+	if s.store == nil {
+		return
+	}
+	s.store.Bus().Publish(core.Event{
+		Type: core.EventTaskSourceSyncRequested,
+		SyncRequest: &core.TaskSourceSyncRequest{
+			SourceID: strings.TrimSpace(sourceID),
+			Full:     full,
+		},
+		Timestamp: time.Now().UTC(),
+	})
+}
 
 func (s *Server) handleListTaskSources(w http.ResponseWriter, r *http.Request) {
 	if s.taskSources == nil {
@@ -133,6 +148,7 @@ func (s *Server) handleSyncAllTaskSources(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusNotFound, "task source manager is not configured")
 		return
 	}
+	s.publishTaskSourceSyncRequest("", false)
 	agg := s.taskSources.SyncAll(r.Context())
 	writeJSON(w, http.StatusOK, agg)
 }

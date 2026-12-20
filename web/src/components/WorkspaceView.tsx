@@ -514,10 +514,11 @@ export function WorkspaceView({
         (r?.specs_upserted ?? 0) +
         (r?.docs_upserted ?? 0) +
         (r?.events_inserted ?? 0)
+      const edgeHint = resp.edge_notified ? '，已唤醒边缘采集节点' : ''
       emitToast(
         changed > 0
-          ? `增量同步完成（${r.elapsed_ms}ms，更新任务 ${r.tasks_upserted} / 文档 ${r.docs_upserted} / 事件 ${r.events_inserted}）`
-          : `增量同步完成（${r?.elapsed_ms ?? 0}ms，无新增变动）`,
+          ? `增量同步完成（${r.elapsed_ms}ms，更新任务 ${r.tasks_upserted} / 文档 ${r.docs_upserted} / 事件 ${r.events_inserted}${edgeHint}）`
+          : `增量同步完成（${r?.elapsed_ms ?? 0}ms，本地无新增变动${edgeHint}）`,
         'positive',
       )
     } catch (err: unknown) {

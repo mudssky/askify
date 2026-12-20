@@ -457,12 +457,13 @@ func (m ModeConfig) EffectiveMode(project string) RoutingMode {
 type EventType string
 
 const (
-	EventItemCreated           EventType = "item.created"
-	EventItemUpdated           EventType = "item.updated"
-	EventModeChanged           EventType = "mode.changed"
-	EventWorkspaceUpdated      EventType = "workspace.updated"
-	EventNoticeCreated         EventType = "notice.created"
-	EventDesktopRoutingChanged EventType = "desktop_routing.changed"
+	EventItemCreated             EventType = "item.created"
+	EventItemUpdated             EventType = "item.updated"
+	EventModeChanged             EventType = "mode.changed"
+	EventWorkspaceUpdated        EventType = "workspace.updated"
+	EventNoticeCreated           EventType = "notice.created"
+	EventDesktopRoutingChanged   EventType = "desktop_routing.changed"
+	EventTaskSourceSyncRequested EventType = "task_source.sync_requested"
 )
 
 // NoticeLevel 定义单向非阻塞通知的视觉与紧急程度级别。
@@ -531,6 +532,12 @@ type WorkspaceUpdate struct {
 	EventsInserted int      `json:"events_inserted,omitempty"`
 }
 
+// TaskSourceSyncRequest 是中心服务端广播给边缘采集器的按需唤醒同步指令（不含任何凭据）。
+type TaskSourceSyncRequest struct {
+	SourceID string `json:"source_id,omitempty"`
+	Full     bool   `json:"full,omitempty"`
+}
+
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
 	Type           EventType                    `json:"type"`
@@ -539,6 +546,7 @@ type Event struct {
 	Workspace      *WorkspaceUpdate             `json:"workspace,omitempty"`
 	Notice         *Notice                      `json:"notice,omitempty"`
 	DesktopRouting *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
+	SyncRequest    *TaskSourceSyncRequest       `json:"sync_request,omitempty"`
 	Timestamp      time.Time                    `json:"timestamp"`
 }
 
