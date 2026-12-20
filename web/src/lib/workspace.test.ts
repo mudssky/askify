@@ -368,7 +368,7 @@ describe('workspace observer helpers', () => {
     expect(facets.sources.map((s) => s.value)).toEqual(['gitlab', 'fernflow'])
     expect(facets.repos.map((r) => [r.value, r.count])).toEqual([
       ['team/app', 2],
-      ['Repo A', 1],
+      ['repo-a', 1],
     ])
     expect(facets.assignees.map((a) => a.value)).toContain(UNASSIGNED_FILTER_VALUE)
     expect(extractTaskRepos({ external_id: 'team/app#42', repos: ['TEAM/APP', 'team/web'] })).toEqual([

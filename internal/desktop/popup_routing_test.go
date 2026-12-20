@@ -220,10 +220,16 @@ func TestControllerDNDLockAndMultiDeviceClaimEndToEnd(t *testing.T) {
 
 func TestGatewayOpenURLSecurityAndDispatch(t *testing.T) {
 	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "config.json")
+	cfg := core.DefaultConfig()
+	cfg.Desktop.GatewayPort = 0
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
 	var opened atomic.Value
 
 	ctrl := NewController(Options{
-		ConfigPath: filepath.Join(tmp, "config.json"),
+		ConfigPath: cfgPath,
 		DataDir:    filepath.Join(tmp, "data"),
 		OnOpenURL: func(rawURL string) error {
 			opened.Store(rawURL)
@@ -242,12 +248,14 @@ func TestGatewayOpenURLSecurityAndDispatch(t *testing.T) {
 	}()
 
 	gwURL := ctrl.GatewayURL()
+	client := &http.Client{Timeout: 5 * time.Second}
+	defer client.CloseIdleConnections()
 
 	// 1. 合法 https 链接应成功转发至 OnOpenURL
 	req, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/open-url", bytes.NewBufferString(`{"url":"https://gitlab.example.com/team/app/-/issues/42"}`))
 	req.Header.Set("Origin", gwURL)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("POST /_desktop/api/open-url valid https failed: err=%v resp=%v", err, resp)
 	}
@@ -263,7 +271,7 @@ func TestGatewayOpenURLSecurityAndDispatch(t *testing.T) {
 		badReq, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/open-url", bytes.NewReader(body))
 		badReq.Header.Set("Origin", gwURL)
 		badReq.Header.Set("Content-Type", "application/json")
-		badResp, err := http.DefaultClient.Do(badReq)
+		badResp, err := client.Do(badReq)
 		if err != nil {
 			t.Fatalf("POST /_desktop/api/open-url (%q): %v", bad, err)
 		}
@@ -280,7 +288,7 @@ func TestGatewayOpenURLSecurityAndDispatch(t *testing.T) {
 	csrfReq, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/open-url", bytes.NewBufferString(`{"url":"https://example.com"}`))
 	csrfReq.Header.Set("Origin", "https://evil.example.com")
 	csrfReq.Header.Set("Content-Type", "application/json")
-	csrfResp, err := http.DefaultClient.Do(csrfReq)
+	csrfResp, err := client.Do(csrfReq)
 	if err != nil {
 		t.Fatalf("POST /_desktop/api/open-url csrf: %v", err)
 	}

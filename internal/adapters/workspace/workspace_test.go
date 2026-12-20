@@ -826,11 +826,12 @@ func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
 	if !ok || len(parsedNode.Repos) != 1 || parsedNode.Repos[0] != "agents/agent-bench" {
 		t.Fatalf("expected meta.fernflow.repos path extracted, got ok=%v repos=%+v", ok, parsedNode.Repos)
 	}
-	localByWsName, err := st.ListTasks(LocalWorkspacesID, TaskFilter{Repos: []string{"Local App"}})
+	activeOnly := false
+	localByWsName, err := st.ListTasks(LocalWorkspacesID, TaskFilter{Archived: &activeOnly, Repos: []string{"Local Repo"}})
 	if err != nil {
-		t.Fatalf("ListTasks(__local__, repos=Local App): %v", err)
+		t.Fatalf("ListTasks(__local__, repos=Local Repo): %v", err)
 	}
-	if localByWsName.Total != 1 || localByWsName.Tasks[0].ID != "local-1" {
+	if localByWsName.Total != 1 || localByWsName.Tasks[0].ID != "t1" {
 		t.Fatalf("expected local task without repos to match workspace_name fallback, got total=%d tasks=%+v", localByWsName.Total, localByWsName.Tasks)
 	}
 }
