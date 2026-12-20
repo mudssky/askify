@@ -212,6 +212,7 @@ func (s *Server) handleWorkspaceTasks(w http.ResponseWriter, r *http.Request) {
 		Priorities: parseMultiQueryParam(q, "priorities", "priority"),
 		Labels:     parseMultiQueryParam(q, "labels", "label"),
 		Assignees:  parseMultiQueryParam(q, "assignees", "assignee"),
+		Repos:      parseMultiQueryParam(q, "repos", "repo"),
 		TimeField:  q.Get("time_field"),
 		Since:      q.Get("since"),
 		Until:      q.Get("until"),

@@ -61,6 +61,7 @@ export interface LabelKanbanColumn {
 export interface TaskFilterState {
   query: string
   sources: string[]
+  repos: string[]
   statuses: string[]
   priorities: string[]
   labels: string[]
@@ -75,6 +76,7 @@ export interface TaskFilterState {
 export const DEFAULT_TASK_FILTER: TaskFilterState = {
   query: '',
   sources: [],
+  repos: [],
   statuses: [],
   priorities: [],
   labels: [],
@@ -104,6 +106,7 @@ export interface TaskFacetItem {
 
 export interface TaskFilterFacets {
   sources: TaskFacetItem[]
+  repos: TaskFacetItem[]
   statuses: TaskFacetItem[]
   priorities: TaskFacetItem[]
   labels: TaskFacetItem[]
@@ -112,7 +115,7 @@ export interface TaskFilterFacets {
 
 export interface ActiveFilterChip {
   key: string
-  dimension: 'source' | 'status' | 'priority' | 'label' | 'assignee' | 'time' | 'query' | 'sort'
+  dimension: 'source' | 'repo' | 'status' | 'priority' | 'label' | 'assignee' | 'time' | 'query' | 'sort'
   value: string
   text: string
 }
@@ -454,6 +457,39 @@ function buildTaskSearchHaystack(task: WorkspaceTaskNode): string {
 }
 
 /**
+ * 提取任务所属的仓库路径列表（大小写去重）：
+ * - 优先纳入任务自身的 repos 字段（本地多仓任务或已投影仓库路径）；
+ * - 若存在带项目前缀的 external_id（如 group/repo#123），自动提取 # 之前的仓库路径，无需等待重新同步即可按仓库筛选。
+ */
+export function extractTaskRepos(
+  task: Pick<WorkspaceTaskNode, 'repos' | 'external_id'>,
+): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  const push = (raw?: string) => {
+    const trimmed = (raw ?? '').trim()
+    if (!trimmed) {
+      return
+    }
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) {
+      return
+    }
+    seen.add(key)
+    out.push(trimmed)
+  }
+  for (const r of task.repos ?? []) {
+    push(r)
+  }
+  const eid = (task.external_id ?? '').trim()
+  const hashIdx = eid.indexOf('#')
+  if (hashIdx > 0) {
+    push(eid.slice(0, hashIdx))
+  }
+  return out
+}
+
+/**
  * 判断单条任务是否满足多维多选筛选与时间范围条件。
  */
 export function matchesTaskFilter(
@@ -464,6 +500,13 @@ export function matchesTaskFilter(
   if (filter.sources.length > 0) {
     const src = getEffectiveTaskSource(task)
     if (!filter.sources.some((s) => s.toLowerCase() === src)) {
+      return false
+    }
+  }
+
+  if (filter.repos.length > 0) {
+    const taskRepos = extractTaskRepos(task).map((r) => r.toLowerCase())
+    if (!filter.repos.some((selected) => taskRepos.includes(selected.trim().toLowerCase()))) {
       return false
     }
   }
@@ -632,6 +675,7 @@ export function hasActiveTaskFilters(filter: TaskFilterState): boolean {
   return (
     filter.query.trim() !== '' ||
     filter.sources.length > 0 ||
+    filter.repos.length > 0 ||
     filter.statuses.length > 0 ||
     filter.priorities.length > 0 ||
     filter.labels.length > 0 ||
@@ -680,6 +724,14 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       dimension: 'source',
       value: s,
       text: `来源: ${getSourceDisplayLabel(s)}`,
+    })
+  }
+  for (const r of filter.repos) {
+    chips.push({
+      key: `repo:${r}`,
+      dimension: 'repo',
+      value: r,
+      text: `仓库: ${r}`,
     })
   }
   for (const st of filter.statuses) {
@@ -738,6 +790,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
  */
 export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): TaskFilterFacets {
   const sourceCounts = new Map<string, number>()
+  const repoCounts = new Map<string, { display: string; count: number }>()
   const statusCounts = new Map<string, number>()
   const priorityCounts = new Map<string, number>()
   const labelCounts = new Map<string, { display: string; count: number }>()
@@ -747,6 +800,16 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
   for (const task of tasks ?? []) {
     const src = getEffectiveTaskSource(task)
     sourceCounts.set(src, (sourceCounts.get(src) ?? 0) + 1)
+
+    for (const repo of extractTaskRepos(task)) {
+      const key = repo.toLowerCase()
+      const existing = repoCounts.get(key)
+      if (existing) {
+        existing.count++
+      } else {
+        repoCounts.set(key, { display: repo, count: 1 })
+      }
+    }
 
     const st = (task.status ?? '').trim().toLowerCase()
     if (st) {
@@ -788,6 +851,10 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([value, count]) => ({ value, label: getSourceDisplayLabel(value), count }))
 
+  const repos: TaskFacetItem[] = Array.from(repoCounts.values())
+    .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
+    .map(({ display, count }) => ({ value: display, label: display, count }))
+
   const statusOrder = ['in_progress', 'planning', 'todo', 'blocked', 'review', 'completed', 'done', 'cancelled']
   const statuses: TaskFacetItem[] = Array.from(statusCounts.entries())
     .sort((a, b) => {
@@ -817,7 +884,7 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
     assignees.push({ value: UNASSIGNED_FILTER_VALUE, label: '未指派', count: unassignedCount })
   }
 
-  return { sources, statuses, priorities, labels, assignees }
+  return { sources, repos, statuses, priorities, labels, assignees }
 }
 
 /**
@@ -1192,6 +1259,7 @@ function normalizeTaskFilterState(raw: unknown): TaskFilterState {
   return {
     query: typeof tf.query === 'string' ? tf.query : '',
     sources: sanitizeStringArray(tf.sources),
+    repos: sanitizeStringArray(tf.repos),
     statuses: sanitizeStringArray(tf.statuses),
     priorities: sanitizeStringArray(tf.priorities),
     labels: sanitizeStringArray(tf.labels),

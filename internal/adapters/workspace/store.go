@@ -1447,6 +1447,20 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		}
 	}
 
+	if repos := normalizeFilterValues(filter.Repos, false); len(repos) > 0 {
+		ph := makeSQLPlaceholders(len(repos))
+		where = append(where, fmt.Sprintf(
+			`(EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(t.repos_json) THEN t.repos_json ELSE '[]' END) WHERE LOWER(TRIM(value)) IN (%s)) OR (INSTR(t.external_id, '#') > 1 AND LOWER(TRIM(SUBSTR(t.external_id, 1, INSTR(t.external_id, '#') - 1))) IN (%s)))`,
+			ph, ph,
+		))
+		for _, r := range repos {
+			args = append(args, r)
+		}
+		for _, r := range repos {
+			args = append(args, r)
+		}
+	}
+
 	timeExpr := effectiveUpdatedExpr
 	switch strings.ToLower(strings.TrimSpace(filter.TimeField)) {
 	case "created_at":

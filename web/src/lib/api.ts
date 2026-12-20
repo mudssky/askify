@@ -443,6 +443,7 @@ export async function fetchWorkspaceTasks(
     priorities?: string[]
     labels?: string[]
     assignees?: string[]
+    repos?: string[]
     timeField?: string
     since?: string
     until?: string
@@ -476,6 +477,9 @@ export async function fetchWorkspaceTasks(
   }
   if (opts.assignees && opts.assignees.length > 0) {
     params.set('assignees', opts.assignees.join(','))
+  }
+  if (opts.repos && opts.repos.length > 0) {
+    params.set('repos', opts.repos.join(','))
   }
   if (opts.timeField && opts.timeField !== 'updated_at') {
     params.set('time_field', opts.timeField)

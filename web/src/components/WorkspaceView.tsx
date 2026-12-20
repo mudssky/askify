@@ -486,6 +486,7 @@ export function WorkspaceView({
           priorities: taskFilter.priorities,
           labels: taskFilter.labels,
           assignees: taskFilter.assignees,
+          repos: taskFilter.repos,
           timeField: taskFilter.timeField,
           since: sinceDate,
           until: untilDate,
@@ -698,6 +699,8 @@ export function WorkspaceView({
         switch (chip.dimension) {
           case 'source':
             return { ...prev, sources: prev.sources.filter((v) => v !== chip.value) }
+          case 'repo':
+            return { ...prev, repos: prev.repos.filter((v) => v !== chip.value) }
           case 'status':
             return { ...prev, statuses: prev.statuses.filter((v) => v !== chip.value) }
           case 'priority':
@@ -769,6 +772,39 @@ export function WorkspaceView({
       })),
     [taskFacets.sources],
   )
+
+  const repoSelectOptions = useMemo<SearchableSelectOption[]>(() => {
+    const byKey = new Map<string, SearchableSelectOption>()
+    for (const item of taskFacets.repos) {
+      const slashIdx = item.value.lastIndexOf('/')
+      const shortName = slashIdx >= 0 ? item.value.slice(slashIdx + 1) : item.value
+      const groupPrefix = slashIdx > 0 ? item.value.slice(0, slashIdx) : undefined
+      byKey.set(item.value.toLowerCase(), {
+        value: item.value,
+        label: shortName,
+        description: groupPrefix,
+        meta: `${item.count}`,
+        keywords: [item.value, shortName, ...(groupPrefix ? groupPrefix.split('/') : [])],
+      })
+    }
+    for (const selected of taskFilter.repos) {
+      const key = selected.trim().toLowerCase()
+      if (!key || byKey.has(key)) {
+        continue
+      }
+      const slashIdx = selected.lastIndexOf('/')
+      const shortName = slashIdx >= 0 ? selected.slice(slashIdx + 1) : selected
+      const groupPrefix = slashIdx > 0 ? selected.slice(0, slashIdx) : undefined
+      byKey.set(key, {
+        value: selected,
+        label: shortName,
+        description: groupPrefix,
+        meta: '0',
+        keywords: [selected, shortName, ...(groupPrefix ? groupPrefix.split('/') : [])],
+      })
+    }
+    return Array.from(byKey.values())
+  }, [taskFacets.repos, taskFilter.repos])
 
   const statusSelectOptions = useMemo<SearchableSelectOption[]>(
     () =>
@@ -1104,7 +1140,10 @@ export function WorkspaceView({
               ↳ {node.parent}
             </span>
           )}
-          {(node.repos ?? []).slice(0, 2).map((repo) => (
+          {(node.repos ?? [])
+            .filter((repo) => !node.external_id?.toLowerCase().startsWith(`${repo.toLowerCase()}#`))
+            .slice(0, 2)
+            .map((repo) => (
             <span
               key={repo}
               className="font-mono-tabular truncate rounded px-1.5 py-0.5"
@@ -1843,6 +1882,15 @@ export function WorkspaceView({
               <div className="h-4 w-px shrink-0" style={{ background: 'var(--ab-border)' }} />
 
               {/* 多维多选下拉控件 */}
+              <SearchableMultiSelect
+                label="仓库"
+                options={repoSelectOptions}
+                values={taskFilter.repos}
+                onChange={(repos) => updateTaskFilter({ repos })}
+                searchPlaceholder="搜索仓库或项目路径…"
+                emptyText="当前视图暂无仓库"
+                popoverClassName="w-[min(92vw,360px)]"
+              />
               <SearchableMultiSelect
                 label="来源"
                 options={sourceSelectOptions}

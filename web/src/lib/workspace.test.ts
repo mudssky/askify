@@ -5,6 +5,7 @@ import {
   collectTaskFilterFacets,
   DEFAULT_TASK_FILTER,
   EXTERNAL_WORKSPACES_ID,
+  extractTaskRepos,
   filterTasksMulti,
   filterTaskTree,
   flattenTaskTree,
@@ -362,10 +363,27 @@ describe('workspace observer helpers', () => {
       },
     ]
 
-    // Facets auto-aggregation
+    // Facets auto-aggregation (including repos derived from external_id and repos field)
     const facets = collectTaskFilterFacets(tasks)
     expect(facets.sources.map((s) => s.value)).toEqual(['gitlab', 'fernflow'])
+    expect(facets.repos.map((r) => [r.value, r.count])).toEqual([['team/app', 2]])
     expect(facets.assignees.map((a) => a.value)).toContain(UNASSIGNED_FILTER_VALUE)
+    expect(extractTaskRepos({ external_id: 'team/app#42', repos: ['TEAM/APP', 'team/web'] })).toEqual([
+      'TEAM/APP',
+      'team/web',
+    ])
+
+    // Multi-repo filter matches external_id prefix case-insensitively
+    const byRepo = filterTasksMulti(
+      tasks,
+      { ...DEFAULT_TASK_FILTER, repos: ['TEAM/APP'] },
+      now,
+    )
+    expect(byRepo.map((t) => t.id)).toEqual(['42', '43'])
+    const repoChips = buildActiveFilterChips({ ...DEFAULT_TASK_FILTER, repos: ['team/app'] })
+    expect(repoChips).toEqual([
+      { key: 'repo:team/app', dimension: 'repo', value: 'team/app', text: '仓库: team/app' },
+    ])
 
     // Multi-dimensional AND/OR filter + time window + priority sort
     const filter = {

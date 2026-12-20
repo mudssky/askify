@@ -786,6 +786,34 @@ func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
 	if allOv.TaskStats.Active != 4 || allOv.TaskStats.Archived != 3 {
 		t.Fatalf("expected __all__ 4 active + 3 archived, got %+v", allOv.TaskStats)
 	}
+
+	// 验证按仓库（Repos）多选筛选：兼容外部 external_id 前缀（如 team/app）与本地 repos_json
+	if _, err := st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID: "src-gl-other", Name: "GitLab Other", Kind: FrameworkGitLab, DataDirName: "gitlab", SourceMode: "external",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{Task: TaskNode{SourceKind: "gitlab", ExternalID: "team/other-svc#99", RelDir: "gl-99", DirName: "gl-99", ID: "99", Title: "另一个仓库工单", Status: "todo", UpdatedAt: "2026-12-20T13:00:00Z"}},
+		},
+	}, now); err != nil {
+		t.Fatalf("ApplySync src-gl-other: %v", err)
+	}
+
+	repoSingle, err := st.ListTasks(ExternalWorkspacesID, TaskFilter{Repos: []string{"team/other-svc"}})
+	if err != nil {
+		t.Fatalf("ListTasks(__external__, repos=team/other-svc): %v", err)
+	}
+	if repoSingle.Total != 1 || repoSingle.Tasks[0].ExternalID != "team/other-svc#99" {
+		t.Fatalf("expected 1 task in team/other-svc, got total=%d tasks=%+v", repoSingle.Total, repoSingle.Tasks)
+	}
+
+	repoMulti, err := st.ListTasks(ExternalWorkspacesID, TaskFilter{Repos: []string{"TEAM/APP", "team/other-svc"}})
+	if err != nil {
+		t.Fatalf("ListTasks(__external__, multi repos): %v", err)
+	}
+	if repoMulti.Total != 6 {
+		t.Fatalf("expected 6 deduplicated tasks across both repos (5+1), got %d", repoMulti.Total)
+	}
 }
 
 func mustWriteFile(t *testing.T, path, content string) {

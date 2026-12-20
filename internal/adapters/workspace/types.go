@@ -104,6 +104,7 @@ type TaskFilter struct {
 	Priorities []string
 	Labels     []string
 	Assignees  []string
+	Repos      []string
 	TimeField  string // updated_at（默认）| created_at | completed_at
 	Since      string // YYYY-MM-DD 或 RFC3339
 	Until      string // YYYY-MM-DD 或 RFC3339

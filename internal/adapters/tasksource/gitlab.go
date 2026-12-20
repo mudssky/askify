@@ -442,6 +442,7 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 				Assignee:     assignee,
 				Milestone:    milestone,
 				Labels:       labels,
+				Repos:        gitlabIssueRepos(externalID, externalURL),
 				CreatedAt:    createdStr,
 				UpdatedAt:    updatedStr,
 				CompletedAt:  closedStr,
@@ -693,6 +694,22 @@ func gitlabExternalID(iss *gitlab.Issue) string {
 		return fmt.Sprintf("#%d", iss.IID)
 	}
 	return fmt.Sprintf("#%d", iss.ID)
+}
+
+func gitlabIssueRepos(externalID, externalURL string) []string {
+	if idx := strings.Index(externalID, "#"); idx > 0 {
+		if repo := strings.TrimSpace(externalID[:idx]); repo != "" {
+			return []string{repo}
+		}
+	}
+	if u, err := url.Parse(strings.TrimSpace(externalURL)); err == nil && u.Path != "" {
+		if idx := strings.Index(u.Path, "/-/issues/"); idx > 0 {
+			if repo := strings.Trim(u.Path[:idx], "/"); repo != "" {
+				return []string{repo}
+			}
+		}
+	}
+	return nil
 }
 
 func gitlabIssueAssignee(iss *gitlab.Issue) string {
