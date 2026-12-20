@@ -1196,7 +1196,7 @@ func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview
 		} else if externalMode {
 			wsID = ExternalWorkspacesID
 			wsName = "全部外部 Issues"
-			wsKind = FrameworkGitLab
+			wsKind = FrameworkHybrid
 			dataDir = fmt.Sprintf("%d 个数据源", wsCount)
 		}
 		ws = &WorkspaceSummary{

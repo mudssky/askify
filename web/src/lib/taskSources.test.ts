@@ -98,4 +98,26 @@ describe('task source form helpers', () => {
     expect(formatPollIntervalLabel(0)).toBe('仅手动同步')
     expect(formatPollIntervalLabel(7200)).toBe('每 2 小时')
   })
+
+  it('supports Gitea and GitHub defaults and validation messages cleanly', () => {
+    const base = createDefaultTaskSourceDraft()
+
+    const giteaMissingUrl = { ...base, kind: 'gitea' as const, name: 'My Gitea', token: 'tok' }
+    expect(validateTaskSourceDraft(giteaMissingUrl)).toContain('gitea.example.com')
+
+    const giteaValid = { ...giteaMissingUrl, baseUrl: 'https://gitea.example.com/' }
+    expect(validateTaskSourceDraft(giteaValid)).toBeNull()
+    expect(buildTaskSourceUpsertPayload(giteaValid)).toMatchObject({
+      kind: 'gitea',
+      base_url: 'https://gitea.example.com',
+    })
+
+    // GitHub defaults empty baseUrl to https://github.com
+    const githubDefault = { ...base, kind: 'github' as const, name: 'My GitHub', token: 'ghp_test' }
+    expect(validateTaskSourceDraft(githubDefault)).toBeNull()
+    expect(buildTaskSourceUpsertPayload(githubDefault)).toMatchObject({
+      kind: 'github',
+      base_url: 'https://github.com',
+    })
+  })
 })

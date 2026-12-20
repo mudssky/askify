@@ -133,7 +133,7 @@ type Manager struct {
 	now        func() time.Time
 }
 
-// NewManager 初始化外部任务源管理器（默认自动注册 GitLabProvider，若调用方未显式传入）。
+// NewManager 初始化外部任务源管理器（默认自动注册 GitLab / Gitea / GitHub Provider，若调用方未显式传入）。
 func NewManager(opts ManagerOptions) *Manager {
 	nowFn := opts.Now
 	if nowFn == nil {
@@ -150,6 +150,8 @@ func NewManager(opts ManagerOptions) *Manager {
 	}
 	if len(opts.Providers) == 0 {
 		m.RegisterProvider(NewGitLabProvider())
+		m.RegisterProvider(NewGiteaProvider())
+		m.RegisterProvider(NewGitHubProvider())
 	} else {
 		for _, p := range opts.Providers {
 			m.RegisterProvider(p)
@@ -834,6 +836,9 @@ func normalizeSourceConfig(src core.TaskSourceConfig) core.TaskSourceConfig {
 	cp.ID = sanitizeSourceID(cp.ID)
 	cp.Name = strings.TrimSpace(cp.Name)
 	cp.Kind = core.TaskSourceKind(strings.ToLower(strings.TrimSpace(string(cp.Kind))))
+	if cp.Kind == core.TaskSourceGitHub && strings.TrimSpace(cp.BaseURL) == "" {
+		cp.BaseURL = "https://github.com"
+	}
 	cp.BaseURL = cp.NormalizedBaseURL()
 	cp.Token = strings.TrimSpace(cp.Token)
 	cp.Scopes = cp.EffectiveScopes()

@@ -187,9 +187,11 @@ export function validateTaskSourceDraft(
   if (requireName && !draft.name.trim()) {
     return '请填写数据源名称'
   }
-  const urlStr = draft.baseUrl.trim()
+  const urlStr = draft.baseUrl.trim() || (draft.kind === 'github' ? 'https://github.com' : '')
   if (!urlStr) {
-    return '请填写实例地址（如 https://gitlab.example.com）'
+    const exampleUrl =
+      draft.kind === 'gitea' ? 'https://gitea.example.com' : 'https://gitlab.example.com'
+    return `请填写实例地址（如 ${exampleUrl}）`
   }
   try {
     const parsed = new URL(urlStr)
@@ -200,6 +202,12 @@ export function validateTaskSourceDraft(
     return '实例地址格式无效，请检查 URL'
   }
   if (!draft.token.trim() && !draft.hasExistingToken) {
+    if (draft.kind === 'gitea') {
+      return '请填写具有只读 issue / user 权限的 Access Token'
+    }
+    if (draft.kind === 'github') {
+      return '请填写具有只读 Issues 权限的 Personal Access Token'
+    }
     return '请填写具有 read_api 权限的 Access Token'
   }
   if (
@@ -261,12 +269,16 @@ export function buildTaskSourceUpsertPayload(
     },
   }
 
+  const resolvedBaseUrl = (
+    draft.baseUrl.trim() || (draft.kind === 'github' ? 'https://github.com' : '')
+  ).replace(/\/+$/, '')
+
   return {
     id: draft.id,
     name: draft.name.trim(),
     kind: draft.kind,
     enabled: draft.enabled,
-    base_url: draft.baseUrl.trim().replace(/\/+$/, ''),
+    base_url: resolvedBaseUrl,
     token: draft.token.trim() || undefined,
     scopes,
     project_ids: parseCommaTokens(draft.projectIdsText),

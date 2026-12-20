@@ -50,10 +50,50 @@ const PLATFORM_OPTIONS: readonly {
   kind: TaskSourceKind
   label: string
   hint: string
+  namePlaceholder: string
+  baseUrlPlaceholder: string
+  tokenLabel: string
+  tokenPlaceholder: string
+  projectPlaceholder: string
+  groupLabel: string
+  groupPlaceholder: string
 }[] = [
-  { kind: 'gitlab', label: 'GitLab Issues', hint: '兼容 gitlab.com 与自托管 GitLab REST API v4' },
-  { kind: 'gitea', label: 'Gitea / Forgejo（后置扩展）', hint: '复用同一契约，将在后续子任务启用' },
-  { kind: 'github', label: 'GitHub Issues（后置扩展）', hint: '复用同一契约，将在后续子任务启用' },
+  {
+    kind: 'gitlab',
+    label: 'GitLab Issues',
+    hint: '兼容 gitlab.com 与自托管 GitLab REST API v4',
+    namePlaceholder: '例如：My GitLab',
+    baseUrlPlaceholder: 'https://gitlab.example.com',
+    tokenLabel: 'Access Token（仅需只读 read_api 权限）',
+    tokenPlaceholder: '输入 GitLab Personal Access Token',
+    projectPlaceholder: '留空拉取全局，如：team/app, 1024',
+    groupLabel: '限定群组 ID 或路径（可选，逗号分隔）',
+    groupPlaceholder: '留空不限，如：platform-team',
+  },
+  {
+    kind: 'gitea',
+    label: 'Gitea / Forgejo Issues',
+    hint: '兼容自托管 Gitea 与 Forgejo 实例（默认过滤 PR）',
+    namePlaceholder: '例如：My Gitea',
+    baseUrlPlaceholder: 'https://gitea.example.com',
+    tokenLabel: 'Access Token（仅需只读 read:issue / read:user 权限）',
+    tokenPlaceholder: '输入 Gitea / Forgejo Access Token',
+    projectPlaceholder: '留空拉取全局，如：owner/repo-a, owner/repo-b',
+    groupLabel: '限定组织 / Owner（可选，逗号分隔）',
+    groupPlaceholder: '留空不限，如：my-org',
+  },
+  {
+    kind: 'github',
+    label: 'GitHub Issues',
+    hint: '兼容 GitHub.com 与 GitHub Enterprise（自动过滤 Pull Request）',
+    namePlaceholder: '例如：My GitHub',
+    baseUrlPlaceholder: 'https://github.com（或 GHE 实例地址）',
+    tokenLabel: 'Personal Access Token（仅需只读 Issues / Metadata 权限）',
+    tokenPlaceholder: '输入 GitHub PAT（Fine-grained 或 Classic）',
+    projectPlaceholder: '留空拉取全局，如：owner/repo-a, owner/repo-b',
+    groupLabel: '限定组织 Org（可选，逗号分隔）',
+    groupPlaceholder: '留空不限，如：my-org',
+  },
 ]
 
 /**
@@ -65,7 +105,7 @@ const PLATFORM_OPTIONS: readonly {
  */
 export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: TaskSourcesSectionProps) {
   const [sources, setSources] = useState<TaskSourceSummary[]>([])
-  const [supportedKinds, setSupportedKinds] = useState<TaskSourceKind[]>(['gitlab'])
+  const [supportedKinds, setSupportedKinds] = useState<TaskSourceKind[]>(['gitlab', 'gitea', 'github'])
   const [defaultMapping, setDefaultMapping] = useState<TaskBoardMappingConfig>({})
   const [configured, setConfigured] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -263,6 +303,9 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
     }
   }
 
+  const currentPlatform =
+    PLATFORM_OPTIONS.find((opt) => opt.kind === draft.kind) ?? PLATFORM_OPTIONS[0]
+
   return (
     <section
       id="sec-task-sources"
@@ -272,7 +315,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <GitBranch className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-          <span>外部任务源（GitLab 等）</span>
+          <span>外部任务源（GitLab / Gitea / GitHub）</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -326,7 +369,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
             >
               <div>尚未配置任何外部任务源</div>
               <div className="mt-1 text-[11px]">
-                点击右上角「新增任务源」接入自托管或云端 GitLab 实例（仅需 <code className="font-mono-tabular">read_api</code> 权限 Token）。
+                点击右上角「新增任务源」接入 GitLab、Gitea / Forgejo 或 GitHub（仅需只读 Issue 权限 Token）。
               </div>
             </div>
           ) : (
@@ -436,7 +479,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                           type="button"
                           disabled={isBusy || isSyncing}
                           onClick={() => void handleClean(item, 'prune_closed', false)}
-                          title="清理该数据源在本地 SQLite 中已关闭/归档的历史 Issue（不影响远端 GitLab）"
+                          title="清理该数据源在本地 SQLite 中已关闭/归档的历史 Issue（不影响远端平台）"
                           className="h-7 rounded-md border px-2 text-[11px] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
                             borderColor: 'var(--ab-border)',
@@ -526,7 +569,19 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                   <select
                     value={draft.kind}
                     disabled={Boolean(draft.id)}
-                    onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as TaskSourceKind }))}
+                    onChange={(e) => {
+                      const nextKind = e.target.value as TaskSourceKind
+                      setDraft((d) => ({
+                        ...d,
+                        kind: nextKind,
+                        baseUrl:
+                          nextKind === 'github' && !d.baseUrl.trim()
+                            ? 'https://github.com'
+                            : d.kind === 'github' && d.baseUrl.trim() === 'https://github.com'
+                              ? ''
+                              : d.baseUrl,
+                      }))
+                    }}
                     className="h-8 w-full rounded-md border px-2 text-xs outline-none disabled:opacity-60"
                     style={{
                       borderColor: 'var(--ab-control)',
@@ -544,6 +599,9 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                       </option>
                     ))}
                   </select>
+                  <div className="mt-1 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                    {currentPlatform.hint}
+                  </div>
                 </div>
 
                 <div>
@@ -554,7 +612,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     type="text"
                     value={draft.name}
                     onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                    placeholder="例如：My GitLab"
+                    placeholder={currentPlatform.namePlaceholder}
                     className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
                       borderColor: 'var(--ab-control)',
@@ -572,7 +630,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     type="url"
                     value={draft.baseUrl}
                     onChange={(e) => setDraft((d) => ({ ...d, baseUrl: e.target.value }))}
-                    placeholder="https://gitlab.example.com"
+                    placeholder={currentPlatform.baseUrlPlaceholder}
                     className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
                       borderColor: 'var(--ab-control)',
@@ -584,7 +642,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
 
                 <div>
                   <label className="mb-1 block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                    Access Token（仅需只读 read_api 权限）
+                    {currentPlatform.tokenLabel}
                   </label>
                   <input
                     type="password"
@@ -594,7 +652,7 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     placeholder={
                       draft.hasExistingToken
                         ? '已保存凭据，留空保持不变'
-                        : '输入 GitLab Personal Access Token'
+                        : currentPlatform.tokenPlaceholder
                     }
                     className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
@@ -687,13 +745,13 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                   >
                     <div>
                       <label className="mb-1 block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                        限定项目 ID 或路径（可选，逗号分隔）
+                        限定项目 / 仓库（可选，逗号分隔）
                       </label>
                       <input
                         type="text"
                         value={draft.projectIdsText}
                         onChange={(e) => setDraft((d) => ({ ...d, projectIdsText: e.target.value }))}
-                        placeholder="留空拉取全局，如：team/app, 1024"
+                        placeholder={currentPlatform.projectPlaceholder}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
                           borderColor: 'var(--ab-control)',
@@ -704,13 +762,13 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                        限定群组 ID 或路径（可选，逗号分隔）
+                        {currentPlatform.groupLabel}
                       </label>
                       <input
                         type="text"
                         value={draft.groupIdsText}
                         onChange={(e) => setDraft((d) => ({ ...d, groupIdsText: e.target.value }))}
-                        placeholder="留空不限，如：platform-team"
+                        placeholder={currentPlatform.groupPlaceholder}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
                           borderColor: 'var(--ab-control)',

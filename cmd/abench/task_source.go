@@ -460,8 +460,12 @@ func syncEdgeTaskSourcesOnce(
 
 func defaultEdgeProviders() map[core.TaskSourceKind]tasksource.Provider {
 	gl := tasksource.NewGitLabProvider()
+	gt := tasksource.NewGiteaProvider()
+	gh := tasksource.NewGitHubProvider()
 	return map[core.TaskSourceKind]tasksource.Provider{
 		gl.Kind(): gl,
+		gt.Kind(): gt,
+		gh.Kind(): gh,
 	}
 }
 
