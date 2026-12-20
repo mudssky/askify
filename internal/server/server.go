@@ -83,6 +83,31 @@ func New(opts Options) *Server {
 		mux:             http.NewServeMux(),
 	}
 
+	if s.workspaces != nil && s.store != nil {
+		s.workspaces.SetOnChanged(func(res workspace.SyncResult, sourceMode, sourceHost string) {
+			ids := append([]string(nil), res.ChangedWorkspaceIDs...)
+			if ids == nil {
+				ids = []string{}
+			}
+			s.store.Bus().Publish(core.Event{
+				Type: core.EventWorkspaceUpdated,
+				Workspace: &core.WorkspaceUpdate{
+					WorkspaceIDs:   ids,
+					SourceMode:     sourceMode,
+					SourceHost:     sourceHost,
+					TasksUpserted:  res.TasksUpserted,
+					TasksDeleted:   res.TasksDeleted,
+					SpecsUpserted:  res.SpecsUpserted,
+					SpecsDeleted:   res.SpecsDeleted,
+					DocsUpserted:   res.DocsUpserted,
+					DocsDeleted:    res.DocsDeleted,
+					EventsInserted: res.EventsInserted,
+				},
+				Timestamp: time.Now().UTC(),
+			})
+		})
+	}
+
 	s.registerRoutes()
 	s.handler = authMiddleware(s.token, s.mux)
 	return s

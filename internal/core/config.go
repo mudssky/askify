@@ -228,6 +228,7 @@ type Config struct {
 	NtfyURL    string           `json:"ntfy_url,omitempty"`
 	NtfyToken  string           `json:"ntfy_token,omitempty"`
 	PublicURL  string           `json:"public_url,omitempty"`
+	SyncOnPush bool             `json:"sync_on_push,omitempty"`
 	Workspaces []WorkspaceMount `json:"workspaces,omitempty"`
 	Storage    StorageConfig    `json:"storage,omitempty"`
 	Desktop    DesktopConfig    `json:"desktop,omitempty"`
@@ -333,6 +334,9 @@ func mergeConfigFile(dst *Config, path string) error {
 	}
 	if _, ok := raw["public_url"]; ok && layer.PublicURL != "" {
 		dst.PublicURL = layer.PublicURL
+	}
+	if _, ok := raw["sync_on_push"]; ok {
+		dst.SyncOnPush = layer.SyncOnPush
 	}
 	if _, ok := raw["workspaces"]; ok && len(layer.Workspaces) > 0 {
 		dst.Workspaces = append([]WorkspaceMount(nil), layer.Workspaces...)
@@ -482,6 +486,9 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) {
 	setStr("ABENCH_NTFY_URL", &cfg.NtfyURL)
 	setStr("ABENCH_NTFY_TOKEN", &cfg.NtfyToken)
 	setStr("ABENCH_PUBLIC_URL", &cfg.PublicURL)
+	if v := strings.TrimSpace(getenv("ABENCH_SYNC_ON_PUSH")); v != "" {
+		cfg.SyncOnPush = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
+	}
 	if v := strings.TrimSpace(getenv("ABENCH_WORKSPACES")); v != "" {
 		if mounts := ParseWorkspaceSpecs(v); len(mounts) > 0 {
 			cfg.Workspaces = mounts

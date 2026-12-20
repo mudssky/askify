@@ -65,6 +65,7 @@ func (s *Store) initSchema() error {
 			id             TEXT PRIMARY KEY,
 			name           TEXT NOT NULL,
 			rel_path       TEXT NOT NULL DEFAULT '',
+			repo_key       TEXT NOT NULL DEFAULT '',
 			kind           TEXT NOT NULL,
 			data_dir_name  TEXT NOT NULL,
 			source_host    TEXT NOT NULL DEFAULT '',
@@ -91,12 +92,14 @@ func (s *Store) initSchema() error {
 			created_at    TEXT NOT NULL DEFAULT '',
 			completed_at  TEXT NOT NULL DEFAULT '',
 			docs_json     TEXT NOT NULL DEFAULT '[]',
+			source_host   TEXT NOT NULL DEFAULT '',
 			content_hash  TEXT NOT NULL DEFAULT '',
 			mtime_ns      INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (workspace_id, rel_dir)
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_arch ON ws_tasks(workspace_id, archived, archive_month);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_status ON ws_tasks(workspace_id, status);`,
+		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_dirname ON ws_tasks(workspace_id, dir_name);`,
 		`CREATE TABLE IF NOT EXISTS ws_specs (
 			workspace_id    TEXT NOT NULL,
 			rel_path        TEXT NOT NULL,
@@ -168,7 +171,97 @@ func (s *Store) initSchema() error {
 			return fmt.Errorf("init workspace sqlite schema: %w", err)
 		}
 	}
+	// 兼容旧版 workspaces.db：幂等补齐新增列与索引。
+	if err := s.ensureColumn("ws_workspaces", "repo_key", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("ws_tasks", "source_host", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_ws_workspaces_repo_key ON ws_workspaces(repo_key);`); err != nil {
+		return fmt.Errorf("init workspace repo_key index: %w", err)
+	}
 	return nil
+}
+
+func (s *Store) ensureColumn(table, column, colDDL string) error {
+	rows, err := s.db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return fmt.Errorf("inspect %s columns: %w", table, err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			cid       int
+			name      string
+			colType   string
+			notNull   int
+			dfltValue sql.NullString
+			pk        int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
+			return err
+		}
+		if strings.EqualFold(name, column) {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, colDDL)); err != nil {
+		return fmt.Errorf("alter %s add %s: %w", table, column, err)
+	}
+	return nil
+}
+
+// ResolveWorkspaceID 按显式 ID / 已有 ID / 归一化 repo_key 解析规范工作区 ID。
+func (s *Store) ResolveWorkspaceID(preferredID, repoKey string, explicitID bool) (string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resolveWorkspaceIDLocked(s.db, preferredID, repoKey, explicitID)
+}
+
+type sqlQueryRower interface {
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func (s *Store) resolveWorkspaceIDLocked(q sqlQueryRower, preferredID, rawRepoKey string, explicitID bool) (string, bool, error) {
+	pref := strings.TrimSpace(preferredID)
+	repoKey := SanitizeRepoKey(rawRepoKey)
+
+	if pref != "" {
+		var existingRepoKey string
+		err := q.QueryRow(`SELECT repo_key FROM ws_workspaces WHERE id = ?`, pref).Scan(&existingRepoKey)
+		if err == nil {
+			// 若显式指定 ID，或已有记录本身匹配该 ID（且无冲突 repo_key），直接沿用 pref。
+			if explicitID || repoKey == "" || existingRepoKey == "" || existingRepoKey == repoKey {
+				return pref, true, nil
+			}
+		} else if err != sql.ErrNoRows {
+			return "", false, err
+		}
+		if explicitID {
+			return pref, false, nil
+		}
+	}
+
+	if repoKey != "" {
+		var matchedID string
+		err := q.QueryRow(
+			`SELECT id FROM ws_workspaces WHERE repo_key = ? ORDER BY last_synced_at DESC, id ASC LIMIT 1`,
+			repoKey,
+		).Scan(&matchedID)
+		if err == nil && matchedID != "" {
+			return matchedID, true, nil
+		}
+		if err != nil && err != sql.ErrNoRows {
+			return "", false, err
+		}
+	}
+
+	return pref, false, nil
 }
 
 // LoadFileState 加载某个工作区上次同步记录的文件指纹表（key: "<file_kind>:<rel_path>"）。
@@ -198,46 +291,63 @@ func (s *Store) LoadFileState(workspaceID string) (map[string]FileStateEntry, er
 
 // GetHashes 返回工作区的文件内容哈希映射，供跨机 CLI 增量比对。
 func (s *Store) GetHashes(workspaceID string) (*WorkspaceHashes, error) {
+	return s.GetHashesWithRepoKey(workspaceID, "", false)
+}
+
+// GetHashesWithRepoKey 支持结合 repo_key 归一化定位已合并的工作区并返回其哈希映射。
+func (s *Store) GetHashesWithRepoKey(workspaceID, repoKey string, explicitID bool) (*WorkspaceHashes, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	hashes := map[string]string{}
-	rows, err := s.db.Query(
-		`SELECT file_kind, rel_path, content_hash FROM ws_file_state WHERE workspace_id = ?`,
-		workspaceID,
-	)
+	resolvedID, exists, err := s.resolveWorkspaceIDLocked(s.db, workspaceID, repoKey, explicitID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var kind, rel, h string
-		if err := rows.Scan(&kind, &rel, &h); err != nil {
+
+	hashes := map[string]string{}
+	if exists {
+		rows, err := s.db.Query(
+			`SELECT file_kind, rel_path, content_hash FROM ws_file_state WHERE workspace_id = ?`,
+			resolvedID,
+		)
+		if err != nil {
 			return nil, err
 		}
-		hashes[fileStateKey(kind, rel)] = h
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		defer rows.Close()
+		for rows.Next() {
+			var kind, rel, h string
+			if err := rows.Scan(&kind, &rel, &h); err != nil {
+				return nil, err
+			}
+			hashes[fileStateKey(kind, rel)] = h
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 	}
 
 	var evCount int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM ws_events WHERE workspace_id = ?`, workspaceID).Scan(&evCount)
+	if exists {
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM ws_events WHERE workspace_id = ?`, resolvedID).Scan(&evCount)
+	}
 
 	return &WorkspaceHashes{
-		WorkspaceID: workspaceID,
+		WorkspaceID: resolvedID,
+		Exists:      exists,
 		Hashes:      hashes,
 		EventCount:  evCount,
 	}, nil
 }
 
-// ApplySync 在单事务内将一次增量同步批次原子写入 SQLite。
+// ApplySync 在单事务内将一次增量同步批次原子写入 SQLite（含策略 A 逻辑仓库合并与跨机防回退护栏）。
 func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error) {
 	var res SyncResult
-	wsID := strings.TrimSpace(payload.Workspace.ID)
-	if wsID == "" {
+	preferredID := strings.TrimSpace(payload.Workspace.ID)
+	if preferredID == "" {
 		return res, fmt.Errorf("sync payload workspace.id is empty")
 	}
+	repoKey := SanitizeRepoKey(payload.Workspace.RepoKey)
+	incomingHost := strings.TrimSpace(payload.Workspace.SourceHost)
 	syncedAt := now.UTC().Format(time.RFC3339)
 
 	s.mu.Lock()
@@ -252,6 +362,15 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			_ = tx.Rollback()
 		}
 	}()
+
+	wsID, existed, err := s.resolveWorkspaceIDLocked(tx, preferredID, repoKey, payload.Workspace.ExplicitID)
+	if err != nil {
+		return res, err
+	}
+	if wsID == "" {
+		wsID = preferredID
+	}
+	mergedByRepoKey := existed && wsID != preferredID
 
 	sourceMode := strings.TrimSpace(payload.Workspace.SourceMode)
 	if sourceMode == "" {
@@ -270,23 +389,110 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		dataDirName = ".fernflow"
 	}
 
-	if _, err := tx.Exec(`
-		INSERT INTO ws_workspaces (id, name, rel_path, kind, data_dir_name, source_host, source_mode, last_synced_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			name = excluded.name,
-			rel_path = excluded.rel_path,
-			kind = excluded.kind,
-			data_dir_name = excluded.data_dir_name,
-			source_host = CASE WHEN excluded.source_host != '' THEN excluded.source_host ELSE ws_workspaces.source_host END,
-			source_mode = excluded.source_mode,
-			last_synced_at = excluded.last_synced_at
-	`, wsID, wsName, payload.Workspace.RelPath, kind, dataDirName, payload.Workspace.SourceHost, sourceMode, syncedAt); err != nil {
-		return res, fmt.Errorf("upsert workspace %s: %w", wsID, err)
+	if mergedByRepoKey {
+		if _, err := tx.Exec(`
+			UPDATE ws_workspaces
+			SET repo_key = CASE WHEN ? != '' THEN ? ELSE repo_key END,
+				kind = ?,
+				data_dir_name = ?,
+				source_host = CASE WHEN ? != '' THEN ? ELSE source_host END,
+				source_mode = ?,
+				last_synced_at = ?
+			WHERE id = ?
+		`, repoKey, repoKey, kind, dataDirName, incomingHost, incomingHost, sourceMode, syncedAt, wsID); err != nil {
+			return res, fmt.Errorf("merge workspace %s: %w", wsID, err)
+		}
+	} else {
+		if _, err := tx.Exec(`
+			INSERT INTO ws_workspaces (id, name, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET
+				name = excluded.name,
+				rel_path = excluded.rel_path,
+				repo_key = CASE WHEN excluded.repo_key != '' THEN excluded.repo_key ELSE ws_workspaces.repo_key END,
+				kind = excluded.kind,
+				data_dir_name = excluded.data_dir_name,
+				source_host = CASE WHEN excluded.source_host != '' THEN excluded.source_host ELSE ws_workspaces.source_host END,
+				source_mode = excluded.source_mode,
+				last_synced_at = excluded.last_synced_at
+		`, wsID, wsName, payload.Workspace.RelPath, repoKey, kind, dataDirName, incomingHost, sourceMode, syncedAt); err != nil {
+			return res, fmt.Errorf("upsert workspace %s: %w", wsID, err)
+		}
+	}
+	if !existed {
+		res.WorkspacesCreated = 1
 	}
 
-	// 1. 删除已消失的任务、Spec、文档和文件状态
+	isCrossHost := func(existingHost, inHost string) bool {
+		return existingHost != "" && inHost != "" && existingHost != inHost
+	}
+
+	// 预扫描本批次 UpsertTasks，建立按 dir_name 索引，用于跨机归档/恢复配对放行。
+	type incomingDirMeta struct {
+		maxMtimeNs int64
+		hasArchive bool
+	}
+	incomingByDirName := make(map[string]incomingDirMeta, len(payload.UpsertTasks))
+	for _, rec := range payload.UpsertTasks {
+		dirName := strings.TrimSpace(rec.Task.DirName)
+		if dirName == "" {
+			rel := strings.TrimSpace(rec.Task.RelDir)
+			if rel != "" {
+				dirName = filepath.Base(rel)
+			}
+		}
+		if dirName == "" {
+			continue
+		}
+		meta := incomingByDirName[dirName]
+		if rec.MtimeNs > meta.maxMtimeNs {
+			meta.maxMtimeNs = rec.MtimeNs
+		}
+		if rec.Task.Archived {
+			meta.hasArchive = true
+		}
+		incomingByDirName[dirName] = meta
+	}
+
+	skippedDeletedTaskDirs := map[string]bool{}
+	skippedTaskRelDirs := map[string]bool{}
+	skippedTaskDocs := map[string]bool{}
+
+	// 1. 删除已消失的任务、Spec、文档和文件状态（带跨机防误删护栏）
 	for _, relDir := range payload.DeletedTaskDirs {
+		var (
+			existingHost    string
+			existingArch    int
+			existingDirName string
+			existingMtime   int64
+		)
+		err := tx.QueryRow(
+			`SELECT source_host, archived, dir_name, mtime_ns FROM ws_tasks WHERE workspace_id = ? AND rel_dir = ?`,
+			wsID, relDir,
+		).Scan(&existingHost, &existingArch, &existingDirName, &existingMtime)
+		if err == sql.ErrNoRows {
+			_, _ = tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_json' AND rel_path = ?`, wsID, relDir)
+			continue
+		}
+		if err != nil {
+			return res, err
+		}
+
+		allowDelete := true
+		if isCrossHost(existingHost, incomingHost) {
+			repl, hasRepl := incomingByDirName[existingDirName]
+			if !hasRepl {
+				// 跨机且本批次无同任务的新形态替换：保护另一主机的新建/归档任务不被未拉代码的旧机误删。
+				allowDelete = false
+			} else if existingMtime > 0 && repl.maxMtimeNs > 0 && repl.maxMtimeNs < existingMtime {
+				allowDelete = false
+			}
+		}
+		if !allowDelete {
+			skippedDeletedTaskDirs[relDir] = true
+			continue
+		}
+
 		if _, err := tx.Exec(`DELETE FROM ws_tasks WHERE workspace_id = ? AND rel_dir = ?`, wsID, relDir); err != nil {
 			return res, err
 		}
@@ -296,28 +502,40 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		res.TasksDeleted++
 	}
 	for _, relPath := range payload.DeletedSpecPaths {
-		if _, err := tx.Exec(`DELETE FROM ws_specs WHERE workspace_id = ? AND rel_path = ?`, wsID, relPath); err != nil {
+		execRes, err := tx.Exec(`DELETE FROM ws_specs WHERE workspace_id = ? AND rel_path = ?`, wsID, relPath)
+		if err != nil {
 			return res, err
 		}
 		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'spec_doc' AND rel_path = ?`, wsID, relPath); err != nil {
 			return res, err
 		}
-		res.SpecsDeleted++
+		if n, _ := execRes.RowsAffected(); n > 0 {
+			res.SpecsDeleted += int(n)
+		}
 	}
 	for _, relPath := range payload.DeletedTaskDocs {
-		if _, err := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'task' AND rel_path = ?`, wsID, relPath); err != nil {
+		if isDocUnderSkippedDir(relPath, skippedDeletedTaskDirs) {
+			continue
+		}
+		execRes, err := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'task' AND rel_path = ?`, wsID, relPath)
+		if err != nil {
 			return res, err
 		}
 		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_doc' AND rel_path = ?`, wsID, relPath); err != nil {
 			return res, err
 		}
-		res.DocsDeleted++
+		if n, _ := execRes.RowsAffected(); n > 0 {
+			res.DocsDeleted += int(n)
+		}
 	}
 	for _, relPath := range payload.DeletedSpecDocs {
-		if _, err := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'spec' AND rel_path = ?`, wsID, relPath); err != nil {
+		execRes, err := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'spec' AND rel_path = ?`, wsID, relPath)
+		if err != nil {
 			return res, err
 		}
-		res.DocsDeleted++
+		if n, _ := execRes.RowsAffected(); n > 0 {
+			res.DocsDeleted += int(n)
+		}
 	}
 	for _, relPath := range payload.DeletedEventFiles {
 		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'event_file' AND rel_path = ?`, wsID, relPath); err != nil {
@@ -325,15 +543,15 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		}
 	}
 
-	// 2. 增量 Upsert 任务
+	// 2. 增量 Upsert 任务（带跨机防旧状态覆盖与防复活已归档任务护栏）
 	if len(payload.UpsertTasks) > 0 {
 		stmt, err := tx.Prepare(`
 			INSERT INTO ws_tasks (
 				workspace_id, rel_dir, dir_name, archived, archive_month,
 				id, name, title, description, status, priority, scope, assignee,
 				parent, repos_json, branch, created_at, completed_at, docs_json,
-				content_hash, mtime_ns
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				source_host, content_hash, mtime_ns
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(workspace_id, rel_dir) DO UPDATE SET
 				dir_name = excluded.dir_name,
 				archived = excluded.archived,
@@ -352,6 +570,7 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 				created_at = excluded.created_at,
 				completed_at = excluded.completed_at,
 				docs_json = excluded.docs_json,
+				source_host = CASE WHEN excluded.source_host != '' THEN excluded.source_host ELSE ws_tasks.source_host END,
 				content_hash = excluded.content_hash,
 				mtime_ns = excluded.mtime_ns
 		`)
@@ -360,19 +579,127 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		}
 		defer stmt.Close()
 
+		type twinRow struct {
+			relDir     string
+			archived   bool
+			sourceHost string
+			mtimeNs    int64
+		}
+
 		for _, rec := range payload.UpsertTasks {
 			t := rec.Task
-			relDir := t.RelDir
+			relDir := strings.TrimSpace(t.RelDir)
 			if relDir == "" {
-				relDir = t.DirName
+				relDir = strings.TrimSpace(t.DirName)
+			}
+			dirName := strings.TrimSpace(t.DirName)
+			if dirName == "" && relDir != "" {
+				dirName = filepath.Base(relDir)
+			}
+
+			// 2a. 同 rel_dir 跨机防旧状态覆盖
+			var existingHost string
+			var existingMtime int64
+			err := tx.QueryRow(
+				`SELECT source_host, mtime_ns FROM ws_tasks WHERE workspace_id = ? AND rel_dir = ?`,
+				wsID, relDir,
+			).Scan(&existingHost, &existingMtime)
+			if err != nil && err != sql.ErrNoRows {
+				return res, err
+			}
+			if err == nil && isCrossHost(existingHost, incomingHost) {
+				if rec.MtimeNs > 0 && existingMtime > 0 && rec.MtimeNs < existingMtime {
+					skippedTaskRelDirs[relDir] = true
+					continue
+				}
+			}
+
+			// 2b. 检查同 dir_name 的孪生行（活跃态 <-> 归档态迁移或冲突）
+			var twins []twinRow
+			if dirName != "" {
+				tRows, err := tx.Query(
+					`SELECT rel_dir, archived, source_host, mtime_ns FROM ws_tasks WHERE workspace_id = ? AND dir_name = ? AND rel_dir != ?`,
+					wsID, dirName, relDir,
+				)
+				if err != nil {
+					return res, err
+				}
+				for tRows.Next() {
+					var tr twinRow
+					var archInt int
+					if scanErr := tRows.Scan(&tr.relDir, &archInt, &tr.sourceHost, &tr.mtimeNs); scanErr != nil {
+						_ = tRows.Close()
+						return res, scanErr
+					}
+					tr.archived = archInt != 0
+					twins = append(twins, tr)
+				}
+				if rErr := tRows.Err(); rErr != nil {
+					_ = tRows.Close()
+					return res, rErr
+				}
+				_ = tRows.Close()
+			}
+
+			skipThisTask := false
+			var twinsToRemove []string
+			for _, tw := range twins {
+				if !t.Archived && tw.archived {
+					// 传入活跃态，但库内已有归档态：若跨机且归档态更新（或传入无 mtime），拒绝复活旧活跃任务。
+					if isCrossHost(tw.sourceHost, incomingHost) {
+						if rec.MtimeNs == 0 || tw.mtimeNs >= rec.MtimeNs {
+							skipThisTask = true
+							break
+						}
+					}
+					// 同机 restore 或跨机更新的 restore：清理旧归档孪生行。
+					twinsToRemove = append(twinsToRemove, tw.relDir)
+				} else if t.Archived && !tw.archived {
+					// 传入归档态，库内存在旧活跃态：若同机或不比活跃态更旧，清理旧活跃行，避免双份残留。
+					if !isCrossHost(tw.sourceHost, incomingHost) || rec.MtimeNs == 0 || tw.mtimeNs == 0 || rec.MtimeNs >= tw.mtimeNs {
+						twinsToRemove = append(twinsToRemove, tw.relDir)
+					} else {
+						// 跨机且归档快照比库内活跃任务更旧：跳过旧归档。
+						skipThisTask = true
+						break
+					}
+				}
+			}
+			if skipThisTask {
+				skippedTaskRelDirs[relDir] = true
+				continue
+			}
+
+			for _, oldRelDir := range twinsToRemove {
+				execRes, delErr := tx.Exec(`DELETE FROM ws_tasks WHERE workspace_id = ? AND rel_dir = ?`, wsID, oldRelDir)
+				if delErr != nil {
+					return res, delErr
+				}
+				if _, delErr := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_json' AND rel_path = ?`, wsID, oldRelDir); delErr != nil {
+					return res, delErr
+				}
+				if _, delErr := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'task' AND task_rel_dir = ?`, wsID, oldRelDir); delErr != nil {
+					return res, delErr
+				}
+				if _, delErr := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_doc' AND rel_path LIKE ?`, wsID, oldRelDir+"/%"); delErr != nil {
+					return res, delErr
+				}
+				if n, _ := execRes.RowsAffected(); n > 0 {
+					res.TasksDeleted += int(n)
+				}
+			}
+
+			taskHost := incomingHost
+			if taskHost == "" {
+				taskHost = strings.TrimSpace(t.SourceHost)
 			}
 			reposJSON := marshalStringSliceJSON(t.Repos)
 			docsJSON := marshalStringSliceJSON(t.Docs)
 			if _, err := stmt.Exec(
-				wsID, relDir, t.DirName, boolToInt(t.Archived), t.ArchiveMonth,
+				wsID, relDir, dirName, boolToInt(t.Archived), t.ArchiveMonth,
 				t.ID, t.Name, t.Title, t.Description, t.Status, t.Priority, t.Scope, t.Assignee,
 				t.Parent, reposJSON, t.Branch, t.CreatedAt, t.CompletedAt, docsJSON,
-				rec.ContentHash, rec.MtimeNs,
+				taskHost, rec.ContentHash, rec.MtimeNs,
 			); err != nil {
 				return res, err
 			}
@@ -452,6 +779,10 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		defer stmt.Close()
 
 		for _, doc := range payload.UpsertDocs {
+			if doc.Kind == "task" && (skippedTaskRelDirs[doc.TaskRelDir] || isDocUnderSkippedDir(doc.RelPath, skippedTaskRelDirs)) {
+				skippedTaskDocs[doc.RelPath] = true
+				continue
+			}
 			if _, err := stmt.Exec(
 				wsID, doc.Kind, doc.RelPath, doc.TaskRelDir, doc.Title, doc.Content,
 				doc.SizeBytes, doc.ContentHash, doc.MtimeNs, syncedAt,
@@ -517,6 +848,12 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		defer stmt.Close()
 
 		for _, fs := range payload.UpsertFileStates {
+			if fs.FileKind == "task_json" && skippedTaskRelDirs[fs.RelPath] {
+				continue
+			}
+			if fs.FileKind == "task_doc" && (skippedTaskDocs[fs.RelPath] || isDocUnderSkippedDir(fs.RelPath, skippedTaskRelDirs)) {
+				continue
+			}
 			if _, err := stmt.Exec(wsID, fs.FileKind, fs.RelPath, fs.SizeBytes, fs.MtimeNs, fs.ContentHash); err != nil {
 				return res, err
 			}
@@ -528,7 +865,22 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 	}
 	tx = nil
 	res.WorkspacesSynced = 1
+	if res.HasChanges() {
+		res.ChangedWorkspaceIDs = []string{wsID}
+	}
 	return res, nil
+}
+
+func isDocUnderSkippedDir(relPath string, skippedDirs map[string]bool) bool {
+	if len(skippedDirs) == 0 {
+		return false
+	}
+	for dir := range skippedDirs {
+		if dir != "" && strings.HasPrefix(relPath, dir+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // PruneLocalWorkspaces 清理在本地挂载扫描中已移除的工作区记录（保留 remote 跨机同步的工作区）。
@@ -586,7 +938,7 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 
 	rows, err := s.db.Query(`
 		SELECT
-			w.id, w.name, w.rel_path, w.kind, w.data_dir_name, w.source_host, w.source_mode, w.last_synced_at,
+			w.id, w.name, w.rel_path, w.repo_key, w.kind, w.data_dir_name, w.source_host, w.source_mode, w.last_synced_at,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 0) AS active_tasks,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 1) AS archived_tasks,
 			(SELECT COUNT(*) FROM ws_specs s WHERE s.workspace_id = w.id) AS spec_count,
@@ -604,7 +956,7 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 		var ws WorkspaceSummary
 		var kindStr string
 		if err := rows.Scan(
-			&ws.ID, &ws.Name, &ws.RelPath, &kindStr, &ws.DataDirName,
+			&ws.ID, &ws.Name, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
 			&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt,
 			&ws.ActiveTasks, &ws.ArchivedTasks, &ws.SpecCount, &ws.EventCount,
 		); err != nil {
@@ -760,7 +1112,7 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		SELECT t.rel_dir, t.dir_name, t.archived, t.archive_month,
 		       t.id, t.name, t.title, t.description, t.status, t.priority,
 		       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
-		       t.created_at, t.completed_at, t.docs_json
+		       t.created_at, t.completed_at, t.docs_json, t.source_host
 		FROM ws_tasks t
 		WHERE ` + whereSQL + ` ` + orderSQL + ` LIMIT ? OFFSET ?`
 	queryArgs := append(append([]any{}, args...), limit, offset)
@@ -857,11 +1209,11 @@ func (s *Store) getWorkspaceLocked(workspaceID string) (*WorkspaceSummary, error
 	var ws WorkspaceSummary
 	var kindStr string
 	err := s.db.QueryRow(`
-		SELECT id, name, rel_path, kind, data_dir_name, source_host, source_mode, last_synced_at
+		SELECT id, name, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at
 		FROM ws_workspaces
 		WHERE id = ?
 	`, strings.TrimSpace(workspaceID)).Scan(
-		&ws.ID, &ws.Name, &ws.RelPath, &kindStr, &ws.DataDirName,
+		&ws.ID, &ws.Name, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
 		&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt,
 	)
 	if err != nil {
@@ -879,7 +1231,7 @@ func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode
 		SELECT rel_dir, dir_name, archived, archive_month,
 		       id, name, title, description, status, priority,
 		       scope, assignee, parent, repos_json, branch,
-		       created_at, completed_at, docs_json
+		       created_at, completed_at, docs_json, source_host
 		FROM ws_tasks
 		WHERE workspace_id = ? AND archived = ?
 	`, workspaceID, boolToInt(archived))
@@ -1032,7 +1384,7 @@ func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
 		&t.RelDir, &t.DirName, &archivedInt, &t.ArchiveMonth,
 		&t.ID, &t.Name, &t.Title, &t.Description, &t.Status, &t.Priority,
 		&t.Scope, &t.Assignee, &t.Parent, &reposJSON, &t.Branch,
-		&t.CreatedAt, &t.CompletedAt, &docsJSON,
+		&t.CreatedAt, &t.CompletedAt, &docsJSON, &t.SourceHost,
 	); err != nil {
 		return nil, err
 	}

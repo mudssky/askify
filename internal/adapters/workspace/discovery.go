@@ -50,9 +50,11 @@ var ignoredScanDirs = map[string]bool{
 
 type discoveredWorkspace struct {
 	id          string
+	explicitID  bool
 	name        string
 	relPath     string
 	rootPath    string
+	repoKey     string
 	kind        FrameworkKind
 	fernflowDir string
 	trellisDir  string
@@ -65,14 +67,19 @@ func (w *discoveredWorkspace) primaryDataDir() (string, string) {
 	return w.trellisDir, ".trellis"
 }
 
+// ChangeCallback 在工作区同步产生实质增量变更时触发（用于广播 SSE 刷新事件）。
+type ChangeCallback func(res SyncResult, sourceMode, sourceHost string)
+
 // Registry 协调本地只读挂载目录增量扫描、跨机 CLI 增量推送与独立 SQLite 投影仓库。
 type Registry struct {
-	mounts   []core.WorkspaceMount
-	store    *Store
-	syncMu   sync.Mutex
-	hostName string
-	now      func() time.Time
-	synced   bool
+	mounts    []core.WorkspaceMount
+	store     *Store
+	syncMu    sync.Mutex
+	cbMu      sync.RWMutex
+	onChanged ChangeCallback
+	hostName  string
+	now       func() time.Time
+	synced    bool
 }
 
 // NewRegistry 创建内存 SQLite 投影的观测注册表（适合单测与临时只读预览）。
@@ -119,6 +126,28 @@ func (r *Registry) SetNowForTest(fn func() time.Time) {
 	}
 }
 
+// SetOnChanged 注册同步产生实质变更时的回调（空同步不会触发）。
+func (r *Registry) SetOnChanged(fn ChangeCallback) {
+	if r == nil {
+		return
+	}
+	r.cbMu.Lock()
+	r.onChanged = fn
+	r.cbMu.Unlock()
+}
+
+func (r *Registry) notifyChanged(res SyncResult, sourceMode, sourceHost string) {
+	if r == nil || !res.HasChanges() {
+		return
+	}
+	r.cbMu.RLock()
+	fn := r.onChanged
+	r.cbMu.RUnlock()
+	if fn != nil {
+		fn(res, sourceMode, sourceHost)
+	}
+}
+
 // StartBackgroundSync 启动轻量后台定时增量同步（默认仅在配置了本地挂载目录时运行）。
 func (r *Registry) StartBackgroundSync(ctx context.Context, interval time.Duration) {
 	if r == nil || len(r.mounts) == 0 {
@@ -157,23 +186,33 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 	var total SyncResult
 
 	r.syncMu.Lock()
-	defer r.syncMu.Unlock()
-
 	found := discoverWorkspaces(r.mounts)
 	activeLocalIDs := make(map[string]bool, len(found))
+	changedSet := map[string]bool{}
 
 	for _, ws := range found {
+		resolvedID, _, err := r.store.ResolveWorkspaceID(ws.id, ws.repoKey, ws.explicitID)
+		if err != nil {
+			r.syncMu.Unlock()
+			return total, err
+		}
+		if resolvedID != "" {
+			ws.id = resolvedID
+		}
 		activeLocalIDs[ws.id] = true
 		existing, err := r.store.LoadFileState(ws.id)
 		if err != nil {
+			r.syncMu.Unlock()
 			return total, err
 		}
 		payload := scanWorkspaceIncremental(ws, r.hostName, "local", existing, nil, r.now())
 		res, err := r.store.ApplySync(payload, r.now())
 		if err != nil {
+			r.syncMu.Unlock()
 			return total, err
 		}
 		total.WorkspacesSynced += res.WorkspacesSynced
+		total.WorkspacesCreated += res.WorkspacesCreated
 		total.TasksUpserted += res.TasksUpserted
 		total.TasksDeleted += res.TasksDeleted
 		total.SpecsUpserted += res.SpecsUpserted
@@ -181,16 +220,26 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 		total.DocsUpserted += res.DocsUpserted
 		total.DocsDeleted += res.DocsDeleted
 		total.EventsInserted += res.EventsInserted
+		for _, id := range res.ChangedWorkspaceIDs {
+			if !changedSet[id] {
+				changedSet[id] = true
+				total.ChangedWorkspaceIDs = append(total.ChangedWorkspaceIDs, id)
+			}
+		}
 	}
 
 	if len(r.mounts) > 0 {
 		if err := r.store.PruneLocalWorkspaces(activeLocalIDs); err != nil {
+			r.syncMu.Unlock()
 			return total, err
 		}
 	}
 
 	r.synced = true
+	r.syncMu.Unlock()
+
 	total.ElapsedMs = time.Since(start).Milliseconds()
+	r.notifyChanged(total, "local", r.hostName)
 	return total, nil
 }
 
@@ -208,6 +257,9 @@ func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
 	}
 	res, err := r.store.ApplySync(payload, r.now())
 	res.ElapsedMs = time.Since(start).Milliseconds()
+	if err == nil {
+		r.notifyChanged(res, "remote", strings.TrimSpace(payload.Workspace.SourceHost))
+	}
 	return res, err
 }
 
@@ -215,6 +267,12 @@ func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
 func (r *Registry) GetHashes(workspaceID string) (*WorkspaceHashes, error) {
 	r.ensureInitialSync()
 	return r.store.GetHashes(workspaceID)
+}
+
+// GetHashesWithRepoKey 支持结合 repo_key 归一化定位目标工作区并返回已同步哈希表。
+func (r *Registry) GetHashesWithRepoKey(workspaceID, repoKey string, explicitID bool) (*WorkspaceHashes, error) {
+	r.ensureInitialSync()
+	return r.store.GetHashesWithRepoKey(workspaceID, repoKey, explicitID)
 }
 
 // Count 返回当前已同步（含本地与跨机）的工作区总数。
@@ -257,6 +315,17 @@ func (r *Registry) ReadDocument(workspaceID, kind, relPath string) (*DocResponse
 	return r.store.ReadDocument(workspaceID, kind, relPath)
 }
 
+// RemoteSyncCandidate 封装跨机增量扫描结果以及服务端是否已注册该工作区。
+type RemoteSyncCandidate struct {
+	Payload        SyncPayload
+	ExistsOnServer bool
+}
+
+// NeedsUpload 判断是否需要向中心服务端发送 POST 写请求（服务端尚未注册或存在任意增量变更时为 true）。
+func (c RemoteSyncCandidate) NeedsUpload() bool {
+	return !c.ExistsOnServer || c.Payload.HasChanges()
+}
+
 // BuildRemoteSyncPayloads 供跨机 CLI（abench workspace sync）扫描本地工作区并与服务端哈希表比对，
 // 仅产出发生新增/变更/删除的增量同步批次（支持多仓自动发现）。
 func BuildRemoteSyncPayloads(
@@ -264,19 +333,86 @@ func BuildRemoteSyncPayloads(
 	sourceHost string,
 	fetchHashes func(workspaceID string) (map[string]string, error),
 ) ([]SyncPayload, error) {
+	cands, err := BuildRemoteSyncCandidates(mounts, sourceHost, func(wsID, _ string, _ bool) (*WorkspaceHashes, error) {
+		if fetchHashes == nil {
+			return nil, nil
+		}
+		h, err := fetchHashes(wsID)
+		if err != nil {
+			return nil, err
+		}
+		return &WorkspaceHashes{
+			WorkspaceID: wsID,
+			Exists:      len(h) > 0,
+			Hashes:      h,
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SyncPayload, 0, len(cands))
+	for _, c := range cands {
+		out = append(out, c.Payload)
+	}
+	return out, nil
+}
+
+// BuildRemoteSyncCandidates 支持携带 repo_key 与服务端归一化后的 canonical workspace_id 计算增量差集。
+func BuildRemoteSyncCandidates(
+	mounts []core.WorkspaceMount,
+	sourceHost string,
+	fetchHashes func(workspaceID, repoKey string, explicitID bool) (*WorkspaceHashes, error),
+) ([]RemoteSyncCandidate, error) {
 	found := discoverWorkspaces(mounts)
 	now := time.Now()
-	payloads := make([]SyncPayload, 0, len(found))
+	out := make([]RemoteSyncCandidate, 0, len(found))
 	for _, ws := range found {
 		var remoteHashes map[string]string
+		existsOnServer := false
 		if fetchHashes != nil {
-			if h, err := fetchHashes(ws.id); err == nil {
-				remoteHashes = h
+			if h, err := fetchHashes(ws.id, ws.repoKey, ws.explicitID); err == nil && h != nil {
+				remoteHashes = h.Hashes
+				existsOnServer = h.Exists
+				if !ws.explicitID && strings.TrimSpace(h.WorkspaceID) != "" {
+					ws.id = strings.TrimSpace(h.WorkspaceID)
+				}
 			}
 		}
-		payloads = append(payloads, scanWorkspaceIncremental(ws, sourceHost, "remote", nil, remoteHashes, now))
+		payload := scanWorkspaceIncremental(ws, sourceHost, "remote", nil, remoteHashes, now)
+		out = append(out, RemoteSyncCandidate{
+			Payload:        payload,
+			ExistsOnServer: existsOnServer,
+		})
 	}
-	return payloads, nil
+	return out, nil
+}
+
+// FindNearestWorkspaceRoot 从起始目录向上查找最近的可用 .fernflow / .trellis 工作区根目录。
+// 遇到用户主目录（$HOME）时不再越级向上（若 $HOME 本身不是有效工作区则停止）。
+func FindNearestWorkspaceRoot(startDir string) string {
+	absStart, err := filepath.Abs(strings.TrimSpace(startDir))
+	if err != nil {
+		return ""
+	}
+	homeDir, _ := os.UserHomeDir()
+	if homeDir != "" {
+		homeDir = filepath.Clean(homeDir)
+	}
+
+	dir := filepath.Clean(absStart)
+	for {
+		if detectUsableFrameworkDir(dir, ".fernflow") != "" || detectUsableFrameworkDir(dir, ".trellis") != "" {
+			return dir
+		}
+		if homeDir != "" && dir == homeDir {
+			return ""
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 // scanWorkspaceIncremental 对单个已发现工作区执行增量扫描：
@@ -297,6 +433,8 @@ func scanWorkspaceIncremental(
 			ID:          ws.id,
 			Name:        ws.name,
 			RelPath:     ws.relPath,
+			RepoKey:     ws.repoKey,
+			ExplicitID:  ws.explicitID,
 			Kind:        ws.kind,
 			DataDirName: dirName,
 			SourceHost:  sourceHost,
@@ -681,9 +819,11 @@ func discoverWorkspaces(mounts []core.WorkspaceMount) []*discoveredWorkspace {
 
 		result = append(result, &discoveredWorkspace{
 			id:          id,
+			explicitID:  strings.TrimSpace(explicitID) != "",
 			name:        displayName,
 			relPath:     relPath,
 			rootPath:    realRoot,
+			repoKey:     DetectGitRepoKey(realRoot),
 			kind:        kind,
 			fernflowDir: ffDir,
 			trellisDir:  trDir,

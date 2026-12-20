@@ -99,7 +99,10 @@ func (s *Server) handleWorkspaceHashes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wsID := r.PathValue("id")
-	hashes, err := s.workspaces.GetHashes(wsID)
+	q := r.URL.Query()
+	repoKey := strings.TrimSpace(q.Get("repo_key"))
+	explicitID := q.Get("explicit_id") == "1" || strings.EqualFold(q.Get("explicit_id"), "true")
+	hashes, err := s.workspaces.GetHashesWithRepoKey(wsID, repoKey, explicitID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return

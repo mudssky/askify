@@ -14,6 +14,7 @@ type WorkspaceSummary struct {
 	ID            string        `json:"id"`
 	Name          string        `json:"name"`
 	RelPath       string        `json:"rel_path,omitempty"`
+	RepoKey       string        `json:"repo_key,omitempty"`
 	Kind          FrameworkKind `json:"kind"`
 	DataDirName   string        `json:"data_dir_name"`
 	SourceHost    string        `json:"source_host,omitempty"`
@@ -47,6 +48,7 @@ type TaskNode struct {
 	CreatedAt    string      `json:"created_at,omitempty"`
 	CompletedAt  string      `json:"completed_at,omitempty"`
 	Docs         []string    `json:"docs,omitempty"` // 存在的 Markdown 文档相对路径（含 prd.md / design.md / research/*.md）
+	SourceHost   string      `json:"source_host,omitempty"`
 	Archived     bool        `json:"archived,omitempty"`
 	Children     []*TaskNode `json:"children,omitempty"`
 }
@@ -267,6 +269,8 @@ type SyncWorkspaceMeta struct {
 	ID          string        `json:"id"`
 	Name        string        `json:"name"`
 	RelPath     string        `json:"rel_path,omitempty"`
+	RepoKey     string        `json:"repo_key,omitempty"`
+	ExplicitID  bool          `json:"explicit_id,omitempty"`
 	Kind        FrameworkKind `json:"kind"`
 	DataDirName string        `json:"data_dir_name"`
 	SourceHost  string        `json:"source_host,omitempty"`
@@ -288,22 +292,50 @@ type SyncPayload struct {
 	DeletedEventFiles []string          `json:"deleted_event_files,omitempty"`
 }
 
+// HasChanges 判断增量同步批次是否携带任何新增、更新或删除操作。
+func (p SyncPayload) HasChanges() bool {
+	return len(p.UpsertTasks) > 0 ||
+		len(p.UpsertSpecs) > 0 ||
+		len(p.UpsertDocs) > 0 ||
+		len(p.UpsertEvents) > 0 ||
+		len(p.DeletedTaskDirs) > 0 ||
+		len(p.DeletedSpecPaths) > 0 ||
+		len(p.DeletedTaskDocs) > 0 ||
+		len(p.DeletedSpecDocs) > 0 ||
+		len(p.DeletedEventFiles) > 0
+}
+
 // SyncResult 汇总一次增量同步的执行统计。
 type SyncResult struct {
-	WorkspacesSynced int   `json:"workspaces_synced"`
-	TasksUpserted    int   `json:"tasks_upserted"`
-	TasksDeleted     int   `json:"tasks_deleted"`
-	SpecsUpserted    int   `json:"specs_upserted"`
-	SpecsDeleted     int   `json:"specs_deleted"`
-	DocsUpserted     int   `json:"docs_upserted"`
-	DocsDeleted      int   `json:"docs_deleted"`
-	EventsInserted   int   `json:"events_inserted"`
-	ElapsedMs        int64 `json:"elapsed_ms"`
+	WorkspacesSynced    int      `json:"workspaces_synced"`
+	WorkspacesCreated   int      `json:"workspaces_created,omitempty"`
+	ChangedWorkspaceIDs []string `json:"changed_workspace_ids,omitempty"`
+	TasksUpserted       int      `json:"tasks_upserted"`
+	TasksDeleted        int      `json:"tasks_deleted"`
+	SpecsUpserted       int      `json:"specs_upserted"`
+	SpecsDeleted        int      `json:"specs_deleted"`
+	DocsUpserted        int      `json:"docs_upserted"`
+	DocsDeleted         int      `json:"docs_deleted"`
+	EventsInserted      int      `json:"events_inserted"`
+	ElapsedMs           int64    `json:"elapsed_ms"`
+}
+
+// HasChanges 判断本次同步是否在中心投影库产生了实质变更（用于决定是否广播 SSE 刷新事件）。
+func (r SyncResult) HasChanges() bool {
+	return r.WorkspacesCreated > 0 ||
+		r.TasksUpserted > 0 ||
+		r.TasksDeleted > 0 ||
+		r.SpecsUpserted > 0 ||
+		r.SpecsDeleted > 0 ||
+		r.DocsUpserted > 0 ||
+		r.DocsDeleted > 0 ||
+		r.EventsInserted > 0
 }
 
 // WorkspaceHashes 返回服务端已保存的指纹映射，供跨机 CLI 计算增量差集。
 type WorkspaceHashes struct {
 	WorkspaceID string            `json:"workspace_id"`
+	Exists      bool              `json:"exists"`
 	Hashes      map[string]string `json:"hashes"` // "<file_kind>:<rel_path>" -> content_hash
 	EventCount  int               `json:"event_count"`
 }

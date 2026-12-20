@@ -389,17 +389,33 @@ func (m ModeConfig) EffectiveMode(project string) RoutingMode {
 type EventType string
 
 const (
-	EventItemCreated EventType = "item.created"
-	EventItemUpdated EventType = "item.updated"
-	EventModeChanged EventType = "mode.changed"
+	EventItemCreated      EventType = "item.created"
+	EventItemUpdated      EventType = "item.updated"
+	EventModeChanged      EventType = "mode.changed"
+	EventWorkspaceUpdated EventType = "workspace.updated"
 )
+
+// WorkspaceUpdate 描述一次工作区增量同步的脱敏变更摘要（不携带文档正文或本地绝对路径）。
+type WorkspaceUpdate struct {
+	WorkspaceIDs   []string `json:"workspace_ids"`
+	SourceMode     string   `json:"source_mode,omitempty"`
+	SourceHost     string   `json:"source_host,omitempty"`
+	TasksUpserted  int      `json:"tasks_upserted,omitempty"`
+	TasksDeleted   int      `json:"tasks_deleted,omitempty"`
+	SpecsUpserted  int      `json:"specs_upserted,omitempty"`
+	SpecsDeleted   int      `json:"specs_deleted,omitempty"`
+	DocsUpserted   int      `json:"docs_upserted,omitempty"`
+	DocsDeleted    int      `json:"docs_deleted,omitempty"`
+	EventsInserted int      `json:"events_inserted,omitempty"`
+}
 
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
-	Type      EventType   `json:"type"`
-	Item      *Item       `json:"item,omitempty"`
-	Mode      *ModeConfig `json:"mode,omitempty"`
-	Timestamp time.Time   `json:"timestamp"`
+	Type      EventType        `json:"type"`
+	Item      *Item            `json:"item,omitempty"`
+	Mode      *ModeConfig      `json:"mode,omitempty"`
+	Workspace *WorkspaceUpdate `json:"workspace,omitempty"`
+	Timestamp time.Time        `json:"timestamp"`
 }
 
 // ListFilter 定义查询条目列表时的过滤与全文检索条件。

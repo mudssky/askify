@@ -649,3 +649,138 @@ func TestWorkspaceObserverEndpointsAndSecurity(t *testing.T) {
 		t.Fatalf("expected content search hit demo, got %+v", taskList)
 	}
 }
+
+func TestWorkspaceSyncBroadcastsSSEOnlyOnChange(t *testing.T) {
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	reg := workspace.NewRegistry(nil)
+	t.Cleanup(func() { _ = reg.Close() })
+
+	srv := New(Options{
+		Store:      store,
+		Workspaces: reg,
+		Version:    "test",
+	})
+	ts := httptest.NewServer(srv)
+	t.Cleanup(func() {
+		ts.CloseClientConnections()
+		ts.Close()
+	})
+
+	// 订阅 SSE 事件流
+	evResp, err := http.Get(ts.URL + "/api/events")
+	if err != nil {
+		t.Fatalf("GET /api/events failed: %v", err)
+	}
+	defer evResp.Body.Close()
+
+	eventsCh := make(chan core.Event, 16)
+	go func() {
+		scanner := bufio.NewScanner(evResp.Body)
+		var eventName string
+		for scanner.Scan() {
+			line := scanner.Text()
+			if strings.HasPrefix(line, "event: ") {
+				eventName = strings.TrimSpace(strings.TrimPrefix(line, "event: "))
+			} else if strings.HasPrefix(line, "data: ") && eventName == string(core.EventWorkspaceUpdated) {
+				raw := strings.TrimPrefix(line, "data: ")
+				var ev core.Event
+				if json.Unmarshal([]byte(raw), &ev) == nil {
+					eventsCh <- ev
+				}
+				eventName = ""
+			}
+		}
+	}()
+
+	// 等待 SSE 握手就绪
+	time.Sleep(50 * time.Millisecond)
+
+	postSync := func(payload workspace.SyncPayload) {
+		t.Helper()
+		b, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.Post(ts.URL+"/api/workspaces/sync", "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatalf("POST /api/workspaces/sync error: %v", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			t.Fatalf("POST /api/workspaces/sync status %d: %s", resp.StatusCode, string(body))
+		}
+	}
+
+	// 1. 首次跨机推送携带任务 -> 应收到 workspace.updated
+	postSync(workspace.SyncPayload{
+		Workspace: workspace.SyncWorkspaceMeta{
+			ID:          "demo-repo",
+			Name:        "demo-repo",
+			RepoKey:     "git.example.com/team/demo-repo",
+			Kind:        workspace.FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  "host-a",
+		},
+		UpsertTasks: []workspace.SyncTaskRecord{
+			{
+				Task: workspace.TaskNode{
+					DirName: "12-20-live", RelDir: "12-20-live",
+					ID: "12-20-live", Name: "12-20-live", Title: "Live Task", Status: "in_progress",
+				},
+				ContentHash: "h1", MtimeNs: 1000,
+			},
+		},
+		UpsertFileStates: []workspace.FileStateEntry{
+			{FileKind: "task_json", RelPath: "12-20-live", ContentHash: "h1", MtimeNs: 1000},
+		},
+	})
+
+	select {
+	case ev := <-eventsCh:
+		if ev.Type != core.EventWorkspaceUpdated || ev.Workspace == nil {
+			t.Fatalf("unexpected SSE event: %+v", ev)
+		}
+		if len(ev.Workspace.WorkspaceIDs) != 1 || ev.Workspace.WorkspaceIDs[0] != "demo-repo" || ev.Workspace.TasksUpserted != 1 {
+			t.Fatalf("unexpected workspace update payload: %+v", ev.Workspace)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for workspace.updated SSE event")
+	}
+
+	// 2. 空同步（无变更）-> 不应广播 workspace.updated
+	postSync(workspace.SyncPayload{
+		Workspace: workspace.SyncWorkspaceMeta{
+			ID:          "demo-repo",
+			Name:        "demo-repo",
+			RepoKey:     "git.example.com/team/demo-repo",
+			Kind:        workspace.FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  "host-a",
+		},
+	})
+
+	select {
+	case ev := <-eventsCh:
+		t.Fatalf("expected no SSE broadcast on no-op sync, got %+v", ev)
+	case <-time.After(180 * time.Millisecond):
+	}
+
+	// 3. 验证 GET /api/workspaces/{other}/hashes?repo_key=... 可解析到已合并的 demo-repo
+	hResp, err := http.Get(ts.URL + "/api/workspaces/other-folder/hashes?repo_key=git.example.com/team/demo-repo")
+	if err != nil || hResp.StatusCode != http.StatusOK {
+		t.Fatalf("hashes with repo_key failed: err=%v resp=%v", err, hResp)
+	}
+	var wh workspace.WorkspaceHashes
+	_ = json.NewDecoder(hResp.Body).Decode(&wh)
+	_ = hResp.Body.Close()
+	if !wh.Exists || wh.WorkspaceID != "demo-repo" || wh.Hashes["task_json:12-20-live"] != "h1" {
+		t.Fatalf("expected merged hashes for demo-repo, got %+v", wh)
+	}
+}
