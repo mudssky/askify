@@ -329,6 +329,7 @@ export function subscribeEvents(
     current.addEventListener('item.created', handleEvent as EventListener)
     current.addEventListener('item.updated', handleEvent as EventListener)
     current.addEventListener('mode.changed', handleEvent as EventListener)
+    current.addEventListener('workspace.updated', handleEvent as EventListener)
   }
 
   connect()

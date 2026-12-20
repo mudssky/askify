@@ -116,6 +116,10 @@ export function App() {
 
   const [health, setHealth] = useState<HealthStatus | null>(null)
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
+  const [workspaceSyncTick, setWorkspaceSyncTick] = useState<{
+    version: number
+    workspaceIds?: string[]
+  }>({ version: 0 })
   const [mode, setMode] = useState<ModeConfig>(DEFAULT_MODE_CONFIG)
   const [items, setItems] = useState<Item[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(runtimeEnv.initialItemId)
@@ -151,6 +155,8 @@ export function App() {
   const decisionInputRef = useRef<HTMLTextAreaElement | null>(null)
   const uiHashRef = useRef<string>('')
   const lastSyncAtRef = useRef<number>(0)
+  const wsRefreshTimerRef = useRef<number | null>(null)
+  const pendingWsIdsRef = useRef<Set<string> | null>(new Set())
   const modeRef = useRef(mode)
   modeRef.current = mode
   const selectedIdRef = useRef(selectedId)
@@ -263,6 +269,9 @@ export function App() {
       const [h, m, list] = await Promise.all([fetchHealth(), fetchMode(), fetchItems('all')])
       if (isInitial || (h.workspace_count ?? 0) > 0) {
         void refreshWorkspaces()
+        if (!isInitial) {
+          setWorkspaceSyncTick((prev) => ({ version: prev.version + 1, workspaceIds: undefined }))
+        }
       }
       if (h.ui_hash) {
         if (uiHashRef.current && uiHashRef.current !== h.ui_hash) {
@@ -308,10 +317,56 @@ export function App() {
     void syncAll(true)
   }, [syncAll])
 
+  // SSE workspace.updated 350ms 防抖合并：短时间内多次推送只做一次静默刷新
+  const scheduleWorkspaceRefresh = useCallback(
+    (changedIds?: string[]) => {
+      if (changedIds && changedIds.length > 0) {
+        if (pendingWsIdsRef.current !== null) {
+          for (const id of changedIds) {
+            if (id) {
+              pendingWsIdsRef.current.add(id)
+            }
+          }
+        }
+      } else {
+        pendingWsIdsRef.current = null
+      }
+
+      if (wsRefreshTimerRef.current !== null) {
+        window.clearTimeout(wsRefreshTimerRef.current)
+      }
+      wsRefreshTimerRef.current = window.setTimeout(() => {
+        wsRefreshTimerRef.current = null
+        const merged = pendingWsIdsRef.current
+        pendingWsIdsRef.current = new Set()
+        const workspaceIds = merged && merged.size > 0 ? Array.from(merged) : undefined
+        void refreshWorkspaces()
+        setWorkspaceSyncTick((prev) => ({
+          version: prev.version + 1,
+          workspaceIds,
+        }))
+      }, 350)
+    },
+    [refreshWorkspaces],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (wsRefreshTimerRef.current !== null) {
+        window.clearTimeout(wsRefreshTimerRef.current)
+        wsRefreshTimerRef.current = null
+      }
+    }
+  }, [])
+
   // SSE 实时推送订阅 + 重连自动补齐 + 服务端版本升级检测
   useEffect(() => {
     const unsub = subscribeEvents(
       (ev) => {
+        if (ev.type === 'workspace.updated') {
+          scheduleWorkspaceRefresh(ev.workspace?.workspace_ids)
+          return
+        }
         if (ev.type === 'mode.changed' && ev.mode) {
           const nextMode = ev.mode
           setMode(nextMode)
@@ -359,7 +414,7 @@ export function App() {
       },
     )
     return unsub
-  }, [syncAll])
+  }, [syncAll, scheduleWorkspaceRefresh])
 
   // 标签页切回前台或网络恢复时静默补齐，彻底告别手动 F5 刷新
   useEffect(() => {
@@ -1236,6 +1291,8 @@ export function App() {
             <WorkspaceView
               workspaces={workspaces}
               onRefreshWorkspaces={refreshWorkspaces}
+              workspaceVersion={workspaceSyncTick.version}
+              changedWorkspaceIds={workspaceSyncTick.workspaceIds}
             />
           )}
 

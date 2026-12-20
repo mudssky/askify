@@ -152,6 +152,7 @@ export interface WorkspaceSummary {
   id: string
   name: string
   rel_path?: string
+  repo_key?: string
   kind: WorkspaceFrameworkKind
   data_dir_name: string
   source_host?: string
@@ -181,6 +182,7 @@ export interface WorkspaceTaskNode {
   parent?: string
   repos?: string[]
   branch?: string
+  source_host?: string
   created_at?: string
   completed_at?: string
   docs?: string[]
@@ -344,14 +346,29 @@ export interface WorkspaceSyncResult {
   elapsed_ms: number
 }
 
+export interface WorkspaceUpdatePayload {
+  workspace_ids?: string[]
+  source_mode?: string
+  source_host?: string
+  workspaces_synced?: number
+  tasks_upserted?: number
+  tasks_deleted?: number
+  specs_upserted?: number
+  specs_deleted?: number
+  docs_upserted?: number
+  docs_deleted?: number
+  events_inserted?: number
+}
+
 export interface ServerHello {
   boot_id?: string
   ui_hash?: string
 }
 
 export interface ServerEvent {
-  type: 'item.created' | 'item.updated' | 'mode.changed'
+  type: 'item.created' | 'item.updated' | 'mode.changed' | 'workspace.updated'
   item?: Item
   mode?: ModeConfig
+  workspace?: WorkspaceUpdatePayload
   timestamp: string
 }

@@ -31,6 +31,7 @@ import {
   formatBytesCompact,
   groupTasksIntoKanbanColumns,
   selectSpecDocs,
+  shouldRefreshWorkspace,
   type KanbanColumnKey,
   type SpecFilterTab,
 } from '../lib/workspace'
@@ -51,6 +52,8 @@ type TaskLayoutMode = 'list' | 'kanban'
 interface WorkspaceViewProps {
   workspaces: WorkspaceSummary[]
   onRefreshWorkspaces: () => Promise<void>
+  workspaceVersion?: number
+  changedWorkspaceIds?: string[]
 }
 
 interface DrawerContext {
@@ -130,7 +133,12 @@ function shortDocLabel(docPath: string, taskRelDir?: string): string {
  * - 调用统计报表与脱敏原始事件下钻（全面空值兜底，零错误场景绝不崩溃）；
  * - 右侧半屏 / 宽屏可切换覆盖式文档抽屉（Drawer），支持多文档标签切换、pele Mermaid 缩放与 Esc 关闭。
  */
-export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceViewProps) {
+export function WorkspaceView({
+  workspaces,
+  onRefreshWorkspaces,
+  workspaceVersion = 0,
+  changedWorkspaceIds,
+}: WorkspaceViewProps) {
   const [selectedWsId, setSelectedWsId] = useState<string>(() => workspaces[0]?.id ?? '')
   const [subTab, setSubTab] = useState<ObserverSubTab>('tasks')
   const [days, setDays] = useState<number>(90)
@@ -208,96 +216,149 @@ export function WorkspaceView({ workspaces, onRefreshWorkspaces }: WorkspaceView
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [drawerCtx, drawerFullscreen, closeDrawer])
 
-  const loadOverview = useCallback(async () => {
-    if (!selectedWsId) {
-      setOverview(null)
-      return
-    }
-    setLoading(true)
-    setErrorMsg(null)
-    try {
-      const data = await fetchWorkspaceOverview(selectedWsId, days)
-      setOverview(data)
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : '加载工作区观测数据失败')
-    } finally {
-      setLoading(false)
-    }
-  }, [selectedWsId, days])
+  const loadOverview = useCallback(
+    async (silent = false) => {
+      if (!selectedWsId) {
+        setOverview(null)
+        return
+      }
+      if (!silent) {
+        setLoading(true)
+        setErrorMsg(null)
+      }
+      try {
+        const data = await fetchWorkspaceOverview(selectedWsId, days)
+        setOverview(data)
+        if (silent) {
+          setErrorMsg(null)
+        }
+      } catch (err: unknown) {
+        if (!silent) {
+          setErrorMsg(err instanceof Error ? err.message : '加载工作区观测数据失败')
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false)
+        }
+      }
+    },
+    [selectedWsId, days],
+  )
 
+  // 仅在切换工作区时重置抽屉与归档分页状态，避免 SSE 增量刷新打断用户阅读
   useEffect(() => {
     closeDrawer()
     setArchiveMonth('all')
     setArchiveLimit(80)
-    void loadOverview()
-  }, [loadOverview, closeDrawer])
+  }, [selectedWsId, closeDrawer])
+
+  useEffect(() => {
+    void loadOverview(false)
+  }, [loadOverview])
 
   // 加载已归档任务（走 SQLite 支持按月与全文正文搜索）
-  const loadArchivedTasks = useCallback(async () => {
-    if (!selectedWsId || subTab !== 'tasks' || taskScope !== 'archived') {
-      return
-    }
-    setArchiveLoading(true)
-    try {
-      const res = await fetchWorkspaceTasks(selectedWsId, {
-        archived: true,
-        month: archiveMonth,
-        query: taskQuery,
-        limit: archiveLimit,
-      })
-      setArchiveTasks(res.tasks ?? [])
-      setArchiveMonths(res.months ?? [])
-      setArchiveTotal(res.total ?? 0)
-    } catch {
-      setArchiveTasks([])
-      setArchiveTotal(0)
-    } finally {
-      setArchiveLoading(false)
-    }
-  }, [selectedWsId, subTab, taskScope, archiveMonth, taskQuery, archiveLimit])
+  const loadArchivedTasks = useCallback(
+    async (silent = false) => {
+      if (!selectedWsId || subTab !== 'tasks' || taskScope !== 'archived') {
+        return
+      }
+      if (!silent) {
+        setArchiveLoading(true)
+      }
+      try {
+        const res = await fetchWorkspaceTasks(selectedWsId, {
+          archived: true,
+          month: archiveMonth,
+          query: taskQuery,
+          limit: archiveLimit,
+        })
+        setArchiveTasks(res.tasks ?? [])
+        setArchiveMonths(res.months ?? [])
+        setArchiveTotal(res.total ?? 0)
+      } catch {
+        if (!silent) {
+          setArchiveTasks([])
+          setArchiveTotal(0)
+        }
+      } finally {
+        if (!silent) {
+          setArchiveLoading(false)
+        }
+      }
+    },
+    [selectedWsId, subTab, taskScope, archiveMonth, taskQuery, archiveLimit],
+  )
 
   useEffect(() => {
     if (subTab !== 'tasks' || taskScope !== 'archived') {
       return
     }
     const timer = window.setTimeout(() => {
-      void loadArchivedTasks()
+      void loadArchivedTasks(false)
     }, 140)
     return () => window.clearTimeout(timer)
   }, [loadArchivedTasks, subTab, taskScope])
 
-  const loadEvents = useCallback(async () => {
-    if (!selectedWsId || subTab !== 'telemetry') {
-      return
-    }
-    setEventsLoading(true)
-    try {
-      const res = await fetchWorkspaceEvents(selectedWsId, {
-        days,
-        action: eventActionFilter,
-        onlyFail: eventOnlyFail,
-        query: eventQuery,
-        limit: 120,
-      })
-      setEvents(res.events ?? [])
-      setEventsTotal(res.total ?? 0)
-    } catch {
-      setEvents([])
-      setEventsTotal(0)
-    } finally {
-      setEventsLoading(false)
-    }
-  }, [selectedWsId, subTab, days, eventActionFilter, eventOnlyFail, eventQuery])
+  const loadEvents = useCallback(
+    async (silent = false) => {
+      if (!selectedWsId || subTab !== 'telemetry') {
+        return
+      }
+      if (!silent) {
+        setEventsLoading(true)
+      }
+      try {
+        const res = await fetchWorkspaceEvents(selectedWsId, {
+          days,
+          action: eventActionFilter,
+          onlyFail: eventOnlyFail,
+          query: eventQuery,
+          limit: 120,
+        })
+        setEvents(res.events ?? [])
+        setEventsTotal(res.total ?? 0)
+      } catch {
+        if (!silent) {
+          setEvents([])
+          setEventsTotal(0)
+        }
+      } finally {
+        if (!silent) {
+          setEventsLoading(false)
+        }
+      }
+    },
+    [selectedWsId, subTab, days, eventActionFilter, eventOnlyFail, eventQuery],
+  )
 
   useEffect(() => {
     if (subTab !== 'telemetry') {
       return
     }
     const timer = window.setTimeout(() => {
-      void loadEvents()
+      void loadEvents(false)
     }, 150)
     return () => window.clearTimeout(timer)
   }, [loadEvents, subTab])
+
+  // SSE workspace.updated 增量静默刷新：不闪 Loading、不关闭抽屉、不重置筛选条件
+  useEffect(() => {
+    if (workspaceVersion <= 0) {
+      return
+    }
+    if (!shouldRefreshWorkspace(selectedWsId, changedWorkspaceIds)) {
+      return
+    }
+    void loadOverview(true)
+    if (subTab === 'tasks' && taskScope === 'archived') {
+      void loadArchivedTasks(true)
+    }
+    if (subTab === 'telemetry') {
+      void loadEvents(true)
+    }
+    // 仅在 workspaceVersion 递增时触发静默增量刷新，避免因筛选条件变化导致重复拉取
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceVersion])
 
   const loadDocContent = useCallback(
     async (kind: 'task' | 'spec', relPath: string) => {

@@ -213,3 +213,22 @@ export function selectSpecDocs(
     return haystack.includes(q)
   })
 }
+
+/**
+ * 判断一次 workspace.updated 增量通知是否影响当前正在查看的工作区：
+ * - changedIds 为空/未指定时视为通配刷新（如重连补齐或后台批量同步）；
+ * - 否则仅在包含 selectedWsId 时触发当前视图静默刷新。
+ */
+export function shouldRefreshWorkspace(
+  selectedWsId: string,
+  changedIds?: readonly string[],
+): boolean {
+  const id = selectedWsId.trim()
+  if (!id) {
+    return false
+  }
+  if (!changedIds || changedIds.length === 0) {
+    return true
+  }
+  return changedIds.includes(id)
+}

@@ -5,6 +5,7 @@ import {
   formatBytesCompact,
   groupTasksIntoKanbanColumns,
   selectSpecDocs,
+  shouldRefreshWorkspace,
 } from './workspace'
 import type { WorkspaceSpecReport, WorkspaceTaskNode } from './types'
 
@@ -187,5 +188,13 @@ describe('workspace observer helpers', () => {
     expect(selectSpecDocs(report, 'fragile', 'api')).toHaveLength(1)
     expect(formatBytesCompact(1536)).toBe('1.5 KB')
     expect(formatBytesCompact(2 * 1024 * 1024)).toBe('2.00 MB')
+  })
+
+  it('decides whether workspace SSE updates affect the active workspace', () => {
+    expect(shouldRefreshWorkspace('', ['ws-a'])).toBe(false)
+    expect(shouldRefreshWorkspace('ws-a', undefined)).toBe(true)
+    expect(shouldRefreshWorkspace('ws-a', [])).toBe(true)
+    expect(shouldRefreshWorkspace('ws-a', ['ws-b', 'ws-c'])).toBe(false)
+    expect(shouldRefreshWorkspace('ws-a', ['ws-b', 'ws-a'])).toBe(true)
   })
 })
