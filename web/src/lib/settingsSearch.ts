@@ -24,7 +24,11 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
     id: 'sec-desktop-popup',
     label: '桌面弹窗',
     desktopOnly: true,
-    keywords: ['弹窗', 'popup', '浮窗', '置顶', 'alwaysontop', '托盘', 'tray', '通知', 'notify', '位置', '九宫格', '测试弹窗', '关闭到托盘'],
+    keywords: [
+      '弹窗', 'popup', '浮窗', '置顶', 'alwaysontop', '托盘', 'tray', '通知', 'notify',
+      '位置', '九宫格', '测试弹窗', '关闭到托盘', '勿扰', 'dnd', '静默', '锁屏',
+      '多设备', '设备', '接管', '自动跟随', 'follow_active', 'single_device', 'mute',
+    ],
   },
   {
     id: 'sec-desktop-memory',

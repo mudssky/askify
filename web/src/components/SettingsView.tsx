@@ -33,8 +33,11 @@ import {
   clearDesktopCache,
   connectDesktop,
   fetchDesktopStatus,
+  refreshDesktopHeartbeat,
   releaseDesktopMemory,
+  setDesktopDND,
   triggerDesktopTestPopup,
+  updateDesktopPopupRouting,
   updateDesktopPrefs,
   uploadBlobFile,
 } from '../lib/api'
@@ -72,6 +75,7 @@ import type {
   DesktopBackgroundMemoryMode,
   DesktopPopupMode,
   DesktopPopupPosition,
+  DesktopPopupRoutingMode,
   DesktopStatus,
   DesktopWindowLifecycleState,
   HealthStatus,
@@ -275,6 +279,7 @@ export function SettingsView({
   const [cacheMaxMBInput, setCacheMaxMBInput] = useState('2048')
   const [clearingCache, setClearingCache] = useState(false)
   const [releasingMemory, setReleasingMemory] = useState(false)
+  const [routingSaving, setRoutingSaving] = useState(false)
   const [refreshingDesktop, setRefreshingDesktop] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [applyingUpdate, setApplyingUpdate] = useState(false)
@@ -396,6 +401,54 @@ export function SettingsView({
     container.addEventListener('scroll', updateActive, { passive: true })
     return () => container.removeEventListener('scroll', updateActive)
   }, [tocSections])
+
+  const handleSetDesktopDND = async (enabled: boolean, durationMinutes = 0) => {
+    setRoutingSaving(true)
+    try {
+      const next = await setDesktopDND(enabled, durationMinutes)
+      syncDesktopForm(next)
+      if (!enabled) {
+        emitToast('已关闭本机勿扰模式，恢复弹窗接收', 'positive')
+      } else if (durationMinutes > 0) {
+        emitToast(`已开启本机勿扰（${durationMinutes / 60} 小时后自动恢复，不影响其他设备）`, 'positive')
+      } else {
+        emitToast('已开启本机勿扰（直到手动关闭，不影响其他设备）', 'positive')
+      }
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '更新勿扰模式失败', 'negative')
+    } finally {
+      setRoutingSaving(false)
+    }
+  }
+
+  const handleUpdatePopupRouting = async (
+    payload: Parameters<typeof updateDesktopPopupRouting>[0],
+    successMsg: string,
+  ) => {
+    setRoutingSaving(true)
+    try {
+      const next = await updateDesktopPopupRouting(payload)
+      syncDesktopForm(next)
+      emitToast(successMsg, 'positive')
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '更新多设备弹窗路由失败', 'negative')
+    } finally {
+      setRoutingSaving(false)
+    }
+  }
+
+  const handleRefreshOnlineDevices = async () => {
+    setRoutingSaving(true)
+    try {
+      const next = await refreshDesktopHeartbeat()
+      syncDesktopForm(next)
+      emitToast('已刷新在线桌面端列表', 'info')
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '刷新在线设备失败', 'negative')
+    } finally {
+      setRoutingSaving(false)
+    }
+  }
 
   const handleRefreshDesktopStatus = async () => {
     setRefreshingDesktop(true)
@@ -1498,6 +1551,302 @@ export function SettingsView({
                       />
                     </div>
                   </div>
+
+                  {/* 本机勿扰模式（DND）与系统锁屏自动静默 */}
+                  <div
+                    className="mt-4 rounded-lg border p-3 text-xs"
+                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">本机勿扰模式（DND）与锁屏静默</span>
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                          style={{
+                            background: desktopStatus.dnd_active
+                              ? 'var(--ab-warning-bg)'
+                              : desktopStatus.is_popup_owner !== false
+                                ? 'var(--ab-positive-bg)'
+                                : 'var(--ab-surface)',
+                            color: desktopStatus.dnd_active
+                              ? 'var(--ab-warning)'
+                              : desktopStatus.is_popup_owner !== false
+                                ? 'var(--ab-positive)'
+                                : 'var(--ab-muted)',
+                          }}
+                        >
+                          {desktopStatus.dnd_active
+                            ? desktopStatus.dnd_until
+                              ? `勿扰中（至 ${new Date(desktopStatus.dnd_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}）`
+                              : '勿扰中（直到手动关闭）'
+                            : desktopStatus.is_popup_owner !== false
+                              ? '本机正在接收弹窗'
+                              : '当前由其他设备接收'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {desktopStatus.dnd_active ? (
+                          <button
+                            type="button"
+                            disabled={routingSaving}
+                            onClick={() => void handleSetDesktopDND(false, 0)}
+                            className="h-7 rounded-md px-2.5 text-[11px] font-medium transition-opacity disabled:opacity-50"
+                            style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+                          >
+                            关闭勿扰，恢复弹窗
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={routingSaving}
+                              onClick={() => void handleSetDesktopDND(true, 0)}
+                              className="h-7 rounded-md border px-2.5 text-[11px] font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                              style={{
+                                borderColor: 'var(--ab-warning)',
+                                background: 'var(--ab-warning-bg)',
+                                color: 'var(--ab-warning)',
+                              }}
+                            >
+                              开启勿扰
+                            </button>
+                            <button
+                              type="button"
+                              disabled={routingSaving}
+                              onClick={() => void handleSetDesktopDND(true, 60)}
+                              className="h-7 rounded-md border px-2 text-[11px] transition-colors hover:opacity-85 disabled:opacity-50"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-surface)',
+                                color: 'var(--ab-muted)',
+                              }}
+                            >
+                              勿扰 1 小时
+                            </button>
+                            <button
+                              type="button"
+                              disabled={routingSaving}
+                              onClick={() => void handleSetDesktopDND(true, 120)}
+                              className="h-7 rounded-md border px-2 text-[11px] transition-colors hover:opacity-85 disabled:opacity-50"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-surface)',
+                                color: 'var(--ab-muted)',
+                              }}
+                            >
+                              勿扰 2 小时
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                      离开工位或投屏前可一键开启本机勿扰（也可从系统托盘右键切换），仅本机静默且自动退出多设备抢占，不影响你在其他电脑正常弹窗；系统锁屏时桌面端也会自动静默不弹置顶窗。
+                    </p>
+                  </div>
+
+                  {/* 多桌面端互斥弹窗路由与在线桌面端列表（远端模式生效） */}
+                  {desktopStatus.mode === 'remote' && (
+                    <div
+                      className="mt-3 rounded-lg border p-3 text-xs"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold">多桌面端互斥弹窗路由</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={routingSaving}
+                            onClick={() =>
+                              void handleUpdatePopupRouting(
+                                { claim_self: true },
+                                '已由本机接管置顶弹窗，其他桌面端将自动静默',
+                              )
+                            }
+                            className="h-7 rounded-md px-2.5 text-[11px] font-medium transition-opacity disabled:opacity-50"
+                            style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+                          >
+                            由本机接管弹窗
+                          </button>
+                          <button
+                            type="button"
+                            disabled={routingSaving}
+                            onClick={() => void handleRefreshOnlineDevices()}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition-colors hover:opacity-85 disabled:opacity-50"
+                            style={{
+                              borderColor: 'var(--ab-border)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-muted)',
+                            }}
+                          >
+                            <RefreshCw className={`h-3 w-3 ${routingSaving ? 'animate-spin' : ''}`} />
+                            <span>刷新设备</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {(
+                          [
+                            ['follow_active', '自动跟随最近活跃', '最近操作的桌面端自动接收，跳过勿扰/锁屏设备'],
+                            ['single_device', '手动锁定单台设备', '仅指定的一台电脑弹窗，其他桌面端静默'],
+                            ['mute_all', '全局静音', '所有桌面端暂停置顶弹窗'],
+                            ['all_devices', '全部设备', '所有未勿扰且未锁屏的桌面端均弹窗'],
+                          ] as readonly [DesktopPopupRoutingMode, string, string][]
+                        ).map(([rmode, label, desc]) => {
+                          const currentMode = desktopStatus.popup_routing?.mode ?? 'follow_active'
+                          const active = currentMode === rmode
+                          return (
+                            <button
+                              key={rmode}
+                              type="button"
+                              disabled={routingSaving}
+                              onClick={() =>
+                                void handleUpdatePopupRouting(
+                                  {
+                                    mode: rmode,
+                                    active_device_id:
+                                      rmode === 'single_device'
+                                        ? desktopStatus.popup_routing?.active_device_id ||
+                                          desktopStatus.device_id
+                                        : desktopStatus.popup_routing?.active_device_id,
+                                  },
+                                  `多设备弹窗策略已切换为「${label}」`,
+                                )
+                              }
+                              className="rounded-md border p-2 text-left transition-colors disabled:opacity-50"
+                              style={{
+                                borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                              }}
+                            >
+                              <div
+                                className="text-[11.5px] font-semibold"
+                                style={{ color: active ? 'var(--ab-accent)' : 'var(--ab-text)' }}
+                              >
+                                {label}
+                              </div>
+                              <div className="mt-0.5 text-[10.5px] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                                {desc}
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+
+                      {/* 在线桌面端列表 */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                          <span>
+                            在线桌面端（{desktopStatus.popup_routing?.devices?.length ?? 0} 台 · WebUI 不参与桌面互斥抢占）
+                          </span>
+                          {desktopStatus.popup_routing?.effective_device_name && (
+                            <span className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
+                              当前接收：{desktopStatus.popup_routing.effective_device_name}
+                            </span>
+                          )}
+                        </div>
+
+                        {(desktopStatus.popup_routing?.devices?.length ?? 0) === 0 ? (
+                          <div
+                            className="rounded-md border border-dashed px-3 py-3 text-center text-[11px]"
+                            style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                          >
+                            正在同步在线桌面端心跳…
+                          </div>
+                        ) : (
+                          desktopStatus.popup_routing!.devices.map((dev) => {
+                            const isSelf = dev.device_id === desktopStatus.device_id
+                            const isEffective =
+                              desktopStatus.popup_routing?.effective_device_id === dev.device_id &&
+                              !dev.dnd_active &&
+                              !dev.locked
+                            return (
+                              <div
+                                key={dev.device_id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2"
+                                style={{
+                                  borderColor: isEffective ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  background: 'var(--ab-surface)',
+                                }}
+                              >
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                  <Monitor
+                                    className="h-3.5 w-3.5 shrink-0"
+                                    style={{ color: isEffective ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
+                                  />
+                                  <span className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                                    {dev.name}
+                                  </span>
+                                  {isSelf && (
+                                    <span
+                                      className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                      style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+                                    >
+                                      本机
+                                    </span>
+                                  )}
+                                  {dev.os && (
+                                    <span className="font-mono-tabular text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                                      {dev.os}
+                                    </span>
+                                  )}
+                                  {dev.dnd_active && (
+                                    <span
+                                      className="rounded-full px-1.5 py-0.5 text-[10px]"
+                                      style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
+                                    >
+                                      勿扰中
+                                    </span>
+                                  )}
+                                  {dev.locked && (
+                                    <span
+                                      className="rounded-full px-1.5 py-0.5 text-[10px]"
+                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                                    >
+                                      已锁屏
+                                    </span>
+                                  )}
+                                  {isEffective && (
+                                    <span
+                                      className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                      style={{ background: 'var(--ab-positive-bg)', color: 'var(--ab-positive)' }}
+                                    >
+                                      接收弹窗中
+                                    </span>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={routingSaving}
+                                  onClick={() =>
+                                    void handleUpdatePopupRouting(
+                                      {
+                                        mode: 'single_device',
+                                        active_device_id: dev.device_id,
+                                        active_device_name: dev.name,
+                                      },
+                                      `已锁定由「${dev.name}」接收桌面置顶弹窗`,
+                                    )
+                                  }
+                                  className="h-6 rounded border px-2 text-[11px] transition-colors hover:opacity-85 disabled:opacity-50"
+                                  style={{
+                                    borderColor: 'var(--ab-control)',
+                                    background: 'var(--ab-raised)',
+                                    color: 'var(--ab-text)',
+                                  }}
+                                >
+                                  设为弹窗设备
+                                </button>
+                              </div>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </section>
 
                 {/* 后台内存策略（默认常驻不释放，供内存吃紧的设备按需开启） */}

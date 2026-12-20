@@ -19,6 +19,7 @@ describe('settings search helpers', () => {
       'sec-desktop-memory',
     ])
     expect(filterSettingsSections(all, '主题 强调色').map((s) => s.id)).toEqual(['sec-theme'])
+    expect(filterSettingsSections(all, '勿扰 锁屏').map((s) => s.id)).toEqual(['sec-desktop-popup'])
     expect(filterSettingsSections(all, '不存在的配置项')).toEqual([])
   })
 })

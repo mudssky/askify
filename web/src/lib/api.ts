@@ -5,6 +5,7 @@ import type {
   DesktopPopupEvent,
   DesktopPopupMode,
   DesktopPopupPosition,
+  DesktopPopupRoutingMode,
   DesktopStatus,
   Feedback,
   HealthStatus,
@@ -166,6 +167,44 @@ export async function releaseDesktopMemory(
   return requestJSON<DesktopStatus>('/_desktop/api/memory/release', {
     method: 'POST',
     body: JSON.stringify({ target }),
+  })
+}
+
+/**
+ * 开启或关闭当前桌面端的本机勿扰模式（durationMinutes=0 表示持续勿扰直至手动关闭）。
+ */
+export async function setDesktopDND(
+  enabled: boolean,
+  durationMinutes = 0,
+): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/dnd', {
+    method: 'POST',
+    body: JSON.stringify({ enabled, duration_minutes: durationMinutes }),
+  })
+}
+
+/**
+ * 更新远端中心服务端的多桌面端弹窗路由策略（支持一键本机接管、自动跟随或全局静音）。
+ */
+export async function updateDesktopPopupRouting(payload: {
+  mode?: DesktopPopupRoutingMode
+  active_device_id?: string
+  active_device_name?: string
+  claim_self?: boolean
+}): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/popup-routing', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+/**
+ * 主动触发一次桌面端心跳上报并刷新最新在线桌面端列表。
+ */
+export async function refreshDesktopHeartbeat(): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/heartbeat', {
+    method: 'POST',
+    body: JSON.stringify({}),
   })
 }
 

@@ -563,6 +563,35 @@ export type DesktopBackgroundMemoryMode = 'keep' | 'idle' | 'aggressive'
 
 export type DesktopWindowLifecycleState = 'active' | 'hidden' | 'released'
 
+export type DesktopPopupRoutingMode =
+  | 'follow_active'
+  | 'single_device'
+  | 'mute_all'
+  | 'all_devices'
+
+export interface DesktopDeviceInfo {
+  device_id: string
+  name: string
+  os?: string
+  arch?: string
+  last_seen_at?: string
+  last_active_at?: string
+  dnd_active: boolean
+  dnd_until?: string
+  locked: boolean
+  online: boolean
+}
+
+export interface DesktopPopupRoutingSnapshot {
+  mode: DesktopPopupRoutingMode
+  active_device_id?: string
+  active_device_name?: string
+  effective_device_id?: string
+  effective_device_name?: string
+  devices: DesktopDeviceInfo[]
+  updated_at?: string
+}
+
 export interface DesktopClientEvent {
   type: 'desktop.focus_item' | 'desktop.navigate_tab' | string
   item_id?: string
@@ -608,6 +637,13 @@ export interface DesktopUpdateState {
 export interface DesktopStatus {
   mode: 'remote' | 'local' | string
   configured_mode: 'remote' | 'local' | string
+  device_id?: string
+  device_name?: string
+  dnd_active?: boolean
+  dnd_until?: string
+  screen_locked?: boolean
+  is_popup_owner?: boolean
+  popup_routing?: DesktopPopupRoutingSnapshot
   local_kind?: string
   state: string
   target_url?: string
