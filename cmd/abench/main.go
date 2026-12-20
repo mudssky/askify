@@ -76,6 +76,8 @@ func runCLI(args []string, ioSet cliIO) error {
 		return runAsk(rest, ioSet)
 	case "push":
 		return runPush(rest, ioSet)
+	case "notify":
+		return runNotify(rest, ioSet)
 	case "list":
 		return runList(rest, ioSet)
 	case "wait":
@@ -106,10 +108,11 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, `agent-bench (abench) — 面向编程 Agent 协作的本地审阅、比选与决策工作台
 
 用法:
-  abench guide       [ask|push|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
+  abench guide       [ask|push|notify|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
   abench serve       [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
   abench ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--batch NAME] [--priority high] [--require-human]
   abench push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--batch NAME] [--serve-assets] [--wait]
+  abench notify   "<标题>" [-m "<正文>"] [--level info|success|warn|error] [--project NAME] [--url URL]   (单向非阻塞提醒，不占待审队列)
   abench list     [--status pending|done|all] [--mine] [--batch NAME] [--project NAME] [--q KEYWORD] [--json]
   abench wait     [item-id ...] [--batch NAME] [--timeout 0]   (省略 ID 自动等待本会话所有待审项)
   abench collect  [--batch NAME] [--project NAME] [--all] [--peek]   (免 ID 批量拉取未消费回执)
@@ -808,6 +811,81 @@ func runPush(args []string, ioSet cliIO) error {
 		return err
 	}
 	return writePrettyJSON(ioSet.out, done)
+}
+
+func runNotify(args []string, ioSet cliIO) error {
+	fs := flag.NewFlagSet("notify", flag.ContinueOnError)
+	fs.SetOutput(ioSet.err)
+
+	var (
+		serverFlag  string
+		tokenFlag   string
+		configFlag  string
+		titleFlag   string
+		bodyFlag    string
+		levelFlag   string
+		projectFlag string
+		hostFlag    string
+		sourceFlag  string
+		urlFlag     string
+		jsonFlag    bool
+	)
+	fs.StringVar(&serverFlag, "server", "", "服务端地址")
+	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
+	fs.StringVar(&configFlag, "config", "", "配置文件路径")
+	fs.StringVar(&titleFlag, "title", "", "通知标题（也可直接作为位置参数）")
+	fs.StringVar(&bodyFlag, "m", "", "通知正文说明")
+	fs.StringVar(&bodyFlag, "body", "", "同 -m")
+	fs.StringVar(&levelFlag, "level", "info", "通知级别（info|success|warn|error）")
+	fs.StringVar(&projectFlag, "project", "", "所属项目名")
+	fs.StringVar(&hostFlag, "host", "", "覆盖来源机器名（默认读取当前主机名）")
+	fs.StringVar(&sourceFlag, "source", "cli", "来源标识")
+	fs.StringVar(&urlFlag, "url", "", "可选外部跳转链接（仅允许 http/https）")
+	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出通知回执")
+
+	normalized := reorderFlagArgs(args, map[string]bool{
+		"server": true, "token": true, "config": true, "title": true,
+		"m": true, "body": true, "level": true, "project": true,
+		"host": true, "source": true, "url": true,
+	})
+	if err := fs.Parse(normalized); err != nil {
+		return err
+	}
+
+	title := strings.TrimSpace(titleFlag)
+	if title == "" && fs.NArg() > 0 {
+		title = strings.TrimSpace(strings.Join(fs.Args(), " "))
+	}
+	if title == "" {
+		return errors.New("notify requires a title (hint: abench notify \"构建完成\" -m \"说明\" --level success)")
+	}
+
+	host := strings.TrimSpace(hostFlag)
+	if host == "" {
+		host = currentHostname()
+	}
+
+	client := newAPIClient(serverFlag, tokenFlag, configFlag)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	notice, err := client.createNotice(ctx, core.CreateNoticeRequest{
+		Title:   title,
+		Body:    strings.TrimSpace(bodyFlag),
+		Level:   core.NoticeLevel(strings.ToLower(strings.TrimSpace(levelFlag))),
+		Project: strings.TrimSpace(projectFlag),
+		Host:    host,
+		Source:  strings.TrimSpace(sourceFlag),
+		URL:     strings.TrimSpace(urlFlag),
+	})
+	if err != nil {
+		return err
+	}
+	if jsonFlag {
+		return writePrettyJSON(ioSet.out, notice)
+	}
+	fmt.Fprintf(ioSet.out, "notified %s [%s] %s\n", notice.ID, notice.Level, notice.Title)
+	return nil
 }
 
 func makeCandidate(id, label, ref string) core.Candidate {

@@ -25,6 +25,8 @@ type apiClient struct {
 	maxFileBytes    int64
 	maxArchiveBytes int64
 	syncOnPush      bool
+	waitSlice       time.Duration
+	waitRetryBase   time.Duration
 	http            *http.Client
 }
 
@@ -65,6 +67,8 @@ func newAPIClient(serverFlag, tokenFlag, configPath string) *apiClient {
 		maxFileBytes:    cfg.Storage.MaxFileBytes(),
 		maxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		syncOnPush:      cfg.SyncOnPush,
+		waitSlice:       25 * time.Second,
+		waitRetryBase:   time.Second,
 		http:            &http.Client{},
 	}
 }
@@ -311,13 +315,142 @@ func (c *apiClient) getItem(ctx context.Context, id string) (*core.Item, error) 
 	return &out, nil
 }
 
+// waitItem 采用 25 秒分段长轮询（Chunked Long-Poll）等待条目进入终态：
+// - 用户一旦在工作台提交回执，服务端通过 EventBus 立刻唤醒并 200 返回（<10ms）；
+// - 单段 25s 超时收到 408 后无缝续接下一段，安全穿透各类 60s/120s 反向代理网关空闲超时；
+// - 遇到 502/503/504/429 或短暂断网/休眠恢复时按短退避自动重连，直到命中总 timeout 或取消；
+// - 遇到 400/401/403/404 等确定性客户端错误立即返回失败，不盲目重试。
 func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Duration) (*core.Item, error) {
-	path := "/api/items/" + url.PathEscape(id) + "/wait"
-	if timeout > 0 {
-		path += "?timeout=" + url.QueryEscape(timeout.String())
+	sliceDur := c.waitSlice
+	if sliceDur <= 0 {
+		sliceDur = 25 * time.Second
 	}
+	retryBase := c.waitRetryBase
+	if retryBase <= 0 {
+		retryBase = time.Second
+	}
+	retryMax := retryBase * 3
+
+	var deadline time.Time
+	hasDeadline := timeout > 0
+	if hasDeadline {
+		deadline = time.Now().Add(timeout)
+	}
+
+	backoff := retryBase
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+
+		reqSlice := sliceDur
+		if hasDeadline {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				return nil, fmt.Errorf("server error (408): wait timed out")
+			}
+			if remaining < reqSlice {
+				reqSlice = remaining
+			}
+		}
+
+		item, retryable, timedOutSlice, err := c.waitItemOnce(ctx, id, reqSlice)
+		if err == nil {
+			return item, nil
+		}
+		if timedOutSlice {
+			backoff = retryBase
+			if hasDeadline && !time.Now().Before(deadline) {
+				return nil, fmt.Errorf("server error (408): wait timed out")
+			}
+			continue
+		}
+		if !retryable || ctx.Err() != nil {
+			return nil, err
+		}
+
+		waitBackoff := backoff
+		if hasDeadline {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				return nil, fmt.Errorf("server error (408): wait timed out (%v)", err)
+			}
+			if remaining < waitBackoff {
+				waitBackoff = remaining
+			}
+		}
+		timer := time.NewTimer(waitBackoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+		if backoff < retryMax {
+			backoff *= 2
+			if backoff > retryMax {
+				backoff = retryMax
+			}
+		}
+	}
+}
+
+func (c *apiClient) waitItemOnce(ctx context.Context, id string, slice time.Duration) (*core.Item, bool, bool, error) {
+	path := "/api/items/" + url.PathEscape(id) + "/wait?timeout=" + url.QueryEscape(slice.String())
+	reqCtx, cancel := context.WithTimeout(ctx, slice+10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, c.baseURL+path, nil)
+	if err != nil {
+		return nil, false, false, fmt.Errorf("create request: %w", err)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, false, false, ctx.Err()
+		}
+		return nil, true, false, fmt.Errorf("request GET %s failed: %w", c.baseURL+path, err)
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	if err != nil {
+		return nil, true, false, fmt.Errorf("read response: %w", err)
+	}
+
+	if resp.StatusCode == http.StatusRequestTimeout {
+		return nil, true, true, fmt.Errorf("server error (408): wait timed out")
+	}
+	if resp.StatusCode == http.StatusBadGateway ||
+		resp.StatusCode == http.StatusServiceUnavailable ||
+		resp.StatusCode == http.StatusGatewayTimeout ||
+		resp.StatusCode == http.StatusTooManyRequests {
+		return nil, true, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+	}
+	if resp.StatusCode >= 400 {
+		var errBody struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &errBody) == nil && errBody.Error != "" {
+			return nil, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, errBody.Error)
+		}
+		return nil, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+	}
+
 	var out core.Item
-	if err := c.doJSON(ctx, http.MethodGet, path, nil, &out); err != nil {
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, false, false, fmt.Errorf("decode response: %w", err)
+	}
+	return &out, false, false, nil
+}
+
+func (c *apiClient) createNotice(ctx context.Context, req core.CreateNoticeRequest) (*core.Notice, error) {
+	var out core.Notice
+	if err := c.doJSON(ctx, http.MethodPost, "/api/notices", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

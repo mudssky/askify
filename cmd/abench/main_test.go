@@ -439,3 +439,92 @@ func TestCLIWorkspaceLiveTrackingFeatures(t *testing.T) {
 			beforePosts, postSyncCount.Load())
 	}
 }
+
+func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
+	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+
+	// 1. 验证 waitItem 25s 分段长轮询在连续遇到 408 / 502 / 504 后无缝续接并在 200 时立刻返回
+	var attempts atomic.Int32
+	mockTS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/items/missing/wait" {
+			attempts.Add(1)
+			http.Error(w, `{"error":"item not found"}`, http.StatusNotFound)
+			return
+		}
+		n := attempts.Add(1)
+		switch n {
+		case 1:
+			w.WriteHeader(http.StatusRequestTimeout)
+		case 2:
+			w.WriteHeader(http.StatusBadGateway)
+		case 3:
+			w.WriteHeader(http.StatusGatewayTimeout)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(core.Item{
+				ID:     "ab-chunked-1",
+				Status: core.StatusAnswered,
+				Feedback: &core.Feedback{
+					Decision:        core.StatusAnswered,
+					SelectedOptions: []string{"opt-a"},
+				},
+			})
+		}
+	}))
+	defer mockTS.Close()
+
+	client := &apiClient{
+		baseURL:       mockTS.URL,
+		waitSlice:     30 * time.Millisecond,
+		waitRetryBase: 10 * time.Millisecond,
+		http:          &http.Client{},
+	}
+	got, err := client.waitItem(t.Context(), "ab-chunked-1", 2*time.Second)
+	if err != nil {
+		t.Fatalf("chunked waitItem failed: %v", err)
+	}
+	if got.ID != "ab-chunked-1" || got.Status != core.StatusAnswered || attempts.Load() != 4 {
+		t.Fatalf("unexpected chunked wait result: item=%+v attempts=%d", got, attempts.Load())
+	}
+
+	// 确定性 404 应立即失败，不重试
+	attempts.Store(0)
+	if _, err := client.waitItem(t.Context(), "missing", 2*time.Second); err == nil {
+		t.Fatal("expected 404 to fail immediately")
+	}
+	if attempts.Load() != 1 {
+		t.Fatalf("expected 1 attempt on 404 without retry, got %d", attempts.Load())
+	}
+
+	// 2. 验证 abench notify 端到端推送且不增加 pending 计数
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	srv := server.New(server.Options{Store: store, Version: "test"})
+	realTS := httptest.NewServer(srv)
+	defer realTS.Close()
+
+	var outBuf, errBuf bytes.Buffer
+	if err := runCLI([]string{
+		"notify", "Windows 构建就绪",
+		"-m", "请直接测试置顶浮窗",
+		"--level", "success",
+		"--project", "agent-bench",
+		"--server", realTS.URL,
+		"--json",
+	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf}); err != nil {
+		t.Fatalf("abench notify failed: %v (stderr=%s)", err, errBuf.String())
+	}
+	var notice core.Notice
+	if err := json.Unmarshal(outBuf.Bytes(), &notice); err != nil {
+		t.Fatalf("decode notify json failed: %v (out=%s)", err, outBuf.String())
+	}
+	if notice.Title != "Windows 构建就绪" || notice.Level != core.NoticeSuccess {
+		t.Fatalf("unexpected notice: %+v", notice)
+	}
+	if pending := len(store.ListItems(core.ListFilter{Status: string(core.StatusPending)})); pending != 0 {
+		t.Fatalf("expected 0 pending items after notify, got %d", pending)
+	}
+}
