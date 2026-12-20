@@ -363,15 +363,30 @@ describe('workspace observer helpers', () => {
       },
     ]
 
-    // Facets auto-aggregation (including repos derived from external_id and repos field)
+    // Facets auto-aggregation (including repos derived from external_id, repos field, and local workspace fallback)
     const facets = collectTaskFilterFacets(tasks)
     expect(facets.sources.map((s) => s.value)).toEqual(['gitlab', 'fernflow'])
-    expect(facets.repos.map((r) => [r.value, r.count])).toEqual([['team/app', 2]])
+    expect(facets.repos.map((r) => [r.value, r.count])).toEqual([
+      ['team/app', 2],
+      ['Repo A', 1],
+    ])
     expect(facets.assignees.map((a) => a.value)).toContain(UNASSIGNED_FILTER_VALUE)
     expect(extractTaskRepos({ external_id: 'team/app#42', repos: ['TEAM/APP', 'team/web'] })).toEqual([
       'TEAM/APP',
       'team/web',
     ])
+    expect(
+      extractTaskRepos({
+        source_kind: 'fernflow',
+        workspace_name: 'apps/demo',
+      }),
+    ).toEqual(['apps/demo'])
+    expect(
+      extractTaskRepos({
+        source_kind: 'gitlab',
+        workspace_name: 'GitLab Rule',
+      }),
+    ).toEqual([])
 
     // Multi-repo filter matches external_id prefix case-insensitively
     const byRepo = filterTasksMulti(

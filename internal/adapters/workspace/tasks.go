@@ -12,6 +12,19 @@ import (
 
 var archiveMonthRe = regexp.MustCompile(`^\d{4}-(?:0[1-9]|1[0-2])$`)
 
+type rawTaskMetaFernflow struct {
+	Repos  json.RawMessage `json:"repos"`
+	Labels []string        `json:"labels"`
+	Tags   []string        `json:"tags"`
+}
+
+type rawTaskMeta struct {
+	Fernflow *rawTaskMetaFernflow `json:"fernflow"`
+	Repos    json.RawMessage      `json:"repos"`
+	Labels   []string             `json:"labels"`
+	Tags     []string             `json:"tags"`
+}
+
 type rawTaskJSON struct {
 	ID          string          `json:"id"`
 	Name        string          `json:"name"`
@@ -37,6 +50,7 @@ type rawTaskJSON struct {
 	CompletedAt string          `json:"completedAt"`
 	Completed2  string          `json:"completed_at"`
 	Repos       json.RawMessage `json:"repos"`
+	Meta        *rawTaskMeta    `json:"meta"`
 }
 
 type taskDirCandidate struct {
@@ -260,6 +274,19 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 		}
 	}
 
+	var metaRepos, ffRepos json.RawMessage
+	var metaLabels, metaTags, ffLabels, ffTags []string
+	if raw.Meta != nil {
+		metaRepos = raw.Meta.Repos
+		metaLabels = raw.Meta.Labels
+		metaTags = raw.Meta.Tags
+		if raw.Meta.Fernflow != nil {
+			ffRepos = raw.Meta.Fernflow.Repos
+			ffLabels = raw.Meta.Fernflow.Labels
+			ffTags = raw.Meta.Fernflow.Tags
+		}
+	}
+
 	return TaskNode{
 		SourceKind:   sourceKind,
 		ExternalID:   strings.TrimSpace(raw.ExternalID),
@@ -277,9 +304,9 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 		Author:       strings.TrimSpace(raw.Author),
 		Assignee:     strings.TrimSpace(raw.Assignee),
 		Milestone:    strings.TrimSpace(raw.Milestone),
-		Labels:       mergeUniqueLabels(raw.Labels, raw.Tags),
+		Labels:       mergeUniqueLabels(raw.Labels, raw.Tags, metaLabels, metaTags, ffLabels, ffTags),
 		Parent:       strings.TrimSpace(raw.Parent),
-		Repos:        parseTaskRepos(raw.Repos),
+		Repos:        mergeUniqueLabels(parseTaskRepos(raw.Repos), parseTaskRepos(ffRepos), parseTaskRepos(metaRepos)),
 		Branch:       strings.TrimSpace(raw.Branch),
 		CreatedAt:    createdAt,
 		UpdatedAt:    updatedAt,
@@ -394,7 +421,13 @@ func parseTaskRepos(raw json.RawMessage) []string {
 		for _, obj := range objList {
 			for _, key := range []string{"path", "name", "repo", "remote"} {
 				if v, ok := obj[key].(string); ok && strings.TrimSpace(v) != "" {
-					out = append(out, strings.TrimSpace(v))
+					val := strings.TrimSpace(v)
+					if key == "remote" {
+						if norm := NormalizeGitRemoteURL(val); norm != "" {
+							val = norm
+						}
+					}
+					out = append(out, val)
 					break
 				}
 			}

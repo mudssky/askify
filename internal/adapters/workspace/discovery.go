@@ -498,12 +498,18 @@ func scanWorkspaceIncremental(
 	seenKeys := map[string]bool{}
 	staleCutoff := now.AddDate(0, 0, -defaultSpecStaleDays)
 
+	// taskJSONParserVersion 在 task.json 解析规则升级时递增，保证存量任务文件自动增量重解析一次。
+	const taskJSONParserVersion = "v2:"
+
 	isUnchangedLocal := func(kind, rel string, size, mtime int64) (FileStateEntry, bool) {
 		if existingLocal == nil {
 			return FileStateEntry{}, false
 		}
 		prev, ok := existingLocal[fileStateKey(kind, rel)]
 		if !ok {
+			return FileStateEntry{}, false
+		}
+		if kind == "task_json" && !strings.HasPrefix(prev.ContentHash, taskJSONParserVersion) {
 			return FileStateEntry{}, false
 		}
 		return prev, prev.SizeBytes == size && prev.MtimeNs == mtime && prev.ContentHash != ""
@@ -592,8 +598,8 @@ func scanWorkspaceIncremental(
 		if err != nil {
 			continue
 		}
-		// 把 docRelPaths 并入任务哈希，保证增删文档时远端同步也能刷新任务 docs 列表。
-		tHash := sha256Hex(append(append([]byte{}, rawBytes...), []byte("\n"+strings.Join(docRelPaths, "|"))...))
+		// 把 docRelPaths 与解析版本号并入任务哈希，保证增删文档或解析器升级时本地/远端同步都能刷新任务字段。
+		tHash := taskJSONParserVersion + sha256Hex(append(append([]byte{}, rawBytes...), []byte("\n"+strings.Join(docRelPaths, "|"))...))
 		if isUnchangedRemote("task_json", cand.relDir, tHash) {
 			continue
 		}

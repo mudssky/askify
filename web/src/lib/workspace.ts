@@ -458,11 +458,12 @@ function buildTaskSearchHaystack(task: WorkspaceTaskNode): string {
 
 /**
  * 提取任务所属的仓库路径列表（大小写去重）：
- * - 优先纳入任务自身的 repos 字段（本地多仓任务或已投影仓库路径）；
- * - 若存在带项目前缀的 external_id（如 group/repo#123），自动提取 # 之前的仓库路径，无需等待重新同步即可按仓库筛选。
+ * - 优先纳入任务自身的 repos 字段（本地多仓 meta.fernflow.repos 或已投影仓库路径）；
+ * - 若存在带项目前缀的 external_id（如 group/repo#123），自动提取 # 之前的仓库路径；
+ * - 若以上均为空且为本地任务，则自动回退到所属本地工作区名称（如 apps/xdl、dev-workspace），使单仓工作区任务也能按仓库筛选。
  */
 export function extractTaskRepos(
-  task: Pick<WorkspaceTaskNode, 'repos' | 'external_id'>,
+  task: Pick<WorkspaceTaskNode, 'repos' | 'external_id' | 'source_kind' | 'workspace_name'>,
 ): string[] {
   const seen = new Set<string>()
   const out: string[] = []
@@ -485,6 +486,13 @@ export function extractTaskRepos(
   const hashIdx = eid.indexOf('#')
   if (hashIdx > 0) {
     push(eid.slice(0, hashIdx))
+  }
+  if (out.length === 0) {
+    const src = (task.source_kind ?? '').trim().toLowerCase()
+    const isExternal = src === 'gitlab' || src === 'gitea' || src === 'github'
+    if (!isExternal && task.workspace_name) {
+      push(task.workspace_name)
+    }
   }
   return out
 }

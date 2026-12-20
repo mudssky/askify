@@ -846,6 +846,32 @@ export function WorkspaceView({
     [taskFacets.assignees],
   )
 
+  // 按当前视图真实可用维度自适应显隐筛选项，避免无数据或单一固定值的空下拉占空间
+  const showRepoFilter =
+    taskFilter.repos.length > 0 ||
+    (repoSelectOptions.length > 0 &&
+      !(
+        repoSelectOptions.length === 1 &&
+        facetSourceTasks.length > 0 &&
+        (taskFacets.repos[0]?.count ?? 0) >= facetSourceTasks.length
+      ))
+  const showSourceFilter = taskFilter.sources.length > 0 || sourceSelectOptions.length > 1
+  const showStatusFilter = taskFilter.statuses.length > 0 || statusSelectOptions.length > 1
+  const showPriorityFilter = taskFilter.priorities.length > 0 || prioritySelectOptions.length > 0
+  const showLabelFilter = taskFilter.labels.length > 0 || labelSelectOptions.length > 0
+  // 本地工作区（FernFlow / Trellis）无团队分工概念，隐藏「负责人」筛选，仅外部 Issues 分区或已选中时展示
+  const showAssigneeFilter =
+    taskFilter.assignees.length > 0 ||
+    (effectivePartition === 'external' && assigneeSelectOptions.length > 0)
+  const hasAnyDimensionFilter =
+    showRepoFilter ||
+    showSourceFilter ||
+    showStatusFilter ||
+    showPriorityFilter ||
+    showLabelFilter ||
+    showAssigneeFilter
+  const showLabelKanbanToggle = labelSelectOptions.length > 0 || boardPrefs.groupMode === 'label'
+
   const filteredSpecs = useMemo(() => {
     if (!overview) {
       return []
@@ -1599,8 +1625,8 @@ export function WorkspaceView({
                   </div>
                 )}
 
-                {/* 看板分组模式：按标准状态 4 列 vs 按自定义标签列 */}
-                {taskScope === 'active' && taskLayout === 'kanban' && (
+                {/* 看板分组模式：按标准状态 4 列 vs 按自定义标签列（当前视图无标签且未切入标签列时隐藏） */}
+                {taskScope === 'active' && taskLayout === 'kanban' && showLabelKanbanToggle && (
                   <div className="relative flex items-center gap-1.5">
                     <div
                       className="inline-flex items-center rounded-md border p-0.5 text-xs"
@@ -1879,58 +1905,72 @@ export function WorkspaceView({
                 )}
               </div>
 
-              <div className="h-4 w-px shrink-0" style={{ background: 'var(--ab-border)' }} />
+              {hasAnyDimensionFilter && (
+                <div className="h-4 w-px shrink-0" style={{ background: 'var(--ab-border)' }} />
+              )}
 
-              {/* 多维多选下拉控件 */}
-              <SearchableMultiSelect
-                label="仓库"
-                options={repoSelectOptions}
-                values={taskFilter.repos}
-                onChange={(repos) => updateTaskFilter({ repos })}
-                searchPlaceholder="搜索仓库或项目路径…"
-                emptyText="当前视图暂无仓库"
-                popoverClassName="w-[min(92vw,360px)]"
-              />
-              <SearchableMultiSelect
-                label="来源"
-                options={sourceSelectOptions}
-                values={taskFilter.sources}
-                onChange={(sources) => updateTaskFilter({ sources })}
-                searchPlaceholder="搜索任务来源…"
-                emptyText="暂无来源"
-              />
-              <SearchableMultiSelect
-                label="状态"
-                options={statusSelectOptions}
-                values={taskFilter.statuses}
-                onChange={(statuses) => updateTaskFilter({ statuses })}
-                searchPlaceholder="搜索任务状态…"
-                emptyText="暂无状态"
-              />
-              <SearchableMultiSelect
-                label="优先级"
-                options={prioritySelectOptions}
-                values={taskFilter.priorities}
-                onChange={(priorities) => updateTaskFilter({ priorities })}
-                searchPlaceholder="搜索优先级…"
-                emptyText="暂无优先级"
-              />
-              <SearchableMultiSelect
-                label="标签"
-                options={labelSelectOptions}
-                values={taskFilter.labels}
-                onChange={(labels) => updateTaskFilter({ labels })}
-                searchPlaceholder="搜索标签…"
-                emptyText="当前视图暂无标签"
-              />
-              <SearchableMultiSelect
-                label="负责人"
-                options={assigneeSelectOptions}
-                values={taskFilter.assignees}
-                onChange={(assignees) => updateTaskFilter({ assignees })}
-                searchPlaceholder="搜索负责人…"
-                emptyText="暂无负责人"
-              />
+              {/* 多维多选下拉控件：仅展示当前视图存在有效选项（或已选中值）的维度 */}
+              {showRepoFilter && (
+                <SearchableMultiSelect
+                  label="仓库"
+                  options={repoSelectOptions}
+                  values={taskFilter.repos}
+                  onChange={(repos) => updateTaskFilter({ repos })}
+                  searchPlaceholder="搜索仓库或项目路径…"
+                  emptyText="当前视图暂无仓库"
+                  popoverClassName="w-[min(92vw,360px)]"
+                />
+              )}
+              {showSourceFilter && (
+                <SearchableMultiSelect
+                  label="来源"
+                  options={sourceSelectOptions}
+                  values={taskFilter.sources}
+                  onChange={(sources) => updateTaskFilter({ sources })}
+                  searchPlaceholder="搜索任务来源…"
+                  emptyText="暂无来源"
+                />
+              )}
+              {showStatusFilter && (
+                <SearchableMultiSelect
+                  label="状态"
+                  options={statusSelectOptions}
+                  values={taskFilter.statuses}
+                  onChange={(statuses) => updateTaskFilter({ statuses })}
+                  searchPlaceholder="搜索任务状态…"
+                  emptyText="暂无状态"
+                />
+              )}
+              {showPriorityFilter && (
+                <SearchableMultiSelect
+                  label="优先级"
+                  options={prioritySelectOptions}
+                  values={taskFilter.priorities}
+                  onChange={(priorities) => updateTaskFilter({ priorities })}
+                  searchPlaceholder="搜索优先级…"
+                  emptyText="暂无优先级"
+                />
+              )}
+              {showLabelFilter && (
+                <SearchableMultiSelect
+                  label="标签"
+                  options={labelSelectOptions}
+                  values={taskFilter.labels}
+                  onChange={(labels) => updateTaskFilter({ labels })}
+                  searchPlaceholder="搜索标签…"
+                  emptyText="当前视图暂无标签"
+                />
+              )}
+              {showAssigneeFilter && (
+                <SearchableMultiSelect
+                  label="负责人"
+                  options={assigneeSelectOptions}
+                  values={taskFilter.assignees}
+                  onChange={(assignees) => updateTaskFilter({ assignees })}
+                  searchPlaceholder="搜索负责人…"
+                  emptyText="暂无负责人"
+                />
+              )}
             </div>
 
             {/* 独立次行：已选筛选条件芯片条（绝不覆盖或挤占主筛选行） */}

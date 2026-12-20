@@ -814,6 +814,25 @@ func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
 	if repoMulti.Total != 6 {
 		t.Fatalf("expected 6 deduplicated tasks across both repos (5+1), got %d", repoMulti.Total)
 	}
+
+	// 验证本地任务 meta.fernflow.repos 对象数组解析及单仓工作区名回退筛选
+	parsedNode, ok := parseTaskBytes(
+		[]byte(`{"id":"multi-repo-task","title":"多仓任务","status":"in_progress","meta":{"fernflow":{"repos":[{"path":"agents/agent-bench","remote":"https://git.example.com/org/agent-bench.git"}]}}}`),
+		taskDirCandidate{relDir: "12-20-multi", dirName: "12-20-multi"},
+		nil,
+		now,
+		FrameworkFernFlow,
+	)
+	if !ok || len(parsedNode.Repos) != 1 || parsedNode.Repos[0] != "agents/agent-bench" {
+		t.Fatalf("expected meta.fernflow.repos path extracted, got ok=%v repos=%+v", ok, parsedNode.Repos)
+	}
+	localByWsName, err := st.ListTasks(LocalWorkspacesID, TaskFilter{Repos: []string{"Local App"}})
+	if err != nil {
+		t.Fatalf("ListTasks(__local__, repos=Local App): %v", err)
+	}
+	if localByWsName.Total != 1 || localByWsName.Tasks[0].ID != "local-1" {
+		t.Fatalf("expected local task without repos to match workspace_name fallback, got total=%d tasks=%+v", localByWsName.Total, localByWsName.Tasks)
+	}
 }
 
 func mustWriteFile(t *testing.T, path, content string) {

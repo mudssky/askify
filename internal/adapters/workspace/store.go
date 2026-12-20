@@ -1450,9 +1450,12 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 	if repos := normalizeFilterValues(filter.Repos, false); len(repos) > 0 {
 		ph := makeSQLPlaceholders(len(repos))
 		where = append(where, fmt.Sprintf(
-			`(EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(t.repos_json) THEN t.repos_json ELSE '[]' END) WHERE LOWER(TRIM(value)) IN (%s)) OR (INSTR(t.external_id, '#') > 1 AND LOWER(TRIM(SUBSTR(t.external_id, 1, INSTR(t.external_id, '#') - 1))) IN (%s)))`,
-			ph, ph,
+			`(EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(t.repos_json) THEN t.repos_json ELSE '[]' END) WHERE LOWER(TRIM(value)) IN (%s)) OR (INSTR(t.external_id, '#') > 1 AND LOWER(TRIM(SUBSTR(t.external_id, 1, INSTR(t.external_id, '#') - 1))) IN (%s)) OR ((TRIM(t.repos_json) = '' OR TRIM(t.repos_json) = '[]') AND INSTR(t.external_id, '#') <= 1 AND %s AND LOWER(TRIM(COALESCE(w.name, ''))) IN (%s)))`,
+			ph, ph, localWorkspaceFilterCond, ph,
 		))
+		for _, r := range repos {
+			args = append(args, r)
+		}
 		for _, r := range repos {
 			args = append(args, r)
 		}
