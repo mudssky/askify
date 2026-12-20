@@ -23,14 +23,22 @@ import {
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
 import { copyToClipboard } from '../lib/clipboard'
+import {
+  GITLAB_SANITIZE_SCHEMA,
+  preprocessGitLabMarkdown,
+  type MarkdownFlavor,
+} from '../lib/markdown'
 
 interface MarkdownViewProps {
   content: string
   className?: string
+  flavor?: MarkdownFlavor
 }
 
 /**
@@ -478,21 +486,58 @@ function CodeBlock({
 /**
  * 统一 Markdown 渲染器（GFM 表格/任务列表 + KaTeX 数学公式 + Obsidian pele 懒加载图表含缩放/全屏灯箱 + rehype-highlight 代码高亮），
  * 100% 离线打包，样式跟随 --ab-* 三套皮肤语义变量。
+ * 仅当 flavor="gitlab" 时启用 GitLab 注释清理与安全 HTML 折叠块（<details>/<summary>）渲染，默认完全保持原管道不变。
  */
-export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
+export function MarkdownView({
+  content,
+  className = '',
+  flavor = 'default',
+}: MarkdownViewProps) {
+  const isGitLab = flavor === 'gitlab'
+  const preparedContent = useMemo(
+    () => (isGitLab ? preprocessGitLabMarkdown(content) : content),
+    [content, isGitLab],
+  )
+  const rehypePlugins = useMemo(
+    () =>
+      isGitLab
+        ? [
+            rehypeRaw,
+            [rehypeSanitize, GITLAB_SANITIZE_SCHEMA] as [
+              typeof rehypeSanitize,
+              typeof GITLAB_SANITIZE_SCHEMA,
+            ],
+            rehypeKatex,
+            [rehypeHighlight, { ignoreMissing: true, plainText: ['mermaid'] }] as [
+              typeof rehypeHighlight,
+              { ignoreMissing: boolean; plainText: string[] },
+            ],
+          ]
+        : [
+            rehypeKatex,
+            [rehypeHighlight, { ignoreMissing: true, plainText: ['mermaid'] }] as [
+              typeof rehypeHighlight,
+              { ignoreMissing: boolean; plainText: string[] },
+            ],
+          ],
+    [isGitLab],
+  )
+
   return (
     <div className={`ab-markdown ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[
-          rehypeKatex,
-          [rehypeHighlight, { ignoreMissing: true, plainText: ['mermaid'] }],
-        ]}
+        rehypePlugins={rehypePlugins}
         components={{
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer">
               {children}
             </a>
+          ),
+          table: ({ children }) => (
+            <div className="ab-md-table-wrap">
+              <table>{children}</table>
+            </div>
           ),
           pre: ({ children }) => {
             const child = Array.isArray(children) ? children[0] : children
@@ -516,7 +561,7 @@ export function MarkdownView({ content, className = '' }: MarkdownViewProps) {
           },
         }}
       >
-        {content}
+        {preparedContent}
       </ReactMarkdown>
     </div>
   )

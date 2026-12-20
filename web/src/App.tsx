@@ -24,6 +24,7 @@ import {
   fetchWorkspaces,
   fetchWorkspaceSyncProgress,
   notifyDesktopMainReady,
+  openDesktopExternalURL,
   submitFeedback,
   subscribeDesktopEvents,
   subscribeEvents,
@@ -278,6 +279,55 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (raf2) window.cancelAnimationFrame(raf2)
     }
   }, [])
+
+  // 桌面壳 WebView（macOS WKWebView / Windows WebView2）默认不会把 target="_blank" 交给系统浏览器，
+  // 捕获阶段统一拦截外部链接与新窗口链接，改由本地网关 /_desktop/api/open-url 唤起系统默认浏览器。
+  useEffect(() => {
+    if (!isDesktopShell) {
+      return
+    }
+    const handleExternalLinkClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return
+      }
+      const target = event.target
+      if (!(target instanceof Element)) {
+        return
+      }
+      const anchor = target.closest('a[href]')
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute('download')) {
+        return
+      }
+      const rawHref = anchor.getAttribute('href')?.trim() ?? ''
+      if (!rawHref || rawHref.startsWith('#')) {
+        return
+      }
+      let parsed: URL
+      try {
+        parsed = new URL(anchor.href, window.location.href)
+      } catch {
+        return
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return
+      }
+      const isExternal = parsed.origin !== window.location.origin
+      const isNewWindow = anchor.target === '_blank'
+      if (!isExternal && !isNewWindow) {
+        return
+      }
+      event.preventDefault()
+      void openDesktopExternalURL(parsed.href).then((ok) => {
+        if (!ok) {
+          window.open(parsed.href, '_blank', 'noopener,noreferrer')
+        }
+      })
+    }
+    document.addEventListener('click', handleExternalLinkClick, true)
+    return () => {
+      document.removeEventListener('click', handleExternalLinkClick, true)
+    }
+  }, [isDesktopShell])
 
   // 记住当前主标签页，供开启可选后台低内存释放后重建主窗无缝恢复现场
   useEffect(() => {

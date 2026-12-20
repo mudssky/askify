@@ -217,3 +217,75 @@ func TestControllerDNDLockAndMultiDeviceClaimEndToEnd(t *testing.T) {
 		t.Fatalf("expected popup suppressed while screen locked, got %d", popupCount.Load())
 	}
 }
+
+func TestGatewayOpenURLSecurityAndDispatch(t *testing.T) {
+	tmp := t.TempDir()
+	var opened atomic.Value
+
+	ctrl := NewController(Options{
+		ConfigPath: filepath.Join(tmp, "config.json"),
+		DataDir:    filepath.Join(tmp, "data"),
+		OnOpenURL: func(rawURL string) error {
+			opened.Store(rawURL)
+			return nil
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := ctrl.Start(ctx); err != nil {
+		t.Fatalf("ctrl.Start: %v", err)
+	}
+	defer func() {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stopCancel()
+		_ = ctrl.Shutdown(stopCtx)
+	}()
+
+	gwURL := ctrl.GatewayURL()
+
+	// 1. 合法 https 链接应成功转发至 OnOpenURL
+	req, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/open-url", bytes.NewBufferString(`{"url":"https://gitlab.example.com/team/app/-/issues/42"}`))
+	req.Header.Set("Origin", gwURL)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /_desktop/api/open-url valid https failed: err=%v resp=%v", err, resp)
+	}
+	_ = resp.Body.Close()
+	if got, _ := opened.Load().(string); got != "https://gitlab.example.com/team/app/-/issues/42" {
+		t.Fatalf("expected opened url to match, got %q", got)
+	}
+
+	// 2. 危险协议必须返回 400 且绝不触发 OnOpenURL
+	for _, bad := range []string{`javascript:alert(1)`, `file:///etc/passwd`, `ftp://example.com/a`, ``} {
+		opened.Store("")
+		body, _ := json.Marshal(map[string]string{"url": bad})
+		badReq, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/open-url", bytes.NewReader(body))
+		badReq.Header.Set("Origin", gwURL)
+		badReq.Header.Set("Content-Type", "application/json")
+		badResp, err := http.DefaultClient.Do(badReq)
+		if err != nil {
+			t.Fatalf("POST /_desktop/api/open-url (%q): %v", bad, err)
+		}
+		_ = badResp.Body.Close()
+		if badResp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 for bad url %q, got %d", bad, badResp.StatusCode)
+		}
+		if got, _ := opened.Load().(string); got != "" {
+			t.Fatalf("bad url %q should not invoke OnOpenURL, got %q", bad, got)
+		}
+	}
+
+	// 3. 非同源 Origin 必须被 verifyDesktopMutation 拦截
+	csrfReq, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/open-url", bytes.NewBufferString(`{"url":"https://example.com"}`))
+	csrfReq.Header.Set("Origin", "https://evil.example.com")
+	csrfReq.Header.Set("Content-Type", "application/json")
+	csrfResp, err := http.DefaultClient.Do(csrfReq)
+	if err != nil {
+		t.Fatalf("POST /_desktop/api/open-url csrf: %v", err)
+	}
+	_ = csrfResp.Body.Close()
+	if csrfResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin open-url, got %d", csrfResp.StatusCode)
+	}
+}

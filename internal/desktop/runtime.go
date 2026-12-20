@@ -158,6 +158,7 @@ type Options struct {
 	OnMainReady           func()
 	OnDragPopup           func()
 	OnOpenMain            func(itemID string)
+	OnOpenURL             func(rawURL string) error
 	OnDismissPopup        func()
 	OnReleaseMemory       func(target string)
 	OnMemoryPolicyChanged func()
@@ -203,6 +204,7 @@ type Controller struct {
 	onMainReady           func()
 	onDragPopup           func()
 	onOpenMain            func(string)
+	onOpenURL             func(string) error
 	onDismissPopup        func()
 	onReleaseMemory       func(string)
 	onMemoryPolicyChanged func()
@@ -275,6 +277,7 @@ func NewController(opts Options) *Controller {
 		onMainReady:           opts.OnMainReady,
 		onDragPopup:           opts.OnDragPopup,
 		onOpenMain:            opts.OnOpenMain,
+		onOpenURL:             opts.OnOpenURL,
 		onDismissPopup:        opts.OnDismissPopup,
 		onReleaseMemory:       opts.OnReleaseMemory,
 		onMemoryPolicyChanged: opts.OnMemoryPolicyChanged,
@@ -640,11 +643,26 @@ func (c *Controller) TriggerTestPopup(kind ...string) PopupEvent {
 	return ev
 }
 
+// ErrInvalidExternalURL 表示外部链接未通过 http/https 安全协议校验。
+var ErrInvalidExternalURL = errors.New("invalid external url")
+
 // RequestOpenMain 请求宿主外壳唤起并聚焦主工作台窗口，可选定位到指定条目 ID。
 func (c *Controller) RequestOpenMain(itemID string) {
 	if c.onOpenMain != nil {
 		c.onOpenMain(strings.TrimSpace(itemID))
 	}
+}
+
+// RequestOpenURL 校验并请求宿主外壳使用系统默认浏览器打开外部 http/https 链接。
+func (c *Controller) RequestOpenURL(rawURL string) error {
+	trimmed := strings.TrimSpace(rawURL)
+	if err := core.ValidateURLRef(trimmed); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidExternalURL, err)
+	}
+	if c.onOpenURL == nil {
+		return errors.New("desktop browser opener is not configured")
+	}
+	return c.onOpenURL(trimmed)
 }
 
 // RequestDismissPopup 请求宿主外壳隐藏当前自绘浮窗。

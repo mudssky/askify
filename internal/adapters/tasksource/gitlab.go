@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -773,8 +774,15 @@ func firstNonEmptyStr(vals ...string) string {
 	return ""
 }
 
+var (
+	reHTMLComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+	reHTMLTag     = regexp.MustCompile(`</?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?>`)
+)
+
 func summarizeDescription(raw string, maxRunes int) string {
-	cleaned := strings.TrimSpace(raw)
+	cleaned := reHTMLComment.ReplaceAllString(raw, "\n")
+	cleaned = reHTMLTag.ReplaceAllString(cleaned, " ")
+	cleaned = strings.TrimSpace(cleaned)
 	if cleaned == "" {
 		return ""
 	}

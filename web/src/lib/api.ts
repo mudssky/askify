@@ -144,6 +144,23 @@ export async function updateDesktopPrefs(patch: {
 }
 
 /**
+ * 请求桌面壳使用操作系统默认浏览器打开外部 http/https 链接（规避 WKWebView / WebView2 拦截 target="_blank"）。
+ */
+export async function openDesktopExternalURL(url: string): Promise<boolean> {
+  try {
+    const resp = await fetch('/_desktop/api/open-url', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    })
+    return resp.ok
+  } catch {
+    return false
+  }
+}
+
+/**
  * 通知桌面壳主窗前端已完成首帧绘制，可立即 Show() 窗口以消除打开瞬间白屏。
  */
 export async function notifyDesktopMainReady(): Promise<void> {

@@ -544,7 +544,20 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           linkBtn.appendChild(createIcon('externalLink', 12))
           linkBtn.appendChild(el('span', undefined, '查看链接'))
           linkBtn.addEventListener('click', () => {
-            window.open(safeExternalUrl, '_blank', 'noopener,noreferrer')
+            void fetch('/_desktop/api/open-url', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ url: safeExternalUrl }),
+            })
+              .then((resp) => {
+                if (!resp.ok) {
+                  window.open(safeExternalUrl, '_blank', 'noopener,noreferrer')
+                }
+              })
+              .catch(() => {
+                window.open(safeExternalUrl, '_blank', 'noopener,noreferrer')
+              })
             handleDismiss()
           })
           actions.appendChild(linkBtn)

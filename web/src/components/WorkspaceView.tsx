@@ -3164,7 +3164,12 @@ export function WorkspaceView({
                   {docError}
                 </div>
               ) : activeDoc ? (
-                <MarkdownView content={activeDoc.content} />
+                <MarkdownView
+                  content={activeDoc.content}
+                  flavor={
+                    drawerCtx.task?.source_kind?.toLowerCase() === 'gitlab' ? 'gitlab' : 'default'
+                  }
+                />
               ) : (
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
                   该任务暂未同步可预览的 Markdown 文档

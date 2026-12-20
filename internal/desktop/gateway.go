@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -95,6 +96,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/prefs", gw.handlePrefs)
 	mux.HandleFunc("POST /_desktop/api/test-popup", gw.handleTestPopup)
 	mux.HandleFunc("POST /_desktop/api/open-main", gw.handleOpenMain)
+	mux.HandleFunc("POST /_desktop/api/open-url", gw.handleOpenURL)
 	mux.HandleFunc("POST /_desktop/api/dismiss-popup", gw.handleDismissPopup)
 	mux.HandleFunc("POST /_desktop/api/main/ready", gw.handleMainReady)
 	mux.HandleFunc("POST /_desktop/api/popup/ready", gw.handlePopupReady)
@@ -244,6 +246,28 @@ func (g *gatewayServer) handleOpenMain(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
 	}
 	g.ctrl.RequestOpenMain(payload.ItemID)
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handleOpenURL(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid open-url payload"})
+		return
+	}
+	if err := g.ctrl.RequestOpenURL(payload.URL); err != nil {
+		if errors.Is(err, ErrInvalidExternalURL) {
+			writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
 	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

@@ -412,3 +412,14 @@ func TestGitLabProviderErrorHandlingAndNoTokenLeak(t *testing.T) {
 		})
 	}
 }
+
+func TestSummarizeDescriptionStripsHTMLCommentsAndTags(t *testing.T) {
+	raw := "<!-- sync:start:v1 -->\n\n> **当前状态**：待处理\n\n<details>\n<summary>修改状态</summary>\n<!-- sync:list -->\n- [ ] 处理中\n</details>"
+	got := summarizeDescription(raw, 120)
+	if strings.Contains(got, "<!--") || strings.Contains(got, "<details>") || strings.Contains(got, "<summary>") {
+		t.Fatalf("expected HTML comments and tags stripped from summary, got %q", got)
+	}
+	if !strings.Contains(got, "当前状态") {
+		t.Fatalf("expected summary to retain readable text, got %q", got)
+	}
+}

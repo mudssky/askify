@@ -203,6 +203,12 @@ func main() {
 				a.Quit()
 			}
 		},
+		OnOpenURL: func(rawURL string) error {
+			if a := appPtr.Load(); a != nil {
+				return a.Browser.OpenURL(rawURL)
+			}
+			return fmt.Errorf("desktop application is not ready")
+		},
 	})
 
 	ctrl.SetScreenLockChecker(isOSScreenLocked)
