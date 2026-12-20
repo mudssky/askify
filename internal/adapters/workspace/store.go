@@ -85,11 +85,18 @@ func (s *Store) initSchema() error {
 			status        TEXT NOT NULL,
 			priority      TEXT NOT NULL DEFAULT '',
 			scope         TEXT NOT NULL DEFAULT '',
+			author        TEXT NOT NULL DEFAULT '',
 			assignee      TEXT NOT NULL DEFAULT '',
+			milestone     TEXT NOT NULL DEFAULT '',
+			labels_json   TEXT NOT NULL DEFAULT '[]',
 			parent        TEXT NOT NULL DEFAULT '',
 			repos_json    TEXT NOT NULL DEFAULT '[]',
 			branch        TEXT NOT NULL DEFAULT '',
+			source_kind   TEXT NOT NULL DEFAULT '',
+			external_id   TEXT NOT NULL DEFAULT '',
+			external_url  TEXT NOT NULL DEFAULT '',
 			created_at    TEXT NOT NULL DEFAULT '',
+			updated_at    TEXT NOT NULL DEFAULT '',
 			completed_at  TEXT NOT NULL DEFAULT '',
 			docs_json     TEXT NOT NULL DEFAULT '[]',
 			source_host   TEXT NOT NULL DEFAULT '',
@@ -175,11 +182,31 @@ func (s *Store) initSchema() error {
 	if err := s.ensureColumn("ws_workspaces", "repo_key", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("ws_tasks", "source_host", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
+	for _, col := range []struct {
+		name string
+		ddl  string
+	}{
+		{"source_host", "TEXT NOT NULL DEFAULT ''"},
+		{"source_kind", "TEXT NOT NULL DEFAULT ''"},
+		{"external_id", "TEXT NOT NULL DEFAULT ''"},
+		{"external_url", "TEXT NOT NULL DEFAULT ''"},
+		{"labels_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"author", "TEXT NOT NULL DEFAULT ''"},
+		{"milestone", "TEXT NOT NULL DEFAULT ''"},
+		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := s.ensureColumn("ws_tasks", col.name, col.ddl); err != nil {
+			return err
+		}
 	}
-	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_ws_workspaces_repo_key ON ws_workspaces(repo_key);`); err != nil {
-		return fmt.Errorf("init workspace repo_key index: %w", err)
+	for _, idxStmt := range []string{
+		`CREATE INDEX IF NOT EXISTS idx_ws_workspaces_repo_key ON ws_workspaces(repo_key);`,
+		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_source_kind ON ws_tasks(source_kind);`,
+		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_updated_at ON ws_tasks(updated_at);`,
+	} {
+		if _, err := s.db.Exec(idxStmt); err != nil {
+			return fmt.Errorf("init workspace index: %w", err)
+		}
 	}
 	return nil
 }
@@ -548,10 +575,12 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 		stmt, err := tx.Prepare(`
 			INSERT INTO ws_tasks (
 				workspace_id, rel_dir, dir_name, archived, archive_month,
-				id, name, title, description, status, priority, scope, assignee,
-				parent, repos_json, branch, created_at, completed_at, docs_json,
+				id, name, title, description, status, priority, scope,
+				author, assignee, milestone, labels_json,
+				parent, repos_json, branch, source_kind, external_id, external_url,
+				created_at, updated_at, completed_at, docs_json,
 				source_host, content_hash, mtime_ns
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(workspace_id, rel_dir) DO UPDATE SET
 				dir_name = excluded.dir_name,
 				archived = excluded.archived,
@@ -563,11 +592,18 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 				status = excluded.status,
 				priority = excluded.priority,
 				scope = excluded.scope,
+				author = excluded.author,
 				assignee = excluded.assignee,
+				milestone = excluded.milestone,
+				labels_json = excluded.labels_json,
 				parent = excluded.parent,
 				repos_json = excluded.repos_json,
 				branch = excluded.branch,
+				source_kind = excluded.source_kind,
+				external_id = excluded.external_id,
+				external_url = excluded.external_url,
 				created_at = excluded.created_at,
+				updated_at = excluded.updated_at,
 				completed_at = excluded.completed_at,
 				docs_json = excluded.docs_json,
 				source_host = CASE WHEN excluded.source_host != '' THEN excluded.source_host ELSE ws_tasks.source_host END,
@@ -693,12 +729,26 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			if taskHost == "" {
 				taskHost = strings.TrimSpace(t.SourceHost)
 			}
+			sourceKind := strings.ToLower(strings.TrimSpace(t.SourceKind))
+			if sourceKind == "" {
+				sourceKind = strings.ToLower(kind)
+			}
+			updatedAt := strings.TrimSpace(t.UpdatedAt)
+			if updatedAt == "" {
+				updatedAt = firstNonEmpty(t.CompletedAt, t.CreatedAt)
+			}
+			if updatedAt == "" && rec.MtimeNs > 0 {
+				updatedAt = time.Unix(0, rec.MtimeNs).UTC().Format(time.RFC3339)
+			}
 			reposJSON := marshalStringSliceJSON(t.Repos)
 			docsJSON := marshalStringSliceJSON(t.Docs)
+			labelsJSON := marshalStringSliceJSON(t.Labels)
 			if _, err := stmt.Exec(
 				wsID, relDir, dirName, boolToInt(t.Archived), t.ArchiveMonth,
-				t.ID, t.Name, t.Title, t.Description, t.Status, t.Priority, t.Scope, t.Assignee,
-				t.Parent, reposJSON, t.Branch, t.CreatedAt, t.CompletedAt, docsJSON,
+				t.ID, t.Name, t.Title, t.Description, t.Status, t.Priority, t.Scope,
+				strings.TrimSpace(t.Author), strings.TrimSpace(t.Assignee), strings.TrimSpace(t.Milestone), labelsJSON,
+				t.Parent, reposJSON, t.Branch, sourceKind, strings.TrimSpace(t.ExternalID), strings.TrimSpace(t.ExternalURL),
+				t.CreatedAt, updatedAt, t.CompletedAt, docsJSON,
 				taskHost, rec.ContentHash, rec.MtimeNs,
 			); err != nil {
 				return res, err
@@ -883,7 +933,120 @@ func isDocUnderSkippedDir(relPath string, skippedDirs map[string]bool) bool {
 	return false
 }
 
-// PruneLocalWorkspaces 清理在本地挂载扫描中已移除的工作区记录（保留 remote 跨机同步的工作区）。
+// DeleteWorkspace 删除单个工作区及其全部投影数据（用于移除外部任务源或手动清理失效工作区）。
+func (s *Store) DeleteWorkspace(workspaceID string) (bool, error) {
+	id := strings.TrimSpace(workspaceID)
+	if id == "" || isAllWorkspacesID(id) {
+		return false, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	var existed int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM ws_workspaces WHERE id = ?`, id).Scan(&existed); err != nil {
+		return false, err
+	}
+	if existed == 0 {
+		return false, nil
+	}
+	for _, tbl := range []string{"ws_file_state", "ws_docs", "ws_specs", "ws_tasks", "ws_events", "ws_workspaces"} {
+		col := "workspace_id"
+		if tbl == "ws_workspaces" {
+			col = "id"
+		}
+		if _, err := tx.Exec("DELETE FROM "+tbl+" WHERE "+col+" = ?", id); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	tx = nil
+	return true, nil
+}
+
+// PruneArchivedTasks 清理指定工作区的已归档任务与关联文档（olderThanDate 为空时清理全部已归档项，非空 YYYY-MM-DD 时清理早于该日期的归档项）。
+func (s *Store) PruneArchivedTasks(workspaceID, olderThanDate string) (int, int, error) {
+	id := strings.TrimSpace(workspaceID)
+	if id == "" || isAllWorkspacesID(id) {
+		return 0, 0, nil
+	}
+	cutoff := strings.TrimSpace(olderThanDate)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	where := "workspace_id = ? AND archived = 1"
+	args := []any{id}
+	if cutoff != "" {
+		where += " AND substr(COALESCE(NULLIF(completed_at, ''), NULLIF(updated_at, ''), created_at), 1, 10) < ?"
+		args = append(args, cutoff)
+	}
+
+	rows, err := s.db.Query("SELECT rel_dir FROM ws_tasks WHERE "+where, args...)
+	if err != nil {
+		return 0, 0, err
+	}
+	var relDirs []string
+	for rows.Next() {
+		var rd string
+		if scanErr := rows.Scan(&rd); scanErr == nil && rd != "" {
+			relDirs = append(relDirs, rd)
+		}
+	}
+	_ = rows.Close()
+	if len(relDirs) == 0 {
+		return 0, 0, nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	deletedTasks := 0
+	deletedDocs := 0
+	for _, rd := range relDirs {
+		if res, err := tx.Exec(`DELETE FROM ws_tasks WHERE workspace_id = ? AND rel_dir = ?`, id, rd); err != nil {
+			return 0, 0, err
+		} else if n, _ := res.RowsAffected(); n > 0 {
+			deletedTasks += int(n)
+		}
+		if res, err := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'task' AND task_rel_dir = ?`, id, rd); err != nil {
+			return 0, 0, err
+		} else if n, _ := res.RowsAffected(); n > 0 {
+			deletedDocs += int(n)
+		}
+		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_json' AND rel_path = ?`, id, rd); err != nil {
+			return 0, 0, err
+		}
+		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_doc' AND rel_path LIKE ?`, id, rd+"/%"); err != nil {
+			return 0, 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	tx = nil
+	return deletedTasks, deletedDocs, nil
+}
+
+// PruneLocalWorkspaces 清理在本地挂载扫描中已移除的工作区记录（保留 remote / external 工作区）。
 func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1061,7 +1224,80 @@ func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview
 	}, nil
 }
 
-// ListTasks 从 SQLite 按活跃/归档、月份、状态与关键词（含已同步 Markdown 正文）查询任务。
+const taskSelectColumns = `
+	t.workspace_id, COALESCE(w.name, t.workspace_id),
+	LOWER(COALESCE(NULLIF(t.source_kind, ''), w.kind, '')),
+	t.external_id, t.external_url,
+	t.rel_dir, t.dir_name, t.archived, t.archive_month,
+	t.id, t.name, t.title, t.description, t.status, t.priority,
+	t.scope, t.author, t.assignee, t.milestone, t.labels_json,
+	t.parent, t.repos_json, t.branch,
+	t.created_at,
+	COALESCE(NULLIF(t.updated_at, ''), NULLIF(t.completed_at, ''), t.created_at),
+	t.completed_at, t.docs_json, t.source_host
+`
+
+const effectiveUpdatedExpr = `COALESCE(NULLIF(t.updated_at, ''), NULLIF(t.completed_at, ''), t.created_at)`
+
+func normalizeFilterValues(vals []string, toUpper bool) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range vals {
+		v := strings.TrimSpace(raw)
+		if v == "" || strings.EqualFold(v, "all") {
+			continue
+		}
+		if toUpper {
+			v = strings.ToUpper(v)
+		} else {
+			v = strings.ToLower(v)
+		}
+		if seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}
+
+func makeSQLPlaceholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = "?"
+	}
+	return strings.Join(parts, ", ")
+}
+
+func appendTimeBoundFilter(where *[]string, args *[]any, timeExpr, raw string, isSince bool) {
+	bound := strings.TrimSpace(raw)
+	if bound == "" {
+		return
+	}
+	op := ">="
+	dateFill := "T23:59:59Z"
+	if !isSince {
+		op = "<="
+		dateFill = "T00:00:00Z"
+	}
+	if len(bound) == 10 {
+		if _, err := time.Parse("2006-01-02", bound); err == nil {
+			*where = append(*where, fmt.Sprintf("(%s != '' AND substr(%s, 1, 10) %s ?)", timeExpr, timeExpr, op))
+			*args = append(*args, bound)
+			return
+		}
+	}
+	if parsed, err := time.Parse(time.RFC3339Nano, bound); err == nil {
+		norm := parsed.UTC().Format(time.RFC3339)
+		*where = append(*where, fmt.Sprintf("(%s != '' AND (CASE WHEN length(%s) = 10 THEN %s || '%s' ELSE %s END) %s ?)", timeExpr, timeExpr, timeExpr, dateFill, timeExpr, op))
+		*args = append(*args, norm)
+	}
+}
+
+// ListTasks 从 SQLite 按活跃/归档、月份、时间范围、多维多选筛选、排序与关键词（含已同步 Markdown 正文）查询任务。
 // 当 workspaceID == AllWorkspacesID 时，聚合检索全部已同步工作区并附带所属工作区元信息。
 func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResult, error) {
 	s.mu.Lock()
@@ -1094,10 +1330,87 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		where = append(where, "t.archive_month = ?")
 		args = append(args, m)
 	}
-	if st := strings.ToLower(strings.TrimSpace(filter.Status)); st != "" && st != "all" {
-		where = append(where, "LOWER(t.status) = ?")
-		args = append(args, st)
+
+	rawStatuses := append([]string(nil), filter.Statuses...)
+	if st := strings.TrimSpace(filter.Status); st != "" && !strings.EqualFold(st, "all") {
+		rawStatuses = append(rawStatuses, st)
 	}
+	if statuses := normalizeFilterValues(rawStatuses, false); len(statuses) > 0 {
+		where = append(where, fmt.Sprintf("LOWER(t.status) IN (%s)", makeSQLPlaceholders(len(statuses))))
+		for _, v := range statuses {
+			args = append(args, v)
+		}
+	}
+
+	if sources := normalizeFilterValues(filter.Sources, false); len(sources) > 0 {
+		where = append(where, fmt.Sprintf("LOWER(COALESCE(NULLIF(t.source_kind, ''), w.kind, '')) IN (%s)", makeSQLPlaceholders(len(sources))))
+		for _, v := range sources {
+			args = append(args, v)
+		}
+	}
+
+	if priorities := normalizeFilterValues(filter.Priorities, true); len(priorities) > 0 {
+		var pConds []string
+		var namedPrios []string
+		for _, p := range priorities {
+			if p == "NONE" {
+				pConds = append(pConds, "TRIM(t.priority) = ''")
+			} else {
+				namedPrios = append(namedPrios, p)
+			}
+		}
+		if len(namedPrios) > 0 {
+			pConds = append(pConds, fmt.Sprintf("UPPER(t.priority) IN (%s)", makeSQLPlaceholders(len(namedPrios))))
+			for _, p := range namedPrios {
+				args = append(args, p)
+			}
+		}
+		if len(pConds) > 0 {
+			where = append(where, "("+strings.Join(pConds, " OR ")+")")
+		}
+	}
+
+	if labels := normalizeFilterValues(filter.Labels, false); len(labels) > 0 {
+		where = append(where, fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(t.labels_json) THEN t.labels_json ELSE '[]' END) WHERE LOWER(value) IN (%s))",
+			makeSQLPlaceholders(len(labels)),
+		))
+		for _, l := range labels {
+			args = append(args, l)
+		}
+	}
+
+	if assignees := normalizeFilterValues(filter.Assignees, false); len(assignees) > 0 {
+		var aConds []string
+		var namedAssignees []string
+		for _, a := range assignees {
+			if a == UnassignedFilterValue {
+				aConds = append(aConds, "TRIM(t.assignee) = ''")
+			} else {
+				namedAssignees = append(namedAssignees, a)
+			}
+		}
+		if len(namedAssignees) > 0 {
+			aConds = append(aConds, fmt.Sprintf("LOWER(TRIM(t.assignee)) IN (%s)", makeSQLPlaceholders(len(namedAssignees))))
+			for _, a := range namedAssignees {
+				args = append(args, a)
+			}
+		}
+		if len(aConds) > 0 {
+			where = append(where, "("+strings.Join(aConds, " OR ")+")")
+		}
+	}
+
+	timeExpr := effectiveUpdatedExpr
+	switch strings.ToLower(strings.TrimSpace(filter.TimeField)) {
+	case "created_at":
+		timeExpr = "t.created_at"
+	case "completed_at":
+		timeExpr = "t.completed_at"
+	}
+	appendTimeBoundFilter(&where, &args, timeExpr, filter.Since, true)
+	appendTimeBoundFilter(&where, &args, timeExpr, filter.Until, false)
+
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		like := "%" + strings.ToLower(q) + "%"
 		where = append(where, `(
@@ -1105,7 +1418,12 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 			LOWER(t.description) LIKE ? OR
 			LOWER(t.dir_name) LIKE ? OR
 			LOWER(t.id) LIKE ? OR
+			LOWER(t.external_id) LIKE ? OR
 			LOWER(t.scope) LIKE ? OR
+			LOWER(t.author) LIKE ? OR
+			LOWER(t.assignee) LIKE ? OR
+			LOWER(t.milestone) LIKE ? OR
+			LOWER(t.labels_json) LIKE ? OR
 			LOWER(t.repos_json) LIKE ? OR
 			LOWER(COALESCE(w.name, t.workspace_id)) LIKE ? OR
 			LOWER(t.workspace_id) LIKE ? OR
@@ -1117,7 +1435,7 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 				  AND LOWER(d.content) LIKE ?
 			)
 		)`)
-		args = append(args, like, like, like, like, like, like, like, like, like)
+		args = append(args, like, like, like, like, like, like, like, like, like, like, like, like, like, like)
 	}
 
 	whereSQL := strings.Join(where, " AND ")
@@ -1141,13 +1459,17 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		offset = 0
 	}
 
-	orderSQL := `ORDER BY t.archived ASC, t.archive_month DESC, t.completed_at DESC, t.created_at DESC, t.dir_name DESC`
-	querySQL := `
-		SELECT t.workspace_id, COALESCE(w.name, t.workspace_id),
-		       t.rel_dir, t.dir_name, t.archived, t.archive_month,
-		       t.id, t.name, t.title, t.description, t.status, t.priority,
-		       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
-		       t.created_at, t.completed_at, t.docs_json, t.source_host
+	orderSQL := `ORDER BY t.archived ASC, t.archive_month DESC, ` + effectiveUpdatedExpr + ` DESC, t.created_at DESC, t.dir_name DESC`
+	switch strings.ToLower(strings.TrimSpace(filter.Sort)) {
+	case "updated_desc":
+		orderSQL = `ORDER BY ` + effectiveUpdatedExpr + ` DESC, t.dir_name DESC`
+	case "created_desc":
+		orderSQL = `ORDER BY t.created_at DESC, t.dir_name DESC`
+	case "priority":
+		orderSQL = `ORDER BY CASE UPPER(t.priority) WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END ASC, ` + effectiveUpdatedExpr + ` DESC, t.dir_name DESC`
+	}
+
+	querySQL := `SELECT ` + taskSelectColumns + `
 		FROM ws_tasks t
 		LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
 		WHERE ` + whereSQL + ` ` + orderSQL + ` LIMIT ? OFFSET ?`
@@ -1270,27 +1592,21 @@ func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode
 		err  error
 	)
 	if isAllWorkspacesID(workspaceID) {
-		rows, err = s.db.Query(`
-			SELECT t.workspace_id, COALESCE(w.name, t.workspace_id),
-			       t.rel_dir, t.dir_name, t.archived, t.archive_month,
-			       t.id, t.name, t.title, t.description, t.status, t.priority,
-			       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
-			       t.created_at, t.completed_at, t.docs_json, t.source_host
+		rows, err = s.db.Query(
+			`SELECT `+taskSelectColumns+`
 			FROM ws_tasks t
 			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
-			WHERE t.archived = ?
-		`, boolToInt(archived))
+			WHERE t.archived = ?`,
+			boolToInt(archived),
+		)
 	} else {
-		rows, err = s.db.Query(`
-			SELECT t.workspace_id, COALESCE(w.name, t.workspace_id),
-			       t.rel_dir, t.dir_name, t.archived, t.archive_month,
-			       t.id, t.name, t.title, t.description, t.status, t.priority,
-			       t.scope, t.assignee, t.parent, t.repos_json, t.branch,
-			       t.created_at, t.completed_at, t.docs_json, t.source_host
+		rows, err = s.db.Query(
+			`SELECT `+taskSelectColumns+`
 			FROM ws_tasks t
 			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
-			WHERE t.workspace_id = ? AND t.archived = ?
-		`, workspaceID, boolToInt(archived))
+			WHERE t.workspace_id = ? AND t.archived = ?`,
+			workspaceID, boolToInt(archived),
+		)
 	}
 	if err != nil {
 		return nil, err
@@ -1491,17 +1807,20 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
 	var t TaskNode
 	var archivedInt int
-	var reposJSON, docsJSON string
+	var labelsJSON, reposJSON, docsJSON string
 	if err := rows.Scan(
 		&t.WorkspaceID, &t.WorkspaceName,
+		&t.SourceKind, &t.ExternalID, &t.ExternalURL,
 		&t.RelDir, &t.DirName, &archivedInt, &t.ArchiveMonth,
 		&t.ID, &t.Name, &t.Title, &t.Description, &t.Status, &t.Priority,
-		&t.Scope, &t.Assignee, &t.Parent, &reposJSON, &t.Branch,
-		&t.CreatedAt, &t.CompletedAt, &docsJSON, &t.SourceHost,
+		&t.Scope, &t.Author, &t.Assignee, &t.Milestone, &labelsJSON,
+		&t.Parent, &reposJSON, &t.Branch,
+		&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt, &docsJSON, &t.SourceHost,
 	); err != nil {
 		return nil, err
 	}
 	t.Archived = archivedInt != 0
+	t.Labels = unmarshalStringSliceJSON(labelsJSON)
 	t.Repos = unmarshalStringSliceJSON(reposJSON)
 	t.Docs = unmarshalStringSliceJSON(docsJSON)
 	return &t, nil

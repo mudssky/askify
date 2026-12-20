@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -465,6 +466,202 @@ func TestAllWorkspacesAggregation(t *testing.T) {
 	}
 	if evTotal != 1 || len(evs) != 1 || evs[0].WorkspaceName != "alpha-repo" {
 		t.Fatalf("unexpected aggregate events: total=%d evs=%+v", evTotal, evs)
+	}
+}
+
+func TestLegacyDBMigrationPreservesTasks(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "legacy-workspaces.db")
+	rawDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open raw legacy db: %v", err)
+	}
+	legacyDDL := []string{
+		`CREATE TABLE ws_workspaces (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			rel_path TEXT NOT NULL DEFAULT '',
+			kind TEXT NOT NULL,
+			data_dir_name TEXT NOT NULL,
+			source_host TEXT NOT NULL DEFAULT '',
+			source_mode TEXT NOT NULL DEFAULT 'local',
+			last_synced_at TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE TABLE ws_tasks (
+			workspace_id TEXT NOT NULL,
+			rel_dir TEXT NOT NULL,
+			dir_name TEXT NOT NULL,
+			archived INTEGER NOT NULL DEFAULT 0,
+			archive_month TEXT NOT NULL DEFAULT '',
+			id TEXT NOT NULL,
+			name TEXT NOT NULL,
+			title TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL,
+			priority TEXT NOT NULL DEFAULT '',
+			scope TEXT NOT NULL DEFAULT '',
+			assignee TEXT NOT NULL DEFAULT '',
+			parent TEXT NOT NULL DEFAULT '',
+			repos_json TEXT NOT NULL DEFAULT '[]',
+			branch TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT '',
+			completed_at TEXT NOT NULL DEFAULT '',
+			docs_json TEXT NOT NULL DEFAULT '[]',
+			content_hash TEXT NOT NULL DEFAULT '',
+			mtime_ns INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (workspace_id, rel_dir)
+		);`,
+		`INSERT INTO ws_workspaces (id, name, kind, data_dir_name) VALUES ('ws-old', 'legacy-repo', 'trellis', '.trellis');`,
+		`INSERT INTO ws_tasks (workspace_id, rel_dir, dir_name, id, name, title, status, created_at) VALUES ('ws-old', '12-01-old', '12-01-old', 'old', 'old', '历史任务', 'in_progress', '2026-12-01');`,
+	}
+	for _, stmt := range legacyDDL {
+		if _, err := rawDB.Exec(stmt); err != nil {
+			t.Fatalf("seed legacy schema failed: %v", err)
+		}
+	}
+	_ = rawDB.Close()
+
+	st, err := NewStore(dbPath)
+	if err != nil {
+		t.Fatalf("NewStore migration failed: %v", err)
+	}
+	defer st.Close()
+
+	res, err := st.ListTasks("ws-old", TaskFilter{})
+	if err != nil {
+		t.Fatalf("ListTasks after migration failed: %v", err)
+	}
+	if res.Total != 1 || len(res.Tasks) != 1 {
+		t.Fatalf("expected 1 preserved legacy task, got %+v", res)
+	}
+	got := res.Tasks[0]
+	if got.SourceKind != "trellis" {
+		t.Fatalf("expected fallback source_kind=trellis, got %q", got.SourceKind)
+	}
+	if got.UpdatedAt != "2026-12-01" {
+		t.Fatalf("expected fallback updated_at=2026-12-01, got %q", got.UpdatedAt)
+	}
+}
+
+func TestMultiDimensionalTaskFiltersAndSort(t *testing.T) {
+	st, err := NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer st.Close()
+
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID: "ws-local", Name: "local-repo", Kind: FrameworkFernFlow, DataDirName: ".fernflow", SourceMode: "local",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					RelDir: "12-10-a", DirName: "12-10-a", ID: "a", Name: "a", Title: "本地任务 A",
+					Status: "in_progress", Priority: "P2", Assignee: "alice",
+					Labels: []string{"backend", "API"}, CreatedAt: "2026-12-10", UpdatedAt: "2026-12-15T09:00:00Z",
+				},
+			},
+			{
+				Task: TaskNode{
+					RelDir: "archive/2026-12/12-05-done", DirName: "12-05-done", ID: "done", Name: "done", Title: "本地已归档",
+					Status: "completed", Priority: "", Archived: true, ArchiveMonth: "2026-12",
+					Labels: []string{"ops"}, CreatedAt: "2026-12-01", UpdatedAt: "2026-12-05T10:00:00Z", CompletedAt: "2026-12-05",
+				},
+			},
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("ApplySync local: %v", err)
+	}
+
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID: "src-gl-1", Name: "Example GitLab", Kind: FrameworkGitLab, DataDirName: "gitlab", SourceMode: "external",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					SourceKind: "gitlab", ExternalID: "team/app#42", ExternalURL: "https://gitlab.example.com/team/app/-/issues/42",
+					RelDir: "issue-42", DirName: "issue-42", ID: "42", Name: "issue-42", Title: "修复登录白屏",
+					Status: "blocked", Priority: "P0", Author: "bob", Assignee: "bob", Milestone: "v1.2",
+					Labels: []string{"bug", "frontend"}, CreatedAt: "2026-12-18T08:00:00Z", UpdatedAt: "2026-12-20T10:30:00Z",
+				},
+			},
+			{
+				Task: TaskNode{
+					SourceKind: "gitlab", ExternalID: "team/app#43", ExternalURL: "https://gitlab.example.com/team/app/-/issues/43",
+					RelDir: "issue-43", DirName: "issue-43", ID: "43", Name: "issue-43", Title: "补充多源筛选单测",
+					Status: "planning", Priority: "P1", Author: "bob", Assignee: "",
+					Labels: []string{"feat", "api"}, CreatedAt: "2026-12-19T08:00:00Z", UpdatedAt: "2026-12-19T11:00:00Z",
+				},
+			},
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("ApplySync gitlab: %v", err)
+	}
+
+	// 1. 多选来源 + 多选标签（大小写不敏感）
+	res, err := st.ListTasks(AllWorkspacesID, TaskFilter{
+		Sources: []string{"fernflow", "gitlab"},
+		Labels:  []string{"api"},
+		Sort:    "priority",
+	})
+	if err != nil {
+		t.Fatalf("ListTasks multi-filter: %v", err)
+	}
+	if res.Total != 2 || res.Tasks[0].ID != "43" || res.Tasks[1].ID != "a" {
+		t.Fatalf("expected [43(P1), a(P2)], got total=%d ids=%v", res.Total, []string{res.Tasks[0].ID, res.Tasks[1].ID})
+	}
+
+	// 2. 时间维度与日期边界筛选（created_at）
+	res, err = st.ListTasks(AllWorkspacesID, TaskFilter{
+		TimeField: "created_at",
+		Since:     "2026-12-18",
+		Until:     "2026-12-19",
+		Sort:      "updated_desc",
+	})
+	if err != nil {
+		t.Fatalf("ListTasks time range: %v", err)
+	}
+	if res.Total != 2 || res.Tasks[0].ID != "42" || res.Tasks[1].ID != "43" {
+		t.Fatalf("unexpected time range result: total=%d", res.Total)
+	}
+
+	// 3. 未指派负责人 + 无优先级组合筛选
+	res, err = st.ListTasks(AllWorkspacesID, TaskFilter{
+		Assignees:  []string{UnassignedFilterValue},
+		Priorities: []string{"NONE"},
+	})
+	if err != nil {
+		t.Fatalf("ListTasks unassigned+NONE: %v", err)
+	}
+	if res.Total != 1 || res.Tasks[0].ID != "done" {
+		t.Fatalf("expected only 'done' task, got %+v", res)
+	}
+
+	// 4. 按外部 ID 检索
+	res, err = st.ListTasks(AllWorkspacesID, TaskFilter{Query: "team/app#42"})
+	if err != nil {
+		t.Fatalf("ListTasks external_id query: %v", err)
+	}
+	if res.Total != 1 || res.Tasks[0].ExternalID != "team/app#42" {
+		t.Fatalf("expected match by external_id, got %+v", res)
+	}
+
+	// 5. 删除单个外部工作区不误伤本地工作区
+	deleted, err := st.DeleteWorkspace("src-gl-1")
+	if err != nil || !deleted {
+		t.Fatalf("DeleteWorkspace failed: deleted=%v err=%v", deleted, err)
+	}
+	after, err := st.ListTasks(AllWorkspacesID, TaskFilter{})
+	if err != nil {
+		t.Fatalf("ListTasks after delete: %v", err)
+	}
+	if after.Total != 2 {
+		t.Fatalf("expected 2 remaining local tasks, got %d", after.Total)
 	}
 }
 

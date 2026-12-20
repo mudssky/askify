@@ -438,17 +438,19 @@ func ParseWorkspaceSpecs(raw string) []WorkspaceMount {
 // Config 保存 agent-bench 的持久化配置（存储在 config.json）。
 // 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .agent-bench.json < ABENCH_* 环境变量 < CLI 参数。
 type Config struct {
-	Listen     string           `json:"listen,omitempty"`
-	Server     string           `json:"server,omitempty"`
-	Token      string           `json:"token,omitempty"`
-	NtfyURL    string           `json:"ntfy_url,omitempty"`
-	NtfyToken  string           `json:"ntfy_token,omitempty"`
-	PublicURL  string           `json:"public_url,omitempty"`
-	SyncOnPush bool             `json:"sync_on_push,omitempty"`
-	Workspaces []WorkspaceMount `json:"workspaces,omitempty"`
-	Storage    StorageConfig    `json:"storage,omitempty"`
-	Desktop    DesktopConfig    `json:"desktop,omitempty"`
-	Mode       ModeConfig       `json:"mode"`
+	Listen      string                 `json:"listen,omitempty"`
+	Server      string                 `json:"server,omitempty"`
+	Token       string                 `json:"token,omitempty"`
+	NtfyURL     string                 `json:"ntfy_url,omitempty"`
+	NtfyToken   string                 `json:"ntfy_token,omitempty"`
+	PublicURL   string                 `json:"public_url,omitempty"`
+	SyncOnPush  bool                   `json:"sync_on_push,omitempty"`
+	Workspaces  []WorkspaceMount       `json:"workspaces,omitempty"`
+	TaskSources []TaskSourceConfig     `json:"task_sources,omitempty"`
+	TaskBoard   TaskBoardMappingConfig `json:"task_board,omitempty"`
+	Storage     StorageConfig          `json:"storage,omitempty"`
+	Desktop     DesktopConfig          `json:"desktop,omitempty"`
+	Mode        ModeConfig             `json:"mode"`
 }
 
 // DefaultConfig 返回带默认监听地址、默认存储阈值与默认人工路由模式的配置。
@@ -556,6 +558,15 @@ func mergeConfigFile(dst *Config, path string) error {
 	}
 	if _, ok := raw["workspaces"]; ok && len(layer.Workspaces) > 0 {
 		dst.Workspaces = append([]WorkspaceMount(nil), layer.Workspaces...)
+	}
+	if _, ok := raw["task_sources"]; ok {
+		dst.TaskSources = make([]TaskSourceConfig, 0, len(layer.TaskSources))
+		for _, src := range layer.TaskSources {
+			dst.TaskSources = append(dst.TaskSources, src.Clone())
+		}
+	}
+	if _, ok := raw["task_board"]; ok {
+		dst.TaskBoard = layer.TaskBoard.Clone()
 	}
 	if _, ok := raw["storage"]; ok {
 		mergeStorage(&dst.Storage, layer.Storage)

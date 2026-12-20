@@ -245,11 +245,20 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 
 // SyncRemote 接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
 func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
+	return r.syncPayloadWithMode(payload, "remote")
+}
+
+// SyncExternal 接收外部任务源 Provider（如 GitLab / Gitea / GitHub）产出的只读投影批次并落盘 SQLite。
+func (r *Registry) SyncExternal(payload SyncPayload) (SyncResult, error) {
+	return r.syncPayloadWithMode(payload, "external")
+}
+
+func (r *Registry) syncPayloadWithMode(payload SyncPayload, sourceMode string) (SyncResult, error) {
 	start := time.Now()
 	if strings.TrimSpace(payload.Workspace.ID) == "" {
 		return SyncResult{}, errors.New("workspace.id is required")
 	}
-	payload.Workspace.SourceMode = "remote"
+	payload.Workspace.SourceMode = sourceMode
 	for _, doc := range payload.UpsertDocs {
 		if _, _, err := validateDocQuery(doc.Kind, doc.RelPath); err != nil {
 			return SyncResult{}, fmt.Errorf("invalid synced doc %s:%s: %w", doc.Kind, doc.RelPath, err)
@@ -258,9 +267,48 @@ func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
 	res, err := r.store.ApplySync(payload, r.now())
 	res.ElapsedMs = time.Since(start).Milliseconds()
 	if err == nil {
-		r.notifyChanged(res, "remote", strings.TrimSpace(payload.Workspace.SourceHost))
+		r.notifyChanged(res, sourceMode, strings.TrimSpace(payload.Workspace.SourceHost))
 	}
 	return res, err
+}
+
+// DeleteWorkspace 删除指定工作区及其在 SQLite 中投影的全部任务、Spec、文档与状态记录。
+func (r *Registry) DeleteWorkspace(workspaceID string) (bool, error) {
+	if r == nil || r.store == nil {
+		return false, nil
+	}
+	deleted, err := r.store.DeleteWorkspace(workspaceID)
+	if err != nil {
+		return false, err
+	}
+	if deleted {
+		r.notifyChanged(SyncResult{
+			WorkspacesSynced:    1,
+			TasksDeleted:        1,
+			ChangedWorkspaceIDs: []string{strings.TrimSpace(workspaceID)},
+		}, "external", "")
+	}
+	return deleted, nil
+}
+
+// PruneArchivedTasks 清理指定工作区的历史已归档任务与关联文档并广播 SSE 刷新。
+func (r *Registry) PruneArchivedTasks(workspaceID, olderThanDate string) (int, int, error) {
+	if r == nil || r.store == nil {
+		return 0, 0, nil
+	}
+	tasksDel, docsDel, err := r.store.PruneArchivedTasks(workspaceID, olderThanDate)
+	if err != nil {
+		return 0, 0, err
+	}
+	if tasksDel > 0 || docsDel > 0 {
+		r.notifyChanged(SyncResult{
+			WorkspacesSynced:    1,
+			TasksDeleted:        tasksDel,
+			DocsDeleted:         docsDel,
+			ChangedWorkspaceIDs: []string{strings.TrimSpace(workspaceID)},
+		}, "external", "")
+	}
+	return tasksDel, docsDel, nil
 }
 
 // GetHashes 返回工作区已同步的内容哈希表，供跨机 CLI 计算增量差集。
@@ -545,7 +593,7 @@ func scanWorkspaceIncremental(
 			continue
 		}
 
-		node, parsed := parseTaskBytes(rawBytes, cand, docRelPaths)
+		node, parsed := parseTaskBytes(rawBytes, cand, docRelPaths, tInfo.ModTime(), ws.kind)
 		if !parsed {
 			continue
 		}

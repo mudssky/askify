@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 var archiveMonthRe = regexp.MustCompile(`^\d{4}-(?:0[1-9]|1[0-2])$`)
@@ -19,11 +20,22 @@ type rawTaskJSON struct {
 	Status      string          `json:"status"`
 	Priority    string          `json:"priority"`
 	Scope       string          `json:"scope"`
+	Author      string          `json:"author"`
 	Assignee    string          `json:"assignee"`
+	Milestone   string          `json:"milestone"`
+	Labels      []string        `json:"labels"`
+	Tags        []string        `json:"tags"`
 	Parent      string          `json:"parent"`
 	Branch      string          `json:"branch"`
+	SourceKind  string          `json:"source_kind"`
+	ExternalID  string          `json:"external_id"`
+	ExternalURL string          `json:"external_url"`
 	CreatedAt   string          `json:"createdAt"`
+	CreatedAt2  string          `json:"created_at"`
+	UpdatedAt   string          `json:"updatedAt"`
+	UpdatedAt2  string          `json:"updated_at"`
 	CompletedAt string          `json:"completedAt"`
+	Completed2  string          `json:"completed_at"`
 	Repos       json.RawMessage `json:"repos"`
 }
 
@@ -166,7 +178,36 @@ func collectArchivedCandidates(archiveRoot string, seenRelDir map[string]bool, o
 	}
 }
 
-func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string) (TaskNode, bool) {
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func mergeUniqueLabels(groups ...[]string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, grp := range groups {
+		for _, raw := range grp {
+			label := strings.TrimSpace(raw)
+			if label == "" {
+				continue
+			}
+			key := strings.ToLower(label)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, label)
+		}
+	}
+	return out
+}
+
+func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, fileMtime time.Time, defaultSourceKind FrameworkKind) (TaskNode, bool) {
 	var raw rawTaskJSON
 	if err := json.Unmarshal(rawBytes, &raw); err != nil {
 		return TaskNode{}, false
@@ -193,9 +234,25 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string) (
 		}
 	}
 
+	createdAt := firstNonEmpty(raw.CreatedAt, raw.CreatedAt2)
+	completedAt := firstNonEmpty(raw.CompletedAt, raw.Completed2)
+	updatedAt := firstNonEmpty(raw.UpdatedAt, raw.UpdatedAt2)
+	if updatedAt == "" {
+		if !fileMtime.IsZero() {
+			updatedAt = fileMtime.UTC().Format(time.RFC3339)
+		} else {
+			updatedAt = firstNonEmpty(completedAt, createdAt)
+		}
+	}
+
+	sourceKind := strings.ToLower(strings.TrimSpace(raw.SourceKind))
+	if sourceKind == "" {
+		sourceKind = string(defaultSourceKind)
+	}
+
 	archiveMonth := cand.archiveMonth
 	if cand.archived && archiveMonth == "" {
-		for _, dateStr := range []string{raw.CompletedAt, raw.CreatedAt} {
+		for _, dateStr := range []string{completedAt, updatedAt, createdAt} {
 			if len(dateStr) >= 7 && archiveMonthRe.MatchString(dateStr[:7]) {
 				archiveMonth = dateStr[:7]
 				break
@@ -204,6 +261,9 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string) (
 	}
 
 	return TaskNode{
+		SourceKind:   sourceKind,
+		ExternalID:   strings.TrimSpace(raw.ExternalID),
+		ExternalURL:  strings.TrimSpace(raw.ExternalURL),
 		DirName:      cand.dirName,
 		RelDir:       cand.relDir,
 		ArchiveMonth: archiveMonth,
@@ -214,12 +274,16 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string) (
 		Status:       status,
 		Priority:     strings.ToUpper(strings.TrimSpace(raw.Priority)),
 		Scope:        strings.TrimSpace(raw.Scope),
+		Author:       strings.TrimSpace(raw.Author),
 		Assignee:     strings.TrimSpace(raw.Assignee),
+		Milestone:    strings.TrimSpace(raw.Milestone),
+		Labels:       mergeUniqueLabels(raw.Labels, raw.Tags),
 		Parent:       strings.TrimSpace(raw.Parent),
 		Repos:        parseTaskRepos(raw.Repos),
 		Branch:       strings.TrimSpace(raw.Branch),
-		CreatedAt:    strings.TrimSpace(raw.CreatedAt),
-		CompletedAt:  strings.TrimSpace(raw.CompletedAt),
+		CreatedAt:    createdAt,
+		UpdatedAt:    updatedAt,
+		CompletedAt:  completedAt,
 		Docs:         docPaths,
 		Archived:     cand.archived,
 	}, true
@@ -355,6 +419,7 @@ func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, T
 		Archived:      archivedCount,
 		ByStatus:      map[string]int{},
 		ByPriority:    map[string]int{},
+		BySource:      map[string]int{},
 		ArchiveMonths: []ArchiveMonthStat{},
 	}
 
@@ -367,6 +432,11 @@ func buildTaskTreeAndStats(tasks []*TaskNode, archivedCount int) ([]*TaskNode, T
 			prio = "NONE"
 		}
 		stats.ByPriority[prio]++
+		src := strings.ToLower(strings.TrimSpace(t.SourceKind))
+		if src == "" {
+			src = "local"
+		}
+		stats.BySource[src]++
 
 		cp := *t
 		cp.Children = nil

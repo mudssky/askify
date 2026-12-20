@@ -7,9 +7,15 @@ const (
 	FrameworkFernFlow FrameworkKind = "fernflow"
 	FrameworkTrellis  FrameworkKind = "trellis"
 	FrameworkHybrid   FrameworkKind = "hybrid"
+	FrameworkGitLab   FrameworkKind = "gitlab"
+	FrameworkGitea    FrameworkKind = "gitea"
+	FrameworkGitHub   FrameworkKind = "github"
 
 	// AllWorkspacesID 表示跨全部已同步工作区的全局聚合视角虚拟 ID。
 	AllWorkspacesID = "__all__"
+
+	// UnassignedFilterValue 表示筛选「未指派负责人」任务的特殊哨兵值。
+	UnassignedFilterValue = "__unassigned__"
 )
 
 // WorkspaceSummary 描述单个已同步工作区的轻量摘要（用于列表与切换器）。
@@ -32,30 +38,37 @@ type WorkspaceSummary struct {
 	EventCount    int           `json:"event_count"`
 }
 
-// TaskNode 描述一条 FernFlow / Trellis 任务（含活跃与归档）及其子任务树节点。
+// TaskNode 描述一条本地或外部任务源的任务（含活跃与归档）及其子任务树节点。
 type TaskNode struct {
 	WorkspaceID   string      `json:"workspace_id,omitempty"`
 	WorkspaceName string      `json:"workspace_name,omitempty"`
+	SourceKind    string      `json:"source_kind,omitempty"`
+	ExternalID    string      `json:"external_id,omitempty"`
+	ExternalURL   string      `json:"external_url,omitempty"`
 	DirName       string      `json:"dir_name"`
-	RelDir       string      `json:"rel_dir"`                 // 相对 tasks/ 根路径（如 12-19-foo 或 archive/2026-12/12-13-bar）
-	ArchiveMonth string      `json:"archive_month,omitempty"` // 归档月份（如 2026-12）
-	ID           string      `json:"id"`
-	Name         string      `json:"name"`
-	Title        string      `json:"title"`
-	Description  string      `json:"description,omitempty"`
-	Status       string      `json:"status"`
-	Priority     string      `json:"priority,omitempty"`
-	Scope        string      `json:"scope,omitempty"`
-	Assignee     string      `json:"assignee,omitempty"`
-	Parent       string      `json:"parent,omitempty"`
-	Repos        []string    `json:"repos,omitempty"`
-	Branch       string      `json:"branch,omitempty"`
-	CreatedAt    string      `json:"created_at,omitempty"`
-	CompletedAt  string      `json:"completed_at,omitempty"`
-	Docs         []string    `json:"docs,omitempty"` // 存在的 Markdown 文档相对路径（含 prd.md / design.md / research/*.md）
-	SourceHost   string      `json:"source_host,omitempty"`
-	Archived     bool        `json:"archived,omitempty"`
-	Children     []*TaskNode `json:"children,omitempty"`
+	RelDir        string      `json:"rel_dir"`                 // 相对 tasks/ 根路径（如 12-19-foo 或 archive/2026-12/12-13-bar）
+	ArchiveMonth  string      `json:"archive_month,omitempty"` // 归档月份（如 2026-12）
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	Title         string      `json:"title"`
+	Description   string      `json:"description,omitempty"`
+	Status        string      `json:"status"`
+	Priority      string      `json:"priority,omitempty"`
+	Scope         string      `json:"scope,omitempty"`
+	Author        string      `json:"author,omitempty"`
+	Assignee      string      `json:"assignee,omitempty"`
+	Milestone     string      `json:"milestone,omitempty"`
+	Labels        []string    `json:"labels,omitempty"`
+	Parent        string      `json:"parent,omitempty"`
+	Repos         []string    `json:"repos,omitempty"`
+	Branch        string      `json:"branch,omitempty"`
+	CreatedAt     string      `json:"created_at,omitempty"`
+	UpdatedAt     string      `json:"updated_at,omitempty"`
+	CompletedAt   string      `json:"completed_at,omitempty"`
+	Docs          []string    `json:"docs,omitempty"` // 存在的 Markdown 文档相对路径（含 prd.md / design.md / issue.md / comments.md）
+	SourceHost    string      `json:"source_host,omitempty"`
+	Archived      bool        `json:"archived,omitempty"`
+	Children      []*TaskNode `json:"children,omitempty"`
 }
 
 // ArchiveMonthStat 汇总某个归档月份下的任务数。
@@ -64,24 +77,34 @@ type ArchiveMonthStat struct {
 	Count int    `json:"count"`
 }
 
-// TaskStats 汇总工作区任务按状态、优先级与归档月份的分布。
+// TaskStats 汇总工作区任务按状态、优先级、来源与归档月份的分布。
 type TaskStats struct {
 	Total         int                `json:"total"`
 	Active        int                `json:"active"`
 	Archived      int                `json:"archived"`
 	ByStatus      map[string]int     `json:"by_status"`
 	ByPriority    map[string]int     `json:"by_priority"`
+	BySource      map[string]int     `json:"by_source,omitempty"`
 	ArchiveMonths []ArchiveMonthStat `json:"archive_months"`
 }
 
-// TaskFilter 过滤工作区任务（支持活跃/归档切换、按月过滤与标题/正文全文检索）。
+// TaskFilter 过滤工作区任务（支持活跃/归档切换、按月、时间范围、多维多选过滤、排序与正文检索）。
 type TaskFilter struct {
-	Archived *bool
-	Month    string
-	Status   string
-	Query    string
-	Limit    int
-	Offset   int
+	Archived   *bool
+	Month      string
+	Status     string // 兼容旧单值查询参数；非空时会合并进 Statuses
+	Statuses   []string
+	Sources    []string
+	Priorities []string
+	Labels     []string
+	Assignees  []string
+	TimeField  string // updated_at（默认）| created_at | completed_at
+	Since      string // YYYY-MM-DD 或 RFC3339
+	Until      string // YYYY-MM-DD 或 RFC3339
+	Sort       string // default | updated_desc | created_desc | priority
+	Query      string
+	Limit      int
+	Offset     int
 }
 
 // TaskListResult 返回分页/筛选后的任务列表与服务端真实总数。
