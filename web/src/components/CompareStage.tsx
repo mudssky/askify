@@ -29,6 +29,7 @@ import type {
 } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 import { PrototypeFrame } from './PrototypeFrame'
+import { SearchableSelect } from './SearchableSelect'
 import { SessionContextPanel } from './SessionContextPanel'
 
 interface CompareStageProps {
@@ -737,39 +738,37 @@ export function CompareStage({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span style={{ color: 'var(--ab-muted)' }}>左侧方案</span>
-                    <select
+                    <SearchableSelect
+                      ariaLabel="选择左侧对比方案"
                       value={pkLeft.id}
-                      onChange={(e) => setPkLeftId(e.target.value)}
-                      className="h-7 rounded border px-2 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
-                      }}
-                    >
-                      {candidates.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setPkLeftId}
+                      searchPlaceholder="搜索候选方案名称或备注…"
+                      emptyText="未找到匹配方案"
+                      options={candidates.map((c) => ({
+                        value: c.id,
+                        label: c.label,
+                        description: c.note,
+                        keywords: [c.id, c.ref],
+                      }))}
+                      triggerClassName="h-7 max-w-[220px]"
+                      popoverClassName="w-[280px]"
+                    />
                     <span style={{ color: 'var(--ab-muted)' }}>VS 右侧</span>
-                    <select
+                    <SearchableSelect
+                      ariaLabel="选择右侧对比方案"
                       value={pkRight.id}
-                      onChange={(e) => setPkRightId(e.target.value)}
-                      className="h-7 rounded border px-2 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
-                      }}
-                    >
-                      {candidates.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setPkRightId}
+                      searchPlaceholder="搜索候选方案名称或备注…"
+                      emptyText="未找到匹配方案"
+                      options={candidates.map((c) => ({
+                        value: c.id,
+                        label: c.label,
+                        description: c.note,
+                        keywords: [c.id, c.ref],
+                      }))}
+                      triggerClassName="h-7 max-w-[220px]"
+                      popoverClassName="w-[280px]"
+                    />
                   </div>
 
                   {canWipeCompare && (

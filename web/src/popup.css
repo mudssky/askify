@@ -16,8 +16,8 @@ body,
   padding: 0;
   background: var(--ab-surface);
   color: var(--ab-text);
-  font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  font-size: 14px;
+  font-family: var(--ab-font-sans);
+  font-size: calc(14px * var(--ab-font-scale, 1));
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -39,8 +39,15 @@ button:disabled {
 }
 
 .ab-mono {
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ab-font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }
 
 .ab-popup-shell {

@@ -17,6 +17,54 @@ export type QueueOrder = 'priority_fifo' | 'priority_lifo' | 'fifo' | 'lifo'
 
 export type ThemeName = 'sheet' | 'sepia' | 'darkroom'
 
+export type ThemeMode = ThemeName | 'system'
+
+export type LightThemeVariant = 'sheet' | 'sepia'
+
+export type AccentPreset = 'default' | 'moss' | 'cobalt' | 'amber'
+
+export type UiDensity = 'comfortable' | 'compact'
+
+export type MotionPreference = 'system' | 'normal' | 'reduced'
+
+export type UiFontPreset = 'default' | 'system' | 'reading' | 'kaiti' | 'custom'
+
+export type MonoFontPreset =
+  | 'default'
+  | 'sfmono'
+  | 'jetbrains'
+  | 'cascadia'
+  | 'fira'
+  | 'system'
+  | 'custom'
+
+export type MarkdownLineHeight = 'compact' | 'normal' | 'relaxed'
+
+export type MarkdownWidthMode = 'readable' | 'full'
+
+export type UiFontScale = 90 | 100 | 110 | 120
+
+export type MarkdownFontSize = 13 | 14 | 15 | 16 | 18
+
+export interface AppearanceSettings {
+  themeMode: ThemeMode
+  systemLightTheme: LightThemeVariant
+  accentPreset: AccentPreset
+  density: UiDensity
+  motion: MotionPreference
+  fontScale: UiFontScale
+  uiFontPreset: UiFontPreset
+  customUiFont: string
+  monoFontPreset: MonoFontPreset
+  customMonoFont: string
+  markdownFontSize: MarkdownFontSize
+  markdownLineHeight: MarkdownLineHeight
+  markdownWidth: MarkdownWidthMode
+  markdownCodeWrap: boolean
+  defaultNavState: NavRailState
+  defaultCanvasTone: CanvasWellTone
+}
+
 export type SubmitShortcut = 'ctrl_enter' | 'enter'
 
 export type NavRailState = 'rail' | 'expanded' | 'hidden'
@@ -168,6 +216,8 @@ export interface WorkspaceSummary {
 }
 
 export interface WorkspaceTaskNode {
+  workspace_id?: string
+  workspace_name?: string
   dir_name: string
   rel_dir?: string
   archive_month?: string
@@ -212,6 +262,8 @@ export interface WorkspaceTaskListResult {
 }
 
 export interface WorkspaceSpecDoc {
+  workspace_id?: string
+  workspace_name?: string
   rel_path: string
   title: string
   status: string
@@ -260,6 +312,8 @@ export interface WorkspaceSpecReport {
 }
 
 export interface WorkspaceTelemetryEvent {
+  workspace_id?: string
+  workspace_name?: string
   schema_version: number
   event_id: string
   ts: string
@@ -389,6 +443,17 @@ export type DesktopPopupPosition =
 
 export type DesktopPopupKind = 'item' | 'notice' | 'test'
 
+export type DesktopBackgroundMemoryMode = 'keep' | 'idle' | 'aggressive'
+
+export type DesktopWindowLifecycleState = 'active' | 'hidden' | 'released'
+
+export interface DesktopClientEvent {
+  type: 'desktop.focus_item' | 'desktop.navigate_tab' | string
+  item_id?: string
+  tab?: string
+  timestamp?: string
+}
+
 export interface DesktopCacheStats {
   dir: string
   entry_count: number
@@ -441,6 +506,12 @@ export interface DesktopStatus {
   popup_position: DesktopPopupPosition
   ask_popup_position?: DesktopPopupPosition
   notify_popup_position?: DesktopPopupPosition
+  theme?: ThemeName
+  background_memory_mode?: DesktopBackgroundMemoryMode
+  idle_release_minutes?: number
+  popup_idle_release?: boolean
+  main_window_state?: DesktopWindowLifecycleState
+  popup_window_state?: DesktopWindowLifecycleState
   cache_max_mb?: number
   cache?: DesktopCacheStats
   local_listen?: string

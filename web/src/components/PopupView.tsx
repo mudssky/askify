@@ -21,6 +21,14 @@ import {
   submitFeedback,
 } from '../lib/api'
 import {
+  applyAppearanceToDocument,
+  getSystemPrefersDark,
+  getSystemPrefersReducedMotion,
+  loadAppearanceSettings,
+  resolveEffectiveTheme,
+  resolveReducedMotion,
+} from '../lib/appearance'
+import {
   claimSoundEvent,
   loadSoundSettings,
   playSoundCue,
@@ -37,30 +45,13 @@ import type {
   Item,
   ModeConfig,
   NoticeLevel,
-  ThemeName,
 } from '../lib/types'
 
-const THEME_STORAGE_KEY = 'agent-bench:theme'
 const NOTICE_AUTO_DISMISS_MS = 6000
 const NOTICE_TICK_MS = 50
 
 interface PopupViewProps {
   runtimeEnv: RuntimeEmbedEnv
-}
-
-function loadPopupTheme(urlTheme: ThemeName | null): ThemeName {
-  if (urlTheme) {
-    return urlTheme
-  }
-  try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    if (raw === 'sheet' || raw === 'sepia' || raw === 'darkroom') {
-      return raw
-    }
-  } catch {
-    // ignore storage restriction
-  }
-  return 'sheet'
 }
 
 function levelStyle(level: NoticeLevel | undefined): {
@@ -136,10 +127,16 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
   const soundPlayedKeyRef = useRef<string | null>(null)
   const readySentKeyRef = useRef<string | null>(null)
 
-  // 同步当前主题，与主窗保持一致（含热复用时的主题同步）
+  // 同步当前完整外观偏好，与主窗保持一致（含热复用时的主题与字体同步）
   useEffect(() => {
-    const theme = loadPopupTheme(runtimeEnv.initialTheme)
-    document.body.setAttribute('data-theme', theme)
+    const prefs = loadAppearanceSettings()
+    const effectiveTheme = resolveEffectiveTheme(
+      prefs,
+      getSystemPrefersDark(),
+      runtimeEnv.initialTheme,
+    )
+    const reducedMotion = resolveReducedMotion(prefs.motion, getSystemPrefersReducedMotion())
+    applyAppearanceToDocument(prefs, { effectiveTheme, reducedMotion })
   }, [runtimeEnv.initialTheme, refreshNonce])
 
   // 监听宿主桌面端复用的 CustomEvent 刷新信号：无需重载整套 SPA，实现无黑屏瞬时换卡

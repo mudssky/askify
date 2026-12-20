@@ -1,11 +1,34 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="sheet">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>agent-bench 通知</title>
+    <script>
+      !(function () {
+        try {
+          var bg = { sheet: '#ffffff', sepia: '#fdfbf6', darkroom: '#15181d' };
+          var params = new URLSearchParams(location.search);
+          var urlTheme = params.get('theme');
+          var raw = localStorage.getItem('agent-bench:appearance');
+          var cfg = raw ? JSON.parse(raw) : null;
+          var legacy = localStorage.getItem('agent-bench:theme');
+          var mode = (cfg && cfg.themeMode) || legacy || 'sheet';
+          var light = (cfg && cfg.systemLightTheme === 'sepia') ? 'sepia' : 'sheet';
+          var t = (urlTheme === 'sheet' || urlTheme === 'sepia' || urlTheme === 'darkroom')
+            ? urlTheme
+            : (mode === 'system'
+                ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'darkroom' : light)
+                : (bg[mode] ? mode : 'sheet'));
+          var root = document.documentElement;
+          root.setAttribute('data-theme', t);
+          root.style.backgroundColor = bg[t] || bg.sheet;
+          root.style.colorScheme = t === 'darkroom' ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body data-theme="sheet">
+  <body>
     <div id="popup-root"></div>
     <script type="module" src="/src/popup-main.ts"></script>
   </body>

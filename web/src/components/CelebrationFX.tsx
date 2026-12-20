@@ -38,6 +38,7 @@ export function celebrationLabel(kind: CelebrationKind): string {
 interface CelebrationFXProps {
   kind: CelebrationKind
   triggerKey: number
+  disabled?: boolean
 }
 
 interface Particle {
@@ -82,7 +83,7 @@ let lastPlayedTriggerKey = 0
 /**
  * 待办全部清零时的轻量 Canvas 随机惊喜特效（零第三方动画库依赖，尊重 prefers-reduced-motion）。
  */
-export function CelebrationFX({ kind, triggerKey }: CelebrationFXProps) {
+export function CelebrationFX({ kind, triggerKey, disabled = false }: CelebrationFXProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
@@ -90,10 +91,20 @@ export function CelebrationFX({ kind, triggerKey }: CelebrationFXProps) {
       return
     }
     lastPlayedTriggerKey = triggerKey
+    if (disabled) {
+      return
+    }
+    if (
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-motion') === 'reduced'
+    ) {
+      return
+    }
     if (
       typeof window !== 'undefined' &&
       window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      document.documentElement.getAttribute('data-motion') !== 'normal'
     ) {
       return
     }

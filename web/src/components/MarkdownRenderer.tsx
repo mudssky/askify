@@ -251,10 +251,17 @@ function MermaidBlock({ code }: { code: string }) {
   useEffect(() => {
     let cancelled = false
     setErrorMsg(null)
+    const rootStyle = typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null
+    const sansFont =
+      rootStyle?.getPropertyValue('--ab-font-sans').trim() ||
+      '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
+    const monoFont =
+      rootStyle?.getPropertyValue('--ab-font-mono').trim() ||
+      '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
     renderAsync(code, {
       responsive: false,
-      fontFamily: '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
-      fontFamilyMono: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontFamily: sansFont,
+      fontFamilyMono: monoFont,
       fontSize: 14,
       padding: 16,
     })

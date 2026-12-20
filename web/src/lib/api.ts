@@ -1,5 +1,7 @@
 import type {
   Candidate,
+  DesktopBackgroundMemoryMode,
+  DesktopClientEvent,
   DesktopPopupEvent,
   DesktopPopupMode,
   DesktopPopupPosition,
@@ -11,6 +13,7 @@ import type {
   Notice,
   ServerEvent,
   ServerHello,
+  ThemeName,
   UploadedBlobMeta,
   WorkspaceDocResponse,
   WorkspaceOverview,
@@ -121,11 +124,118 @@ export async function updateDesktopPrefs(patch: {
   ask_popup_position?: DesktopPopupPosition
   notify_popup_position?: DesktopPopupPosition
   cache_max_mb?: number
+  theme?: ThemeName
+  background_memory_mode?: DesktopBackgroundMemoryMode
+  idle_release_minutes?: number
+  popup_idle_release?: boolean
 }): Promise<DesktopStatus> {
   return requestJSON<DesktopStatus>('/_desktop/api/prefs', {
     method: 'POST',
     body: JSON.stringify(patch),
   })
+}
+
+/**
+ * 通知桌面壳主窗前端已完成首帧绘制，可立即 Show() 窗口以消除打开瞬间白屏。
+ */
+export async function notifyDesktopMainReady(): Promise<void> {
+  try {
+    await fetch('/_desktop/api/main/ready', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+  } catch {
+    // ignore non-desktop or legacy desktop shell
+  }
+}
+
+/**
+ * 手动请求桌面壳释放闲置/后台 WebView 内存并归还 Go 运行时空闲内存。
+ */
+export async function releaseDesktopMemory(
+  target: 'all' | 'main' | 'popup' = 'popup',
+): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/memory/release', {
+    method: 'POST',
+    body: JSON.stringify({ target }),
+  })
+}
+
+/**
+ * 订阅桌面本地回环网关 SSE 控制通道（/_desktop/api/events），
+ * 接收 desktop.focus_item / desktop.navigate_tab 等软导航事件，彻底免除点击通知时的整页白屏重载。
+ */
+export function subscribeDesktopEvents(
+  onEvent: (ev: DesktopClientEvent) => void,
+): () => void {
+  let closed = false
+  let es: EventSource | null = null
+  let retryTimer: number | null = null
+
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer)
+      retryTimer = null
+    }
+  }
+
+  const connect = () => {
+    if (closed || typeof EventSource === 'undefined') {
+      return
+    }
+    clearRetry()
+    const current = new EventSource('/_desktop/api/events', { withCredentials: true })
+    es = current
+
+    const handleDesktop = (raw: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(raw.data) as DesktopClientEvent
+        onEvent(parsed)
+      } catch {
+        // ignore malformed frame
+      }
+    }
+    current.addEventListener('desktop', handleDesktop as EventListener)
+    current.onerror = () => {
+      if (closed || es !== current) {
+        return
+      }
+      if (current.readyState === EventSource.CLOSED) {
+        current.close()
+        clearRetry()
+        retryTimer = window.setTimeout(connect, 2500)
+      }
+    }
+  }
+
+  connect()
+  return () => {
+    closed = true
+    clearRetry()
+    if (es) {
+      es.close()
+      es = null
+    }
+  }
+}
+
+/**
+ * 在已知运行于桌面壳网关环境下，静默同步当前有效皮肤给桌面壳（用于原生窗体底色防白屏）。
+ * 若对接旧版桌面壳或网络异常则静默忽略，绝不影响前端正常交互。
+ */
+export async function syncDesktopThemeBestEffort(theme: ThemeName): Promise<void> {
+  try {
+    await fetch('/_desktop/api/prefs', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme }),
+    })
+  } catch {
+    // ignore non-desktop or legacy desktop shell
+  }
 }
 
 export async function connectDesktop(payload: {

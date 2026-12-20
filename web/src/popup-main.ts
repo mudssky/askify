@@ -10,6 +10,14 @@ import {
   submitFeedback,
 } from './lib/api'
 import {
+  applyAppearanceToDocument,
+  getSystemPrefersDark,
+  getSystemPrefersReducedMotion,
+  loadAppearanceSettings,
+  resolveEffectiveTheme,
+  resolveReducedMotion,
+} from './lib/appearance'
+import {
   claimSoundEvent,
   loadSoundSettings,
   playSoundCue,
@@ -27,10 +35,8 @@ import type {
   Item,
   ModeConfig,
   NoticeLevel,
-  ThemeName,
 } from './lib/types'
 
-const THEME_STORAGE_KEY = 'agent-bench:theme'
 const NOTICE_AUTO_DISMISS_MS = 6000
 const NOTICE_TICK_MS = 50
 const TEST_ASK_DONE_CLOSE_MS = 2200
@@ -85,21 +91,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
     node.textContent = text
   }
   return node
-}
-
-function loadPopupTheme(urlTheme: ThemeName | null): ThemeName {
-  if (urlTheme) {
-    return urlTheme
-  }
-  try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    if (raw === 'sheet' || raw === 'sepia' || raw === 'darkroom') {
-      return raw
-    }
-  } catch {
-    // ignore storage restriction
-  }
-  return 'sheet'
 }
 
 function levelStyle(level: NoticeLevel | undefined): {
@@ -200,7 +191,14 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   let countdownHintEl: HTMLElement | null = null
 
   const syncTheme = () => {
-    document.body.setAttribute('data-theme', loadPopupTheme(runtimeEnv.initialTheme))
+    const prefs = loadAppearanceSettings()
+    const effectiveTheme = resolveEffectiveTheme(
+      prefs,
+      getSystemPrefersDark(),
+      runtimeEnv.initialTheme,
+    )
+    const reducedMotion = resolveReducedMotion(prefs.motion, getSystemPrefersReducedMotion())
+    applyAppearanceToDocument(prefs, { effectiveTheme, reducedMotion })
   }
 
   const clearCountdown = () => {

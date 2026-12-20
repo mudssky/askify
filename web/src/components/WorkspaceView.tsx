@@ -10,6 +10,7 @@ import {
   FileText,
   FolderGit2,
   FolderTree,
+  Globe,
   List,
   Maximize2,
   Minimize2,
@@ -25,11 +26,17 @@ import {
   triggerWorkspaceSync,
 } from '../lib/api'
 import { emitToast } from '../lib/clipboard'
+import { loadPersistedViewState, savePersistedViewState } from '../lib/viewState'
 import {
+  ALL_WORKSPACES_ID,
   filterTaskTree,
   flattenTaskTree,
   formatBytesCompact,
+  getSpecUniqueKey,
+  getTaskUniqueKey,
   groupTasksIntoKanbanColumns,
+  isAllWorkspaces,
+  resolveDefaultWorkspaceId,
   selectSpecDocs,
   shouldRefreshWorkspace,
   type KanbanColumnKey,
@@ -39,11 +46,13 @@ import type {
   WorkspaceArchiveMonthStat,
   WorkspaceDocResponse,
   WorkspaceOverview,
+  WorkspaceSpecDoc,
   WorkspaceSummary,
   WorkspaceTaskNode,
   WorkspaceTelemetryEvent,
 } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
+import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
 
 type ObserverSubTab = 'tasks' | 'specs' | 'telemetry'
 type TaskScopeTab = 'active' | 'archived'
@@ -58,6 +67,8 @@ interface WorkspaceViewProps {
 
 interface DrawerContext {
   kind: 'task' | 'spec'
+  workspaceId: string
+  workspaceName?: string
   task?: WorkspaceTaskNode
   docPaths: string[]
   activePath: string
@@ -139,7 +150,9 @@ export function WorkspaceView({
   workspaceVersion = 0,
   changedWorkspaceIds,
 }: WorkspaceViewProps) {
-  const [selectedWsId, setSelectedWsId] = useState<string>(() => workspaces[0]?.id ?? '')
+  const [selectedWsId, setSelectedWsId] = useState<string>(() =>
+    resolveDefaultWorkspaceId(workspaces, loadPersistedViewState().selectedWorkspaceId ?? ''),
+  )
   const [subTab, setSubTab] = useState<ObserverSubTab>('tasks')
   const [days, setDays] = useState<number>(90)
 
@@ -182,14 +195,14 @@ export function WorkspaceView({
   const [docError, setDocError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (workspaces.length === 0) {
-      setSelectedWsId('')
-      return
+    setSelectedWsId((prev) => resolveDefaultWorkspaceId(workspaces, prev))
+  }, [workspaces])
+
+  useEffect(() => {
+    if (selectedWsId) {
+      savePersistedViewState({ selectedWorkspaceId: selectedWsId })
     }
-    if (!workspaces.some((w) => w.id === selectedWsId)) {
-      setSelectedWsId(workspaces[0].id)
-    }
-  }, [workspaces, selectedWsId])
+  }, [selectedWsId])
 
   const closeDrawer = useCallback(() => {
     setDrawerCtx(null)
@@ -361,15 +374,15 @@ export function WorkspaceView({
   }, [workspaceVersion])
 
   const loadDocContent = useCallback(
-    async (kind: 'task' | 'spec', relPath: string) => {
-      if (!selectedWsId || !relPath) {
+    async (workspaceId: string, kind: 'task' | 'spec', relPath: string) => {
+      if (!workspaceId || isAllWorkspaces(workspaceId) || !relPath) {
         setActiveDoc(null)
         return
       }
       setDocLoading(true)
       setDocError(null)
       try {
-        const doc = await fetchWorkspaceDoc(selectedWsId, kind, relPath)
+        const doc = await fetchWorkspaceDoc(workspaceId, kind, relPath)
         setActiveDoc(doc)
       } catch (err: unknown) {
         setActiveDoc(null)
@@ -378,33 +391,43 @@ export function WorkspaceView({
         setDocLoading(false)
       }
     },
-    [selectedWsId],
+    [],
   )
 
   const openTaskDrawer = (task: WorkspaceTaskNode, initialDocPath?: string) => {
     const docs = task.docs ?? []
     const targetPath = initialDocPath || docs[0] || ''
+    const targetWsId = task.workspace_id || selectedWsId
+    const targetWsName =
+      task.workspace_name || workspaces.find((w) => w.id === targetWsId)?.name
     setDrawerCtx({
       kind: 'task',
+      workspaceId: targetWsId,
+      workspaceName: targetWsName,
       task,
       docPaths: docs,
       activePath: targetPath,
     })
     if (targetPath) {
-      void loadDocContent('task', targetPath)
+      void loadDocContent(targetWsId, 'task', targetPath)
     } else {
       setActiveDoc(null)
       setDocError(null)
     }
   }
 
-  const openSpecDrawer = (relPath: string) => {
+  const openSpecDrawer = (doc: WorkspaceSpecDoc) => {
+    const targetWsId = doc.workspace_id || selectedWsId
+    const targetWsName =
+      doc.workspace_name || workspaces.find((w) => w.id === targetWsId)?.name
     setDrawerCtx({
       kind: 'spec',
-      docPaths: [relPath],
-      activePath: relPath,
+      workspaceId: targetWsId,
+      workspaceName: targetWsName,
+      docPaths: [doc.rel_path],
+      activePath: doc.rel_path,
     })
-    void loadDocContent('spec', relPath)
+    void loadDocContent(targetWsId, 'spec', doc.rel_path)
   }
 
   const switchDrawerDoc = (nextPath: string) => {
@@ -412,7 +435,7 @@ export function WorkspaceView({
       return
     }
     setDrawerCtx({ ...drawerCtx, activePath: nextPath })
-    void loadDocContent(drawerCtx.kind, nextPath)
+    void loadDocContent(drawerCtx.workspaceId, drawerCtx.kind, nextPath)
   }
 
   const handleTriggerSync = async () => {
@@ -471,6 +494,67 @@ export function WorkspaceView({
     return selectSpecDocs(overview.specs, specTab, specQuery)
   }, [overview, specTab, specQuery])
 
+  const inAllMode = isAllWorkspaces(selectedWsId)
+
+  const workspaceTotals = useMemo(() => {
+    let active = 0
+    let archived = 0
+    let specs = 0
+    let eventsCount = 0
+    let activeWorkspaces = 0
+    for (const ws of workspaces) {
+      active += ws.active_tasks
+      archived += ws.archived_tasks
+      specs += ws.spec_count
+      eventsCount += ws.event_count
+      if (ws.active_tasks > 0) {
+        activeWorkspaces++
+      }
+    }
+    return { active, archived, specs, eventsCount, activeWorkspaces }
+  }, [workspaces])
+
+  const workspaceSelectOptions = useMemo<SearchableSelectOption[]>(() => {
+    const items: SearchableSelectOption[] = []
+    if (workspaces.length > 1) {
+      items.push({
+        value: ALL_WORKSPACES_ID,
+        label: '全部工作区',
+        badge: '全局',
+        description: `聚合 ${workspaces.length} 个已同步工作区（${workspaceTotals.activeWorkspaces} 个含活跃任务）`,
+        meta: `活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived} · Spec ${workspaceTotals.specs}`,
+        keywords: ['all', 'global', '全部', '全局', '所有', '工作区'],
+        pinned: true,
+      })
+    }
+    for (const ws of workspaces) {
+      const descParts: string[] = []
+      if (ws.rel_path && ws.rel_path !== '.' && ws.rel_path !== ws.name) {
+        descParts.push(ws.rel_path)
+      }
+      descParts.push(`${frameworkBadgeLabel(ws.kind)} · ${ws.data_dir_name}`)
+      if (ws.source_mode === 'remote' && ws.source_host) {
+        descParts.push(`@${ws.source_host}`)
+      }
+      items.push({
+        value: ws.id,
+        label: ws.name,
+        description: descParts.join(' · '),
+        meta: `活跃 ${ws.active_tasks} · 归档 ${ws.archived_tasks} · Spec ${ws.spec_count}`,
+        keywords: [
+          ws.id,
+          ws.name,
+          ws.rel_path ?? '',
+          ws.repo_key ?? '',
+          ws.source_host ?? '',
+          ws.kind,
+          frameworkBadgeLabel(ws.kind),
+        ],
+      })
+    }
+    return items
+  }, [workspaces, workspaceTotals])
+
   if (workspaces.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
@@ -484,7 +568,9 @@ export function WorkspaceView({
     )
   }
 
-  const wsSummary = overview?.workspace ?? workspaces.find((w) => w.id === selectedWsId) ?? workspaces[0]
+  const wsSummary = inAllMode
+    ? overview?.workspace
+    : (overview?.workspace ?? workspaces.find((w) => w.id === selectedWsId) ?? workspaces[0])
   const tel = overview?.telemetry
   const dailyTrend = tel?.daily_trend ?? []
   const byAction = tel?.by_action ?? []
@@ -493,43 +579,79 @@ export function WorkspaceView({
   const zeroHitDirs = tel?.zero_hit_dirs ?? []
   const availableArchiveMonths =
     archiveMonths.length > 0 ? archiveMonths : (overview?.task_stats.archive_months ?? [])
-  const activeTaskCount = overview?.task_stats.active ?? wsSummary?.active_tasks ?? 0
-  const archivedTaskCount = overview?.task_stats.archived ?? wsSummary?.archived_tasks ?? 0
+  const activeTaskCount =
+    overview?.task_stats.active ?? (inAllMode ? workspaceTotals.active : (wsSummary?.active_tasks ?? 0))
+  const archivedTaskCount =
+    overview?.task_stats.archived ??
+    (inAllMode ? workspaceTotals.archived : (wsSummary?.archived_tasks ?? 0))
   const totalTaskCount = activeTaskCount + archivedTaskCount
+  const specTotalCount =
+    overview?.specs.summary.total ?? (inAllMode ? workspaceTotals.specs : (wsSummary?.spec_count ?? 0))
+  const eventTotalCount =
+    tel?.total_events ?? (inAllMode ? workspaceTotals.eventsCount : (wsSummary?.event_count ?? 0))
+
+  const renderWorkspaceOriginChip = (wsId?: string, wsName?: string) => {
+    if (!inAllMode || !wsName) {
+      return null
+    }
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          if (wsId) {
+            setSelectedWsId(wsId)
+          }
+        }}
+        title={`点击仅查看工作区「${wsName}」`}
+        className="font-mono-tabular inline-flex max-w-[180px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[10.5px] transition-colors hover:opacity-85"
+        style={{
+          borderColor: 'var(--ab-border)',
+          background: 'var(--ab-raised)',
+          color: 'var(--ab-accent)',
+        }}
+      >
+        <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
+        <span className="truncate">{wsName}</span>
+      </button>
+    )
+  }
 
   return (
     <div
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       style={{ background: 'var(--ab-surface)' }}
     >
-      {/* 顶栏：多仓工作区选择器 + 子模块切换 + 增量同步 */}
+      {/* 顶栏：多仓带搜索工作区选择器（默认全局全部工作区） + 子模块切换 + 增量同步 */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
+        className="ab-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold">
-            <FolderGit2 className="h-4 w-4 shrink-0" style={{ color: 'var(--ab-accent)' }} />
-            <select
-              aria-label="选择观测工作区"
-              value={selectedWsId}
-              onChange={(e) => setSelectedWsId(e.target.value)}
-              className="font-mono-tabular h-7 max-w-[300px] rounded-md border px-2 text-xs font-medium outline-none"
-              style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
-              }}
-            >
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name} (活跃 {ws.active_tasks} · 归档 {ws.archived_tasks} · Spec {ws.spec_count})
-                </option>
-              ))}
-            </select>
-          </div>
+          <SearchableSelect
+            ariaLabel="选择观测工作区"
+            options={workspaceSelectOptions}
+            value={selectedWsId}
+            onChange={setSelectedWsId}
+            searchPlaceholder="搜索工作区名称、路径、框架或主机…"
+            emptyText="未找到匹配的工作区"
+            leadingIcon={
+              inAllMode ? (
+                <Globe className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+              ) : (
+                <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+              )
+            }
+            triggerClassName="h-7 max-w-[360px]"
+            popoverClassName="w-[min(92vw,420px)]"
+            footer={
+              workspaces.length > 1
+                ? `共 ${workspaces.length} 个工作区 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
+                : undefined
+            }
+          />
 
-          {wsSummary && (
+          {inAllMode ? (
             <span
               className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
               style={{
@@ -538,11 +660,45 @@ export function WorkspaceView({
                 color: 'var(--ab-muted)',
               }}
             >
-              {frameworkBadgeLabel(wsSummary.kind)} · {wsSummary.data_dir_name}
-              {wsSummary.source_mode === 'remote' && wsSummary.source_host
-                ? ` · @${wsSummary.source_host}`
+              全局视图 · {workspaces.length} 个工作区
+              {workspaceTotals.activeWorkspaces > 0
+                ? ` · ${workspaceTotals.activeWorkspaces} 仓活跃`
                 : ''}
             </span>
+          ) : (
+            <>
+              {wsSummary && (
+                <span
+                  className="font-mono-tabular rounded-full border px-2 py-0.5 text-[11px]"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  {frameworkBadgeLabel(wsSummary.kind)} · {wsSummary.data_dir_name}
+                  {wsSummary.source_mode === 'remote' && wsSummary.source_host
+                    ? ` · @${wsSummary.source_host}`
+                    : ''}
+                </span>
+              )}
+              {workspaces.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedWsId(ALL_WORKSPACES_ID)}
+                  className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-accent)',
+                  }}
+                  title="切回全部工作区全局视角"
+                >
+                  <Globe className="h-3 w-3" />
+                  <span>查看全部</span>
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -554,8 +710,8 @@ export function WorkspaceView({
             {(
               [
                 ['tasks', '任务看板', FolderTree, totalTaskCount],
-                ['specs', 'Spec 体检', BookOpen, overview?.specs.summary.total ?? wsSummary?.spec_count ?? 0],
-                ['telemetry', '调用统计', BarChart3, tel?.total_events ?? wsSummary?.event_count ?? 0],
+                ['specs', 'Spec 体检', BookOpen, specTotalCount],
+                ['telemetry', '调用统计', BarChart3, eventTotalCount],
               ] as const
             ).map(([key, label, Icon, count]) => {
               const active = subTab === key
@@ -620,7 +776,7 @@ export function WorkspaceView({
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* 任务工具栏：活跃/归档单选 + 看板/列表切换 + 状态/月份筛选 + 搜索 */}
             <div
-              className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
+              className="ab-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
               style={{ borderColor: 'var(--ab-border)' }}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -801,7 +957,7 @@ export function WorkspaceView({
 
             {/* 任务主体：活跃看板 / 活跃列表树 / 归档任务列表 */}
             {taskScope === 'active' && taskLayout === 'kanban' ? (
-              <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
+              <div className="ab-density-board flex-1 overflow-x-auto overflow-y-hidden p-4">
                 <div className="grid h-full min-w-[820px] grid-cols-4 gap-3.5">
                   {kanbanColumns.map((col) => (
                     <section
@@ -843,12 +999,16 @@ export function WorkspaceView({
                         ) : (
                           col.items.map((node) => {
                             const hasDocs = (node.docs?.length ?? 0) > 0
-                            const selected = drawerCtx?.kind === 'task' && drawerCtx.task?.dir_name === node.dir_name
+                            const taskKey = getTaskUniqueKey(node)
+                            const selected =
+                              drawerCtx?.kind === 'task' &&
+                              drawerCtx.task !== undefined &&
+                              getTaskUniqueKey(drawerCtx.task) === taskKey
                             return (
                               <article
-                                key={node.rel_dir || node.dir_name}
+                                key={taskKey}
                                 onClick={() => openTaskDrawer(node)}
-                                className="cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
+                                className="ab-density-card cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
                                 style={{
                                   borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
                                   background: selected ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
@@ -882,6 +1042,7 @@ export function WorkspaceView({
                                 )}
 
                                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                                  {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
                                   {node.scope && (
                                     <span
                                       className="font-mono-tabular rounded px-1.5 py-0.5"
@@ -962,12 +1123,16 @@ export function WorkspaceView({
                 ) : (
                   flattenedActiveTasks.map(({ node, depth }) => {
                     const stColors = statusBadgeColors(node.status)
-                    const selected = drawerCtx?.kind === 'task' && drawerCtx.task?.dir_name === node.dir_name
+                    const taskKey = getTaskUniqueKey(node)
+                    const selected =
+                      drawerCtx?.kind === 'task' &&
+                      drawerCtx.task !== undefined &&
+                      getTaskUniqueKey(drawerCtx.task) === taskKey
                     return (
                       <div
-                        key={node.rel_dir || node.dir_name}
+                        key={taskKey}
                         onClick={() => openTaskDrawer(node)}
-                        className="flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
+                        className="ab-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                         style={{
                           borderColor: 'var(--ab-rule)',
                           paddingLeft: `${16 + depth * 22}px`,
@@ -981,6 +1146,7 @@ export function WorkspaceView({
                                 ↳
                               </span>
                             )}
+                            {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
                             <span
                               className="rounded-full px-2 py-0.5 text-[11px] font-medium"
                               style={{ background: stColors.bg, color: stColors.fg }}
@@ -1085,13 +1251,16 @@ export function WorkspaceView({
                   <>
                     {archiveTasks.map((node) => {
                       const stColors = statusBadgeColors(node.status)
-                      const key = node.rel_dir || node.dir_name
-                      const selected = drawerCtx?.kind === 'task' && (drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name) === key
+                      const key = getTaskUniqueKey(node)
+                      const selected =
+                        drawerCtx?.kind === 'task' &&
+                        drawerCtx.task !== undefined &&
+                        getTaskUniqueKey(drawerCtx.task) === key
                       return (
                         <div
                           key={key}
                           onClick={() => openTaskDrawer(node)}
-                          className="flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
+                          className="ab-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                           style={{
                             borderColor: 'var(--ab-rule)',
                             background: selected ? 'var(--ab-accent-soft)' : 'transparent',
@@ -1099,6 +1268,7 @@ export function WorkspaceView({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
                               {node.archive_month && (
                                 <span
                                   className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10.5px]"
@@ -1292,13 +1462,17 @@ export function WorkspaceView({
                 </div>
               ) : (
                 filteredSpecs.map((doc) => {
-                  const isSelected = drawerCtx?.kind === 'spec' && drawerCtx.activePath === doc.rel_path
+                  const specKey = getSpecUniqueKey(doc)
+                  const isSelected =
+                    drawerCtx?.kind === 'spec' &&
+                    drawerCtx.activePath === doc.rel_path &&
+                    drawerCtx.workspaceId === (doc.workspace_id || selectedWsId)
                   return (
                     <button
-                      key={doc.rel_path}
+                      key={specKey}
                       type="button"
-                      onClick={() => openSpecDrawer(doc.rel_path)}
-                      className="flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
+                      onClick={() => openSpecDrawer(doc)}
+                      className="ab-density-row flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
                       style={{
                         borderColor: 'var(--ab-rule)',
                         background: isSelected ? 'var(--ab-accent-soft)' : 'transparent',
@@ -1306,6 +1480,19 @@ export function WorkspaceView({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
+                          {inAllMode && doc.workspace_name && (
+                            <span
+                              className="font-mono-tabular inline-flex max-w-[160px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[10px]"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-raised)',
+                                color: 'var(--ab-accent)',
+                              }}
+                            >
+                              <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">{doc.workspace_name}</span>
+                            </span>
+                          )}
                           <span className="truncate text-[13px] font-medium" style={{ color: 'var(--ab-text)' }}>
                             {doc.title}
                           </span>
@@ -1657,7 +1844,7 @@ export function WorkspaceView({
                   ) : (
                     events.map((ev) => (
                       <div
-                        key={ev.event_id || `${ev.ts}-${ev.action}`}
+                        key={`${ev.workspace_id ?? ''}:${ev.event_id || `${ev.ts}-${ev.action}`}`}
                         className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
                         style={{ borderColor: 'var(--ab-rule)' }}
                       >
@@ -1666,6 +1853,7 @@ export function WorkspaceView({
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{ background: ev.ok ? 'var(--ab-positive)' : 'var(--ab-negative)' }}
                           />
+                          {renderWorkspaceOriginChip(ev.workspace_id, ev.workspace_name)}
                           <span className="font-mono-tabular font-medium">
                             {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
                           </span>
@@ -1739,6 +1927,19 @@ export function WorkspaceView({
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  {drawerCtx.workspaceName && (
+                    <span
+                      className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px]"
+                      style={{
+                        borderColor: 'var(--ab-border)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-accent)',
+                      }}
+                    >
+                      <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
+                      <span>{drawerCtx.workspaceName}</span>
+                    </span>
+                  )}
                   {drawerCtx.task && (
                     <span
                       className="rounded-full px-2 py-0.5 text-[11px] font-medium"

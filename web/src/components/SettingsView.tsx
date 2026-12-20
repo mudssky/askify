@@ -5,6 +5,7 @@ import {
   BellRing,
   Check,
   Copy,
+  Cpu,
   Database,
   Download,
   HardDrive,
@@ -20,6 +21,7 @@ import {
   Shield,
   Sliders,
   Trash2,
+  Type,
   Upload,
   Volume2,
 } from 'lucide-react'
@@ -29,10 +31,26 @@ import {
   clearDesktopCache,
   connectDesktop,
   fetchDesktopStatus,
+  releaseDesktopMemory,
   triggerDesktopTestPopup,
   updateDesktopPrefs,
   uploadBlobFile,
 } from '../lib/api'
+import {
+  ACCENT_PRESETS,
+  CUSTOM_MONO_FONT_SUGGESTIONS,
+  CUSTOM_UI_FONT_SUGGESTIONS,
+  DEFAULT_APPEARANCE_SETTINGS,
+  MARKDOWN_FONT_SIZE_OPTIONS,
+  MONO_FONT_PRESETS,
+  sanitizeCustomFontName,
+  UI_FONT_PRESETS,
+  UI_FONT_SCALE_OPTIONS,
+} from '../lib/appearance'
+import {
+  InterfaceAppearancePreview,
+  TypographyReadingPreview,
+} from './AppearancePreview'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
 import {
   BUILTIN_SOUND_PRESETS,
@@ -41,28 +59,40 @@ import {
   type SoundSettings,
 } from '../lib/sound'
 import type {
+  AppearanceSettings,
   BuiltinSoundPreset,
+  CanvasWellTone,
+  DesktopBackgroundMemoryMode,
   DesktopPopupMode,
   DesktopPopupPosition,
   DesktopStatus,
+  DesktopWindowLifecycleState,
   HealthStatus,
+  LightThemeVariant,
+  MarkdownLineHeight,
+  MarkdownWidthMode,
   ModeConfig,
+  MotionPreference,
+  NavRailState,
   QueueOrder,
   RoutingMode,
   SoundAsset,
   SubmitShortcut,
   ThemeName,
+  UiDensity,
 } from '../lib/types'
 
 interface SettingsViewProps {
   mode: ModeConfig
   health: HealthStatus | null
-  theme: ThemeName
+  appearance: AppearanceSettings
+  effectiveTheme: ThemeName
+  reducedMotion: boolean
   submitShortcut: SubmitShortcut
   soundSettings: SoundSettings
   saving: boolean
   onSaveMode: (next: ModeConfig) => Promise<void>
-  onThemeChange: (theme: ThemeName) => void
+  onAppearanceChange: (next: AppearanceSettings) => void
   onSubmitShortcutChange: (next: SubmitShortcut) => void
   onSoundSettingsChange: (next: SoundSettings) => void
 }
@@ -75,6 +105,23 @@ const MAX_SOUND_UPLOAD_BYTES = 5 * 1024 * 1024
 const MIN_DESKTOP_CACHE_MB = 64
 const MAX_DESKTOP_CACHE_MB = 65536
 const CACHE_SIZE_PRESETS_MB = [512, 1024, 2048, 4096, 8192] as const
+const IDLE_RELEASE_MINUTES_PRESETS = [2, 5, 15, 30] as const
+
+function windowLifecycleLabel(st: DesktopWindowLifecycleState | undefined): {
+  label: string
+  tone: 'positive' | 'muted' | 'accent'
+} {
+  switch (st) {
+    case 'active':
+      return { label: '活跃运行', tone: 'positive' }
+    case 'hidden':
+      return { label: '后台常驻', tone: 'accent' }
+    case 'released':
+      return { label: '已休眠释放', tone: 'muted' }
+    default:
+      return { label: '运行中', tone: 'positive' }
+  }
+}
 
 const POPUP_POSITION_GRID: readonly { value: DesktopPopupPosition; short: string; label: string }[] = [
   { value: 'top-left', short: '左上', label: '屏幕左上角' },
@@ -143,6 +190,7 @@ function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerP
 const BASE_TOC_SECTIONS = [
   { id: 'sec-overview', label: '服务概览' },
   { id: 'sec-theme', label: '外观皮肤' },
+  { id: 'sec-typography', label: '字体排版' },
   { id: 'sec-shortcuts', label: '提交快捷键' },
   { id: 'sec-sounds', label: '提示音效' },
   { id: 'sec-routing', label: '决策路由' },
@@ -185,15 +233,25 @@ const SOUND_SLOTS: readonly {
 export function SettingsView({
   mode,
   health,
-  theme,
+  appearance,
+  effectiveTheme,
+  reducedMotion,
   submitShortcut,
   soundSettings,
   saving,
   onSaveMode,
-  onThemeChange,
+  onAppearanceChange,
   onSubmitShortcutChange,
   onSoundSettingsChange,
 }: SettingsViewProps) {
+  const patchAppearance = (patch: Partial<AppearanceSettings>) => {
+    onAppearanceChange({ ...appearance, ...patch })
+  }
+
+  const handleResetAppearance = () => {
+    onAppearanceChange({ ...DEFAULT_APPEARANCE_SETTINGS })
+    emitToast('已恢复默认外观与字体排版设置', 'info')
+  }
   const [draft, setDraft] = useState<ModeConfig>(mode)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
@@ -206,6 +264,7 @@ export function SettingsView({
   const [connectingMode, setConnectingMode] = useState<'remote' | 'local' | null>(null)
   const [cacheMaxMBInput, setCacheMaxMBInput] = useState('2048')
   const [clearingCache, setClearingCache] = useState(false)
+  const [releasingMemory, setReleasingMemory] = useState(false)
   const [refreshingDesktop, setRefreshingDesktop] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [applyingUpdate, setApplyingUpdate] = useState(false)
@@ -227,6 +286,7 @@ export function SettingsView({
       BASE_TOC_SECTIONS[0],
       { id: 'sec-desktop-conn', label: '连接与缓存' },
       { id: 'sec-desktop-popup', label: '桌面弹窗' },
+      { id: 'sec-desktop-memory', label: '内存策略' },
       ...BASE_TOC_SECTIONS.slice(1),
     ]
   }, [desktopStatus])
@@ -305,15 +365,7 @@ export function SettingsView({
   }
 
   const handleDesktopPrefPatch = async (
-    patch: {
-      notify_enabled?: boolean
-      close_to_tray?: boolean
-      popup_mode?: DesktopPopupMode
-      popup_position?: DesktopPopupPosition
-      ask_popup_position?: DesktopPopupPosition
-      notify_popup_position?: DesktopPopupPosition
-      cache_max_mb?: number
-    },
+    patch: Parameters<typeof updateDesktopPrefs>[0],
     successText = '桌面偏好已保存',
   ) => {
     setDesktopSaving(true)
@@ -393,6 +445,19 @@ export function SettingsView({
       emitToast(err instanceof Error ? err.message : '清空缓存失败', 'negative')
     } finally {
       setClearingCache(false)
+    }
+  }
+
+  const handleReleaseDesktopMemory = async () => {
+    setReleasingMemory(true)
+    try {
+      const next = await releaseDesktopMemory('popup')
+      setDesktopStatus(next)
+      emitToast('已释放闲置弹窗 WebView 并归还空闲内存', 'positive')
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '释放后台内存失败', 'negative')
+    } finally {
+      setReleasingMemory(false)
     }
   }
 
@@ -1270,60 +1335,833 @@ export function SettingsView({
                     </div>
                   </div>
                 </section>
+
+                {/* 后台内存策略（默认常驻不释放，供内存吃紧的设备按需开启） */}
+                <section
+                  id="sec-desktop-memory"
+                  className="scroll-mt-4 rounded-xl border p-4"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                >
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <Cpu className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                      <span>后台内存策略（可选低内存模式）</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={releasingMemory || desktopSaving}
+                      onClick={() => void handleReleaseDesktopMemory()}
+                      className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-raised)',
+                        color: 'var(--ab-text)',
+                      }}
+                      title="立即回收隐藏的弹窗 WebView 并通知 Go 归还空闲内存；托盘菜单可同时释放隐藏的主窗"
+                    >
+                      <span>{releasingMemory ? '释放中…' : '立即释放闲置内存'}</span>
+                    </button>
+                  </div>
+                  <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                    默认采用「常驻极速」不释放主窗 WebView，确保从托盘随时秒开。若本机内存较吃紧，可按需开启闲置或关闭即释放——后台纯 Go 托盘、SSE 监听、系统通知与置顶弹窗全程照常工作，重新打开主窗会自动恢复上次所在页面。
+                  </p>
+
+                  {/* WebView 存活状态条 */}
+                  <div className="mb-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                    {(
+                      [
+                        ['主工作台 WebView', desktopStatus.main_window_state],
+                        ['置顶弹窗 WebView', desktopStatus.popup_window_state],
+                      ] as const
+                    ).map(([label, st]) => {
+                      const info = windowLifecycleLabel(st)
+                      return (
+                        <div
+                          key={label}
+                          className="flex items-center justify-between rounded-lg border px-3 py-2"
+                          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                        >
+                          <span style={{ color: 'var(--ab-muted)' }}>{label}</span>
+                          <span
+                            className="font-mono-tabular rounded-full px-2 py-0.5 text-[11px] font-medium"
+                            style={{
+                              background:
+                                info.tone === 'positive'
+                                  ? 'var(--ab-positive-bg)'
+                                  : info.tone === 'accent'
+                                    ? 'var(--ab-accent-soft)'
+                                    : 'var(--ab-surface)',
+                              color:
+                                info.tone === 'positive'
+                                  ? 'var(--ab-positive)'
+                                  : info.tone === 'accent'
+                                    ? 'var(--ab-accent)'
+                                    : 'var(--ab-muted)',
+                            }}
+                          >
+                            {info.label}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* 三档主窗后台策略 */}
+                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                    {(
+                      [
+                        [
+                          'keep',
+                          '常驻极速（默认）',
+                          '关闭到托盘仅隐藏不销毁，重新打开零等待。',
+                        ],
+                        [
+                          'idle',
+                          '闲置自动释放',
+                          '隐藏到托盘超过设定时长后释放主窗 WebView，兼顾流畅与省内存。',
+                        ],
+                        [
+                          'aggressive',
+                          '关闭即释放',
+                          '关闭到托盘后立即释放主窗 WebView，后台仅留纯 Go 守护（~15–30MB）。',
+                        ],
+                      ] as const
+                    ).map(([modeKey, title, desc]) => {
+                      const currentMode: DesktopBackgroundMemoryMode =
+                        desktopStatus.background_memory_mode || 'keep'
+                      const active = currentMode === modeKey
+                      return (
+                        <button
+                          key={modeKey}
+                          type="button"
+                          disabled={desktopSaving}
+                          onClick={() =>
+                            void handleDesktopPrefPatch(
+                              { background_memory_mode: modeKey },
+                              `后台内存策略已切换为「${title}」`,
+                            )
+                          }
+                          className="flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors disabled:opacity-50"
+                          style={{
+                            borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                            background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                          }}
+                        >
+                          <div className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
+                            {title}
+                          </div>
+                          <div className="text-[11px] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                            {desc}
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {/* idle 模式闲置分钟数 + 弹窗闲置回收开关 */}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    {(desktopStatus.background_memory_mode || 'keep') === 'idle' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span style={{ color: 'var(--ab-muted)' }}>隐藏后闲置释放时长：</span>
+                        {IDLE_RELEASE_MINUTES_PRESETS.map((mins) => {
+                          const currentMins = desktopStatus.idle_release_minutes || 5
+                          const active = currentMins === mins
+                          return (
+                            <button
+                              key={mins}
+                              type="button"
+                              disabled={desktopSaving}
+                              onClick={() =>
+                                void handleDesktopPrefPatch(
+                                  { idle_release_minutes: mins },
+                                  `主窗闲置释放时长已设为 ${mins} 分钟`,
+                                )
+                              }
+                              className="font-mono-tabular rounded-md border px-2 py-0.5 text-[11px] transition-colors disabled:opacity-50"
+                              style={{
+                                borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                                color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                                fontWeight: active ? 600 : 400,
+                              }}
+                            >
+                              {mins} 分钟
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={desktopSaving}
+                        checked={Boolean(desktopStatus.popup_idle_release)}
+                        onChange={(e) =>
+                          void handleDesktopPrefPatch(
+                            { popup_idle_release: e.target.checked },
+                            e.target.checked
+                              ? '已开启置顶弹窗闲置 3 分钟自动回收'
+                              : '已关闭置顶弹窗自动回收（常驻秒弹）',
+                          )
+                        }
+                      />
+                      <span>置顶弹窗隐藏 3 分钟无新通知时自动回收弹窗 WebView（默认关闭）</span>
+                    </label>
+                  </div>
+                </section>
               </>
             )}
 
-            {/* 三套内置皮肤 */}
+            {/* 外观皮肤、强调色、界面密度与默认布局（本机浏览器独立存储） */}
             <section
               id="sec-theme"
               className="scroll-mt-4 rounded-xl border p-4"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
             >
-              <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <Palette className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-                <span>工作台皮肤（Web 主端与 ?embed=1 嵌入态共享）</span>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Palette className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                  <span>外观与界面偏好（本机独立记忆，适配不同屏幕）</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetAppearance}
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-raised)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>恢复默认外观</span>
+                </button>
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {(
-                  [
-                    ['sheet', '清爽工作纸', '低饱和蓝灰外框 + 白纸表面', '#f3f6f8', '#1b6c80'],
-                    ['sepia', '护眼暖米', '长时间审阅柔和纸感', '#f1ece2', '#1f6f54'],
-                    ['darkroom', '暗房深灰', '低眩光对比暗色界面', '#0e1013', '#34d399'],
-                  ] as const
-                ).map(([key, name, desc, bgSwatch, accentSwatch]) => {
-                  const active = theme === key
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => onThemeChange(key)}
-                      className="flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors"
+
+              <div className="space-y-4 text-xs">
+                {/* 1. 皮肤模式（含跟随系统） */}
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      工作台皮肤（Web 主端、?embed=1 与桌面浮窗共享）
+                    </span>
+                    {appearance.themeMode === 'system' && (
+                      <span
+                        className="font-mono-tabular text-[11px]"
+                        style={{ color: 'var(--ab-accent)' }}
+                      >
+                        当前生效：
+                        {effectiveTheme === 'darkroom'
+                          ? '暗房深灰'
+                          : effectiveTheme === 'sepia'
+                            ? '护眼暖米'
+                            : '清爽工作纸'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {(
+                      [
+                        ['sheet', '清爽工作纸', '低饱和蓝灰外框 + 白纸表面', '#f3f6f8', '#1b6c80'],
+                        ['sepia', '护眼暖米', '长时间审阅柔和纸感', '#f1ece2', '#1f6f54'],
+                        ['darkroom', '暗房深灰', '低眩光对比暗色界面', '#0e1013', '#34d399'],
+                        [
+                          'system',
+                          '跟随系统',
+                          '随操作系统明暗自动切换',
+                          'linear-gradient(135deg, #f3f6f8 50%, #0e1013 50%)',
+                          '#2f70bb',
+                        ],
+                      ] as const
+                    ).map(([key, name, desc, bgSwatch, accentSwatch]) => {
+                      const active = appearance.themeMode === key
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => patchAppearance({ themeMode: key })}
+                          className="flex flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                            background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
+                              {name}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <span
+                                className="h-3.5 w-3.5 rounded-full border"
+                                style={{ background: bgSwatch, borderColor: 'var(--ab-control)' }}
+                              />
+                              <span
+                                className="h-3.5 w-3.5 rounded-full"
+                                style={{ background: accentSwatch }}
+                              />
+                            </span>
+                          </div>
+                          <span className="text-[11px] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                            {desc}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {appearance.themeMode === 'system' && (
+                    <div
+                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                      style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-raised)' }}
+                    >
+                      <span className="text-[11.5px]" style={{ color: 'var(--ab-muted)' }}>
+                        系统处于浅色模式时使用
+                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        {(
+                          [
+                            ['sheet', '清爽工作纸'],
+                            ['sepia', '护眼暖米'],
+                          ] as const
+                        ).map(([lightKey, label]) => {
+                          const active = appearance.systemLightTheme === lightKey
+                          return (
+                            <button
+                              key={lightKey}
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({
+                                  systemLightTheme: lightKey as LightThemeVariant,
+                                })
+                              }
+                              className="rounded-md border px-2.5 py-0.5 text-[11px] transition-colors"
+                              style={{
+                                borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                                color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                fontWeight: active ? 600 : 400,
+                              }}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. 主强调色预设 + 界面密度 + 减弱动效 */}
+                <div className="grid grid-cols-1 gap-3 border-t pt-3.5 md:grid-cols-3" style={{ borderColor: 'var(--ab-rule)' }}>
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      主强调色预设
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {ACCENT_PRESETS.map((preset) => {
+                        const active = appearance.accentPreset === preset.value
+                        return (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => patchAppearance({ accentPreset: preset.value })}
+                            className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors"
+                            style={{
+                              borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                              background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                              color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ background: preset.swatch }}
+                            />
+                            <span>{preset.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      界面信息密度
+                    </div>
+                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                      {(
+                        [
+                          ['comfortable', '标准舒适'],
+                          ['compact', '紧凑多行'],
+                        ] as const
+                      ).map(([dKey, label]) => {
+                        const active = appearance.density === dKey
+                        return (
+                          <button
+                            key={dKey}
+                            type="button"
+                            onClick={() => patchAppearance({ density: dKey as UiDensity })}
+                            className="rounded px-2.5 py-1 text-[11px] transition-colors"
+                            style={{
+                              background: active ? 'var(--ab-surface)' : 'transparent',
+                              color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-1 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                      紧凑模式收紧看板卡片与列表行高，同屏多看更多任务。
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      动效与粒子特效
+                    </div>
+                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                      {(
+                        [
+                          ['system', '跟随系统'],
+                          ['normal', '正常开启'],
+                          ['reduced', '减弱动效'],
+                        ] as const
+                      ).map(([mKey, label]) => {
+                        const active = appearance.motion === mKey
+                        return (
+                          <button
+                            key={mKey}
+                            type="button"
+                            onClick={() => patchAppearance({ motion: mKey as MotionPreference })}
+                            className="rounded px-2 py-1 text-[11px] transition-colors"
+                            style={{
+                              background: active ? 'var(--ab-surface)' : 'transparent',
+                              color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-1 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                      减弱动效将关闭界面过渡与清零庆祝粒子。
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. 默认侧栏形态 & 截图画布默认底色 */}
+                <div className="grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2" style={{ borderColor: 'var(--ab-rule)' }}>
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      默认侧栏形态（更改后同步生效）
+                    </div>
+                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                      {(
+                        [
+                          ['rail', '极窄图标轨'],
+                          ['expanded', '完整展开'],
+                          ['hidden', '默认隐藏'],
+                        ] as const
+                      ).map(([navKey, label]) => {
+                        const active = appearance.defaultNavState === navKey
+                        return (
+                          <button
+                            key={navKey}
+                            type="button"
+                            onClick={() => patchAppearance({ defaultNavState: navKey as NavRailState })}
+                            className="rounded px-2.5 py-1 text-[11px] transition-colors"
+                            style={{
+                              background: active ? 'var(--ab-surface)' : 'transparent',
+                              color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      截图对比画布默认底色
+                    </div>
+                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                      {(
+                        [
+                          ['auto', '随主题'],
+                          ['light', '浅白底'],
+                          ['dark', '深黑底'],
+                          ['checker', '棋盘格'],
+                        ] as const
+                      ).map(([toneKey, label]) => {
+                        const active = appearance.defaultCanvasTone === toneKey
+                        return (
+                          <button
+                            key={toneKey}
+                            type="button"
+                            onClick={() =>
+                              patchAppearance({ defaultCanvasTone: toneKey as CanvasWellTone })
+                            }
+                            className="rounded px-2.5 py-1 text-[11px] transition-colors"
+                            style={{
+                              background: active ? 'var(--ab-surface)' : 'transparent',
+                              color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 界面外观实时联动预览（皮肤 / 强调色 / 密度 / 侧栏形态 / 画布底色 / 动效） */}
+                <div className="border-t pt-3.5" style={{ borderColor: 'var(--ab-rule)' }}>
+                  <InterfaceAppearancePreview
+                    appearance={appearance}
+                    effectiveTheme={effectiveTheme}
+                    reducedMotion={reducedMotion}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 字体与阅读排版设置（界面缩放 + Markdown 独立字号/行高/宽幅/代码换行 + 正文/等宽字体族） */}
+            <section
+              id="sec-typography"
+              className="scroll-mt-4 rounded-xl border p-4"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            >
+              <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                <Type className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                <span>字体与阅读排版（本机独立生效）</span>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                {/* 1. 界面整体缩放 */}
+                <div>
+                  <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    界面整体字号缩放
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {UI_FONT_SCALE_OPTIONS.map((opt) => {
+                      const active = appearance.fontScale === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => patchAppearance({ fontScale: opt.value })}
+                          className="rounded-lg border px-3 py-2 text-left transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                            background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                          }}
+                        >
+                          <div
+                            className="font-mono-tabular text-xs font-semibold"
+                            style={{ color: active ? 'var(--ab-accent)' : 'var(--ab-text)' }}
+                          >
+                            {opt.label}
+                          </div>
+                          <div className="mt-0.5 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                            {opt.desc}
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Markdown 独立阅读字号、行高、宽幅与代码换行 */}
+                <div
+                  className="grid grid-cols-1 gap-3 border-t pt-3.5 md:grid-cols-2"
+                  style={{ borderColor: 'var(--ab-rule)' }}
+                >
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      Markdown 文档阅读字号（任务抽屉 / Spec / 报告）
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {MARKDOWN_FONT_SIZE_OPTIONS.map((sz) => {
+                        const active = appearance.markdownFontSize === sz
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => patchAppearance({ markdownFontSize: sz })}
+                            className="font-mono-tabular rounded-md border px-2.5 py-1 text-[11.5px] transition-colors"
+                            style={{
+                              borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                              background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                              color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {sz}px{sz === 14 ? ' 默认' : ''}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                      Markdown 行距与阅读版式
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div
+                        className="inline-flex items-center rounded-md border p-0.5"
+                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                      >
+                        {(
+                          [
+                            ['compact', '紧凑'],
+                            ['normal', '标准'],
+                            ['relaxed', '舒展'],
+                          ] as const
+                        ).map(([lhKey, label]) => {
+                          const active = appearance.markdownLineHeight === lhKey
+                          return (
+                            <button
+                              key={lhKey}
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({
+                                  markdownLineHeight: lhKey as MarkdownLineHeight,
+                                })
+                              }
+                              className="rounded px-2 py-1 text-[11px] transition-colors"
+                              style={{
+                                background: active ? 'var(--ab-surface)' : 'transparent',
+                                color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                fontWeight: active ? 600 : 400,
+                              }}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+
+                      <div
+                        className="inline-flex items-center rounded-md border p-0.5"
+                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                      >
+                        {(
+                          [
+                            ['readable', '最佳列宽 (76ch)'],
+                            ['full', '铺满宽度'],
+                          ] as const
+                        ).map(([wKey, label]) => {
+                          const active = appearance.markdownWidth === wKey
+                          return (
+                            <button
+                              key={wKey}
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({ markdownWidth: wKey as MarkdownWidthMode })
+                              }
+                              className="rounded px-2 py-1 text-[11px] transition-colors"
+                              style={{
+                                background: active ? 'var(--ab-surface)' : 'transparent',
+                                color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                fontWeight: active ? 600 : 400,
+                              }}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[11.5px]">
+                      <input
+                        type="checkbox"
+                        checked={appearance.markdownCodeWrap}
+                        onChange={(e) => patchAppearance({ markdownCodeWrap: e.target.checked })}
+                      />
+                      <span>代码块自动换行（关闭时支持横向滚动）</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* 3. 正文字体族 & 等宽字体族（含自定义本机字体名） */}
+                <div
+                  className="grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2"
+                  style={{ borderColor: 'var(--ab-rule)' }}
+                >
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="ui-font-preset"
+                      className="block font-medium"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
+                      界面与正文字体族
+                    </label>
+                    <select
+                      id="ui-font-preset"
+                      value={appearance.uiFontPreset}
+                      onChange={(e) =>
+                        patchAppearance({
+                          uiFontPreset: e.target.value as AppearanceSettings['uiFontPreset'],
+                        })
+                      }
+                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                       style={{
-                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
                       }}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
-                          {name}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <span
-                            className="h-3.5 w-3.5 rounded-full border"
-                            style={{ background: bgSwatch, borderColor: 'var(--ab-control)' }}
-                          />
-                          <span
-                            className="h-3.5 w-3.5 rounded-full"
-                            style={{ background: accentSwatch }}
-                          />
-                        </span>
+                      {UI_FONT_PRESETS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    {appearance.uiFontPreset === 'custom' && (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={appearance.customUiFont}
+                          onChange={(e) =>
+                            patchAppearance({
+                              customUiFont: e.target.value.replace(/[\r\n\t;"'{}<>\\]/g, '').slice(0, 64),
+                            })
+                          }
+                          onBlur={(e) =>
+                            patchAppearance({
+                              customUiFont: sanitizeCustomFontName(e.target.value),
+                            })
+                          }
+                          placeholder="输入本机已安装字体名，例如 LXGW WenKai 或 HarmonyOS Sans"
+                          className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                            快捷填入：
+                          </span>
+                          {CUSTOM_UI_FONT_SUGGESTIONS.map((fname) => (
+                            <button
+                              key={fname}
+                              type="button"
+                              onClick={() => patchAppearance({ customUiFont: fname })}
+                              className="rounded border px-1.5 py-0.5 text-[10.5px] transition-colors hover:opacity-85"
+                              style={{
+                                borderColor:
+                                  appearance.customUiFont === fname ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                background:
+                                  appearance.customUiFont === fname ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                                color:
+                                  appearance.customUiFont === fname ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                              }}
+                            >
+                              {fname}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <span className="text-[11.5px]" style={{ color: 'var(--ab-muted)' }}>
-                        {desc}
-                      </span>
-                    </button>
-                  )
-                })}
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="mono-font-preset"
+                      className="block font-medium"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
+                      代码与等宽字体族
+                    </label>
+                    <select
+                      id="mono-font-preset"
+                      value={appearance.monoFontPreset}
+                      onChange={(e) =>
+                        patchAppearance({
+                          monoFontPreset: e.target.value as AppearanceSettings['monoFontPreset'],
+                        })
+                      }
+                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                      style={{
+                        borderColor: 'var(--ab-control)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    >
+                      {MONO_FONT_PRESETS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    {appearance.monoFontPreset === 'custom' && (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={appearance.customMonoFont}
+                          onChange={(e) =>
+                            patchAppearance({
+                              customMonoFont: e.target.value.replace(/[\r\n\t;"'{}<>\\]/g, '').slice(0, 64),
+                            })
+                          }
+                          onBlur={(e) =>
+                            patchAppearance({
+                              customMonoFont: sanitizeCustomFontName(e.target.value),
+                            })
+                          }
+                          placeholder="输入本机已安装等宽字体名，例如 Maple Mono NF CN"
+                          className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--ab-control)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                            快捷填入：
+                          </span>
+                          {CUSTOM_MONO_FONT_SUGGESTIONS.map((fname) => (
+                            <button
+                              key={fname}
+                              type="button"
+                              onClick={() => patchAppearance({ customMonoFont: fname })}
+                              className="font-mono-tabular rounded border px-1.5 py-0.5 text-[10.5px] transition-colors hover:opacity-85"
+                              style={{
+                                borderColor:
+                                  appearance.customMonoFont === fname ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                background:
+                                  appearance.customMonoFont === fname ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                                color:
+                                  appearance.customMonoFont === fname ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                              }}
+                            >
+                              {fname}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 完整实时排版与 Markdown 预览台 */}
+                <TypographyReadingPreview appearance={appearance} />
               </div>
             </section>
 

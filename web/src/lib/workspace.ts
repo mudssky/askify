@@ -1,4 +1,14 @@
-import type { WorkspaceSpecDoc, WorkspaceSpecReport, WorkspaceTaskNode } from './types'
+import type {
+  WorkspaceSpecDoc,
+  WorkspaceSpecReport,
+  WorkspaceSummary,
+  WorkspaceTaskNode,
+} from './types'
+
+/**
+ * 跨全部已同步工作区的全局聚合视角虚拟 ID（与后端 workspace.AllWorkspacesID 保持一致）。
+ */
+export const ALL_WORKSPACES_ID = '__all__'
 
 export type SpecFilterTab = 'all' | 'issues' | 'legacy' | 'zombie' | 'fragile' | 'hot'
 
@@ -13,6 +23,54 @@ export interface KanbanColumn {
   key: KanbanColumnKey
   label: string
   items: WorkspaceTaskNode[]
+}
+
+/**
+ * 判断当前是否处于「全部工作区」全局聚合视角。
+ */
+export function isAllWorkspaces(workspaceId: string): boolean {
+  return workspaceId.trim() === ALL_WORKSPACES_ID
+}
+
+/**
+ * 计算工作区观测台的默认/回退选中工作区：
+ * - 无工作区时返回空串；
+ * - 已有合法选中值（具体工作区或全局 __all__）时保持不变；
+ * - 存在多个工作区且未选中/失效时默认进入「全部工作区」全局视角，仅单仓时直接进入该仓库。
+ */
+export function resolveDefaultWorkspaceId(
+  workspaces: readonly WorkspaceSummary[],
+  currentId = '',
+): string {
+  if (workspaces.length === 0) {
+    return ''
+  }
+  const trimmed = currentId.trim()
+  if (trimmed === ALL_WORKSPACES_ID) {
+    return workspaces.length > 1 ? ALL_WORKSPACES_ID : workspaces[0].id
+  }
+  if (trimmed && workspaces.some((w) => w.id === trimmed)) {
+    return trimmed
+  }
+  return workspaces.length > 1 ? ALL_WORKSPACES_ID : workspaces[0].id
+}
+
+/**
+ * 生成跨仓全局视角下唯一稳定的任务键，避免不同仓库存在同名任务目录时发生 key 碰撞。
+ */
+export function getTaskUniqueKey(
+  task: Pick<WorkspaceTaskNode, 'workspace_id' | 'rel_dir' | 'dir_name'>,
+): string {
+  return `${task.workspace_id ?? ''}:${task.rel_dir || task.dir_name}`
+}
+
+/**
+ * 生成跨仓全局视角下唯一稳定的 Spec 键。
+ */
+export function getSpecUniqueKey(
+  doc: Pick<WorkspaceSpecDoc, 'workspace_id' | 'rel_path'>,
+): string {
+  return `${doc.workspace_id ?? ''}:${doc.rel_path}`
 }
 
 /**
@@ -53,6 +111,8 @@ export function filterTaskTree(
       node.status.toLowerCase() === normalizedStatus
 
     const haystack = [
+      node.workspace_name ?? '',
+      node.workspace_id ?? '',
       node.id,
       node.dir_name,
       node.rel_dir ?? '',
@@ -136,6 +196,8 @@ export function groupTasksIntoKanbanColumns(
   for (const task of tasks ?? []) {
     if (q) {
       const haystack = [
+        task.workspace_name ?? '',
+        task.workspace_id ?? '',
         task.id,
         task.dir_name,
         task.rel_dir ?? '',
@@ -201,6 +263,8 @@ export function selectSpecDocs(
   }
   return base.filter((doc) => {
     const haystack = [
+      doc.workspace_name ?? '',
+      doc.workspace_id ?? '',
       doc.rel_path,
       doc.title,
       doc.status,
@@ -216,6 +280,7 @@ export function selectSpecDocs(
 
 /**
  * 判断一次 workspace.updated 增量通知是否影响当前正在查看的工作区：
+ * - 当前处于「全部工作区」全局视角时，任意工作区变动均触发静默刷新；
  * - changedIds 为空/未指定时视为通配刷新（如重连补齐或后台批量同步）；
  * - 否则仅在包含 selectedWsId 时触发当前视图静默刷新。
  */
@@ -226,6 +291,9 @@ export function shouldRefreshWorkspace(
   const id = selectedWsId.trim()
   if (!id) {
     return false
+  }
+  if (id === ALL_WORKSPACES_ID) {
+    return true
   }
   if (!changedIds || changedIds.length === 0) {
     return true

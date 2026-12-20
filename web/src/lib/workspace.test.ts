@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ALL_WORKSPACES_ID,
   filterTaskTree,
   flattenTaskTree,
   formatBytesCompact,
+  getSpecUniqueKey,
+  getTaskUniqueKey,
   groupTasksIntoKanbanColumns,
+  isAllWorkspaces,
+  resolveDefaultWorkspaceId,
   selectSpecDocs,
   shouldRefreshWorkspace,
 } from './workspace'
-import type { WorkspaceSpecReport, WorkspaceTaskNode } from './types'
+import type { WorkspaceSpecReport, WorkspaceSummary, WorkspaceTaskNode } from './types'
 
 describe('workspace observer helpers', () => {
   it('filters task tree while preserving parent nodes for matched children', () => {
@@ -192,9 +197,71 @@ describe('workspace observer helpers', () => {
 
   it('decides whether workspace SSE updates affect the active workspace', () => {
     expect(shouldRefreshWorkspace('', ['ws-a'])).toBe(false)
+    expect(shouldRefreshWorkspace(ALL_WORKSPACES_ID, ['ws-b'])).toBe(true)
     expect(shouldRefreshWorkspace('ws-a', undefined)).toBe(true)
     expect(shouldRefreshWorkspace('ws-a', [])).toBe(true)
     expect(shouldRefreshWorkspace('ws-a', ['ws-b', 'ws-c'])).toBe(false)
     expect(shouldRefreshWorkspace('ws-a', ['ws-b', 'ws-a'])).toBe(true)
+  })
+
+  it('defaults to global all-workspaces view when multiple workspaces exist', () => {
+    const mkWs = (id: string, name: string): WorkspaceSummary => ({
+      id,
+      name,
+      kind: 'fernflow',
+      data_dir_name: '.fernflow',
+      has_tasks: true,
+      has_specs: false,
+      has_telemetry: false,
+      active_tasks: 1,
+      archived_tasks: 0,
+      spec_count: 0,
+      event_count: 0,
+    })
+
+    const wsA = mkWs('ws-a', 'repo-a')
+    const wsB = mkWs('ws-b', 'repo-b')
+
+    expect(resolveDefaultWorkspaceId([])).toBe('')
+    expect(resolveDefaultWorkspaceId([wsA])).toBe('ws-a')
+    expect(resolveDefaultWorkspaceId([wsA, wsB])).toBe(ALL_WORKSPACES_ID)
+    expect(resolveDefaultWorkspaceId([wsA, wsB], 'ws-b')).toBe('ws-b')
+    expect(resolveDefaultWorkspaceId([wsA, wsB], 'stale-id')).toBe(ALL_WORKSPACES_ID)
+    expect(resolveDefaultWorkspaceId([wsA], ALL_WORKSPACES_ID)).toBe('ws-a')
+    expect(isAllWorkspaces(ALL_WORKSPACES_ID)).toBe(true)
+    expect(isAllWorkspaces('ws-a')).toBe(false)
+  })
+
+  it('matches workspace name in global search and builds collision-free keys', () => {
+    const tasks: WorkspaceTaskNode[] = [
+      {
+        workspace_id: 'ws-a',
+        workspace_name: 'dev-workspace',
+        dir_name: '12-20-init',
+        id: '12-20-init',
+        name: '12-20-init',
+        title: '初始化任务',
+        status: 'in_progress',
+      },
+      {
+        workspace_id: 'ws-b',
+        workspace_name: 'sitehub',
+        dir_name: '12-20-init',
+        id: '12-20-init',
+        name: '12-20-init',
+        title: '初始化任务',
+        status: 'in_progress',
+      },
+    ]
+
+    expect(getTaskUniqueKey(tasks[0])).not.toBe(getTaskUniqueKey(tasks[1]))
+    expect(
+      getSpecUniqueKey({ workspace_id: 'ws-a', rel_path: 'api.md' }),
+    ).not.toBe(getSpecUniqueKey({ workspace_id: 'ws-b', rel_path: 'api.md' }))
+
+    const cols = groupTasksIntoKanbanColumns(tasks, 'sitehub')
+    expect(cols.find((c) => c.key === 'in_progress')?.items.map((t) => t.workspace_id)).toEqual([
+      'ws-b',
+    ])
   })
 })

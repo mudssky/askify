@@ -17,15 +17,35 @@ import {
   WifiOff,
 } from 'lucide-react'
 import {
+  fetchDesktopStatus,
   fetchHealth,
   fetchItems,
   fetchMode,
   fetchWorkspaces,
+  notifyDesktopMainReady,
   submitFeedback,
+  subscribeDesktopEvents,
   subscribeEvents,
+  syncDesktopThemeBestEffort,
   updateMode,
 } from './lib/api'
+import {
+  applyAppearanceToDocument,
+  getSystemPrefersDark,
+  getSystemPrefersReducedMotion,
+  loadAppearanceSettings,
+  resolveEffectiveTheme,
+  resolveReducedMotion,
+  saveAppearanceSettings,
+} from './lib/appearance'
 import { emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
+import {
+  loadPersistedViewState,
+  resolveDesktopSoftEvent,
+  resolveInitialMainTab,
+  savePersistedViewState,
+  type MainViewTab,
+} from './lib/viewState'
 import {
   claimSoundEvent,
   loadSoundSettings,
@@ -45,6 +65,7 @@ import {
   type RuntimeEmbedEnv,
 } from './lib/workbench'
 import type {
+  AppearanceSettings,
   CanvasWellTone,
   Feedback,
   HealthStatus,
@@ -57,6 +78,7 @@ import type {
   WorkspaceSummary,
 } from './lib/types'
 import { AskCard } from './components/AskCard'
+import { SearchableSelect } from './components/SearchableSelect'
 import {
   CelebrationFX,
   celebrationLabel,
@@ -93,25 +115,9 @@ function StageChunkFallback({ label = '正在加载模块…' }: { label?: strin
   )
 }
 
-type MainTab = 'workbench' | 'history' | 'workspaces' | 'settings'
+type MainTab = MainViewTab
 
-const THEME_STORAGE_KEY = 'agent-bench:theme'
 const SHORTCUT_STORAGE_KEY = 'agent-bench:submit-shortcut'
-
-function loadSavedTheme(urlTheme: ThemeName | null): ThemeName {
-  if (urlTheme) {
-    return urlTheme
-  }
-  try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY)
-    if (raw === 'sheet' || raw === 'sepia' || raw === 'darkroom') {
-      return raw
-    }
-  } catch {
-    // ignore storage restriction
-  }
-  return 'sheet'
-}
 
 function loadSavedSubmitShortcut(): SubmitShortcut {
   try {
@@ -138,15 +144,38 @@ export function App() {
 }
 
 function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
-  const [theme, setTheme] = useState<ThemeName>(() => loadSavedTheme(runtimeEnv.initialTheme))
+  const [appearance, setAppearance] = useState<AppearanceSettings>(() => loadAppearanceSettings())
+  const [systemDark, setSystemDark] = useState<boolean>(() => getSystemPrefersDark())
+  const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() =>
+    getSystemPrefersReducedMotion(),
+  )
+  const [urlThemeOverride, setUrlThemeOverride] = useState<ThemeName | null>(
+    () => runtimeEnv.initialTheme,
+  )
+  const [isDesktopShell, setIsDesktopShell] = useState(false)
+  const effectiveTheme = useMemo(
+    () => resolveEffectiveTheme(appearance, systemDark, urlThemeOverride),
+    [appearance, systemDark, urlThemeOverride],
+  )
+  const reducedMotion = useMemo(
+    () => resolveReducedMotion(appearance.motion, systemReducedMotion),
+    [appearance.motion, systemReducedMotion],
+  )
   const [submitShortcut, setSubmitShortcut] = useState<SubmitShortcut>(() =>
     loadSavedSubmitShortcut(),
   )
   const [soundSettings, setSoundSettings] = useState<SoundSettings>(() => loadSoundSettings())
-  // 方案 I 默认：54px 图标轨 + 队列默认收起，把最大画布空间留给作品本身
-  const [navState, setNavState] = useState<NavRailState>('rail')
+  // 方案 I 默认：54px 图标轨 + 队列默认收起，支持在外观设置中自定义启动默认侧栏形态
+  const [navState, setNavState] = useState<NavRailState>(() => appearance.defaultNavState)
   const [queueOpen, setQueueOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<MainTab>(runtimeEnv.initialTab ?? 'workbench')
+  const [activeTab, setActiveTab] = useState<MainTab>(() =>
+    resolveInitialMainTab(
+      runtimeEnv.initialTab,
+      runtimeEnv.initialItemId,
+      loadPersistedViewState(),
+    ),
+  )
+  const [backgroundSuspended, setBackgroundSuspended] = useState(false)
   const [immersive, setImmersive] = useState(false)
   const [hudQuiet, setHudQuiet] = useState(false)
 
@@ -176,7 +205,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [eliminatedIds, setEliminatedIds] = useState<string[]>([])
   const [comment, setComment] = useState('')
   const [askComposing, setAskComposing] = useState(false)
-  const [canvasTone, setCanvasTone] = useState<CanvasWellTone>('auto')
+  const [canvasTone, setCanvasTone] = useState<CanvasWellTone>(() => appearance.defaultCanvasTone)
   const [submitting, setSubmitting] = useState(false)
   const [savingMode, setSavingMode] = useState(false)
   const [incomingToast, setIncomingToast] = useState<Item | null>(null)
@@ -204,15 +233,110 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const composingRef = useRef(false)
   composingRef.current = comment.trim().length > 0 || askComposing
 
-  // 同步皮肤到 body[data-theme] 与 localStorage
+  // 监听操作系统明暗与减弱动效偏好，支持「跟随系统」实时联动
   useEffect(() => {
-    document.body.setAttribute('data-theme', theme)
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-    } catch {
-      // ignore storage restriction
+    if (typeof window === 'undefined' || !window.matchMedia) {
+      return
     }
-  }, [theme])
+    const darkMQ = window.matchMedia('(prefers-color-scheme: dark)')
+    const motionMQ = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onDark = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+    const onMotion = (e: MediaQueryListEvent) => setSystemReducedMotion(e.matches)
+    darkMQ.addEventListener('change', onDark)
+    motionMQ.addEventListener('change', onMotion)
+    return () => {
+      darkMQ.removeEventListener('change', onDark)
+      motionMQ.removeEventListener('change', onMotion)
+    }
+  }, [])
+
+  // 启动时探测是否运行在桌面壳回环网关下：
+  // 1) 确认处于桌面壳后在首帧绘制完成时通知 /_desktop/api/main/ready，消除主窗打开瞬间白屏；
+  // 2) 仅桌面壳环境才上报主题与订阅 /_desktop/api/events，纯浏览器零多余请求。
+  useEffect(() => {
+    let active = true
+    let raf1 = 0
+    let raf2 = 0
+    void fetchDesktopStatus().then((st) => {
+      if (!active || !st) {
+        return
+      }
+      setIsDesktopShell(true)
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          void notifyDesktopMainReady()
+        })
+      })
+    })
+    return () => {
+      active = false
+      if (raf1) window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+    }
+  }, [])
+
+  // 记住当前主标签页，供开启可选后台低内存释放后重建主窗无缝恢复现场
+  useEffect(() => {
+    if (!runtimeEnv.embed) {
+      savePersistedViewState({ activeTab })
+    }
+  }, [activeTab, runtimeEnv.embed])
+
+  // 页面切到后台隐藏超过 30 秒且非输入态时挂起离屏重型预览（如原型 iframe），回到前台瞬间恢复
+  useEffect(() => {
+    let suspendTimer: number | null = null
+    const clearTimer = () => {
+      if (suspendTimer !== null) {
+        window.clearTimeout(suspendTimer)
+        suspendTimer = null
+      }
+    }
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearTimer()
+        suspendTimer = window.setTimeout(() => {
+          if (document.hidden && !composingRef.current) {
+            setBackgroundSuspended(true)
+          }
+        }, 30_000)
+      } else {
+        clearTimer()
+        setBackgroundSuspended(false)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearTimer()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
+  // 应用完整外观与字体配置到 DOM，并持久化到本机 localStorage
+  useEffect(() => {
+    applyAppearanceToDocument(appearance, { effectiveTheme, reducedMotion })
+    saveAppearanceSettings(appearance, effectiveTheme)
+  }, [appearance, effectiveTheme, reducedMotion])
+
+  // 当运行于桌面壳环境时，将有效皮肤同步给回环网关（供桌面壳原生底色防白屏消费）
+  useEffect(() => {
+    if (!isDesktopShell) {
+      return
+    }
+    void syncDesktopThemeBestEffort(effectiveTheme)
+  }, [isDesktopShell, effectiveTheme])
+
+  const handleAppearanceChange = useCallback((next: AppearanceSettings) => {
+    setUrlThemeOverride(null)
+    setAppearance((prev) => {
+      if (next.defaultNavState !== prev.defaultNavState) {
+        setNavState(next.defaultNavState)
+      }
+      if (next.defaultCanvasTone !== prev.defaultCanvasTone) {
+        setCanvasTone(next.defaultCanvasTone)
+      }
+      return next
+    })
+  }, [])
 
   // 持久化提交快捷键偏好
   useEffect(() => {
@@ -270,7 +394,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (data.type === 'agent-bench:theme') {
         const t = data.theme
         if (t === 'sheet' || t === 'sepia' || t === 'darkroom') {
-          setTheme(t)
+          setUrlThemeOverride(t)
         }
       } else if (data.type === 'agent-bench:tokens' && data.tokens && typeof data.tokens === 'object') {
         const rootStyle = document.documentElement.style
@@ -352,6 +476,29 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   useEffect(() => {
     void syncAll(true)
   }, [syncAll])
+
+  // 订阅桌面本地回环网关 SSE 控制事件：点击系统通知或弹窗时直接软导航聚焦条目/标签，免整页重载白屏
+  useEffect(() => {
+    if (!isDesktopShell) {
+      return
+    }
+    const unsub = subscribeDesktopEvents((ev) => {
+      const action = resolveDesktopSoftEvent(ev)
+      if (!action) {
+        return
+      }
+      if (action.nextTab) {
+        setActiveTab(action.nextTab)
+      }
+      if (action.focusItemId) {
+        setSelectedId(action.focusItemId)
+        if (!itemsRef.current.some((it) => it.id === action.focusItemId)) {
+          void syncAll(false)
+        }
+      }
+    })
+    return unsub
+  }, [isDesktopShell, syncAll])
 
   // SSE workspace.updated 350ms 防抖合并：短时间内多次推送只做一次静默刷新
   const scheduleWorkspaceRefresh = useCallback(
@@ -777,7 +924,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           className="relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 text-center"
           style={{ background: 'var(--ab-canvas-well)' }}
         >
-          <CelebrationFX kind={celebrationKind} triggerKey={celebrationKey} />
+          <CelebrationFX
+            kind={celebrationKind}
+            triggerKey={celebrationKey}
+            disabled={reducedMotion}
+          />
 
           <div
             className="relative z-20 flex h-13 w-13 items-center justify-center rounded-full border"
@@ -899,6 +1050,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       )
     }
 
+    if (backgroundSuspended && selectedItem.kind === 'prototype') {
+      return (
+        <div
+          className="flex flex-1 items-center justify-center text-xs"
+          style={{ color: 'var(--ab-muted)', background: 'var(--ab-canvas-well)' }}
+        >
+          后台轻载已暂挂原型预览，切回前台后将自动恢复…
+        </div>
+      )
+    }
+
     return (
       <>
         <Suspense fallback={<StageChunkFallback label="正在加载对比舞台…" />}>
@@ -947,27 +1109,23 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             <span className="font-mono-tabular font-semibold" style={{ color: 'var(--ab-accent)' }}>
               agent-bench
             </span>
-            <select
+            <SearchableSelect
+              ariaLabel="选择待审条目"
               value={selectedId ?? ''}
-              onChange={(e) => setSelectedId(e.target.value || null)}
-              className="h-6 max-w-[200px] truncate rounded border px-1.5 text-xs outline-none"
-              style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
-              }}
-            >
-              {items.length === 0 ? (
-                <option value="">暂无待办</option>
-              ) : (
-                items.map((it) => (
-                  <option key={it.id} value={it.id}>
-                    {it.status === 'pending' ? '● ' : '✓ '}
-                    {it.title}
-                  </option>
-                ))
-              )}
-            </select>
+              onChange={(v) => setSelectedId(v || null)}
+              placeholder="暂无待办"
+              searchPlaceholder="搜索条目标题、项目、ID…"
+              emptyText="未找到匹配条目"
+              disabled={items.length === 0}
+              options={items.map((it) => ({
+                value: it.id,
+                label: `${it.status === 'pending' ? '● ' : '✓ '}${it.title}`,
+                description: [it.project, it.host ? `@${it.host}` : ''].filter(Boolean).join(' · ') || undefined,
+                keywords: [it.id, it.project ?? '', it.host ?? '', it.kind],
+              }))}
+              triggerClassName="h-6 max-w-[220px]"
+              popoverClassName="w-[min(90vw,320px)]"
+            />
           </div>
           <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
             待审 {pendingItems.length}
@@ -1257,7 +1415,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           })}
         </nav>
 
-        {/* 左下三套皮肤一键切换 */}
+        {/* 左下皮肤一键切换（含跟随系统） */}
         <div
           className={`flex items-center justify-center gap-1.5 rounded-lg border p-1.5 ${
             navState === 'rail' ? 'flex-col' : 'flex-row'
@@ -1271,20 +1429,41 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               ['sepia', '护眼暖米', '#f1ece2'],
               ['darkroom', '暗房深灰', '#15181d'],
             ] as const
-          ).map(([tKey, label, swatch]) => (
-            <button
-              key={tKey}
-              type="button"
-              title={label}
-              aria-label={label}
-              onClick={() => setTheme(tKey)}
-              className="h-4.5 w-4.5 rounded-full border-2 transition-transform hover:scale-105"
-              style={{
-                background: swatch,
-                borderColor: theme === tKey ? 'var(--ab-accent)' : 'var(--ab-control)',
-              }}
-            />
-          ))}
+          ).map(([tKey, label, swatch]) => {
+            const active = appearance.themeMode === tKey
+            return (
+              <button
+                key={tKey}
+                type="button"
+                title={label}
+                aria-label={label}
+                onClick={() => {
+                  setUrlThemeOverride(null)
+                  setAppearance((prev) => ({ ...prev, themeMode: tKey }))
+                }}
+                className="h-4.5 w-4.5 rounded-full border-2 transition-transform hover:scale-105"
+                style={{
+                  background: swatch,
+                  borderColor: active ? 'var(--ab-accent)' : 'var(--ab-control)',
+                }}
+              />
+            )
+          })}
+          <button
+            type="button"
+            title="跟随系统明暗"
+            aria-label="跟随系统明暗"
+            onClick={() => {
+              setUrlThemeOverride(null)
+              setAppearance((prev) => ({ ...prev, themeMode: 'system' }))
+            }}
+            className="h-4.5 w-4.5 rounded-full border-2 transition-transform hover:scale-105"
+            style={{
+              background: 'linear-gradient(135deg, #ffffff 50%, #15181d 50%)',
+              borderColor:
+                appearance.themeMode === 'system' ? 'var(--ab-accent)' : 'var(--ab-control)',
+            }}
+          />
         </div>
       </aside>
 
@@ -1359,12 +1538,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               <LazySettingsView
                 mode={mode}
                 health={health}
-                theme={theme}
+                appearance={appearance}
+                effectiveTheme={effectiveTheme}
+                reducedMotion={reducedMotion}
                 submitShortcut={submitShortcut}
                 soundSettings={soundSettings}
                 saving={savingMode}
                 onSaveMode={handleSaveModeConfig}
-                onThemeChange={setTheme}
+                onAppearanceChange={handleAppearanceChange}
                 onSubmitShortcutChange={setSubmitShortcut}
                 onSoundSettingsChange={setSoundSettings}
               />
@@ -1396,23 +1577,30 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   />
                 </div>
                 {knownHosts.length > 0 && (
-                  <select
+                  <SearchableSelect
+                    ariaLabel="按来源机器筛选"
                     value={hostFilter}
-                    onChange={(e) => setHostFilter(e.target.value)}
-                    className="h-8 rounded-md border px-2 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
-                    }}
-                  >
-                    <option value="">全部机器</option>
-                    {knownHosts.map((h) => (
-                      <option key={h} value={h}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setHostFilter}
+                    placeholder="全部机器"
+                    searchPlaceholder="搜索来源机器名…"
+                    emptyText="未找到匹配机器"
+                    options={[
+                      {
+                        value: '',
+                        label: '全部机器',
+                        badge: '全局',
+                        pinned: true,
+                        keywords: ['all', '全部'],
+                      },
+                      ...knownHosts.map((h) => ({
+                        value: h,
+                        label: h,
+                      })),
+                    ]}
+                    triggerClassName="h-8 min-w-[140px] max-w-[220px]"
+                    popoverClassName="w-[240px]"
+                    align="right"
+                  />
                 )}
               </div>
 
