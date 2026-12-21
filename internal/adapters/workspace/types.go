@@ -15,7 +15,7 @@ const (
 	// AllWorkspacesID 表示跨全部已同步工作区（含内置项目、本地仓库与外部任务源）的全局聚合视角虚拟 ID。
 	AllWorkspacesID = "__all__"
 
-	// BuiltinWorkspacesID 表示仅聚合 agent-bench 内置原生可写项目（kind=builtin）的虚拟 ID。
+	// BuiltinWorkspacesID 表示仅聚合 askify 内置原生可写项目（kind=builtin）的虚拟 ID。
 	BuiltinWorkspacesID = "__builtin__"
 
 	// LocalWorkspacesID 表示仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含内置与外部 Issue 源）的虚拟 ID。

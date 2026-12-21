@@ -15,30 +15,30 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func runWorkspace(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench workspace create <ID> [--name NAME] [--desc DESC] [--json]
-    在 agent-bench 内置任务系统中创建原生可写工作区。
+  askify workspace create <ID> [--name NAME] [--desc DESC] [--json]
+    在 askify 内置任务系统中创建原生可写工作区。
 
-  abench workspace list [--kind builtin|fernflow|trellis|gitlab|github|gitea] [--json]
+  askify workspace list [--kind builtin|fernflow|trellis|gitlab|github|gitea] [--json]
     列出当前已纳管与内置工作区。
 
-  abench workspace update <ID> [--name NAME] [--desc DESC] [--json]
+  askify workspace update <ID> [--name NAME] [--desc DESC] [--json]
     更新内置工作区名称或简介。
 
-  abench workspace delete <ID> [--json]
+  askify workspace delete <ID> [--json]
     删除内置工作区及其名下路线图、任务与文档（严格拒绝删除外部只读工作区）。
 
-  abench workspace sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--server URL] [--token TOKEN] [--json]
+  askify workspace sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--server URL] [--token TOKEN] [--json]
     扫描本机目录（省略 PATH 时自动向上定位最近 .fernflow / .trellis 工作区根）中的任务、Spec 与运行期事件，
-    按内容哈希增量同步到中心 agent-bench 服务端（无变更时直接跳过 POST，无需常驻守护进程）。
+    按内容哈希增量同步到中心 askify 服务端（无变更时直接跳过 POST，无需常驻守护进程）。
 
-  abench workspace hook-snippet [agent|git]
+  askify workspace hook-snippet [agent|git]
     输出可即拷即用的非阻塞自动同步 Hook 模板（Claude Code PostToolUse Hook / Git post-commit·post-merge·post-checkout）。`)
 		return nil
 	}
@@ -192,7 +192,7 @@ func runWorkspaceSync(args []string, ioSet cliIO) error {
 	return nil
 }
 
-// syncNearestWorkspaceBestEffort 在配置开启 sync_on_push 时，随 abench ask/push 顺手执行一次
+// syncNearestWorkspaceBestEffort 在配置开启 sync_on_push 时，随 askify ask/push 顺手执行一次
 // 有超时保护的静默增量同步；任何错误都不会阻塞或影响主命令返回。
 func syncNearestWorkspaceBestEffort(client *apiClient) {
 	if client == nil || !client.syncOnPush {
@@ -236,7 +236,7 @@ func runWorkspaceHookSnippet(args []string, ioSet cliIO) error {
 		switch arg {
 		case "-h", "--help":
 			fmt.Fprintln(ioSet.out, `用法:
-  abench workspace hook-snippet [agent|git]
+  askify workspace hook-snippet [agent|git]
 
   无参数时同时输出 Agent (Claude Code PostToolUse) 与 Git Hooks 模板。
   所有模板均采用异步非阻塞 + 静默失败策略，不会拖慢 Agent 工具调用或 Git 提交。`)
@@ -259,7 +259,7 @@ func runWorkspaceHookSnippet(args []string, ioSet cliIO) error {
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'payload=$(cat); echo \"$payload\" | grep -qE \"(task\\.py|fernflow|trellis).*(create|update|archive|restore|link|finish)\" && command -v abench >/dev/null 2>&1 && (nohup abench workspace sync --no-sub --quiet >/dev/null 2>&1 &); exit 0'",
+            "command": "bash -c 'payload=$(cat); echo \"$payload\" | grep -qE \"(task\\.py|fernflow|trellis).*(create|update|archive|restore|link|finish)\" && command -v askify >/dev/null 2>&1 && (nohup askify workspace sync --no-sub --quiet >/dev/null 2>&1 &); exit 0'",
             "timeout": 5
           }
         ]
@@ -277,8 +277,8 @@ func runWorkspaceHookSnippet(args []string, ioSet cliIO) error {
 		fmt.Fprintln(ioSet.out, `# 2) Git Hooks (.git/hooks/post-commit, post-merge, post-checkout 或全局 core.hooksPath)
 #    在提交、拉取合并或切分支后后台异步增量同步，立即返回不卡住 git：
 #!/usr/bin/env sh
-if command -v abench >/dev/null 2>&1; then
-  (abench workspace sync --no-sub --quiet >/dev/null 2>&1 &)
+if command -v askify >/dev/null 2>&1; then
+  (askify workspace sync --no-sub --quiet >/dev/null 2>&1 &)
 fi
 exit 0`)
 	}

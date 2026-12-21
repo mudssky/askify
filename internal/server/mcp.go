@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
 const mcpProtocolVersion = "2025-03-26"
@@ -45,7 +45,7 @@ func (s *Server) handleMCPGet(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, http.StatusMethodNotAllowed, "use POST /mcp for JSON-RPC requests or GET with Accept: text/event-stream")
 }
 
-// handleMCPPost 实现 Streamable HTTP MCP 端点，供 Claude Code / Codex / OMP 与 abench mcp 桥接器共用。
+// handleMCPPost 实现 Streamable HTTP MCP 端点，供 Claude Code / Codex / OMP 与 askify mcp 桥接器共用。
 func (s *Server) handleMCPPost(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
 	if err != nil {
@@ -89,7 +89,7 @@ func (s *Server) dispatchMCP(ctx context.Context, req jsonRPCRequest) jsonRPCRes
 					"tools": map[string]any{},
 				},
 				"serverInfo": map[string]any{
-					"name":    "agent-bench",
+					"name":    core.MCPServerName,
 					"version": s.version,
 				},
 			},
@@ -151,7 +151,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 	}
 
 	switch name {
-	case "agent_bench_ask":
+	case "askify_ask":
 		var args struct {
 			Title              string             `json:"title"`
 			Question           string             `json:"question"`
@@ -237,7 +237,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return s.waitForMCPItem(ctx, item.ID, waitTimeoutSec)
 
-	case "agent_bench_push":
+	case "askify_push":
 		var args struct {
 			Kind           string           `json:"kind"`
 			Title          string           `json:"title"`
@@ -278,7 +278,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return s.waitForMCPItem(ctx, item.ID, args.TimeoutSeconds)
 
-	case "agent_bench_list":
+	case "askify_list":
 		var args struct {
 			Status     string `json:"status"`
 			Project    string `json:"project"`
@@ -303,7 +303,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			"count": len(items),
 		}, false
 
-	case "agent_bench_collect":
+	case "askify_collect":
 		var args struct {
 			SessionKey string `json:"session_key"`
 			Batch      string `json:"batch"`
@@ -326,7 +326,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			"count": len(items),
 		}, false
 
-	case "agent_bench_reply":
+	case "askify_reply":
 		var args struct {
 			ID              string   `json:"id"`
 			Decision        string   `json:"decision"`
@@ -366,7 +366,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return item, false
 
-	case "agent_bench_push_artifact":
+	case "askify_push_artifact":
 		var args core.CreateArtifactRequest
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
@@ -393,7 +393,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return buildArtifactCreateResponse(created), false
 
-	case "agent_bench_list_artifacts":
+	case "askify_list_artifacts":
 		var args struct {
 			Kind        string `json:"kind"`
 			SourceGroup string `json:"source_group"`
@@ -425,7 +425,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}, s.artifactBlobResolver(ctx))
 		return res, false
 
-	case "agent_bench_workspace_create":
+	case "askify_workspace_create":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -439,7 +439,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return map[string]any{"workspace": ws}, false
 
-	case "agent_bench_roadmap_create":
+	case "askify_roadmap_create":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -456,7 +456,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return map[string]any{"roadmap": rm}, false
 
-	case "agent_bench_milestone_create":
+	case "askify_milestone_create":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -474,7 +474,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return map[string]any{"roadmap": rm}, false
 
-	case "agent_bench_task_create":
+	case "askify_task_create":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -488,7 +488,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return detail, false
 
-	case "agent_bench_task_update":
+	case "askify_task_update":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -505,7 +505,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return detail, false
 
-	case "agent_bench_task_get":
+	case "askify_task_get":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -521,7 +521,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return detail, false
 
-	case "agent_bench_task_list":
+	case "askify_task_list":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -564,7 +564,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return res, false
 
-	case "agent_bench_task_doc_set":
+	case "askify_task_doc_set":
 		if s.workspaces == nil {
 			return map[string]string{"error": "workspace registry unavailable"}, true
 		}
@@ -624,8 +624,8 @@ func inferKindFromCandidates(cands []core.Candidate) core.ItemKind {
 func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
-			"name":        "agent_bench_ask",
-			"description": "向 agent-bench 推送统一提问与验收卡（支持单题快选、1–4 题结构化连问、逐题 Note、异构富媒体预览、回到对话聊聊与异步超时自动放行）。",
+			"name":        "askify_ask",
+			"description": "向 askify 推送统一提问与验收卡（支持单题快选、1–4 题结构化连问、逐题 Note、异构富媒体预览、回到对话聊聊与异步超时自动放行）。",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -670,7 +670,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_push",
+			"name":        "askify_push",
 			"description": "推送单产物展示或 2..N 方案对比（截图路径、本地 HTML 原型目录、http(s) URL 或内联 Markdown）并可选阻塞等待反馈。",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -704,7 +704,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_list",
+			"name":        "askify_list",
 			"description": "按队列优先级顺序查询待处理（pending）或历史条目，供主 Agent 巡检调度。",
 			"inputSchema": map[string]any{
 				"type": "object",
@@ -719,7 +719,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_collect",
+			"name":        "askify_collect",
 			"description": "免输 ID 批量拉取本会话或指定批次中已完成且尚未消费的回执（默认写入已读游标，peek=true 时只读不标记）。",
 			"inputSchema": map[string]any{
 				"type": "object",
@@ -732,7 +732,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_reply",
+			"name":        "askify_reply",
 			"description": "由外部脚本或主 Agent 提交代答回执，或将疑难条目升级转人工处理（escalate=true）。",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -751,7 +751,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_push_artifact",
+			"name":        "askify_push_artifact",
 			"description": "向统一产物管理中心非阻塞直推独立产物（不占待审红点，支持 blob/url/inline，推送后立即可预览与分享）。",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -771,7 +771,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_list_artifacts",
+			"name":        "askify_list_artifacts",
 			"description": "检索统一产物管理中心中的独立产物与历史审阅/提问产物（默认按 blob_id 去重聚合）。",
 			"inputSchema": map[string]any{
 				"type": "object",
@@ -788,8 +788,8 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_workspace_create",
-			"description": "Create a writable builtin workspace inside agent-bench for native roadmaps, milestones, and tasks.",
+			"name":        "askify_workspace_create",
+			"description": "Create a writable builtin workspace inside askify for native roadmaps, milestones, and tasks.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"id"},
@@ -801,7 +801,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_roadmap_create",
+			"name":        "askify_roadmap_create",
 			"description": "Create a roadmap under a builtin workspace (supports checkpoint_policy: task|milestone|release|manual).",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -818,7 +818,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_milestone_create",
+			"name":        "askify_milestone_create",
 			"description": "Create a milestone under a builtin roadmap (checkpoint override: inherit|required|skip).",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -837,7 +837,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_task_create",
+			"name":        "askify_task_create",
 			"description": "Create a builtin task with sequential ID (tsk-YYYYMMDD-NNN) and optional named Markdown documents.",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -860,7 +860,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_task_update",
+			"name":        "askify_task_update",
 			"description": "Update a builtin task's status, priority, roadmap/milestone binding, checkpoint, or archive flag.",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -879,7 +879,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_task_get",
+			"name":        "askify_task_get",
 			"description": "Fetch a single task by global ID along with all its attached Markdown documents.",
 			"inputSchema": map[string]any{
 				"type":     "object",
@@ -890,7 +890,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_task_list",
+			"name":        "askify_task_list",
 			"description": "List tasks in a workspace (defaults to __builtin__ across all builtin workspaces).",
 			"inputSchema": map[string]any{
 				"type": "object",
@@ -906,7 +906,7 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 		{
-			"name":        "agent_bench_task_doc_set",
+			"name":        "askify_task_doc_set",
 			"description": "Create or overwrite a named Markdown document (e.g. prd.md, design.md) under a builtin task.",
 			"inputSchema": map[string]any{
 				"type":     "object",

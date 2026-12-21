@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 const (
@@ -47,7 +47,7 @@ type Options struct {
 	AgentsViewURL string
 }
 
-// ResolveKey 快速推导稳定的会话绑定键（session_key），供零参数 abench wait / abench collect 免输 ID 精准匹配本会话：
+// ResolveKey 快速推导稳定的会话绑定键（session_key），供零参数 askify wait / askify collect 免输 ID 精准匹配本会话：
 // 1. 显式传入 opts.Explicit；
 // 2. 宿主环境变量精确会话 ID（CLAUDE_CODE_SESSION_ID / CODEX_THREAD_ID / OMP_SESSION_ID 等）；
 // 3. 兜底按 hostname + 当前工作目录哈希生成隔离键，确保无环境变量的 Agent 在不同项目间不串台。
@@ -75,7 +75,7 @@ func ResolveKey(opts Options) string {
 	return "cwd:" + hex.EncodeToString(sum[:8])
 }
 
-// Resolve 自动定位当前调用 abench 的编码 Agent 会话，并摘取最近若干轮对话上下文。
+// Resolve 自动定位当前调用 askify 的编码 Agent 会话，并摘取最近若干轮对话上下文。
 // 定位优先级：
 // 1. 显式 --session 路径或 ID；
 // 2. 宿主环境变量精确匹配（CLAUDE_CODE_SESSION_ID / CODEX_THREAD_ID / OMP_SESSION_ID 等）；
@@ -103,7 +103,7 @@ func Resolve(ctx context.Context, opts Options) *core.SessionContext {
 		opts.MaxCharsPerTurn = defaultMaxCharsTurn
 	}
 	if opts.AgentsViewURL == "" {
-		opts.AgentsViewURL = strings.TrimSpace(opts.Env("ABENCH_AGENTSVIEW_URL"))
+		opts.AgentsViewURL = strings.TrimSpace(opts.Env(core.EnvKey("AGENTSVIEW_URL")))
 	}
 
 	// 1. 显式传入本地文件路径

@@ -5,17 +5,17 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>agent-bench</string>
+  <string>askify</string>
   <key>CFBundleExecutable</key>
-  <string>agent-bench</string>
+  <string>askify</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.mudssky.agent-bench</string>
+  <string>io.github.mudssky.askify</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>agent-bench</string>
+  <string>askify</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

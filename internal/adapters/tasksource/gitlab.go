@@ -16,8 +16,8 @@ import (
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
 const (

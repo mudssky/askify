@@ -18,13 +18,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/cache"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
-	"github.com/mudssky/agent-bench/web"
+	"github.com/mudssky/askify/internal/adapters/tasksource"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/cache"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
+	"github.com/mudssky/askify/web"
 )
 
 // State 描述桌面客户端当前的连接生命周期状态。
@@ -37,7 +37,7 @@ const (
 	StateError      State = "error"
 )
 
-// LocalKind 描述本机模式下的服务端运行形态：内嵌启动或复用已有 abench serve。
+// LocalKind 描述本机模式下的服务端运行形态：内嵌启动或复用已有 askify serve。
 type LocalKind string
 
 const (
@@ -633,8 +633,8 @@ func (c *Controller) TriggerTestPopup(kind ...string) PopupEvent {
 		ev = PopupEvent{
 			Kind:      PopupKindTest,
 			ID:        fmt.Sprintf("test-notify-%d", now.UnixMilli()),
-			Title:     "agent-bench 桌面通知弹窗测试",
-			Body:      "置顶浮窗与提示音工作正常！主窗后台或失焦时，abench notify 单向消息将在此位置快速弹出。",
+			Title:     "askify 桌面通知弹窗测试",
+			Body:      "置顶浮窗与提示音工作正常！主窗后台或失焦时，askify notify 单向消息将在此位置快速弹出。",
 			Level:     core.NoticeSuccess,
 			Project:   "desktop",
 			Force:     true,
@@ -969,7 +969,7 @@ func (c *Controller) SwitchToRemote(ctx context.Context, rawURL, rawToken string
 	return c.connectRemote(ctx, normURL, tok, saveConfig)
 }
 
-// SwitchToLocal 热切换到本机模式（若已有 abench serve 则复用，否则启动进程内控制面）。
+// SwitchToLocal 热切换到本机模式（若已有 askify serve 则复用，否则启动进程内控制面）。
 func (c *Controller) SwitchToLocal(ctx context.Context, saveConfig bool) error {
 	return c.connectLocal(ctx, saveConfig)
 }
@@ -1203,7 +1203,7 @@ func (c *Controller) connectLocal(ctx context.Context, saveConfig bool) error {
 		return nil
 	}
 
-	// 单一控制面探测：优先检查本机默认端口是否已有外部 abench serve 在运行。
+	// 单一控制面探测：优先检查本机默认端口是否已有外部 askify serve 在运行。
 	localCandidate := listenToLocalURL(localListen)
 	if probe, err := probeBackend(ctx, localCandidate, savedTok, 1200*time.Millisecond); err == nil {
 		useTok := ""
@@ -1239,7 +1239,7 @@ func (c *Controller) connectLocal(ctx context.Context, saveConfig bool) error {
 		return nil
 	}
 
-	// 未发现外部控制面时，在进程内直接启动标准 agent-bench 服务端。
+	// 未发现外部控制面时，在进程内直接启动标准 askify 服务端。
 	emb, err := c.startEmbeddedBackend(localListen)
 	if err != nil {
 		return err
@@ -1350,7 +1350,7 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		WebFS:           webFS,
 	})
 
-	// 优先绑定配置的 local_listen，若被其他非 abench 进程占用则自动回退到随机回环端口。
+	// 优先绑定配置的 local_listen，若被其他非 askify 进程占用则自动回退到随机回环端口。
 	if !server.IsLoopbackListen(listenAddr) {
 		listenAddr = core.DefaultListenAddr
 	}
@@ -1516,7 +1516,7 @@ func probeBackend(ctx context.Context, baseURL, token string, timeout time.Durat
 		BlobDriver   string `json:"blob_driver"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil || !health.OK {
-		return nil, errors.New("目标地址不是有效的 agent-bench 服务")
+		return nil, errors.New("目标地址不是有效的 askify 服务")
 	}
 
 	// /api/health 刻意免鉴权；若服务端启用了 Token，再探测受保护的 /api/mode 验证凭据。

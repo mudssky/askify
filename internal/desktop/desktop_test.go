@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func buildTestTarGz(t *testing.T, files map[string]string) []byte {
@@ -97,7 +97,7 @@ func TestDesktopRemoteProxyCacheOfflineRangeSSEAndCSRF(t *testing.T) {
 	cfgDir := t.TempDir()
 	cfgPath := filepath.Join(cfgDir, "config.json")
 	cacheDir := filepath.Join(t.TempDir(), "cache")
-	t.Setenv("ABENCH_CACHE_DIR", cacheDir)
+	t.Setenv("ASKIFY_CACHE_DIR", cacheDir)
 
 	cfg := core.DefaultConfig()
 	cfg.Server = remoteTS.URL
@@ -198,7 +198,7 @@ func TestDesktopRemoteProxyCacheOfflineRangeSSEAndCSRF(t *testing.T) {
 	newItem, err := remoteStore.CreateItem(core.CreateItemRequest{
 		Kind:    core.KindAsk,
 		Title:   "需要确认桌面缓存上限",
-		Project: "agent-bench",
+		Project: "askify",
 	})
 	if err != nil {
 		t.Fatalf("CreateItem: %v", err)
@@ -224,8 +224,8 @@ func TestDesktopRemoteProxyCacheOfflineRangeSSEAndCSRF(t *testing.T) {
 	}
 	b1, _ := io.ReadAll(r1.Body)
 	_ = r1.Body.Close()
-	if r1.StatusCode != http.StatusOK || r1.Header.Get("X-Abench-Cache") != "MISS" || !bytes.Equal(b1, filePayload) {
-		t.Fatalf("file blob 1 unexpected: status=%d cache=%q len=%d", r1.StatusCode, r1.Header.Get("X-Abench-Cache"), len(b1))
+	if r1.StatusCode != http.StatusOK || r1.Header.Get("X-Askify-Cache") != "MISS" || !bytes.Equal(b1, filePayload) {
+		t.Fatalf("file blob 1 unexpected: status=%d cache=%q len=%d", r1.StatusCode, r1.Header.Get("X-Askify-Cache"), len(b1))
 	}
 
 	r2, err := http.Get(ctrl.GatewayURL() + "/api/blobs/" + fileMeta.ID)
@@ -233,8 +233,8 @@ func TestDesktopRemoteProxyCacheOfflineRangeSSEAndCSRF(t *testing.T) {
 		t.Fatalf("GET file blob 2: %v", err)
 	}
 	_ = r2.Body.Close()
-	if r2.Header.Get("X-Abench-Cache") != "HIT" {
-		t.Fatalf("file blob 2 cache header = %q, want HIT", r2.Header.Get("X-Abench-Cache"))
+	if r2.Header.Get("X-Askify-Cache") != "HIT" {
+		t.Fatalf("file blob 2 cache header = %q, want HIT", r2.Header.Get("X-Askify-Cache"))
 	}
 
 	noRedirectClient := &http.Client{
@@ -264,8 +264,8 @@ func TestDesktopRemoteProxyCacheOfflineRangeSSEAndCSRF(t *testing.T) {
 		t.Fatalf("GET archive subfile: %v", err)
 	}
 	_ = dJS.Body.Close()
-	if dJS.StatusCode != http.StatusOK || dJS.Header.Get("X-Abench-Cache") != "MISS" {
-		t.Fatalf("archive subfile unexpected: status=%d cache=%q", dJS.StatusCode, dJS.Header.Get("X-Abench-Cache"))
+	if dJS.StatusCode != http.StatusOK || dJS.Header.Get("X-Askify-Cache") != "MISS" {
+		t.Fatalf("archive subfile unexpected: status=%d cache=%q", dJS.StatusCode, dJS.Header.Get("X-Askify-Cache"))
 	}
 
 	// 5. 断开远端上游，验证已缓存的 f-* 与 d-* 仍离线可读且支持 Range 206。
@@ -326,9 +326,9 @@ func TestDesktopRemoteProxyCacheOfflineRangeSSEAndCSRF(t *testing.T) {
 }
 
 func TestDesktopLocalEmbeddedAttachAndHotSwitch(t *testing.T) {
-	t.Setenv("ABENCH_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
+	t.Setenv("ASKIFY_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
 
-	// 先构造一个外部运行的本机服务端，模拟用户已手动运行 abench serve。
+	// 先构造一个外部运行的本机服务端，模拟用户已手动运行 askify serve。
 	existingTS, _, _ := startMockRemoteServer(t, "")
 	existingAddr := strings.TrimPrefix(existingTS.URL, "http://")
 
@@ -410,7 +410,7 @@ func TestDesktopLocalEmbeddedAttachAndHotSwitch(t *testing.T) {
 }
 
 func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
-	t.Setenv("ABENCH_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
+	t.Setenv("ASKIFY_CACHE_DIR", filepath.Join(t.TempDir(), "cache"))
 
 	remoteTS, remoteStore, _ := startMockRemoteServer(t, "tok-popup-secret")
 	cfg := core.DefaultConfig()
@@ -561,15 +561,15 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 	}
 
 	// 4. POST /_desktop/api/open-main 与 /_desktop/api/dismiss-popup 触发宿主回调。
-	openResp := postJSON("/_desktop/api/open-main", `{"item_id":"ab-demo-1"}`, gw)
+	openResp := postJSON("/_desktop/api/open-main", `{"item_id":"ask-demo-1"}`, gw)
 	_ = openResp.Body.Close()
 	if openResp.StatusCode != http.StatusOK {
 		t.Fatalf("open-main status = %d", openResp.StatusCode)
 	}
 	select {
 	case id := <-openMainCh:
-		if id != "ab-demo-1" {
-			t.Fatalf("openMain itemID = %q, want ab-demo-1", id)
+		if id != "ask-demo-1" {
+			t.Fatalf("openMain itemID = %q, want ask-demo-1", id)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for openMain callback")

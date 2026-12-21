@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
 // SyncProgressFunc 接收 Provider 同步过程中的分阶段进度通知（phase: fetching | comments）。

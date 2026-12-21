@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestSessionBindingZeroArgWaitAndCollect(t *testing.T) {
@@ -56,7 +56,7 @@ func TestSessionBindingZeroArgWaitAndCollect(t *testing.T) {
 		t.Fatalf("ask B1 failed: %v", err)
 	}
 
-	// 1. 零参数 abench wait（仅限定 --session-key claude:sess-A），不应被会话 B 阻塞
+	// 1. 零参数 askify wait（仅限定 --session-key claude:sess-A），不应被会话 B 阻塞
 	waitDone := make(chan struct {
 		out string
 		err error
@@ -302,7 +302,7 @@ func TestStorageCheckWithMockRustFSDirectUpload(t *testing.T) {
 		out: &outBuf,
 		err: &errBuf,
 	}); err != nil {
-		t.Fatalf("abench storage check failed: %v (stderr=%s)", err, errBuf.String())
+		t.Fatalf("askify storage check failed: %v (stderr=%s)", err, errBuf.String())
 	}
 
 	if !directPutSeen {

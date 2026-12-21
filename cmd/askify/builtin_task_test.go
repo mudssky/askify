@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestCLIBuiltinTaskWorkflow(t *testing.T) {
@@ -92,7 +92,7 @@ func TestCLIBuiltinTaskWorkflow(t *testing.T) {
 	if err := runCLI([]string{"guide", "task"}, cliIO{in: strings.NewReader(""), out: &guideOut, err: &bytes.Buffer{}}); err != nil {
 		t.Fatalf("guide task failed: %v", err)
 	}
-	if !strings.Contains(guideOut.String(), "abench task create") {
+	if !strings.Contains(guideOut.String(), "askify task create") {
 		t.Fatalf("unexpected guide task output: %s", guideOut.String())
 	}
 }

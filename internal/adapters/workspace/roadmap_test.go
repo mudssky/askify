@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func TestLocalFernFlowRoadmapSyncHydrationAndBaseline(t *testing.T) {
@@ -47,8 +47,8 @@ func TestLocalFernFlowRoadmapSyncHydrationAndBaseline(t *testing.T) {
 				"external_ref": {
 					"provider": "github",
 					"kind": "issue",
-					"ref": "acme/agent-bench#42",
-					"url": "https://github.com/acme/agent-bench/issues/42"
+					"ref": "acme/askify#42",
+					"url": "https://github.com/acme/askify/issues/42"
 				}
 			}
 		}
@@ -161,7 +161,7 @@ func TestLocalFernFlowRoadmapSyncHydrationAndBaseline(t *testing.T) {
 	if activeTask.Roadmap != "v0-workbench" || activeTask.Milestone != "v0-3-review" || activeTask.Checkpoint != "review" {
 		t.Fatalf("expected meta.fernflow mapped onto TaskNode, got %+v", activeTask)
 	}
-	if activeTask.ExternalID != "acme/agent-bench#42" || activeTask.ExternalURL != "https://github.com/acme/agent-bench/issues/42" {
+	if activeTask.ExternalID != "acme/askify#42" || activeTask.ExternalURL != "https://github.com/acme/askify/issues/42" {
 		t.Fatalf("expected external_ref mapped onto TaskNode, got id=%q url=%q", activeTask.ExternalID, activeTask.ExternalURL)
 	}
 

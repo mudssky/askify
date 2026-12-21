@@ -41,9 +41,9 @@ func (n *NtfyNotifier) NotifyPending(ctx context.Context, item *Item) error {
 	if n == nil || n.Endpoint == "" || item == nil {
 		return nil
 	}
-	title := fmt.Sprintf("[agent-bench] %s", item.Title)
+	title := fmt.Sprintf("[%s] %s", AppName, item.Title)
 	if item.Escalated {
-		title = fmt.Sprintf("[agent-bench · 转人工] %s", item.Title)
+		title = fmt.Sprintf("[%s · 转人工] %s", AppName, item.Title)
 	}
 
 	bodyParts := []string{fmt.Sprintf("ID: %s | 类型: %s", item.ID, item.Kind)}
@@ -65,7 +65,7 @@ func (n *NtfyNotifier) NotifyPending(ctx context.Context, item *Item) error {
 		return fmt.Errorf("build ntfy request: %w", err)
 	}
 	req.Header.Set("Title", title)
-	req.Header.Set("Tags", "bell,agent-bench")
+	req.Header.Set("Tags", "bell,"+AppName)
 	if n.PublicURL != "" {
 		req.Header.Set("Click", fmt.Sprintf("%s/?item=%s", n.PublicURL, item.ID))
 	}

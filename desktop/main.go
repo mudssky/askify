@@ -18,7 +18,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/mudssky/agent-bench/internal/desktop"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/desktop"
 )
 
 var version = "0.2.0-dev"
@@ -38,7 +39,7 @@ func main() {
 		minimizedFlag bool
 		waitPIDFlag   int
 	)
-	flag.StringVar(&configFlag, "config", "", "配置文件路径（默认 ~/.config/agent-bench/config.json）")
+	flag.StringVar(&configFlag, "config", "", "配置文件路径（默认 ~/.config/askify/config.json）")
 	flag.StringVar(&dataDirFlag, "data-dir", "", "本机模式数据目录（默认 XDG / LocalAppData）")
 	flag.StringVar(&modeFlag, "mode", "", "覆盖连接模式（auto|remote|local）")
 	flag.StringVar(&serverFlag, "server", "", "覆盖远端服务地址")
@@ -53,13 +54,13 @@ func main() {
 	desktop.CleanupOldExecutable()
 
 	if strings.TrimSpace(modeFlag) != "" {
-		_ = os.Setenv("ABENCH_DESKTOP_MODE", strings.TrimSpace(modeFlag))
+		_ = os.Setenv(core.EnvKey("DESKTOP_MODE"), strings.TrimSpace(modeFlag))
 	}
 	if strings.TrimSpace(serverFlag) != "" {
-		_ = os.Setenv("ABENCH_SERVER", strings.TrimSpace(serverFlag))
+		_ = os.Setenv(core.EnvKey("SERVER"), strings.TrimSpace(serverFlag))
 	}
 	if strings.TrimSpace(tokenFlag) != "" {
-		_ = os.Setenv("ABENCH_TOKEN", strings.TrimSpace(tokenFlag))
+		_ = os.Setenv(core.EnvKey("TOKEN"), strings.TrimSpace(tokenFlag))
 	}
 
 	var (
@@ -224,13 +225,13 @@ func main() {
 	startCtx, startCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	if err := ctrl.Start(startCtx); err != nil {
 		startCancel()
-		log.Fatalf("start agent-bench desktop runtime: %v", err)
+		log.Fatalf("start askify desktop runtime: %v", err)
 	}
 	startCancel()
 
 	var app *application.App
 	app = application.New(application.Options{
-		Name:        "agent-bench",
+		Name:        core.AppDisplayName,
 		Description: "Local AI review, visual comparison & decision workbench",
 		Icon:        appIconPNG,
 		Mac: application.MacOptions{
@@ -250,7 +251,7 @@ func main() {
 			application.NewService(notifier),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "io.github.mudssky.agent-bench",
+			UniqueID: core.AppBundleID,
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
 				showMainWindow("", nil)
 			},
@@ -309,7 +310,7 @@ func main() {
 				itemID = strings.TrimSpace(raw)
 			}
 		}
-		if itemID == "" && strings.HasPrefix(strings.TrimSpace(result.Response.ID), "ab-") {
+		if itemID == "" && strings.HasPrefix(strings.TrimSpace(result.Response.ID), core.ItemIDPrefix+"-") {
 			itemID = strings.TrimSpace(result.Response.ID)
 		}
 		gw := ctrl.GatewayURL()
@@ -371,8 +372,8 @@ func main() {
 	restartApp := func() {
 		go func() {
 			if err := ctrl.RestartSelf(); err != nil {
-				log.Printf("restart agent-bench failed: %v", err)
-				ctrl.SendLocalNotification("ab-restart-error", "重启 agent-bench 失败", err.Error())
+				log.Printf("restart askify failed: %v", err)
+				ctrl.SendLocalNotification("askify-restart-error", "重启 askify 失败", err.Error())
 			}
 		}()
 	}
@@ -392,7 +393,7 @@ func main() {
 	}
 
 	if err := app.Run(); err != nil {
-		log.Fatalf("agent-bench desktop run failed: %v", err)
+		log.Fatalf("askify desktop run failed: %v", err)
 	}
 }
 

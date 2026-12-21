@@ -17,13 +17,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
-	"github.com/mudssky/agent-bench/internal/session"
-	"github.com/mudssky/agent-bench/web"
+	"github.com/mudssky/askify/internal/adapters/tasksource"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
+	"github.com/mudssky/askify/internal/session"
+	"github.com/mudssky/askify/web"
 )
 
 const version = "0.1.0-dev"
@@ -48,7 +48,7 @@ type cliIO struct {
 func main() {
 	ioSet := cliIO{in: os.Stdin, out: os.Stdout, err: os.Stderr}
 	if err := runCLI(os.Args[1:], ioSet); err != nil {
-		fmt.Fprintf(os.Stderr, "abench error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "askify error: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -64,7 +64,7 @@ func runCLI(args []string, ioSet cliIO) error {
 
 	switch cmd {
 	case "-v", "--version", "version":
-		fmt.Fprintf(ioSet.out, "abench %s\n", version)
+		fmt.Fprintf(ioSet.out, "askify %s\n", version)
 		return nil
 	case "-h", "--help", "help":
 		printUsage(ioSet.out)
@@ -118,42 +118,42 @@ func runCLI(args []string, ioSet cliIO) error {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, `agent-bench (abench) — 面向编程 Agent 协作的本地审阅、比选与决策工作台
+	fmt.Fprintln(w, `askify (askify) — 面向编程 Agent 协作的本地审阅、比选与决策工作台
 
 用法:
-  abench guide       [ask|push|artifact|task|notify|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
-  abench serve       [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
-  abench ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--batch NAME] [--priority high] [--require-human]
-  abench workspace   <create|list|update|delete|sync|hook-snippet> ...
-  abench roadmap     <create|list|get|update|delete> ...
-  abench milestone   <create|update|delete> ...
-  abench task        <create|list|get|update|archive|delete|doc> ...
-  abench push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--batch NAME] [--serve-assets] [--wait]
-  abench artifact push [PATH|URL] [--title TITLE] [--project NAME] [--tags a,b] [--pinned] [--json]   (直推独立产物到产物库，别名: abench share)
-  abench artifact list [--kind KIND] [--project NAME] [--q KEYWORD] [--flat] [--json]   (检索产物库)
-  abench notify   "<标题>" [-m "<正文>"] [--level info|success|warn|error] [--project NAME] [--url URL]   (单向非阻塞提醒，不占待审队列)
-  abench list     [--status pending|done|all] [--mine] [--batch NAME] [--project NAME] [--q KEYWORD] [--json]
-  abench wait     [item-id ...] [--batch NAME] [--timeout 0]   (省略 ID 自动等待本会话所有待审项)
-  abench collect  [--batch NAME] [--project NAME] [--all] [--peek]   (免 ID 批量拉取未消费回执)
-  abench feedback <item-id>
-  abench reply    <item-id> [--decision approved|changes_requested|answered|dismissed] [--winner ID] [-m "说明"] [--by agent:lead] [--escalate]
-  abench mode        [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
-  abench storage     check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
-  abench workspace   sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--json]   (按哈希增量同步工作区到中心库)
-  abench workspace   hook-snippet [agent|git]   (输出非阻塞自动同步 Hook 模板)
-  abench task-source sync [--id ID] [--full] [--config PATH] [--json]   (边缘采集外部 GitLab 等任务源并增量推送至中心库)
-  abench task-source watch [--schedule "09:00,11:00,13:30,15:30,17:30,20:00"] [--tz Asia/Shanghai]   (轻量常驻：SSE 实时响应手动增量同步 + 白天定时采集)
-  abench task-source test [--id ID] [--config PATH]   (测试本机配置的外部任务源连通性)
-  abench healthcheck [--url http://127.0.0.1:4173/api/health] [--timeout 3s]   (容器与守护进程健康检查)
-  abench mcp         [--server http://127.0.0.1:4173]
+  askify guide       [ask|push|artifact|task|notify|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
+  askify serve       [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
+  askify ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--batch NAME] [--priority high] [--require-human]
+  askify workspace   <create|list|update|delete|sync|hook-snippet> ...
+  askify roadmap     <create|list|get|update|delete> ...
+  askify milestone   <create|update|delete> ...
+  askify task        <create|list|get|update|archive|delete|doc> ...
+  askify push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--batch NAME] [--serve-assets] [--wait]
+  askify artifact push [PATH|URL] [--title TITLE] [--project NAME] [--tags a,b] [--pinned] [--json]   (直推独立产物到产物库，别名: askify share)
+  askify artifact list [--kind KIND] [--project NAME] [--q KEYWORD] [--flat] [--json]   (检索产物库)
+  askify notify   "<标题>" [-m "<正文>"] [--level info|success|warn|error] [--project NAME] [--url URL]   (单向非阻塞提醒，不占待审队列)
+  askify list     [--status pending|done|all] [--mine] [--batch NAME] [--project NAME] [--q KEYWORD] [--json]
+  askify wait     [item-id ...] [--batch NAME] [--timeout 0]   (省略 ID 自动等待本会话所有待审项)
+  askify collect  [--batch NAME] [--project NAME] [--all] [--peek]   (免 ID 批量拉取未消费回执)
+  askify feedback <item-id>
+  askify reply    <item-id> [--decision approved|changes_requested|answered|dismissed] [--winner ID] [-m "说明"] [--by agent:lead] [--escalate]
+  askify mode        [manual|auto|supervisor] [--queue-order priority_fifo|priority_lifo|fifo|lifo] [--auto-advance=true|false]
+  askify storage     check [--config PATH] [--json]   (一键探活本地存储或 RustFS/S3 预签名直传)
+  askify workspace   sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--json]   (按哈希增量同步工作区到中心库)
+  askify workspace   hook-snippet [agent|git]   (输出非阻塞自动同步 Hook 模板)
+  askify task-source sync [--id ID] [--full] [--config PATH] [--json]   (边缘采集外部 GitLab 等任务源并增量推送至中心库)
+  askify task-source watch [--schedule "09:00,11:00,13:30,15:30,17:30,20:00"] [--tz Asia/Shanghai]   (轻量常驻：SSE 实时响应手动增量同步 + 白天定时采集)
+  askify task-source test [--id ID] [--config PATH]   (测试本机配置的外部任务源连通性)
+  askify healthcheck [--url http://127.0.0.1:4173/api/health] [--timeout 3s]   (容器与守护进程健康检查)
+  askify mcp         [--server http://127.0.0.1:4173]
 
 环境变量:
-  ABENCH_SERVER      默认服务端地址（如 http://127.0.0.1:4173）
-  ABENCH_TOKEN       鉴权 Bearer Token（非 loopback 监听时必填）
-  ABENCH_SYNC_ON_PUSH 开启后 ask/push 时顺手静默增量同步当前工作区（true/1）
-  ABENCH_SERVE_HOST  --serve-assets 临时托管对外 IP/域名覆盖
-  ABENCH_DATA_DIR    覆盖数据目录（默认 ~/.local/share/agent-bench）
-  ABENCH_CONFIG_DIR  覆盖配置目录（默认 ~/.config/agent-bench）`)
+  ASKIFY_SERVER      默认服务端地址（如 http://127.0.0.1:4173）
+  ASKIFY_TOKEN       鉴权 Bearer Token（非 loopback 监听时必填）
+  ASKIFY_SYNC_ON_PUSH 开启后 ask/push 时顺手静默增量同步当前工作区（true/1）
+  ASKIFY_SERVE_HOST  --serve-assets 临时托管对外 IP/域名覆盖
+  ASKIFY_DATA_DIR    覆盖数据目录（默认 ~/.local/share/askify）
+  ASKIFY_CONFIG_DIR  覆盖配置目录（默认 ~/.config/askify）`)
 }
 
 func runServe(args []string, ioSet cliIO) error {
@@ -172,7 +172,7 @@ func runServe(args []string, ioSet cliIO) error {
 	)
 	fs.StringVar(&listenFlag, "listen", "", "监听地址（默认 127.0.0.1:4173，跨 Tailscale 可用 0.0.0.0:4173）")
 	fs.StringVar(&dataDirFlag, "data-dir", "", "数据存储目录（默认 XDG 数据目录）")
-	fs.StringVar(&configFlag, "config", "", "配置文件路径（默认 ~/.config/agent-bench/config.json）")
+	fs.StringVar(&configFlag, "config", "", "配置文件路径（默认 ~/.config/askify/config.json）")
 	fs.StringVar(&tokenFlag, "token", "", "覆盖访问 Token（非 loopback 自动生成并持久化）")
 	fs.StringVar(&ntfyURLFlag, "ntfy-url", "", "可选 ntfy 门铃地址（如 https://ntfy.example/topic）")
 	fs.StringVar(&ntfyTokenFlag, "ntfy-token", "", "可选 ntfy Bearer Token")
@@ -306,7 +306,7 @@ func runServe(args []string, ioSet cliIO) error {
 		},
 	})
 
-	releasesDir := strings.TrimSpace(os.Getenv("ABENCH_RELEASES_DIR"))
+	releasesDir := strings.TrimSpace(os.Getenv("ASKIFY_RELEASES_DIR"))
 	if releasesDir == "" {
 		releasesDir = filepath.Join(dataDir, "releases")
 	}
@@ -334,7 +334,7 @@ func runServe(args []string, ioSet cliIO) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	fmt.Fprintf(ioSet.err, "agent-bench %s listening on http://%s\n", version, ln.Addr().String())
+	fmt.Fprintf(ioSet.err, "askify %s listening on http://%s\n", version, ln.Addr().String())
 	fmt.Fprintf(ioSet.err, "  db:     %s (%s)\n", store.StoragePath(), store.DBDriver())
 	fmt.Fprintf(ioSet.err, "  blobs:  %s (max_file=%dMB, max_archive=%dMB)\n",
 		blobStore.Driver(), cfg.Storage.MaxFileMB, cfg.Storage.MaxArchiveMB)
@@ -434,7 +434,7 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识（如 claude-code / codex / cli）")
 	fs.StringVar(&priorityFlag, "priority", "", "队列优先级（urgent|high|normal|low）")
-	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 abench wait/collect --batch 批量回收）")
+	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 askify wait/collect --batch 批量回收）")
 	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
 	fs.Var(&optionsFlag, "o", "选项，格式 key:标签 或 key:标签|说明（可重复传入）")
 	fs.Var(&optionsFlag, "option", "同 -o")
@@ -444,7 +444,7 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.BoolVar(&multiSelect, "multi", false, "是否允许多选")
 	fs.BoolVar(&allowText, "allow-text", true, "是否允许自由文本补充（默认开启）")
 	fs.BoolVar(&requireHuman, "require-human", false, "强制真人确认（即使在 auto 模式或配置超时也必须等待真人）")
-	fs.BoolVar(&noWait, "no-wait", false, "只推送不等待回执（配合后台 abench wait 实现异步并行）")
+	fs.BoolVar(&noWait, "no-wait", false, "只推送不等待回执（配合后台 askify wait 实现异步并行）")
 	fs.StringVar(&timeoutFlag, "timeout", "0", "等待超时（如 10m、30s，0 表示无限等待；若搭配 --on-timeout 自动放行则用作服务端倒计时）")
 	fs.StringVar(&autoTimeoutFlag, "auto-timeout", "0", "服务端无人响应自动放行倒计时（如 3m、5m）")
 	fs.StringVar(&onTimeoutFlag, "on-timeout", "", "超时策略（wait | auto_recommended | auto_first）")
@@ -586,7 +586,7 @@ func runAsk(args []string, ioSet cliIO) error {
 		req.Title = strings.TrimSpace(strings.Join(fs.Args(), " "))
 	}
 	if req.Title == "" {
-		return errors.New("ask requires a question or --json spec (hint: run \"abench guide ask\")")
+		return errors.New("ask requires a question or --json spec (hint: run \"askify guide ask\")")
 	}
 
 	for i, raw := range optionsFlag {
@@ -799,7 +799,7 @@ func runPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
 	fs.StringVar(&hostFlag, "host", "", "覆盖来源机器名（默认自动读取当前主机名）")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识")
-	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 abench wait/collect --batch 批量回收）")
+	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 askify wait/collect --batch 批量回收）")
 	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
 	fs.StringVar(&priorityFlag, "priority", "", "队列优先级（urgent|high|normal|low）")
 	fs.StringVar(&beforeFlag, "before", "", "改前截图路径或 URL")
@@ -1085,7 +1085,7 @@ func runNotify(args []string, ioSet cliIO) error {
 		title = strings.TrimSpace(strings.Join(fs.Args(), " "))
 	}
 	if title == "" {
-		return errors.New("notify requires a title (hint: abench notify \"构建完成\" -m \"说明\" --level success)")
+		return errors.New("notify requires a title (hint: askify notify \"构建完成\" -m \"说明\" --level success)")
 	}
 
 	host := strings.TrimSpace(hostFlag)
@@ -1348,7 +1348,7 @@ func runWait(args []string, ioSet cliIO) error {
 		results[res.idx] = res.item
 	}
 	if autoMode {
-		// 顺手消费已读游标，防止后续 abench collect 重复返回同一批结果。
+		// 顺手消费已读游标，防止后续 askify collect 重复返回同一批结果。
 		_, _ = client.collectItems(ctx, filterSessionKey, batchFlag, "", "", false)
 	}
 	return writePrettyJSON(ioSet.out, results)
@@ -1704,7 +1704,7 @@ func writePrettyJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-// reorderFlagArgs 将混排在位置参数后的 flag 移到前面，使 `abench ask "问题" -o a:A` 这类自然语法被 Go flag 包正确解析。
+// reorderFlagArgs 将混排在位置参数后的 flag 移到前面，使 `askify ask "问题" -o a:A` 这类自然语法被 Go flag 包正确解析。
 func reorderFlagArgs(args []string, valueFlags map[string]bool) []string {
 	var flagsPart []string
 	var posPart []string
@@ -1751,7 +1751,7 @@ func runHealthcheck(args []string, ioSet cliIO) error {
 		urlFlag     string
 		timeoutFlag string
 	)
-	fs.StringVar(&urlFlag, "url", "", "健康检查端点 URL（默认依据 ABENCH_LISTEN 推导本机 /api/health）")
+	fs.StringVar(&urlFlag, "url", "", "健康检查端点 URL（默认依据 ASKIFY_LISTEN 推导本机 /api/health）")
 	fs.StringVar(&timeoutFlag, "timeout", "3s", "探测超时时间")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -1764,7 +1764,7 @@ func runHealthcheck(args []string, ioSet cliIO) error {
 
 	targetURL := strings.TrimSpace(urlFlag)
 	if targetURL == "" {
-		targetURL = defaultHealthcheckURL(os.Getenv("ABENCH_LISTEN"))
+		targetURL = defaultHealthcheckURL(os.Getenv("ASKIFY_LISTEN"))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

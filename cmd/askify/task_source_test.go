@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestEdgeTaskSourceSyncAndTestEndToEnd(t *testing.T) {
@@ -67,7 +67,7 @@ func TestEdgeTaskSourceSyncAndTestEndToEnd(t *testing.T) {
 	}))
 	defer mockGitLab.Close()
 
-	// 模拟中心 agent-bench 服务端
+	// 模拟中心 askify 服务端
 	centerDir := t.TempDir()
 	centerStore, err := core.NewStore(core.StoreOptions{DataDir: centerDir})
 	if err != nil {
@@ -106,7 +106,7 @@ func TestEdgeTaskSourceSyncAndTestEndToEnd(t *testing.T) {
 		t.Fatalf("SaveConfig: %v", err)
 	}
 
-	// 1. abench task-source test
+	// 1. askify task-source test
 	var testOut, testErr bytes.Buffer
 	if err := runCLI([]string{"task-source", "test", "--config", cfgPath}, cliIO{out: &testOut, err: &testErr}); err != nil {
 		t.Fatalf("task-source test failed: %v (out=%s err=%s)", err, testOut.String(), testErr.String())
@@ -115,7 +115,7 @@ func TestEdgeTaskSourceSyncAndTestEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected test output: %s", testOut.String())
 	}
 
-	// 2. 首次 abench task-source sync：推送 1 条任务 + 1 篇 issue.md 到中心服务端
+	// 2. 首次 askify task-source sync：推送 1 条任务 + 1 篇 issue.md 到中心服务端
 	var syncOut, syncErr bytes.Buffer
 	if err := runCLI([]string{
 		"task-source", "sync",

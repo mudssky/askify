@@ -148,7 +148,7 @@ func TestS3StoreWithMockRustFS(t *testing.T) {
 	store, err := NewS3Store(S3Options{
 		Endpoint:       mockS3.URL,
 		Region:         "us-east-1",
-		Bucket:         "agent-bench-bucket",
+		Bucket:         "askify-bucket",
 		AccessKey:      "rustfs-ak",
 		SecretKey:      "rustfs-sk",
 		Prefix:         "bench",

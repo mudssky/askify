@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
-	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	t.Setenv("ASKIFY_CONFIG_DIR", t.TempDir())
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -52,7 +52,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		return outBuf.String(), errBuf.String(), err
 	}
 
-	// 1. 测试 abench ask 支持位置参数写在选项之前，且阻塞等待后能输出纯净 JSON
+	// 1. 测试 askify ask 支持位置参数写在选项之前，且阻塞等待后能输出纯净 JSON
 	askDone := make(chan struct {
 		out string
 		err error
@@ -62,7 +62,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 			"ask", "跨 Tailscale 访问用哪种鉴权？",
 			"-o", "cookie:首次链接自动种 Cookie（推荐）",
 			"-o", "token:手动粘贴 Token",
-			"--project", "agent-bench",
+			"--project", "askify",
 			"--no-session",
 			"--timeout", "5s",
 		)
@@ -87,10 +87,10 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		t.Fatal("ask item did not appear in store")
 	}
 
-	// 2. 通过 abench reply 代答唤醒 ask
+	// 2. 通过 askify reply 代答唤醒 ask
 	replyOut, _, err := run("", "reply", pendingID, "--decision", "answered", "--option", "cookie", "-m", "按推荐方案执行", "--by", "agent:supervisor")
 	if err != nil {
-		t.Fatalf("abench reply failed: %v", err)
+		t.Fatalf("askify reply failed: %v", err)
 	}
 	if !strings.Contains(replyOut, `"answered_by": "agent:supervisor"`) {
 		t.Fatalf("unexpected reply output: %s", replyOut)
@@ -98,7 +98,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 
 	askRes := <-askDone
 	if askRes.err != nil {
-		t.Fatalf("abench ask failed: %v", askRes.err)
+		t.Fatalf("askify ask failed: %v", askRes.err)
 	}
 	var askItem core.Item
 	if err := json.Unmarshal([]byte(askRes.out), &askItem); err != nil {
@@ -108,7 +108,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		t.Fatalf("unexpected ask result: %+v", askItem)
 	}
 
-	// 3. 测试 abench push（默认客户端上传模式，转换为 RefBlob 以便离机回看 + --priority）
+	// 3. 测试 askify push（默认客户端上传模式，转换为 RefBlob 以便离机回看 + --priority）
 	tmpDir := t.TempDir()
 	beforeImg := filepath.Join(tmpDir, "before.png")
 	afterImg := filepath.Join(tmpDir, "after.png")
@@ -117,7 +117,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 
 	pushOut, _, err := run("", "push", "--title", "首页改前改后", "--before", beforeImg, "--after", afterImg, "--priority", "urgent", "--host", "dev-linux")
 	if err != nil {
-		t.Fatalf("abench push failed: %v", err)
+		t.Fatalf("askify push failed: %v", err)
 	}
 	var pushed core.Item
 	if err := json.Unmarshal([]byte(pushOut), &pushed); err != nil {
@@ -135,10 +135,10 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		t.Fatalf("uploaded blob should persist after local file removed: %v", statErr)
 	}
 
-	// 4. 测试 abench mode 切换路由模式与队列配置
+	// 4. 测试 askify mode 切换路由模式与队列配置
 	modeOut, _, err := run("", "mode", "auto", "--queue-order", "priority_lifo", "--auto-advance", "false", "--project-priority", "melo=high")
 	if err != nil {
-		t.Fatalf("abench mode failed: %v", err)
+		t.Fatalf("askify mode failed: %v", err)
 	}
 	var modeCfg core.ModeConfig
 	if err := json.Unmarshal([]byte(modeOut), &modeCfg); err != nil {
@@ -148,19 +148,19 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		t.Fatalf("unexpected mode config: %+v", modeCfg)
 	}
 
-	// 5. 测试 abench mcp stdio 桥接
+	// 5. 测试 askify mcp stdio 桥接
 	mcpInput := `{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n" +
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n"
 	mcpOut, _, err := run(mcpInput, "mcp")
 	if err != nil {
-		t.Fatalf("abench mcp bridge failed: %v", err)
+		t.Fatalf("askify mcp bridge failed: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(mcpOut), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], "agent-bench") || !strings.Contains(lines[1], "agent_bench_ask") {
+	if len(lines) != 2 || !strings.Contains(lines[0], "askify") || !strings.Contains(lines[1], "askify_ask") {
 		t.Fatalf("unexpected mcp bridge output: %q", mcpOut)
 	}
 
-	// 6. 测试 abench wait 批量并发等待多个 ID 并输出 JSON 数组
+	// 6. 测试 askify wait 批量并发等待多个 ID 并输出 JSON 数组
 	if _, _, err := run("", "mode", "manual"); err != nil {
 		t.Fatalf("reset mode to manual failed: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		t.Fatalf("unexpected batch wait order/results: %+v", waitedBatch)
 	}
 
-	// 8. 验证 abench healthcheck 子命令与默认监听地址解析
+	// 8. 验证 askify healthcheck 子命令与默认监听地址解析
 	if got, want := defaultHealthcheckURL("0.0.0.0:4173"), "http://127.0.0.1:4173/api/health"; got != want {
 		t.Fatalf("defaultHealthcheckURL mismatch: got %q want %q", got, want)
 	}
@@ -217,22 +217,22 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 		out: &hcOut,
 		err: &hcErr,
 	}); err != nil {
-		t.Fatalf("abench healthcheck failed: %v (stderr=%s)", err, hcErr.String())
+		t.Fatalf("askify healthcheck failed: %v (stderr=%s)", err, hcErr.String())
 	}
 	if strings.TrimSpace(hcOut.String()) != "ok" {
 		t.Fatalf("unexpected healthcheck stdout: %q", hcOut.String())
 	}
 
-	// 9. 验证 abench guide 按需自述各主题及非法主题拒绝
+	// 9. 验证 askify guide 按需自述各主题及非法主题拒绝
 	for _, tc := range []struct {
 		args    []string
 		wantSub string
 	}{
-		{[]string{"guide"}, "abench ask"},
+		{[]string{"guide"}, "askify ask"},
 		{[]string{"guide", "ask"}, "--require-human"},
 		{[]string{"guide", "push"}, "--serve-assets"},
-		{[]string{"guide", "wait"}, "abench collect"},
-		{[]string{"guide", "snippet"}, "abench guide"},
+		{[]string{"guide", "wait"}, "askify collect"},
+		{[]string{"guide", "snippet"}, "askify guide"},
 	} {
 		var gOut, gErr bytes.Buffer
 		if err := runCLI(tc.args, cliIO{in: strings.NewReader(""), out: &gOut, err: &gErr}); err != nil {
@@ -249,7 +249,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 }
 
 func TestCLIWorkspaceSyncIncremental(t *testing.T) {
-	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	t.Setenv("ASKIFY_CONFIG_DIR", t.TempDir())
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -295,7 +295,7 @@ func TestCLIWorkspaceSyncIncremental(t *testing.T) {
 			"--json",
 		}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
 		if err != nil {
-			t.Fatalf("abench workspace sync failed: %v (stderr=%s)", err, errBuf.String())
+			t.Fatalf("askify workspace sync failed: %v (stderr=%s)", err, errBuf.String())
 		}
 		var res workspace.SyncResult
 		if err := json.Unmarshal(outBuf.Bytes(), &res); err != nil {
@@ -322,7 +322,7 @@ func TestCLIWorkspaceSyncIncremental(t *testing.T) {
 }
 
 func TestCLIWorkspaceLiveTrackingFeatures(t *testing.T) {
-	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	t.Setenv("ASKIFY_CONFIG_DIR", t.TempDir())
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -418,12 +418,12 @@ func TestCLIWorkspaceLiveTrackingFeatures(t *testing.T) {
 	snippetText := snippetOut.String()
 	if !strings.Contains(snippetText, "PostToolUse") ||
 		!strings.Contains(snippetText, "post-commit") ||
-		!strings.Contains(snippetText, "abench workspace sync --no-sub --quiet") {
+		!strings.Contains(snippetText, "askify workspace sync --no-sub --quiet") {
 		t.Fatalf("unexpected hook-snippet output:\n%s", snippetText)
 	}
 
-	// 4. 开启 ABENCH_SYNC_ON_PUSH=true 时，abench ask --no-wait 顺手增量同步当前工作区
-	t.Setenv("ABENCH_SYNC_ON_PUSH", "true")
+	// 4. 开启 ASKIFY_SYNC_ON_PUSH=true 时，askify ask --no-wait 顺手增量同步当前工作区
+	t.Setenv("ASKIFY_SYNC_ON_PUSH", "true")
 	_ = os.WriteFile(filepath.Join(taskDir, "task.json"),
 		[]byte(`{"id":"12-20-live","title":"Live Sync","status":"completed"}`), 0o600)
 	beforePosts := postSyncCount.Load()
@@ -433,16 +433,16 @@ func TestCLIWorkspaceLiveTrackingFeatures(t *testing.T) {
 		"--no-wait", "--no-session",
 		"--server", ts.URL,
 	}, cliIO{in: strings.NewReader(""), out: &askOut, err: &askErr}); err != nil {
-		t.Fatalf("ask with ABENCH_SYNC_ON_PUSH failed: %v (stderr=%s)", err, askErr.String())
+		t.Fatalf("ask with ASKIFY_SYNC_ON_PUSH failed: %v (stderr=%s)", err, askErr.String())
 	}
 	if postSyncCount.Load() != beforePosts+1 {
-		t.Fatalf("expected ABENCH_SYNC_ON_PUSH to trigger 1 workspace sync POST, before=%d after=%d",
+		t.Fatalf("expected ASKIFY_SYNC_ON_PUSH to trigger 1 workspace sync POST, before=%d after=%d",
 			beforePosts, postSyncCount.Load())
 	}
 }
 
 func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
-	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	t.Setenv("ASKIFY_CONFIG_DIR", t.TempDir())
 
 	// 1. 验证 waitItem 25s 分段长轮询在连续遇到 408 / 502 / 504 后无缝续接并在 200 时立刻返回
 	var attempts atomic.Int32
@@ -481,7 +481,7 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(core.Item{
-				ID:     "ab-chunked-1",
+				ID:     "ask-chunked-1",
 				Status: core.StatusAnswered,
 				Feedback: &core.Feedback{
 					Decision:        core.StatusAnswered,
@@ -498,11 +498,11 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 		waitRetryBase: 10 * time.Millisecond,
 		http:          &http.Client{},
 	}
-	got, err := client.waitItem(t.Context(), "ab-chunked-1", 2*time.Second)
+	got, err := client.waitItem(t.Context(), "ask-chunked-1", 2*time.Second)
 	if err != nil {
 		t.Fatalf("chunked waitItem failed: %v", err)
 	}
-	if got.ID != "ab-chunked-1" || got.Status != core.StatusAnswered || attempts.Load() != 4 {
+	if got.ID != "ask-chunked-1" || got.Status != core.StatusAnswered || attempts.Load() != 4 {
 		t.Fatalf("unexpected chunked wait result: item=%+v attempts=%d", got, attempts.Load())
 	}
 
@@ -534,7 +534,7 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 		t.Fatalf("expected 7 attempts (1 + 6 retries) on persistent proxy 404, got %d", gotAttempts)
 	}
 
-	// 2. 验证 abench notify 端到端推送且不增加 pending 计数
+	// 2. 验证 askify notify 端到端推送且不增加 pending 计数
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
@@ -549,11 +549,11 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 		"notify", "Windows 构建就绪",
 		"-m", "请直接测试置顶浮窗",
 		"--level", "success",
-		"--project", "agent-bench",
+		"--project", "askify",
 		"--server", realTS.URL,
 		"--json",
 	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf}); err != nil {
-		t.Fatalf("abench notify failed: %v (stderr=%s)", err, errBuf.String())
+		t.Fatalf("askify notify failed: %v (stderr=%s)", err, errBuf.String())
 	}
 	var notice core.Notice
 	if err := json.Unmarshal(outBuf.Bytes(), &notice); err != nil {
@@ -568,7 +568,7 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 }
 
 func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
-	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+	t.Setenv("ASKIFY_CONFIG_DIR", t.TempDir())
 
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
@@ -609,7 +609,7 @@ func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
 	// 1. 通过 --json -（heredoc stdin）推送多题连问 + 异构本地媒体（图片 + HTML 目录 + Markdown）+ 1s 异步超时
 	payload := fmt.Sprintf(`{
   "title": "登录页与认证方案确认",
-  "project": "agent-bench",
+  "project": "askify",
   "timeout_seconds": 1,
   "on_timeout": "auto_recommended",
   "attachments": [%q],
@@ -642,7 +642,7 @@ func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
 		"--no-session",
 		"--server", ts.URL,
 	}, cliIO{in: strings.NewReader(payload), out: &outBuf, err: &errBuf}); err != nil {
-		t.Fatalf("abench ask --json failed: %v (stderr=%s)", err, errBuf.String())
+		t.Fatalf("askify ask --json failed: %v (stderr=%s)", err, errBuf.String())
 	}
 
 	var done core.Item
@@ -667,7 +667,7 @@ func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
 		t.Fatalf("expected recommended option b selected by timeout, got %+v", got)
 	}
 
-	// 2. 通过 --before / --after 快捷参数直接走 abench ask 发起视觉对比验收
+	// 2. 通过 --before / --after 快捷参数直接走 askify ask 发起视觉对比验收
 	outBuf.Reset()
 	errBuf.Reset()
 	if err := runCLI([]string{
@@ -678,7 +678,7 @@ func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
 		"--no-session",
 		"--server", ts.URL,
 	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf}); err != nil {
-		t.Fatalf("abench ask --before/--after failed: %v (stderr=%s)", err, errBuf.String())
+		t.Fatalf("askify ask --before/--after failed: %v (stderr=%s)", err, errBuf.String())
 	}
 	var cmpItem core.Item
 	if err := json.Unmarshal(outBuf.Bytes(), &cmpItem); err != nil {

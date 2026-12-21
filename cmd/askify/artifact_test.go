@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
@@ -31,7 +31,7 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	// 1. 通过 abench share 别名上传本地 CSV 文件
+	// 1. 通过 askify share 别名上传本地 CSV 文件
 	csvPath := filepath.Join(dir, "metrics.csv")
 	if err := os.WriteFile(csvPath, []byte("name,latency_ms\napi,42\nweb,18\n"), 0o600); err != nil {
 		t.Fatalf("write csv: %v", err)
@@ -47,7 +47,7 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 		"--json",
 	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
 	if err != nil {
-		t.Fatalf("abench share failed: %v (stderr=%s)", err, errBuf.String())
+		t.Fatalf("askify share failed: %v (stderr=%s)", err, errBuf.String())
 	}
 
 	var pushed map[string]any
@@ -65,7 +65,7 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 		t.Fatalf("unexpected preview_url: %q", previewURL)
 	}
 
-	// 2. 通过 abench artifact push 上传静态 HTML 原型目录（应返回带尾部斜杠的 d-* 链接）
+	// 2. 通过 askify artifact push 上传静态 HTML 原型目录（应返回带尾部斜杠的 d-* 链接）
 	protoDir := filepath.Join(dir, "dist-proto")
 	if err := os.MkdirAll(protoDir, 0o755); err != nil {
 		t.Fatalf("mkdir protoDir: %v", err)
@@ -84,7 +84,7 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 		"--json",
 	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
 	if err != nil {
-		t.Fatalf("abench artifact push dir failed: %v (stderr=%s)", err, errBuf.String())
+		t.Fatalf("askify artifact push dir failed: %v (stderr=%s)", err, errBuf.String())
 	}
 	var dirPushed map[string]any
 	if err := json.Unmarshal(outBuf.Bytes(), &dirPushed); err != nil {
@@ -107,7 +107,7 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 		"--json",
 	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
 	if err != nil {
-		t.Fatalf("abench artifact list failed: %v", err)
+		t.Fatalf("askify artifact list failed: %v", err)
 	}
 	var listed core.ArtifactListResult
 	if err := json.Unmarshal(outBuf.Bytes(), &listed); err != nil {
@@ -125,7 +125,7 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 		"--server", ts.URL,
 	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
 	if err != nil {
-		t.Fatalf("abench artifact delete failed: %v", err)
+		t.Fatalf("askify artifact delete failed: %v", err)
 	}
 	if !strings.Contains(outBuf.String(), artID) {
 		t.Fatalf("expected delete confirmation with id, got %q", outBuf.String())

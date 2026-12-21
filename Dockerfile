@@ -23,26 +23,26 @@ COPY --from=web-builder /src/web/dist ./web/dist
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/abench ./cmd/abench
+    go build -trimpath -ldflags="-s -w" -o /out/askify ./cmd/askify
 
 FROM ${RUNTIME_IMAGE} AS runtime
 RUN apk add --no-cache ca-certificates tzdata \
- && adduser -D -u 1000 -g agent-bench agent-bench \
+ && adduser -D -u 1000 -g askify askify \
  && mkdir -p /app /data \
  && chown -R 1000:1000 /app /data
 
-COPY --from=go-builder --chmod=0755 /out/abench /app/abench
+COPY --from=go-builder --chmod=0755 /out/askify /app/askify
 
-ENV ABENCH_LISTEN=0.0.0.0:4173 \
-    ABENCH_DATA_DIR=/data \
-    ABENCH_CONFIG_DIR=/data
+ENV ASKIFY_LISTEN=0.0.0.0:4173 \
+    ASKIFY_DATA_DIR=/data \
+    ASKIFY_CONFIG_DIR=/data
 
 EXPOSE 4173
 USER 1000:1000
 WORKDIR /data
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD ["/app/abench", "healthcheck"]
+  CMD ["/app/askify", "healthcheck"]
 
-ENTRYPOINT ["/app/abench"]
+ENTRYPOINT ["/app/askify"]
 CMD ["serve"]

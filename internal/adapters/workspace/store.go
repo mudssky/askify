@@ -16,7 +16,7 @@ import (
 
 // Store 是工作区观测台的独立 SQLite（WAL）增量投影仓库（<dataDir>/workspaces.db）。
 // 仅作为磁盘 .fernflow/.trellis 仓库与跨机同步数据的可重建只读索引，不反写任何业务仓库，
-// 也与主 HITL 数据库 agent-bench.db 物理隔离，避免大批量归档同步阻塞实时审阅写操作。
+// 也与主 HITL 数据库 askify.db 物理隔离，避免大批量归档同步阻塞实时审阅写操作。
 type Store struct {
 	mu     sync.Mutex
 	dbPath string

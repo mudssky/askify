@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/cache"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/cache"
+	"github.com/mudssky/askify/internal/core"
 )
 
 type gatewayServer struct {
@@ -692,7 +692,7 @@ func (g *gatewayServer) proxyTo(w http.ResponseWriter, r *http.Request, targetUR
 			if wantsHTMLNavigation(req) {
 				rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 				rw.WriteHeader(http.StatusBadGateway)
-				_, _ = fmt.Fprintf(rw, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>连接中断 — agent-bench</title><body style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:64px auto;padding:24px;color:#131518;background:#f4f2ee"><h2 style="margin:0 0 8px">暂时无法连接到控制面</h2><p style="color:#5c616a;font-size:14px;line-height:1.6">%s</p><p style="margin-top:20px"><a href="/_desktop/setup" style="display:inline-block;padding:8px 16px;border-radius:8px;background:#1b6c80;color:#fff;text-decoration:none;font-size:14px">打开连接与缓存设置</a> <a href="/" style="display:inline-block;margin-left:8px;padding:8px 16px;border-radius:8px;border:1px solid #d4d1c9;color:#131518;text-decoration:none;font-size:14px">重试</a></p></body></html>`,
+				_, _ = fmt.Fprintf(rw, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>连接中断 — askify</title><body style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:64px auto;padding:24px;color:#131518;background:#f4f2ee"><h2 style="margin:0 0 8px">暂时无法连接到控制面</h2><p style="color:#5c616a;font-size:14px;line-height:1.6">%s</p><p style="margin-top:20px"><a href="/_desktop/setup" style="display:inline-block;padding:8px 16px;border-radius:8px;background:#1b6c80;color:#fff;text-decoration:none;font-size:14px">打开连接与缓存设置</a> <a href="/" style="display:inline-block;margin-left:8px;padding:8px 16px;border-radius:8px;border:1px solid #d4d1c9;color:#131518;text-decoration:none;font-size:14px">重试</a></p></body></html>`,
 					html.EscapeString(proxyErr.Error()))
 				return
 			}

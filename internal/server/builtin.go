@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/adapters/workspace"
 )
 
 func (s *Server) writeBuiltinError(w http.ResponseWriter, err error) {

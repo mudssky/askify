@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mudssky/askify/internal/core"
 )
 
 // DesktopReleaseInfo 描述某个操作系统/架构对应的最新桌面端可更新产物。
@@ -89,7 +91,7 @@ func (c *releaseHashCache) getOrCompute(path string, info os.FileInfo) (string, 
 }
 
 func defaultDesktopArtifactFilename(goos, goarch string) string {
-	name := fmt.Sprintf("agent-bench-desktop-%s-%s", goos, goarch)
+	name := fmt.Sprintf("%s%s-%s", core.DesktopBinaryPrefix, goos, goarch)
 	if goos == "windows" {
 		name += ".exe"
 	}
@@ -119,7 +121,7 @@ func isSafeReleaseFilename(name string) bool {
 	if filepath.Base(name) != name {
 		return false
 	}
-	return strings.HasPrefix(name, "agent-bench-desktop-")
+	return strings.HasPrefix(name, core.DesktopBinaryPrefix)
 }
 
 func (s *Server) resolveDesktopRelease(goos, goarch string) (DesktopReleaseInfo, error) {

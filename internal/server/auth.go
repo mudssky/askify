@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/mudssky/askify/internal/core"
 )
 
-const authCookieName = "abench_token"
+const authCookieName = core.AuthCookieName
 
 // IsLoopbackListen 判断监听地址是否仅绑定本机回环接口（127.0.0.1 / ::1 / localhost）。
 // 安全约定：仅 loopback 时默认免鉴权；绑定非 loopback（如 0.0.0.0 或 Tailscale IP）时必须开启 Token 鉴权。
@@ -37,7 +39,7 @@ func IsLoopbackListen(addr string) bool {
 // 1. 当 token 为空（仅 loopback）时直接放行；
 // 2. /api/health 始终放行供探活；
 // 3. 浏览器首次带 ?token=... 访问时，校验通过后写入 HttpOnly + SameSite=Lax Cookie 并 302 重定向剥离 URL 中的 token；
-// 4. CLI 与 /mcp 使用 Authorization: Bearer <token>（或 X-ABench-Token）认证。
+// 4. CLI 与 /mcp 使用 Authorization: Bearer <token>（或 X-Askify-Token）认证。
 func authMiddleware(token string, next http.Handler) http.Handler {
 	expected := strings.TrimSpace(token)
 	if expected == "" {
@@ -88,7 +90,7 @@ func hasValidCredentials(r *http.Request, expected string) bool {
 			}
 		}
 	}
-	if headerToken := strings.TrimSpace(r.Header.Get("X-ABench-Token")); headerToken != "" {
+	if headerToken := strings.TrimSpace(r.Header.Get(core.AuthHeaderName)); headerToken != "" {
 		if tokenEqual(headerToken, expected) {
 			return true
 		}
@@ -134,7 +136,7 @@ func writeUnauthorized(w http.ResponseWriter, r *http.Request) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>agent-bench · 需要访问令牌</title>
+<title>Askify · 需要访问令牌</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; background: #f3f6f8; color: #131518; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; }
   .card { background: #fff; border: 1px solid #e3e8ec; border-radius: 12px; padding: 24px; max-width: 420px; width: calc(100% - 32px); }
@@ -146,7 +148,7 @@ func writeUnauthorized(w http.ResponseWriter, r *http.Request) {
 </head>
 <body>
   <form class="card" method="get" action="/">
-    <h1>agent-bench 需要访问令牌</h1>
+    <h1>Askify 需要访问令牌</h1>
     <p>服务端当前监听在非回环地址，请输入启动日志中显示的 Token（验证后自动写入 HttpOnly Cookie 并隐藏参数）。</p>
     <input name="token" type="password" placeholder="输入访问 Token" required autofocus />
     <button type="submit">进入工作台</button>

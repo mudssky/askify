@@ -32,7 +32,7 @@ func TestStoreArtifacts_DualSourceDedupAndFacets(t *testing.T) {
 		Filename:    "prototype-m.html",
 		Mime:        "text/html",
 		Size:        24576,
-		Project:     "agent-bench",
+		Project:     "askify",
 		Tags:        []string{"prototype", "v0.3", "Prototype"},
 		Pinned:      true,
 	})
@@ -50,7 +50,7 @@ func TestStoreArtifacts_DualSourceDedupAndFacets(t *testing.T) {
 	askItem, err := store.CreateItem(CreateItemRequest{
 		Kind:    KindAsk,
 		Title:   "产物中心方案评审",
-		Project: "agent-bench",
+		Project: "askify",
 		Host:    "devbox",
 		Ask: &AskSpec{
 			Attachments: []MediaAsset{

@@ -11,8 +11,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/desktop"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/desktop"
 )
 
 const (
@@ -89,7 +89,7 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 	isMac := runtime.GOOS == "darwin"
 	opts := application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "agent-bench",
+		Title:            "askify",
 		Width:            1320,
 		Height:           860,
 		MinWidth:         420,

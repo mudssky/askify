@@ -11,8 +11,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/desktop"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/desktop"
 )
 
 const (
@@ -124,7 +124,7 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 			r, g, b := core.ThemePopupRGB(pc.ctrl.Theme())
 			win = pc.app.Window.NewWithOptions(application.WebviewWindowOptions{
 				Name:             "popup",
-				Title:            "agent-bench 通知",
+				Title:            "askify 通知",
 				Width:            w,
 				Height:           h,
 				X:                x,

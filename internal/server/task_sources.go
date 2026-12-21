@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/tasksource"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool, since string, externalID string, relDir string) {

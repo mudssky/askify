@@ -43,7 +43,7 @@ func TestStoreLifecycleAndJSONLReplay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateItem failed: %v", err)
 	}
-	if created.ID != "ab-20261219-001" {
+	if created.ID != "ask-20261219-001" {
 		t.Fatalf("unexpected id: %s", created.ID)
 	}
 	if created.Status != StatusPending {
@@ -122,8 +122,8 @@ func TestStoreLifecycleAndJSONLReplay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second CreateItem failed: %v", err)
 	}
-	if second.ID != "ab-20261219-002" {
-		t.Fatalf("expected sequence continuation ab-20261219-002, got %s", second.ID)
+	if second.ID != "ask-20261219-002" {
+		t.Fatalf("expected sequence continuation ask-20261219-002, got %s", second.ID)
 	}
 }
 
@@ -368,7 +368,7 @@ func TestConfigPersistenceAndNtfyDoorbell(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for ntfy webhook call")
 	}
-	if gotTitle != "[agent-bench] 需要人工确认" || gotAuth != "Bearer secret-ntfy" || gotClick != "http://127.0.0.1:4173/?item="+item.ID {
+	if gotTitle != "[askify] 需要人工确认" || gotAuth != "Bearer secret-ntfy" || gotClick != "http://127.0.0.1:4173/?item="+item.ID {
 		t.Fatalf("unexpected ntfy headers: title=%q click=%q auth=%q", gotTitle, gotClick, gotAuth)
 	}
 	_ = store.Close()
@@ -427,7 +427,7 @@ func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
 	// 测试纯标准库多层配置合并：默认 < 全局 < 项目 < 环境变量
 	cfgDir := t.TempDir()
 	globalCfg := filepath.Join(cfgDir, "global.json")
-	projectCfg := filepath.Join(cfgDir, ".agent-bench.json")
+	projectCfg := filepath.Join(cfgDir, ".askify.json")
 	_ = os.WriteFile(globalCfg, []byte(`{
 		"server": "http://10.0.0.1:4173",
 		"storage": { "max_file_mb": 30, "s3": { "endpoint": "http://127.0.0.1:9000", "bucket": "bench" } },
@@ -439,9 +439,9 @@ func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
 	}`), 0o600)
 
 	envMap := map[string]string{
-		"ABENCH_S3_ACCESS_KEY": "ak-demo",
-		"ABENCH_S3_SECRET_KEY": "sk-demo",
-		"ABENCH_TOKEN":         "env-token",
+		"ASKIFY_S3_ACCESS_KEY": "ak-demo",
+		"ASKIFY_S3_SECRET_KEY": "sk-demo",
+		"ASKIFY_TOKEN":         "env-token",
 	}
 	merged, err := LoadLayeredConfig(globalCfg, projectCfg, func(k string) string { return envMap[k] })
 	if err != nil {
@@ -484,14 +484,14 @@ func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
 
 func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
 	customCache := filepath.Join(t.TempDir(), "custom-cache")
-	t.Setenv("ABENCH_CACHE_DIR", customCache)
+	t.Setenv("ASKIFY_CACHE_DIR", customCache)
 	if got := DefaultCacheDir(); got != customCache {
 		t.Fatalf("DefaultCacheDir() = %q, want %q", got, customCache)
 	}
 
 	cfgDir := t.TempDir()
 	globalPath := filepath.Join(cfgDir, "config.json")
-	projectPath := filepath.Join(cfgDir, ".agent-bench.json")
+	projectPath := filepath.Join(cfgDir, ".askify.json")
 	rawGlobal := `{
 		"server": "http://127.0.0.1:4173",
 		"desktop": {
@@ -517,8 +517,8 @@ func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
 	}
 
 	envMap := map[string]string{
-		"ABENCH_CACHE_MAX_MB":         "1024",
-		"ABENCH_DESKTOP_LOCAL_LISTEN": "127.0.0.1:6173",
+		"ASKIFY_CACHE_MAX_MB":         "1024",
+		"ASKIFY_DESKTOP_LOCAL_LISTEN": "127.0.0.1:6173",
 	}
 	cfg, err := LoadLayeredConfig(globalPath, projectPath, func(k string) string { return envMap[k] })
 	if err != nil {

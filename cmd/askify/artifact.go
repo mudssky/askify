@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 type artifactCreateResult struct {
@@ -76,17 +76,17 @@ func runArtifact(args []string, ioSet cliIO) error {
 }
 
 func printArtifactUsage(w io.Writer) {
-	fmt.Fprintln(w, `abench artifact — 统一产物管理中心 CLI（非阻塞直推、检索与管理，不占待审红点）
+	fmt.Fprintln(w, `askify artifact — 统一产物管理中心 CLI（非阻塞直推、检索与管理，不占待审红点）
 
 用法:
-  abench artifact push [PATH|URL] [--file PATH | --url URL | --inline TEXT | --stdin]
+  askify artifact push [PATH|URL] [--file PATH | --url URL | --inline TEXT | --stdin]
                        [--title TITLE] [--desc DESC] [--project NAME] [--tags a,b]
                        [--kind KIND] [--pinned] [--force-upload] [--json]
-  abench share         <PATH|URL> [同 artifact push 参数]
-  abench artifact list [--kind KIND] [--source-group standalone|review|note]
+  askify share         <PATH|URL> [同 artifact push 参数]
+  askify artifact list [--kind KIND] [--source-group standalone|review|note]
                        [--project NAME] [--tag TAG] [--adopted adopted|rejected|pending|standalone]
                        [--q KEYWORD] [--pinned] [--flat] [--limit N] [--json]
-  abench artifact delete <artifact-id>`)
+  askify artifact delete <artifact-id>`)
 }
 
 func runArtifactPush(args []string, ioSet cliIO) error {

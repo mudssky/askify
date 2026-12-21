@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
@@ -28,7 +28,7 @@ func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
 	newSum := sha256.Sum256(newBin)
 	newSHA := hex.EncodeToString(newSum[:])
 	if err := os.WriteFile(
-		filepath.Join(releasesDir, "agent-bench-desktop-windows-amd64.exe"),
+		filepath.Join(releasesDir, "askify-desktop-windows-amd64.exe"),
 		newBin,
 		0o644,
 	); err != nil {
@@ -59,7 +59,7 @@ func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
 
 	// 2. 构造本地假“当前运行中桌面可执行文件”
 	exeDir := t.TempDir()
-	fakeExe := filepath.Join(exeDir, "agent-bench-desktop-windows-amd64.exe")
+	fakeExe := filepath.Join(exeDir, "askify-desktop-windows-amd64.exe")
 	oldBin := append([]byte{'M', 'Z'}, bytes.Repeat([]byte("OLD-DESKTOP-EXE!"), 256)...)
 	if err := os.WriteFile(fakeExe, oldBin, 0o755); err != nil {
 		t.Fatalf("write fake old exe: %v", err)
@@ -201,7 +201,7 @@ func TestDesktopRestartSelfAndGatewayEndpoint(t *testing.T) {
 		t.Fatalf("stripRestartArgs mismatch: got %+v", got)
 	}
 
-	fakeExe := filepath.Join(t.TempDir(), "agent-bench-desktop")
+	fakeExe := filepath.Join(t.TempDir(), "askify-desktop")
 	if err := os.WriteFile(fakeExe, []byte("stub"), 0o755); err != nil {
 		t.Fatalf("write stub exe: %v", err)
 	}
@@ -238,10 +238,10 @@ func TestDesktopRestartSelfAndGatewayEndpoint(t *testing.T) {
 	ctrl.mu.Unlock()
 
 	// 本地通知回调即使在未连远端/无弹窗时也能送达
-	ctrl.SendLocalNotification("ab-update-test", "测试标题", "测试内容")
+	ctrl.SendLocalNotification("askify-update-test", "测试标题", "测试内容")
 	select {
 	case ev := <-notifyCh:
-		if ev.ID != "ab-update-test" || ev.Title != "测试标题" {
+		if ev.ID != "askify-update-test" || ev.Title != "测试标题" {
 			t.Fatalf("unexpected local notification: %+v", ev)
 		}
 	case <-time.After(time.Second):

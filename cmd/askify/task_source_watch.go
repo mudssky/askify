@@ -22,8 +22,8 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/tasksource"
+	"github.com/mudssky/askify/internal/core"
 )
 
 type dailySlot struct {
@@ -74,7 +74,7 @@ func runTaskSourceWatch(args []string, ioSet cliIO) error {
 	fs.StringVar(&serverFlag, "server", "", "中心服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "中心服务端鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "本机配置文件路径")
-	fs.StringVar(&dataDirFlag, "data-dir", "", "本地游标存储目录（默认 ~/.local/share/agent-bench）")
+	fs.StringVar(&dataDirFlag, "data-dir", "", "本地游标存储目录（默认 ~/.local/share/askify）")
 	fs.StringVar(&idFlag, "id", "", "仅采集指定 ID 的任务源")
 	fs.StringVar(&scheduleFlag, "schedule", "", "每日定时同步时间点列表（HH:MM 逗号分隔，如 09:00,11:00,13:30,15:30,17:30,20:00）；留空仅监听手动 SSE 唤醒")
 	fs.StringVar(&tzFlag, "tz", "Local", "定时日程使用的 IANA 时区（如 Asia/Shanghai，默认系统本地时区）")
@@ -211,7 +211,7 @@ func runEdgeTaskSourceWatchLoop(ctx context.Context, opts edgeWatchOptions) erro
 		if len(opts.schedule) > 0 {
 			schedText = fmt.Sprintf("%s (%s)", formatDailySlots(opts.schedule), loc.String())
 		}
-		fmt.Fprintf(errOut, "agent-bench edge watcher started (server=%s, schedule=%s)\n", client.baseURL, schedText)
+		fmt.Fprintf(errOut, "askify edge watcher started (server=%s, schedule=%s)\n", client.baseURL, schedText)
 	}
 
 	var wg sync.WaitGroup

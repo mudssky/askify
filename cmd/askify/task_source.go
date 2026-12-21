@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/tasksource"
+	"github.com/mudssky/askify/internal/core"
 )
 
 type edgeTaskSourceSyncItem struct {
@@ -44,18 +44,18 @@ type edgeTaskSourceSyncSummary struct {
 func runTaskSource(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench task-source sync [--id SOURCE_ID] [--full] [--interval 2h] [--config PATH] [--server URL] [--token TOKEN] [--quiet] [--json]
+  askify task-source sync [--id SOURCE_ID] [--full] [--interval 2h] [--config PATH] [--server URL] [--token TOKEN] [--quiet] [--json]
     在边缘工作机（如仅可访问内网 GitLab 的跳板机/办公机）读取本机 config.json 中的 task_sources，
-    先向中心 agent-bench 服务端拉取哈希表，再按 updated_after + 内容哈希增量拉取外部 Issue 与评论并推送至中心库。
+    先向中心 askify 服务端拉取哈希表，再按 updated_after + 内容哈希增量拉取外部 Issue 与评论并推送至中心库。
 
-  abench task-source watch [--id SOURCE_ID] [--schedule "09:00,11:00,13:30,15:30,17:30,20:00"] [--tz Asia/Shanghai] [--config PATH] [--server URL] [--token TOKEN] [--quiet]
+  askify task-source watch [--id SOURCE_ID] [--schedule "09:00,11:00,13:30,15:30,17:30,20:00"] [--tz Asia/Shanghai] [--config PATH] [--server URL] [--token TOKEN] [--quiet]
     轻量常驻边缘采集守护模式：单向订阅中心服务端 /api/events SSE，在网页/桌面端点击「增量同步」时毫秒级唤醒执行一次增量同步，
     并按 --schedule 指定的白天时间点自动低频定时同步（每轮自动热重载本机 config.json，支持并发去重合并）。
 
-  abench task-source test [--id SOURCE_ID] [--config PATH] [--json]
+  askify task-source test [--id SOURCE_ID] [--config PATH] [--json]
     校验本机 config.json 中配置的外部任务源连通性与 Token 权限（绝不输出明文 Token）。
 
-  abench task-source list [--config PATH] [--json]
+  askify task-source list [--config PATH] [--json]
     列出本机 config.json 中已配置的外部任务源脱敏摘要。`)
 		return nil
 	}
@@ -224,7 +224,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	fs.StringVar(&serverFlag, "server", "", "中心服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "中心服务端鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "本机配置文件路径")
-	fs.StringVar(&dataDirFlag, "data-dir", "", "本地游标存储目录（默认 ~/.local/share/agent-bench）")
+	fs.StringVar(&dataDirFlag, "data-dir", "", "本地游标存储目录（默认 ~/.local/share/askify）")
 	fs.StringVar(&idFlag, "id", "", "仅同步指定 ID 的任务源")
 	fs.StringVar(&issueFlag, "issue", "", "可选：仅强制刷新单条外部工单（如 owner/repo#42）")
 	fs.StringVar(&intervalFlag, "interval", "", "可选定时轮询间隔（如 3m、5m）；留空执行一次即退出")
@@ -293,7 +293,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	defer stop()
 
 	if !quietFlag && !jsonFlag {
-		fmt.Fprintf(ioSet.err, "agent-bench edge task-source collector started (%d source(s), interval=%s, server=%s)\n",
+		fmt.Fprintf(ioSet.err, "askify edge task-source collector started (%d source(s), interval=%s, server=%s)\n",
 			len(sources), interval, client.baseURL)
 	}
 

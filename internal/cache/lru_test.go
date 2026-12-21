@@ -77,8 +77,8 @@ func TestDiskCacheHitMissOfflineRangeAndSingleflight(t *testing.T) {
 	if recRange.Code != http.StatusPartialContent {
 		t.Fatalf("expected 206 Partial Content, got %d", recRange.Code)
 	}
-	if recRange.Header().Get("X-ABench-Cache") != "HIT" {
-		t.Fatalf("expected X-ABench-Cache=HIT, got %q", recRange.Header().Get("X-ABench-Cache"))
+	if recRange.Header().Get("X-Askify-Cache") != "HIT" {
+		t.Fatalf("expected X-Askify-Cache=HIT, got %q", recRange.Header().Get("X-Askify-Cache"))
 	}
 	if recRange.Body.String() != "abcdef" {
 		t.Fatalf("unexpected range body: %q", recRange.Body.String())
@@ -134,8 +134,8 @@ func TestDiskCacheLRUEvictionAndNon200Passthrough(t *testing.T) {
 	recA := httptest.NewRecorder()
 	if err := dc.ServeOrFetch(recA, reqA, idA, "", func(ctx context.Context) (*FetchResult, error) {
 		return nil, errors.New("should hit cache")
-	}); err != nil || recA.Header().Get("X-ABench-Cache") != "HIT" {
-		t.Fatalf("expected idA HIT, err=%v hdr=%q", err, recA.Header().Get("X-ABench-Cache"))
+	}); err != nil || recA.Header().Get("X-Askify-Cache") != "HIT" {
+		t.Fatalf("expected idA HIT, err=%v hdr=%q", err, recA.Header().Get("X-Askify-Cache"))
 	}
 
 	time.Sleep(2 * time.Millisecond)
@@ -247,8 +247,8 @@ func TestDiskCacheServeOrFetchAsset(t *testing.T) {
 	if err := dc.ServeOrFetchAsset(rec1, req1, "popup-aaa111.js", fetch); err != nil {
 		t.Fatalf("first ServeOrFetchAsset: %v", err)
 	}
-	if rec1.Code != http.StatusOK || rec1.Header().Get("X-ABench-Cache") != "MISS" {
-		t.Fatalf("unexpected first response: code=%d cache=%q", rec1.Code, rec1.Header().Get("X-ABench-Cache"))
+	if rec1.Code != http.StatusOK || rec1.Header().Get("X-Askify-Cache") != "MISS" {
+		t.Fatalf("unexpected first response: code=%d cache=%q", rec1.Code, rec1.Header().Get("X-Askify-Cache"))
 	}
 	if got := rec1.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Fatalf("Cache-Control = %q, want immutable", got)
@@ -259,8 +259,8 @@ func TestDiskCacheServeOrFetchAsset(t *testing.T) {
 	if err := dc.ServeOrFetchAsset(rec2, req2, "popup-aaa111.js", fetch); err != nil {
 		t.Fatalf("second ServeOrFetchAsset: %v", err)
 	}
-	if rec2.Code != http.StatusOK || rec2.Header().Get("X-ABench-Cache") != "HIT" {
-		t.Fatalf("unexpected second response: code=%d cache=%q", rec2.Code, rec2.Header().Get("X-ABench-Cache"))
+	if rec2.Code != http.StatusOK || rec2.Header().Get("X-Askify-Cache") != "HIT" {
+		t.Fatalf("unexpected second response: code=%d cache=%q", rec2.Code, rec2.Header().Get("X-Askify-Cache"))
 	}
 	if calls != 1 {
 		t.Fatalf("expected 1 fetch call, got %d", calls)

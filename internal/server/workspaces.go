@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/adapters/workspace"
 )
 
 func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +40,7 @@ type workspaceSyncTriggerRequest struct {
 
 // handleSyncWorkspaces 处理两类增量同步请求：
 // 1. 空请求体或未提供 workspace.id：按 scope（local / external / all）触发本地扫描、服务端外部源同步与/或边缘采集器唤醒；
-// 2. 携带 SyncPayload（含 workspace.id）：接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
+// 2. 携带 SyncPayload（含 workspace.id）：接收跨机 CLI（askify workspace sync）推送的增量批次并落盘 SQLite。
 func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 	if s.workspaces == nil {
 		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")

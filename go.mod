@@ -1,4 +1,4 @@
-module github.com/mudssky/agent-bench
+module github.com/mudssky/askify
 
 go 1.26.0
 

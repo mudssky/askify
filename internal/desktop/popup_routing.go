@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 const (

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func TestArtifactsAPI_EndToEnd(t *testing.T) {
@@ -50,7 +50,7 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 		"description": "自动补全 Blob 元信息测试",
 		"ref_type":    "blob",
 		"ref":         uploadedMeta.ID,
-		"project":     "agent-bench",
+		"project":     "askify",
 		"tags":        []string{"demo", "html"},
 	})
 	createReq := httptest.NewRequest(http.MethodPost, "/api/artifacts", bytes.NewReader(createBody))
@@ -81,7 +81,7 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 	_, err = store.CreateItem(core.CreateItemRequest{
 		Kind:    core.KindAsk,
 		Title:   "评审 Demo 页面",
-		Project: "agent-bench",
+		Project: "askify",
 		Ask: &core.AskSpec{
 			Attachments: []core.MediaAsset{
 				{Kind: "html", Label: "Demo 附件", RefType: core.RefBlob, Ref: uploadedMeta.ID},
@@ -93,7 +93,7 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 	}
 
 	// 4. GET /api/artifacts (dedup=true)
-	listReq := httptest.NewRequest(http.MethodGet, "/api/artifacts?kind=html&project=agent-bench", nil)
+	listReq := httptest.NewRequest(http.MethodGet, "/api/artifacts?kind=html&project=askify", nil)
 	listRec := httptest.NewRecorder()
 	srv.ServeHTTP(listRec, listReq)
 	if listRec.Code != http.StatusOK {
@@ -135,8 +135,8 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 		t.Fatalf("DELETE /api/artifacts/{id} status=%d body=%s", delRec.Code, delRec.Body.String())
 	}
 
-	// 8. MCP agent_bench_push_artifact & agent_bench_list_artifacts
-	mcpPush := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"agent_bench_push_artifact","arguments":{"title":"内联设计笔记","ref_type":"inline","kind":"markdown","content":"# Hello","project":"agent-bench"}}}`
+	// 8. MCP askify_push_artifact & askify_list_artifacts
+	mcpPush := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"askify_push_artifact","arguments":{"title":"内联设计笔记","ref_type":"inline","kind":"markdown","content":"# Hello","project":"askify"}}}`
 	mcpReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(mcpPush))
 	mcpRec := httptest.NewRecorder()
 	srv.ServeHTTP(mcpRec, mcpReq)

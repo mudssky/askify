@@ -3,7 +3,7 @@ package tasksource
 import (
 	"testing"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func TestResolveStatusAndPriorityDefaults(t *testing.T) {

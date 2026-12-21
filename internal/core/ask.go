@@ -498,7 +498,7 @@ func normalizeAskSpec(in *AskSpec, itemTitle string, requireHuman bool, now time
 			}
 		}
 		// 整卡携带 Compare 或 Attachments 且未显式提供选项时，自动生成默认二元验收选项，
-		// 实现「一次 abench ask 即可完成改前/改后或异构产物验收」。
+		// 实现「一次 askify ask 即可完成改前/改后或异构产物验收」。
 		if len(cp.Options) == 0 && (cp.Compare != nil || len(cp.Attachments) > 0) {
 			cp.Options = defaultAcceptanceOptions()
 			cp.AllowFreeText = true

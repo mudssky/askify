@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/server"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/server"
 )
 
 func TestEvaluatePopupDecisionMatrix(t *testing.T) {

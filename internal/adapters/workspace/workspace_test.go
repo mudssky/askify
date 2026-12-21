@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func TestWorkspaceAdapterSQLiteIncrementalSyncArchivesLegacyTrellisAndSecurity(t *testing.T) {
@@ -25,7 +25,7 @@ func TestWorkspaceAdapterSQLiteIncrementalSyncArchivesLegacyTrellisAndSecurity(t
 		"priority": "P1",
 		"scope": "workbench",
 		"createdAt": "2026-12-19",
-		"repos": ["agents/agent-bench"]
+		"repos": ["agents/askify"]
 	}`)
 	mustWriteFile(t, filepath.Join(root, ".fernflow", "tasks", "12-19-parent-task", "prd.md"), "# 父任务 PRD\n\n目标描述：支持看板与半屏抽屉。\n")
 	mustWriteFile(t, filepath.Join(root, ".fernflow", "tasks", "12-19-child-task", "task.json"), `{
@@ -55,7 +55,7 @@ title: 后端 API 规范
 status: active
 scope: backend
 last_verified: 2026-12-10
-repos: [agents/agent-bench]
+repos: [agents/askify]
 ---
 # 后端 API 规范
 
@@ -817,13 +817,13 @@ func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
 
 	// 验证本地任务 meta.fernflow.repos 对象数组解析及单仓工作区名回退筛选
 	parsedNode, ok := parseTaskBytes(
-		[]byte(`{"id":"multi-repo-task","title":"多仓任务","status":"in_progress","meta":{"fernflow":{"repos":[{"path":"agents/agent-bench","remote":"https://git.example.com/org/agent-bench.git"}]}}}`),
+		[]byte(`{"id":"multi-repo-task","title":"多仓任务","status":"in_progress","meta":{"fernflow":{"repos":[{"path":"agents/askify","remote":"https://git.example.com/org/askify.git"}]}}}`),
 		taskDirCandidate{relDir: "12-20-multi", dirName: "12-20-multi"},
 		nil,
 		now,
 		FrameworkFernFlow,
 	)
-	if !ok || len(parsedNode.Repos) != 1 || parsedNode.Repos[0] != "agents/agent-bench" {
+	if !ok || len(parsedNode.Repos) != 1 || parsedNode.Repos[0] != "agents/askify" {
 		t.Fatalf("expected meta.fernflow.repos path extracted, got ok=%v repos=%+v", ok, parsedNode.Repos)
 	}
 	activeOnly := false

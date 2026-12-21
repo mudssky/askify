@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 // DefaultBoardMapping 返回开箱即用的跨源看板状态与优先级标签映射规则。

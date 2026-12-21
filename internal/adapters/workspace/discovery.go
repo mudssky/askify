@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 const (
@@ -92,7 +92,7 @@ func NewRegistry(mounts []core.WorkspaceMount) *Registry {
 }
 
 // NewRegistryWithDB 打开持久化 SQLite 投影库（<dataDir>/workspaces.db）并绑定可选本地只读挂载目录。
-// 即使 mounts 为空也返回可用实例，以便接收跨机 CLI（abench workspace sync）推送的远端工作区。
+// 即使 mounts 为空也返回可用实例，以便接收跨机 CLI（askify workspace sync）推送的远端工作区。
 func NewRegistryWithDB(dbPath string, mounts []core.WorkspaceMount) (*Registry, error) {
 	st, err := NewStore(dbPath)
 	if err != nil {
@@ -245,7 +245,7 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 	return total, nil
 }
 
-// SyncRemote 接收跨机 CLI（abench workspace sync / abench task-source sync）推送的增量批次并落盘 SQLite。
+// SyncRemote 接收跨机 CLI（askify workspace sync / askify task-source sync）推送的增量批次并落盘 SQLite。
 func (r *Registry) SyncRemote(payload SyncPayload) (SyncResult, error) {
 	mode := "remote"
 	switch payload.Workspace.Kind {
@@ -387,7 +387,7 @@ func (c RemoteSyncCandidate) NeedsUpload() bool {
 	return !c.ExistsOnServer || c.Payload.HasChanges()
 }
 
-// BuildRemoteSyncPayloads 供跨机 CLI（abench workspace sync）扫描本地工作区并与服务端哈希表比对，
+// BuildRemoteSyncPayloads 供跨机 CLI（askify workspace sync）扫描本地工作区并与服务端哈希表比对，
 // 仅产出发生新增/变更/删除的增量同步批次（支持多仓自动发现）。
 func BuildRemoteSyncPayloads(
 	mounts []core.WorkspaceMount,

@@ -456,7 +456,7 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		st.Status = UpdateStatusError
 		st.Error = err.Error()
 		c.setUpdateState(st)
-		c.SendLocalNotification("ab-update-error", "agent-bench 更新失败", err.Error())
+		c.SendLocalNotification("askify-update-error", "askify 更新失败", err.Error())
 		return err
 	}
 

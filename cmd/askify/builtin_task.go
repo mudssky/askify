@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/adapters/workspace"
 )
 
 func splitCSVFlags(values []string) []string {
@@ -55,7 +55,7 @@ func printPrettyJSON(w io.Writer, v any) error {
 }
 
 // ---------------------------------------------------------------------------
-// abench workspace create | list | update | delete
+// askify workspace create | list | update | delete
 // ---------------------------------------------------------------------------
 
 func runWorkspaceCreate(args []string, ioSet cliIO) error {
@@ -243,17 +243,17 @@ func runWorkspaceDelete(args []string, ioSet cliIO) error {
 }
 
 // ---------------------------------------------------------------------------
-// abench roadmap create | list | get | update | delete
+// askify roadmap create | list | get | update | delete
 // ---------------------------------------------------------------------------
 
 func runRoadmap(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench roadmap create --ws <WS> --id <ID> --title <TITLE> [--desc DESC] [--naming version|phase|custom] [--checkpoint-policy task|milestone|release|manual] [--doc-file PATH] [--json]
-  abench roadmap list [--ws <WS>] [--json]
-  abench roadmap get --ws <WS> <ROADMAP_ID> [--json]
-  abench roadmap update --ws <WS> <ROADMAP_ID> [--title ...] [--desc ...] [--status active|completed|archived] [--checkpoint-policy ...] [--doc-file PATH] [--json]
-  abench roadmap delete --ws <WS> <ROADMAP_ID> [--json]`)
+  askify roadmap create --ws <WS> --id <ID> --title <TITLE> [--desc DESC] [--naming version|phase|custom] [--checkpoint-policy task|milestone|release|manual] [--doc-file PATH] [--json]
+  askify roadmap list [--ws <WS>] [--json]
+  askify roadmap get --ws <WS> <ROADMAP_ID> [--json]
+  askify roadmap update --ws <WS> <ROADMAP_ID> [--title ...] [--desc ...] [--status active|completed|archived] [--checkpoint-policy ...] [--doc-file PATH] [--json]
+  askify roadmap delete --ws <WS> <ROADMAP_ID> [--json]`)
 		return nil
 	}
 	sub := strings.ToLower(strings.TrimSpace(args[0]))
@@ -539,15 +539,15 @@ func runRoadmapDelete(args []string, ioSet cliIO) error {
 }
 
 // ---------------------------------------------------------------------------
-// abench milestone create | update | delete
+// askify milestone create | update | delete
 // ---------------------------------------------------------------------------
 
 func runMilestone(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench milestone create --ws <WS> --roadmap <RM> --id <ID> --title <TITLE> [--version VER] [--due YYYY-MM-DD] [--checkpoint inherit|required|skip] [--desc DESC] [--acceptance TEXT] [--json]
-  abench milestone update --ws <WS> --roadmap <RM> <MS_ID> [--title ...] [--status planned|active|completed] [--checkpoint inherit|required|skip] [--due YYYY-MM-DD] [--json]
-  abench milestone delete --ws <WS> --roadmap <RM> <MS_ID> [--json]`)
+  askify milestone create --ws <WS> --roadmap <RM> --id <ID> --title <TITLE> [--version VER] [--due YYYY-MM-DD] [--checkpoint inherit|required|skip] [--desc DESC] [--acceptance TEXT] [--json]
+  askify milestone update --ws <WS> --roadmap <RM> <MS_ID> [--title ...] [--status planned|active|completed] [--checkpoint inherit|required|skip] [--due YYYY-MM-DD] [--json]
+  askify milestone delete --ws <WS> --roadmap <RM> <MS_ID> [--json]`)
 		return nil
 	}
 	sub := strings.ToLower(strings.TrimSpace(args[0]))
@@ -746,19 +746,19 @@ func runMilestoneDelete(args []string, ioSet cliIO) error {
 }
 
 // ---------------------------------------------------------------------------
-// abench task create | list | get | update | archive | delete | doc
+// askify task create | list | get | update | archive | delete | doc
 // ---------------------------------------------------------------------------
 
 func runTask(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench task create --ws <WS> --title <TITLE> [--auto-create-ws] [--status planning|in_progress|review|blocked|completed|cancelled] [--priority P0..P3] [--roadmap RM] [--milestone MS] [--parent ID] [--depends-on ID,...] [--checkpoint inherit|required|skip] [--label TAG] [--doc-file PATH]... [--json]
-  abench task list [--ws <WS>] [--status S] [--milestone MS] [--scope active|archive|all] [-q QUERY] [--limit N] [--json]
-  abench task get <TASK_ID> [--json]
-  abench task update <TASK_ID> [--title ...] [--desc ...] [--status ...] [--priority ...] [--roadmap ...] [--milestone ...] [--checkpoint ...] [--archived true|false] [--json]
-  abench task archive <TASK_ID> [--unarchive] [--json]
-  abench task delete <TASK_ID> [--json]
-  abench task doc <list|get|set|rm> ...`)
+  askify task create --ws <WS> --title <TITLE> [--auto-create-ws] [--status planning|in_progress|review|blocked|completed|cancelled] [--priority P0..P3] [--roadmap RM] [--milestone MS] [--parent ID] [--depends-on ID,...] [--checkpoint inherit|required|skip] [--label TAG] [--doc-file PATH]... [--json]
+  askify task list [--ws <WS>] [--status S] [--milestone MS] [--scope active|archive|all] [-q QUERY] [--limit N] [--json]
+  askify task get <TASK_ID> [--json]
+  askify task update <TASK_ID> [--title ...] [--desc ...] [--status ...] [--priority ...] [--roadmap ...] [--milestone ...] [--checkpoint ...] [--archived true|false] [--json]
+  askify task archive <TASK_ID> [--unarchive] [--json]
+  askify task delete <TASK_ID> [--json]
+  askify task doc <list|get|set|rm> ...`)
 		return nil
 	}
 	sub := strings.ToLower(strings.TrimSpace(args[0]))
@@ -1206,10 +1206,10 @@ func runTaskDelete(args []string, ioSet cliIO) error {
 func runTaskDoc(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench task doc list <TASK_ID> [--json]
-  abench task doc get <TASK_ID> <DOC_PATH> [--json]
-  abench task doc set <TASK_ID> <DOC_PATH> [--title TITLE] [--content TEXT | --file PATH] [--json]
-  abench task doc rm <TASK_ID> <DOC_PATH> [--json]`)
+  askify task doc list <TASK_ID> [--json]
+  askify task doc get <TASK_ID> <DOC_PATH> [--json]
+  askify task doc set <TASK_ID> <DOC_PATH> [--title TITLE] [--content TEXT | --file PATH] [--json]
+  askify task doc rm <TASK_ID> <DOC_PATH> [--json]`)
 		return nil
 	}
 	sub := strings.ToLower(strings.TrimSpace(args[0]))

@@ -474,8 +474,8 @@ func ParseWorkspaceSpecs(raw string) []WorkspaceMount {
 	return mounts
 }
 
-// Config 保存 agent-bench 的持久化配置（存储在 config.json）。
-// 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .agent-bench.json < ABENCH_* 环境变量 < CLI 参数。
+// Config 保存 askify 的持久化配置（存储在 config.json）。
+// 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .askify.json < ASKIFY_* 环境变量 < CLI 参数。
 type Config struct {
 	Listen      string                 `json:"listen,omitempty"`
 	Server      string                 `json:"server,omitempty"`
@@ -515,7 +515,7 @@ func LoadConfig(path string) (Config, error) {
 	return cfg, nil
 }
 
-// LoadLayeredConfig 按「默认值 < 全局配置 < 项目级 .agent-bench.json < 环境变量」顺序分层合并配置，
+// LoadLayeredConfig 按「默认值 < 全局配置 < 项目级 .askify.json < 环境变量」顺序分层合并配置，
 // 纯标准库实现，不引入 Viper/Koanf 等重型依赖。
 func LoadLayeredConfig(globalPath, projectPath string, getenv func(string) string) (Config, error) {
 	cfg := DefaultConfig()
@@ -537,11 +537,11 @@ func LoadLayeredConfig(globalPath, projectPath string, getenv func(string) strin
 	return cfg, nil
 }
 
-// FindProjectConfigPath 从起始目录向上查找可选的项目级 .agent-bench.json（遇 .git 根目录即停）。
+// FindProjectConfigPath 从起始目录向上查找可选的项目级 .askify.json（遇 .git 根目录即停）。
 func FindProjectConfigPath(startDir string) string {
 	dir := filepath.Clean(startDir)
 	for {
-		cand := filepath.Join(dir, ".agent-bench.json")
+		cand := filepath.Join(dir, ProjectConfigFile)
 		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
 			return cand
 		}
@@ -790,66 +790,66 @@ func mergeMode(dst *ModeConfig, src ModeConfig, rawMode json.RawMessage) {
 }
 
 func applyEnvOverrides(cfg *Config, getenv func(string) string) {
-	setStr := func(key string, dst *string) {
-		if v := strings.TrimSpace(getenv(key)); v != "" {
+	setStr := func(suffix string, dst *string) {
+		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
 			*dst = v
 		}
 	}
-	setStr("ABENCH_LISTEN", &cfg.Listen)
-	setStr("ABENCH_SERVER", &cfg.Server)
-	setStr("ABENCH_TOKEN", &cfg.Token)
-	setStr("ABENCH_NTFY_URL", &cfg.NtfyURL)
-	setStr("ABENCH_NTFY_TOKEN", &cfg.NtfyToken)
-	setStr("ABENCH_PUBLIC_URL", &cfg.PublicURL)
-	if v := strings.TrimSpace(getenv("ABENCH_SYNC_ON_PUSH")); v != "" {
+	setStr("LISTEN", &cfg.Listen)
+	setStr("SERVER", &cfg.Server)
+	setStr("TOKEN", &cfg.Token)
+	setStr("NTFY_URL", &cfg.NtfyURL)
+	setStr("NTFY_TOKEN", &cfg.NtfyToken)
+	setStr("PUBLIC_URL", &cfg.PublicURL)
+	if v := strings.TrimSpace(getenv(EnvKey("SYNC_ON_PUSH"))); v != "" {
 		cfg.SyncOnPush = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
 	}
-	if v := strings.TrimSpace(getenv("ABENCH_WORKSPACES")); v != "" {
+	if v := strings.TrimSpace(getenv(EnvKey("WORKSPACES"))); v != "" {
 		if mounts := ParseWorkspaceSpecs(v); len(mounts) > 0 {
 			cfg.Workspaces = mounts
 		}
 	}
-	setStr("ABENCH_STORAGE_DRIVER", &cfg.Storage.Driver)
-	setStr("ABENCH_S3_ENDPOINT", &cfg.Storage.S3.Endpoint)
-	setStr("ABENCH_S3_PUBLIC_ENDPOINT", &cfg.Storage.S3.PublicEndpoint)
-	setStr("ABENCH_S3_REGION", &cfg.Storage.S3.Region)
-	setStr("ABENCH_S3_BUCKET", &cfg.Storage.S3.Bucket)
-	setStr("ABENCH_S3_ACCESS_KEY", &cfg.Storage.S3.AccessKey)
-	setStr("ABENCH_S3_SECRET_KEY", &cfg.Storage.S3.SecretKey)
-	setStr("ABENCH_S3_PREFIX", &cfg.Storage.S3.Prefix)
+	setStr("STORAGE_DRIVER", &cfg.Storage.Driver)
+	setStr("S3_ENDPOINT", &cfg.Storage.S3.Endpoint)
+	setStr("S3_PUBLIC_ENDPOINT", &cfg.Storage.S3.PublicEndpoint)
+	setStr("S3_REGION", &cfg.Storage.S3.Region)
+	setStr("S3_BUCKET", &cfg.Storage.S3.Bucket)
+	setStr("S3_ACCESS_KEY", &cfg.Storage.S3.AccessKey)
+	setStr("S3_SECRET_KEY", &cfg.Storage.S3.SecretKey)
+	setStr("S3_PREFIX", &cfg.Storage.S3.Prefix)
 
-	if v := strings.TrimSpace(getenv("ABENCH_S3_PATH_STYLE")); v != "" {
+	if v := strings.TrimSpace(getenv(EnvKey("S3_PATH_STYLE"))); v != "" {
 		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
 		cfg.Storage.S3.ForcePathStyle = &b
 	}
-	if v := strings.TrimSpace(getenv("ABENCH_S3_DIRECT_UPLOAD")); v != "" {
+	if v := strings.TrimSpace(getenv(EnvKey("S3_DIRECT_UPLOAD"))); v != "" {
 		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
 		cfg.Storage.S3.DirectUpload = &b
 	}
-	if v := strings.TrimSpace(getenv("ABENCH_MAX_FILE_MB")); v != "" {
+	if v := strings.TrimSpace(getenv(EnvKey("MAX_FILE_MB"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.Storage.MaxFileMB = n
 		}
 	}
-	if v := strings.TrimSpace(getenv("ABENCH_MAX_ARCHIVE_MB")); v != "" {
+	if v := strings.TrimSpace(getenv(EnvKey("MAX_ARCHIVE_MB"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.Storage.MaxArchiveMB = n
 		}
 	}
-	if v := strings.TrimSpace(getenv("ABENCH_DESKTOP_MODE")); v != "" {
+	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_MODE"))); v != "" {
 		m := DesktopMode(strings.ToLower(v))
 		if m.IsValid() {
 			cfg.Desktop.Mode = m
 		}
 	}
-	setStr("ABENCH_CACHE_DIR", &cfg.Desktop.CacheDir)
-	if v := strings.TrimSpace(getenv("ABENCH_CACHE_MAX_MB")); v != "" {
+	setStr("CACHE_DIR", &cfg.Desktop.CacheDir)
+	if v := strings.TrimSpace(getenv(EnvKey("CACHE_MAX_MB"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.Desktop.CacheMaxMB = n
 		}
 	}
-	setStr("ABENCH_DESKTOP_LOCAL_LISTEN", &cfg.Desktop.LocalListen)
-	if v := strings.TrimSpace(getenv("ABENCH_DESKTOP_GATEWAY_PORT")); v != "" {
+	setStr("DESKTOP_LOCAL_LISTEN", &cfg.Desktop.LocalListen)
+	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_GATEWAY_PORT"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 65535 {
 			cfg.Desktop.GatewayPort = n
 		}

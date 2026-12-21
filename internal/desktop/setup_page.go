@@ -16,7 +16,7 @@ func renderSetupPage(initial Snapshot) string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>连接与缓存设置 — agent-bench</title>
+  <title>连接与缓存设置 — askify</title>
   <style>
     :root {
       --ab-bg: #f4f2ee;
@@ -344,7 +344,7 @@ func renderSetupPage(initial Snapshot) string {
   <div id="winbar" class="winbar">
     <div id="winbarDrag" class="winbar-drag">
       <span class="winbar-logo">ab</span>
-      <span>agent-bench 桌面端 · 连接与缓存设置</span>
+      <span>askify 桌面端 · 连接与缓存设置</span>
     </div>
     <div id="winbarControls" class="winbar-controls">
       <button id="winMinBtn" class="winbar-btn" type="button" title="最小化" aria-label="最小化">
@@ -369,7 +369,7 @@ func renderSetupPage(initial Snapshot) string {
       <div class="brand">
         <div class="logo">ab</div>
         <div>
-          <h1>agent-bench 桌面端</h1>
+          <h1>askify 桌面端</h1>
           <p class="subtitle">连接模式切换与内容寻址本地磁盘缓存</p>
         </div>
       </div>
@@ -392,7 +392,7 @@ func renderSetupPage(initial Snapshot) string {
           </div>
           <div class="field">
             <label for="tokenInput">访问 Token（留空保持已保存凭据）</label>
-            <input id="tokenInput" type="password" autocomplete="off" placeholder="输入 ABENCH_TOKEN 或留空" />
+            <input id="tokenInput" type="password" autocomplete="off" placeholder="输入 ASKIFY_TOKEN 或留空" />
           </div>
           <div class="btn-row">
             <button id="remoteSubmitBtn" class="primary" type="submit">连接并保存</button>
@@ -402,7 +402,7 @@ func renderSetupPage(initial Snapshot) string {
 
       <section class="card">
         <h2>本机单机模式</h2>
-        <p class="desc">优先复用本机运行中的 <code>abench serve</code>；未启动时自动在桌面进程内拉起本地控制面，零外部依赖。</p>
+        <p class="desc">优先复用本机运行中的 <code>askify serve</code>；未启动时自动在桌面进程内拉起本地控制面，零外部依赖。</p>
         <div class="stat" style="margin-bottom:12px">
           <div class="k">本机默认监听地址</div>
           <div id="localListenVal" class="v">127.0.0.1:4173</div>
@@ -449,7 +449,7 @@ func renderSetupPage(initial Snapshot) string {
         <div class="toggle-row">
           <div>
             <strong>桌面置顶自绘弹窗</strong>
-            <div class="mono">新待审条目或 abench notify 到达时，弹出置顶浮窗（支持快捷回复与音效，不受系统勿扰静音影响）</div>
+            <div class="mono">新待审条目或 askify notify 到达时，弹出置顶浮窗（支持快捷回复与音效，不受系统勿扰静音影响）</div>
           </div>
           <select id="popupModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
             <option value="background">仅主窗后台/失焦时弹出（推荐）</option>
@@ -477,7 +477,7 @@ func renderSetupPage(initial Snapshot) string {
         <div class="toggle-row">
           <div>
             <strong>单向通知弹窗位置</strong>
-            <div class="mono">abench notify 轻提醒贴合系统通知习惯（Windows 默认右下角，macOS/Linux 默认右上角）</div>
+            <div class="mono">askify notify 轻提醒贴合系统通知习惯（Windows 默认右下角，macOS/Linux 默认右上角）</div>
           </div>
           <select id="notifyPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
             <option value="top-left">左上角</option>
@@ -562,7 +562,7 @@ func renderSetupPage(initial Snapshot) string {
         serverInput.value = snap.remote_url;
       }
       const tokenInput = document.getElementById('tokenInput');
-      tokenInput.placeholder = snap.has_token ? '已保存访问 Token（留空保持不变）' : '输入 ABENCH_TOKEN（无鉴权可留空）';
+      tokenInput.placeholder = snap.has_token ? '已保存访问 Token（留空保持不变）' : '输入 ASKIFY_TOKEN（无鉴权可留空）';
 
       document.getElementById('localListenVal').textContent = snap.local_listen || '127.0.0.1:4173';
       document.getElementById('activeTargetVal').textContent = snap.target_url || '未连接';

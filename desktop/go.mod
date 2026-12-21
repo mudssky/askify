@@ -1,9 +1,9 @@
-module github.com/mudssky/agent-bench/desktop
+module github.com/mudssky/askify/desktop
 
 go 1.26.0
 
 require (
-	github.com/mudssky/agent-bench v0.0.0
+	github.com/mudssky/askify v0.0.0
 	github.com/wailsapp/wails/v3 v3.1.0
 )
 
@@ -39,4 +39,4 @@ require (
 	modernc.org/sqlite v1.64.0 // indirect
 )
 
-replace github.com/mudssky/agent-bench => ..
+replace github.com/mudssky/askify => ..

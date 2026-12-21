@@ -16,9 +16,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func newTestServer(t *testing.T, token string) (*Server, *core.Store) {
@@ -34,7 +34,7 @@ func newTestServer(t *testing.T, token string) (*Server, *core.Store) {
 		t.Fatalf("NewLocalStore failed: %v", err)
 	}
 	webFS := fstest.MapFS{
-		"index.html": {Data: []byte("<!doctype html><html><body>agent-bench-ui</body></html>")},
+		"index.html": {Data: []byte("<!doctype html><html><body>askify-ui</body></html>")},
 		"app.js":     {Data: []byte("console.log('ok');")},
 	}
 	srv := New(Options{
@@ -98,7 +98,7 @@ func TestAuthTokenCookieFlowAndBearer(t *testing.T) {
 			return http.ErrUseLastResponse
 		},
 	}
-	resp, err = noRedirectClient.Get(ts.URL + "/?item=ab-1&token=" + secret)
+	resp, err = noRedirectClient.Get(ts.URL + "/?item=ask-1&token=" + secret)
 	if err != nil {
 		t.Fatalf("query token request failed: %v", err)
 	}
@@ -107,8 +107,8 @@ func TestAuthTokenCookieFlowAndBearer(t *testing.T) {
 		t.Fatalf("expected 302 redirect on query token, got %d", resp.StatusCode)
 	}
 	loc := resp.Header.Get("Location")
-	if loc != "/?item=ab-1" {
-		t.Fatalf("expected stripped redirect location /?item=ab-1, got %q", loc)
+	if loc != "/?item=ask-1" {
+		t.Fatalf("expected stripped redirect location /?item=ask-1, got %q", loc)
 	}
 	cookies := resp.Cookies()
 	if len(cookies) == 0 || cookies[0].Name != authCookieName || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
@@ -365,13 +365,13 @@ func TestMCPEndpointEndToEnd(t *testing.T) {
 		t.Fatalf("tools/list error: %+v", listResp.Error)
 	}
 
-	// 3. tools/call agent_bench_ask (wait=false)
+	// 3. tools/call askify_ask (wait=false)
 	askResp := callMCP(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      3,
 		"method":  "tools/call",
 		"params": map[string]any{
-			"name": "agent_bench_ask",
+			"name": "askify_ask",
 			"arguments": map[string]any{
 				"question": "是否合并重构分支？",
 				"project":  "demo",
@@ -380,19 +380,19 @@ func TestMCPEndpointEndToEnd(t *testing.T) {
 		},
 	})
 	if askResp.Error != nil {
-		t.Fatalf("agent_bench_ask error: %+v", askResp.Error)
+		t.Fatalf("askify_ask error: %+v", askResp.Error)
 	}
 	resMap := askResp.Result.(map[string]any)
 	itemMap := resMap["structuredContent"].(map[string]any)
 	itemID := itemMap["id"].(string)
 
-	// 4. tools/call agent_bench_reply (主 Agent 代答)
+	// 4. tools/call askify_reply (主 Agent 代答)
 	replyResp := callMCP(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      4,
 		"method":  "tools/call",
 		"params": map[string]any{
-			"name": "agent_bench_reply",
+			"name": "askify_reply",
 			"arguments": map[string]any{
 				"id":       itemID,
 				"decision": "answered",
@@ -402,7 +402,7 @@ func TestMCPEndpointEndToEnd(t *testing.T) {
 		},
 	})
 	if replyResp.Error != nil {
-		t.Fatalf("agent_bench_reply error: %+v", replyResp.Error)
+		t.Fatalf("askify_reply error: %+v", replyResp.Error)
 	}
 	replyMap := replyResp.Result.(map[string]any)["structuredContent"].(map[string]any)
 	if replyMap["status"] != "answered" {
@@ -806,7 +806,7 @@ func TestNoticesAPIAndSSEBroadcast(t *testing.T) {
 		"title": "构建完成",
 		"body": "Windows 桌面壳编译成功",
 		"level": "success",
-		"project": "agent-bench",
+		"project": "askify",
 		"url": "https://example.com/build/1"
 	}`))
 	if err != nil || resp.StatusCode != http.StatusCreated {
@@ -936,7 +936,7 @@ func TestRichAskPauseTimeoutDraftAndMCP(t *testing.T) {
 	defer ts.Close()
 
 	// 1. 通过 MCP 创建带连问与异步超时的 Ask 条目
-	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"agent_bench_ask","arguments":{"title":"架构确认","wait":false,"timeout_seconds":120,"on_timeout":"auto_recommended","questions":[{"id":"q1","header":"认证","question":"用哪种认证？","options":[{"key":"jwt","label":"JWT","recommended":true},{"key":"session","label":"Session"}]},{"id":"q2","header":"缓存","question":"是否开启缓存？","options":[{"key":"on","label":"开启","recommended":true},{"key":"off","label":"关闭"}]}]}}}`
+	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"askify_ask","arguments":{"title":"架构确认","wait":false,"timeout_seconds":120,"on_timeout":"auto_recommended","questions":[{"id":"q1","header":"认证","question":"用哪种认证？","options":[{"key":"jwt","label":"JWT","recommended":true},{"key":"session","label":"Session"}]},{"id":"q2","header":"缓存","question":"是否开启缓存？","options":[{"key":"on","label":"开启","recommended":true},{"key":"off","label":"关闭"}]}]}}}`
 	mcpResp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(mcpBody))
 	if err != nil || mcpResp.StatusCode != http.StatusOK {
 		t.Fatalf("POST /mcp failed: err=%v resp=%v", err, mcpResp)

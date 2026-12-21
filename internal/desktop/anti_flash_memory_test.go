@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func TestIdleReleaseSchedulerScheduleCancelAndStop(t *testing.T) {
@@ -64,8 +64,8 @@ func TestIdleReleaseSchedulerScheduleCancelAndStop(t *testing.T) {
 func TestDesktopAntiFlashSoftNavAndMemoryPolicyEndpoints(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	cacheDir := filepath.Join(t.TempDir(), "cache")
-	t.Setenv("ABENCH_CACHE_DIR", cacheDir)
-	t.Setenv("ABENCH_DESKTOP_MODE", "remote")
+	t.Setenv("ASKIFY_CACHE_DIR", cacheDir)
+	t.Setenv("ASKIFY_DESKTOP_MODE", "remote")
 
 	var mainReadyCalls atomic.Int32
 	var policyChangedCalls atomic.Int32
@@ -197,7 +197,7 @@ func TestDesktopAntiFlashSoftNavAndMemoryPolicyEndpoints(t *testing.T) {
 	}
 	delivered := ctrl.PublishDesktopEvent(DesktopClientEvent{
 		Type:   "desktop.focus_item",
-		ItemID: "ab-soft-42",
+		ItemID: "ask-soft-42",
 	})
 	if delivered != 1 {
 		t.Fatalf("expected 1 delivered SSE client, got %d", delivered)
@@ -218,7 +218,7 @@ func TestDesktopAntiFlashSoftNavAndMemoryPolicyEndpoints(t *testing.T) {
 	if err := json.Unmarshal([]byte(gotData), &gotEv); err != nil {
 		t.Fatalf("unmarshal SSE desktop event: %v (raw=%q)", err, gotData)
 	}
-	if gotEv.Type != "desktop.focus_item" || gotEv.ItemID != "ab-soft-42" {
+	if gotEv.Type != "desktop.focus_item" || gotEv.ItemID != "ask-soft-42" {
 		t.Fatalf("unexpected desktop soft nav event: %+v", gotEv)
 	}
 

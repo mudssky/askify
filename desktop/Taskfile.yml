@@ -22,16 +22,16 @@ tasks:
     deps: [web:build]
     cmds:
       - mkdir -p ../dist
-      - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -ldflags="-H windowsgui -s -w -X main.version={{.VERSION}}" -o ../dist/agent-bench-desktop-windows-amd64.exe .
+      - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -ldflags="-H windowsgui -s -w -X main.version={{.VERSION}}" -o ../dist/askify-desktop-windows-amd64.exe .
 
   build:darwin:
     desc: Build macOS binary (must run on macOS)
     deps: [web:build]
     cmds:
       - mkdir -p build/bin
-      - CGO_ENABLED=1 go build -tags production -trimpath -ldflags="-s -w -X main.version={{.VERSION}}" -o build/bin/agent-bench .
+      - CGO_ENABLED=1 go build -tags production -trimpath -ldflags="-s -w -X main.version={{.VERSION}}" -o build/bin/askify .
 
   package:darwin:
-    desc: Build and ad-hoc sign agent-bench.app on macOS
+    desc: Build and ad-hoc sign Askify.app on macOS
     cmds:
       - VERSION="{{.VERSION}}" ./scripts/build-macos-app.sh

@@ -28,7 +28,7 @@ type StoreOptions struct {
 	Now        func() time.Time
 }
 
-// Store 是 agent-bench 唯一的写盘与状态真源：
+// Store 是 askify 唯一的写盘与状态真源：
 // - 通过 Repository 接口持久化（V1.0 默认内置纯 Go SQLite WAL + FTS5，保留未来扩展 PostgreSQL 的口子）；
 // - 维护内存状态机、每条目的等待广播通道与 SSE EventBus；
 // - 写操作先落盘再更新内存并广播，保证重启后历史完整可回看。
@@ -65,7 +65,7 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		if err := os.MkdirAll(dataDir, 0o700); err != nil {
 			return nil, fmt.Errorf("create data dir %s: %w", dataDir, err)
 		}
-		sqliteRepo, err := NewSQLiteRepository(filepath.Join(dataDir, "agent-bench.db"))
+		sqliteRepo, err := NewSQLiteRepository(filepath.Join(dataDir, DBFileName))
 		if err != nil {
 			return nil, err
 		}
@@ -227,9 +227,9 @@ func readLegacyJSONL(path string) ([]*Item, error) {
 }
 
 func (s *Store) trackIDSequence(id string) {
-	// 识别 ab-YYYYMMDD-NNN 格式，确保进程重启后不与历史 ID 冲突。
+	// 识别 ask-YYYYMMDD-NNN 格式，确保进程重启后不与历史 ID 冲突。
 	parts := strings.Split(id, "-")
-	if len(parts) != 3 || parts[0] != "ab" {
+	if len(parts) != 3 || parts[0] != ItemIDPrefix {
 		return
 	}
 	day := parts[1]
@@ -246,7 +246,7 @@ func (s *Store) nextIDLocked(now time.Time) string {
 	day := now.UTC().Format("20060102")
 	for {
 		s.seqByDay[day]++
-		id := fmt.Sprintf("ab-%s-%03d", day, s.seqByDay[day])
+		id := fmt.Sprintf("%s-%s-%03d", ItemIDPrefix, day, s.seqByDay[day])
 		if _, exists := s.items[id]; !exists {
 			return id
 		}

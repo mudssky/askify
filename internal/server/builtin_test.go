@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func newTestBuiltinServer(t *testing.T) (*Server, *workspace.Registry) {
@@ -147,13 +147,13 @@ func TestBuiltinHTTPAndMCPEndToEnd(t *testing.T) {
 		t.Fatalf("expected 403 on readonly workspace, got %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// 7. MCP 调用 agent_bench_task_create & agent_bench_task_list
+	// 7. MCP 调用 askify_task_create & askify_task_list
 	mcpReq := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
 		"params": map[string]any{
-			"name": "agent_bench_task_create",
+			"name": "askify_task_create",
 			"arguments": map[string]any{
 				"workspace_id": "native-ws",
 				"title":        "MCP 创建的任务",

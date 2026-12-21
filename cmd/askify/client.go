@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 type apiClient struct {
@@ -120,7 +120,7 @@ func (c *apiClient) doJSON(ctx context.Context, method, path string, reqBody any
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("request %s %s failed (is `abench serve` running?): %w", method, c.baseURL+path, err)
+		return fmt.Errorf("request %s %s failed (is `askify serve` running?): %w", method, c.baseURL+path, err)
 	}
 	defer resp.Body.Close()
 

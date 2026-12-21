@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func (s *Server) artifactBlobResolver(ctx context.Context) core.ArtifactBlobResolver {

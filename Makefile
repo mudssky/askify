@@ -8,13 +8,13 @@ web-build:
 	touch web/dist/.gitkeep
 
 build: web-build
-	CGO_ENABLED=0 go build -o abench ./cmd/abench
+	CGO_ENABLED=0 go build -o askify ./cmd/askify
 
 desktop-win: web-build
 	mkdir -p dist
 	cd desktop && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath \
 		-ldflags="-H windowsgui -s -w -X main.version=$(VERSION)" \
-		-o ../dist/agent-bench-desktop-windows-amd64.exe .
+		-o ../dist/askify-desktop-windows-amd64.exe .
 
 desktop-mac: web-build
 	bash desktop/scripts/build-macos-app.sh
@@ -45,5 +45,5 @@ test: test-go test-web
 qa: fmt-check lint-go lint-web test
 
 clean:
-	rm -f abench abench.exe
+	rm -f askify askify.exe
 	rm -rf dist desktop/build/bin

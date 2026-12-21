@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 // askMediaInput 兼容 Agent 常用的多种媒体写法：
@@ -283,7 +283,7 @@ func (q askQuestionInput) toAskQuestion(idx int, baseDir string) (core.AskQuesti
 	return out, nil
 }
 
-// askJSONInput 是 `abench ask --json` 与 MCP `agent_bench_ask` 同构的输入载荷。
+// askJSONInput 是 `askify ask --json` 与 MCP `askify_ask` 同构的输入载荷。
 type askJSONInput struct {
 	Title              string             `json:"title,omitempty"`
 	Question           string             `json:"question,omitempty"`
@@ -330,12 +330,12 @@ func readAskJSONInput(specPath string, stdin io.Reader) (*askJSONInput, string, 
 	}
 
 	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, "", errors.New("ask JSON input is empty (hint: pipe JSON via `abench ask --json - <<'EOF' ... EOF`)")
+		return nil, "", errors.New("ask JSON input is empty (hint: pipe JSON via `askify ask --json - <<'EOF' ... EOF`)")
 	}
 
 	var parsed askJSONInput
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, "", fmt.Errorf("invalid ask JSON syntax: %w (hint: check quotes/commas or run `abench guide ask`)", err)
+		return nil, "", fmt.Errorf("invalid ask JSON syntax: %w (hint: check quotes/commas or run `askify guide ask`)", err)
 	}
 	return &parsed, baseDir, nil
 }

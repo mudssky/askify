@@ -19,7 +19,7 @@ import (
 
 // ephemeralAssetServer 是面向超大文件（如 3D 模型 .glb/.gltf、大型贴图包、录屏或静态原型目录）的
 // 一次性 CLI 本地托管服务：
-// - 仅在 `abench push --serve-assets` 阻塞等待期间运行，审阅完成立即关闭，0 常驻守护进程；
+// - 仅在 `askify push --serve-assets` 阻塞等待期间运行，审阅完成立即关闭，0 常驻守护进程；
 // - 原生支持 HTTP Range 分片读取与 CORS，便于浏览器直接加载大体积资产；
 // - 每个进程生成独立随机 URL Token，且严格校验登记路径与防符号链接逃逸。
 type ephemeralAssetServer struct {
@@ -226,14 +226,14 @@ func (s *ephemeralAssetServer) handleRequest(w http.ResponseWriter, r *http.Requ
 }
 
 // detectAdvertiseHost 自动推导临时资产服务对外可达的主机地址：
-// 1. 显式 --serve-host 或 ABENCH_SERVE_HOST；
+// 1. 显式 --serve-host 或 ASKIFY_SERVE_HOST；
 // 2. 若中心服务端本身在 loopback（同机单机），直接用 127.0.0.1；
 // 3. 否则纯 Go 探测本机 Tailscale CGNAT (100.64.0.0/10) IPv4，其次首个内网非回环 IPv4，最后回落 127.0.0.1。
 func detectAdvertiseHost(explicitHost, serverBaseURL string) string {
 	if h := strings.TrimSpace(explicitHost); h != "" {
 		return h
 	}
-	if envH := strings.TrimSpace(os.Getenv("ABENCH_SERVE_HOST")); envH != "" {
+	if envH := strings.TrimSpace(os.Getenv("ASKIFY_SERVE_HOST")); envH != "" {
 		return envH
 	}
 	if u, err := url.Parse(serverBaseURL); err == nil {

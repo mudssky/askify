@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func TestDesktopReleaseEndpoints(t *testing.T) {
@@ -23,11 +23,11 @@ func TestDesktopReleaseEndpoints(t *testing.T) {
 
 	releasesDir := t.TempDir()
 	winPayload := append([]byte{'M', 'Z'}, make([]byte, 4096)...)
-	copy(winPayload[2:], []byte("agent-bench-desktop-test-binary"))
+	copy(winPayload[2:], []byte("askify-desktop-test-binary"))
 	sum := sha256.Sum256(winPayload)
 	expectedSHA := hex.EncodeToString(sum[:])
 
-	artifactName := "agent-bench-desktop-windows-amd64.exe"
+	artifactName := "askify-desktop-windows-amd64.exe"
 	if err := os.WriteFile(filepath.Join(releasesDir, artifactName), winPayload, 0o644); err != nil {
 		t.Fatalf("write artifact: %v", err)
 	}

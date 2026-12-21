@@ -17,7 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 const (
@@ -558,7 +559,7 @@ func serveCachedFile(w http.ResponseWriter, r *http.Request, file *os.File, meta
 		cacheControl = "private, max-age=86400"
 	}
 	w.Header().Set("Cache-Control", cacheControl)
-	w.Header().Set("X-ABench-Cache", cacheState)
+	w.Header().Set(core.CacheHeaderName, cacheState)
 	name := meta.SubPath
 	if name == "" {
 		name = meta.BlobID
@@ -589,7 +590,7 @@ func writePassthroughResponse(w http.ResponseWriter, res *FetchResult) {
 	if res.ContentType != "" && w.Header().Get("Content-Type") == "" {
 		w.Header().Set("Content-Type", res.ContentType)
 	}
-	w.Header().Set("X-ABench-Cache", "BYPASS")
+	w.Header().Set(core.CacheHeaderName, "BYPASS")
 	w.WriteHeader(res.StatusCode)
 	if res.Body != nil {
 		_, _ = io.Copy(w, res.Body)

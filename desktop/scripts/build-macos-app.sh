@@ -12,7 +12,7 @@ fi
 
 VERSION="${VERSION:-0.2.0-dev}"
 OUT_DIR="${DESKTOP_DIR}/build/bin"
-APP_BUNDLE="${OUT_DIR}/agent-bench.app"
+APP_BUNDLE="${OUT_DIR}/Askify.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
@@ -30,11 +30,11 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
     -tags production \
     -trimpath \
     -ldflags="-s -w -X main.version=${VERSION}" \
-    -o "${MACOS_DIR}/agent-bench" \
+    -o "${MACOS_DIR}/askify" \
     .
 )
 
-echo "==> Assembling agent-bench.app bundle..."
+echo "==> Assembling Askify.app bundle..."
 cp "${DESKTOP_DIR}/build/darwin/Info.plist" "${CONTENTS_DIR}/Info.plist"
 if command -v /usr/libexec/PlistBuddy >/dev/null 2>&1; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "${CONTENTS_DIR}/Info.plist" || true

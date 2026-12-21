@@ -3,11 +3,11 @@ package blob
 import (
 	"path/filepath"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 // NewFromConfig 依据 StorageConfig 初始化 S3 兼容存储或本地目录存储，
-// 供 `abench serve` 与 V2 桌面端本机内嵌模式共用，避免初始化逻辑分叉。
+// 供 `askify serve` 与 V2 桌面端本机内嵌模式共用，避免初始化逻辑分叉。
 func NewFromConfig(dataDir string, cfg core.StorageConfig) (Store, error) {
 	if cfg.EffectiveDriver() == "s3" {
 		return NewS3Store(S3Options{

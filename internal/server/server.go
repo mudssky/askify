@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/adapters/tasksource"
-	"github.com/mudssky/agent-bench/internal/adapters/workspace"
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/adapters/tasksource"
+	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
 // Options 配置 HTTP 控制面服务。
@@ -36,7 +36,7 @@ type Options struct {
 	ReleasesDir     string
 }
 
-// Server 承载 agent-bench 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + 外部任务源同步 + /mcp + 嵌入 WebUI）。
+// Server 承载 askify 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + 外部任务源同步 + /mcp + 嵌入 WebUI）。
 type Server struct {
 	store           *core.Store
 	blobs           blob.Store
@@ -616,7 +616,7 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 	if s.webFS == nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>agent-bench</title><body style="font-family:system-ui;padding:32px;color:#131518"><h1>agent-bench 控制面运行中</h1><p>未嵌入前端静态构建产物（web/dist）。请执行前端构建后重新编译。</p></body></html>`))
+		_, _ = w.Write([]byte(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>askify</title><body style="font-family:system-ui;padding:32px;color:#131518"><h1>askify 控制面运行中</h1><p>未嵌入前端静态构建产物（web/dist）。请执行前端构建后重新编译。</p></body></html>`))
 		return
 	}
 

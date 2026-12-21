@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func reserveFreePort(t *testing.T) int {
@@ -28,10 +28,10 @@ func reserveFreePort(t *testing.T) int {
 }
 
 func TestGatewayPreferredPortAndFallback(t *testing.T) {
-	t.Setenv("ABENCH_DESKTOP_MODE", "")
-	t.Setenv("ABENCH_SERVER", "")
-	t.Setenv("ABENCH_TOKEN", "")
-	t.Setenv("ABENCH_DESKTOP_GATEWAY_PORT", "")
+	t.Setenv("ASKIFY_DESKTOP_MODE", "")
+	t.Setenv("ASKIFY_SERVER", "")
+	t.Setenv("ASKIFY_TOKEN", "")
+	t.Setenv("ASKIFY_DESKTOP_GATEWAY_PORT", "")
 
 	preferredPort := reserveFreePort(t)
 	tmp := t.TempDir()
@@ -89,10 +89,10 @@ func TestGatewayPreferredPortAndFallback(t *testing.T) {
 }
 
 func TestGatewayCachesRemoteFrontendAssets(t *testing.T) {
-	t.Setenv("ABENCH_DESKTOP_MODE", "")
-	t.Setenv("ABENCH_SERVER", "")
-	t.Setenv("ABENCH_TOKEN", "")
-	t.Setenv("ABENCH_DESKTOP_GATEWAY_PORT", "")
+	t.Setenv("ASKIFY_DESKTOP_MODE", "")
+	t.Setenv("ASKIFY_SERVER", "")
+	t.Setenv("ASKIFY_TOKEN", "")
+	t.Setenv("ASKIFY_DESKTOP_GATEWAY_PORT", "")
 
 	var assetHits atomic.Int32
 	stopSSE := make(chan struct{})
@@ -173,8 +173,8 @@ func TestGatewayCachesRemoteFrontendAssets(t *testing.T) {
 	if resp1.StatusCode != http.StatusOK {
 		t.Fatalf("first asset status = %d, want 200", resp1.StatusCode)
 	}
-	if got := resp1.Header.Get("X-ABench-Cache"); got != "MISS" {
-		t.Fatalf("first X-ABench-Cache = %q, want MISS", got)
+	if got := resp1.Header.Get("X-Askify-Cache"); got != "MISS" {
+		t.Fatalf("first X-Askify-Cache = %q, want MISS", got)
 	}
 	if got := resp1.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Fatalf("first Cache-Control = %q, want immutable", got)
@@ -196,8 +196,8 @@ func TestGatewayCachesRemoteFrontendAssets(t *testing.T) {
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("second asset status = %d, want 200", resp2.StatusCode)
 	}
-	if got := resp2.Header.Get("X-ABench-Cache"); got != "HIT" {
-		t.Fatalf("second X-ABench-Cache = %q, want HIT", got)
+	if got := resp2.Header.Get("X-Askify-Cache"); got != "HIT" {
+		t.Fatalf("second X-Askify-Cache = %q, want HIT", got)
 	}
 	if got := resp2.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Fatalf("second Cache-Control = %q, want immutable", got)
@@ -211,10 +211,10 @@ func TestGatewayCachesRemoteFrontendAssets(t *testing.T) {
 }
 
 func TestGatewayPopupDragEndpoint(t *testing.T) {
-	t.Setenv("ABENCH_DESKTOP_MODE", "")
-	t.Setenv("ABENCH_SERVER", "")
-	t.Setenv("ABENCH_TOKEN", "")
-	t.Setenv("ABENCH_DESKTOP_GATEWAY_PORT", "")
+	t.Setenv("ASKIFY_DESKTOP_MODE", "")
+	t.Setenv("ASKIFY_SERVER", "")
+	t.Setenv("ASKIFY_TOKEN", "")
+	t.Setenv("ASKIFY_DESKTOP_GATEWAY_PORT", "")
 
 	var dragCalls atomic.Int32
 	tmp := t.TempDir()

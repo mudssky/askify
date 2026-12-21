@@ -14,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/blob"
-	"github.com/mudssky/agent-bench/internal/core"
+	"github.com/mudssky/askify/internal/blob"
+	"github.com/mudssky/askify/internal/core"
 )
 
-// runStorage 提供 `abench storage check` 等存储运维子命令，用于快速验证本地目录或 RustFS/S3 预签名直传通路。
+// runStorage 提供 `askify storage check` 等存储运维子命令，用于快速验证本地目录或 RustFS/S3 预签名直传通路。
 func runStorage(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(ioSet.out, `用法:
-  abench storage check [--config PATH] [--data-dir PATH] [--json]
+  askify storage check [--config PATH] [--data-dir PATH] [--json]
     验证当前生效的存储驱动（local 或 s3/RustFS）：
     - S3 开启直传时：完整演练 Presign PUT -> HTTP 直传对象存储 -> Complete 登记 -> 读回比对；
     - Local 或非直传时：验证 PutFile -> Open 读回比对。`)
@@ -81,7 +81,7 @@ func runStorageCheck(args []string, ioSet cliIO) error {
 	defer cancel()
 
 	start := time.Now()
-	probePayload := []byte(fmt.Sprintf("agent-bench-storage-probe:%d", start.UnixNano()))
+	probePayload := []byte(fmt.Sprintf("askify-storage-probe:%d", start.UnixNano()))
 	probeMode := "server-put"
 	var probeMeta *blob.Meta
 

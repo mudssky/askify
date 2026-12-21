@@ -83,7 +83,7 @@ func NewS3Store(opts S3Options) (*S3Store, error) {
 	}
 	prefix := strings.Trim(strings.TrimSpace(opts.Prefix), "/")
 	if prefix == "" {
-		prefix = "agent-bench"
+		prefix = "askify"
 	}
 	client := opts.Client
 	if client == nil {

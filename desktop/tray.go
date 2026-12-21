@@ -10,8 +10,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/mudssky/agent-bench/internal/core"
-	"github.com/mudssky/agent-bench/internal/desktop"
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/desktop"
 )
 
 type trayController struct {
@@ -70,7 +70,7 @@ func newTrayController(
 		quitApp:     quitApp,
 	}
 
-	tc.statusItem = tc.menu.Add("agent-bench · 初始化中").SetEnabled(false)
+	tc.statusItem = tc.menu.Add("askify · 初始化中").SetEnabled(false)
 	tc.openItem = tc.menu.Add("打开工作台").OnClick(func(_ *application.Context) {
 		tc.openMain()
 	})
@@ -80,11 +80,11 @@ func newTrayController(
 			defer cancel()
 			_, ok, err := tc.ctrl.OpenNextPendingPopup(ctx)
 			if err != nil {
-				tc.ctrl.SendLocalNotification("ab-popup-open-err", "拉取待办失败", err.Error())
+				tc.ctrl.SendLocalNotification("askify-popup-open-err", "拉取待办失败", err.Error())
 				return
 			}
 			if !ok {
-				tc.ctrl.SendLocalNotification("ab-popup-empty", "当前无待办条目", "所有待审项均已清零。")
+				tc.ctrl.SendLocalNotification("askify-popup-empty", "当前无待办条目", "所有待审项均已清零。")
 			}
 		}()
 	})
@@ -177,12 +177,12 @@ func newTrayController(
 
 	tc.menu.AddSeparator()
 
-	tc.menu.Add("重启 agent-bench").OnClick(func(_ *application.Context) {
+	tc.menu.Add("重启 askify").OnClick(func(_ *application.Context) {
 		if tc.restartApp != nil {
 			tc.restartApp()
 		}
 	})
-	tc.menu.Add("退出 agent-bench").OnClick(func(_ *application.Context) {
+	tc.menu.Add("退出 askify").OnClick(func(_ *application.Context) {
 		tc.quitApp()
 	})
 
@@ -221,7 +221,7 @@ func (tc *trayController) handleUpdateClick() {
 	if snap.Update.Status == desktop.UpdateStatusAvailable {
 		st, err := tc.ctrl.StartApplyUpdate()
 		if err != nil {
-			tc.ctrl.SendLocalNotification("ab-update-error", "启动更新失败", err.Error())
+			tc.ctrl.SendLocalNotification("askify-update-error", "启动更新失败", err.Error())
 			return
 		}
 		ver := strings.TrimSpace(st.LatestVersion)
@@ -229,8 +229,8 @@ func (tc *trayController) handleUpdateClick() {
 			ver = "最新版本"
 		}
 		tc.ctrl.SendLocalNotification(
-			"ab-update-downloading",
-			"正在更新 agent-bench",
+			"askify-update-downloading",
+			"正在更新 askify",
 			fmt.Sprintf("正在后台下载 %s，校验通过后会自动替换并重启。", ver),
 		)
 		return
@@ -244,7 +244,7 @@ func (tc *trayController) handleUpdateClick() {
 		if msg == "" && err != nil {
 			msg = err.Error()
 		}
-		tc.ctrl.SendLocalNotification("ab-update-check-error", "检查桌面端更新失败", msg)
+		tc.ctrl.SendLocalNotification("askify-update-check-error", "检查桌面端更新失败", msg)
 		return
 	}
 	switch st.Status {
@@ -257,19 +257,19 @@ func (tc *trayController) handleUpdateClick() {
 		if notes := strings.TrimSpace(st.Notes); notes != "" {
 			body = fmt.Sprintf("检测到 %s：%s（再次点击托盘更新项即可自动更新并重启）", ver, notes)
 		}
-		tc.ctrl.SendLocalNotification("ab-update-available", "发现 agent-bench 桌面端新版", body)
+		tc.ctrl.SendLocalNotification("askify-update-available", "发现 askify 桌面端新版", body)
 	case desktop.UpdateStatusUpToDate:
 		ver := strings.TrimSpace(st.CurrentVersion)
 		if ver == "" {
 			ver = "当前版本"
 		}
-		tc.ctrl.SendLocalNotification("ab-update-uptodate", "桌面端已是最新版本", fmt.Sprintf("当前版本 %s 与服务端一致。", ver))
+		tc.ctrl.SendLocalNotification("askify-update-uptodate", "桌面端已是最新版本", fmt.Sprintf("当前版本 %s 与服务端一致。", ver))
 	case desktop.UpdateStatusUnavailable:
 		msg := strings.TrimSpace(st.Error)
 		if msg == "" {
 			msg = "服务端暂未发布适用于当前平台的桌面端安装包。"
 		}
-		tc.ctrl.SendLocalNotification("ab-update-unavailable", "暂无可用更新包", msg)
+		tc.ctrl.SendLocalNotification("askify-update-unavailable", "暂无可用更新包", msg)
 	}
 }
 
@@ -329,7 +329,7 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		if snap.DNDActive {
 			modeText += " · 勿扰中"
 		}
-		tc.tray.SetTooltip(fmt.Sprintf("agent-bench · %s · %s", modeText, pendingText))
+		tc.tray.SetTooltip(fmt.Sprintf("askify · %s · %s", modeText, pendingText))
 
 		tc.statusItem.SetLabel(fmt.Sprintf("状态：%s · %s", modeText, pendingText))
 		if tc.claimPopupItem != nil {
