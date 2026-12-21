@@ -5,7 +5,7 @@
 # once origin/main moves past BASELINE_REV, checks automatically track origin/main.
 set -eu
 
-BASELINE_REV="3ef9217"
+BASELINE_REV="df29096"
 
 if ! command -v golangci-lint >/dev/null 2>&1; then
   echo "pre-push: golangci-lint is required on PATH" >&2
