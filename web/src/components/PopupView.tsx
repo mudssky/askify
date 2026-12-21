@@ -10,6 +10,8 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import {
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
@@ -54,7 +56,7 @@ function levelStyle(level: NoticeLevel | undefined): {
   switch (level) {
     case 'success':
       return {
-        label: '完成',
+        label: i18nT('popupView.level.success'),
         fg: 'var(--askify-positive)',
         bg: 'var(--askify-positive-bg)',
         stripe: 'var(--askify-positive)',
@@ -62,7 +64,7 @@ function levelStyle(level: NoticeLevel | undefined): {
       }
     case 'warn':
       return {
-        label: '提醒',
+        label: i18nT('popupView.level.warn'),
         fg: 'var(--askify-warning)',
         bg: 'var(--askify-warning-bg)',
         stripe: 'var(--askify-warning)',
@@ -70,7 +72,7 @@ function levelStyle(level: NoticeLevel | undefined): {
       }
     case 'error':
       return {
-        label: '告警',
+        label: i18nT('popupView.level.error'),
         fg: 'var(--askify-negative)',
         bg: 'var(--askify-negative-bg)',
         stripe: 'var(--askify-negative)',
@@ -78,7 +80,7 @@ function levelStyle(level: NoticeLevel | undefined): {
       }
     default:
       return {
-        label: '通知',
+        label: i18nT('popupView.level.info'),
         fg: 'var(--askify-accent)',
         bg: 'var(--askify-accent-soft)',
         stripe: 'var(--askify-accent)',
@@ -90,19 +92,20 @@ function levelStyle(level: NoticeLevel | undefined): {
 function itemKindLabel(kind: string | undefined): string {
   switch (kind) {
     case 'ask':
-      return 'ASK 提问'
+      return i18nT('popupView.kind.ask')
     case 'prototype':
-      return '原型预览'
+      return i18nT('popupView.kind.prototype')
     case 'markdown':
-      return '报告审阅'
+      return i18nT('popupView.kind.markdown')
     case 'visual':
-      return '视觉对比'
+      return i18nT('popupView.kind.visual')
     default:
-      return '待审推送'
+      return i18nT('popupView.kind.default')
   }
 }
 
 export function PopupView({ runtimeEnv }: PopupViewProps) {
+  const { t } = useTranslation()
   const [event, setEvent] = useState<DesktopPopupEvent | null>(null)
   const [item, setItem] = useState<Item | null>(null)
   const [serverMode, setServerMode] = useState<ModeConfig | null>(null)
@@ -188,7 +191,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                 kind: runtimeEnv.popupKind,
                 id: runtimeEnv.popupId ?? '',
                 item_id: runtimeEnv.popupKind === 'item' ? (runtimeEnv.popupId ?? '') : undefined,
-                title: 'askify 通知',
+                title: i18nT('popupView.defaultTitle'),
                 created_at: new Date().toISOString(),
               }
             : null)
@@ -287,7 +290,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       if (isTestAsk) {
         setSubmittingKey(optionKey)
         playSoundCue('step', loadSoundSettings(), serverMode?.sounds)
-        setDoneMessage(`测试回执预览：已选择「${optionLabel}」`)
+        setDoneMessage(t('popupView.testPreviewSelected', { label: optionLabel }))
         window.setTimeout(() => {
           handleDismiss()
         }, 2200)
@@ -305,16 +308,16 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           selected_options: [optionKey],
         })
         playSoundCue('step', loadSoundSettings(), serverMode?.sounds)
-        setDoneMessage(`已回复「${optionLabel}」`)
+        setDoneMessage(t('popupView.repliedSelected', { label: optionLabel }))
         window.setTimeout(() => {
           handleDismiss()
         }, 1200)
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : '提交回执失败')
+        setErrorMsg(err instanceof Error ? err.message : t('popupView.submitFailed'))
         setSubmittingKey(null)
       }
     },
-    [doneMessage, handleDismiss, isTestAsk, item, serverMode?.sounds, submittingKey],
+    [doneMessage, handleDismiss, isTestAsk, item, serverMode?.sounds, submittingKey, t],
   )
 
   // 全局键盘支持：Esc 关闭浮窗；单选快答态下支持数字键 1..4 直接提交
@@ -370,7 +373,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       : 'var(--askify-accent)'
   const progressPct = Math.max(0, Math.min(100, (remainingMs / NOTICE_AUTO_DISMISS_MS) * 100))
 
-  const title = item?.title || event?.title || 'askify 通知'
+  const title = item?.title || event?.title || t('popupView.defaultTitle')
   const body = item?.summary || event?.body || ''
   const project = item?.project || event?.project || ''
   const targetItemId = item?.id || event?.item_id || (event?.kind === 'item' ? event.id : '')
@@ -392,7 +395,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
 
       {/* 顶部栏：类型标签 + 项目名 + 关闭按钮（支持按住顶栏拖动浮窗） */}
       <div
-        title="按住拖动弹窗位置"
+        title={t('popupView.dragTitle')}
         onMouseDown={(e) => {
           if (e.button !== 0) {
             return
@@ -414,7 +417,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               style={{ background: levelInfo.bg, color: levelInfo.fg }}
             >
               <LevelIcon className="h-3 w-3" />
-              <span>{event?.kind === 'test' ? '测试弹窗' : levelInfo.label}</span>
+              <span>{event?.kind === 'test' ? t('popupView.testPopup') : levelInfo.label}</span>
             </span>
           ) : (
             <span
@@ -426,7 +429,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               ) : (
                 <Bell className="h-3 w-3" />
               )}
-              <span>{isTestAsk ? '测试提问' : itemKindLabel(item?.kind ?? event?.item_kind)}</span>
+              <span>
+                {isTestAsk ? t('popupView.testAsk') : itemKindLabel(item?.kind ?? event?.item_kind)}
+              </span>
             </span>
           )}
           {project && (
@@ -442,7 +447,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               className="shrink-0 rounded-full px-1.5 py-0.5 text-[0.75rem] font-semibold"
               style={{ background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }}
             >
-              紧急
+              {t('popupView.urgent')}
             </span>
           )}
         </div>
@@ -450,8 +455,8 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
         <button
           type="button"
           onClick={handleDismiss}
-          title="关闭（Esc）"
-          aria-label="关闭弹窗"
+          title={t('popupView.closeTitle')}
+          aria-label={t('popupView.closeAria')}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors hover:opacity-80"
           style={{ color: 'var(--askify-muted)' }}
         >
@@ -466,7 +471,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
             className="flex flex-1 items-center justify-center text-xs"
             style={{ color: 'var(--askify-muted)' }}
           >
-            正在载入通知…
+            {t('popupView.loading')}
           </div>
         ) : doneMessage ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
@@ -481,8 +486,8 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
             </div>
             <div className="text-[0.82rem]" style={{ color: 'var(--askify-muted)' }}>
               {isTestAsk
-                ? '测试预览不写入队列，浮窗即将自动收起'
-                : '已唤醒对应 Agent，浮窗即将自动收起'}
+                ? t('popupView.testPreviewAutoClose')
+                : t('popupView.agentResumedAutoClose')}
             </div>
           </div>
         ) : (
@@ -549,7 +554,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                             }}
                           >
                             <Sparkles className="h-2.5 w-2.5" />
-                            推荐
+                            {t('popupView.recommended')}
                           </span>
                         )}
                         {busy && (
@@ -557,7 +562,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                             className="text-[0.79rem]"
                             style={{ color: 'var(--askify-accent)' }}
                           >
-                            提交中…
+                            {t('popupView.submitting')}
                           </span>
                         )}
                       </button>
@@ -575,7 +580,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                     color: 'var(--askify-positive)',
                   }}
                 >
-                  该条目已处理（{item.status}）
+                  {t('popupView.alreadyHandled', { status: item.status })}
                 </div>
               )}
 
@@ -601,7 +606,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               {isNoticeStyle ? (
                 <>
                   <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    {hovered ? '已暂停倒计时' : `${Math.ceil(remainingMs / 1000)}s 后自动收起`}
+                    {hovered
+                      ? t('popupView.countdownPaused')
+                      : t('popupView.autoCloseIn', { seconds: Math.ceil(remainingMs / 1000) })}
                   </span>
                   <div className="flex items-center gap-1.5">
                     {safeExternalUrl && (
@@ -619,7 +626,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                         }}
                       >
                         <ExternalLink className="h-3 w-3" />
-                        <span>查看链接</span>
+                        <span>{t('popupView.openLink')}</span>
                       </button>
                     )}
                     <button
@@ -631,7 +638,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                         color: 'var(--askify-accent-fg)',
                       }}
                     >
-                      知道了
+                      {t('popupView.gotIt')}
                     </button>
                   </div>
                 </>
@@ -639,7 +646,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                 <>
                   {isTestAsk ? (
                     <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                      点击选项或按数字键 1–{options.length} 预览快答
+                      {t('popupView.quickReplyPreviewHint', { count: options.length })}
                     </span>
                   ) : (
                     <button
@@ -649,7 +656,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       style={{ color: 'var(--askify-accent)' }}
                     >
                       <ExternalLink className="h-3 w-3" />
-                      <span>主窗展开（可写批注）</span>
+                      <span>{t('popupView.openMainWithNote')}</span>
                     </button>
                   )}
                   <button
@@ -662,7 +669,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       color: 'var(--askify-muted)',
                     }}
                   >
-                    {isTestAsk ? '关闭预览' : '稍后'}
+                    {isTestAsk ? t('popupView.closePreview') : t('popupView.later')}
                   </button>
                 </>
               ) : (
@@ -677,7 +684,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       color: 'var(--askify-muted)',
                     }}
                   >
-                    稍后
+                    {t('popupView.later')}
                   </button>
                   <button
                     type="button"
@@ -689,7 +696,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                     }}
                   >
                     <ExternalLink className="h-3 w-3" />
-                    <span>打开主窗审阅</span>
+                    <span>{t('popupView.openMainReview')}</span>
                   </button>
                 </>
               )}

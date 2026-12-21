@@ -23,6 +23,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { DesktopMainWindowAction } from '../lib/api'
 import type { AppLocale, DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
 
@@ -116,6 +117,7 @@ export function AppTopBar({
   locale,
   onChangeLocale,
 }: AppTopBarProps) {
+  const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -202,13 +204,13 @@ export function AppTopBar({
         <button
           type="button"
           onClick={onCycleNavState}
-          title="切换侧栏（图标轨 ↔ 完整展开 ↔ 隐藏）"
-          aria-label="切换侧栏"
+          title={t('topBar.toggleNavTitle')}
+          aria-label={t('topBar.toggleNavAria')}
           className="inline-flex h-[26px] items-center gap-1 rounded-md border px-1.5 text-xs transition-colors hover:opacity-90"
           style={iconBtnStyle}
         >
           <PanelLeft className="h-3.5 w-3.5" />
-          {navState === 'hidden' && <span className="hidden sm:inline">侧栏</span>}
+          {navState === 'hidden' && <span className="hidden sm:inline">{t('topBar.sidebar')}</span>}
         </button>
 
         {/* 通用后退 / 前进导航组 */}
@@ -220,8 +222,8 @@ export function AppTopBar({
             type="button"
             disabled={!canGoBack}
             onClick={onGoBack}
-            title="后退（Alt+← 或鼠标侧键）"
-            aria-label="后退"
+            title={t('topBar.backTitle')}
+            aria-label={t('topBar.backAria')}
             className="inline-flex h-full w-[26px] items-center justify-center transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
             style={{ color: canGoBack ? 'var(--askify-text)' : 'var(--askify-muted)' }}
           >
@@ -236,8 +238,8 @@ export function AppTopBar({
             type="button"
             disabled={!canGoForward}
             onClick={onGoForward}
-            title="前进（Alt+→ 或鼠标侧键）"
-            aria-label="前进"
+            title={t('topBar.forwardTitle')}
+            aria-label={t('common.forward')}
             className="inline-flex h-full w-[26px] items-center justify-center transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
             style={{ color: canGoForward ? 'var(--askify-text)' : 'var(--askify-muted)' }}
           >
@@ -248,8 +250,8 @@ export function AppTopBar({
         <button
           type="button"
           onClick={onRefresh}
-          title="刷新当前视图数据"
-          aria-label="刷新当前视图数据"
+          title={t('topBar.refreshTitle')}
+          aria-label={t('topBar.refreshTitle')}
           className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md border transition-colors hover:opacity-90"
           style={iconBtnStyle}
         >
@@ -260,7 +262,7 @@ export function AppTopBar({
           <button
             type="button"
             onClick={onToggleQueue}
-            title="展开 / 收起推送队列（快捷键 Q）"
+            title={t('topBar.toggleQueueTitle')}
             className="inline-flex h-[26px] items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
             style={{
               borderColor: queueOpen ? 'transparent' : 'var(--askify-border)',
@@ -270,7 +272,7 @@ export function AppTopBar({
             }}
           >
             <ListFilter className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">队列</span>
+            <span className="hidden sm:inline">{t('topBar.queue')}</span>
             <span
               className="font-mono-tabular rounded-full px-1.5 py-0 text-[0.74rem]"
               style={{
@@ -295,7 +297,10 @@ export function AppTopBar({
             color: 'var(--askify-muted)',
           }}
         >
-          <nav aria-label="当前位置" className="flex min-w-0 items-center gap-1 overflow-hidden">
+          <nav
+            aria-label={t('topBar.breadcrumbAria')}
+            className="flex min-w-0 items-center gap-1 overflow-hidden"
+          >
             {breadcrumbs.map((seg, idx) => {
               const isLast = idx === breadcrumbs.length - 1
               return (
@@ -340,10 +345,10 @@ export function AppTopBar({
             onClick={onCopyWebLink}
             title={
               mappedToRemote
-                ? `复制可分享 Web 链接（已自动映射远端地址，Ctrl+L）：${publicWebUrl}`
-                : `复制当前页面 Web 链接（Ctrl+L）：${publicWebUrl}`
+                ? t('topBar.copyRemoteLinkTitle', { url: publicWebUrl })
+                : t('topBar.copyLinkTitle', { url: publicWebUrl })
             }
-            aria-label="复制当前页面 Web 链接"
+            aria-label={t('topBar.copyLinkAria')}
             className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[0.74rem] transition-colors hover:opacity-90"
             style={{
               background: copiedRecently ? 'var(--askify-positive-bg)' : 'transparent',
@@ -351,15 +356,17 @@ export function AppTopBar({
             }}
           >
             {copiedRecently ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            <span className="hidden xl:inline">{copiedRecently ? '已复制' : '复制链接'}</span>
+            <span className="hidden xl:inline">
+              {copiedRecently ? t('common.copied') : t('topBar.copyLink')}
+            </span>
           </button>
 
           {isDesktopShell && (
             <button
               type="button"
               onClick={onOpenInBrowser}
-              title={`在系统默认浏览器中打开：${publicWebUrl}`}
-              aria-label="在默认浏览器中打开"
+              title={t('topBar.openBrowserTitle', { url: publicWebUrl })}
+              aria-label={t('topBar.openBrowserAria')}
               className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:opacity-90"
               style={{ color: 'var(--askify-muted)' }}
             >
@@ -371,13 +378,13 @@ export function AppTopBar({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          title="快捷跳转与命令面板（Ctrl+K）"
-          aria-label="快捷跳转与命令面板"
+          title={t('topBar.commandPaletteTitle')}
+          aria-label={t('topBar.commandPaletteAria')}
           className="hidden h-[26px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-[0.76rem] transition-colors hover:opacity-90 md:inline-flex"
           style={iconBtnStyle}
         >
           <Search className="h-3 w-3" />
-          <span className="hidden lg:inline">跳转</span>
+          <span className="hidden lg:inline">{t('topBar.jump')}</span>
           <kbd className="font-mono-tabular text-[0.7rem] opacity-75">Ctrl+K</kbd>
         </button>
       </div>
@@ -388,7 +395,7 @@ export function AppTopBar({
           <button
             type="button"
             onClick={onOpenPopup}
-            title="将当前待审项（优先提问）直接以桌面居中置顶弹窗打开"
+            title={t('topBar.openPopupTitle')}
             className="inline-flex h-[26px] items-center gap-1 rounded-md border px-2 text-[0.78rem] font-medium transition-opacity hover:opacity-85"
             style={{
               borderColor: 'var(--askify-accent)',
@@ -397,20 +404,22 @@ export function AppTopBar({
             }}
           >
             <PictureInPicture2 className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">弹窗 ({pendingCount})</span>
+            <span className="hidden lg:inline">
+              {t('topBar.popupBtn', { count: pendingCount })}
+            </span>
           </button>
         )}
 
         <div
           className="hidden h-[26px] items-center rounded-md border p-0.5 text-[0.78rem] sm:inline-flex"
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          title="切换决策路由模式"
+          title={t('topBar.routingModeTitle')}
         >
           {(
             [
-              ['manual', '人工'],
-              ['auto', '自动'],
-              ['supervisor', '托管'],
+              ['manual', t('topBar.routing.manual')],
+              ['auto', t('topBar.routing.auto')],
+              ['supervisor', t('topBar.routing.supervisor')],
             ] as const
           ).map(([mKey, label]) => {
             const active = routingMode === mKey
@@ -436,8 +445,8 @@ export function AppTopBar({
         <button
           type="button"
           onClick={onToggleSound}
-          title={soundEnabled ? '提示音效已开启（点击静音）' : '提示音效已静音（点击开启）'}
-          aria-label={soundEnabled ? '静音提示音效' : '开启提示音效'}
+          title={soundEnabled ? t('topBar.soundOnTitle') : t('topBar.soundOffTitle')}
+          aria-label={soundEnabled ? t('topBar.muteSoundAria') : t('topBar.unmuteSoundAria')}
           className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md border transition-colors"
           style={{
             borderColor: 'var(--askify-border)',
@@ -451,8 +460,8 @@ export function AppTopBar({
         <button
           type="button"
           onClick={onOpenShortcuts}
-          title="快捷键速查（按 ? 键）"
-          aria-label="快捷键速查"
+          title={t('topBar.shortcutsTitle')}
+          aria-label={t('topBar.shortcutsAria')}
           className="inline-flex h-[26px] items-center gap-1 rounded-md border px-1.5 text-[0.76rem] transition-colors"
           style={iconBtnStyle}
         >
@@ -463,14 +472,14 @@ export function AppTopBar({
         <button
           type="button"
           onClick={() => onChangeLocale(locale === 'zh-CN' ? 'en' : 'zh-CN')}
-          title={locale === 'zh-CN' ? 'Switch to English' : '切换为简体中文'}
-          aria-label={locale === 'zh-CN' ? 'Switch to English' : '切换为简体中文'}
+          title={locale === 'zh-CN' ? t('common.switchToEn') : t('common.switchToZh')}
+          aria-label={locale === 'zh-CN' ? t('common.switchToEn') : t('common.switchToZh')}
           className="inline-flex h-[26px] items-center gap-1 rounded-md border px-1.5 text-[0.75rem] font-medium transition-colors"
           style={iconBtnStyle}
         >
           <Languages className="h-3.5 w-3.5" />
           <span className="font-mono-tabular hidden sm:inline">
-            {locale === 'zh-CN' ? '中' : 'EN'}
+            {locale === 'zh-CN' ? t('topBar.localeShortZh') : t('topBar.localeShortEn')}
           </span>
         </button>
 
@@ -481,10 +490,12 @@ export function AppTopBar({
             background: 'var(--askify-surface)',
             color: sseConnected ? 'var(--askify-positive)' : 'var(--askify-muted)',
           }}
-          title={sseConnected ? 'SSE 实时通道已连接' : 'SSE 连接断开，正在重连'}
+          title={sseConnected ? t('topBar.sseConnectedTitle') : t('topBar.sseReconnectingTitle')}
         >
           {sseConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-          <span className="hidden xl:inline">{sseConnected ? '实时' : '重连'}</span>
+          <span className="hidden xl:inline">
+            {sseConnected ? t('topBar.sseLive') : t('topBar.sseReconnecting')}
+          </span>
         </span>
 
         {/* 更多 / 桌面应用菜单 */}
@@ -492,8 +503,8 @@ export function AppTopBar({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            title="应用与页面操作菜单"
-            aria-label="应用与页面操作菜单"
+            title={t('topBar.menuTitle')}
+            aria-label={t('topBar.menuTitle')}
             aria-expanded={menuOpen}
             className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md border transition-colors hover:opacity-90"
             style={{
@@ -524,7 +535,7 @@ export function AppTopBar({
               >
                 <span className="flex items-center gap-2">
                   <Copy className="h-3.5 w-3.5 opacity-70" />
-                  复制当前 Web 链接
+                  {t('topBar.menuCopyLink')}
                 </span>
                 <kbd className="font-mono-tabular text-[0.7rem] opacity-55">Ctrl+L</kbd>
               </button>
@@ -540,7 +551,7 @@ export function AppTopBar({
                   style={{ color: 'var(--askify-text)' }}
                 >
                   <ExternalLink className="h-3.5 w-3.5 opacity-70" />
-                  在默认浏览器中打开
+                  {t('topBar.menuOpenBrowser')}
                 </button>
               )}
 
@@ -555,7 +566,7 @@ export function AppTopBar({
               >
                 <span className="flex items-center gap-2">
                   <Search className="h-3.5 w-3.5 opacity-70" />
-                  快捷跳转与命令
+                  {t('topBar.menuCommandPalette')}
                 </span>
                 <kbd className="font-mono-tabular text-[0.7rem] opacity-55">Ctrl+K</kbd>
               </button>
@@ -576,7 +587,7 @@ export function AppTopBar({
                 style={{ color: 'var(--askify-text)' }}
               >
                 <RefreshCw className="h-3.5 w-3.5 opacity-70" />
-                重新加载界面
+                {t('topBar.menuReload')}
               </button>
 
               {isDesktopShell && (
@@ -591,7 +602,7 @@ export function AppTopBar({
                     style={{ color: 'var(--askify-text)' }}
                   >
                     <RotateCw className="h-3.5 w-3.5 opacity-70" />
-                    强制重建主窗口
+                    {t('topBar.menuRebuildWindow')}
                   </button>
                   <button
                     type="button"
@@ -603,7 +614,7 @@ export function AppTopBar({
                     style={{ color: 'var(--askify-text)' }}
                   >
                     <Trash2 className="h-3.5 w-3.5 opacity-70" />
-                    释放后台闲置内存
+                    {t('topBar.menuReleaseMemory')}
                   </button>
                   <button
                     type="button"
@@ -615,7 +626,7 @@ export function AppTopBar({
                     style={{ color: 'var(--askify-text)' }}
                   >
                     <Sparkles className="h-3.5 w-3.5 opacity-70" />
-                    检查桌面端更新
+                    {t('topBar.menuCheckUpdate')}
                   </button>
                 </>
               )}
@@ -632,7 +643,7 @@ export function AppTopBar({
                 style={{ color: 'var(--askify-text)' }}
               >
                 <Settings className="h-3.5 w-3.5 opacity-70" />
-                路由与桌面端设置
+                {t('topBar.menuSettings')}
               </button>
             </div>
           )}
@@ -648,8 +659,8 @@ export function AppTopBar({
             <button
               type="button"
               onClick={() => onWindowAction('minimise')}
-              title="最小化"
-              aria-label="最小化"
+              title={t('topBar.windowMinimise')}
+              aria-label={t('topBar.windowMinimise')}
               className="inline-flex h-full w-[42px] items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
               style={{ color: 'var(--askify-muted)' }}
             >
@@ -665,8 +676,8 @@ export function AppTopBar({
             <button
               type="button"
               onClick={() => onWindowAction('toggle_maximise')}
-              title={windowMaximised ? '还原窗口' : '最大化'}
-              aria-label={windowMaximised ? '还原窗口' : '最大化'}
+              title={windowMaximised ? t('topBar.windowRestore') : t('topBar.windowMaximise')}
+              aria-label={windowMaximised ? t('topBar.windowRestore') : t('topBar.windowMaximise')}
               className="inline-flex h-full w-[42px] items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
               style={{ color: 'var(--askify-muted)' }}
             >
@@ -696,8 +707,8 @@ export function AppTopBar({
             <button
               type="button"
               onClick={() => onWindowAction('close')}
-              title="关闭窗口"
-              aria-label="关闭窗口"
+              title={t('topBar.windowClose')}
+              aria-label={t('topBar.windowClose')}
               className="inline-flex h-full w-[44px] items-center justify-center transition-colors hover:bg-[#e81123] hover:text-white"
               style={{ color: 'var(--askify-muted)' }}
             >

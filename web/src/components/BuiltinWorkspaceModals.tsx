@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, Check, FilePlus2, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   createBuiltinMilestone,
   createBuiltinRoadmap,
@@ -29,27 +30,27 @@ interface BuiltinCreateModalProps {
 }
 
 const BUILTIN_STATUS_OPTIONS = [
-  { value: 'planning', label: '规划中 (planning)' },
-  { value: 'in_progress', label: '进行中 (in_progress)' },
-  { value: 'review', label: '待审阅 (review)' },
-  { value: 'blocked', label: '阻塞 (blocked)' },
-  { value: 'completed', label: '已完成 (completed)' },
-  { value: 'cancelled', label: '已取消 (cancelled)' },
+  { value: 'planning', labelKey: 'builtinModals.status.planning' },
+  { value: 'in_progress', labelKey: 'builtinModals.status.in_progress' },
+  { value: 'review', labelKey: 'builtinModals.status.review' },
+  { value: 'blocked', labelKey: 'builtinModals.status.blocked' },
+  { value: 'completed', labelKey: 'builtinModals.status.completed' },
+  { value: 'cancelled', labelKey: 'builtinModals.status.cancelled' },
 ] as const
 
 const PRIORITY_OPTIONS = ['P0', 'P1', 'P2', 'P3'] as const
 
 const CHECKPOINT_OVERRIDE_OPTIONS = [
-  { value: 'inherit', label: '继承策略 (inherit)' },
-  { value: 'required', label: '必须人工验收 (required)' },
-  { value: 'skip', label: '跳过验收 (skip)' },
+  { value: 'inherit', labelKey: 'builtinModals.checkpointOverride.inherit' },
+  { value: 'required', labelKey: 'builtinModals.checkpointOverride.required' },
+  { value: 'skip', labelKey: 'builtinModals.checkpointOverride.skip' },
 ] as const
 
 const CHECKPOINT_POLICY_OPTIONS = [
-  { value: 'milestone', label: '按里程碑验收 (milestone · 推荐)' },
-  { value: 'task', label: '按单任务验收 (task)' },
-  { value: 'release', label: '按大版本/发布验收 (release)' },
-  { value: 'manual', label: '仅显式标记时验收 (manual)' },
+  { value: 'milestone', labelKey: 'builtinModals.checkpointPolicy.milestone' },
+  { value: 'task', labelKey: 'builtinModals.checkpointPolicy.task' },
+  { value: 'release', labelKey: 'builtinModals.checkpointPolicy.release' },
+  { value: 'manual', labelKey: 'builtinModals.checkpointPolicy.manual' },
 ] as const
 
 export function BuiltinCreateModal({
@@ -60,6 +61,7 @@ export function BuiltinCreateModal({
   onClose,
   onCreated,
 }: BuiltinCreateModalProps) {
+  const { t } = useTranslation()
   const fallbackWs =
     (defaultWorkspaceId && builtinWorkspaces.some((w) => w.id === defaultWorkspaceId)
       ? defaultWorkspaceId
@@ -118,12 +120,12 @@ export function BuiltinCreateModal({
 
   const modalTitle =
     mode === 'workspace'
-      ? '新建内置项目（原生可写工作区）'
+      ? t('builtinModals.title.workspace')
       : mode === 'roadmap'
-        ? '新建内置路线图 (Roadmap)'
+        ? t('builtinModals.title.roadmap')
         : mode === 'milestone'
-          ? '新建里程碑 (Milestone)'
-          : '新建内置任务 (Task)'
+          ? t('builtinModals.title.milestone')
+          : t('builtinModals.title.task')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -140,7 +142,7 @@ export function BuiltinCreateModal({
         onClose()
       } else if (mode === 'roadmap') {
         if (!wsId) {
-          throw new Error('请先选择目标内置项目')
+          throw new Error(t('builtinModals.errSelectWorkspace'))
         }
         await createBuiltinRoadmap(wsId, {
           id: slugId.trim(),
@@ -153,7 +155,7 @@ export function BuiltinCreateModal({
         onClose()
       } else if (mode === 'milestone') {
         if (!wsId || !roadmapId) {
-          throw new Error('请先选择目标项目与路线图')
+          throw new Error(t('builtinModals.errSelectWorkspaceAndRoadmap'))
         }
         await createBuiltinMilestone(wsId, roadmapId, {
           id: slugId.trim(),
@@ -168,14 +170,14 @@ export function BuiltinCreateModal({
         onClose()
       } else {
         if (!wsId) {
-          throw new Error('请先创建并选择目标内置项目')
+          throw new Error(t('builtinModals.errCreateSelectWorkspace'))
         }
         const labels = labelsRaw
           .split(/[,，]/)
           .map((s) => s.trim())
           .filter(Boolean)
         const docs = prdContent.trim()
-          ? [{ path: 'prd.md', title: '需求文档 (PRD)', content: prdContent }]
+          ? [{ path: 'prd.md', title: t('builtinModals.prdDocTitle'), content: prdContent }]
           : undefined
         const detail = await createBuiltinTask(wsId, {
           title: title.trim(),
@@ -192,7 +194,7 @@ export function BuiltinCreateModal({
         onClose()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '操作失败')
+      setError(err instanceof Error ? err.message : t('builtinModals.errOperationFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -219,7 +221,7 @@ export function BuiltinCreateModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭弹窗"
+            aria-label={t('builtinModals.closeModalAria')}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border"
             style={{
               borderColor: 'var(--askify-control)',
@@ -238,7 +240,7 @@ export function BuiltinCreateModal({
           {mode !== 'workspace' && (
             <div className="space-y-1">
               <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                所属内置项目
+                {t('builtinModals.fieldWorkspace')}
               </div>
               <select
                 value={wsId}
@@ -255,7 +257,7 @@ export function BuiltinCreateModal({
                   color: 'var(--askify-text)',
                 }}
               >
-                <option value="">请选择内置项目…</option>
+                <option value="">{t('builtinModals.selectWorkspacePlaceholder')}</option>
                 {builtinWorkspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name} ({w.id})
@@ -268,7 +270,7 @@ export function BuiltinCreateModal({
           {(mode === 'workspace' || mode === 'roadmap' || mode === 'milestone') && (
             <div className="space-y-1">
               <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                Slug ID（小写字母、数字、`-` / `_`）
+                {t('builtinModals.fieldSlugId')}
               </div>
               <input
                 type="text"
@@ -277,10 +279,10 @@ export function BuiltinCreateModal({
                 onChange={(e) => setSlugId(e.target.value)}
                 placeholder={
                   mode === 'workspace'
-                    ? '例如：my-side-project'
+                    ? t('builtinModals.slugPlaceholderWorkspace')
                     : mode === 'roadmap'
-                      ? '例如：v1-launch'
-                      : '例如：m1-mvp'
+                      ? t('builtinModals.slugPlaceholderRoadmap')
+                      : t('builtinModals.slugPlaceholderMilestone')
                 }
                 className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
@@ -295,7 +297,7 @@ export function BuiltinCreateModal({
           {mode === 'milestone' && (
             <div className="space-y-1">
               <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                所属路线图
+                {t('builtinModals.fieldRoadmap')}
               </div>
               <select
                 value={roadmapId}
@@ -308,7 +310,7 @@ export function BuiltinCreateModal({
                   color: 'var(--askify-text)',
                 }}
               >
-                <option value="">请选择路线图…</option>
+                <option value="">{t('builtinModals.selectRoadmapPlaceholder')}</option>
                 {wsRoadmaps.map((rm) => (
                   <option key={rm.id} value={rm.id}>
                     {rm.title} ({rm.id})
@@ -320,7 +322,9 @@ export function BuiltinCreateModal({
 
           <div className="space-y-1">
             <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-              {mode === 'workspace' ? '显示名称（可选，默认同 ID）' : '标题'}
+              {mode === 'workspace'
+                ? t('builtinModals.fieldDisplayNameOptional')
+                : t('builtinModals.fieldTitle')}
             </div>
             <input
               type="text"
@@ -329,12 +333,12 @@ export function BuiltinCreateModal({
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
                 mode === 'workspace'
-                  ? '例如：个人效率中台'
+                  ? t('builtinModals.titlePlaceholderWorkspace')
                   : mode === 'roadmap'
-                    ? '例如：v1.0 核心能力路线图'
+                    ? t('builtinModals.titlePlaceholderRoadmap')
                     : mode === 'milestone'
-                      ? '例如：M1 最小可用版本'
-                      : '例如：实现统一身份鉴权中间件'
+                      ? t('builtinModals.titlePlaceholderMilestone')
+                      : t('builtinModals.titlePlaceholderTask')
               }
               className="w-full rounded-md border px-2.5 py-1.5 text-xs"
               style={{
@@ -349,7 +353,7 @@ export function BuiltinCreateModal({
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  默认检查点策略
+                  {t('builtinModals.fieldCheckpointPolicy')}
                 </div>
                 <select
                   value={policy}
@@ -363,14 +367,14 @@ export function BuiltinCreateModal({
                 >
                   {CHECKPOINT_POLICY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {t(opt.labelKey)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  命名维度
+                  {t('builtinModals.fieldNaming')}
                 </div>
                 <select
                   value={naming}
@@ -382,9 +386,9 @@ export function BuiltinCreateModal({
                     color: 'var(--askify-text)',
                   }}
                 >
-                  <option value="version">版本号 (version)</option>
-                  <option value="phase">阶段 (phase)</option>
-                  <option value="custom">自定义 (custom)</option>
+                  <option value="version">{t('builtinModals.naming.version')}</option>
+                  <option value="phase">{t('builtinModals.naming.phase')}</option>
+                  <option value="custom">{t('builtinModals.naming.custom')}</option>
                 </select>
               </div>
             </div>
@@ -395,7 +399,7 @@ export function BuiltinCreateModal({
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    目标版本
+                    {t('builtinModals.fieldTargetVersion')}
                   </div>
                   <input
                     type="text"
@@ -412,7 +416,7 @@ export function BuiltinCreateModal({
                 </div>
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    目标日期
+                    {t('builtinModals.fieldDueDate')}
                   </div>
                   <input
                     type="date"
@@ -428,7 +432,7 @@ export function BuiltinCreateModal({
                 </div>
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    检查点覆盖
+                    {t('builtinModals.fieldCheckpointOverride')}
                   </div>
                   <select
                     value={checkpoint}
@@ -442,7 +446,7 @@ export function BuiltinCreateModal({
                   >
                     {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -450,13 +454,13 @@ export function BuiltinCreateModal({
               </div>
               <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  验收标准（可选）
+                  {t('builtinModals.fieldAcceptanceOptional')}
                 </div>
                 <input
                   type="text"
                   value={acceptance}
                   onChange={(e) => setAcceptance(e.target.value)}
-                  placeholder="例如：核心流程 E2E 通过且线上无 P0 告警"
+                  placeholder={t('builtinModals.acceptancePlaceholder')}
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs"
                   style={{
                     borderColor: 'var(--askify-control)',
@@ -473,7 +477,7 @@ export function BuiltinCreateModal({
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    状态
+                    {t('builtinModals.fieldStatus')}
                   </div>
                   <select
                     value={status}
@@ -487,14 +491,14 @@ export function BuiltinCreateModal({
                   >
                     {BUILTIN_STATUS_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    优先级
+                    {t('builtinModals.fieldPriority')}
                   </div>
                   <select
                     value={priority}
@@ -515,7 +519,7 @@ export function BuiltinCreateModal({
                 </div>
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    检查点
+                    {t('builtinModals.fieldCheckpoint')}
                   </div>
                   <select
                     value={checkpoint}
@@ -529,7 +533,7 @@ export function BuiltinCreateModal({
                   >
                     {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -540,7 +544,7 @@ export function BuiltinCreateModal({
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                      关联路线图（可选）
+                      {t('builtinModals.fieldLinkRoadmapOptional')}
                     </div>
                     <select
                       value={roadmapId}
@@ -555,7 +559,7 @@ export function BuiltinCreateModal({
                         color: 'var(--askify-text)',
                       }}
                     >
-                      <option value="">不关联路线图</option>
+                      <option value="">{t('builtinModals.noLinkRoadmap')}</option>
                       {wsRoadmaps.map((rm) => (
                         <option key={rm.id} value={rm.id}>
                           {rm.title} ({rm.id})
@@ -565,7 +569,7 @@ export function BuiltinCreateModal({
                   </div>
                   <div className="space-y-1">
                     <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                      关联里程碑（可选）
+                      {t('builtinModals.fieldLinkMilestoneOptional')}
                     </div>
                     <select
                       value={milestoneId}
@@ -578,7 +582,7 @@ export function BuiltinCreateModal({
                         color: 'var(--askify-text)',
                       }}
                     >
-                      <option value="">不关联里程碑</option>
+                      <option value="">{t('builtinModals.noLinkMilestone')}</option>
                       {availableMilestones.map((ms) => (
                         <option key={ms.id} value={ms.id}>
                           {ms.title} ({ms.id})
@@ -591,7 +595,7 @@ export function BuiltinCreateModal({
 
               <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  标签（逗号分隔，可选）
+                  {t('builtinModals.fieldLabelsOptional')}
                 </div>
                 <input
                   type="text"
@@ -611,13 +615,13 @@ export function BuiltinCreateModal({
 
           <div className="space-y-1">
             <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-              简介（可选）
+              {t('builtinModals.fieldDescriptionOptional')}
             </div>
             <textarea
               rows={2}
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
-              placeholder="简要说明背景与目标…"
+              placeholder={t('builtinModals.descriptionPlaceholder')}
               className="w-full rounded-md border px-2.5 py-1.5 text-xs"
               style={{
                 borderColor: 'var(--askify-control)',
@@ -630,13 +634,13 @@ export function BuiltinCreateModal({
           {mode === 'task' && (
             <div className="space-y-1">
               <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                初始 PRD 文档（可选，保存为 prd.md；后续可继续增补 design.md 等多文档）
+                {t('builtinModals.fieldInitialPrd')}
               </div>
               <textarea
                 rows={4}
                 value={prdContent}
                 onChange={(e) => setPrdContent(e.target.value)}
-                placeholder={'# 需求目标\n\n- [ ] 验收项 1'}
+                placeholder={t('builtinModals.prdPlaceholder')}
                 className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
                   borderColor: 'var(--askify-control)',
@@ -671,7 +675,7 @@ export function BuiltinCreateModal({
                 color: 'var(--askify-muted)',
               }}
             >
-              取消
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -679,7 +683,7 @@ export function BuiltinCreateModal({
               className="rounded-md px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ background: 'var(--askify-accent)' }}
             >
-              {submitting ? '保存中…' : '创建'}
+              {submitting ? t('common.saving') : t('common.create')}
             </button>
           </div>
         </form>
@@ -707,6 +711,7 @@ export function BuiltinTaskDrawerControls({
   onDocSaved,
   onDocDeleted,
 }: BuiltinTaskDrawerControlsProps) {
+  const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [editingDocMode, setEditingDocMode] = useState<'none' | 'edit' | 'new'>('none')
@@ -725,7 +730,7 @@ export function BuiltinTaskDrawerControls({
       const detail = await updateBuiltinTask(task.id, patch)
       onTaskUpdated(detail)
     } catch (e) {
-      setErr(e instanceof Error ? e.message : '更新失败')
+      setErr(e instanceof Error ? e.message : t('builtinModals.errUpdateFailed'))
     } finally {
       setBusy(false)
     }
@@ -734,7 +739,7 @@ export function BuiltinTaskDrawerControls({
   const handleSaveDoc = async () => {
     const targetName = editingDocMode === 'edit' ? (activeDocName ?? '') : docNameDraft.trim()
     if (!targetName) {
-      setErr('请输入文档名，例如 prd.md 或 design.md')
+      setErr(t('builtinModals.errDocNameRequired'))
       return
     }
     setBusy(true)
@@ -744,7 +749,7 @@ export function BuiltinTaskDrawerControls({
       setEditingDocMode('none')
       onDocSaved(saved.path, saved.content)
     } catch (e) {
-      setErr(e instanceof Error ? e.message : '保存文档失败')
+      setErr(e instanceof Error ? e.message : t('builtinModals.errSaveDocFailed'))
     } finally {
       setBusy(false)
     }
@@ -760,7 +765,7 @@ export function BuiltinTaskDrawerControls({
       await deleteBuiltinTaskDoc(task.id, activeDocName)
       onDocDeleted(activeDocName)
     } catch (e) {
-      setErr(e instanceof Error ? e.message : '删除文档失败')
+      setErr(e instanceof Error ? e.message : t('builtinModals.errDeleteDocFailed'))
     } finally {
       setBusy(false)
     }
@@ -773,7 +778,7 @@ export function BuiltinTaskDrawerControls({
       await deleteBuiltinTask(task.id)
       onTaskDeleted()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : '删除任务失败')
+      setErr(e instanceof Error ? e.message : t('builtinModals.errDeleteTaskFailed'))
     } finally {
       setBusy(false)
     }
@@ -787,7 +792,7 @@ export function BuiltinTaskDrawerControls({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <select
-            aria-label="切换内置任务状态"
+            aria-label={t('builtinModals.ariaSwitchStatus')}
             disabled={busy}
             value={task.status}
             onChange={(e) => void patchTask({ status: e.target.value })}
@@ -800,13 +805,13 @@ export function BuiltinTaskDrawerControls({
           >
             {BUILTIN_STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
 
           <select
-            aria-label="切换内置任务优先级"
+            aria-label={t('builtinModals.ariaSwitchPriority')}
             disabled={busy}
             value={task.priority || 'P2'}
             onChange={(e) => void patchTask({ priority: e.target.value })}
@@ -825,7 +830,7 @@ export function BuiltinTaskDrawerControls({
           </select>
 
           <select
-            aria-label="切换内置任务检查点"
+            aria-label={t('builtinModals.ariaSwitchCheckpoint')}
             disabled={busy}
             value={task.checkpoint || 'inherit'}
             onChange={(e) => void patchTask({ checkpoint: e.target.value })}
@@ -838,7 +843,7 @@ export function BuiltinTaskDrawerControls({
           >
             {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
@@ -851,7 +856,7 @@ export function BuiltinTaskDrawerControls({
             onClick={() => {
               setEditingDocMode('new')
               setDocNameDraft('notes.md')
-              setDocContentDraft('# 文档标题\n\n')
+              setDocContentDraft(t('builtinModals.newDocTemplate'))
             }}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
             style={{
@@ -861,7 +866,7 @@ export function BuiltinTaskDrawerControls({
             }}
           >
             <FilePlus2 className="h-3.5 w-3.5" />
-            <span>新建文档</span>
+            <span>{t('builtinModals.newDoc')}</span>
           </button>
 
           {activeDocName && (
@@ -881,7 +886,7 @@ export function BuiltinTaskDrawerControls({
               }}
             >
               <Pencil className="h-3 w-3" />
-              <span>编辑文档</span>
+              <span>{t('builtinModals.editDoc')}</span>
             </button>
           )}
 
@@ -890,7 +895,7 @@ export function BuiltinTaskDrawerControls({
               type="button"
               disabled={busy}
               onClick={() => void handleDeleteCurrentDoc()}
-              title={`删除文档 ${activeDocName}`}
+              title={t('builtinModals.deleteDocTitle', { name: activeDocName })}
               className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
               style={{
                 borderColor: 'var(--askify-control)',
@@ -899,7 +904,7 @@ export function BuiltinTaskDrawerControls({
               }}
             >
               <Trash2 className="h-3 w-3" />
-              <span>删文档</span>
+              <span>{t('builtinModals.deleteDocShort')}</span>
             </button>
           )}
 
@@ -919,14 +924,14 @@ export function BuiltinTaskDrawerControls({
             ) : (
               <Archive className="h-3.5 w-3.5" />
             )}
-            <span>{task.archived ? '恢复' : '归档'}</span>
+            <span>{task.archived ? t('builtinModals.restore') : t('builtinModals.archive')}</span>
           </button>
 
           <button
             type="button"
             disabled={busy}
             onClick={() => void handleDeleteTask()}
-            title="删除此内置任务"
+            title={t('builtinModals.deleteTaskTitle')}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
             style={{
               borderColor: 'var(--askify-negative)',
@@ -935,7 +940,7 @@ export function BuiltinTaskDrawerControls({
             }}
           >
             <Trash2 className="h-3 w-3" />
-            <span>删除</span>
+            <span>{t('common.delete')}</span>
           </button>
         </div>
       </div>
@@ -951,7 +956,7 @@ export function BuiltinTaskDrawerControls({
                 type="text"
                 value={docNameDraft}
                 onChange={(e) => setDocNameDraft(e.target.value)}
-                placeholder="例如：design.md 或 research/notes.md"
+                placeholder={t('builtinModals.docNamePlaceholder')}
                 className="font-mono-tabular flex-1 rounded border px-2 py-1 text-xs"
                 style={{
                   borderColor: 'var(--askify-control)',
@@ -964,7 +969,7 @@ export function BuiltinTaskDrawerControls({
                 className="font-mono-tabular text-xs font-medium"
                 style={{ color: 'var(--askify-text)' }}
               >
-                编辑 {activeDocName}
+                {t('builtinModals.editingDoc', { name: activeDocName })}
               </span>
             )}
             <div className="flex items-center gap-1.5">
@@ -978,7 +983,7 @@ export function BuiltinTaskDrawerControls({
                   color: 'var(--askify-muted)',
                 }}
               >
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -988,7 +993,7 @@ export function BuiltinTaskDrawerControls({
                 style={{ background: 'var(--askify-accent)' }}
               >
                 <Check className="h-3 w-3" />
-                <span>保存文档</span>
+                <span>{t('builtinModals.saveDoc')}</span>
               </button>
             </div>
           </div>

@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getIntlLocale } from '../i18n'
 import {
   openDesktopItemPopup,
   pauseItemTimeout,
@@ -84,6 +86,7 @@ export function AskCard({
   onSubmit,
   onComposingChange,
 }: AskCardProps) {
+  const { t } = useTranslation()
   const isTerminal = item.status !== 'pending'
   const initState = useMemo(() => initAskSessionState(item), [item.id])
 
@@ -223,12 +226,12 @@ export function AskCard({
           }
         })
       } catch (err: unknown) {
-        setUploadError(err instanceof Error ? err.message : '上传附件失败')
+        setUploadError(err instanceof Error ? err.message : t('askCard.uploadFailed'))
       } finally {
         setUploadingFiles(false)
       }
     },
-    [activeQ, isTerminal, pauseTimeoutOnInteract],
+    [activeQ, isTerminal, pauseTimeoutOnInteract, t],
   )
 
   const handleRemoveAttachment = useCallback(
@@ -266,9 +269,9 @@ export function AskCard({
     }
     const ok = await openDesktopItemPopup(item)
     if (!ok) {
-      emitToast('当前桌面端版本较旧，请先在系统托盘右键「检查桌面端更新」升级后再唤起弹窗', 'info')
+      emitToast(t('askCard.popupUpdateHint'), 'info')
     }
-  }, [answers, isDesktopShell, isTerminal, item, pauseTimeoutOnInteract, qIndex, questions])
+  }, [answers, isDesktopShell, isTerminal, item, pauseTimeoutOnInteract, qIndex, questions, t])
 
   const answeredCount = useMemo(
     () => countAnsweredQuestions(questions, answers),
@@ -312,10 +315,19 @@ export function AskCard({
         questions,
         answers,
         'discuss',
-        currentNote ? undefined : '选项不太合适或前提理解有偏差，先暂停动工并回到聊天窗口讨论',
+        currentNote ? undefined : t('askCard.defaultDiscussNote'),
       ),
     )
-  }, [activeAns.note, answers, isTerminal, onSubmit, pauseTimeoutOnInteract, questions, submitting])
+  }, [
+    activeAns.note,
+    answers,
+    isTerminal,
+    onSubmit,
+    pauseTimeoutOnInteract,
+    questions,
+    submitting,
+    t,
+  ])
 
   const handleDismiss = useCallback(async () => {
     if (isTerminal || submitting) {
@@ -327,10 +339,19 @@ export function AskCard({
         questions,
         answers,
         'dismissed',
-        activeAns.note.trim() ? undefined : '跳过此问题',
+        activeAns.note.trim() ? undefined : t('askCard.defaultDismissNote'),
       ),
     )
-  }, [activeAns.note, answers, isTerminal, onSubmit, pauseTimeoutOnInteract, questions, submitting])
+  }, [
+    activeAns.note,
+    answers,
+    isTerminal,
+    onSubmit,
+    pauseTimeoutOnInteract,
+    questions,
+    submitting,
+    t,
+  ])
 
   const activateOption = useCallback(
     (opt: AskOption, idx: number, fromCompare = false) => {
@@ -569,7 +590,7 @@ export function AskCard({
     const syntheticItem: Item = {
       ...item,
       kind: 'visual',
-      title: `并排对比：${activeQ.question}`,
+      title: t('askCard.compareTitle', { question: activeQ.question }),
       candidates: optionCompareCandidates,
     }
     const curWinner = activeAns.selected[0] ?? optionCompareCandidates[0].id
@@ -587,9 +608,7 @@ export function AskCard({
             <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
               {activeQ.question}
             </span>
-            <span style={{ color: 'var(--askify-muted)' }}>
-              （选定胜出方案将自动回填为本题答案）
-            </span>
+            <span style={{ color: 'var(--askify-muted)' }}>{t('askCard.comparePickHint')}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -602,7 +621,7 @@ export function AskCard({
                 color: 'var(--askify-text)',
               }}
             >
-              ← 返回连问表单
+              {t('askCard.backToForm')}
             </button>
           </div>
         </div>
@@ -612,7 +631,7 @@ export function AskCard({
               className="flex flex-1 items-center justify-center text-xs"
               style={{ color: 'var(--askify-muted)' }}
             >
-              正在加载并排对比舞台…
+              {t('askCard.loadingCompareStage')}
             </div>
           }
         >
@@ -723,10 +742,10 @@ export function AskCard({
                       background: 'var(--askify-negative-bg)',
                       color: 'var(--askify-negative)',
                     }}
-                    title="需真人拍板"
+                    title={t('askCard.requireHumanTitle')}
                   >
                     <ShieldAlert className="h-3 w-3" />
-                    <span className="hidden sm:inline">需拍板</span>
+                    <span className="hidden sm:inline">{t('askCard.requireHumanBadge')}</span>
                   </span>
                 )}
               </div>
@@ -736,14 +755,17 @@ export function AskCard({
                     className="font-mono-tabular whitespace-nowrap rounded-full px-2 py-0.5"
                     style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
                   >
-                    连问 {answeredCount}/{questions.length}
+                    {t('askCard.progressBadge', {
+                      answered: answeredCount,
+                      total: questions.length,
+                    })}
                   </span>
                 )}
                 {isDesktopShell && !isTerminal && (
                   <button
                     type="button"
                     onClick={() => void handleReopenInPopup()}
-                    title="保存当前草稿并切回桌面居中置顶弹窗继续作答"
+                    title={t('askCard.reopenPopupTitle')}
                     className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
                     style={{
                       borderColor: 'var(--askify-accent)',
@@ -752,7 +774,7 @@ export function AskCard({
                     }}
                   >
                     <PictureInPicture2 className="h-3.5 w-3.5" />
-                    <span>弹窗作答</span>
+                    <span>{t('askCard.reopenPopupBtn')}</span>
                   </button>
                 )}
               </div>
@@ -825,8 +847,10 @@ export function AskCard({
                   color: 'var(--askify-warning)',
                 }}
               >
-                <strong>主 Agent 已升级转人工</strong>
-                {item.escalate_note ? `：${item.escalate_note}` : ''}
+                <strong>{t('askCard.escalatedTitle')}</strong>
+                {item.escalate_note
+                  ? t('askCard.escalatedNotePrefix', { note: item.escalate_note })
+                  : ''}
               </div>
             )}
 
@@ -846,8 +870,8 @@ export function AskCard({
                   >
                     <Clock className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                     {timeoutPaused
-                      ? '已由人工接管，超时倒计时已取消（绝不抢答）'
-                      : `异步等待中 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`}
+                      ? t('askCard.timeoutPausedNotice')
+                      : t('askCard.timeoutCountdown', { time: formatTimeoutClock(leftMs) })}
                   </span>
                   {!timeoutPaused && (
                     <button
@@ -857,7 +881,7 @@ export function AskCard({
                       style={{ color: 'var(--askify-accent)' }}
                     >
                       <Pause className="h-3 w-3" />
-                      暂停 (P)
+                      {t('askCard.pauseTimeout')}
                     </button>
                   )}
                 </div>
@@ -893,7 +917,7 @@ export function AskCard({
                   style={{ color: 'var(--askify-muted)' }}
                 >
                   <span>
-                    {multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}
+                    {multiSelect ? t('askCard.multiSelectHint') : t('askCard.singleSelectHint')}
                   </span>
                   <div className="flex items-center gap-2">
                     {comparableOptionCount >= 2 && (
@@ -911,7 +935,7 @@ export function AskCard({
                         }}
                       >
                         <Columns2 className="h-3 w-3" />
-                        并排对比 ({comparableOptionCount})
+                        {t('askCard.compareBtn', { count: comparableOptionCount })}
                       </button>
                     )}
                     {!isTerminal && (
@@ -934,7 +958,7 @@ export function AskCard({
                       onClick={() => activateOption(opt, idx)}
                       title={
                         shortcutNum && !isTerminal
-                          ? `快捷键 ${shortcutNum} 或 ↑/↓ + Enter`
+                          ? t('askCard.optionShortcutTitle', { num: shortcutNum })
                           : undefined
                       }
                       className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default"
@@ -988,7 +1012,7 @@ export function AskCard({
                               }}
                             >
                               <Sparkles className="h-2.5 w-2.5" />
-                              推荐
+                              {t('askCard.recommended')}
                             </span>
                           )}
                         </div>
@@ -1051,10 +1075,10 @@ export function AskCard({
                 >
                   <label htmlFor="ask-free-text">
                     {questions.length > 1
-                      ? `本题 Note 备注（${activeQ.header || activeQ.id}，快捷键 N）`
+                      ? t('askCard.noteLabelMulti', { label: activeQ.header || activeQ.id })
                       : options.length > 0
-                        ? '本题 Note 备注或自定义答复（快捷键 N）'
-                        : '回复给 Agent 的内容'}
+                        ? t('askCard.noteLabelSingle')
+                        : t('askCard.noteLabelFreeText')}
                   </label>
                   {!isTerminal && (
                     <div className="flex items-center gap-2">
@@ -1074,7 +1098,7 @@ export function AskCard({
                         type="button"
                         disabled={uploadingFiles}
                         onClick={() => fileInputRef.current?.click()}
-                        title="上传图片或文件附带给 Agent（也可直接 Ctrl+V 粘贴截图或拖拽进输入框）"
+                        title={t('askCard.attachTitle')}
                         className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[0.74rem] font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
                         style={{
                           borderColor: 'var(--askify-border)',
@@ -1083,10 +1107,12 @@ export function AskCard({
                         }}
                       >
                         <Paperclip className="h-3 w-3" />
-                        <span>{uploadingFiles ? '上传中…' : '添加图片/文件'}</span>
+                        <span>
+                          {uploadingFiles ? t('askCard.uploading') : t('askCard.attachBtn')}
+                        </span>
                       </button>
                       <span className="font-mono-tabular text-[0.72rem]">
-                        可粘贴截图 · Esc 退回导航
+                        {t('askCard.pasteHint')}
                       </span>
                     </div>
                   )}
@@ -1160,7 +1186,7 @@ export function AskCard({
                     {activeAns.attachments.map((att, idx) => {
                       const url = resolveMediaAssetUrl(item.id, att)
                       const isImg = (att.kind ?? '').toLowerCase() === 'image'
-                      const label = att.label || att.ref || '附件'
+                      const label = att.label || att.ref || t('askCard.attachmentFallback')
                       if (isImg && url) {
                         return (
                           <div
@@ -1170,7 +1196,7 @@ export function AskCard({
                               borderColor: 'var(--askify-border)',
                               background: 'var(--askify-raised)',
                             }}
-                            title={`${label}（点击放大预览）`}
+                            title={t('askCard.imageZoomTitle', { label })}
                           >
                             <button
                               type="button"
@@ -1185,7 +1211,7 @@ export function AskCard({
                                   if (i === idx) {
                                     targetIdx = noteImages.length
                                   }
-                                  const l = a.label || a.ref || '附件'
+                                  const l = a.label || a.ref || t('askCard.attachmentFallback')
                                   noteImages.push({ url: u, label: l, downloadName: l })
                                 }
                                 setPreviewImage({
@@ -1207,8 +1233,8 @@ export function AskCard({
                                   e.stopPropagation()
                                   handleRemoveAttachment(idx)
                                 }}
-                                aria-label={`移除附件 ${label}`}
-                                title="移除图片"
+                                aria-label={t('askCard.removeAttachmentAria', { label })}
+                                title={t('askCard.removeImageTitle')}
                                 className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/65 text-white opacity-0 transition-opacity hover:bg-black/85 group-hover:opacity-100"
                               >
                                 <X className="h-2.5 w-2.5" />
@@ -1235,7 +1261,7 @@ export function AskCard({
                             download={att.label || 'attachment'}
                             className="min-w-0 flex-1 truncate hover:underline"
                             style={{ color: 'var(--askify-text)' }}
-                            title={`点击下载：${label}`}
+                            title={t('askCard.downloadTitle', { label })}
                           >
                             {label}
                           </a>
@@ -1243,7 +1269,7 @@ export function AskCard({
                             <button
                               type="button"
                               onClick={() => handleRemoveAttachment(idx)}
-                              aria-label="移除附件"
+                              aria-label={t('askCard.removeAttachmentBtnAria')}
                               className="shrink-0 rounded p-0.5 hover:opacity-75"
                               style={{ color: 'var(--askify-muted)' }}
                             >
@@ -1271,11 +1297,13 @@ export function AskCard({
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <CheckCircle2 className="h-4 w-4" />
                   {statusMeta.label}
-                  {item.feedback.answered_by ? `（${item.feedback.answered_by}）` : ''}
+                  {item.feedback.answered_by
+                    ? t('askCard.answeredBySuffix', { by: item.feedback.answered_by })
+                    : ''}
                 </span>
                 {item.feedback.decided_at && (
                   <span className="font-mono-tabular">
-                    {new Date(item.feedback.decided_at).toLocaleString('zh-CN', {
+                    {new Date(item.feedback.decided_at).toLocaleString(getIntlLocale(), {
                       hour12: false,
                       month: '2-digit',
                       day: '2-digit',
@@ -1292,7 +1320,7 @@ export function AskCard({
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleDiscuss()}
-                    title="选项不满意或理解有偏差？暂不动工，回到对话窗口澄清（快捷键 C）"
+                    title={t('askCard.discussTitle')}
                     className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-85"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -1301,7 +1329,7 @@ export function AskCard({
                     }}
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
-                    回到对话聊聊 (C)
+                    {t('askCard.discussBtn')}
                   </button>
                   <button
                     type="button"
@@ -1314,7 +1342,7 @@ export function AskCard({
                       color: 'var(--askify-muted)',
                     }}
                   >
-                    跳过
+                    {t('askCard.skipBtn')}
                   </button>
                 </div>
                 <button
@@ -1328,10 +1356,13 @@ export function AskCard({
                   }}
                 >
                   {submitting
-                    ? '提交中…'
+                    ? t('askCard.submitting')
                     : questions.length > 1
-                      ? `提交全部 (${answeredCount}/${questions.length})`
-                      : '提交回复并唤醒 Agent'}
+                      ? t('askCard.submitAll', {
+                          answered: answeredCount,
+                          total: questions.length,
+                        })
+                      : t('askCard.submitSingle')}
                 </button>
               </div>
             )}
@@ -1361,7 +1392,7 @@ export function AskCard({
                     }
                   >
                     <Paperclip className="h-3.5 w-3.5" />
-                    附带产物与预览
+                    {t('askCard.tabMedia')}
                   </button>
                   <button
                     type="button"
@@ -1374,7 +1405,7 @@ export function AskCard({
                     }
                   >
                     <MessageSquareText className="h-3.5 w-3.5" />
-                    会话上下文
+                    {t('askCard.tabSession')}
                     <span
                       className="font-mono-tabular rounded-full px-1.5 py-0.2 text-[0.7rem]"
                       style={
@@ -1386,7 +1417,7 @@ export function AskCard({
                           : { background: 'var(--askify-raised)', color: 'var(--askify-muted)' }
                       }
                     >
-                      {item.session?.turns?.length ?? 0} 轮
+                      {t('askCard.turns', { count: item.session?.turns?.length ?? 0 })}
                     </span>
                   </button>
                 </div>
@@ -1414,7 +1445,7 @@ export function AskCard({
                   >
                     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-                        选项实时预览 · {focusedOpt?.label}
+                        {t('askCard.optionPreviewHeading', { label: focusedOpt?.label ?? '' })}
                       </span>
                       {comparableOptionCount >= 2 && (
                         <button
@@ -1427,7 +1458,7 @@ export function AskCard({
                           style={{ color: 'var(--askify-accent)' }}
                         >
                           <Columns2 className="h-3.5 w-3.5" />
-                          一键并排/卷帘对比全部 {comparableOptionCount} 项
+                          {t('askCard.compareAllBtn', { count: comparableOptionCount })}
                         </button>
                       )}
                     </div>
@@ -1480,7 +1511,7 @@ export function AskCard({
                       }}
                     >
                       <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-                        改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）
+                        {t('askCard.beforeAfterHeading')}
                       </span>
                     </div>
                     <div
@@ -1496,7 +1527,7 @@ export function AskCard({
                             className="flex flex-1 items-center justify-center py-10 text-xs"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            正在加载对比舞台…
+                            {t('askCard.loadingCompare')}
                           </div>
                         }
                       >
@@ -1533,7 +1564,7 @@ export function AskCard({
                         className="shrink-0 text-xs font-semibold"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        附带产物（{mixedAttachments.length} 份异构资源）
+                        {t('askCard.attachmentsHeading', { count: mixedAttachments.length })}
                       </div>
                     )}
                     {mixedAttachments.map((asset, idx) => {

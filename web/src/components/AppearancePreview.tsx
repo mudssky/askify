@@ -1,5 +1,6 @@
 import { FolderGit2, Inbox, Settings, Sparkles } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   MARKDOWN_LINE_HEIGHT_MAP,
   resolveMonoFontFamily,
@@ -15,19 +16,6 @@ interface InterfaceAppearancePreviewProps {
   reducedMotion: boolean
 }
 
-const CANVAS_TONE_LABEL: Record<AppearanceSettings['defaultCanvasTone'], string> = {
-  auto: '随主题',
-  light: '浅白底',
-  dark: '深黑底',
-  checker: '透明棋盘格',
-}
-
-const NAV_STATE_LABEL: Record<AppearanceSettings['defaultNavState'], string> = {
-  rail: '极窄图标轨 (54px)',
-  expanded: '完整展开 (200px)',
-  hidden: '默认隐藏 (0px)',
-}
-
 /**
  * 外观与界面偏好区的实时联动预览组件：
  * 让皮肤、主强调色、界面紧凑密度、默认侧栏形态、截图画布底色、减弱动效在当前设置页内全部所见即所得。
@@ -37,12 +25,26 @@ export function InterfaceAppearancePreview({
   effectiveTheme,
   reducedMotion,
 }: InterfaceAppearancePreviewProps) {
+  const { t } = useTranslation()
   const [fxKind, setFxKind] = useState<CelebrationKind>('confetti')
   const [fxKey, setFxKey] = useState(0)
 
+  const canvasToneLabel: Record<AppearanceSettings['defaultCanvasTone'], string> = {
+    auto: t('appearancePreview.canvasTone.auto'),
+    light: t('appearancePreview.canvasTone.light'),
+    dark: t('appearancePreview.canvasTone.dark'),
+    checker: t('appearancePreview.canvasTone.checker'),
+  }
+
+  const navStateLabel: Record<AppearanceSettings['defaultNavState'], string> = {
+    rail: t('appearancePreview.navState.rail'),
+    expanded: t('appearancePreview.navState.expanded'),
+    hidden: t('appearancePreview.navState.hidden'),
+  }
+
   const handlePreviewCelebration = () => {
     if (reducedMotion) {
-      emitToast('当前已启用「减弱动效」，清零粒子特效已被抑制', 'info')
+      emitToast(t('appearancePreview.reducedMotionToast'), 'info')
       return
     }
     const next = pickRandomCelebration(fxKind)
@@ -59,11 +61,17 @@ export function InterfaceAppearancePreview({
 
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
         <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-          实时联动预览（点选上方任意配置即刻生效）
+          {t('appearancePreview.liveTitle')}
         </span>
         <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
-          皮肤:{effectiveTheme} · 密度:{appearance.density === 'compact' ? '紧凑' : '标准'} · 侧栏:
-          {NAV_STATE_LABEL[appearance.defaultNavState]}
+          {t('appearancePreview.statusSummary', {
+            theme: effectiveTheme,
+            density:
+              appearance.density === 'compact'
+                ? t('appearancePreview.densityCompact')
+                : t('appearancePreview.densityStandard'),
+            nav: navStateLabel[appearance.defaultNavState],
+          })}
         </span>
       </div>
 
@@ -91,7 +99,7 @@ export function InterfaceAppearancePreview({
                     style={{ color: 'var(--askify-accent)' }}
                   />
                   {appearance.defaultNavState === 'expanded' && (
-                    <span className="truncate">审阅比选</span>
+                    <span className="truncate">{t('appearancePreview.navReview')}</span>
                   )}
                 </div>
                 <div
@@ -100,14 +108,14 @@ export function InterfaceAppearancePreview({
                 >
                   <Settings className="h-3.5 w-3.5 shrink-0" />
                   {appearance.defaultNavState === 'expanded' && (
-                    <span className="truncate">路由设置</span>
+                    <span className="truncate">{t('appearancePreview.navSettings')}</span>
                   )}
                 </div>
               </div>
               <span
                 className="h-2.5 w-2.5 rounded-full"
                 style={{ background: 'var(--askify-accent)' }}
-                title="当前主强调色"
+                title={t('appearancePreview.accentDotTitle')}
               />
             </div>
           )}
@@ -123,17 +131,17 @@ export function InterfaceAppearancePreview({
                   className="rounded-full px-2 py-0.5 text-[0.75rem] font-semibold"
                   style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
                 >
-                  进行中 · 2
+                  {t('appearancePreview.sampleInProgress')}
                 </span>
                 <span className="text-xs font-semibold" style={{ color: 'var(--askify-text)' }}>
-                  看板卡片密度样例
+                  {t('appearancePreview.sampleBoardDensity')}
                 </span>
               </div>
               <span
                 className="rounded px-2 py-0.5 text-[0.75rem] font-medium"
                 style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
               >
-                主操作按钮
+                {t('appearancePreview.samplePrimaryBtn')}
               </span>
             </div>
 
@@ -147,7 +155,7 @@ export function InterfaceAppearancePreview({
               >
                 <div className="flex items-center justify-between gap-1 text-xs font-medium">
                   <span className="truncate" style={{ color: 'var(--askify-text)' }}>
-                    选中态任务卡片
+                    {t('appearancePreview.sampleSelectedCard')}
                   </span>
                   <span
                     className="font-mono-tabular rounded border px-1 text-[0.72rem]"
@@ -180,13 +188,13 @@ export function InterfaceAppearancePreview({
                   className="truncate text-xs font-medium"
                   style={{ color: 'var(--askify-text)' }}
                 >
-                  常规态任务卡片
+                  {t('appearancePreview.sampleRegularCard')}
                 </div>
                 <div
                   className="mt-1 truncate text-[0.75rem]"
                   style={{ color: 'var(--askify-muted)' }}
                 >
-                  切换紧凑/标准可观察卡片内边距变化
+                  {t('appearancePreview.sampleDensityHint')}
                 </div>
               </div>
             </div>
@@ -208,19 +216,19 @@ export function InterfaceAppearancePreview({
                 color: 'var(--askify-muted)',
               }}
             >
-              <span>截图对比画布底色</span>
+              <span>{t('appearancePreview.canvasBackdropLabel')}</span>
               <span className="font-mono-tabular" style={{ color: 'var(--askify-accent)' }}>
-                {CANVAS_TONE_LABEL[appearance.defaultCanvasTone]}
+                {canvasToneLabel[appearance.defaultCanvasTone]}
               </span>
             </div>
             <div
               className={`canvas-bg-${appearance.defaultCanvasTone} flex flex-1 items-center justify-center gap-2 p-3`}
             >
               <div className="rounded border border-black/15 bg-white px-2.5 py-1.5 text-[0.75rem] font-medium text-[#131518] shadow-xs">
-                浅色截图边缘
+                {t('appearancePreview.lightShotEdge')}
               </div>
               <div className="rounded border border-white/15 bg-[#15181d] px-2.5 py-1.5 text-[0.75rem] font-medium text-[#eef1f5] shadow-xs">
-                深色截图边缘
+                {t('appearancePreview.darkShotEdge')}
               </div>
             </div>
           </div>
@@ -234,7 +242,11 @@ export function InterfaceAppearancePreview({
               <div
                 className="relative flex h-4 w-10 items-center rounded-full border px-0.5"
                 style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-                title={reducedMotion ? '减弱动效已开启，动画静止' : '正常动效运行中'}
+                title={
+                  reducedMotion
+                    ? t('appearancePreview.motionPausedTitle')
+                    : t('appearancePreview.motionRunningTitle')
+                }
               >
                 <span
                   className="askify-preview-motion-dot h-2.5 w-2.5 rounded-full"
@@ -243,7 +255,9 @@ export function InterfaceAppearancePreview({
               </div>
               <div className="text-[0.79rem]">
                 <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  {reducedMotion ? '动效已减弱（静止）' : '动效正常开启'}
+                  {reducedMotion
+                    ? t('appearancePreview.motionReducedLabel')
+                    : t('appearancePreview.motionNormalLabel')}
                 </span>
               </div>
             </div>
@@ -258,7 +272,7 @@ export function InterfaceAppearancePreview({
               }}
             >
               <Sparkles className="h-3 w-3" />
-              <span>试放清零特效</span>
+              <span>{t('appearancePreview.testCelebration')}</span>
             </button>
           </div>
         </div>
@@ -276,6 +290,7 @@ interface TypographyReadingPreviewProps {
  * 直观展示界面整体缩放、正文字体、等宽字体、Markdown 独立字号、行高、76ch 最佳列宽 vs 铺满宽度、代码块自动换行。
  */
 export function TypographyReadingPreview({ appearance }: TypographyReadingPreviewProps) {
+  const { t } = useTranslation()
   const uiStack = resolveUiFontFamily(appearance.uiFontPreset, appearance.customUiFont)
   const monoStack = resolveMonoFontFamily(appearance.monoFontPreset, appearance.customMonoFont)
   const lineHeight = MARKDOWN_LINE_HEIGHT_MAP[appearance.markdownLineHeight]
@@ -291,12 +306,21 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
         style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
         <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-          实时字体与 Markdown 阅读预览
+          {t('appearancePreview.typoTitle')}
         </span>
         <span className="font-mono-tabular" style={{ color: 'var(--askify-accent)' }}>
-          界面 {appearance.fontScale}% · 正文 {appearance.markdownFontSize}px · 行高 {lineHeight} ·{' '}
-          {appearance.markdownWidth === 'readable' ? '76ch 居中' : '铺满宽度'} · 代码换行
-          {appearance.markdownCodeWrap ? '开' : '关'}
+          {t('appearancePreview.typoStatusSummary', {
+            scale: appearance.fontScale,
+            bodySize: appearance.markdownFontSize,
+            lineHeight,
+            width:
+              appearance.markdownWidth === 'readable'
+                ? t('appearancePreview.widthReadable')
+                : t('appearancePreview.widthFull'),
+            wrap: appearance.markdownCodeWrap
+              ? t('appearancePreview.wrapOn')
+              : t('appearancePreview.wrapOff'),
+          })}
         </span>
       </div>
 
@@ -307,11 +331,12 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
       >
         <div className="space-y-0.5">
           <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
-            界面常规标题与按钮文字（跟随「整体字号缩放」与「正文字体」）
+            {t('appearancePreview.uiSampleHeading')}
           </div>
           <div className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-            当前正文栈：<span className="font-mono-tabular">{uiStack.split(',')[0]}</span> ·
-            当前等宽栈：
+            {t('appearancePreview.currentUiStack')}{' '}
+            <span className="font-mono-tabular">{uiStack.split(',')[0]}</span> ·{' '}
+            {t('appearancePreview.currentMonoStack')}{' '}
             <span className="font-mono-tabular">{monoStack.split(',')[0]}</span>
           </div>
         </div>
@@ -320,7 +345,7 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
             className="rounded px-2 py-1 text-xs font-medium"
             style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
           >
-            确认通过
+            {t('appearancePreview.sampleApproveBtn')}
           </span>
           <span
             className="font-mono-tabular rounded border px-2 py-1 text-xs"
@@ -346,21 +371,27 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
                 : 'var(--askify-border)',
           }}
         >
-          <h3 className="!mt-0">Markdown 审阅文档排版样例（支持独立字号与列宽切换）</h3>
+          <h3 className="!mt-0">{t('appearancePreview.mdHeading')}</h3>
           <p>
-            当你在工作区任务抽屉阅读 <code>prd.md</code> 或长篇设计评审报告时，这里会实时反映{' '}
-            <strong>Markdown 独立字号</strong>、<strong>行距</strong>与<strong>正文字体族</strong>
-            的变化。切换「最佳列宽
-            (76ch)」时，虚线框会自动收束并居中以降低长行扫视疲劳；切换「铺满宽度」时则会完全展开利用宽屏空间。
+            {t('appearancePreview.mdPara1Prefix')}
+            <code>prd.md</code>
+            {t('appearancePreview.mdPara1Mid1')}
+            <strong>{t('appearancePreview.mdPara1Strong1')}</strong>
+            {t('appearancePreview.mdPara1Mid2')}
+            <strong>{t('appearancePreview.mdPara1Strong2')}</strong>
+            {t('appearancePreview.mdPara1Mid3')}
+            <strong>{t('appearancePreview.mdPara1Strong3')}</strong>
+            {t('appearancePreview.mdPara1Suffix')}
           </p>
           <p>
-            中文标点、English Words 与等宽数字 <code>0123456789</code>、<code>127.0.0.1:41740</code>{' '}
-            的混排清晰度可直接在此对比验证。
+            {t('appearancePreview.mdPara2Prefix')}
+            <code>0123456789</code>
+            {t('appearancePreview.mdPara2Mid')}
+            <code>127.0.0.1:41740</code>
+            {t('appearancePreview.mdPara2Suffix')}
           </p>
           <pre>
-            <code>
-              {`askify push --kind prototype --project askify --title "对比全局工作区看板与实时外观预览效果" --url "https://bench.example.com/?tab=settings&theme=darkroom&preview=live-typography"`}
-            </code>
+            <code>{t('appearancePreview.mdCodeSample')}</code>
           </pre>
         </div>
       </div>

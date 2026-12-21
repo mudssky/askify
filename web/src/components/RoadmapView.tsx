@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type {
   RoadmapLayoutMode,
   WorkspaceRoadmap,
@@ -139,6 +140,7 @@ export function RoadmapView({
   onOpenRoadmapDoc,
   onJumpToMilestoneTasks,
 }: RoadmapViewProps) {
+  const { t } = useTranslation()
   const [sourceFilter, setSourceFilter] = useState<string>('all')
   const [showBaseline, setShowBaseline] = useState<boolean>(true)
   const [query, setQuery] = useState<string>('')
@@ -262,8 +264,8 @@ export function RoadmapView({
     const src = (rm.source_kind ?? (rm.projected ? 'external' : 'fernflow')).trim().toLowerCase()
     const colors = sourcePillColors(src)
     const label = rm.projected
-      ? `${getSourceDisplayLabel(src)} 自动投影`
-      : `${getSourceDisplayLabel(src)} 本地`
+      ? t('roadmap.sourceProjected', { source: getSourceDisplayLabel(src) })
+      : t('roadmap.sourceLocal', { source: getSourceDisplayLabel(src) })
     return (
       <span
         className="font-mono-tabular inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
@@ -274,7 +276,7 @@ export function RoadmapView({
     )
   }
 
-  const renderExternalUrlLink = (url?: string, label = '原链接') => {
+  const renderExternalUrlLink = (url?: string, label = t('roadmap.sourceLink')) => {
     if (!isSafeExternalUrl(url)) {
       return null
     }
@@ -302,14 +304,10 @@ export function RoadmapView({
       <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
         <MapIcon className="h-7 w-7" style={{ color: 'var(--askify-muted)' }} />
         <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
-          {isExternalPartition
-            ? '当前外部任务源暂无 Milestone 里程碑'
-            : '当前工作区暂无路线图（Roadmap）'}
+          {isExternalPartition ? t('roadmap.emptyExternalTitle') : t('roadmap.emptyWorkspaceTitle')}
         </div>
         <p className="max-w-lg text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
-          {isExternalPartition
-            ? '当 GitLab / Gitea / GitHub 工单关联了 Milestone 里程碑并同步后，系统会自动按里程碑投影为只读路线图；点击任意里程碑还可一键回到任务看板筛选。'
-            : '老版 .trellis 仓库或尚未创建路线图的 FernFlow 仓库默认不展示空架子。可在目标仓库通过 FernFlow 创建 .fernflow/roadmaps/<slug>/roadmap.json 后增量同步查看。'}
+          {isExternalPartition ? t('roadmap.emptyExternalDesc') : t('roadmap.emptyWorkspaceDesc')}
         </p>
       </div>
     )
@@ -338,7 +336,7 @@ export function RoadmapView({
                   fontWeight: sourceFilter === 'all' ? 600 : 400,
                 }}
               >
-                全部来源
+                {t('roadmap.allSources')}
               </button>
               {availableSources.map((src) => {
                 const active = sourceFilter === src.value
@@ -373,10 +371,10 @@ export function RoadmapView({
                 color: showBaseline ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 fontWeight: showBaseline ? 600 : 400,
               }}
-              title="切换是否显示仅含已归档交付物的历史只读基线里程碑"
+              title={t('roadmap.toggleBaselineTitle')}
             >
               <Archive className="h-3 w-3" />
-              <span>含已交付基线</span>
+              <span>{t('roadmap.includeBaseline')}</span>
             </button>
           )}
 
@@ -384,8 +382,12 @@ export function RoadmapView({
             className="font-mono-tabular text-[0.79rem]"
             style={{ color: 'var(--askify-muted)' }}
           >
-            {summaryStats.roadmaps} 条路线图 · {summaryStats.milestones} 个里程碑 · 进度{' '}
-            {summaryStats.completedTasks}/{summaryStats.totalTasks}
+            {t('roadmap.summaryStats', {
+              roadmaps: summaryStats.roadmaps,
+              milestones: summaryStats.milestones,
+              completed: summaryStats.completedTasks,
+              total: summaryStats.totalTasks,
+            })}
           </span>
         </div>
 
@@ -399,7 +401,7 @@ export function RoadmapView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="过滤里程碑、版本、任务、#Issue…"
+              placeholder={t('roadmap.filterPlaceholder')}
               className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
               style={{
                 borderColor: 'var(--askify-control)',
@@ -413,7 +415,7 @@ export function RoadmapView({
             className="inline-flex items-center rounded-md border p-0.5 text-xs"
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             role="group"
-            aria-label="路线图布局切换"
+            aria-label={t('roadmap.layoutSwitchAria')}
           >
             <button
               type="button"
@@ -424,10 +426,10 @@ export function RoadmapView({
                 color: layout === 'split' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 fontWeight: layout === 'split' ? 600 : 400,
               }}
-              title="左栏大纲 + 右栏工作台（默认，适合阅读里程碑文档与任务详情）"
+              title={t('roadmap.layoutSplitTitle')}
             >
               <PanelLeft className="h-3.5 w-3.5" />
-              <span>大纲</span>
+              <span>{t('roadmap.layoutSplit')}</span>
             </button>
             <button
               type="button"
@@ -438,10 +440,10 @@ export function RoadmapView({
                 color: layout === 'board' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 fontWeight: layout === 'board' ? 600 : 400,
               }}
-              title="横向多列里程碑看板（适合跨版本一览全局分布）"
+              title={t('roadmap.layoutBoardTitle')}
             >
               <Columns3 className="h-3.5 w-3.5" />
-              <span>看板</span>
+              <span>{t('roadmap.layoutBoard')}</span>
             </button>
           </div>
         </div>
@@ -451,10 +453,10 @@ export function RoadmapView({
       {filteredRoadmaps.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
           <div className="text-sm font-medium" style={{ color: 'var(--askify-text)' }}>
-            没有匹配当前筛选条件的里程碑
+            {t('roadmap.noMatchTitle')}
           </div>
           <p className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-            可尝试放宽关键词，或重新开启「含已交付基线」查看历史版本。
+            {t('roadmap.noMatchDesc')}
           </p>
           {hasFilters && (
             <button
@@ -472,7 +474,7 @@ export function RoadmapView({
               }}
             >
               <X className="h-3 w-3" />
-              <span>重置筛选</span>
+              <span>{t('roadmap.resetFilters')}</span>
             </button>
           )}
         </div>
@@ -518,7 +520,7 @@ export function RoadmapView({
                           <button
                             type="button"
                             onClick={() => onOpenRoadmapDoc(rm)}
-                            title="打开完整 roadmap.md"
+                            title={t('roadmap.openFullDocTitle')}
                             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-opacity hover:opacity-85"
                             style={{
                               borderColor: 'var(--askify-border)',
@@ -595,14 +597,14 @@ export function RoadmapView({
                                         color: 'var(--askify-muted)',
                                       }}
                                     >
-                                      只读基线
+                                      {t('roadmap.baselineBadge')}
                                     </span>
                                   )}
                                   {(ms.effective_checkpoint === 'required' ||
                                     ms.checkpoint === 'review' ||
                                     ms.checkpoint === 'required') && (
                                     <span
-                                      title="含阶段验收门禁（checkpoint: review）"
+                                      title={t('roadmap.stageCheckpointTitle')}
                                       style={{ color: 'var(--askify-warning)' }}
                                     >
                                       <Flag className="h-3 w-3" />
@@ -747,7 +749,7 @@ export function RoadmapView({
                                   }}
                                 >
                                   <Archive className="h-2.5 w-2.5" />
-                                  <span>历史只读基线</span>
+                                  <span>{t('roadmap.historicalBaseline')}</span>
                                 </span>
                               )}
                               {(ms.effective_checkpoint === 'required' ||
@@ -761,7 +763,7 @@ export function RoadmapView({
                                   }}
                                 >
                                   <Flag className="h-2.5 w-2.5" />
-                                  <span>阶段验收门禁</span>
+                                  <span>{t('roadmap.stageCheckpoint')}</span>
                                 </span>
                               )}
                               {ms.due_date && (
@@ -774,7 +776,7 @@ export function RoadmapView({
                                   }}
                                 >
                                   <Calendar className="h-2.5 w-2.5" />
-                                  <span>截止 {ms.due_date}</span>
+                                  <span>{t('roadmap.dueDate', { date: ms.due_date })}</span>
                                 </span>
                               )}
                             </div>
@@ -790,9 +792,9 @@ export function RoadmapView({
                                 background: 'var(--askify-accent-soft)',
                                 color: 'var(--askify-accent)',
                               }}
-                              title="切换到任务看板并自动按此里程碑筛选"
+                              title={t('roadmap.viewInBoardTitle')}
                             >
-                              <span>在任务看板查看</span>
+                              <span>{t('roadmap.viewInBoard')}</span>
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </button>
                             {rm.doc_path && (
@@ -807,7 +809,7 @@ export function RoadmapView({
                                 }}
                               >
                                 <BookOpen className="h-3.5 w-3.5" />
-                                <span>完整 roadmap.md</span>
+                                <span>{t('roadmap.fullRoadmapDoc')}</span>
                               </button>
                             )}
                             {renderExternalUrlLink(extUrl)}
@@ -821,8 +823,8 @@ export function RoadmapView({
                               className="font-mono-tabular"
                               style={{ color: 'var(--askify-text)' }}
                             >
-                              完成进度：<strong>{ms.completed_tasks}</strong> / {ms.total_tasks} (
-                              {msPct}%)
+                              {t('roadmap.progressLabel')}
+                              <strong>{ms.completed_tasks}</strong> / {ms.total_tasks} ({msPct}%)
                             </span>
                             <div
                               className="font-mono-tabular flex flex-wrap items-center gap-3 text-[0.79rem]"
@@ -830,10 +832,14 @@ export function RoadmapView({
                             >
                               {ms.in_progress_tasks > 0 && (
                                 <span style={{ color: 'var(--askify-accent)' }}>
-                                  进行中 {ms.in_progress_tasks}
+                                  {t('roadmap.inProgressCount', { count: ms.in_progress_tasks })}
                                 </span>
                               )}
-                              {ms.archived_tasks > 0 && <span>已归档 {ms.archived_tasks}</span>}
+                              {ms.archived_tasks > 0 && (
+                                <span>
+                                  {t('roadmap.archivedCount', { count: ms.archived_tasks })}
+                                </span>
+                              )}
                               {ms.id && <span>id: {ms.id}</span>}
                             </div>
                           </div>
@@ -867,7 +873,7 @@ export function RoadmapView({
                                   className="mr-1.5 font-semibold"
                                   style={{ color: 'var(--askify-muted)' }}
                                 >
-                                  验收标准：
+                                  {t('roadmap.acceptanceLabel')}
                                 </span>
                                 <span>{ms.acceptance}</span>
                               </div>
@@ -892,7 +898,7 @@ export function RoadmapView({
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                           <div className="min-w-0 flex-1">
                             <span className="font-semibold">
-                              存在 {missing.length} 条未解析的任务引用：
+                              {t('roadmap.missingTasksPrefix', { count: missing.length })}
                             </span>
                             <span className="font-mono-tabular">{missing.join(', ')}</span>
                           </div>
@@ -916,7 +922,7 @@ export function RoadmapView({
                             }}
                           >
                             <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-                              里程碑说明（roadmap.md · ## {ms.id}）
+                              {t('roadmap.milestoneNotesHeading', { id: ms.id })}
                             </span>
                             {rm.doc_path && (
                               <button
@@ -925,7 +931,7 @@ export function RoadmapView({
                                 className="text-[0.78rem] transition-opacity hover:opacity-80"
                                 style={{ color: 'var(--askify-accent)' }}
                               >
-                                在抽屉展开全文 →
+                                {t('roadmap.expandFullDoc')}
                               </button>
                             )}
                           </div>
@@ -948,10 +954,10 @@ export function RoadmapView({
                           style={{ borderColor: 'var(--askify-rule)' }}
                         >
                           <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-                            关联任务（{tasks.length}）
+                            {t('roadmap.linkedTasksCount', { count: tasks.length })}
                           </span>
                           <span style={{ color: 'var(--askify-muted)' }}>
-                            点击任意任务或文档芯片在右侧抽屉查看全文
+                            {t('roadmap.linkedTasksHint')}
                           </span>
                         </div>
 
@@ -960,7 +966,7 @@ export function RoadmapView({
                             className="py-10 text-center text-xs"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            该里程碑下暂无可展示的匹配任务
+                            {t('roadmap.noLinkedTasksDetail')}
                           </div>
                         ) : (
                           <div className="divide-y" style={{ borderColor: 'var(--askify-rule)' }}>
@@ -1017,14 +1023,20 @@ export function RoadmapView({
                                           }}
                                         >
                                           <Archive className="h-2.5 w-2.5" />
-                                          <span>已归档 {task.archive_month || ''}</span>
+                                          <span>
+                                            {task.archive_month
+                                              ? t('roadmap.archivedWithMonth', {
+                                                  month: task.archive_month,
+                                                })
+                                              : t('roadmap.archivedBadge')}
+                                          </span>
                                         </span>
                                       )}
                                       {(task.effective_checkpoint === 'required' ||
                                         task.checkpoint === 'review' ||
                                         task.checkpoint === 'required') && (
                                         <span
-                                          title="任务级验收门禁（checkpoint: review）"
+                                          title={t('roadmap.taskCheckpointTitle')}
                                           className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[0.72rem]"
                                           style={{
                                             background: 'var(--askify-warning-bg)',
@@ -1032,7 +1044,7 @@ export function RoadmapView({
                                           }}
                                         >
                                           <Flag className="h-2.5 w-2.5" />
-                                          <span>验收</span>
+                                          <span>{t('roadmap.checkpointShort')}</span>
                                         </span>
                                       )}
                                       {task.external_id && (
@@ -1112,7 +1124,7 @@ export function RoadmapView({
                                         }}
                                       >
                                         <ExternalLink className="h-2.5 w-2.5" />
-                                        <span>原链接</span>
+                                        <span>{t('roadmap.sourceLink')}</span>
                                       </a>
                                     )}
                                     {docs.slice(0, 4).map((docPath) => (
@@ -1152,7 +1164,7 @@ export function RoadmapView({
                 className="flex h-full items-center justify-center text-xs"
                 style={{ color: 'var(--askify-muted)' }}
               >
-                请从左侧选择一个里程碑查看详情
+                {t('roadmap.selectMilestonePrompt')}
               </div>
             )}
           </div>
@@ -1165,7 +1177,9 @@ export function RoadmapView({
               className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2 text-xs"
               style={{ borderColor: 'var(--askify-rule)', background: 'var(--askify-surface)' }}
             >
-              <span style={{ color: 'var(--askify-muted)' }}>切换路线图：</span>
+              <span style={{ color: 'var(--askify-muted)' }}>
+                {t('roadmap.switchRoadmapLabel')}
+              </span>
               {filteredRoadmaps.map((rm) => {
                 const rmKey = getRoadmapUniqueKey(rm)
                 const active = boardActiveRoadmap
@@ -1255,7 +1269,7 @@ export function RoadmapView({
                       }}
                     >
                       <BookOpen className="h-3.5 w-3.5" />
-                      <span>完整 roadmap.md</span>
+                      <span>{t('roadmap.fullRoadmapDoc')}</span>
                     </button>
                   )}
                   {renderExternalUrlLink(boardActiveRoadmap.external_ref?.url)}
@@ -1317,13 +1331,16 @@ export function RoadmapView({
                                   color: 'var(--askify-muted)',
                                 }}
                               >
-                                只读基线
+                                {t('roadmap.baselineBadge')}
                               </span>
                             )}
                             {(ms.effective_checkpoint === 'required' ||
                               ms.checkpoint === 'review' ||
                               ms.checkpoint === 'required') && (
-                              <span title="阶段验收门禁" style={{ color: 'var(--askify-warning)' }}>
+                              <span
+                                title={t('roadmap.stageCheckpoint')}
+                                style={{ color: 'var(--askify-warning)' }}
+                              >
                                 <Flag className="h-3 w-3" />
                               </span>
                             )}
@@ -1332,7 +1349,7 @@ export function RoadmapView({
                           <button
                             type="button"
                             onClick={() => onJumpToMilestoneTasks(boardActiveRoadmap, ms)}
-                            title="在任务看板中按此里程碑筛选"
+                            title={t('roadmap.filterBoardByMilestoneTitle')}
                             className="inline-flex shrink-0 items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.72rem] transition-opacity hover:opacity-85"
                             style={{
                               borderColor: 'var(--askify-border)',
@@ -1340,7 +1357,7 @@ export function RoadmapView({
                               color: 'var(--askify-accent)',
                             }}
                           >
-                            <span>看板</span>
+                            <span>{t('roadmap.layoutBoard')}</span>
                             <ArrowUpRight className="h-3 w-3" />
                           </button>
                         </div>
@@ -1393,7 +1410,9 @@ export function RoadmapView({
                                 <ChevronRight className="h-3 w-3" />
                               )}
                               <span>
-                                {noteExpanded ? '收起说明与验收标准' : '查看说明与验收标准'}
+                                {noteExpanded
+                                  ? t('roadmap.collapseNotes')
+                                  : t('roadmap.expandNotes')}
                               </span>
                             </button>
                             {noteExpanded && (
@@ -1407,7 +1426,9 @@ export function RoadmapView({
                               >
                                 {ms.acceptance && (
                                   <div>
-                                    <strong style={{ color: 'var(--askify-muted)' }}>验收：</strong>
+                                    <strong style={{ color: 'var(--askify-muted)' }}>
+                                      {t('roadmap.acceptanceShortLabel')}
+                                    </strong>
                                     {ms.acceptance}
                                   </div>
                                 )}
@@ -1430,7 +1451,7 @@ export function RoadmapView({
                             className="py-6 text-center text-xs"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            暂无关联任务
+                            {t('roadmap.noLinkedTasksShort')}
                           </div>
                         ) : (
                           tasks.map((task) => {
@@ -1501,7 +1522,7 @@ export function RoadmapView({
                                         color: 'var(--askify-muted)',
                                       }}
                                     >
-                                      归档
+                                      {t('roadmap.archivedShort')}
                                     </span>
                                   )}
                                   {(task.effective_checkpoint === 'required' ||
@@ -1513,7 +1534,7 @@ export function RoadmapView({
                                         background: 'var(--askify-warning-bg)',
                                         color: 'var(--askify-warning)',
                                       }}
-                                      title="任务级验收门禁"
+                                      title={t('roadmap.taskCheckpointShortTitle')}
                                     >
                                       <Flag className="h-2.5 w-2.5" />
                                     </span>
@@ -1546,7 +1567,7 @@ export function RoadmapView({
                               color: 'var(--askify-warning)',
                             }}
                           >
-                            缺失引用：{missing.join(', ')}
+                            {t('roadmap.missingRefs', { refs: missing.join(', ') })}
                           </div>
                         )}
                       </div>

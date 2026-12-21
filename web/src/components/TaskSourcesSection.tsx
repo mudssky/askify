@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   cleanTaskSource,
   createTaskSource,
@@ -46,55 +47,44 @@ interface TaskSourcesSectionProps {
   hidden?: boolean
 }
 
-const PLATFORM_OPTIONS: readonly {
-  kind: TaskSourceKind
-  label: string
-  hint: string
-  namePlaceholder: string
-  baseUrlPlaceholder: string
-  tokenLabel: string
-  tokenPlaceholder: string
-  projectPlaceholder: string
-  groupLabel: string
-  groupPlaceholder: string
-}[] = [
+const PLATFORM_OPTIONS = [
   {
-    kind: 'gitlab',
+    kind: 'gitlab' as TaskSourceKind,
     label: 'GitLab Issues',
-    hint: '兼容 gitlab.com 与自托管 GitLab REST API v4',
-    namePlaceholder: '例如：My GitLab',
-    baseUrlPlaceholder: 'https://gitlab.example.com',
-    tokenLabel: 'Access Token（仅需只读 read_api 权限）',
-    tokenPlaceholder: '输入 GitLab Personal Access Token',
-    projectPlaceholder: '留空拉取全局，如：team/app, 1024',
-    groupLabel: '限定群组 ID 或路径（可选，逗号分隔）',
-    groupPlaceholder: '留空不限，如：platform-team',
+    hintKey: 'taskSourcesView.platforms.gitlab.hint',
+    namePlaceholderKey: 'taskSourcesView.platforms.gitlab.namePlaceholder',
+    baseUrlPlaceholderKey: 'taskSourcesView.platforms.gitlab.baseUrlPlaceholder',
+    tokenLabelKey: 'taskSourcesView.platforms.gitlab.tokenLabel',
+    tokenPlaceholderKey: 'taskSourcesView.platforms.gitlab.tokenPlaceholder',
+    projectPlaceholderKey: 'taskSourcesView.platforms.gitlab.projectPlaceholder',
+    groupLabelKey: 'taskSourcesView.platforms.gitlab.groupLabel',
+    groupPlaceholderKey: 'taskSourcesView.platforms.gitlab.groupPlaceholder',
   },
   {
-    kind: 'gitea',
+    kind: 'gitea' as TaskSourceKind,
     label: 'Gitea / Forgejo Issues',
-    hint: '兼容自托管 Gitea 与 Forgejo 实例（默认过滤 PR）',
-    namePlaceholder: '例如：My Gitea',
-    baseUrlPlaceholder: 'https://gitea.example.com',
-    tokenLabel: 'Access Token（仅需只读 read:issue / read:user 权限）',
-    tokenPlaceholder: '输入 Gitea / Forgejo Access Token',
-    projectPlaceholder: '留空拉取全局，如：owner/repo-a, owner/repo-b',
-    groupLabel: '限定组织 / Owner（可选，逗号分隔）',
-    groupPlaceholder: '留空不限，如：my-org',
+    hintKey: 'taskSourcesView.platforms.gitea.hint',
+    namePlaceholderKey: 'taskSourcesView.platforms.gitea.namePlaceholder',
+    baseUrlPlaceholderKey: 'taskSourcesView.platforms.gitea.baseUrlPlaceholder',
+    tokenLabelKey: 'taskSourcesView.platforms.gitea.tokenLabel',
+    tokenPlaceholderKey: 'taskSourcesView.platforms.gitea.tokenPlaceholder',
+    projectPlaceholderKey: 'taskSourcesView.platforms.gitea.projectPlaceholder',
+    groupLabelKey: 'taskSourcesView.platforms.gitea.groupLabel',
+    groupPlaceholderKey: 'taskSourcesView.platforms.gitea.groupPlaceholder',
   },
   {
-    kind: 'github',
+    kind: 'github' as TaskSourceKind,
     label: 'GitHub Issues',
-    hint: '兼容 GitHub.com 与 GitHub Enterprise（自动过滤 Pull Request）',
-    namePlaceholder: '例如：My GitHub',
-    baseUrlPlaceholder: 'https://github.com（或 GHE 实例地址）',
-    tokenLabel: 'Personal Access Token（仅需只读 Issues / Metadata 权限）',
-    tokenPlaceholder: '输入 GitHub PAT（Fine-grained 或 Classic）',
-    projectPlaceholder: '留空拉取全局，如：owner/repo-a, owner/repo-b',
-    groupLabel: '限定组织 Org（可选，逗号分隔）',
-    groupPlaceholder: '留空不限，如：my-org',
+    hintKey: 'taskSourcesView.platforms.github.hint',
+    namePlaceholderKey: 'taskSourcesView.platforms.github.namePlaceholder',
+    baseUrlPlaceholderKey: 'taskSourcesView.platforms.github.baseUrlPlaceholder',
+    tokenLabelKey: 'taskSourcesView.platforms.github.tokenLabel',
+    tokenPlaceholderKey: 'taskSourcesView.platforms.github.tokenPlaceholder',
+    projectPlaceholderKey: 'taskSourcesView.platforms.github.projectPlaceholder',
+    groupLabelKey: 'taskSourcesView.platforms.github.groupLabel',
+    groupPlaceholderKey: 'taskSourcesView.platforms.github.groupPlaceholder',
   },
-]
+] as const
 
 /**
  * 统一设置页「外部任务源（GitLab 等）」管理区块：
@@ -107,6 +97,7 @@ export function TaskSourcesSection({
   onWorkspacesChanged,
   hidden = false,
 }: TaskSourcesSectionProps) {
+  const { t } = useTranslation()
   const [sources, setSources] = useState<TaskSourceSummary[]>([])
   const [supportedKinds, setSupportedKinds] = useState<TaskSourceKind[]>([
     'gitlab',
@@ -136,11 +127,11 @@ export function TaskSourcesSection({
       setDefaultMapping(resp.default_mapping)
       setConfigured(resp.configured)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '加载外部任务源失败', 'negative')
+      emitToast(err instanceof Error ? err.message : t('taskSourcesView.errLoadFailed'), 'negative')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     void loadSources()
@@ -200,12 +191,12 @@ export function TaskSourcesSection({
       const res = await testTaskSource(payload)
       setTestResult(res)
       if (res.ok) {
-        emitToast(res.message || '外部任务源连接测试通过', 'positive')
+        emitToast(res.message || t('taskSourcesView.testSuccessDefault'), 'positive')
       } else {
-        emitToast(res.message || '连接测试失败', 'negative')
+        emitToast(res.message || t('taskSourcesView.errTestFailed'), 'negative')
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '连接测试失败'
+      const msg = err instanceof Error ? err.message : t('taskSourcesView.errTestFailed')
       setTestResult({ ok: false, message: msg })
       emitToast(msg, 'negative')
     } finally {
@@ -228,13 +219,13 @@ export function TaskSourcesSection({
       await loadSources()
       setEditing(false)
       setTestResult(null)
-      emitToast(`已保存外部任务源「${saved.name}」`, 'positive')
+      emitToast(t('taskSourcesView.savedToast', { name: saved.name }), 'positive')
       if (saved.enabled) {
         // 保存后自动触发一次同步，让用户切回任务看板立刻看到 Issue
         void handleSyncOne(saved.id, true)
       }
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '保存数据源失败', 'negative')
+      emitToast(err instanceof Error ? err.message : t('taskSourcesView.errSaveFailed'), 'negative')
     } finally {
       setSaving(false)
     }
@@ -246,9 +237,17 @@ export function TaskSourcesSection({
       const nextDraft = summaryToTaskSourceDraft({ ...item, enabled: !item.enabled })
       await updateTaskSource(item.id, buildTaskSourceUpsertPayload(nextDraft))
       await loadSources()
-      emitToast(item.enabled ? `已暂停同步「${item.name}」` : `已启用「${item.name}」`, 'positive')
+      emitToast(
+        item.enabled
+          ? t('taskSourcesView.pausedToast', { name: item.name })
+          : t('taskSourcesView.enabledToast', { name: item.name }),
+        'positive',
+      )
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '更新状态失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.errUpdateStatusFailed'),
+        'negative',
+      )
     } finally {
       setBusyId(null)
     }
@@ -261,12 +260,16 @@ export function TaskSourcesSection({
       await loadSources()
       await onWorkspacesChanged?.()
       emitToast(
-        `同步完成：更新 ${res.result.tasks_upserted} 条任务 / ${res.result.docs_upserted} 篇文档（${res.result.elapsed_ms}ms）`,
+        t('taskSourcesView.syncDoneToast', {
+          tasks: res.result.tasks_upserted,
+          docs: res.result.docs_upserted,
+          ms: res.result.elapsed_ms,
+        }),
         'positive',
       )
     } catch (err: unknown) {
       await loadSources()
-      emitToast(err instanceof Error ? err.message : '外部任务源同步失败', 'negative')
+      emitToast(err instanceof Error ? err.message : t('taskSourcesView.errSyncFailed'), 'negative')
     } finally {
       setSyncingId(null)
     }
@@ -284,14 +287,26 @@ export function TaskSourcesSection({
       await onWorkspacesChanged?.()
       if (mode === 'clear_all' && resync) {
         emitToast(
-          `已清空并重同步「${item.name}」：重建 ${res.sync_result?.result.tasks_upserted ?? 0} 条任务`,
+          t('taskSourcesView.clearResyncToast', {
+            name: item.name,
+            count: res.sync_result?.result.tasks_upserted ?? 0,
+          }),
           'positive',
         )
       } else {
-        emitToast(`已清理「${item.name}」中 ${res.tasks_deleted} 条已关闭归档任务`, 'positive')
+        emitToast(
+          t('taskSourcesView.pruneClosedToast', {
+            name: item.name,
+            count: res.tasks_deleted,
+          }),
+          'positive',
+        )
       }
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '清理任务源数据失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.errCleanFailed'),
+        'negative',
+      )
     } finally {
       setBusyId(null)
     }
@@ -306,9 +321,12 @@ export function TaskSourcesSection({
       if (draft.id === item.id) {
         setEditing(false)
       }
-      emitToast(`已删除任务源「${item.name}」并清理本地投影`, 'positive')
+      emitToast(t('taskSourcesView.deletedToast', { name: item.name }), 'positive')
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '删除数据源失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.errDeleteFailed'),
+        'negative',
+      )
     } finally {
       setBusyId(null)
     }
@@ -326,7 +344,7 @@ export function TaskSourcesSection({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <GitBranch className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-          <span>外部任务源（GitLab / Gitea / GitHub）</span>
+          <span>{t('taskSourcesView.sectionTitle')}</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -342,7 +360,7 @@ export function TaskSourcesSection({
             }}
           >
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-            <span>刷新</span>
+            <span>{t('common.refresh')}</span>
           </button>
           {configured && !editing && (
             <button
@@ -352,16 +370,14 @@ export function TaskSourcesSection({
               style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>新增任务源</span>
+              <span>{t('taskSourcesView.addSource')}</span>
             </button>
           )}
         </div>
       </div>
 
       <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
-        将外部只读 Issue 同步进全局任务看板与抽屉（默认合并拉取「指派给我 +
-        我创建的」并去重，支持自定义标签→看板列映射与原链接跳转）。 Access Token
-        仅保存在服务端配置文件中，状态接口绝不回传明文凭据。
+        {t('taskSourcesView.sectionDesc')}
       </p>
 
       {!configured ? (
@@ -373,8 +389,9 @@ export function TaskSourcesSection({
             color: 'var(--askify-muted)',
           }}
         >
-          当前服务端未启用外部任务源管理器（请确认使用新版{' '}
-          <code className="font-mono-tabular">askify serve</code>）。
+          {t('taskSourcesView.unconfiguredPrefix')}
+          <code className="font-mono-tabular">askify serve</code>
+          {t('taskSourcesView.unconfiguredSuffix')}
         </div>
       ) : (
         <>
@@ -384,11 +401,8 @@ export function TaskSourcesSection({
               className="rounded-lg border border-dashed px-4 py-6 text-center text-xs"
               style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
             >
-              <div>尚未配置任何外部任务源</div>
-              <div className="mt-1 text-[0.79rem]">
-                点击右上角「新增任务源」接入 GitLab、Gitea / Forgejo 或 GitHub（仅需只读 Issue 权限
-                Token）。
-              </div>
+              <div>{t('taskSourcesView.emptyTitle')}</div>
+              <div className="mt-1 text-[0.79rem]">{t('taskSourcesView.emptyDesc')}</div>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -430,7 +444,9 @@ export function TaskSourcesSection({
                                 : 'var(--askify-muted)',
                             }}
                           >
-                            {item.enabled ? '已启用' : '已暂停'}
+                            {item.enabled
+                              ? t('taskSourcesView.statusEnabled')
+                              : t('taskSourcesView.statusPaused')}
                           </span>
                           {item.has_token && (
                             <span
@@ -440,7 +456,7 @@ export function TaskSourcesSection({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              Token 已保存
+                              {t('taskSourcesView.tokenSaved')}
                             </span>
                           )}
                         </div>
@@ -451,23 +467,40 @@ export function TaskSourcesSection({
                         >
                           <span className="truncate">{item.base_url}</span>
                           <span>
-                            范围:{' '}
-                            {item.scopes.includes('all')
-                              ? '项目/群组全部 Issue (all)'
-                              : item.scopes.join(' + ')}
+                            {t('taskSourcesView.metaScope', {
+                              scope: item.scopes.includes('all')
+                                ? t('taskSourcesView.scopeAllValue')
+                                : item.scopes.join(' + '),
+                            })}
                           </span>
                           {(item.project_ids?.length ?? 0) > 0 && (
-                            <span>项目: {item.project_ids!.join(', ')}</span>
+                            <span>
+                              {t('taskSourcesView.metaProjects', {
+                                projects: item.project_ids!.join(', '),
+                              })}
+                            </span>
                           )}
                           {(item.group_ids?.length ?? 0) > 0 && (
-                            <span>群组: {item.group_ids!.join(', ')}</span>
+                            <span>
+                              {t('taskSourcesView.metaGroups', {
+                                groups: item.group_ids!.join(', '),
+                              })}
+                            </span>
                           )}
-                          <span>已同步 {item.synced_tasks} 条任务</span>
                           <span>
-                            同步频率: {formatPollIntervalLabel(item.poll_interval_seconds)}
+                            {t('taskSourcesView.metaSyncedTasks', { count: item.synced_tasks })}
+                          </span>
+                          <span>
+                            {t('taskSourcesView.metaPollInterval', {
+                              interval: formatPollIntervalLabel(item.poll_interval_seconds),
+                            })}
                           </span>
                           {item.last_synced_at && (
-                            <span>最近同步: {formatTaskTimestamp(item.last_synced_at)}</span>
+                            <span>
+                              {t('taskSourcesView.metaLastSynced', {
+                                time: formatTaskTimestamp(item.last_synced_at),
+                              })}
+                            </span>
                           )}
                         </div>
 
@@ -498,7 +531,11 @@ export function TaskSourcesSection({
                           }}
                         >
                           <RefreshCw className={`h-3 w-3 ${isSyncing ? 'animate-spin' : ''}`} />
-                          <span>{isSyncing ? '同步中…' : '立即同步'}</span>
+                          <span>
+                            {isSyncing
+                              ? t('taskSourcesView.syncing')
+                              : t('taskSourcesView.syncNow')}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -511,13 +548,13 @@ export function TaskSourcesSection({
                             color: 'var(--askify-muted)',
                           }}
                         >
-                          {item.enabled ? '暂停' : '启用'}
+                          {item.enabled ? t('taskSourcesView.pause') : t('taskSourcesView.enable')}
                         </button>
                         <button
                           type="button"
                           disabled={isBusy || isSyncing}
                           onClick={() => void handleClean(item, 'prune_closed', false)}
-                          title="清理该数据源在本地 SQLite 中已关闭/归档的历史 Issue（不影响远端平台）"
+                          title={t('taskSourcesView.pruneClosedTitle')}
                           className="h-7 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
                             borderColor: 'var(--askify-border)',
@@ -525,13 +562,13 @@ export function TaskSourcesSection({
                             color: 'var(--askify-muted)',
                           }}
                         >
-                          清理已关闭
+                          {t('taskSourcesView.pruneClosed')}
                         </button>
                         <button
                           type="button"
                           disabled={isBusy || isSyncing}
                           onClick={() => void handleClean(item, 'clear_all', true)}
-                          title="清空该源本地缓存并按最新配置全量重同步"
+                          title={t('taskSourcesView.clearResyncTitle')}
                           className="h-7 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
                             borderColor: 'var(--askify-border)',
@@ -539,13 +576,13 @@ export function TaskSourcesSection({
                             color: 'var(--askify-muted)',
                           }}
                         >
-                          清空重同步
+                          {t('taskSourcesView.clearResync')}
                         </button>
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => openEditForm(item)}
-                          title="编辑数据源与标签映射"
+                          title={t('taskSourcesView.editSourceTitle')}
                           className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
                             borderColor: 'var(--askify-border)',
@@ -554,13 +591,13 @@ export function TaskSourcesSection({
                           }}
                         >
                           <Pencil className="h-3 w-3" />
-                          <span>编辑</span>
+                          <span>{t('common.edit')}</span>
                         </button>
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDelete(item)}
-                          title="删除数据源"
+                          title={t('taskSourcesView.deleteSourceTitle')}
                           className="inline-flex h-7 items-center justify-center rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
                             borderColor: 'var(--askify-negative)',
@@ -586,12 +623,14 @@ export function TaskSourcesSection({
             >
               <div className="flex items-center justify-between">
                 <div className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-                  {draft.id ? '编辑外部任务源' : '新增外部任务源'}
+                  {draft.id
+                    ? t('taskSourcesView.formEditTitle')
+                    : t('taskSourcesView.formAddTitle')}
                 </div>
                 <button
                   type="button"
                   onClick={closeForm}
-                  aria-label="关闭表单"
+                  aria-label={t('taskSourcesView.closeFormAria')}
                   className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-80"
                   style={{ color: 'var(--askify-muted)' }}
                 >
@@ -605,7 +644,7 @@ export function TaskSourcesSection({
                     className="mb-1 block text-[0.79rem]"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    平台类型
+                    {t('taskSourcesView.fieldPlatform')}
                   </label>
                   <select
                     value={draft.kind}
@@ -641,7 +680,7 @@ export function TaskSourcesSection({
                     ))}
                   </select>
                   <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                    {currentPlatform.hint}
+                    {t(currentPlatform.hintKey)}
                   </div>
                 </div>
 
@@ -650,13 +689,13 @@ export function TaskSourcesSection({
                     className="mb-1 block text-[0.79rem]"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    显示名称
+                    {t('taskSourcesView.fieldDisplayName')}
                   </label>
                   <input
                     type="text"
                     value={draft.name}
                     onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                    placeholder={currentPlatform.namePlaceholder}
+                    placeholder={t(currentPlatform.namePlaceholderKey)}
                     className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -671,13 +710,13 @@ export function TaskSourcesSection({
                     className="mb-1 block text-[0.79rem]"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    实例地址（Base URL）
+                    {t('taskSourcesView.fieldBaseUrl')}
                   </label>
                   <input
                     type="url"
                     value={draft.baseUrl}
                     onChange={(e) => setDraft((d) => ({ ...d, baseUrl: e.target.value }))}
-                    placeholder={currentPlatform.baseUrlPlaceholder}
+                    placeholder={t(currentPlatform.baseUrlPlaceholderKey)}
                     className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -692,7 +731,7 @@ export function TaskSourcesSection({
                     className="mb-1 block text-[0.79rem]"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    {currentPlatform.tokenLabel}
+                    {t(currentPlatform.tokenLabelKey)}
                   </label>
                   <input
                     type="password"
@@ -701,8 +740,8 @@ export function TaskSourcesSection({
                     onChange={(e) => setDraft((d) => ({ ...d, token: e.target.value }))}
                     placeholder={
                       draft.hasExistingToken
-                        ? '已保存凭据，留空保持不变'
-                        : currentPlatform.tokenPlaceholder
+                        ? t('taskSourcesView.tokenKeepExistingPlaceholder')
+                        : t(currentPlatform.tokenPlaceholderKey)
                     }
                     className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
@@ -718,7 +757,7 @@ export function TaskSourcesSection({
               <div className="space-y-1.5 pt-1">
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    拉取范围：
+                    {t('taskSourcesView.fieldScopeLabel')}
                   </span>
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input
@@ -743,7 +782,7 @@ export function TaskSourcesSection({
                         fontWeight: draft.scopeAll ? 600 : 400,
                       }}
                     >
-                      所选项目/群组内全部 Issue（适合多项目统计）
+                      {t('taskSourcesView.scopeAllOption')}
                     </span>
                   </label>
                   <label
@@ -757,7 +796,7 @@ export function TaskSourcesSection({
                         setDraft((d) => ({ ...d, scopeAssignedToMe: e.target.checked }))
                       }
                     />
-                    <span>指派给我（assigned_to_me）</span>
+                    <span>{t('taskSourcesView.scopeAssignedOption')}</span>
                   </label>
                   <label
                     className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
@@ -770,7 +809,7 @@ export function TaskSourcesSection({
                         setDraft((d) => ({ ...d, scopeCreatedByMe: e.target.checked }))
                       }
                     />
-                    <span>我创建的（created_by_me）</span>
+                    <span>{t('taskSourcesView.scopeCreatedOption')}</span>
                   </label>
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input
@@ -778,13 +817,14 @@ export function TaskSourcesSection({
                       checked={draft.enabled}
                       onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))}
                     />
-                    <span>启用后台自动同步</span>
+                    <span>{t('taskSourcesView.enableAutoSync')}</span>
                   </label>
                 </div>
                 {draft.scopeAll && (
                   <div className="text-[0.79rem]" style={{ color: 'var(--askify-accent)' }}>
-                    已启用全项目拉取模式：请在下方「限定项目」或「限定群组」中填写一个或多个目标（逗号分隔，例如{' '}
-                    <code className="font-mono-tabular">team/app-a, team/app-b</code>）。
+                    {t('taskSourcesView.scopeAllHintPrefix')}
+                    <code className="font-mono-tabular">team/app-a, team/app-b</code>
+                    {t('taskSourcesView.scopeAllHintSuffix')}
                   </div>
                 )}
               </div>
@@ -799,7 +839,7 @@ export function TaskSourcesSection({
                   onClick={() => setShowAdvanced((v) => !v)}
                   className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
                 >
-                  <span>高级范围与轮询设置（项目/群组/标签过滤、已关闭保留天数）</span>
+                  <span>{t('taskSourcesView.advancedToggle')}</span>
                   {showAdvanced ? (
                     <ChevronUp className="h-3.5 w-3.5" />
                   ) : (
@@ -816,7 +856,7 @@ export function TaskSourcesSection({
                         className="mb-1 block text-[0.79rem]"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        限定项目 / 仓库（可选，逗号分隔）
+                        {t('taskSourcesView.fieldProjects')}
                       </label>
                       <input
                         type="text"
@@ -824,7 +864,7 @@ export function TaskSourcesSection({
                         onChange={(e) =>
                           setDraft((d) => ({ ...d, projectIdsText: e.target.value }))
                         }
-                        placeholder={currentPlatform.projectPlaceholder}
+                        placeholder={t(currentPlatform.projectPlaceholderKey)}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
                           borderColor: 'var(--askify-control)',
@@ -838,13 +878,13 @@ export function TaskSourcesSection({
                         className="mb-1 block text-[0.79rem]"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        {currentPlatform.groupLabel}
+                        {t(currentPlatform.groupLabelKey)}
                       </label>
                       <input
                         type="text"
                         value={draft.groupIdsText}
                         onChange={(e) => setDraft((d) => ({ ...d, groupIdsText: e.target.value }))}
-                        placeholder={currentPlatform.groupPlaceholder}
+                        placeholder={t(currentPlatform.groupPlaceholderKey)}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
                           borderColor: 'var(--askify-control)',
@@ -858,7 +898,7 @@ export function TaskSourcesSection({
                         className="mb-1 block text-[0.79rem]"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        限定标签过滤（可选，逗号分隔）
+                        {t('taskSourcesView.fieldFilterLabels')}
                       </label>
                       <input
                         type="text"
@@ -866,7 +906,7 @@ export function TaskSourcesSection({
                         onChange={(e) =>
                           setDraft((d) => ({ ...d, filterLabelsText: e.target.value }))
                         }
-                        placeholder="例如：bug, feat"
+                        placeholder={t('taskSourcesView.filterLabelsPlaceholder')}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
                           borderColor: 'var(--askify-control)',
@@ -881,7 +921,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          同步已关闭天数（0=仅打开）
+                          {t('taskSourcesView.fieldClosedDays')}
                         </label>
                         <input
                           type="number"
@@ -907,7 +947,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          后台轮询间隔（秒，0=仅手动，默认 7200）
+                          {t('taskSourcesView.fieldPollInterval')}
                         </label>
                         <input
                           type="number"
@@ -964,9 +1004,7 @@ export function TaskSourcesSection({
                           setDraft((d) => ({ ...d, includeSystemNotes: e.target.checked }))
                         }
                       />
-                      <span>
-                        评论流（comments.md）包含 GitLab 系统操作记录（默认仅保留人工讨论评论）
-                      </span>
+                      <span>{t('taskSourcesView.includeSystemNotes')}</span>
                     </label>
                   </div>
                 )}
@@ -984,7 +1022,7 @@ export function TaskSourcesSection({
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Tag className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
-                    <span>标签 → 看板状态与优先级映射规则（留空使用系统默认）</span>
+                    <span>{t('taskSourcesView.mappingToggle')}</span>
                   </span>
                   {showMapping ? (
                     <ChevronUp className="h-3.5 w-3.5" />
@@ -999,8 +1037,9 @@ export function TaskSourcesSection({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
                       <span style={{ color: 'var(--askify-muted)' }}>
-                        逗号分隔标签名（大小写不敏感，自动兼容{' '}
-                        <code className="font-mono-tabular">status::doing</code> 等 scoped label）。
+                        {t('taskSourcesView.mappingHintPrefix')}
+                        <code className="font-mono-tabular">status::doing</code>
+                        {t('taskSourcesView.mappingHintSuffix')}
                       </span>
                       <button
                         type="button"
@@ -1014,7 +1053,7 @@ export function TaskSourcesSection({
                           color: 'var(--askify-accent)',
                         }}
                       >
-                        填入默认规则参考
+                        {t('taskSourcesView.fillDefaultMapping')}
                       </button>
                     </div>
 
@@ -1024,7 +1063,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          待办 / 规划中（todo）
+                          {t('taskSourcesView.mapTodoLabel')}
                         </label>
                         <input
                           type="text"
@@ -1032,7 +1071,7 @@ export function TaskSourcesSection({
                           onChange={(e) =>
                             setDraft((d) => ({ ...d, statusTodoText: e.target.value }))
                           }
-                          placeholder="留空默认：todo, backlog, planned"
+                          placeholder={t('taskSourcesView.mapTodoPlaceholder')}
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -1046,7 +1085,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          进行中（in_progress）
+                          {t('taskSourcesView.mapInProgressLabel')}
                         </label>
                         <input
                           type="text"
@@ -1054,7 +1093,7 @@ export function TaskSourcesSection({
                           onChange={(e) =>
                             setDraft((d) => ({ ...d, statusInProgressText: e.target.value }))
                           }
-                          placeholder="留空默认：doing, in progress, wip"
+                          placeholder={t('taskSourcesView.mapInProgressPlaceholder')}
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -1068,7 +1107,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          阻塞 / 待审（blocked）
+                          {t('taskSourcesView.mapBlockedLabel')}
                         </label>
                         <input
                           type="text"
@@ -1076,7 +1115,7 @@ export function TaskSourcesSection({
                           onChange={(e) =>
                             setDraft((d) => ({ ...d, statusBlockedText: e.target.value }))
                           }
-                          placeholder="留空默认：blocked, review, waiting"
+                          placeholder={t('taskSourcesView.mapBlockedPlaceholder')}
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -1090,7 +1129,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          已完成（completed）
+                          {t('taskSourcesView.mapCompletedLabel')}
                         </label>
                         <input
                           type="text"
@@ -1098,7 +1137,7 @@ export function TaskSourcesSection({
                           onChange={(e) =>
                             setDraft((d) => ({ ...d, statusCompletedText: e.target.value }))
                           }
-                          placeholder="留空默认：done, completed, resolved"
+                          placeholder={t('taskSourcesView.mapCompletedPlaceholder')}
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -1115,7 +1154,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          P0 紧急
+                          {t('taskSourcesView.mapP0Label')}
                         </label>
                         <input
                           type="text"
@@ -1137,7 +1176,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          P1 高
+                          {t('taskSourcesView.mapP1Label')}
                         </label>
                         <input
                           type="text"
@@ -1159,7 +1198,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          P2 中
+                          {t('taskSourcesView.mapP2Label')}
                         </label>
                         <input
                           type="text"
@@ -1181,7 +1220,7 @@ export function TaskSourcesSection({
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          P3 低
+                          {t('taskSourcesView.mapP3Label')}
                         </label>
                         <input
                           type="text"
@@ -1236,7 +1275,9 @@ export function TaskSourcesSection({
                   }}
                 >
                   <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
-                  <span>{testing ? '测试中…' : '测试连接'}</span>
+                  <span>
+                    {testing ? t('taskSourcesView.testing') : t('taskSourcesView.testConnection')}
+                  </span>
                 </button>
 
                 <div className="flex items-center gap-2">
@@ -1251,7 +1292,7 @@ export function TaskSourcesSection({
                       color: 'var(--askify-muted)',
                     }}
                   >
-                    取消
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="button"
@@ -1260,7 +1301,7 @@ export function TaskSourcesSection({
                     className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity disabled:opacity-50"
                     style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
                   >
-                    {saving ? '保存中…' : '保存数据源'}
+                    {saving ? t('common.saving') : t('taskSourcesView.saveSource')}
                   </button>
                 </div>
               </div>

@@ -9,6 +9,7 @@ import {
   Download,
   HardDrive,
   Keyboard,
+  Languages,
   Link2,
   Monitor,
   Palette,
@@ -27,6 +28,15 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  getAppLocale,
+  getIntlLocale,
+  t as i18nT,
+  LOCALE_OPTIONS,
+  normalizeLocale,
+  setAppLocale,
+} from '../i18n'
 import {
   applyDesktopUpdate,
   checkDesktopUpdate,
@@ -103,9 +113,6 @@ interface SettingsViewProps {
   onRefreshWorkspaces?: () => Promise<void>
 }
 
-const PROMPT_TEMPLATE = `需要向用户提问拍板、展示截图/原型/报告或发送单向提醒时，用 \`askify\`（不确定参数先跑 \`askify guide\`）。
-发 ask/push 前在聊天窗口先写 1–2 行零废话核心摘要；需回复项必须阻塞等待或挂后台 \`askify wait\`，纯提醒走 \`askify notify\`。`
-
 const MAX_SOUND_UPLOAD_BYTES = 5 * 1024 * 1024
 
 const MIN_DESKTOP_CACHE_MB = 64
@@ -119,30 +126,26 @@ function windowLifecycleLabel(st: DesktopWindowLifecycleState | undefined): {
 } {
   switch (st) {
     case 'active':
-      return { label: '活跃运行', tone: 'positive' }
+      return { label: i18nT('settingsView.desktop.lifecycle.active'), tone: 'positive' }
     case 'hidden':
-      return { label: '后台常驻', tone: 'accent' }
+      return { label: i18nT('settingsView.desktop.lifecycle.hidden'), tone: 'accent' }
     case 'released':
-      return { label: '已休眠释放', tone: 'muted' }
+      return { label: i18nT('settingsView.desktop.lifecycle.released'), tone: 'muted' }
     default:
-      return { label: '运行中', tone: 'positive' }
+      return { label: i18nT('settingsView.desktop.lifecycle.running'), tone: 'positive' }
   }
 }
 
-const POPUP_POSITION_GRID: readonly {
-  value: DesktopPopupPosition
-  short: string
-  label: string
-}[] = [
-  { value: 'top-left', short: '左上', label: '屏幕左上角' },
-  { value: 'top-center', short: '顶中', label: '屏幕顶部居中' },
-  { value: 'top-right', short: '右上', label: '屏幕右上角' },
-  { value: 'center-left', short: '左中', label: '屏幕左侧居中' },
-  { value: 'center', short: '正中', label: '屏幕正中' },
-  { value: 'center-right', short: '右中', label: '屏幕右侧居中' },
-  { value: 'bottom-left', short: '左下', label: '屏幕左下角' },
-  { value: 'bottom-center', short: '底中', label: '屏幕底部居中' },
-  { value: 'bottom-right', short: '右下', label: '屏幕右下角' },
+const POPUP_POSITIONS: readonly DesktopPopupPosition[] = [
+  'top-left',
+  'top-center',
+  'top-right',
+  'center-left',
+  'center',
+  'center-right',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right',
 ]
 
 function formatCacheBytes(bytes: number | undefined): string {
@@ -154,8 +157,10 @@ function formatCacheBytes(bytes: number | undefined): string {
 }
 
 function popupPositionLabel(pos: DesktopPopupPosition | undefined): string {
-  const found = POPUP_POSITION_GRID.find((cell) => cell.value === pos)
-  return found ? found.label : (pos ?? '未设置')
+  if (pos && POPUP_POSITIONS.includes(pos)) {
+    return i18nT(`settingsView.desktop.popupPos.${pos}.label`)
+  }
+  return pos ?? i18nT('settingsView.desktop.popupPos.unset')
 }
 
 interface PopupPositionPickerProps {
@@ -165,23 +170,24 @@ interface PopupPositionPickerProps {
 }
 
 function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerProps) {
+  const { t } = useTranslation()
   return (
     <div
       className="grid grid-cols-3 gap-1.5 rounded-lg border p-2"
       style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       role="radiogroup"
     >
-      {POPUP_POSITION_GRID.map((cell) => {
-        const active = value === cell.value
+      {POPUP_POSITIONS.map((pos) => {
+        const active = value === pos
         return (
           <button
-            key={cell.value}
+            key={pos}
             type="button"
             role="radio"
             aria-checked={active}
-            title={cell.label}
+            title={t(`settingsView.desktop.popupPos.${pos}.label`)}
             disabled={disabled}
-            onClick={() => onChange(cell.value)}
+            onClick={() => onChange(pos)}
             className="flex h-8 items-center justify-center rounded-md border text-[0.79rem] font-medium transition-colors disabled:opacity-50"
             style={{
               borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -189,7 +195,7 @@ function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerP
               color: active ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
             }}
           >
-            {cell.short}
+            {t(`settingsView.desktop.popupPos.${pos}.short`)}
           </button>
         )
       })}
@@ -197,49 +203,17 @@ function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerP
   )
 }
 
-const BASE_TOC_SECTIONS = [
-  { id: 'sec-overview', label: '服务概览' },
-  { id: 'sec-theme', label: '外观皮肤' },
-  { id: 'sec-typography', label: '字体排版' },
-  { id: 'sec-shortcuts', label: '提交快捷键' },
-  { id: 'sec-sounds', label: '提示音效' },
-  { id: 'sec-task-sources', label: '外部任务源' },
-  { id: 'sec-routing', label: '决策路由' },
-  { id: 'sec-queue', label: '队列调度' },
-  { id: 'sec-prompt', label: 'Agent 模板' },
-] as const
-
 const SOUND_SLOTS: readonly {
   cue: SoundCue
   toggleField: 'onIncoming' | 'onStepDone' | 'onAllClear'
-  label: string
-  desc: string
 }[] = [
-  {
-    cue: 'incoming',
-    toggleField: 'onIncoming',
-    label: '新任务到达',
-    desc: '新 pending 推送进入队列时提醒',
-  },
-  {
-    cue: 'incoming_urgent',
-    toggleField: 'onIncoming',
-    label: '紧急 / 转人工',
-    desc: 'urgent 优先级或主 Agent 升级转人工时提醒',
-  },
-  {
-    cue: 'step',
-    toggleField: 'onStepDone',
-    label: '单条处理完成',
-    desc: '提交一条后仍有待办时的轻触反馈音',
-  },
-  {
-    cue: 'clear',
-    toggleField: 'onAllClear',
-    label: '全部待办清零',
-    desc: '队列清空配合随机 Canvas 惊喜特效播放',
-  },
+  { cue: 'incoming', toggleField: 'onIncoming' },
+  { cue: 'incoming_urgent', toggleField: 'onIncoming' },
+  { cue: 'step', toggleField: 'onStepDone' },
+  { cue: 'clear', toggleField: 'onAllClear' },
 ]
+
+const SEARCH_QUICK_KEYWORD_KEYS = ['gitlab', 'font', 'accent', 'sound', 'routing'] as const
 
 export function SettingsView({
   mode,
@@ -256,13 +230,17 @@ export function SettingsView({
   onSoundSettingsChange,
   onRefreshWorkspaces,
 }: SettingsViewProps) {
+  const { t, i18n } = useTranslation()
+  const currentLocale = normalizeLocale(i18n.language) ?? getAppLocale()
+  const promptTemplate = t('settingsView.prompt.template')
+
   const patchAppearance = (patch: Partial<AppearanceSettings>) => {
     onAppearanceChange({ ...appearance, ...patch })
   }
 
   const handleResetAppearance = () => {
     onAppearanceChange({ ...DEFAULT_APPEARANCE_SETTINGS })
-    emitToast('已恢复默认外观与字体排版设置', 'info')
+    emitToast(t('settingsView.toast.resetAppearance'), 'info')
   }
   const [draft, setDraft] = useState<ModeConfig>(mode)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
@@ -282,7 +260,7 @@ export function SettingsView({
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [applyingUpdate, setApplyingUpdate] = useState(false)
   const [settingsQuery, setSettingsQuery] = useState('')
-  const [activeSection, setActiveSection] = useState<string>(BASE_TOC_SECTIONS[0].id)
+  const [activeSection, setActiveSection] = useState<string>('sec-overview')
 
   const isLegacyDesktopShell = Boolean(
     desktopStatus &&
@@ -300,7 +278,7 @@ export function SettingsView({
 
   const tocSections = useMemo(
     () => filterSettingsSections(allSettingsSections, settingsQuery),
-    [allSettingsSections, settingsQuery],
+    [allSettingsSections, settingsQuery, i18n.language],
   )
 
   const visibleSectionIds = useMemo(() => new Set(tocSections.map((s) => s.id)), [tocSections])
@@ -403,17 +381,17 @@ export function SettingsView({
       const next = await setDesktopDND(enabled, durationMinutes)
       syncDesktopForm(next)
       if (!enabled) {
-        emitToast('已关闭本机勿扰模式，恢复弹窗接收', 'positive')
+        emitToast(t('settingsView.toast.dndDisabled'), 'positive')
       } else if (durationMinutes > 0) {
         emitToast(
-          `已开启本机勿扰（${durationMinutes / 60} 小时后自动恢复，不影响其他设备）`,
+          t('settingsView.toast.dndEnabledTimed', { hours: durationMinutes / 60 }),
           'positive',
         )
       } else {
-        emitToast('已开启本机勿扰（直到手动关闭，不影响其他设备）', 'positive')
+        emitToast(t('settingsView.toast.dndEnabledIndefinite'), 'positive')
       }
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '更新勿扰模式失败', 'negative')
+      emitToast(err instanceof Error ? err.message : t('settingsView.toast.dndFailed'), 'negative')
     } finally {
       setRoutingSaving(false)
     }
@@ -429,7 +407,10 @@ export function SettingsView({
       syncDesktopForm(next)
       emitToast(successMsg, 'positive')
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '更新多设备弹窗路由失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.routingUpdateFailed'),
+        'negative',
+      )
     } finally {
       setRoutingSaving(false)
     }
@@ -440,9 +421,12 @@ export function SettingsView({
     try {
       const next = await refreshDesktopHeartbeat()
       syncDesktopForm(next)
-      emitToast('已刷新在线桌面端列表', 'info')
+      emitToast(t('settingsView.toast.devicesRefreshed'), 'info')
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '刷新在线设备失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.devicesRefreshFailed'),
+        'negative',
+      )
     } finally {
       setRoutingSaving(false)
     }
@@ -468,7 +452,7 @@ export function SettingsView({
 
   const handleDesktopPrefPatch = async (
     patch: Parameters<typeof updateDesktopPrefs>[0],
-    successText = '桌面偏好已保存',
+    successText?: string,
   ) => {
     setDesktopSaving(true)
     try {
@@ -477,9 +461,12 @@ export function SettingsView({
       if (next.cache_max_mb && next.cache_max_mb > 0) {
         setCacheMaxMBInput(String(next.cache_max_mb))
       }
-      emitToast(successText, 'positive')
+      emitToast(successText ?? t('settingsView.toast.desktopPrefsSaved'), 'positive')
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '保存桌面偏好失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.desktopPrefsSaveFailed'),
+        'negative',
+      )
     } finally {
       setDesktopSaving(false)
     }
@@ -488,7 +475,7 @@ export function SettingsView({
   const handleConnectRemote = async () => {
     const server = remoteServerInput.trim()
     if (!server) {
-      emitToast('请先填写远端服务端地址', 'negative')
+      emitToast(t('settingsView.toast.remoteUrlRequired'), 'negative')
       return
     }
     setConnectingMode('remote')
@@ -501,10 +488,13 @@ export function SettingsView({
       })
       setDesktopStatus(next)
       setRemoteTokenInput('')
-      emitToast('已切换到远端服务端，正在刷新工作台…', 'positive')
+      emitToast(t('settingsView.toast.connectedRemote'), 'positive')
       window.setTimeout(() => window.location.reload(), 450)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '连接远端服务端失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.connectRemoteFailed'),
+        'negative',
+      )
     } finally {
       setConnectingMode(null)
     }
@@ -515,10 +505,13 @@ export function SettingsView({
     try {
       const next = await connectDesktop({ mode: 'local', save: true })
       setDesktopStatus(next)
-      emitToast('已切换到本机单机模式，正在刷新工作台…', 'positive')
+      emitToast(t('settingsView.toast.connectedLocal'), 'positive')
       window.setTimeout(() => window.location.reload(), 450)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '切换本机模式失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.connectLocalFailed'),
+        'negative',
+      )
     } finally {
       setConnectingMode(null)
     }
@@ -531,13 +524,20 @@ export function SettingsView({
       parsed < MIN_DESKTOP_CACHE_MB ||
       parsed > MAX_DESKTOP_CACHE_MB
     ) {
-      emitToast(`缓存上限需在 ${MIN_DESKTOP_CACHE_MB}–${MAX_DESKTOP_CACHE_MB} MB 之间`, 'negative')
+      emitToast(
+        t('settingsView.toast.cacheMaxRange', {
+          min: MIN_DESKTOP_CACHE_MB,
+          max: MAX_DESKTOP_CACHE_MB,
+        }),
+        'negative',
+      )
       return
     }
     setCacheMaxMBInput(String(parsed))
+    const sizeLabel = parsed >= 1024 && parsed % 1024 === 0 ? `${parsed / 1024} GB` : `${parsed} MB`
     await handleDesktopPrefPatch(
       { cache_max_mb: parsed },
-      `缓存上限已更新为 ${parsed >= 1024 && parsed % 1024 === 0 ? `${parsed / 1024} GB` : `${parsed} MB`}`,
+      t('settingsView.toast.cacheMaxUpdated', { size: sizeLabel }),
     )
   }
 
@@ -546,9 +546,12 @@ export function SettingsView({
     try {
       const next = await clearDesktopCache()
       setDesktopStatus(next)
-      emitToast('本地磁盘缓存已清空', 'info')
+      emitToast(t('settingsView.toast.cacheCleared'), 'info')
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '清空缓存失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.cacheClearFailed'),
+        'negative',
+      )
     } finally {
       setClearingCache(false)
     }
@@ -559,9 +562,12 @@ export function SettingsView({
     try {
       const next = await releaseDesktopMemory('popup')
       setDesktopStatus(next)
-      emitToast('已释放闲置弹窗 WebView 并归还空闲内存', 'positive')
+      emitToast(t('settingsView.toast.memoryReleased'), 'positive')
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '释放后台内存失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.memoryReleaseFailed'),
+        'negative',
+      )
     } finally {
       setReleasingMemory(false)
     }
@@ -579,16 +585,16 @@ export function SettingsView({
           setDesktopStatus(next)
           if (next.update?.status === 'error') {
             setApplyingUpdate(false)
-            emitToast(next.update.error || '桌面端更新失败', 'negative')
+            emitToast(next.update.error || t('settingsView.toast.updateFailed'), 'negative')
           } else if (next.update?.status === 'up_to_date') {
             setApplyingUpdate(false)
-            emitToast('桌面端已更新到最新版本', 'positive')
+            emitToast(t('settingsView.toast.updatedToLatest'), 'positive')
           }
         }
       })
     }, 450)
     return () => window.clearInterval(timer)
-  }, [desktopStatus?.update?.status])
+  }, [desktopStatus?.update?.status, t])
 
   const handleCheckDesktopUpdate = async () => {
     setCheckingUpdate(true)
@@ -598,18 +604,23 @@ export function SettingsView({
       const u = next.update
       if (u?.status === 'available') {
         emitToast(
-          `发现桌面端新版（${u.latest_version || '最新构建'}），可一键更新并重启`,
+          t('settingsView.toast.updateAvailable', {
+            version: u.latest_version || t('settingsView.desktop.latestBuild'),
+          }),
           'positive',
         )
       } else if (u?.status === 'up_to_date') {
-        emitToast('当前桌面端已是最新版本', 'info')
+        emitToast(t('settingsView.toast.alreadyUpToDate'), 'info')
       } else if (u?.status === 'unavailable') {
-        emitToast(u.error || '服务端暂未发布当前平台的桌面端安装包', 'info')
+        emitToast(u.error || t('settingsView.toast.updateUnavailable'), 'info')
       } else if (u?.status === 'error') {
-        emitToast(u.error || '检查更新失败', 'negative')
+        emitToast(u.error || t('settingsView.toast.checkUpdateFailed'), 'negative')
       }
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '检查更新失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.checkUpdateFailed'),
+        'negative',
+      )
     } finally {
       setCheckingUpdate(false)
     }
@@ -620,10 +631,13 @@ export function SettingsView({
     try {
       const next = await applyDesktopUpdate()
       setDesktopStatus(next)
-      emitToast('开始下载新版桌面端，校验完成后将自动替换并重启…', 'info')
+      emitToast(t('settingsView.toast.updateDownloadingStart'), 'info')
     } catch (err: unknown) {
       setApplyingUpdate(false)
-      emitToast(err instanceof Error ? err.message : '启动自动更新失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.startUpdateFailed'),
+        'negative',
+      )
     }
   }
 
@@ -631,9 +645,17 @@ export function SettingsView({
     setTestingPopupKind(kind)
     try {
       await triggerDesktopTestPopup(kind)
-      emitToast(kind === 'ask' ? '已触发测试提问弹窗' : '已触发测试单向通知弹窗', 'info')
+      emitToast(
+        kind === 'ask'
+          ? t('settingsView.toast.testAskTriggered')
+          : t('settingsView.toast.testNotifyTriggered'),
+        'info',
+      )
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '发送测试弹窗失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.testPopupFailed'),
+        'negative',
+      )
     } finally {
       setTestingPopupKind(null)
     }
@@ -659,12 +681,12 @@ export function SettingsView({
   const handleSave = async () => {
     await onSaveMode(draft)
     setSavedNotice(true)
-    emitToast('路由与队列设置已持久化', 'positive')
+    emitToast(t('settingsView.toast.modeSaved'), 'positive')
     window.setTimeout(() => setSavedNotice(false), 1800)
   }
 
   const handleCopyPrompt = async () => {
-    const ok = await copyToClipboard(PROMPT_TEMPLATE, '已复制 AGENTS.md 接入提示词模板')
+    const ok = await copyToClipboard(promptTemplate, t('settingsView.toast.promptCopied'))
     if (ok) {
       setCopiedPrompt(true)
       window.setTimeout(() => setCopiedPrompt(false), 1800)
@@ -698,7 +720,7 @@ export function SettingsView({
     }
     await persistSoundMap(nextSounds, 'clear')
     const label = BUILTIN_SOUND_PRESETS.find((p) => p.key === preset)?.label ?? preset
-    emitToast(`已将全部音效切换为「${label}」`, 'positive')
+    emitToast(t('settingsView.toast.allSoundsSwitched', { label }), 'positive')
   }
 
   const handleUploadSoundFile = async (cue: SoundCue, file: File | undefined) => {
@@ -706,7 +728,7 @@ export function SettingsView({
       return
     }
     if (file.size > MAX_SOUND_UPLOAD_BYTES) {
-      emitToast('单个提示音文件不能超过 5 MB', 'negative')
+      emitToast(t('settingsView.toast.soundTooLarge'), 'negative')
       return
     }
     setUploadingCue(cue)
@@ -722,9 +744,15 @@ export function SettingsView({
         },
       }
       await persistSoundMap(nextSounds, cue)
-      emitToast(`已上传自定义音效：${meta.filename || file.name}（全端同步）`, 'positive')
+      emitToast(
+        t('settingsView.toast.soundUploaded', { name: meta.filename || file.name }),
+        'positive',
+      )
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '音效上传失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.toast.soundUploadFailed'),
+        'negative',
+      )
     } finally {
       setUploadingCue(null)
     }
@@ -739,7 +767,7 @@ export function SettingsView({
       },
     }
     await persistSoundMap(nextSounds, cue)
-    emitToast('已恢复为内置合成音效', 'info')
+    emitToast(t('settingsView.toast.soundReset'), 'info')
   }
 
   return (
@@ -768,8 +796,8 @@ export function SettingsView({
                 setSettingsQuery('')
               }
             }}
-            placeholder="搜索设置项（如：GitLab、字体、暗色主题、内存、缓存、音效、快捷键…）"
-            aria-label="搜索设置项"
+            placeholder={t('settingsView.search.placeholder')}
+            aria-label={t('settingsView.search.ariaLabel')}
             className="h-8 w-full rounded-md border pl-8 pr-16 text-xs outline-none transition-colors"
             style={{
               borderColor: settingsQuery.trim() ? 'var(--askify-accent)' : 'var(--askify-control)',
@@ -784,12 +812,12 @@ export function SettingsView({
                 setSettingsQuery('')
                 settingsSearchInputRef.current?.focus()
               }}
-              aria-label="清空设置搜索"
+              aria-label={t('settingsView.search.clearAria')}
               className="absolute right-2 inline-flex h-5 items-center gap-0.5 rounded px-1.5 text-[0.79rem] hover:opacity-80"
               style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
             >
               <X className="h-3 w-3" />
-              <span>清空</span>
+              <span>{t('common.clear')}</span>
             </button>
           ) : (
             <kbd
@@ -819,26 +847,34 @@ export function SettingsView({
                 color: tocSections.length > 0 ? 'var(--askify-accent)' : 'var(--askify-negative)',
               }}
             >
-              命中 {tocSections.length} / {allSettingsSections.length} 个区块
+              {t('settingsView.search.matchedSections', {
+                matched: tocSections.length,
+                total: allSettingsSections.length,
+              })}
             </span>
           ) : (
             <div className="hidden items-center gap-1 sm:flex">
-              <span style={{ color: 'var(--askify-muted)' }}>常搜：</span>
-              {['GitLab', '字体', '强调色', '音效', '路由'].map((kw) => (
-                <button
-                  key={kw}
-                  type="button"
-                  onClick={() => setSettingsQuery(kw)}
-                  className="rounded-full border px-2 py-0.5 transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-muted)',
-                  }}
-                >
-                  {kw}
-                </button>
-              ))}
+              <span style={{ color: 'var(--askify-muted)' }}>
+                {t('settingsView.search.popularPrefix')}
+              </span>
+              {SEARCH_QUICK_KEYWORD_KEYS.map((kwKey) => {
+                const kw = t(`settingsView.search.quickKeywords.${kwKey}`)
+                return (
+                  <button
+                    key={kwKey}
+                    type="button"
+                    onClick={() => setSettingsQuery(kw)}
+                    className="rounded-full border px-2 py-0.5 transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
+                    }}
+                  >
+                    {kw}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>
@@ -846,7 +882,7 @@ export function SettingsView({
 
       {/* 窄屏顶部吸顶快捷目录条（宽屏自动由右侧大纲接管） */}
       <nav
-        aria-label="设置页面目录"
+        aria-label={t('settingsView.toc.navAria')}
         className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-4 py-2 text-xs lg:hidden"
         style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
@@ -884,7 +920,7 @@ export function SettingsView({
                   color: 'var(--askify-muted)',
                 }}
               >
-                <div>未找到与「{settingsQuery.trim()}」匹配的设置区块</div>
+                <div>{t('settingsView.search.noMatch', { query: settingsQuery.trim() })}</div>
                 <button
                   type="button"
                   onClick={() => setSettingsQuery('')}
@@ -895,17 +931,16 @@ export function SettingsView({
                     color: 'var(--askify-accent)',
                   }}
                 >
-                  清空搜索，显示全部设置
+                  {t('settingsView.search.clearAndShowAll')}
                 </button>
               </div>
             )}
             <div id="sec-overview" className="scroll-mt-4">
               <h1 className="text-lg font-semibold" style={{ color: 'var(--askify-text)' }}>
-                路由策略、队列调度与外观音效设置
+                {t('settingsView.overview.title')}
               </h1>
               <p className="mt-1 text-xs" style={{ color: 'var(--askify-muted)' }}>
-                路由、队列与自定义音效配置会实时同步至中心控制面并持久化写入
-                config.json，跨设备打开自动一致。
+                {t('settingsView.overview.desc')}
               </p>
 
               {/* 服务端运行状态概览 */}
@@ -923,7 +958,7 @@ export function SettingsView({
                       style={{ color: 'var(--askify-muted)' }}
                     >
                       <Database className="h-3.5 w-3.5" />
-                      <span>数据库引擎</span>
+                      <span>{t('settingsView.overview.dbEngine')}</span>
                     </div>
                     <div className="font-mono-tabular mt-1 text-sm font-semibold">
                       {health.db_driver ?? 'sqlite'}
@@ -935,11 +970,11 @@ export function SettingsView({
                       style={{ color: 'var(--askify-muted)' }}
                     >
                       <HardDrive className="h-3.5 w-3.5" />
-                      <span>资产存储</span>
+                      <span>{t('settingsView.overview.blobStorage')}</span>
                     </div>
                     <div className="font-mono-tabular mt-1 text-sm font-semibold">
                       {health.blob_driver ?? 'local'}
-                      {health.direct_upload ? ' · 直传' : ''}
+                      {health.direct_upload ? t('settingsView.overview.directUploadSuffix') : ''}
                     </div>
                   </div>
                   <div className="p-3" style={{ background: 'var(--askify-raised)' }}>
@@ -948,15 +983,17 @@ export function SettingsView({
                       style={{ color: 'var(--askify-muted)' }}
                     >
                       <Shield className="h-3.5 w-3.5" />
-                      <span>访问鉴权</span>
+                      <span>{t('settingsView.overview.auth')}</span>
                     </div>
                     <div className="font-mono-tabular mt-1 text-sm font-semibold">
-                      {health.auth_required ? 'Token + Cookie' : 'Loopback 免鉴权'}
+                      {health.auth_required
+                        ? 'Token + Cookie'
+                        : t('settingsView.overview.loopbackNoAuth')}
                     </div>
                   </div>
                   <div className="p-3" style={{ background: 'var(--askify-raised)' }}>
                     <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                      控制面版本
+                      {t('settingsView.overview.controlPlaneVersion')}
                     </div>
                     <div className="font-mono-tabular mt-1 text-sm font-semibold">
                       {health.version}
@@ -980,7 +1017,7 @@ export function SettingsView({
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       <Link2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                      <span>桌面端连接与本地缓存</span>
+                      <span>{t('settingsView.desktop.connTitle')}</span>
                       <span
                         className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                         style={{
@@ -996,11 +1033,11 @@ export function SettingsView({
                       >
                         {desktopStatus.mode === 'local'
                           ? desktopStatus.local_kind === 'attached'
-                            ? '本机已复用'
-                            : '本机内嵌'
+                            ? t('settingsView.desktop.statusLocalAttached')
+                            : t('settingsView.desktop.statusLocalEmbedded')
                           : desktopStatus.state === 'connected'
-                            ? '远端已连接'
-                            : '未连接'}
+                            ? t('settingsView.desktop.statusRemoteConnected')
+                            : t('settingsView.desktop.statusDisconnected')}
                       </span>
                     </div>
                     <button
@@ -1015,7 +1052,7 @@ export function SettingsView({
                       }}
                     >
                       <RefreshCw className={`h-3 w-3 ${refreshingDesktop ? 'animate-spin' : ''}`} />
-                      <span>刷新状态</span>
+                      <span>{t('settingsView.desktop.refreshStatus')}</span>
                     </button>
                   </div>
 
@@ -1031,11 +1068,9 @@ export function SettingsView({
                     >
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
-                        <div className="font-semibold">
-                          检测到本机运行的桌面端程序版本较旧（当前界面由远端控制面实时下发）
-                        </div>
+                        <div className="font-semibold">{t('settingsView.desktop.legacyTitle')}</div>
                         <div className="mt-0.5 opacity-90">
-                          九宫格分场景定位、缓存上限热调整、无黑屏弹窗与一键自动更新需要替换并重启一次最新版桌面程序；替换这一次后，以后即可直接点击下方「一键更新并重启」。
+                          {t('settingsView.desktop.legacyDesc')}
                         </div>
                       </div>
                     </div>
@@ -1057,7 +1092,7 @@ export function SettingsView({
                               className="h-3.5 w-3.5"
                               style={{ color: 'var(--askify-accent)' }}
                             />
-                            <span>桌面端程序更新</span>
+                            <span>{t('settingsView.desktop.updateTitle')}</span>
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.79rem] font-normal"
                               style={{
@@ -1079,10 +1114,11 @@ export function SettingsView({
                                   color: 'var(--askify-accent)',
                                 }}
                               >
-                                发现新版{' '}
-                                {desktopStatus.update.latest_sha256
-                                  ? desktopStatus.update.latest_sha256.slice(0, 8)
-                                  : desktopStatus.update.latest_version}
+                                {t('settingsView.desktop.updateFoundNew', {
+                                  version: desktopStatus.update.latest_sha256
+                                    ? desktopStatus.update.latest_sha256.slice(0, 8)
+                                    : (desktopStatus.update.latest_version ?? ''),
+                                })}
                               </span>
                             )}
                             {desktopStatus.update.status === 'up_to_date' && (
@@ -1093,7 +1129,7 @@ export function SettingsView({
                                   color: 'var(--askify-positive)',
                                 }}
                               >
-                                已是最新
+                                {t('settingsView.desktop.upToDateBadge')}
                               </span>
                             )}
                           </div>
@@ -1136,7 +1172,11 @@ export function SettingsView({
                             <RefreshCw
                               className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`}
                             />
-                            <span>{checkingUpdate ? '检查中…' : '检查更新'}</span>
+                            <span>
+                              {checkingUpdate
+                                ? t('settingsView.desktop.checkingUpdate')
+                                : t('settingsView.desktop.checkUpdate')}
+                            </span>
                           </button>
 
                           {desktopStatus.update.status === 'available' && (
@@ -1151,7 +1191,11 @@ export function SettingsView({
                               }}
                             >
                               <Download className="h-3.5 w-3.5" />
-                              <span>{applyingUpdate ? '准备下载…' : '一键更新并重启'}</span>
+                              <span>
+                                {applyingUpdate
+                                  ? t('settingsView.desktop.preparingDownload')
+                                  : t('settingsView.desktop.updateAndRestart')}
+                              </span>
                             </button>
                           )}
                         </div>
@@ -1163,8 +1207,10 @@ export function SettingsView({
                           <div className="flex items-center justify-between text-[0.79rem]">
                             <span style={{ color: 'var(--askify-accent)' }}>
                               {desktopStatus.update.status === 'applying'
-                                ? 'SHA-256 校验通过，正在原子替换程序并自动重启…'
-                                : `正在下载新版桌面端（${desktopStatus.update.progress ?? 0}%）…`}
+                                ? t('settingsView.desktop.applyingUpdate')
+                                : t('settingsView.desktop.downloadingUpdate', {
+                                    progress: desktopStatus.update.progress ?? 0,
+                                  })}
                             </span>
                             {desktopStatus.update.size ? (
                               <span
@@ -1203,13 +1249,13 @@ export function SettingsView({
                       }}
                     >
                       <div className="mb-2 flex items-center justify-between text-xs font-semibold">
-                        <span>远端服务端（LAN / Tailnet / HTTPS）</span>
+                        <span>{t('settingsView.desktop.remoteCardTitle')}</span>
                         {desktopStatus.mode === 'remote' && (
                           <span
                             className="text-[0.79rem]"
                             style={{ color: 'var(--askify-accent)' }}
                           >
-                            当前激活
+                            {t('settingsView.desktop.activeBadge')}
                           </span>
                         )}
                       </div>
@@ -1220,7 +1266,7 @@ export function SettingsView({
                             className="mb-1 block text-[0.79rem]"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            服务端地址
+                            {t('settingsView.desktop.serverUrlLabel')}
                           </label>
                           <input
                             id="desktop-remote-url"
@@ -1242,7 +1288,7 @@ export function SettingsView({
                             className="mb-1 block text-[0.79rem]"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            访问 Token（可选）
+                            {t('settingsView.desktop.tokenLabel')}
                           </label>
                           <input
                             id="desktop-remote-token"
@@ -1252,8 +1298,8 @@ export function SettingsView({
                             onChange={(e) => setRemoteTokenInput(e.target.value)}
                             placeholder={
                               desktopStatus.has_token
-                                ? '已保存凭据，留空保持不变'
-                                : '输入 ASKIFY_TOKEN 或留空'
+                                ? t('settingsView.desktop.tokenPlaceholderSaved')
+                                : t('settingsView.desktop.tokenPlaceholderEmpty')
                             }
                             className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                             style={{
@@ -1273,7 +1319,11 @@ export function SettingsView({
                             color: 'var(--askify-accent-fg)',
                           }}
                         >
-                          <span>{connectingMode === 'remote' ? '连接中…' : '连接远端并保存'}</span>
+                          <span>
+                            {connectingMode === 'remote'
+                              ? t('settingsView.desktop.connecting')
+                              : t('settingsView.desktop.connectAndSave')}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -1287,13 +1337,13 @@ export function SettingsView({
                     >
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-                          <span>本机单机模式</span>
+                          <span>{t('settingsView.desktop.localCardTitle')}</span>
                           {desktopStatus.mode === 'local' && (
                             <span
                               className="text-[0.79rem]"
                               style={{ color: 'var(--askify-accent)' }}
                             >
-                              当前激活
+                              {t('settingsView.desktop.activeBadge')}
                             </span>
                           )}
                         </div>
@@ -1301,9 +1351,9 @@ export function SettingsView({
                           className="text-[0.82rem] leading-relaxed"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          优先复用本机运行中的{' '}
-                          <code className="font-mono-tabular">askify serve</code>
-                          ；未启动时自动在桌面进程内拉起本地控制面，零外部依赖。
+                          {t('settingsView.desktop.localCardDescPrefix')}{' '}
+                          <code className="font-mono-tabular">askify serve</code>{' '}
+                          {t('settingsView.desktop.localCardDescSuffix')}
                         </p>
                         <div
                           className="font-mono-tabular mt-2.5 rounded-md border px-2.5 py-1.5 text-[0.79rem]"
@@ -1313,7 +1363,9 @@ export function SettingsView({
                             color: 'var(--askify-muted)',
                           }}
                         >
-                          本机监听：{desktopStatus.local_listen || '127.0.0.1:4173'}
+                          {t('settingsView.desktop.localListen', {
+                            addr: desktopStatus.local_listen || '127.0.0.1:4173',
+                          })}
                         </div>
                       </div>
                       <div className="mt-3">
@@ -1329,7 +1381,11 @@ export function SettingsView({
                           }}
                         >
                           <Monitor className="h-3.5 w-3.5" />
-                          <span>{connectingMode === 'local' ? '切换中…' : '切换到本机模式'}</span>
+                          <span>
+                            {connectingMode === 'local'
+                              ? t('settingsView.desktop.switching')
+                              : t('settingsView.desktop.switchToLocal')}
+                          </span>
                         </button>
                       </div>
                     </div>
@@ -1350,7 +1406,7 @@ export function SettingsView({
                             className="h-3.5 w-3.5"
                             style={{ color: 'var(--askify-accent)' }}
                           />
-                          <span>本地内容寻址磁盘缓存（SHA-256 LRU）</span>
+                          <span>{t('settingsView.desktop.cacheTitle')}</span>
                         </div>
                         <button
                           type="button"
@@ -1364,7 +1420,11 @@ export function SettingsView({
                           }}
                         >
                           <Trash2 className="h-3 w-3" />
-                          <span>{clearingCache ? '清空中…' : '清空本地缓存'}</span>
+                          <span>
+                            {clearingCache
+                              ? t('settingsView.desktop.clearingCache')
+                              : t('settingsView.desktop.clearCache')}
+                          </span>
                         </button>
                       </div>
 
@@ -1376,15 +1436,19 @@ export function SettingsView({
                           <div className="mb-2.5 space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[0.82rem]">
                               <span className="font-mono-tabular">
-                                已用 <strong>{formatCacheBytes(used)}</strong> /{' '}
-                                {formatCacheBytes(max)}（{pct}%）
+                                {t('settingsView.desktop.cacheUsedPrefix')}{' '}
+                                <strong>{formatCacheBytes(used)}</strong> / {formatCacheBytes(max)}
+                                {t('settingsView.desktop.cacheUsedPercent', { pct })}
                               </span>
                               <span
                                 className="font-mono-tabular"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
-                                {desktopStatus.cache.entry_count} 项 · 命中{' '}
-                                {desktopStatus.cache.hits} / 未命中 {desktopStatus.cache.misses}
+                                {t('settingsView.desktop.cacheStats', {
+                                  count: desktopStatus.cache.entry_count,
+                                  hits: desktopStatus.cache.hits,
+                                  misses: desktopStatus.cache.misses,
+                                })}
                               </span>
                             </div>
                             <div
@@ -1410,7 +1474,7 @@ export function SettingsView({
                           className="text-[0.82rem] font-medium"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          最大上限 (MB)：
+                          {t('settingsView.desktop.cacheMaxMbLabel')}
                         </label>
                         <input
                           id="desktop-cache-max-mb"
@@ -1438,7 +1502,7 @@ export function SettingsView({
                             color: 'var(--askify-accent-fg)',
                           }}
                         >
-                          保存上限
+                          {t('settingsView.desktop.saveCacheMax')}
                         </button>
                         <div className="flex flex-wrap items-center gap-1">
                           {CACHE_SIZE_PRESETS_MB.map((mb) => {
@@ -1474,7 +1538,7 @@ export function SettingsView({
                           style={{ color: 'var(--askify-muted)' }}
                           title={desktopStatus.cache.dir}
                         >
-                          缓存目录：{desktopStatus.cache.dir}
+                          {t('settingsView.desktop.cacheDir', { dir: desktopStatus.cache.dir })}
                         </div>
                       )}
                     </div>
@@ -1493,7 +1557,7 @@ export function SettingsView({
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       <BellRing className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                      <span>桌面置顶弹窗与托盘通知</span>
+                      <span>{t('settingsView.desktop.popupTitle')}</span>
                     </div>
                   </div>
 
@@ -1501,9 +1565,7 @@ export function SettingsView({
                     className="mb-3 text-xs leading-relaxed"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    自绘 AlwaysOnTop 浮窗绕过系统免打扰静默；单选 Ask（1–4 项）可直接点选或按数字键
-                    1–4
-                    极速回执，其余条目点击直达主窗。浮窗提示音自动跟随下方「提示音效」配置，并与主窗自动去重。
+                    {t('settingsView.desktop.popupDesc')}
                   </p>
 
                   <div className="mb-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
@@ -1513,7 +1575,7 @@ export function SettingsView({
                         className="mb-1 block font-medium"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        置顶弹窗触发时机
+                        {t('settingsView.desktop.popupTriggerLabel')}
                       </label>
                       <select
                         id="desktop-popup-mode"
@@ -1531,9 +1593,11 @@ export function SettingsView({
                           color: 'var(--askify-text)',
                         }}
                       >
-                        <option value="background">仅主窗后台或失焦时弹出（推荐）</option>
-                        <option value="always">始终弹出置顶浮窗</option>
-                        <option value="off">关闭置顶浮窗（仅用托盘/系统通知）</option>
+                        <option value="background">
+                          {t('settingsView.desktop.popupModeBackground')}
+                        </option>
+                        <option value="always">{t('settingsView.desktop.popupModeAlways')}</option>
+                        <option value="off">{t('settingsView.desktop.popupModeOff')}</option>
                       </select>
                     </div>
 
@@ -1547,7 +1611,7 @@ export function SettingsView({
                             void handleDesktopPrefPatch({ notify_enabled: e.target.checked })
                           }
                         />
-                        <span>同时发送系统原生通知横幅</span>
+                        <span>{t('settingsView.desktop.notifyEnabledLabel')}</span>
                       </label>
 
                       <label className="flex cursor-pointer items-center gap-2">
@@ -1559,7 +1623,7 @@ export function SettingsView({
                             void handleDesktopPrefPatch({ close_to_tray: e.target.checked })
                           }
                         />
-                        <span>关闭主窗时最小化到系统托盘</span>
+                        <span>{t('settingsView.desktop.closeToTrayLabel')}</span>
                       </label>
                     </div>
                   </div>
@@ -1575,9 +1639,13 @@ export function SettingsView({
                     >
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <div>
-                          <div className="font-semibold">提问 / 待审弹窗位置</div>
+                          <div className="font-semibold">
+                            {t('settingsView.desktop.askPopupPosTitle')}
+                          </div>
                           <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                            当前：{popupPositionLabel(desktopStatus.ask_popup_position)}（默认正中）
+                            {t('settingsView.desktop.askPopupPosCurrent', {
+                              pos: popupPositionLabel(desktopStatus.ask_popup_position),
+                            })}
                           </div>
                         </div>
                         <button
@@ -1591,7 +1659,11 @@ export function SettingsView({
                           }}
                         >
                           <Send className="h-3 w-3" />
-                          <span>{testingPopupKind === 'ask' ? '弹出中…' : '测试提问弹窗'}</span>
+                          <span>
+                            {testingPopupKind === 'ask'
+                              ? t('settingsView.desktop.poppingUp')
+                              : t('settingsView.desktop.testAskPopup')}
+                          </span>
                         </button>
                       </div>
                       <PopupPositionPicker
@@ -1600,7 +1672,9 @@ export function SettingsView({
                         onChange={(pos) =>
                           void handleDesktopPrefPatch(
                             { ask_popup_position: pos },
-                            `提问弹窗位置已设为${popupPositionLabel(pos)}`,
+                            t('settingsView.toast.askPopupPosSet', {
+                              pos: popupPositionLabel(pos),
+                            }),
                           )
                         }
                       />
@@ -1615,10 +1689,13 @@ export function SettingsView({
                     >
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <div>
-                          <div className="font-semibold">单向通知弹窗位置</div>
+                          <div className="font-semibold">
+                            {t('settingsView.desktop.notifyPopupPosTitle')}
+                          </div>
                           <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                            当前：{popupPositionLabel(desktopStatus.notify_popup_position)}
-                            （默认贴角）
+                            {t('settingsView.desktop.notifyPopupPosCurrent', {
+                              pos: popupPositionLabel(desktopStatus.notify_popup_position),
+                            })}
                           </div>
                         </div>
                         <button
@@ -1633,7 +1710,11 @@ export function SettingsView({
                           }}
                         >
                           <Send className="h-3 w-3" />
-                          <span>{testingPopupKind === 'notify' ? '弹出中…' : '测试通知弹窗'}</span>
+                          <span>
+                            {testingPopupKind === 'notify'
+                              ? t('settingsView.desktop.poppingUp')
+                              : t('settingsView.desktop.testNotifyPopup')}
+                          </span>
                         </button>
                       </div>
                       <PopupPositionPicker
@@ -1646,7 +1727,9 @@ export function SettingsView({
                         onChange={(pos) =>
                           void handleDesktopPrefPatch(
                             { notify_popup_position: pos },
-                            `单向通知位置已设为${popupPositionLabel(pos)}`,
+                            t('settingsView.toast.notifyPopupPosSet', {
+                              pos: popupPositionLabel(pos),
+                            }),
                           )
                         }
                       />
@@ -1663,7 +1746,7 @@ export function SettingsView({
                   >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">本机勿扰模式（DND）与锁屏静默</span>
+                        <span className="font-semibold">{t('settingsView.desktop.dndTitle')}</span>
                         <span
                           className="rounded-full px-2 py-0.5 text-[0.75rem] font-medium"
                           style={{
@@ -1681,11 +1764,16 @@ export function SettingsView({
                         >
                           {desktopStatus.dnd_active
                             ? desktopStatus.dnd_until
-                              ? `勿扰中（至 ${new Date(desktopStatus.dnd_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}）`
-                              : '勿扰中（直到手动关闭）'
+                              ? t('settingsView.desktop.dndUntilBadge', {
+                                  time: new Date(desktopStatus.dnd_until).toLocaleTimeString(
+                                    getIntlLocale(),
+                                    { hour: '2-digit', minute: '2-digit' },
+                                  ),
+                                })
+                              : t('settingsView.desktop.dndIndefiniteBadge')
                             : desktopStatus.is_popup_owner !== false
-                              ? '本机正在接收弹窗'
-                              : '当前由其他设备接收'}
+                              ? t('settingsView.desktop.dndReceivingBadge')
+                              : t('settingsView.desktop.dndOtherDeviceBadge')}
                         </span>
                       </div>
 
@@ -1701,7 +1789,7 @@ export function SettingsView({
                               color: 'var(--askify-accent-fg)',
                             }}
                           >
-                            关闭勿扰，恢复弹窗
+                            {t('settingsView.desktop.dndDisableBtn')}
                           </button>
                         ) : (
                           <>
@@ -1716,7 +1804,7 @@ export function SettingsView({
                                 color: 'var(--askify-warning)',
                               }}
                             >
-                              开启勿扰
+                              {t('settingsView.desktop.dndEnableBtn')}
                             </button>
                             <button
                               type="button"
@@ -1729,7 +1817,7 @@ export function SettingsView({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              勿扰 1 小时
+                              {t('settingsView.desktop.dnd1hBtn')}
                             </button>
                             <button
                               type="button"
@@ -1742,7 +1830,7 @@ export function SettingsView({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              勿扰 2 小时
+                              {t('settingsView.desktop.dnd2hBtn')}
                             </button>
                           </>
                         )}
@@ -1752,7 +1840,7 @@ export function SettingsView({
                       className="text-[0.79rem] leading-relaxed"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      离开工位或投屏前可一键开启本机勿扰（也可从系统托盘右键切换），仅本机静默且自动退出多设备抢占，不影响你在其他电脑正常弹窗；系统锁屏时桌面端也会自动静默不弹置顶窗。
+                      {t('settingsView.desktop.dndDesc')}
                     </p>
                   </div>
 
@@ -1766,7 +1854,9 @@ export function SettingsView({
                       }}
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-semibold">多桌面端互斥弹窗路由</div>
+                        <div className="font-semibold">
+                          {t('settingsView.desktop.routingTitle')}
+                        </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
@@ -1774,7 +1864,7 @@ export function SettingsView({
                             onClick={() =>
                               void handleUpdatePopupRouting(
                                 { claim_self: true },
-                                '已由本机接管置顶弹窗，其他桌面端将自动静默',
+                                t('settingsView.toast.claimSelfSuccess'),
                               )
                             }
                             className="h-7 rounded-md px-2.5 text-[0.79rem] font-medium transition-opacity disabled:opacity-50"
@@ -1783,7 +1873,7 @@ export function SettingsView({
                               color: 'var(--askify-accent-fg)',
                             }}
                           >
-                            由本机接管弹窗
+                            {t('settingsView.desktop.claimSelfBtn')}
                           </button>
                           <button
                             type="button"
@@ -1799,7 +1889,7 @@ export function SettingsView({
                             <RefreshCw
                               className={`h-3 w-3 ${routingSaving ? 'animate-spin' : ''}`}
                             />
-                            <span>刷新设备</span>
+                            <span>{t('settingsView.desktop.refreshDevicesBtn')}</span>
                           </button>
                         </div>
                       </div>
@@ -1807,20 +1897,14 @@ export function SettingsView({
                       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {(
                           [
-                            [
-                              'follow_active',
-                              '自动跟随最近活跃',
-                              '最近操作的桌面端自动接收，跳过勿扰/锁屏设备',
-                            ],
-                            [
-                              'single_device',
-                              '手动锁定单台设备',
-                              '仅指定的一台电脑弹窗，其他桌面端静默',
-                            ],
-                            ['mute_all', '全局静音', '所有桌面端暂停置顶弹窗'],
-                            ['all_devices', '全部设备', '所有未勿扰且未锁屏的桌面端均弹窗'],
-                          ] as readonly [DesktopPopupRoutingMode, string, string][]
-                        ).map(([rmode, label, desc]) => {
+                            'follow_active',
+                            'single_device',
+                            'mute_all',
+                            'all_devices',
+                          ] as readonly DesktopPopupRoutingMode[]
+                        ).map((rmode) => {
+                          const label = t(`settingsView.desktop.routingModes.${rmode}.label`)
+                          const desc = t(`settingsView.desktop.routingModes.${rmode}.desc`)
                           const currentMode = desktopStatus.popup_routing?.mode ?? 'follow_active'
                           const active = currentMode === rmode
                           return (
@@ -1838,7 +1922,7 @@ export function SettingsView({
                                           desktopStatus.device_id
                                         : desktopStatus.popup_routing?.active_device_id,
                                   },
-                                  `多设备弹窗策略已切换为「${label}」`,
+                                  t('settingsView.toast.routingModeSwitched', { label }),
                                 )
                               }
                               className="rounded-md border p-2 text-left transition-colors disabled:opacity-50"
@@ -1877,15 +1961,18 @@ export function SettingsView({
                           style={{ color: 'var(--askify-muted)' }}
                         >
                           <span>
-                            在线桌面端（{desktopStatus.popup_routing?.devices?.length ?? 0} 台 ·
-                            WebUI 不参与桌面互斥抢占）
+                            {t('settingsView.desktop.onlineDevicesHeader', {
+                              count: desktopStatus.popup_routing?.devices?.length ?? 0,
+                            })}
                           </span>
                           {desktopStatus.popup_routing?.effective_device_name && (
                             <span
                               className="font-mono-tabular"
                               style={{ color: 'var(--askify-accent)' }}
                             >
-                              当前接收：{desktopStatus.popup_routing.effective_device_name}
+                              {t('settingsView.desktop.currentReceiver', {
+                                name: desktopStatus.popup_routing.effective_device_name,
+                              })}
                             </span>
                           )}
                         </div>
@@ -1898,7 +1985,7 @@ export function SettingsView({
                               color: 'var(--askify-muted)',
                             }}
                           >
-                            正在同步在线桌面端心跳…
+                            {t('settingsView.desktop.syncingHeartbeat')}
                           </div>
                         ) : (
                           desktopStatus.popup_routing!.devices.map((dev) => {
@@ -1941,7 +2028,7 @@ export function SettingsView({
                                         color: 'var(--askify-accent)',
                                       }}
                                     >
-                                      本机
+                                      {t('settingsView.desktop.thisDeviceBadge')}
                                     </span>
                                   )}
                                   {dev.os && (
@@ -1960,7 +2047,7 @@ export function SettingsView({
                                         color: 'var(--askify-warning)',
                                       }}
                                     >
-                                      勿扰中
+                                      {t('settingsView.desktop.dndBadge')}
                                     </span>
                                   )}
                                   {dev.locked && (
@@ -1971,7 +2058,7 @@ export function SettingsView({
                                         color: 'var(--askify-muted)',
                                       }}
                                     >
-                                      已锁屏
+                                      {t('settingsView.desktop.lockedBadge')}
                                     </span>
                                   )}
                                   {isEffective && (
@@ -1982,7 +2069,7 @@ export function SettingsView({
                                         color: 'var(--askify-positive)',
                                       }}
                                     >
-                                      接收弹窗中
+                                      {t('settingsView.desktop.receivingBadge')}
                                     </span>
                                   )}
                                 </div>
@@ -1997,7 +2084,7 @@ export function SettingsView({
                                         active_device_id: dev.device_id,
                                         active_device_name: dev.name,
                                       },
-                                      `已锁定由「${dev.name}」接收桌面置顶弹窗`,
+                                      t('settingsView.toast.lockedToDevice', { name: dev.name }),
                                     )
                                   }
                                   className="h-6 rounded border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
@@ -2007,7 +2094,7 @@ export function SettingsView({
                                     color: 'var(--askify-text)',
                                   }}
                                 >
-                                  设为弹窗设备
+                                  {t('settingsView.desktop.setAsPopupDeviceBtn')}
                                 </button>
                               </div>
                             )
@@ -2030,7 +2117,7 @@ export function SettingsView({
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       <Cpu className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                      <span>后台内存策略（可选低内存模式）</span>
+                      <span>{t('settingsView.desktop.memoryTitle')}</span>
                     </div>
                     <button
                       type="button"
@@ -2042,33 +2129,42 @@ export function SettingsView({
                         background: 'var(--askify-raised)',
                         color: 'var(--askify-text)',
                       }}
-                      title="立即回收隐藏的弹窗 WebView 并通知 Go 归还空闲内存；托盘菜单可同时释放隐藏的主窗"
+                      title={t('settingsView.desktop.releaseMemoryTitle')}
                     >
-                      <span>{releasingMemory ? '释放中…' : '立即释放闲置内存'}</span>
+                      <span>
+                        {releasingMemory
+                          ? t('settingsView.desktop.releasingMemory')
+                          : t('settingsView.desktop.releaseMemoryBtn')}
+                      </span>
                     </button>
                   </div>
                   <p
                     className="mb-3 text-xs leading-relaxed"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    默认采用「常驻极速」不释放主窗
-                    WebView，确保从托盘随时秒开。若本机内存较吃紧，可按需开启闲置或关闭即释放——后台纯
-                    Go 托盘、SSE
-                    监听、系统通知与置顶弹窗全程照常工作，重新打开主窗会自动恢复上次所在页面。
+                    {t('settingsView.desktop.memoryDesc')}
                   </p>
 
                   {/* WebView 存活状态条 */}
                   <div className="mb-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                     {(
                       [
-                        ['主工作台 WebView', desktopStatus.main_window_state],
-                        ['置顶弹窗 WebView', desktopStatus.popup_window_state],
+                        [
+                          'main',
+                          t('settingsView.desktop.mainWebviewLabel'),
+                          desktopStatus.main_window_state,
+                        ],
+                        [
+                          'popup',
+                          t('settingsView.desktop.popupWebviewLabel'),
+                          desktopStatus.popup_window_state,
+                        ],
                       ] as const
-                    ).map(([label, st]) => {
+                    ).map(([id, label, st]) => {
                       const info = windowLifecycleLabel(st)
                       return (
                         <div
-                          key={label}
+                          key={id}
                           className="flex items-center justify-between rounded-lg border px-3 py-2"
                           style={{
                             borderColor: 'var(--askify-border)',
@@ -2102,21 +2198,9 @@ export function SettingsView({
 
                   {/* 三档主窗后台策略 */}
                   <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
-                    {(
-                      [
-                        ['keep', '常驻极速（默认）', '关闭到托盘仅隐藏不销毁，重新打开零等待。'],
-                        [
-                          'idle',
-                          '闲置自动释放',
-                          '隐藏到托盘超过设定时长后释放主窗 WebView，兼顾流畅与省内存。',
-                        ],
-                        [
-                          'aggressive',
-                          '关闭即释放',
-                          '关闭到托盘后立即释放主窗 WebView，后台仅留纯 Go 守护（~15–30MB）。',
-                        ],
-                      ] as const
-                    ).map(([modeKey, title, desc]) => {
+                    {(['keep', 'idle', 'aggressive'] as const).map((modeKey) => {
+                      const title = t(`settingsView.desktop.memoryModes.${modeKey}.title`)
+                      const desc = t(`settingsView.desktop.memoryModes.${modeKey}.desc`)
                       const currentMode: DesktopBackgroundMemoryMode =
                         desktopStatus.background_memory_mode || 'keep'
                       const active = currentMode === modeKey
@@ -2128,7 +2212,7 @@ export function SettingsView({
                           onClick={() =>
                             void handleDesktopPrefPatch(
                               { background_memory_mode: modeKey },
-                              `后台内存策略已切换为「${title}」`,
+                              t('settingsView.toast.memoryModeSwitched', { title }),
                             )
                           }
                           className="flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors disabled:opacity-50"
@@ -2160,7 +2244,9 @@ export function SettingsView({
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                     {(desktopStatus.background_memory_mode || 'keep') === 'idle' && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span style={{ color: 'var(--askify-muted)' }}>隐藏后闲置释放时长：</span>
+                        <span style={{ color: 'var(--askify-muted)' }}>
+                          {t('settingsView.desktop.idleReleaseDurationLabel')}
+                        </span>
                         {IDLE_RELEASE_MINUTES_PRESETS.map((mins) => {
                           const currentMins = desktopStatus.idle_release_minutes || 5
                           const active = currentMins === mins
@@ -2172,7 +2258,7 @@ export function SettingsView({
                               onClick={() =>
                                 void handleDesktopPrefPatch(
                                   { idle_release_minutes: mins },
-                                  `主窗闲置释放时长已设为 ${mins} 分钟`,
+                                  t('settingsView.toast.idleReleaseUpdated', { mins }),
                                 )
                               }
                               className="font-mono-tabular rounded-md border px-2 py-0.5 text-[0.79rem] transition-colors disabled:opacity-50"
@@ -2187,7 +2273,7 @@ export function SettingsView({
                                 fontWeight: active ? 600 : 400,
                               }}
                             >
-                              {mins} 分钟
+                              {t('settingsView.desktop.minutesUnit', { mins })}
                             </button>
                           )
                         })}
@@ -2203,12 +2289,12 @@ export function SettingsView({
                           void handleDesktopPrefPatch(
                             { popup_idle_release: e.target.checked },
                             e.target.checked
-                              ? '已开启置顶弹窗闲置 3 分钟自动回收'
-                              : '已关闭置顶弹窗自动回收（常驻秒弹）',
+                              ? t('settingsView.toast.popupIdleReleaseOn')
+                              : t('settingsView.toast.popupIdleReleaseOff'),
                           )
                         }
                       />
-                      <span>置顶弹窗隐藏 3 分钟无新通知时自动回收弹窗 WebView（默认关闭）</span>
+                      <span>{t('settingsView.desktop.popupIdleReleaseLabel')}</span>
                     </label>
                   </div>
                 </section>
@@ -2224,7 +2310,7 @@ export function SettingsView({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Palette className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                  <span>外观与界面偏好（全端自动同步，本机缓存防首屏闪烁）</span>
+                  <span>{t('settingsView.theme.title')}</span>
                 </div>
                 <button
                   type="button"
@@ -2237,46 +2323,91 @@ export function SettingsView({
                   }}
                 >
                   <RotateCcw className="h-3 w-3" />
-                  <span>恢复默认外观</span>
+                  <span>{t('settingsView.theme.resetBtn')}</span>
                 </button>
               </div>
 
               <div className="space-y-4 text-xs">
+                {/* 0. 界面语言 / Language 切换 */}
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
+                  style={{
+                    borderColor: 'var(--askify-rule)',
+                    background: 'var(--askify-raised)',
+                  }}
+                >
+                  <div>
+                    <div
+                      className="flex items-center gap-1.5 font-medium"
+                      style={{ color: 'var(--askify-text)' }}
+                    >
+                      <Languages
+                        className="h-3.5 w-3.5"
+                        style={{ color: 'var(--askify-accent)' }}
+                      />
+                      <span>{t('settingsView.theme.languageLabel')}</span>
+                    </div>
+                    <div className="mt-0.5 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
+                      {t('settingsView.theme.languageDesc')}
+                    </div>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('common.switchLanguage')}
+                    className="inline-flex items-center rounded-md border p-0.5"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                    }}
+                  >
+                    {LOCALE_OPTIONS.map((opt) => {
+                      const active = currentLocale === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setAppLocale(opt.value)}
+                          className="rounded px-2.5 py-1 text-[0.79rem] transition-colors"
+                          style={{
+                            background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                            color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 {/* 1. 皮肤模式（含跟随系统） */}
                 <div>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      工作台皮肤（Web 主端、?embed=1 与桌面浮窗共享）
+                      {t('settingsView.theme.skinLabel')}
                     </span>
                     {appearance.themeMode === 'system' && (
                       <span
                         className="font-mono-tabular text-[0.79rem]"
                         style={{ color: 'var(--askify-accent)' }}
                       >
-                        当前生效：
-                        {effectiveTheme === 'darkroom'
-                          ? '暗房深灰'
-                          : effectiveTheme === 'sepia'
-                            ? '护眼暖米'
-                            : '清爽工作纸'}
+                        {t('settingsView.theme.currentEffective', {
+                          theme: t(`settingsView.theme.skins.${effectiveTheme}.name`),
+                        })}
                       </span>
                     )}
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {(
                       [
-                        ['sheet', '清爽工作纸', '低饱和蓝灰外框 + 白纸表面', '#f3f6f8', '#1b6c80'],
-                        ['sepia', '护眼暖米', '长时间审阅柔和纸感', '#f1ece2', '#1f6f54'],
-                        ['darkroom', '暗房深灰', '低眩光对比暗色界面', '#0e1013', '#34d399'],
-                        [
-                          'system',
-                          '跟随系统',
-                          '随操作系统明暗自动切换',
-                          'linear-gradient(135deg, #f3f6f8 50%, #0e1013 50%)',
-                          '#2f70bb',
-                        ],
+                        ['sheet', '#f3f6f8', '#1b6c80'],
+                        ['sepia', '#f1ece2', '#1f6f54'],
+                        ['darkroom', '#0e1013', '#34d399'],
+                        ['system', 'linear-gradient(135deg, #f3f6f8 50%, #0e1013 50%)', '#2f70bb'],
                       ] as const
-                    ).map(([key, name, desc, bgSwatch, accentSwatch]) => {
+                    ).map(([key, bgSwatch, accentSwatch]) => {
                       const active = appearance.themeMode === key
                       return (
                         <button
@@ -2296,7 +2427,7 @@ export function SettingsView({
                               className="text-xs font-semibold"
                               style={{ color: 'var(--askify-text)' }}
                             >
-                              {name}
+                              {t(`settingsView.theme.skins.${key}.name`)}
                             </span>
                             <span className="flex items-center gap-1">
                               <span
@@ -2316,7 +2447,7 @@ export function SettingsView({
                             className="text-[0.79rem] leading-snug"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            {desc}
+                            {t(`settingsView.theme.skins.${key}.desc`)}
                           </span>
                         </button>
                       )
@@ -2332,15 +2463,10 @@ export function SettingsView({
                       }}
                     >
                       <span className="text-[0.82rem]" style={{ color: 'var(--askify-muted)' }}>
-                        系统处于浅色模式时使用
+                        {t('settingsView.theme.systemLightLabel')}
                       </span>
                       <div className="inline-flex items-center gap-1.5">
-                        {(
-                          [
-                            ['sheet', '清爽工作纸'],
-                            ['sepia', '护眼暖米'],
-                          ] as const
-                        ).map(([lightKey, label]) => {
+                        {(['sheet', 'sepia'] as const).map((lightKey) => {
                           const active = appearance.systemLightTheme === lightKey
                           return (
                             <button
@@ -2363,7 +2489,7 @@ export function SettingsView({
                                 fontWeight: active ? 600 : 400,
                               }}
                             >
-                              {label}
+                              {t(`settingsView.theme.skins.${lightKey}.name`)}
                             </button>
                           )
                         })}
@@ -2379,7 +2505,7 @@ export function SettingsView({
                 >
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      主强调色预设
+                      {t('settingsView.theme.accentLabel')}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {ACCENT_PRESETS.map((preset) => {
@@ -2412,7 +2538,7 @@ export function SettingsView({
 
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      界面信息密度
+                      {t('settingsView.theme.densityLabel')}
                     </div>
                     <div
                       className="inline-flex items-center rounded-md border p-0.5"
@@ -2421,12 +2547,7 @@ export function SettingsView({
                         background: 'var(--askify-raised)',
                       }}
                     >
-                      {(
-                        [
-                          ['comfortable', '标准舒适'],
-                          ['compact', '紧凑多行'],
-                        ] as const
-                      ).map(([dKey, label]) => {
+                      {(['comfortable', 'compact'] as const).map((dKey) => {
                         const active = appearance.density === dKey
                         return (
                           <button
@@ -2440,19 +2561,19 @@ export function SettingsView({
                               fontWeight: active ? 600 : 400,
                             }}
                           >
-                            {label}
+                            {t(`settingsView.theme.density.${dKey}`)}
                           </button>
                         )
                       })}
                     </div>
                     <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                      紧凑模式收紧看板卡片与列表行高，同屏多看更多任务。
+                      {t('settingsView.theme.densityHint')}
                     </div>
                   </div>
 
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      动效与粒子特效
+                      {t('settingsView.theme.motionLabel')}
                     </div>
                     <div
                       className="inline-flex items-center rounded-md border p-0.5"
@@ -2461,13 +2582,7 @@ export function SettingsView({
                         background: 'var(--askify-raised)',
                       }}
                     >
-                      {(
-                        [
-                          ['system', '跟随系统'],
-                          ['normal', '正常开启'],
-                          ['reduced', '减弱动效'],
-                        ] as const
-                      ).map(([mKey, label]) => {
+                      {(['system', 'normal', 'reduced'] as const).map((mKey) => {
                         const active = appearance.motion === mKey
                         return (
                           <button
@@ -2481,13 +2596,13 @@ export function SettingsView({
                               fontWeight: active ? 600 : 400,
                             }}
                           >
-                            {label}
+                            {t(`settingsView.theme.motion.${mKey}`)}
                           </button>
                         )
                       })}
                     </div>
                     <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                      减弱动效将关闭界面过渡与清零庆祝粒子。
+                      {t('settingsView.theme.motionHint')}
                     </div>
                   </div>
                 </div>
@@ -2499,7 +2614,7 @@ export function SettingsView({
                 >
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      默认侧栏形态（更改后同步生效）
+                      {t('settingsView.theme.navLabel')}
                     </div>
                     <div
                       className="inline-flex items-center rounded-md border p-0.5"
@@ -2508,13 +2623,7 @@ export function SettingsView({
                         background: 'var(--askify-raised)',
                       }}
                     >
-                      {(
-                        [
-                          ['rail', '极窄图标轨'],
-                          ['expanded', '完整展开'],
-                          ['hidden', '默认隐藏'],
-                        ] as const
-                      ).map(([navKey, label]) => {
+                      {(['rail', 'expanded', 'hidden'] as const).map((navKey) => {
                         const active = appearance.defaultNavState === navKey
                         return (
                           <button
@@ -2530,7 +2639,7 @@ export function SettingsView({
                               fontWeight: active ? 600 : 400,
                             }}
                           >
-                            {label}
+                            {t(`settingsView.theme.nav.${navKey}`)}
                           </button>
                         )
                       })}
@@ -2539,7 +2648,7 @@ export function SettingsView({
 
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      截图对比画布默认底色
+                      {t('settingsView.theme.canvasToneLabel')}
                     </div>
                     <div
                       className="inline-flex items-center rounded-md border p-0.5"
@@ -2548,14 +2657,7 @@ export function SettingsView({
                         background: 'var(--askify-raised)',
                       }}
                     >
-                      {(
-                        [
-                          ['auto', '随主题'],
-                          ['light', '浅白底'],
-                          ['dark', '深黑底'],
-                          ['checker', '棋盘格'],
-                        ] as const
-                      ).map(([toneKey, label]) => {
+                      {(['auto', 'light', 'dark', 'checker'] as const).map((toneKey) => {
                         const active = appearance.defaultCanvasTone === toneKey
                         return (
                           <button
@@ -2571,7 +2673,7 @@ export function SettingsView({
                               fontWeight: active ? 600 : 400,
                             }}
                           >
-                            {label}
+                            {t(`settingsView.theme.canvasTone.${toneKey}`)}
                           </button>
                         )
                       })}
@@ -2598,14 +2700,14 @@ export function SettingsView({
             >
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Type className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>字体与阅读排版（本机独立生效）</span>
+                <span>{t('settingsView.typography.title')}</span>
               </div>
 
               <div className="space-y-4 text-xs">
                 {/* 1. 界面整体缩放 */}
                 <div>
                   <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    界面整体字号缩放
+                    {t('settingsView.typography.fontScaleLabel')}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {UI_FONT_SCALE_OPTIONS.map((opt) => {
@@ -2650,7 +2752,7 @@ export function SettingsView({
                 >
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      Markdown 文档阅读字号（任务抽屉 / Spec / 报告）
+                      {t('settingsView.typography.mdFontSizeLabel')}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {MARKDOWN_FONT_SIZE_OPTIONS.map((sz) => {
@@ -2670,7 +2772,7 @@ export function SettingsView({
                               fontWeight: active ? 600 : 400,
                             }}
                           >
-                            {sz}px{sz === 14 ? ' 默认' : ''}
+                            {sz}px{sz === 14 ? t('settingsView.typography.defaultTag') : ''}
                           </button>
                         )
                       })}
@@ -2679,7 +2781,7 @@ export function SettingsView({
 
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      Markdown 行距与阅读版式
+                      {t('settingsView.typography.mdLayoutLabel')}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <div
@@ -2689,13 +2791,7 @@ export function SettingsView({
                           background: 'var(--askify-raised)',
                         }}
                       >
-                        {(
-                          [
-                            ['compact', '紧凑'],
-                            ['normal', '标准'],
-                            ['relaxed', '舒展'],
-                          ] as const
-                        ).map(([lhKey, label]) => {
+                        {(['compact', 'normal', 'relaxed'] as const).map((lhKey) => {
                           const active = appearance.markdownLineHeight === lhKey
                           return (
                             <button
@@ -2713,7 +2809,7 @@ export function SettingsView({
                                 fontWeight: active ? 600 : 400,
                               }}
                             >
-                              {label}
+                              {t(`settingsView.typography.lineHeight.${lhKey}`)}
                             </button>
                           )
                         })}
@@ -2726,12 +2822,7 @@ export function SettingsView({
                           background: 'var(--askify-raised)',
                         }}
                       >
-                        {(
-                          [
-                            ['readable', '最佳列宽 (76ch)'],
-                            ['full', '铺满宽度'],
-                          ] as const
-                        ).map(([wKey, label]) => {
+                        {(['readable', 'full'] as const).map((wKey) => {
                           const active = appearance.markdownWidth === wKey
                           return (
                             <button
@@ -2747,7 +2838,7 @@ export function SettingsView({
                                 fontWeight: active ? 600 : 400,
                               }}
                             >
-                              {label}
+                              {t(`settingsView.typography.width.${wKey}`)}
                             </button>
                           )
                         })}
@@ -2760,7 +2851,7 @@ export function SettingsView({
                         checked={appearance.markdownCodeWrap}
                         onChange={(e) => patchAppearance({ markdownCodeWrap: e.target.checked })}
                       />
-                      <span>代码块自动换行（关闭时支持横向滚动）</span>
+                      <span>{t('settingsView.typography.codeWrapLabel')}</span>
                     </label>
                   </div>
                 </div>
@@ -2776,7 +2867,7 @@ export function SettingsView({
                       className="block font-medium"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      界面与正文字体族
+                      {t('settingsView.typography.uiFontLabel')}
                     </label>
                     <select
                       id="ui-font-preset"
@@ -2816,7 +2907,7 @@ export function SettingsView({
                               customUiFont: sanitizeCustomFontName(e.target.value),
                             })
                           }
-                          placeholder="输入本机已安装字体名，例如 LXGW WenKai 或 HarmonyOS Sans"
+                          placeholder={t('settingsView.typography.customUiPlaceholder')}
                           className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -2826,7 +2917,7 @@ export function SettingsView({
                         />
                         <div className="flex flex-wrap items-center gap-1">
                           <span className="text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                            快捷填入：
+                            {t('settingsView.typography.quickFillLabel')}
                           </span>
                           {CUSTOM_UI_FONT_SUGGESTIONS.map((fname) => (
                             <button
@@ -2863,7 +2954,7 @@ export function SettingsView({
                       className="block font-medium"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      代码与等宽字体族
+                      {t('settingsView.typography.monoFontLabel')}
                     </label>
                     <select
                       id="mono-font-preset"
@@ -2903,7 +2994,7 @@ export function SettingsView({
                               customMonoFont: sanitizeCustomFontName(e.target.value),
                             })
                           }
-                          placeholder="输入本机已安装等宽字体名，例如 Maple Mono NF CN"
+                          placeholder={t('settingsView.typography.customMonoPlaceholder')}
                           className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -2913,7 +3004,7 @@ export function SettingsView({
                         />
                         <div className="flex flex-wrap items-center gap-1">
                           <span className="text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                            快捷填入：
+                            {t('settingsView.typography.quickFillLabel')}
                           </span>
                           {CUSTOM_MONO_FONT_SUGGESTIONS.map((fname) => (
                             <button
@@ -2958,23 +3049,10 @@ export function SettingsView({
             >
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Keyboard className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>提交快捷键与键盘操作（全端自动同步）</span>
+                <span>{t('settingsView.shortcuts.title')}</span>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {(
-                  [
-                    [
-                      'ctrl_enter',
-                      'Ctrl / ⌘ + Enter 提交（默认防误触）',
-                      'Enter 换行，Ctrl/⌘+Enter 通过，Ctrl/⌘+Shift+Enter 打回修改',
-                    ],
-                    [
-                      'enter',
-                      'Enter 直接提交（高频连审模式）',
-                      'Enter 通过，Shift+Enter 换行，Ctrl/⌘+Shift+Enter 打回修改',
-                    ],
-                  ] as const
-                ).map(([key, title, desc]) => {
+                {(['ctrl_enter', 'enter'] as const).map((key) => {
                   const active = submitShortcut === key
                   return (
                     <button
@@ -2991,13 +3069,13 @@ export function SettingsView({
                         className="text-xs font-semibold"
                         style={{ color: 'var(--askify-text)' }}
                       >
-                        {title}
+                        {t(`settingsView.shortcuts.modes.${key}.title`)}
                       </div>
                       <div
                         className="mt-1 text-[0.82rem] leading-snug"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        {desc}
+                        {t(`settingsView.shortcuts.modes.${key}.desc`)}
                       </div>
                     </button>
                   )
@@ -3007,15 +3085,15 @@ export function SettingsView({
                 className="font-mono-tabular mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[0.79rem]"
                 style={{ color: 'var(--askify-muted)' }}
               >
-                <span>非输入态快捷：</span>
-                <span>A 通过</span>
-                <span>C / R 聚焦批注</span>
-                <span>Q 队列</span>
-                <span>? 快捷键面板</span>
-                <span>F 沉浸全屏</span>
-                <span>Esc 退出沉浸</span>
-                <span>1–5 切对比视图</span>
-                <span>← / → 翻页</span>
+                <span>{t('settingsView.shortcuts.nonInputPrefix')}</span>
+                <span>{t('settingsView.shortcuts.approve')}</span>
+                <span>{t('settingsView.shortcuts.focusComment')}</span>
+                <span>{t('settingsView.shortcuts.queue')}</span>
+                <span>{t('settingsView.shortcuts.shortcutsPanel')}</span>
+                <span>{t('settingsView.shortcuts.immersive')}</span>
+                <span>{t('settingsView.shortcuts.exitImmersive')}</span>
+                <span>{t('settingsView.shortcuts.switchCompare')}</span>
+                <span>{t('settingsView.shortcuts.flipPage')}</span>
               </div>
             </section>
 
@@ -3028,11 +3106,11 @@ export function SettingsView({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Volume2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                  <span>提示音效（默认音量与触发开关全端同步，静音开关仅本机生效）</span>
+                  <span>{t('settingsView.sounds.title')}</span>
                 </div>
                 <label
                   className="flex cursor-pointer items-center gap-2 text-xs font-medium"
-                  title="仅影响当前设备，不影响其他浏览器或桌面端"
+                  title={t('settingsView.sounds.muteTitle')}
                 >
                   <input
                     type="checkbox"
@@ -3042,7 +3120,9 @@ export function SettingsView({
                     }
                   />
                   <span>
-                    {soundSettings.enabled ? '本机已开启（仅本机）' : '本机已静音（仅本机）'}
+                    {soundSettings.enabled
+                      ? t('settingsView.sounds.localEnabled')
+                      : t('settingsView.sounds.localMuted')}
                   </span>
                 </label>
               </div>
@@ -3052,7 +3132,7 @@ export function SettingsView({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-[200px] flex-1 items-center gap-3">
                     <span className="shrink-0" style={{ color: 'var(--askify-muted)' }}>
-                      默认音量（全端同步）
+                      {t('settingsView.sounds.defaultVolumeLabel')}
                     </span>
                     <input
                       type="range"
@@ -3106,7 +3186,9 @@ export function SettingsView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span style={{ color: 'var(--askify-muted)' }}>一键套用内置风格：</span>
+                    <span style={{ color: 'var(--askify-muted)' }}>
+                      {t('settingsView.sounds.applyPresetAllLabel')}
+                    </span>
                     {BUILTIN_SOUND_PRESETS.map((p) => (
                       <button
                         key={p.key}
@@ -3121,7 +3203,7 @@ export function SettingsView({
                         }}
                         title={p.desc}
                       >
-                        {p.label.replace('（默认）', '')}
+                        {t(`settingsView.sounds.presetShort.${p.key}`)}
                       </button>
                     ))}
                   </div>
@@ -3161,13 +3243,13 @@ export function SettingsView({
                                 className="block font-semibold"
                                 style={{ color: 'var(--askify-text)' }}
                               >
-                                {slot.label}
+                                {t(`settingsView.sounds.slots.${slot.cue}.label`)}
                               </span>
                               <span
                                 className="mt-0.5 block text-[0.79rem] leading-snug"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
-                                {slot.desc}
+                                {t(`settingsView.sounds.slots.${slot.cue}.desc`)}
                               </span>
                             </span>
                           </label>
@@ -3185,7 +3267,7 @@ export function SettingsView({
                             }}
                           >
                             <Play className="h-3 w-3" />
-                            <span>试听</span>
+                            <span>{t('settingsView.sounds.previewBtn')}</span>
                           </button>
                         </div>
 
@@ -3200,7 +3282,9 @@ export function SettingsView({
                                 }}
                                 title={asset.filename || asset.blob_id || asset.url}
                               >
-                                自定义：{asset.filename || asset.blob_id || 'audio'}
+                                {t('settingsView.sounds.customLabel', {
+                                  name: asset.filename || asset.blob_id || 'audio',
+                                })}
                               </span>
                               <button
                                 type="button"
@@ -3214,7 +3298,7 @@ export function SettingsView({
                                 }}
                               >
                                 <RotateCcw className="h-3 w-3" />
-                                <span>恢复内置</span>
+                                <span>{t('settingsView.sounds.restoreBuiltinBtn')}</span>
                               </button>
                             </>
                           ) : (
@@ -3236,7 +3320,7 @@ export function SettingsView({
                             >
                               {BUILTIN_SOUND_PRESETS.map((p) => (
                                 <option key={p.key} value={p.key}>
-                                  内置 · {p.label}
+                                  {t('settingsView.sounds.builtinOption', { label: p.label })}
                                 </option>
                               ))}
                             </select>
@@ -3265,10 +3349,14 @@ export function SettingsView({
                               background: 'var(--askify-surface)',
                               color: 'var(--askify-text)',
                             }}
-                            title="上传 MP3 / WAV / OGG / M4A 音频（最大 5MB，自动存入对象存储跨端同步）"
+                            title={t('settingsView.sounds.uploadTitle')}
                           >
                             <Upload className="h-3 w-3" />
-                            <span>{isUploading ? '上传中…' : '上传音频'}</span>
+                            <span>
+                              {isUploading
+                                ? t('settingsView.sounds.uploading')
+                                : t('settingsView.sounds.uploadBtn')}
+                            </span>
                           </button>
                         </div>
                       </div>
@@ -3289,25 +3377,11 @@ export function SettingsView({
             >
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Route className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>三态决策路由（Responder）</span>
+                <span>{t('settingsView.routing.title')}</span>
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {(
-                  [
-                    ['manual', '人工审阅 (manual)', '新条目进入队列等待真人确认'],
-                    [
-                      'auto',
-                      '全自动规则 (auto)',
-                      '自动勾选推荐项或按预设文本回复（尊重 --require-human）',
-                    ],
-                    [
-                      'supervisor',
-                      '主 Agent 托管 (supervisor)',
-                      '保持 pending 由主 Agent 订阅代答或升级转人工',
-                    ],
-                  ] as const
-                ).map(([key, title, desc]) => {
+                {(['manual', 'auto', 'supervisor'] as const).map((key) => {
                   const active = draft.default_mode === key
                   return (
                     <button
@@ -3326,13 +3400,13 @@ export function SettingsView({
                         className="text-xs font-semibold"
                         style={{ color: 'var(--askify-text)' }}
                       >
-                        {title}
+                        {t(`settingsView.routing.modes.${key}.title`)}
                       </div>
                       <div
                         className="mt-1 text-[0.82rem] leading-snug"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        {desc}
+                        {t(`settingsView.routing.modes.${key}.desc`)}
                       </div>
                     </button>
                   )
@@ -3345,7 +3419,7 @@ export function SettingsView({
                     className="mb-1 block text-xs font-medium"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    全自动默认答复指令（auto_reply）
+                    {t('settingsView.routing.autoReplyLabel')}
                   </label>
                   <input
                     type="text"
@@ -3368,7 +3442,7 @@ export function SettingsView({
                       setDraft((prev) => ({ ...prev, auto_pick_recommended: e.target.checked }))
                     }
                   />
-                  <span>全自动模式下，若提问卡含 recommended 推荐选项则优先自动选中</span>
+                  <span>{t('settingsView.routing.autoPickRecommendedLabel')}</span>
                 </label>
               </div>
             </section>
@@ -3381,7 +3455,7 @@ export function SettingsView({
             >
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Sliders className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>多 Agent 并发队列调度（QueueConfig）</span>
+                <span>{t('settingsView.queue.title')}</span>
               </div>
 
               <div className="space-y-3 text-xs">
@@ -3390,7 +3464,7 @@ export function SettingsView({
                     className="mb-1 block font-medium"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    队列排序规则
+                    {t('settingsView.queue.orderLabel')}
                   </label>
                   <select
                     value={draft.queue.order}
@@ -3408,11 +3482,13 @@ export function SettingsView({
                     }}
                   >
                     <option value="priority_fifo">
-                      优先级降序 + 先到先得（推荐，避免早到的 Agent 饿死）
+                      {t('settingsView.queue.orders.priority_fifo')}
                     </option>
-                    <option value="priority_lifo">优先级降序 + 最新优先</option>
-                    <option value="fifo">纯先到先得（FIFO）</option>
-                    <option value="lifo">纯最新优先（LIFO）</option>
+                    <option value="priority_lifo">
+                      {t('settingsView.queue.orders.priority_lifo')}
+                    </option>
+                    <option value="fifo">{t('settingsView.queue.orders.fifo')}</option>
+                    <option value="lifo">{t('settingsView.queue.orders.lifo')}</option>
                   </select>
                 </div>
 
@@ -3427,7 +3503,7 @@ export function SettingsView({
                       }))
                     }
                   />
-                  <span>处理完当前条目后自动平滑切入队列下一条待处理项（连审不中断）</span>
+                  <span>{t('settingsView.queue.autoAdvanceLabel')}</span>
                 </label>
 
                 <label className="flex cursor-pointer items-center gap-2">
@@ -3441,7 +3517,7 @@ export function SettingsView({
                       }))
                     }
                   />
-                  <span>主 Agent 升级转人工的条目自动置顶</span>
+                  <span>{t('settingsView.queue.boostEscalatedLabel')}</span>
                 </label>
 
                 <label className="flex cursor-pointer items-center gap-2">
@@ -3455,7 +3531,7 @@ export function SettingsView({
                       }))
                     }
                   />
-                  <span>阻塞式 Ask 提问未显式传优先级时自动提权为 high</span>
+                  <span>{t('settingsView.queue.boostAskLabel')}</span>
                 </label>
               </div>
 
@@ -3471,11 +3547,11 @@ export function SettingsView({
                   }}
                 >
                   <Check className="h-3.5 w-3.5" />
-                  <span>{saving ? '保存中…' : '保存路由与队列设置'}</span>
+                  <span>{saving ? t('common.saving') : t('settingsView.queue.saveBtn')}</span>
                 </button>
                 {savedNotice && (
                   <span className="text-xs font-medium" style={{ color: 'var(--askify-positive)' }}>
-                    已同步并持久化
+                    {t('settingsView.queue.savedNotice')}
                   </span>
                 )}
               </div>
@@ -3489,13 +3565,11 @@ export function SettingsView({
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-xs font-semibold">
-                    AGENTS.md / CLAUDE.md 极简接入提示词（2 行）
-                  </span>
+                  <span className="text-xs font-semibold">{t('settingsView.prompt.title')}</span>
                   <p className="mt-0.5 text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    平时不占上下文，Agent 调用时按需执行{' '}
+                    {t('settingsView.prompt.descPrefix')}{' '}
                     <code className="font-mono-tabular">askify guide</code>{' '}
-                    获取与当前版本一致的命令示例与等待策略。
+                    {t('settingsView.prompt.descSuffix')}
                   </p>
                 </div>
                 <button
@@ -3509,7 +3583,9 @@ export function SettingsView({
                   }}
                 >
                   {copiedPrompt ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  <span>{copiedPrompt ? '已复制' : '复制模板'}</span>
+                  <span>
+                    {copiedPrompt ? t('common.copied') : t('settingsView.prompt.copyBtn')}
+                  </span>
                 </button>
               </div>
               <pre
@@ -3520,14 +3596,14 @@ export function SettingsView({
                   color: 'var(--askify-text)',
                 }}
               >
-                {PROMPT_TEMPLATE}
+                {promptTemplate}
               </pre>
             </section>
           </div>
 
           {/* 宽屏右侧吸顶目录大纲（TOC） */}
           <aside
-            aria-label="页面大纲"
+            aria-label={t('settingsView.toc.asideAria')}
             className="sticky top-0 hidden w-44 shrink-0 flex-col gap-3 pt-1 lg:flex"
           >
             <div
@@ -3538,7 +3614,7 @@ export function SettingsView({
                 className="mb-2 px-1.5 text-[0.79rem] font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--askify-muted)' }}
               >
-                设置目录
+                {t('settingsView.toc.title')}
               </div>
               <nav className="flex flex-col gap-0.5 text-xs">
                 {tocSections.map((sec) => {
@@ -3574,7 +3650,7 @@ export function SettingsView({
                   style={{ color: 'var(--askify-muted)' }}
                 >
                   <ArrowUp className="h-3 w-3" />
-                  <span>回到顶部</span>
+                  <span>{t('settingsView.toc.backToTop')}</span>
                 </button>
               </div>
             </div>

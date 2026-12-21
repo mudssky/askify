@@ -15,6 +15,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { resolveCandidateUrl } from '../lib/api'
 import type { Candidate, CanvasWellTone, CompareViewMode, Item } from '../lib/types'
 import {
@@ -56,6 +57,7 @@ export function CompareStage({
   onCanvasToneChange,
   onToggleImmersive,
 }: CompareStageProps) {
+  const { t } = useTranslation()
   const candidates = item.candidates ?? []
   const stageMode = detectStageMode(item)
 
@@ -159,7 +161,7 @@ export function CompareStage({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          title="标星候选"
+          title={t('compare.starTitle')}
           onClick={() => onToggleStar(cand.id)}
           className="inline-flex h-7 items-center gap-1 rounded border px-2 text-xs transition-colors"
           style={{
@@ -169,12 +171,12 @@ export function CompareStage({
           }}
         >
           <Star className="h-3 w-3" />
-          {!compactButtons && <span>{starred ? '已标星' : '标星'}</span>}
+          {!compactButtons && <span>{starred ? t('compare.starred') : t('compare.star')}</span>}
         </button>
 
         <button
           type="button"
-          title="排除此方案（变暗保留）"
+          title={t('compare.eliminateTitle')}
           onClick={() => onToggleEliminate(cand.id)}
           className="inline-flex h-7 items-center gap-1 rounded border px-2 text-xs transition-colors"
           style={{
@@ -184,7 +186,9 @@ export function CompareStage({
           }}
         >
           <EyeOff className="h-3 w-3" />
-          {!compactButtons && <span>{dropped ? '恢复' : '排除'}</span>}
+          {!compactButtons && (
+            <span>{dropped ? t('compare.restore') : t('compare.eliminate')}</span>
+          )}
         </button>
 
         <button
@@ -198,7 +202,7 @@ export function CompareStage({
           }}
         >
           <Check className="h-3 w-3" />
-          <span>{picked ? '已选定' : '选它'}</span>
+          <span>{picked ? t('compare.selected') : t('compare.pick')}</span>
         </button>
       </div>
     )
@@ -208,14 +212,14 @@ export function CompareStage({
     <div
       className="inline-flex items-center rounded-md border p-0.5 text-[0.82rem]"
       style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-      title="独立切换画布背景底色"
+      title={t('compare.canvasToneTitle')}
     >
       {(
         [
-          ['auto', '自动'],
-          ['light', '浅底'],
-          ['dark', '深底'],
-          ['checker', '棋盘'],
+          ['auto', t('compare.canvasTone.auto')],
+          ['light', t('compare.canvasTone.light')],
+          ['dark', t('compare.canvasTone.dark')],
+          ['checker', t('compare.canvasTone.checker')],
         ] as const
       ).map(([tone, label]) => {
         const active = canvasTone === tone
@@ -259,7 +263,7 @@ export function CompareStage({
             <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
               {viewMode === 'flip'
                 ? `${flipIndex + 1}/${candidates.length}`
-                : `${candidates.length} 项`}
+                : t('common.items', { count: candidates.length })}
             </span>
           )}
           <button
@@ -269,7 +273,7 @@ export function CompareStage({
             style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
           >
             <Minimize2 className="h-3 w-3" />
-            <span>退出沉浸 (Esc)</span>
+            <span>{t('compare.exitImmersive')}</span>
           </button>
         </div>
       )}
@@ -310,7 +314,7 @@ export function CompareStage({
                   className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                   style={{ background: 'var(--askify-warning-bg)', color: 'var(--askify-warning)' }}
                 >
-                  主 Agent 转人工
+                  {t('compare.escalatedBadge')}
                 </span>
               )}
             </div>
@@ -330,11 +334,11 @@ export function CompareStage({
               >
                 {(
                   [
-                    ['grid', '网格', Grid2x2, '1'],
-                    ['flip', '翻页', ArrowRight, '2'],
-                    ['vsnap', '一滚一屏', MoveVertical, '3'],
-                    ['hsnap', '横向画廊', GalleryHorizontal, '4'],
-                    ['pk', '卷帘 PK', Columns2, '5'],
+                    ['grid', t('compare.viewMode.grid'), Grid2x2, '1'],
+                    ['flip', t('compare.viewMode.flip'), ArrowRight, '2'],
+                    ['vsnap', t('compare.viewMode.vsnap'), MoveVertical, '3'],
+                    ['hsnap', t('compare.viewMode.hsnap'), GalleryHorizontal, '4'],
+                    ['pk', t('compare.viewMode.pk'), Columns2, '5'],
                   ] as const
                 ).map(([modeKey, label, Icon, hotkey]) => {
                   const active = viewMode === modeKey
@@ -342,7 +346,7 @@ export function CompareStage({
                     <button
                       key={modeKey}
                       type="button"
-                      title={`${label}（快捷键 ${hotkey}）`}
+                      title={t('compare.viewModeTitle', { label, hotkey })}
                       onClick={() => setViewMode(modeKey)}
                       className="inline-flex items-center gap-1 rounded px-2 py-1 transition-colors"
                       style={{
@@ -383,7 +387,7 @@ export function CompareStage({
                   }}
                 >
                   <Columns2 className="h-3.5 w-3.5" />
-                  <span>并排</span>
+                  <span>{t('compare.pkSide')}</span>
                 </button>
                 <button
                   type="button"
@@ -398,7 +402,7 @@ export function CompareStage({
                   }}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>卷帘</span>
+                  <span>{t('compare.pkWipe')}</span>
                 </button>
               </div>
             )}
@@ -413,7 +417,7 @@ export function CompareStage({
                     onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
                     className="inline-flex h-7 w-7 items-center justify-center rounded border"
                     style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-                    title="缩小"
+                    title={t('compare.zoomOut')}
                   >
                     <ZoomOut className="h-3.5 w-3.5" />
                   </button>
@@ -428,7 +432,7 @@ export function CompareStage({
                     onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
                     className="inline-flex h-7 w-7 items-center justify-center rounded border"
                     style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-                    title="放大"
+                    title={t('compare.zoomIn')}
                   >
                     <ZoomIn className="h-3.5 w-3.5" />
                   </button>
@@ -447,7 +451,7 @@ export function CompareStage({
                   color: 'var(--askify-muted)',
                 }}
               >
-                {gridCols} 列
+                {t('compare.gridCols', { count: gridCols })}
               </button>
             )}
 
@@ -463,10 +467,10 @@ export function CompareStage({
                   background: 'var(--askify-surface)',
                   color: 'var(--askify-text)',
                 }}
-                title="漫画沉浸全屏模式（快捷键 F）"
+                title={t('compare.immersiveTitle')}
               >
                 <Maximize2 className="h-3.5 w-3.5" />
-                <span>沉浸 (F)</span>
+                <span>{t('compare.immersiveBtn')}</span>
               </button>
             )}
           </div>
@@ -495,9 +499,7 @@ export function CompareStage({
               className="mx-auto max-w-2xl rounded-xl border p-5"
               style={{ background: 'var(--askify-surface)', borderColor: 'var(--askify-border)' }}
             >
-              <MarkdownView
-                content={item.summary || '该条目未附带候选文件，可直接审阅后提交反馈。'}
-              />
+              <MarkdownView content={item.summary || t('compare.noCandidatesFallback')} />
             </div>
           </div>
         )}
@@ -571,7 +573,7 @@ export function CompareStage({
                       }}
                       className="aspect-[16/10] w-full cursor-pointer overflow-hidden border-b"
                       style={{ borderColor: 'var(--askify-border)' }}
-                      title="点击放大进入漫画翻页模式"
+                      title={t('compare.clickToFlipTitle')}
                     >
                       <PrototypeFrame
                         item={item}
@@ -619,7 +621,7 @@ export function CompareStage({
           <div className="relative flex h-full items-center justify-center px-4 py-3 sm:px-14">
             <button
               type="button"
-              aria-label="上一个方案"
+              aria-label={t('compare.prevCandidate')}
               onClick={() =>
                 setFlipIndex((idx) => (idx - 1 + candidates.length) % candidates.length)
               }
@@ -672,7 +674,7 @@ export function CompareStage({
 
             <button
               type="button"
-              aria-label="下一个方案"
+              aria-label={t('compare.nextCandidate')}
               onClick={() => setFlipIndex((idx) => (idx + 1) % candidates.length)}
               className="group absolute bottom-0 right-0 top-0 z-10 flex w-12 items-center justify-end pr-3 opacity-35 transition-opacity hover:opacity-100 sm:w-16"
             >
@@ -766,13 +768,15 @@ export function CompareStage({
               {stageMode === 'multi' && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span style={{ color: 'var(--askify-muted)' }}>左侧方案</span>
+                    <span style={{ color: 'var(--askify-muted)' }}>
+                      {t('compare.leftCandidate')}
+                    </span>
                     <SearchableSelect
-                      ariaLabel="选择左侧对比方案"
+                      ariaLabel={t('compare.selectLeftAria')}
                       value={pkLeft.id}
                       onChange={setPkLeftId}
-                      searchPlaceholder="搜索候选方案名称或备注…"
-                      emptyText="未找到匹配方案"
+                      searchPlaceholder={t('compare.searchCandidatePlaceholder')}
+                      emptyText={t('compare.noMatchingCandidate')}
                       options={candidates.map((c) => ({
                         value: c.id,
                         label: c.label,
@@ -782,13 +786,13 @@ export function CompareStage({
                       triggerClassName="h-7 max-w-[220px]"
                       popoverClassName="w-[280px]"
                     />
-                    <span style={{ color: 'var(--askify-muted)' }}>VS 右侧</span>
+                    <span style={{ color: 'var(--askify-muted)' }}>{t('compare.vsRight')}</span>
                     <SearchableSelect
-                      ariaLabel="选择右侧对比方案"
+                      ariaLabel={t('compare.selectRightAria')}
                       value={pkRight.id}
                       onChange={setPkRightId}
-                      searchPlaceholder="搜索候选方案名称或备注…"
-                      emptyText="未找到匹配方案"
+                      searchPlaceholder={t('compare.searchCandidatePlaceholder')}
+                      emptyText={t('compare.noMatchingCandidate')}
                       options={candidates.map((c) => ({
                         value: c.id,
                         label: c.label,
@@ -821,7 +825,7 @@ export function CompareStage({
                               : 'var(--askify-muted)',
                         }}
                       >
-                        并排
+                        {t('compare.pkSide')}
                       </button>
                       <button
                         type="button"
@@ -836,7 +840,7 @@ export function CompareStage({
                               : 'var(--askify-muted)',
                         }}
                       >
-                        卷帘
+                        {t('compare.pkWipe')}
                       </button>
                     </div>
                   )}
@@ -930,10 +934,10 @@ export function CompareStage({
                           winnerId === pkLeft.id ? 'var(--askify-accent)' : 'var(--askify-text)',
                       }}
                     >
-                      选左侧：{pkLeft.label}
+                      {t('compare.pickLeft', { label: pkLeft.label })}
                     </button>
                     <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
-                      卷帘位置 {wipePercent}%
+                      {t('compare.wipePosition', { percent: wipePercent })}
                     </span>
                     <button
                       type="button"
@@ -950,7 +954,7 @@ export function CompareStage({
                           winnerId === pkRight.id ? 'var(--askify-accent)' : 'var(--askify-text)',
                       }}
                     >
-                      选右侧：{pkRight.label}
+                      {t('compare.pickRight', { label: pkRight.label })}
                     </button>
                   </div>
                 </div>
@@ -982,7 +986,7 @@ export function CompareStage({
                             }}
                           >
                             <Check className="h-3 w-3" />
-                            <span>{picked ? '已选定' : '选此项'}</span>
+                            <span>{picked ? t('compare.selected') : t('compare.pickThis')}</span>
                           </button>
                         </div>
                         <div className="min-h-0 flex-1">

@@ -15,12 +15,15 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AppRoute } from '../lib/navigation'
 import type { Item, WorkspaceSummary } from '../lib/types'
 
+export type CommandPaletteGroup = 'items' | 'workspaces' | 'navigation' | 'actions'
+
 export interface CommandPaletteAction {
   id: string
-  group: '条目' | '工作区' | '导航' | '快捷操作'
+  group: CommandPaletteGroup
   title: string
   subtitle?: string
   badge?: string
@@ -104,10 +107,21 @@ export function CommandPaletteModal({
   onCheckUpdate,
   onOpenShortcuts,
 }: CommandPaletteModalProps) {
+  const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+
+  const groupLabels: Record<CommandPaletteGroup, string> = useMemo(
+    () => ({
+      items: t('commandPalette.groups.items'),
+      workspaces: t('commandPalette.groups.workspaces'),
+      navigation: t('commandPalette.groups.navigation'),
+      actions: t('commandPalette.groups.actions'),
+    }),
+    [t],
+  )
 
   useEffect(() => {
     if (!open) {
@@ -127,11 +141,13 @@ export function CommandPaletteModal({
     // 1. 高频快捷操作
     cmds.push({
       id: 'act-copy-link',
-      group: '快捷操作',
-      title: '复制当前页面 Web 链接',
-      subtitle: isDesktopShell ? '自动映射为可分享的服务端真实地址' : '复制当前视图深链 URL',
+      group: 'actions',
+      title: t('commandPalette.actions.copyLink.title'),
+      subtitle: isDesktopShell
+        ? t('commandPalette.actions.copyLink.subtitleDesktop')
+        : t('commandPalette.actions.copyLink.subtitleWeb'),
       shortcut: 'Ctrl+L',
-      keywords: 'copy link url share web 复制 链接 分享',
+      keywords: t('commandPalette.actions.copyLink.keywords'),
       icon: 'copy',
       run: () => onCopyWebLink(),
     })
@@ -139,10 +155,10 @@ export function CommandPaletteModal({
     if (isDesktopShell && onOpenInBrowser) {
       cmds.push({
         id: 'act-open-browser',
-        group: '快捷操作',
-        title: '在默认浏览器中打开当前页面',
-        subtitle: '用系统浏览器打开对应 Web 地址',
-        keywords: 'open browser external web 浏览器 打开 外部',
+        group: 'actions',
+        title: t('commandPalette.actions.openBrowser.title'),
+        subtitle: t('commandPalette.actions.openBrowser.subtitle'),
+        keywords: t('commandPalette.actions.openBrowser.keywords'),
         icon: 'external',
         run: () => onOpenInBrowser(),
       })
@@ -150,10 +166,10 @@ export function CommandPaletteModal({
 
     cmds.push({
       id: 'act-refresh',
-      group: '快捷操作',
-      title: '刷新当前视图数据',
-      subtitle: '重新拉取待审队列、历史记录与工作区状态',
-      keywords: 'refresh reload sync 刷新 重载',
+      group: 'actions',
+      title: t('commandPalette.actions.refresh.title'),
+      subtitle: t('commandPalette.actions.refresh.subtitle'),
+      keywords: t('commandPalette.actions.refresh.keywords'),
       icon: 'refresh',
       run: () => onRefresh(),
     })
@@ -161,10 +177,10 @@ export function CommandPaletteModal({
     if (isDesktopShell && onReleaseMemory) {
       cmds.push({
         id: 'act-release-mem',
-        group: '快捷操作',
-        title: '释放桌面端后台闲置内存',
-        subtitle: '回收隐藏弹窗 WebView 并归还 Go 空闲堆内存',
-        keywords: 'memory gc release 内存 释放 清理',
+        group: 'actions',
+        title: t('commandPalette.actions.releaseMemory.title'),
+        subtitle: t('commandPalette.actions.releaseMemory.subtitle'),
+        keywords: t('commandPalette.actions.releaseMemory.keywords'),
         icon: 'memory',
         run: () => onReleaseMemory(),
       })
@@ -173,10 +189,10 @@ export function CommandPaletteModal({
     if (isDesktopShell && onCheckUpdate) {
       cmds.push({
         id: 'act-check-update',
-        group: '快捷操作',
-        title: '检查桌面端更新',
-        subtitle: '向控制面查询最新版本桌面客户端',
-        keywords: 'update upgrade version 更新 升级 版本',
+        group: 'actions',
+        title: t('commandPalette.actions.checkUpdate.title'),
+        subtitle: t('commandPalette.actions.checkUpdate.subtitle'),
+        keywords: t('commandPalette.actions.checkUpdate.keywords'),
         icon: 'update',
         run: () => onCheckUpdate(),
       })
@@ -184,10 +200,10 @@ export function CommandPaletteModal({
 
     cmds.push({
       id: 'act-shortcuts',
-      group: '快捷操作',
-      title: '查看快捷键速查表',
+      group: 'actions',
+      title: t('commandPalette.actions.shortcuts.title'),
       shortcut: '?',
-      keywords: 'shortcut keymap help 快捷键 帮助',
+      keywords: t('commandPalette.actions.shortcuts.keywords'),
       icon: 'shortcut',
       run: () => onOpenShortcuts(),
     })
@@ -196,34 +212,34 @@ export function CommandPaletteModal({
     cmds.push(
       {
         id: 'nav-workbench',
-        group: '导航',
-        title: '前往 · 审阅比选工作台',
-        keywords: 'workbench ask review 审阅 比选 提问 工作台',
+        group: 'navigation',
+        title: t('commandPalette.nav.workbench.title'),
+        keywords: t('commandPalette.nav.workbench.keywords'),
         icon: 'item-pending',
         run: () => onNavigate({ tab: 'workbench', itemId: null }),
       },
       {
         id: 'nav-history',
-        group: '导航',
-        title: '前往 · 历史检索',
-        keywords: 'history search archive 历史 检索 归档',
+        group: 'navigation',
+        title: t('commandPalette.nav.history.title'),
+        keywords: t('commandPalette.nav.history.keywords'),
         icon: 'tab',
         run: () => onNavigate({ tab: 'history' }),
       },
       {
         id: 'nav-artifacts',
-        group: '导航',
-        title: '前往 · 产物库',
-        subtitle: '分类浏览、检索与跨条目对比截图、原型、文档与代码产物',
-        keywords: 'artifacts library files prototypes docs 产物 产物库 原型 交付 文档',
+        group: 'navigation',
+        title: t('commandPalette.nav.artifacts.title'),
+        subtitle: t('commandPalette.nav.artifacts.subtitle'),
+        keywords: t('commandPalette.nav.artifacts.keywords'),
         icon: 'artifacts',
         run: () => onNavigate({ tab: 'artifacts', artifactId: null }),
       },
       {
         id: 'nav-settings',
-        group: '导航',
-        title: '前往 · 路由与设置',
-        keywords: 'settings preferences routing mode 设置 偏好 路由 桌面',
+        group: 'navigation',
+        title: t('commandPalette.nav.settings.title'),
+        keywords: t('commandPalette.nav.settings.keywords'),
         icon: 'settings',
         run: () => onNavigate({ tab: 'settings' }),
       },
@@ -234,22 +250,24 @@ export function CommandPaletteModal({
       const wsLabel = ws.name || ws.id
       cmds.push({
         id: `ws-tasks-${ws.id}`,
-        group: '工作区',
-        title: `工作区 · ${wsLabel}（任务看板）`,
+        group: 'workspaces',
+        title: t('commandPalette.workspace.tasksTitle', { name: wsLabel }),
         subtitle: ws.rel_path || ws.id,
-        badge: `${ws.active_tasks} 进行中`,
-        keywords: `workspace tasks board ${ws.id} ${wsLabel} ${ws.rel_path ?? ''} 工作区 任务 看板`,
+        badge: t('commandPalette.workspace.activeTasksBadge', { count: ws.active_tasks }),
+        keywords: `${ws.id} ${wsLabel} ${ws.rel_path ?? ''} ${t('commandPalette.workspace.tasksKeywords')}`,
         icon: 'workspace',
         run: () => onNavigate({ tab: 'workspaces', wsId: ws.id, wsSub: 'tasks' }),
       })
       if ((ws.roadmap_count ?? 0) > 0) {
         cmds.push({
           id: `ws-roadmap-${ws.id}`,
-          group: '工作区',
-          title: `路线图 · ${wsLabel}`,
-          subtitle: `${ws.roadmap_count} 条路线图`,
-          badge: '路线图',
-          keywords: `roadmap milestone ${ws.id} ${wsLabel} 路线图 里程碑`,
+          group: 'workspaces',
+          title: t('commandPalette.workspace.roadmapTitle', { name: wsLabel }),
+          subtitle: t('commandPalette.workspace.roadmapSubtitle', {
+            count: ws.roadmap_count ?? 0,
+          }),
+          badge: t('commandPalette.workspace.roadmapBadge'),
+          keywords: `${ws.id} ${wsLabel} ${t('commandPalette.workspace.roadmapKeywords')}`,
           icon: 'roadmap',
           run: () => onNavigate({ tab: 'workspaces', wsId: ws.id, wsSub: 'roadmaps' }),
         })
@@ -266,10 +284,14 @@ export function CommandPaletteModal({
       const pending = it.status === 'pending'
       cmds.push({
         id: `item-${it.id}`,
-        group: '条目',
+        group: 'items',
         title: it.title || it.id,
         subtitle: `${it.id}${it.project ? ` · ${it.project}` : ''}${it.host ? ` · ${it.host}` : ''}`,
-        badge: pending ? '待审' : it.status === 'answered' ? '已回复' : it.status,
+        badge: pending
+          ? t('commandPalette.itemBadge.pending')
+          : it.status === 'answered'
+            ? t('commandPalette.itemBadge.answered')
+            : it.status,
         keywords: `${it.id} ${it.title} ${it.project ?? ''} ${it.host ?? ''} ${it.summary ?? ''} ${it.kind}`,
         icon: pending ? 'item-pending' : 'item-done',
         run: () => onNavigate({ tab: 'workbench', itemId: it.id }),
@@ -288,6 +310,7 @@ export function CommandPaletteModal({
     onReleaseMemory,
     onCheckUpdate,
     onOpenShortcuts,
+    t,
   ])
 
   const filtered = useMemo(() => {
@@ -298,11 +321,12 @@ export function CommandPaletteModal({
     const terms = q.split(/\s+/).filter(Boolean)
     return allCommands
       .filter((cmd) => {
-        const hay = `${cmd.title} ${cmd.subtitle ?? ''} ${cmd.group} ${cmd.keywords}`.toLowerCase()
-        return terms.every((t) => hay.includes(t))
+        const hay =
+          `${cmd.title} ${cmd.subtitle ?? ''} ${groupLabels[cmd.group]} ${cmd.group} ${cmd.keywords}`.toLowerCase()
+        return terms.every((term) => hay.includes(term))
       })
       .slice(0, 24)
-  }, [allCommands, query])
+  }, [allCommands, groupLabels, query])
 
   useEffect(() => {
     setActiveIndex(0)
@@ -338,7 +362,7 @@ export function CommandPaletteModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="快捷跳转与命令面板"
+      aria-label={t('commandPalette.dialogAria')}
     >
       <div
         className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-xl border shadow-2xl"
@@ -375,7 +399,7 @@ export function CommandPaletteModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索待审/历史条目、工作区、路线图或快捷命令…"
+            placeholder={t('commandPalette.searchPlaceholder')}
             className="w-full bg-transparent text-[0.9rem] outline-none"
             style={{ color: 'var(--askify-text)' }}
           />
@@ -397,7 +421,7 @@ export function CommandPaletteModal({
               className="px-4 py-10 text-center text-xs"
               style={{ color: 'var(--askify-muted)' }}
             >
-              没有匹配的条目、工作区或命令
+              {t('commandPalette.empty')}
             </div>
           ) : (
             filtered.map((cmd, idx) => {
@@ -411,7 +435,7 @@ export function CommandPaletteModal({
                       className="px-2.5 pb-1 pt-2 text-[0.72rem] font-semibold uppercase tracking-wide"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      {cmd.group}
+                      {groupLabels[cmd.group]}
                     </div>
                   )}
                   <button
@@ -482,8 +506,8 @@ export function CommandPaletteModal({
             color: 'var(--askify-muted)',
           }}
         >
-          <span>↑/↓ 移动 · Enter 执行</span>
-          <span>Ctrl+K 呼出 · Alt+←/→ 历史前进/后退</span>
+          <span>{t('commandPalette.footerNavHint')}</span>
+          <span>{t('commandPalette.footerShortcutHint')}</span>
         </div>
       </div>
     </div>

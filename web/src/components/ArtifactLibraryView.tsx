@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   createArtifact,
   deleteArtifact,
@@ -162,6 +163,7 @@ export function ArtifactLibraryView({
   onJumpToItem,
   onTotalChange,
 }: ArtifactLibraryViewProps) {
+  const { t } = useTranslation()
   const [artifacts, setArtifacts] = useState<ArtifactEntry[]>([])
   const [total, setTotal] = useState(0)
   const [facets, setFacets] = useState<ArtifactFacets>(EMPTY_FACETS)
@@ -269,7 +271,7 @@ export function ArtifactLibraryView({
         onTotalChange?.(res.facets.total_all)
         setErrorMsg(null)
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : '加载产物库失败')
+        setErrorMsg(err instanceof Error ? err.message : t('artifactLibrary.errLoadFailed'))
       } finally {
         if (!silent) {
           setLoading(false)
@@ -289,6 +291,7 @@ export function ArtifactLibraryView({
       dedup,
       sortOrder,
       onTotalChange,
+      t,
     ],
   )
 
@@ -353,7 +356,7 @@ export function ArtifactLibraryView({
 
   const toggleCompareEntry = (entry: ArtifactEntry) => {
     if (!isArtifactComparable(entry)) {
-      emitToast('该类型暂不支持并排视觉对比（支持图片 / HTML 原型 / Markdown）', 'info')
+      emitToast(t('artifactLibrary.toastNotComparable'), 'info')
       return
     }
     setCompareIds((prev) => {
@@ -361,7 +364,7 @@ export function ArtifactLibraryView({
         return prev.filter((id) => id !== entry.id)
       }
       if (prev.length >= 4) {
-        emitToast('跨条目对比最多同时选择 4 个产物', 'info')
+        emitToast(t('artifactLibrary.toastMaxCompare'), 'info')
         return prev
       }
       return [...prev, entry.id]
@@ -396,10 +399,10 @@ export function ArtifactLibraryView({
     if (mode === 'raw') {
       const url = resolvePublicPreviewUrl(entry, isDesktopShell, desktopStatus)
       if (!url) {
-        emitToast('该内联产物暂无独立文件直链，可复制产物库深链', 'info')
+        emitToast(t('artifactLibrary.toastInlineNoDirectLink'), 'info')
         return
       }
-      void copyToClipboard(url, '已复制产物直达预览链接')
+      void copyToClipboard(url, t('artifactLibrary.toastCopiedDirectLink'))
       return
     }
     const resolved = resolvePublicWebUrl(
@@ -412,7 +415,9 @@ export function ArtifactLibraryView({
     )
     void copyToClipboard(
       resolved.url,
-      resolved.mappedToRemote ? '已复制远端产物库深链' : '已复制产物库深链',
+      resolved.mappedToRemote
+        ? t('artifactLibrary.toastCopiedRemoteDeepLink')
+        : t('artifactLibrary.toastCopiedDeepLink'),
     )
   }
 
@@ -452,11 +457,14 @@ export function ArtifactLibraryView({
           pinned: true,
           source: 'web',
         })
-        emitToast('已收藏置顶至产物库', 'positive')
+        emitToast(t('artifactLibrary.toastPinnedToLibrary'), 'positive')
         setSelectedId(created.id)
         await loadArtifacts(true)
       } catch (err: unknown) {
-        emitToast(err instanceof Error ? err.message : '置顶失败', 'negative')
+        emitToast(
+          err instanceof Error ? err.message : t('artifactLibrary.errPinFailed'),
+          'negative',
+        )
       } finally {
         setMutatingId(null)
       }
@@ -466,10 +474,16 @@ export function ArtifactLibraryView({
     setMutatingId(entry.id)
     try {
       await updateArtifact(entry.standalone_id, { pinned: !entry.pinned })
-      emitToast(!entry.pinned ? '已置顶产物' : '已取消置顶', 'info')
+      emitToast(
+        !entry.pinned ? t('artifactLibrary.toastPinned') : t('artifactLibrary.toastUnpinned'),
+        'info',
+      )
       await loadArtifacts(true)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '更新置顶失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('artifactLibrary.errUpdatePinFailed'),
+        'negative',
+      )
     } finally {
       setMutatingId(null)
     }
@@ -481,12 +495,12 @@ export function ArtifactLibraryView({
     }
     const nextTitle = editTitleDraft.trim()
     if (!nextTitle) {
-      emitToast('产物标题不能为空', 'negative')
+      emitToast(t('artifactLibrary.toastTitleRequired'), 'negative')
       return
     }
     const nextTags = editTagsDraft
       .split(/[,，]/)
-      .map((t) => t.trim())
+      .map((tag) => tag.trim())
       .filter(Boolean)
     setMutatingId(entry.id)
     try {
@@ -495,10 +509,10 @@ export function ArtifactLibraryView({
         tags: nextTags,
       })
       setEditingMeta(false)
-      emitToast('已更新产物信息', 'positive')
+      emitToast(t('artifactLibrary.toastMetaUpdated'), 'positive')
       await loadArtifacts(true)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '保存失败', 'negative')
+      emitToast(err instanceof Error ? err.message : t('artifactLibrary.errSaveFailed'), 'negative')
     } finally {
       setMutatingId(null)
     }
@@ -511,14 +525,17 @@ export function ArtifactLibraryView({
     setMutatingId(entry.id)
     try {
       await deleteArtifact(entry.standalone_id)
-      emitToast('已移除独立产物记录', 'info')
+      emitToast(t('artifactLibrary.toastStandaloneRemoved'), 'info')
       if (selectedId === entry.id || selectedId === entry.standalone_id) {
         setSelectedId(null)
         onSelectArtifactRoute?.(null)
       }
       await loadArtifacts(true)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '删除失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('artifactLibrary.errDeleteFailed'),
+        'negative',
+      )
     } finally {
       setMutatingId(null)
     }
@@ -548,7 +565,7 @@ export function ArtifactLibraryView({
       let created: StandaloneArtifact
       if (uploadMode === 'file') {
         if (!uploadFile) {
-          setUploadError('请先选择一个本地文件')
+          setUploadError(t('artifactLibrary.errSelectFile'))
           return
         }
         const blobMeta = await uploadBlobFile(uploadFile)
@@ -568,7 +585,7 @@ export function ArtifactLibraryView({
       } else if (uploadMode === 'url') {
         const cleanUrl = uploadUrl.trim()
         if (!/^https?:\/\//i.test(cleanUrl)) {
-          setUploadError('请输入合法的 http:// 或 https:// 链接')
+          setUploadError(t('artifactLibrary.errInvalidUrl'))
           return
         }
         created = await createArtifact({
@@ -584,11 +601,11 @@ export function ArtifactLibraryView({
         })
       } else {
         if (!uploadInline.trim()) {
-          setUploadError('请输入 Markdown 或文本内容')
+          setUploadError(t('artifactLibrary.errInlineContentRequired'))
           return
         }
         created = await createArtifact({
-          title: uploadTitle.trim() || '内联文档笔记',
+          title: uploadTitle.trim() || t('artifactLibrary.defaultInlineTitle'),
           description: uploadDesc.trim() || undefined,
           kind: 'markdown',
           ref_type: 'inline',
@@ -600,7 +617,7 @@ export function ArtifactLibraryView({
         })
       }
 
-      emitToast(`已直推产物「${created.title}」`, 'positive')
+      emitToast(t('artifactLibrary.toastPushed', { title: created.title }), 'positive')
       setUploadOpen(false)
       resetUploadModal()
       setSelectedId(created.id)
@@ -608,7 +625,7 @@ export function ArtifactLibraryView({
       onSelectArtifactRoute?.(created.id)
       await loadArtifacts(true)
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : '推送产物失败')
+      setUploadError(err instanceof Error ? err.message : t('artifactLibrary.errPushFailed'))
     } finally {
       setUploading(false)
     }
@@ -647,10 +664,10 @@ export function ArtifactLibraryView({
 
   const tagOptions = useMemo(
     () =>
-      facets.tags.map((t) => ({
-        value: t.name,
-        label: `#${t.name}`,
-        meta: String(t.count),
+      facets.tags.map((tag) => ({
+        value: tag.name,
+        label: `#${tag.name}`,
+        meta: String(tag.count),
       })),
     [facets.tags],
   )
@@ -711,15 +728,18 @@ export function ArtifactLibraryView({
             <span
               className="font-mono-tabular hidden text-[0.75rem] xl:inline"
               style={{ color: 'var(--askify-muted)' }}
-              title="按当前范围汇总的已登记产物总占用"
+              title={t('artifactLibrary.totalUsageTitle')}
             >
-              {total} 项 · {formatBytes(facets.total_bytes)}
+              {t('artifactLibrary.totalUsageText', {
+                count: total,
+                size: formatBytes(facets.total_bytes),
+              })}
             </span>
 
             <button
               type="button"
               onClick={() => void loadArtifacts(false)}
-              title="刷新产物库"
+              title={t('artifactLibrary.refreshTitle')}
               className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors hover:opacity-85"
               style={{
                 borderColor: 'var(--askify-border)',
@@ -743,7 +763,7 @@ export function ArtifactLibraryView({
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>直推产物</span>
+              <span>{t('artifactLibrary.pushArtifact')}</span>
             </button>
           </div>
         </div>
@@ -759,7 +779,7 @@ export function ArtifactLibraryView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="检索标题、文件名、提问 ID、标签…"
+              placeholder={t('artifactLibrary.searchPlaceholder')}
               className="h-7 w-full rounded-md border pl-7 pr-2.5 text-xs outline-none"
               style={{
                 borderColor: 'var(--askify-control)',
@@ -770,7 +790,7 @@ export function ArtifactLibraryView({
           </div>
 
           <SearchableMultiSelect
-            label="来源"
+            label={t('artifactLibrary.filterSource')}
             options={sourceGroupOptions}
             values={sourceGroups}
             onChange={setSourceGroups}
@@ -778,7 +798,7 @@ export function ArtifactLibraryView({
           />
 
           <SearchableMultiSelect
-            label="采纳态"
+            label={t('artifactLibrary.filterAdoption')}
             options={adoptedOptions}
             values={adopted}
             onChange={setAdopted}
@@ -787,7 +807,7 @@ export function ArtifactLibraryView({
 
           {projectOptions.length > 0 && (
             <SearchableMultiSelect
-              label="项目"
+              label={t('artifactLibrary.filterProject')}
               options={projectOptions}
               values={projects}
               onChange={setProjects}
@@ -797,7 +817,7 @@ export function ArtifactLibraryView({
 
           {tagOptions.length > 0 && (
             <SearchableMultiSelect
-              label="标签"
+              label={t('artifactLibrary.filterTag')}
               options={tagOptions}
               values={tags}
               onChange={setTags}
@@ -811,9 +831,9 @@ export function ArtifactLibraryView({
             since={sinceDate}
             until={untilDate}
             hideFieldSelector={true}
-            fieldDisplayLabel="时间"
-            emptyScopeLabel="展示全部时间范围内的产物"
-            ariaLabel="产物时间筛选"
+            fieldDisplayLabel={t('artifactLibrary.filterTime')}
+            emptyScopeLabel={t('artifactLibrary.filterTimeEmptyScope')}
+            ariaLabel={t('artifactLibrary.filterTimeAria')}
             onChange={(patch) => {
               if (patch.timePreset !== undefined) setTimePreset(patch.timePreset)
               if (patch.since !== undefined) setSinceDate(patch.since)
@@ -824,7 +844,7 @@ export function ArtifactLibraryView({
           <button
             type="button"
             onClick={() => setDedup((v) => !v)}
-            title="开启时按相同内容 SHA-256（blob_id）折叠去重并汇总引用次数；关闭后逐次展开每次出现"
+            title={t('artifactLibrary.dedupTitle')}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
             style={{
               borderColor: dedup ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -834,13 +854,13 @@ export function ArtifactLibraryView({
             }}
           >
             <Layers className="h-3.5 w-3.5" />
-            <span>{dedup ? '去重聚合' : '逐次展开'}</span>
+            <span>{dedup ? t('artifactLibrary.dedupOn') : t('artifactLibrary.dedupOff')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setPinnedOnly((v) => !v)}
-            title="仅看置顶/定稿产物"
+            title={t('artifactLibrary.pinnedOnlyTitle')}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
             style={{
               borderColor: pinnedOnly ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -850,7 +870,7 @@ export function ArtifactLibraryView({
             }}
           >
             <Pin className="h-3 w-3" />
-            <span>置顶</span>
+            <span>{t('artifactLibrary.pin')}</span>
           </button>
 
           {hasActiveFilters && (
@@ -860,13 +880,13 @@ export function ArtifactLibraryView({
               className="h-7 rounded-md px-2 text-xs hover:underline"
               style={{ color: 'var(--askify-muted)' }}
             >
-              重置筛选
+              {t('artifactLibrary.resetFilters')}
             </button>
           )}
 
           <div className="ml-auto flex items-center gap-1.5">
             <select
-              aria-label="排序方式"
+              aria-label={t('artifactLibrary.sortAria')}
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value as ArtifactSortOrder)}
               className="h-7 rounded-md border px-2 text-xs outline-none"
@@ -876,10 +896,10 @@ export function ArtifactLibraryView({
                 color: 'var(--askify-text)',
               }}
             >
-              <option value="newest">最新优先</option>
-              <option value="oldest">最早优先</option>
-              <option value="size_desc">体积从大到小</option>
-              <option value="refs_desc">引用次数优先</option>
+              <option value="newest">{t('artifactLibrary.sortNewest')}</option>
+              <option value="oldest">{t('artifactLibrary.sortOldest')}</option>
+              <option value="size_desc">{t('artifactLibrary.sortSizeDesc')}</option>
+              <option value="refs_desc">{t('artifactLibrary.sortRefsDesc')}</option>
             </select>
 
             <div
@@ -889,8 +909,8 @@ export function ArtifactLibraryView({
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                title="画廊网格"
-                aria-label="画廊网格"
+                title={t('artifactLibrary.viewGrid')}
+                aria-label={t('artifactLibrary.viewGrid')}
                 className="inline-flex h-5.5 w-6 items-center justify-center rounded transition-colors"
                 style={{
                   background: viewMode === 'grid' ? 'var(--askify-surface)' : 'transparent',
@@ -902,8 +922,8 @@ export function ArtifactLibraryView({
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                title="紧凑明细"
-                aria-label="紧凑明细"
+                title={t('artifactLibrary.viewList')}
+                aria-label={t('artifactLibrary.viewList')}
                 className="inline-flex h-5.5 w-6 items-center justify-center rounded transition-colors"
                 style={{
                   background: viewMode === 'list' ? 'var(--askify-surface)' : 'transparent',
@@ -917,7 +937,11 @@ export function ArtifactLibraryView({
             <button
               type="button"
               onClick={() => setInspectorOpen((v) => !v)}
-              title={inspectorOpen ? '收起右侧预览检查器' : '展开右侧预览检查器'}
+              title={
+                inspectorOpen
+                  ? t('artifactLibrary.collapseInspectorTitle')
+                  : t('artifactLibrary.expandInspectorTitle')
+              }
               className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
               style={{
                 borderColor: inspectorOpen ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -930,7 +954,11 @@ export function ArtifactLibraryView({
               ) : (
                 <PanelRightOpen className="h-3.5 w-3.5" />
               )}
-              <span className="hidden md:inline">{inspectorOpen ? '收起预览' : '展开预览'}</span>
+              <span className="hidden md:inline">
+                {inspectorOpen
+                  ? t('artifactLibrary.collapsePreview')
+                  : t('artifactLibrary.expandPreview')}
+              </span>
             </button>
           </div>
         </div>
@@ -950,7 +978,7 @@ export function ArtifactLibraryView({
                 style={{ color: 'var(--askify-accent)' }}
               />
               <span className="font-semibold" style={{ color: 'var(--askify-accent)' }}>
-                跨条目对比 ({compareEntries.length}/4)
+                {t('artifactLibrary.compareSelected', { count: compareEntries.length })}
               </span>
               {compareEntries.map((ce) => (
                 <span
@@ -966,7 +994,7 @@ export function ArtifactLibraryView({
                   <button
                     type="button"
                     onClick={() => setCompareIds((prev) => prev.filter((id) => id !== ce.id))}
-                    aria-label={`取消对比 ${ce.title}`}
+                    aria-label={t('artifactLibrary.removeCompareAria', { title: ce.title })}
                     className="opacity-65 hover:opacity-100"
                   >
                     <X className="h-3 w-3" />
@@ -981,7 +1009,7 @@ export function ArtifactLibraryView({
                 className="text-xs hover:underline"
                 style={{ color: 'var(--askify-muted)' }}
               >
-                清空
+                {t('common.clear')}
               </button>
               <button
                 type="button"
@@ -998,7 +1026,9 @@ export function ArtifactLibraryView({
               >
                 <Columns2 className="h-3.5 w-3.5" />
                 <span>
-                  {compareEntries.length < 2 ? '再选 1 项开始对比' : '立即并排 / 卷帘对比'}
+                  {compareEntries.length < 2
+                    ? t('artifactLibrary.selectOneMoreToCompare')
+                    : t('artifactLibrary.startCompareNow')}
                 </span>
               </button>
             </div>
@@ -1031,7 +1061,7 @@ export function ArtifactLibraryView({
               className="flex flex-1 items-center justify-center text-xs"
               style={{ color: 'var(--askify-muted)' }}
             >
-              正在加载统一产物库…
+              {t('artifactLibrary.loadingLibrary')}
             </div>
           ) : artifacts.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
@@ -1047,15 +1077,17 @@ export function ArtifactLibraryView({
               </div>
               <div className="space-y-1">
                 <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
-                  {hasActiveFilters ? '当前筛选条件下暂无匹配产物' : '产物库还是空的'}
+                  {hasActiveFilters
+                    ? t('artifactLibrary.emptyFilteredTitle')
+                    : t('artifactLibrary.emptyLibraryTitle')}
                 </div>
                 <p
                   className="max-w-md text-xs leading-relaxed"
                   style={{ color: 'var(--askify-muted)' }}
                 >
                   {hasActiveFilters
-                    ? '可以清空部分筛选条件，或切换「去重聚合 / 逐次展开」查看全部记录。'
-                    : 'Agent 发起 ask/push 附带的截图、HTML 原型、Markdown、表格与文档会自动沉淀于此；也可用 askify share 或右上角「直推产物」零阻塞上传。'}
+                    ? t('artifactLibrary.emptyFilteredDesc')
+                    : t('artifactLibrary.emptyLibraryDesc')}
                 </p>
               </div>
               {hasActiveFilters ? (
@@ -1069,7 +1101,7 @@ export function ArtifactLibraryView({
                     color: 'var(--askify-text)',
                   }}
                 >
-                  清空筛选条件
+                  {t('artifactLibrary.clearFiltersBtn')}
                 </button>
               ) : (
                 <button
@@ -1085,7 +1117,7 @@ export function ArtifactLibraryView({
                   }}
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  上传第一份产物
+                  {t('artifactLibrary.uploadFirstBtn')}
                 </button>
               )}
             </div>
@@ -1166,8 +1198,16 @@ export function ArtifactLibraryView({
                             e.stopPropagation()
                             toggleCompareEntry(entry)
                           }}
-                          title={checked ? '取消跨条目对比' : '勾选加入跨条目对比'}
-                          aria-label={checked ? '取消跨条目对比' : '勾选加入跨条目对比'}
+                          title={
+                            checked
+                              ? t('artifactLibrary.removeFromCompareTitle')
+                              : t('artifactLibrary.addToCompareTitle')
+                          }
+                          aria-label={
+                            checked
+                              ? t('artifactLibrary.removeFromCompareTitle')
+                              : t('artifactLibrary.addToCompareTitle')
+                          }
                           className={`absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded border transition-opacity ${
                             checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                           }`}
@@ -1189,7 +1229,11 @@ export function ArtifactLibraryView({
                           e.stopPropagation()
                           void handleTogglePin(entry)
                         }}
-                        title={entry.pinned ? '取消置顶' : '置顶收藏'}
+                        title={
+                          entry.pinned
+                            ? t('artifactLibrary.unpinTitle')
+                            : t('artifactLibrary.pinFavoriteTitle')
+                        }
                         className={`absolute right-2 top-2 inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.7rem] transition-opacity ${
                           entry.pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                         }`}
@@ -1204,7 +1248,7 @@ export function ArtifactLibraryView({
                         }}
                       >
                         <Pin className="h-2.5 w-2.5" />
-                        {entry.pinned && <span>置顶</span>}
+                        {entry.pinned && <span>{t('artifactLibrary.pin')}</span>}
                       </button>
                     </div>
 
@@ -1233,7 +1277,9 @@ export function ArtifactLibraryView({
                               background: 'var(--askify-accent-soft)',
                               color: 'var(--askify-accent)',
                             }}
-                            title={`被 ${entry.reference_count} 条记录共同引用`}
+                            title={t('artifactLibrary.referencedByCount', {
+                              count: entry.reference_count,
+                            })}
                           >
                             ×{entry.reference_count}
                           </span>
@@ -1278,13 +1324,19 @@ export function ArtifactLibraryView({
                       color: 'var(--askify-muted)',
                     }}
                   >
-                    <th className="w-8 px-2.5 py-2 text-center">对比</th>
-                    <th className="px-2.5 py-2">产物名称</th>
-                    <th className="px-2.5 py-2">类型</th>
-                    <th className="px-2.5 py-2">来源 / 采纳</th>
-                    <th className="hidden px-2.5 py-2 md:table-cell">项目</th>
-                    <th className="hidden px-2.5 py-2 sm:table-cell">体积</th>
-                    <th className="px-2.5 py-2 text-right">时间</th>
+                    <th className="w-8 px-2.5 py-2 text-center">
+                      {t('artifactLibrary.colCompare')}
+                    </th>
+                    <th className="px-2.5 py-2">{t('artifactLibrary.colName')}</th>
+                    <th className="px-2.5 py-2">{t('artifactLibrary.colType')}</th>
+                    <th className="px-2.5 py-2">{t('artifactLibrary.colSourceAdoption')}</th>
+                    <th className="hidden px-2.5 py-2 md:table-cell">
+                      {t('artifactLibrary.colProject')}
+                    </th>
+                    <th className="hidden px-2.5 py-2 sm:table-cell">
+                      {t('artifactLibrary.colSize')}
+                    </th>
+                    <th className="px-2.5 py-2 text-right">{t('artifactLibrary.colTime')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1436,7 +1488,7 @@ export function ArtifactLibraryView({
                 style={{ color: 'var(--askify-muted)' }}
               >
                 <Sparkles className="h-5 w-5 opacity-60" />
-                <span>点击左侧任意产物，按需加载实时预览、分享链接与提问溯源</span>
+                <span>{t('artifactLibrary.selectArtifactPrompt')}</span>
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -1493,7 +1545,7 @@ export function ArtifactLibraryView({
                               background: 'var(--askify-surface)',
                               color: 'var(--askify-text)',
                             }}
-                            placeholder="产物标题"
+                            placeholder={t('artifactLibrary.editTitlePlaceholder')}
                           />
                           <input
                             type="text"
@@ -1505,7 +1557,7 @@ export function ArtifactLibraryView({
                               background: 'var(--askify-surface)',
                               color: 'var(--askify-text)',
                             }}
-                            placeholder="标签（逗号分隔，如 prototype, v0.3）"
+                            placeholder={t('artifactLibrary.editTagsPlaceholder')}
                           />
                           <div className="flex items-center gap-1.5">
                             <button
@@ -1518,7 +1570,7 @@ export function ArtifactLibraryView({
                                 color: 'var(--askify-accent-fg)',
                               }}
                             >
-                              保存
+                              {t('common.save')}
                             </button>
                             <button
                               type="button"
@@ -1529,7 +1581,7 @@ export function ArtifactLibraryView({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              取消
+                              {t('common.cancel')}
                             </button>
                           </div>
                         </div>
@@ -1546,8 +1598,8 @@ export function ArtifactLibraryView({
                     <button
                       type="button"
                       onClick={() => setInspectorOpen(false)}
-                      title="收起检查器"
-                      aria-label="收起检查器"
+                      title={t('artifactLibrary.collapseInspectorAria')}
+                      aria-label={t('artifactLibrary.collapseInspectorAria')}
                       className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border hover:opacity-80"
                       style={{
                         borderColor: 'var(--askify-border)',
@@ -1579,7 +1631,7 @@ export function ArtifactLibraryView({
                         }}
                       >
                         <Copy className="h-3 w-3" />
-                        <span>复制直链</span>
+                        <span>{t('artifactLibrary.copyDirectLink')}</span>
                       </button>
                     )}
 
@@ -1594,7 +1646,7 @@ export function ArtifactLibraryView({
                       }}
                     >
                       <Link2 className="h-3 w-3" />
-                      <span>深链</span>
+                      <span>{t('artifactLibrary.deepLink')}</span>
                     </button>
 
                     {selectedEntry.preview_url && (
@@ -1609,7 +1661,7 @@ export function ArtifactLibraryView({
                         }}
                       >
                         <ExternalLink className="h-3 w-3" />
-                        <span>新标签</span>
+                        <span>{t('artifactLibrary.newTab')}</span>
                       </button>
                     )}
 
@@ -1632,7 +1684,9 @@ export function ArtifactLibraryView({
                       >
                         <Columns2 className="h-3 w-3" />
                         <span>
-                          {compareIds.includes(selectedEntry.id) ? '已加入对比' : '加入对比'}
+                          {compareIds.includes(selectedEntry.id)
+                            ? t('artifactLibrary.inCompare')
+                            : t('artifactLibrary.addCompare')}
                         </span>
                       </button>
                     )}
@@ -1655,7 +1709,11 @@ export function ArtifactLibraryView({
                       }}
                     >
                       <Pin className="h-3 w-3" />
-                      <span>{selectedEntry.pinned ? '已置顶' : '置顶'}</span>
+                      <span>
+                        {selectedEntry.pinned
+                          ? t('artifactLibrary.pinned')
+                          : t('artifactLibrary.pin')}
+                      </span>
                     </button>
 
                     {selectedEntry.standalone_id && !editingMeta && (
@@ -1674,13 +1732,13 @@ export function ArtifactLibraryView({
                             color: 'var(--askify-muted)',
                           }}
                         >
-                          编辑
+                          {t('common.edit')}
                         </button>
                         <button
                           type="button"
                           disabled={mutatingId === selectedEntry.id}
                           onClick={() => void handleDeleteStandalone(selectedEntry)}
-                          title="删除此独立产物记录（不影响历史提问记录）"
+                          title={t('artifactLibrary.deleteStandaloneTitle')}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-opacity hover:opacity-85"
                           style={{
                             borderColor: 'var(--askify-border)',
@@ -1712,7 +1770,11 @@ export function ArtifactLibraryView({
                     className="mb-2 flex items-center justify-between text-xs font-semibold"
                     style={{ color: 'var(--askify-text)' }}
                   >
-                    <span>引用与溯源上下文 ({selectedEntry.references.length})</span>
+                    <span>
+                      {t('artifactLibrary.referencesHeading', {
+                        count: selectedEntry.references.length,
+                      })}
+                    </span>
                     {selectedEntry.blob_id && (
                       <span
                         className="font-mono-tabular text-[0.72rem] font-normal"
@@ -1765,7 +1827,7 @@ export function ArtifactLibraryView({
                                   color: 'var(--askify-accent)',
                                 }}
                               >
-                                <span>跳回原提问</span>
+                                <span>{t('artifactLibrary.jumpToItem')}</span>
                                 <ArrowUpRight className="h-3 w-3" />
                               </button>
                             )}
@@ -1783,8 +1845,14 @@ export function ArtifactLibraryView({
                             className="font-mono-tabular mt-1 flex flex-wrap items-center gap-x-2 text-[0.72rem]"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            {ref.question_id && <span>题目: {ref.question_id}</span>}
-                            {ref.option_key && <span>选项: {ref.option_key}</span>}
+                            {ref.question_id && (
+                              <span>
+                                {t('artifactLibrary.refQuestion', { id: ref.question_id })}
+                              </span>
+                            )}
+                            {ref.option_key && (
+                              <span>{t('artifactLibrary.refOption', { key: ref.option_key })}</span>
+                            )}
                             {ref.project && <span>{ref.project}</span>}
                             <span>{formatArtifactTime(ref.created_at)}</span>
                           </div>
@@ -1800,10 +1868,10 @@ export function ArtifactLibraryView({
                   style={{ borderColor: 'var(--askify-border)' }}
                 >
                   <div className="mb-2 font-semibold" style={{ color: 'var(--askify-text)' }}>
-                    产物元数据
+                    {t('artifactLibrary.metadataHeading')}
                   </div>
                   <dl className="grid grid-cols-[72px_1fr] gap-y-1.5 text-[0.76rem]">
-                    <dt style={{ color: 'var(--askify-muted)' }}>标识 ID</dt>
+                    <dt style={{ color: 'var(--askify-muted)' }}>{t('artifactLibrary.metaId')}</dt>
                     <dd
                       className="font-mono-tabular break-all"
                       style={{ color: 'var(--askify-text)' }}
@@ -1812,7 +1880,9 @@ export function ArtifactLibraryView({
                     </dd>
                     {selectedEntry.filename && (
                       <>
-                        <dt style={{ color: 'var(--askify-muted)' }}>文件名</dt>
+                        <dt style={{ color: 'var(--askify-muted)' }}>
+                          {t('artifactLibrary.metaFilename')}
+                        </dt>
                         <dd
                           className="font-mono-tabular break-all"
                           style={{ color: 'var(--askify-text)' }}
@@ -1821,13 +1891,17 @@ export function ArtifactLibraryView({
                         </dd>
                       </>
                     )}
-                    <dt style={{ color: 'var(--askify-muted)' }}>MIME / 大小</dt>
+                    <dt style={{ color: 'var(--askify-muted)' }}>
+                      {t('artifactLibrary.metaMimeSize')}
+                    </dt>
                     <dd className="font-mono-tabular" style={{ color: 'var(--askify-text)' }}>
                       {[selectedEntry.mime || '—', formatBytes(selectedEntry.size)].join(' · ')}
                     </dd>
                     {selectedEntry.project && (
                       <>
-                        <dt style={{ color: 'var(--askify-muted)' }}>所属项目</dt>
+                        <dt style={{ color: 'var(--askify-muted)' }}>
+                          {t('artifactLibrary.metaProject')}
+                        </dt>
                         <dd className="font-mono-tabular" style={{ color: 'var(--askify-accent)' }}>
                           {selectedEntry.project}
                         </dd>
@@ -1835,7 +1909,9 @@ export function ArtifactLibraryView({
                     )}
                     {selectedEntry.host && (
                       <>
-                        <dt style={{ color: 'var(--askify-muted)' }}>来源主机</dt>
+                        <dt style={{ color: 'var(--askify-muted)' }}>
+                          {t('artifactLibrary.metaHost')}
+                        </dt>
                         <dd className="font-mono-tabular" style={{ color: 'var(--askify-text)' }}>
                           @{selectedEntry.host}
                         </dd>
@@ -1843,11 +1919,13 @@ export function ArtifactLibraryView({
                     )}
                     {(selectedEntry.tags?.length ?? 0) > 0 && (
                       <>
-                        <dt style={{ color: 'var(--askify-muted)' }}>标签</dt>
+                        <dt style={{ color: 'var(--askify-muted)' }}>
+                          {t('artifactLibrary.metaTags')}
+                        </dt>
                         <dd className="flex flex-wrap gap-1">
-                          {selectedEntry.tags!.map((t) => (
+                          {selectedEntry.tags!.map((tag) => (
                             <span
-                              key={t}
+                              key={tag}
                               className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
                               style={{
                                 borderColor: 'var(--askify-border)',
@@ -1855,7 +1933,7 @@ export function ArtifactLibraryView({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              #{t}
+                              #{tag}
                             </span>
                           ))}
                         </dd>
@@ -1874,7 +1952,7 @@ export function ArtifactLibraryView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="跨条目产物对比台"
+          aria-label={t('artifactLibrary.compareDialogAria')}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
           style={{ background: 'rgba(0, 0, 0, 0.56)' }}
           onClick={(e) => {
@@ -1909,7 +1987,7 @@ export function ArtifactLibraryView({
                 }}
               >
                 <X className="h-3.5 w-3.5" />
-                关闭
+                {t('common.close')}
               </button>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -1919,7 +1997,7 @@ export function ArtifactLibraryView({
                     className="flex flex-1 items-center justify-center text-xs"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    正在加载对比舞台…
+                    {t('artifactLibrary.loadingCompareStage')}
                   </div>
                 }
               >
@@ -1951,7 +2029,7 @@ export function ArtifactLibraryView({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="直推独立产物"
+          aria-label={t('artifactLibrary.uploadDialogAria')}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !uploading) {
@@ -1972,7 +2050,7 @@ export function ArtifactLibraryView({
                 style={{ color: 'var(--askify-text)' }}
               >
                 <Upload className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>直推独立产物（不占待审红点）</span>
+                <span>{t('artifactLibrary.uploadModalTitle')}</span>
               </div>
               <button
                 type="button"
@@ -1993,11 +2071,11 @@ export function ArtifactLibraryView({
               >
                 {(
                   [
-                    ['file', '本地文件上传'],
-                    ['url', '网页链接 URL'],
-                    ['inline', '内联 Markdown'],
+                    ['file', 'artifactLibrary.modeFile'],
+                    ['url', 'artifactLibrary.modeUrl'],
+                    ['inline', 'artifactLibrary.modeInline'],
                   ] as const
-                ).map(([mKey, mLabel]) => {
+                ).map(([mKey, mLabelKey]) => {
                   const active = uploadMode === mKey
                   return (
                     <button
@@ -2010,7 +2088,7 @@ export function ArtifactLibraryView({
                         color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       }}
                     >
-                      {mLabel}
+                      {t(mLabelKey)}
                     </button>
                   )
                 })}
@@ -2043,11 +2121,14 @@ export function ArtifactLibraryView({
                     <Upload className="h-5 w-5" style={{ color: 'var(--askify-accent)' }} />
                     <span className="font-medium">
                       {uploadFile
-                        ? `${uploadFile.name}（${formatBytes(uploadFile.size)}）`
-                        : '点击选择文件（支持图片 / HTML / PDF / CSV / Excel / Word / PPTX / 代码 / 音视频）'}
+                        ? t('artifactLibrary.selectedFileSummary', {
+                            name: uploadFile.name,
+                            size: formatBytes(uploadFile.size),
+                          })
+                        : t('artifactLibrary.selectFilePrompt')}
                     </span>
                     <span className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
-                      多文件静态 HTML 目录可用 CLI：askify share ./dist-preview
+                      {t('artifactLibrary.multiFileHtmlCliHint')}
                     </span>
                   </button>
                 </div>
@@ -2056,7 +2137,7 @@ export function ArtifactLibraryView({
               {uploadMode === 'url' && (
                 <div className="space-y-1">
                   <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    预览链接 URL
+                    {t('artifactLibrary.fieldPreviewUrl')}
                   </label>
                   <input
                     type="url"
@@ -2076,13 +2157,13 @@ export function ArtifactLibraryView({
               {uploadMode === 'inline' && (
                 <div className="space-y-1">
                   <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    Markdown 正文
+                    {t('artifactLibrary.fieldMarkdownBody')}
                   </label>
                   <textarea
                     rows={5}
                     value={uploadInline}
                     onChange={(e) => setUploadInline(e.target.value)}
-                    placeholder="# 设计结论\n\n支持 GFM 表格、代码高亮与公式…"
+                    placeholder={t('artifactLibrary.markdownPlaceholder')}
                     className="w-full rounded-md border p-2.5 font-mono outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -2096,13 +2177,13 @@ export function ArtifactLibraryView({
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    标题
+                    {t('artifactLibrary.fieldTitle')}
                   </label>
                   <input
                     type="text"
                     value={uploadTitle}
                     onChange={(e) => setUploadTitle(e.target.value)}
-                    placeholder="留空自动使用文件名"
+                    placeholder={t('artifactLibrary.titlePlaceholder')}
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -2113,13 +2194,13 @@ export function ArtifactLibraryView({
                 </div>
                 <div className="space-y-1">
                   <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    所属项目（可选）
+                    {t('artifactLibrary.fieldProjectOptional')}
                   </label>
                   <input
                     type="text"
                     value={uploadProject}
                     onChange={(e) => setUploadProject(e.target.value)}
-                    placeholder="例如 askify"
+                    placeholder={t('artifactLibrary.projectPlaceholder')}
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -2133,7 +2214,7 @@ export function ArtifactLibraryView({
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    标签（逗号分隔，可选）
+                    {t('artifactLibrary.fieldTagsOptional')}
                   </label>
                   <input
                     type="text"
@@ -2150,13 +2231,13 @@ export function ArtifactLibraryView({
                 </div>
                 <div className="space-y-1">
                   <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    简要说明（可选）
+                    {t('artifactLibrary.fieldDescOptional')}
                   </label>
                   <input
                     type="text"
                     value={uploadDesc}
                     onChange={(e) => setUploadDesc(e.target.value)}
-                    placeholder="补充用途或版本说明"
+                    placeholder={t('artifactLibrary.descPlaceholder')}
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -2173,7 +2254,9 @@ export function ArtifactLibraryView({
                   checked={uploadPinned}
                   onChange={(e) => setUploadPinned(e.target.checked)}
                 />
-                <span style={{ color: 'var(--askify-text)' }}>立即置顶为定稿 / 常用产物</span>
+                <span style={{ color: 'var(--askify-text)' }}>
+                  {t('artifactLibrary.pinImmediately')}
+                </span>
               </label>
 
               {uploadError && (
@@ -2201,7 +2284,7 @@ export function ArtifactLibraryView({
                     color: 'var(--askify-muted)',
                   }}
                 >
-                  取消
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -2213,7 +2296,7 @@ export function ArtifactLibraryView({
                     color: 'var(--askify-accent-fg)',
                   }}
                 >
-                  {uploading ? '上传中…' : '推送到产物库'}
+                  {uploading ? t('artifactLibrary.uploading') : t('artifactLibrary.pushToLibrary')}
                 </button>
               </div>
             </div>
