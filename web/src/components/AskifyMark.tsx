@@ -6,7 +6,7 @@ interface AskifyMarkProps {
 }
 
 /**
- * Askify 品牌徽标（A2 · 破框飞勾动感版，暖纸森绿 + 琥珀金）。
+ * Askify 品牌徽标（A2 · 破框飞勾动感版，工作纸青蓝 #1b6c80 + 琥珀金）。
  * 使用组件级唯一 gradient ID，支持同页多实例渲染且无外部图片加载闪烁。
  */
 export function AskifyMark({ className = 'h-6 w-6 shrink-0', title }: AskifyMarkProps) {
@@ -26,9 +26,9 @@ export function AskifyMark({ className = 'h-6 w-6 shrink-0', title }: AskifyMark
     >
       <defs>
         <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#278767" />
-          <stop offset="55%" stopColor="#1c654d" />
-          <stop offset="100%" stopColor="#114232" />
+          <stop offset="0%" stopColor="#24839b" />
+          <stop offset="55%" stopColor="#1b6c80" />
+          <stop offset="100%" stopColor="#104452" />
         </linearGradient>
         <linearGradient id={hiId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
@@ -47,14 +47,14 @@ export function AskifyMark({ className = 'h-6 w-6 shrink-0', title }: AskifyMark
         height="118.5"
         rx="27.25"
         fill="none"
-        stroke="rgba(255,255,255,0.20)"
+        stroke="rgba(255,255,255,0.22)"
         strokeWidth="1.5"
       />
       <rect x="4" y="4" width="120" height="120" rx="28" fill={`url(#${hiId})`} />
       <path
         d="M29 96 L54.5 31.5 C56.2 27.2 61.8 27.2 63.5 31.5 L87 96"
         fill="none"
-        stroke="#fdfbf6"
+        stroke="#ffffff"
         strokeWidth="13.5"
         strokeLinecap="round"
         strokeLinejoin="round"
