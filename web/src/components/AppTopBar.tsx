@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   Keyboard,
+  Languages,
   ListFilter,
   MoreHorizontal,
   PanelLeft,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { DesktopMainWindowAction } from '../lib/api'
-import type { DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
+import type { AppLocale, DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
 
 export interface BreadcrumbSegment {
   label: string
@@ -66,6 +67,8 @@ interface AppTopBarProps {
   onReleaseMemory: () => void
   onCheckUpdate: () => void
   onOpenSettings: () => void
+  locale: AppLocale
+  onChangeLocale: (next: AppLocale) => void
 }
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -110,6 +113,8 @@ export function AppTopBar({
   onReleaseMemory,
   onCheckUpdate,
   onOpenSettings,
+  locale,
+  onChangeLocale,
 }: AppTopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -453,6 +458,20 @@ export function AppTopBar({
         >
           <Keyboard className="h-3.5 w-3.5" />
           <kbd className="font-mono-tabular hidden sm:inline">?</kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeLocale(locale === 'zh-CN' ? 'en' : 'zh-CN')}
+          title={locale === 'zh-CN' ? 'Switch to English' : '切换为简体中文'}
+          aria-label={locale === 'zh-CN' ? 'Switch to English' : '切换为简体中文'}
+          className="inline-flex h-[26px] items-center gap-1 rounded-md border px-1.5 text-[0.75rem] font-medium transition-colors"
+          style={iconBtnStyle}
+        >
+          <Languages className="h-3.5 w-3.5" />
+          <span className="font-mono-tabular hidden sm:inline">
+            {locale === 'zh-CN' ? '中' : 'EN'}
+          </span>
         </button>
 
         <span

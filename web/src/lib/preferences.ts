@@ -7,6 +7,7 @@ import { storageKey } from './brand'
 import { normalizeSoundSettings, type SoundSettings } from './sound'
 import type {
   AppearanceSettings,
+  AppLocale,
   SubmitShortcut,
   SyncedSoundPreferences,
   SyncedUserPreferences,
@@ -14,6 +15,14 @@ import type {
 
 export const SHORTCUT_STORAGE_KEY = storageKey('submit-shortcut')
 const SOUND_STORAGE_KEY = storageKey('sound-settings')
+const LANGUAGE_KEY = storageKey('language')
+
+export function normalizeSyncedLocale(raw: unknown, fallback?: AppLocale): AppLocale | undefined {
+  if (raw === 'zh-CN' || raw === 'en') {
+    return raw
+  }
+  return fallback
+}
 
 /**
  * 从完整音效设置中提取跨端同步的云端字段（刻意剥离本机静音开关 enabled，
@@ -58,6 +67,13 @@ export function normalizeSubmitShortcut(
   return raw === 'enter' || raw === 'ctrl_enter' ? raw : fallback
 }
 
+export interface SyncedPreferencesSnapshot {
+  appearance: AppearanceSettings
+  sound: SyncedSoundPreferences
+  submitShortcut: SubmitShortcut
+  language?: AppLocale
+}
+
 /**
  * 构建当前应上报到服务端持久化的完整跨端用户偏好快照。
  */
@@ -65,30 +81,31 @@ export function buildSyncedPreferencesSnapshot(
   appearance: AppearanceSettings,
   sound: SoundSettings,
   submitShortcut: SubmitShortcut,
-): Required<SyncedUserPreferences> {
-  return {
+  language?: AppLocale,
+): SyncedPreferencesSnapshot {
+  const snap: SyncedPreferencesSnapshot = {
     appearance: normalizeAppearanceSettings(appearance),
     sound: extractSyncedSoundPreferences(sound),
     submitShortcut: normalizeSubmitShortcut(submitShortcut),
   }
+  if (language === 'zh-CN' || language === 'en') {
+    snap.language = language
+  }
+  return snap
 }
 
 /**
  * 将服务端下发的偏好快照应用到当前本地状态（字段缺失时回退到本地当前值，
  * 且严格保留本机静音开关 enabled）。
  */
-export function applyRemotePreferences(
-  remote: SyncedUserPreferences | null | undefined,
-  current: {
+export function applyRemotePreferences<
+  T extends {
     appearance: AppearanceSettings
     sound: SoundSettings
     submitShortcut: SubmitShortcut
+    language?: AppLocale
   },
-): {
-  appearance: AppearanceSettings
-  sound: SoundSettings
-  submitShortcut: SubmitShortcut
-} {
+>(remote: SyncedUserPreferences | null | undefined, current: T): T {
   if (!remote || typeof remote !== 'object') {
     return current
   }
@@ -100,10 +117,16 @@ export function applyRemotePreferences(
     remote.submitShortcut !== undefined
       ? normalizeSubmitShortcut(remote.submitShortcut, current.submitShortcut)
       : current.submitShortcut
+  const nextLanguage =
+    remote.language !== undefined
+      ? normalizeSyncedLocale(remote.language, current.language)
+      : current.language
   return {
+    ...current,
     appearance: nextAppearance,
     sound: nextSound,
     submitShortcut: nextShortcut,
+    ...(nextLanguage !== undefined ? { language: nextLanguage } : {}),
   }
 }
 
@@ -111,8 +134,8 @@ export function applyRemotePreferences(
  * 判断两份同步偏好快照是否语义一致（用于跳过无意义的重复上报或 SSE 回声）。
  */
 export function areSyncedPreferencesEqual(
-  a: Required<SyncedUserPreferences>,
-  b: Required<SyncedUserPreferences>,
+  a: SyncedPreferencesSnapshot,
+  b: SyncedPreferencesSnapshot,
 ): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -130,7 +153,8 @@ export function hasLocalBootstrapPreferences(): boolean {
       window.localStorage.getItem(APPEARANCE_STORAGE_KEY) ||
         window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY) ||
         window.localStorage.getItem(SOUND_STORAGE_KEY) ||
-        window.localStorage.getItem(SHORTCUT_STORAGE_KEY),
+        window.localStorage.getItem(SHORTCUT_STORAGE_KEY) ||
+        window.localStorage.getItem(LANGUAGE_KEY),
     )
   } catch {
     return false

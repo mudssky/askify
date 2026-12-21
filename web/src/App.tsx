@@ -21,6 +21,7 @@ import {
 import { CommandPaletteModal } from './components/CommandPaletteModal'
 import { DecisionBar } from './components/DecisionBar'
 import { SearchableSelect } from './components/SearchableSelect'
+import { getAppLocale, i18n, setAppLocale } from './i18n'
 import {
   checkDesktopUpdate,
   type DesktopMainWindowAction,
@@ -73,6 +74,7 @@ import {
   buildSyncedPreferencesSnapshot,
   hasLocalBootstrapPreferences,
   SHORTCUT_STORAGE_KEY,
+  type SyncedPreferencesSnapshot,
 } from './lib/preferences'
 import {
   claimSoundEvent,
@@ -93,7 +95,6 @@ import type {
   NavRailState,
   RoutingMode,
   SubmitShortcut,
-  SyncedUserPreferences,
   SyncProgressEvent,
   ThemeName,
   UserPreferencesRecord,
@@ -201,6 +202,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [submitShortcut, setSubmitShortcut] = useState<SubmitShortcut>(() =>
     loadSavedSubmitShortcut(),
   )
+  const [locale, setLocaleState] = useState(() => getAppLocale())
+  const handleChangeLocale = useCallback((next: 'zh-CN' | 'en') => {
+    const applied = setAppLocale(next)
+    setLocaleState(applied)
+  }, [])
+  useEffect(() => {
+    const onLangChanged = () => setLocaleState(getAppLocale())
+    i18n.on('languageChanged', onLangChanged)
+    return () => {
+      i18n.off('languageChanged', onLangChanged)
+    }
+  }, [])
   const [soundSettings, setSoundSettings] = useState<SoundSettings>(() => loadSoundSettings())
   // 方案 I 默认：54px 图标轨 + 队列默认收起，支持在外观设置中自定义启动默认侧栏形态
   const [navState, setNavState] = useState<NavRailState>(() => appearance.defaultNavState)
@@ -320,9 +333,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   appearanceRef.current = appearance
   const submitShortcutRef = useRef(submitShortcut)
   submitShortcutRef.current = submitShortcut
+  const localeRef = useRef(locale)
+  localeRef.current = locale
   const prefsHydratedRef = useRef(false)
   const prefVersionRef = useRef(0)
-  const lastSyncedPrefsRef = useRef<Required<SyncedUserPreferences> | null>(null)
+  const lastSyncedPrefsRef = useRef<SyncedPreferencesSnapshot | null>(null)
   const prefSaveTimerRef = useRef<number | null>(null)
   const composingRef = useRef(false)
   composingRef.current = comment.trim().length > 0 || askComposing
@@ -713,11 +728,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         appearance: appearanceRef.current,
         sound: soundSettingsRef.current,
         submitShortcut: submitShortcutRef.current,
+        language: localeRef.current,
       })
       lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
         next.appearance,
         next.sound,
         next.submitShortcut,
+        next.language,
       )
       setAppearance((prev) =>
         JSON.stringify(prev) === JSON.stringify(next.appearance) ? prev : next.appearance,
@@ -726,17 +743,21 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         JSON.stringify(prev) === JSON.stringify(next.sound) ? prev : next.sound,
       )
       setSubmitShortcut((prev) => (prev === next.submitShortcut ? prev : next.submitShortcut))
+      if (next.language && next.language !== localeRef.current) {
+        const applied = setAppLocale(next.language)
+        setLocaleState(applied)
+      }
     },
     [],
   )
 
-  // 当外观、默认音量/音效开关或提交快捷键变更时，220ms 防抖写入服务端持久化并跨端广播
+  // 当外观、默认音量/音效开关、提交快捷键或语言变更时，220ms 防抖写入服务端持久化并跨端广播
   // （仅切换本机静音 enabled 时快照相等，自动跳过上报）
   useEffect(() => {
     if (!prefsHydratedRef.current) {
       return
     }
-    const snap = buildSyncedPreferencesSnapshot(appearance, soundSettings, submitShortcut)
+    const snap = buildSyncedPreferencesSnapshot(appearance, soundSettings, submitShortcut, locale)
     if (lastSyncedPrefsRef.current && areSyncedPreferencesEqual(snap, lastSyncedPrefsRef.current)) {
       return
     }
@@ -762,7 +783,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         prefSaveTimerRef.current = null
       }
     }
-  }, [appearance, soundSettings, submitShortcut])
+  }, [appearance, soundSettings, submitShortcut, locale])
 
   useEffect(() => {
     const unlock = () => {
@@ -855,6 +876,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               appearanceRef.current,
               soundSettingsRef.current,
               submitShortcutRef.current,
+              localeRef.current,
             )
             lastSyncedPrefsRef.current = localSnap
             // 老用户首次升级：服务端为空且本机 localStorage 已有用户配置时，静默迁移上报为初始基线
@@ -876,6 +898,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             appearanceRef.current,
             soundSettingsRef.current,
             submitShortcutRef.current,
+            localeRef.current,
           )
           prefsHydratedRef.current = true
         }
@@ -2009,6 +2032,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           onReleaseMemory={handleReleaseMemory}
           onCheckUpdate={handleCheckDesktopUpdate}
           onOpenSettings={() => navigateToRoute({ tab: 'settings' })}
+          locale={locale}
+          onChangeLocale={handleChangeLocale}
         />
       )}
 

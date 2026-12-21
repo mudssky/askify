@@ -866,10 +866,13 @@ export interface SyncedSoundPreferences {
   onAllClear: boolean
 }
 
+export type AppLocale = 'zh-CN' | 'en'
+
 export interface SyncedUserPreferences {
   appearance?: Partial<AppearanceSettings>
   sound?: Partial<SyncedSoundPreferences>
   submitShortcut?: SubmitShortcut
+  language?: AppLocale
 }
 
 export interface UserPreferencesRecord {

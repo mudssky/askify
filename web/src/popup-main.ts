@@ -1,4 +1,6 @@
+import './i18n'
 import './popup.css'
+import { i18n, normalizeLocale, setAppLocale } from './i18n'
 import {
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
@@ -1754,6 +1756,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           )
           saveSoundSettings(mergedSound)
         }
+        const remoteLocale = normalizeLocale(prefRec.preferences.language)
+        if (remoteLocale) {
+          setAppLocale(remoteLocale)
+        }
       }
 
       const effectiveEvent: DesktopPopupEvent | null =
@@ -2017,6 +2023,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       e.preventDefault()
       void handleOptionActivate(opts[idx], idx)
     }
+  })
+
+  i18n.on('languageChanged', () => {
+    render()
   })
 
   void loadData()
