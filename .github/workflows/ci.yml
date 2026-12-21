@@ -1,17 +1,25 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   HUSKY: "0"
+  GOTOOLCHAIN: local
   GOLANGCI_LINT_VERSION: "2.14.0"
+  GOLANGCI_LINT_SHA256: "ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab"
+  GOLANGCI_LINT_BASELINE: "df290968dfee96e0ea2f33127c07d6fe6412edfb"
+  BETTERLEAKS_VERSION: "1.8.1"
+  BETTERLEAKS_SHA256: "efa407244e1ea8e35f582b8a42becdeac08bdead04f68eb752adda722d583c2a"
 
 jobs:
   web-check:
@@ -22,7 +30,9 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -40,51 +50,73 @@ jobs:
       - name: Production build
         run: pnpm build
 
-  go-check:
-    name: Go (Format + Lint + Race Tests)
+  go-test:
+    name: Go (Mod + Race Tests + Build)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
-          cache: true
-      - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v${{ env.GOLANGCI_LINT_VERSION }}
-          install-mode: binary
-          skip-cache: false
-          args: --version
-      - name: Check Go formatting
-        run: golangci-lint fmt --diff
-      - name: Run incremental golangci-lint on changed code
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-          elif [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && [ -n "${{ github.event.before }}" ]; then
-            BASE="${{ github.event.before }}"
-          else
-            BASE="HEAD~1"
-          fi
-          golangci-lint run --new-from-rev="$BASE" ./...
+          go-version: stable
       - name: Ensure embed dist placeholder exists
         run: mkdir -p web/dist && touch web/dist/.gitkeep
-      - name: Run Go tests with race detector
-        run: go test -race ./...
+      - run: go mod verify
+      - run: go mod tidy -diff
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go build ./cmd/askify
+
+  go-lint:
+    name: Go (Format + Lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Ensure embed dist placeholder exists
+        run: mkdir -p web/dist && touch web/dist/.gitkeep
+      - name: Install pinned golangci-lint
+        run: |
+          tmp=$(mktemp -d)
+          url="https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL -o "${tmp}/golangci-lint.tar.gz" "$url"
+          echo "${GOLANGCI_LINT_SHA256}  ${tmp}/golangci-lint.tar.gz" | sha256sum -c -
+          tar -xzf "${tmp}/golangci-lint.tar.gz" -C "$tmp"
+          install -m 0755 "${tmp}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint" /usr/local/bin/golangci-lint
+          golangci-lint version
+      - name: Verify golangci-lint config and formatting
+        run: |
+          golangci-lint config verify -c .golangci.yml
+          golangci-lint fmt --diff
+      - name: Run golangci-lint (new issues since baseline)
+        run: golangci-lint run --new-from-rev="${GOLANGCI_LINT_BASELINE}" ./...
 
   secret-scan:
-    name: Secret Scan
+    name: Secret Scan (Betterleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - name: Install pinned betterleaks
+        run: |
+          tmp=$(mktemp -d)
+          url="https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "${tmp}/betterleaks.tar.gz" "$url"
+          echo "${BETTERLEAKS_SHA256}  ${tmp}/betterleaks.tar.gz" | sha256sum -c -
+          tar -xzf "${tmp}/betterleaks.tar.gz" -C "$tmp"
+          install -m 0755 "${tmp}/betterleaks" /usr/local/bin/betterleaks
+          betterleaks --version
+      - name: Scan repository for secrets
+        run: |
+          betterleaks dir --no-banner --redact -c .betterleaks.toml .
+          betterleaks git --no-banner --redact -c .betterleaks.toml .
