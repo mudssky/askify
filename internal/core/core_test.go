@@ -2,12 +2,14 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -608,4 +610,95 @@ func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
 		t.Fatalf("unexpected merged popup config: %+v", merged)
 	}
 }
+
+func TestUserPreferencesPersistenceMergeAndIsolation(t *testing.T) {
+	dataDir := t.TempDir()
+	store, err := NewStore(StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	// 1. 首次读取不存在时返回 Exists=false、UserID=default
+	initRec, err := store.GetUserPreferences("")
+	if err != nil {
+		t.Fatalf("GetUserPreferences failed: %v", err)
+	}
+	if initRec.Exists || initRec.UserID != DefaultUserID || initRec.Version != 0 {
+		t.Fatalf("unexpected initial preferences record: %+v", initRec)
+	}
+
+	// 2. PUT 整包写入并验证 SSE 广播
+	evCh, unsub := store.Bus().Subscribe(4)
+	defer unsub()
+
+	putRec, err := store.UpdateUserPreferences("", json.RawMessage(`{"appearance":{"themeMode":"sepia","fontScale":110},"sound":{"volume":0.8,"onIncoming":true},"submitShortcut":"enter"}`), false)
+	if err != nil {
+		t.Fatalf("UpdateUserPreferences PUT failed: %v", err)
+	}
+	if !putRec.Exists || putRec.Version != 1 || putRec.UserID != DefaultUserID {
+		t.Fatalf("unexpected PUT record: %+v", putRec)
+	}
+	select {
+	case ev := <-evCh:
+		if ev.Type != EventPreferencesUpdated || ev.Preferences == nil || ev.Preferences.Version != 1 {
+			t.Fatalf("unexpected SSE event: %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for preferences.updated SSE event")
+	}
+
+	// 3. PATCH 局部更新应保留其他顶层键与嵌套子键并递增 version
+	patchRec, err := store.UpdateUserPreferences(DefaultUserID, json.RawMessage(`{"sound":{"volume":0.95}}`), true)
+	if err != nil {
+		t.Fatalf("UpdateUserPreferences PATCH failed: %v", err)
+	}
+	if patchRec.Version != 2 {
+		t.Fatalf("expected version 2 after PATCH, got %d", patchRec.Version)
+	}
+	var merged map[string]any
+	if err := json.Unmarshal(patchRec.Preferences, &merged); err != nil {
+		t.Fatalf("unmarshal merged preferences: %v", err)
+	}
+	soundMap, _ := merged["sound"].(map[string]any)
+	if soundMap["volume"] != 0.95 || soundMap["onIncoming"] != true {
+		t.Fatalf("expected nested merge for sound, got %+v", soundMap)
+	}
+	if merged["submitShortcut"] != "enter" {
+		t.Fatalf("expected submitShortcut preserved, got %+v", merged["submitShortcut"])
+	}
+
+	// 4. 多用户隔离：写入 user-b 不影响 default
+	if _, err := store.UpdateUserPreferences("user-b", json.RawMessage(`{"appearance":{"themeMode":"darkroom"}}`), false); err != nil {
+		t.Fatalf("UpdateUserPreferences user-b failed: %v", err)
+	}
+	defAgain, err := store.GetUserPreferences(DefaultUserID)
+	if err != nil {
+		t.Fatalf("GetUserPreferences default failed: %v", err)
+	}
+	if defAgain.Version != 2 || !strings.Contains(string(defAgain.Preferences), `"sepia"`) {
+		t.Fatalf("expected default preferences isolated from user-b: %+v", defAgain)
+	}
+
+	// 5. 非法 JSON 载荷（数组 / null）应报错拒绝
+	if _, err := store.UpdateUserPreferences(DefaultUserID, json.RawMessage(`[1,2,3]`), false); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for array payload, got %v", err)
+	}
+	if _, err := store.UpdateUserPreferences(DefaultUserID, json.RawMessage(`null`), true); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for null payload, got %v", err)
+	}
+
+	// 6. 重启 Store 后仍可从 SQLite 完整恢复
+	_ = store.Close()
+	store2, err := NewStore(StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("reopen store failed: %v", err)
+	}
+	defer func() { _ = store2.Close() }()
+	restored, err := store2.GetUserPreferences(DefaultUserID)
+	if err != nil || !restored.Exists || restored.Version != 2 {
+		t.Fatalf("expected restored preferences after reopen, got rec=%+v err=%v", restored, err)
+	}
+}
+
 

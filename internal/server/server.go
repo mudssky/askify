@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -180,6 +181,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/mode", s.handleGetMode)
 	s.mux.HandleFunc("PUT /api/mode", s.handleSetMode)
+	s.mux.HandleFunc("GET /api/preferences", s.handleGetPreferences)
+	s.mux.HandleFunc("PUT /api/preferences", s.handlePutPreferences)
+	s.mux.HandleFunc("PATCH /api/preferences", s.handlePatchPreferences)
 
 	// 上传资产通道（支持 S3/RustFS 预签名直传、服务端本地目录上传与受控读取）。
 	s.mux.HandleFunc("POST /api/blobs/presign", s.handleBlobPresign)
@@ -496,6 +500,57 @@ func (s *Server) handleSetMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// resolvePreferenceUserID 返回当前请求归属的用户标识。
+// 单人模式默认返回 core.DefaultUserID；V3 引入多用户认证后在此读取认证上下文即可平滑隔离。
+func resolvePreferenceUserID(_ *http.Request) string {
+	return core.DefaultUserID
+}
+
+func (s *Server) handleGetPreferences(w http.ResponseWriter, r *http.Request) {
+	userID := resolvePreferenceUserID(r)
+	rec, err := s.store.GetUserPreferences(userID)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+func (s *Server) handlePutPreferences(w http.ResponseWriter, r *http.Request) {
+	s.handleUpsertPreferences(w, r, false)
+}
+
+func (s *Server) handlePatchPreferences(w http.ResponseWriter, r *http.Request) {
+	s.handleUpsertPreferences(w, r, true)
+}
+
+func (s *Server) handleUpsertPreferences(w http.ResponseWriter, r *http.Request, merge bool) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 512*1024))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "failed to read preferences body")
+		return
+	}
+	// 同时兼容直接传顶层对象 {...} 与包装体 {"preferences": {...}} 两种形态。
+	payload := json.RawMessage(bytes.TrimSpace(body))
+	var wrapper map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &wrapper); err != nil || wrapper == nil {
+		writeJSONError(w, http.StatusBadRequest, "preferences body must be a JSON object")
+		return
+	}
+	if len(wrapper) == 1 {
+		if inner, ok := wrapper["preferences"]; ok {
+			payload = inner
+		}
+	}
+	userID := resolvePreferenceUserID(r)
+	rec, err := s.store.UpdateUserPreferences(userID, payload, merge)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
 }
 
 func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {

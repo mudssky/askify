@@ -75,4 +75,4 @@
 
 ## 6. Status
 
-- 当前阶段：`planning`（已独立建项留档，与统一 Ask 升级任务解耦，可按优先级随时开工）。
+- 当前阶段：`completed`（2026-12-21 已完成 SQLite `user_preferences` 表、`/api/preferences` 与 SSE `preferences.updated` 广播，以及主窗/独立弹窗首帧引导缓存与全端同步，已通过全量 Go race 与前端单测）。

@@ -21,16 +21,26 @@ import {
   fetchHealth,
   fetchItems,
   fetchMode,
+  fetchUserPreferences,
   fetchWorkspaces,
   fetchWorkspaceSyncProgress,
   notifyDesktopMainReady,
   openDesktopExternalURL,
+  patchUserPreferences,
+  replaceUserPreferences,
   submitFeedback,
   subscribeDesktopEvents,
   subscribeEvents,
   syncDesktopThemeBestEffort,
   updateMode,
 } from './lib/api'
+import {
+  applyRemotePreferences,
+  areSyncedPreferencesEqual,
+  buildSyncedPreferencesSnapshot,
+  hasLocalBootstrapPreferences,
+  SHORTCUT_STORAGE_KEY,
+} from './lib/preferences'
 import {
   applyAppearanceToDocument,
   getSystemPrefersDark,
@@ -78,7 +88,9 @@ import type {
   RoutingMode,
   SubmitShortcut,
   SyncProgressEvent,
+  SyncedUserPreferences,
   ThemeName,
+  UserPreferencesRecord,
   WorkspaceSummary,
 } from './lib/types'
 import { AskCard } from './components/AskCard'
@@ -120,8 +132,6 @@ function StageChunkFallback({ label = '正在加载模块…' }: { label?: strin
 }
 
 type MainTab = MainViewTab
-
-const SHORTCUT_STORAGE_KEY = 'agent-bench:submit-shortcut'
 
 function loadSavedSubmitShortcut(): SubmitShortcut {
   try {
@@ -235,6 +245,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   itemsRef.current = items
   const soundSettingsRef = useRef(soundSettings)
   soundSettingsRef.current = soundSettings
+  const appearanceRef = useRef(appearance)
+  appearanceRef.current = appearance
+  const submitShortcutRef = useRef(submitShortcut)
+  submitShortcutRef.current = submitShortcut
+  const prefsHydratedRef = useRef(false)
+  const prefVersionRef = useRef(0)
+  const lastSyncedPrefsRef = useRef<Required<SyncedUserPreferences> | null>(null)
+  const prefSaveTimerRef = useRef<number | null>(null)
   const composingRef = useRef(false)
   composingRef.current = comment.trim().length > 0 || askComposing
 
@@ -401,10 +419,72 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
   }, [submitShortcut])
 
-  // 持久化音效设置并在用户首次交互时解锁浏览器 AudioContext
+  // 持久化音效设置（localStorage 既保存本机静音开关，也作首帧引导缓存）
   useEffect(() => {
     saveSoundSettings(soundSettings)
   }, [soundSettings])
+
+  // 将服务端同步回来的跨端偏好应用到本地状态（保留本机静音开关，且不触发回声写回）
+  const applyServerPreferencesRecord = useCallback((rec: UserPreferencesRecord | null | undefined) => {
+    if (!rec || !rec.exists || !rec.preferences) {
+      return
+    }
+    if (rec.version > 0 && rec.version < prefVersionRef.current) {
+      return
+    }
+    prefVersionRef.current = Math.max(prefVersionRef.current, rec.version)
+    const next = applyRemotePreferences(rec.preferences, {
+      appearance: appearanceRef.current,
+      sound: soundSettingsRef.current,
+      submitShortcut: submitShortcutRef.current,
+    })
+    lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
+      next.appearance,
+      next.sound,
+      next.submitShortcut,
+    )
+    setAppearance((prev) =>
+      JSON.stringify(prev) === JSON.stringify(next.appearance) ? prev : next.appearance,
+    )
+    setSoundSettings((prev) =>
+      JSON.stringify(prev) === JSON.stringify(next.sound) ? prev : next.sound,
+    )
+    setSubmitShortcut((prev) => (prev === next.submitShortcut ? prev : next.submitShortcut))
+  }, [])
+
+  // 当外观、默认音量/音效开关或提交快捷键变更时，220ms 防抖写入服务端持久化并跨端广播
+  // （仅切换本机静音 enabled 时快照相等，自动跳过上报）
+  useEffect(() => {
+    if (!prefsHydratedRef.current) {
+      return
+    }
+    const snap = buildSyncedPreferencesSnapshot(appearance, soundSettings, submitShortcut)
+    if (lastSyncedPrefsRef.current && areSyncedPreferencesEqual(snap, lastSyncedPrefsRef.current)) {
+      return
+    }
+    if (prefSaveTimerRef.current !== null) {
+      window.clearTimeout(prefSaveTimerRef.current)
+    }
+    prefSaveTimerRef.current = window.setTimeout(() => {
+      prefSaveTimerRef.current = null
+      lastSyncedPrefsRef.current = snap
+      void patchUserPreferences(snap)
+        .then((saved) => {
+          if (saved.version > prefVersionRef.current) {
+            prefVersionRef.current = saved.version
+          }
+        })
+        .catch(() => {
+          // 离线或旧服务端暂不支持 /api/preferences 时静默降级，仍保留本机 localStorage
+        })
+    }, 220)
+    return () => {
+      if (prefSaveTimerRef.current !== null) {
+        window.clearTimeout(prefSaveTimerRef.current)
+        prefSaveTimerRef.current = null
+      }
+    }
+  }, [appearance, soundSettings, submitShortcut])
 
   useEffect(() => {
     const unlock = () => {
@@ -480,7 +560,46 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
     lastSyncAtRef.current = now
     try {
-      const [h, m, list] = await Promise.all([fetchHealth(), fetchMode(), fetchItems('all')])
+      const [h, m, list, prefRec] = await Promise.all([
+        fetchHealth(),
+        fetchMode(),
+        fetchItems('all'),
+        fetchUserPreferences().catch(() => null),
+      ])
+      if (prefRec) {
+        if (prefRec.exists) {
+          if (isInitial || prefRec.version > prefVersionRef.current) {
+            applyServerPreferencesRecord(prefRec)
+          }
+        } else if (isInitial) {
+          const localSnap = buildSyncedPreferencesSnapshot(
+            appearanceRef.current,
+            soundSettingsRef.current,
+            submitShortcutRef.current,
+          )
+          lastSyncedPrefsRef.current = localSnap
+          // 老用户首次升级：服务端为空且本机 localStorage 已有用户配置时，静默迁移上报为初始基线
+          if (hasLocalBootstrapPreferences()) {
+            void replaceUserPreferences(localSnap)
+              .then((saved) => {
+                if (saved.version > prefVersionRef.current) {
+                  prefVersionRef.current = saved.version
+                }
+              })
+              .catch(() => undefined)
+          }
+        }
+        if (isInitial) {
+          prefsHydratedRef.current = true
+        }
+      } else if (isInitial) {
+        lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
+          appearanceRef.current,
+          soundSettingsRef.current,
+          submitShortcutRef.current,
+        )
+        prefsHydratedRef.current = true
+      }
       if (isInitial || (h.workspace_count ?? 0) > 0) {
         void refreshWorkspaces()
         if (!isInitial) {
@@ -524,7 +643,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setLoading(false)
       }
     }
-  }, [refreshWorkspaces])
+  }, [applyServerPreferencesRecord, refreshWorkspaces])
 
   // 初始数据加载
   useEffect(() => {
@@ -664,6 +783,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           const nextMode = ev.mode
           setMode(nextMode)
           setItems((prev) => sortItemsByQueue(prev, nextMode.queue))
+          return
+        }
+        if (ev.type === 'preferences.updated' && ev.preferences) {
+          applyServerPreferencesRecord(ev.preferences)
           return
         }
         if ((ev.type === 'item.created' || ev.type === 'item.updated') && ev.item) {

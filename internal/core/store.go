@@ -726,6 +726,37 @@ func (s *Store) ListNotices(limit int) []*Notice {
 	return out
 }
 
+// GetUserPreferences 按 user_id 返回服务端持久化的跨端用户偏好（不存在时 Exists=false）。
+func (s *Store) GetUserPreferences(userID string) (*UserPreferencesRecord, error) {
+	if s.repo == nil {
+		uid, err := NormalizePreferenceUserID(userID)
+		if err != nil {
+			return nil, err
+		}
+		return &UserPreferencesRecord{UserID: uid, Exists: false, Version: 0}, nil
+	}
+	return s.repo.GetUserPreferences(userID)
+}
+
+// UpdateUserPreferences 按 user_id 持久化用户偏好（merge=true 表示 PATCH 分区合并），
+// 落盘成功后通过 SSE 广播 preferences.updated 事件，驱动所有已打开的浏览器与桌面端实时同步。
+func (s *Store) UpdateUserPreferences(userID string, payload json.RawMessage, merge bool) (*UserPreferencesRecord, error) {
+	if s.repo == nil {
+		return nil, fmt.Errorf("%w: preferences repository unavailable", ErrInvalidInput)
+	}
+	now := s.now().UTC()
+	rec, err := s.repo.UpsertUserPreferences(userID, payload, merge, now)
+	if err != nil {
+		return nil, err
+	}
+	s.bus.Publish(Event{
+		Type:        EventPreferencesUpdated,
+		Preferences: rec.Clone(),
+		Timestamp:   now,
+	})
+	return rec.Clone(), nil
+}
+
 // SortItems 按队列策略对条目切片原地排序，供 Store 与前端/测试共享统一排序语义。
 func SortItems(items []*Item, q QueueConfig) {
 	if !q.Order.IsValid() {

@@ -712,16 +712,39 @@ export interface ServerHello {
   ui_hash?: string
 }
 
+export interface SyncedSoundPreferences {
+  volume: number
+  onIncoming: boolean
+  onStepDone: boolean
+  onAllClear: boolean
+}
+
+export interface SyncedUserPreferences {
+  appearance?: Partial<AppearanceSettings>
+  sound?: Partial<SyncedSoundPreferences>
+  submitShortcut?: SubmitShortcut
+}
+
+export interface UserPreferencesRecord {
+  user_id: string
+  exists: boolean
+  version: number
+  preferences?: SyncedUserPreferences | null
+  updated_at?: string
+}
+
 export interface ServerEvent {
   type:
     | 'item.created'
     | 'item.updated'
     | 'mode.changed'
+    | 'preferences.updated'
     | 'workspace.updated'
     | 'notice.created'
     | 'task_source.sync_progress'
   item?: Item
   mode?: ModeConfig
+  preferences?: UserPreferencesRecord
   workspace?: WorkspaceUpdatePayload
   notice?: Notice
   sync_progress?: SyncProgressEvent

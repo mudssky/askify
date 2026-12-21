@@ -858,3 +858,69 @@ func TestNoticesAPIAndSSEBroadcast(t *testing.T) {
 		t.Fatalf("unexpected listed notices: %+v", listed)
 	}
 }
+
+func TestPreferencesHTTPAPIAndSSE(t *testing.T) {
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	srv := New(Options{Store: store, Version: "test"})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 1. 首次 GET 返回 exists=false
+	resp, err := http.Get(ts.URL + "/api/preferences")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/preferences failed: err=%v status=%v", err, resp)
+	}
+	var initRec core.UserPreferencesRecord
+	if err := json.NewDecoder(resp.Body).Decode(&initRec); err != nil {
+		t.Fatalf("decode GET /api/preferences: %v", err)
+	}
+	_ = resp.Body.Close()
+	if initRec.Exists || initRec.UserID != core.DefaultUserID {
+		t.Fatalf("expected empty default preferences, got %+v", initRec)
+	}
+
+	// 2. PUT 支持包装体 {"preferences": {...}}
+	putReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/preferences", strings.NewReader(`{"preferences":{"appearance":{"themeMode":"sepia"},"sound":{"volume":0.75,"onStepDone":true}}}`))
+	putReq.Header.Set("Content-Type", "application/json")
+	putResp, err := http.DefaultClient.Do(putReq)
+	if err != nil || putResp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /api/preferences failed: err=%v resp=%v", err, putResp)
+	}
+	var putRec core.UserPreferencesRecord
+	_ = json.NewDecoder(putResp.Body).Decode(&putRec)
+	_ = putResp.Body.Close()
+	if !putRec.Exists || putRec.Version != 1 {
+		t.Fatalf("unexpected PUT response: %+v", putRec)
+	}
+
+	// 3. PATCH 支持直接顶层对象并保留已有嵌套字段
+	patchReq, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/preferences", strings.NewReader(`{"sound":{"volume":0.9},"submitShortcut":"enter"}`))
+	patchReq.Header.Set("Content-Type", "application/json")
+	patchResp, err := http.DefaultClient.Do(patchReq)
+	if err != nil || patchResp.StatusCode != http.StatusOK {
+		t.Fatalf("PATCH /api/preferences failed: err=%v resp=%v", err, patchResp)
+	}
+	var patchRec core.UserPreferencesRecord
+	_ = json.NewDecoder(patchResp.Body).Decode(&patchRec)
+	_ = patchResp.Body.Close()
+	if patchRec.Version != 2 || !strings.Contains(string(patchRec.Preferences), `"onStepDone":true`) || !strings.Contains(string(patchRec.Preferences), `"sepia"`) {
+		t.Fatalf("unexpected PATCH merged preferences: %+v raw=%s", patchRec, string(patchRec.Preferences))
+	}
+
+	// 4. 非 JSON object 请求体返回 400
+	badReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/preferences", strings.NewReader(`["bad"]`))
+	badResp, err := http.DefaultClient.Do(badReq)
+	if err != nil {
+		t.Fatalf("bad PUT request failed: %v", err)
+	}
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-object preferences body, got %d", badResp.StatusCode)
+	}
+}
+

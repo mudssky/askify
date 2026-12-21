@@ -2035,7 +2035,7 @@ export function SettingsView({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Palette className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-                  <span>外观与界面偏好（本机独立记忆，适配不同屏幕）</span>
+                  <span>外观与界面偏好（全端自动同步，本机缓存防首屏闪烁）</span>
                 </div>
                 <button
                   type="button"
@@ -2686,7 +2686,7 @@ export function SettingsView({
             >
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Keyboard className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-                <span>提交快捷键与键盘操作（本机浏览器自动记忆）</span>
+                <span>提交快捷键与键盘操作（全端自动同步）</span>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {(
@@ -2750,9 +2750,12 @@ export function SettingsView({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Volume2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-                  <span>提示音效（内置 4 套音色 + 支持自定义上传全端同步）</span>
+                  <span>提示音效（默认音量与触发开关全端同步，静音开关仅本机生效）</span>
                 </div>
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                <label
+                  className="flex cursor-pointer items-center gap-2 text-xs font-medium"
+                  title="仅影响当前设备，不影响其他浏览器或桌面端"
+                >
                   <input
                     type="checkbox"
                     checked={soundSettings.enabled}
@@ -2760,7 +2763,7 @@ export function SettingsView({
                       onSoundSettingsChange({ ...soundSettings, enabled: e.target.checked })
                     }
                   />
-                  <span>{soundSettings.enabled ? '本机已开启' : '本机已静音'}</span>
+                  <span>{soundSettings.enabled ? '本机已开启（仅本机）' : '本机已静音（仅本机）'}</span>
                 </label>
               </div>
 
@@ -2769,7 +2772,7 @@ export function SettingsView({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-[200px] flex-1 items-center gap-3">
                     <span className="shrink-0" style={{ color: 'var(--ab-muted)' }}>
-                      本机音量
+                      默认音量（全端同步）
                     </span>
                     <input
                       type="range"

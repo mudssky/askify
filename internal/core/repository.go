@@ -1,6 +1,10 @@
 package core
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
 
 // Repository 抽象条目持久化与检索后端（V1.0 默认内置纯 Go SQLite，
 // 后续如需接入 PostgreSQL，只需实现本接口即可零改动复用全部业务状态机）。
@@ -15,6 +19,11 @@ type Repository interface {
 	UpsertItem(item *Item) error
 	// SearchItemIDs 按关键词执行全文/子串检索并返回命中的条目 ID 集合。
 	SearchItemIDs(query string) (map[string]bool, error)
+	// GetUserPreferences 按 user_id 读取跨端用户偏好（不存在时返回 Exists=false）。
+	GetUserPreferences(userID string) (*UserPreferencesRecord, error)
+	// UpsertUserPreferences 按 user_id 写入用户偏好（merge=true 时在顶层 JSON 对象做合并更新），
+	// 递增 version 并返回落盘后的最新记录。
+	UpsertUserPreferences(userID string, payload json.RawMessage, merge bool, now time.Time) (*UserPreferencesRecord, error)
 	// Close 释放底层数据库连接资源。
 	Close() error
 }

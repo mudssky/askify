@@ -4,6 +4,7 @@ import {
   fetchDesktopPopupEvent,
   fetchItem,
   fetchMode,
+  fetchUserPreferences,
   notifyDesktopPopupReady,
   openDesktopMainWindow,
   startDesktopPopupDrag,
@@ -14,13 +15,17 @@ import {
   getSystemPrefersDark,
   getSystemPrefersReducedMotion,
   loadAppearanceSettings,
+  normalizeAppearanceSettings,
   resolveEffectiveTheme,
   resolveReducedMotion,
+  saveAppearanceSettings,
 } from './lib/appearance'
+import { mergeSyncedSoundWithLocal } from './lib/preferences'
 import {
   claimSoundEvent,
   loadSoundSettings,
   playSoundCue,
+  saveSoundSettings,
   unlockAudioContext,
 } from './lib/sound'
 import {
@@ -629,14 +634,39 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     render()
 
     try {
-      const [ev, modeCfg] = await Promise.all([
+      const [ev, modeCfg, prefRec] = await Promise.all([
         fetchDesktopPopupEvent(),
         fetchMode().catch(() => null),
+        fetchUserPreferences().catch(() => null),
       ])
       if (gen !== loadGeneration) {
         return
       }
       state.serverMode = modeCfg
+
+      // 独立置顶弹窗也实时同步服务端用户偏好（外观主题与默认音量），同时保留本机静音开关
+      if (prefRec?.exists && prefRec.preferences) {
+        if (prefRec.preferences.appearance) {
+          const mergedAppearance = normalizeAppearanceSettings({
+            ...loadAppearanceSettings(),
+            ...prefRec.preferences.appearance,
+          })
+          const effTheme = resolveEffectiveTheme(
+            mergedAppearance,
+            getSystemPrefersDark(),
+            runtimeEnv.initialTheme,
+          )
+          saveAppearanceSettings(mergedAppearance, effTheme)
+          syncTheme()
+        }
+        if (prefRec.preferences.sound) {
+          const mergedSound = mergeSyncedSoundWithLocal(
+            prefRec.preferences.sound,
+            loadSoundSettings(),
+          )
+          saveSoundSettings(mergedSound)
+        }
+      }
 
       const effectiveEvent: DesktopPopupEvent | null =
         ev ??

@@ -15,6 +15,7 @@ import type {
   ServerEvent,
   ServerHello,
   SyncProgressEvent,
+  SyncedUserPreferences,
   TaskSourceCleanResult,
   TaskSourceListResponse,
   TaskSourceSummary,
@@ -23,6 +24,7 @@ import type {
   TaskSourceUpsertPayload,
   ThemeName,
   UploadedBlobMeta,
+  UserPreferencesRecord,
   WorkspaceDocResponse,
   WorkspaceOverview,
   WorkspaceSummary,
@@ -391,6 +393,28 @@ export async function updateMode(mode: ModeConfig): Promise<ModeConfig> {
   return requestJSON<ModeConfig>('/api/mode', {
     method: 'PUT',
     body: JSON.stringify(mode),
+  })
+}
+
+export async function fetchUserPreferences(): Promise<UserPreferencesRecord> {
+  return requestJSON<UserPreferencesRecord>('/api/preferences')
+}
+
+export async function replaceUserPreferences(
+  preferences: SyncedUserPreferences,
+): Promise<UserPreferencesRecord> {
+  return requestJSON<UserPreferencesRecord>('/api/preferences', {
+    method: 'PUT',
+    body: JSON.stringify({ preferences }),
+  })
+}
+
+export async function patchUserPreferences(
+  preferences: SyncedUserPreferences,
+): Promise<UserPreferencesRecord> {
+  return requestJSON<UserPreferencesRecord>('/api/preferences', {
+    method: 'PATCH',
+    body: JSON.stringify({ preferences }),
   })
 }
 
@@ -812,6 +836,7 @@ export function subscribeEvents(
     current.addEventListener('item.created', handleEvent as EventListener)
     current.addEventListener('item.updated', handleEvent as EventListener)
     current.addEventListener('mode.changed', handleEvent as EventListener)
+    current.addEventListener('preferences.updated', handleEvent as EventListener)
     current.addEventListener('workspace.updated', handleEvent as EventListener)
     current.addEventListener('notice.created', handleEvent as EventListener)
     current.addEventListener('task_source.sync_progress', handleEvent as EventListener)

@@ -3,11 +3,13 @@ package core
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -68,6 +70,12 @@ func (r *SQLiteRepository) initSchema() error {
 			id UNINDEXED,
 			search_text,
 			tokenize = 'unicode61'
+		);`,
+		`CREATE TABLE IF NOT EXISTS user_preferences (
+			user_id    TEXT PRIMARY KEY,
+			payload    TEXT NOT NULL,
+			version    INTEGER NOT NULL DEFAULT 1,
+			updated_at TEXT NOT NULL
 		);`,
 	}
 	for _, stmt := range stmts {
@@ -248,6 +256,188 @@ func (r *SQLiteRepository) SearchItemIDs(query string) (map[string]bool, error) 
 	}
 
 	return hits, nil
+}
+
+const maxUserPreferencesPayloadBytes = 256 * 1024
+
+// NormalizePreferenceUserID 规范化偏好归属用户 ID（空值默认回退为 DefaultUserID）。
+func NormalizePreferenceUserID(raw string) (string, error) {
+	id := strings.TrimSpace(raw)
+	if id == "" {
+		return DefaultUserID, nil
+	}
+	if len(id) > 128 {
+		return "", fmt.Errorf("%w: user_id too long", ErrInvalidInput)
+	}
+	for _, r := range id {
+		if r < 0x20 || r == 0x7f {
+			return "", fmt.Errorf("%w: user_id contains control character", ErrInvalidInput)
+		}
+	}
+	return id, nil
+}
+
+// parsePreferenceObject 校验并解析偏好载荷为顶层 JSON Object（拒绝数组、原始值或超大载荷）。
+func parsePreferenceObject(raw json.RawMessage) (map[string]any, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return nil, fmt.Errorf("%w: preferences payload is empty", ErrInvalidInput)
+	}
+	if len(trimmed) > maxUserPreferencesPayloadBytes {
+		return nil, fmt.Errorf("%w: preferences payload exceeds %d bytes", ErrInvalidInput, maxUserPreferencesPayloadBytes)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
+		return nil, fmt.Errorf("%w: preferences must be a JSON object: %v", ErrInvalidInput, err)
+	}
+	if obj == nil {
+		return nil, fmt.Errorf("%w: preferences must be a non-null JSON object", ErrInvalidInput)
+	}
+	return obj, nil
+}
+
+// mergePreferenceObjects 将 patch 递归合并进 base（仅当同名键两侧均为 JSON Object 时深合并，其余直接覆盖）。
+func mergePreferenceObjects(base, patch map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(patch))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, pv := range patch {
+		if bv, ok := out[k]; ok {
+			bMap, bIsMap := bv.(map[string]any)
+			pMap, pIsMap := pv.(map[string]any)
+			if bIsMap && pIsMap {
+				out[k] = mergePreferenceObjects(bMap, pMap)
+				continue
+			}
+		}
+		out[k] = pv
+	}
+	return out
+}
+
+// GetUserPreferences 按 user_id 读取持久化用户偏好；若尚无记录返回 Exists=false。
+func (r *SQLiteRepository) GetUserPreferences(userID string) (*UserPreferencesRecord, error) {
+	uid, err := NormalizePreferenceUserID(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var (
+		rawPayload string
+		version    int64
+		rawUpdated string
+	)
+	err = r.db.QueryRow(
+		`SELECT payload, version, updated_at FROM user_preferences WHERE user_id = ?`,
+		uid,
+	).Scan(&rawPayload, &version, &rawUpdated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &UserPreferencesRecord{
+			UserID:  uid,
+			Exists:  false,
+			Version: 0,
+		}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("query user preferences %s: %w", uid, err)
+	}
+	updatedAt, _ := time.Parse(time.RFC3339Nano, rawUpdated)
+	return &UserPreferencesRecord{
+		UserID:      uid,
+		Exists:      true,
+		Version:     version,
+		Preferences: json.RawMessage(rawPayload),
+		UpdatedAt:   updatedAt,
+	}, nil
+}
+
+// UpsertUserPreferences 在事务中原子更新指定 user_id 的偏好记录并递增版本号。
+func (r *SQLiteRepository) UpsertUserPreferences(
+	userID string,
+	payload json.RawMessage,
+	merge bool,
+	now time.Time,
+) (*UserPreferencesRecord, error) {
+	uid, err := NormalizePreferenceUserID(userID)
+	if err != nil {
+		return nil, err
+	}
+	incomingObj, err := parsePreferenceObject(payload)
+	if err != nil {
+		return nil, err
+	}
+	ts := now.UTC()
+	if ts.IsZero() {
+		ts = time.Now().UTC()
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	tx, err := r.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("begin preferences tx: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	var (
+		prevPayload string
+		prevVersion int64
+	)
+	err = tx.QueryRow(
+		`SELECT payload, version FROM user_preferences WHERE user_id = ?`,
+		uid,
+	).Scan(&prevPayload, &prevVersion)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read existing preferences %s: %w", uid, err)
+	}
+
+	finalObj := incomingObj
+	if merge && prevPayload != "" {
+		var prevObj map[string]any
+		if json.Unmarshal([]byte(prevPayload), &prevObj) == nil && prevObj != nil {
+			finalObj = mergePreferenceObjects(prevObj, incomingObj)
+		}
+	}
+
+	encoded, err := json.Marshal(finalObj)
+	if err != nil {
+		return nil, fmt.Errorf("marshal preferences %s: %w", uid, err)
+	}
+	if len(encoded) > maxUserPreferencesPayloadBytes {
+		return nil, fmt.Errorf("%w: merged preferences payload exceeds %d bytes", ErrInvalidInput, maxUserPreferencesPayloadBytes)
+	}
+
+	nextVersion := prevVersion + 1
+	tsStr := ts.Format(time.RFC3339Nano)
+	_, err = tx.Exec(`
+		INSERT INTO user_preferences (user_id, payload, version, updated_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET
+			payload    = excluded.payload,
+			version    = excluded.version,
+			updated_at = excluded.updated_at
+	`, uid, string(encoded), nextVersion, tsStr)
+	if err != nil {
+		return nil, fmt.Errorf("upsert user preferences %s: %w", uid, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit user preferences %s: %w", uid, err)
+	}
+
+	return &UserPreferencesRecord{
+		UserID:      uid,
+		Exists:      true,
+		Version:     nextVersion,
+		Preferences: json.RawMessage(encoded),
+		UpdatedAt:   ts,
+	}, nil
 }
 
 // Close 关闭底层 SQLite 连接。

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -453,6 +454,10 @@ func (m ModeConfig) EffectiveMode(project string) RoutingMode {
 	return ModeManual
 }
 
+// DefaultUserID 是单人模式下用户偏好的默认归属标识；
+// V3 引入多用户体系后由认证上下文自动注入登录用户 ID，零表结构迁移。
+const DefaultUserID = "default"
+
 // EventType 定义 SSE 推送的事件类型。
 type EventType string
 
@@ -460,6 +465,7 @@ const (
 	EventItemCreated             EventType = "item.created"
 	EventItemUpdated             EventType = "item.updated"
 	EventModeChanged             EventType = "mode.changed"
+	EventPreferencesUpdated      EventType = "preferences.updated"
 	EventWorkspaceUpdated        EventType = "workspace.updated"
 	EventNoticeCreated           EventType = "notice.created"
 	EventDesktopRoutingChanged   EventType = "desktop_routing.changed"
@@ -559,11 +565,34 @@ type SyncProgressEvent struct {
 	UpdatedAt     string `json:"updated_at,omitempty"`
 }
 
+// UserPreferencesRecord 表示按 user_id 持久化在服务端的跨端个人偏好记录
+// （外观排版、提示音默认音量与开关、提交快捷键等；不包含本机静音等设备级覆盖）。
+type UserPreferencesRecord struct {
+	UserID      string          `json:"user_id"`
+	Exists      bool            `json:"exists"`
+	Version     int64           `json:"version"`
+	Preferences json.RawMessage `json:"preferences,omitempty"`
+	UpdatedAt   time.Time       `json:"updated_at,omitempty"`
+}
+
+// Clone 返回 UserPreferencesRecord 的深拷贝。
+func (r *UserPreferencesRecord) Clone() *UserPreferencesRecord {
+	if r == nil {
+		return nil
+	}
+	cp := *r
+	if r.Preferences != nil {
+		cp.Preferences = append(json.RawMessage(nil), r.Preferences...)
+	}
+	return &cp
+}
+
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
 	Type           EventType                    `json:"type"`
 	Item           *Item                        `json:"item,omitempty"`
 	Mode           *ModeConfig                  `json:"mode,omitempty"`
+	Preferences    *UserPreferencesRecord       `json:"preferences,omitempty"`
 	Workspace      *WorkspaceUpdate             `json:"workspace,omitempty"`
 	Notice         *Notice                      `json:"notice,omitempty"`
 	DesktopRouting *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
