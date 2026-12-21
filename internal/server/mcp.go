@@ -163,6 +163,9 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			MultiSelect        bool               `json:"multi_select"`
 			AllowFreeText      *bool              `json:"allow_free_text"`
 			Project            string             `json:"project"`
+			TaskRef            *core.TaskRef      `json:"task_ref"`
+			Task               string             `json:"task"`
+			Issue              string             `json:"issue"`
 			SessionKey         string             `json:"session_key"`
 			Batch              string             `json:"batch"`
 			Priority           string             `json:"priority"`
@@ -208,16 +211,22 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			waitTimeoutSec = autoTimeoutSec + 15
 		}
 
+		resolvedTaskRef := s.enrichTaskRef(resolveTaskRefInput(args.TaskRef, args.Task, args.Issue))
+		proj := strings.TrimSpace(args.Project)
+		if proj == "" && resolvedTaskRef != nil && resolvedTaskRef.WorkspaceID != "" {
+			proj = resolvedTaskRef.WorkspaceID
+		}
 		item, err := s.store.CreateItem(core.CreateItemRequest{
 			Kind:         core.KindAsk,
 			Title:        title,
 			Summary:      args.Summary,
-			Project:      args.Project,
+			Project:      proj,
 			Source:       "mcp",
 			SessionKey:   args.SessionKey,
 			Batch:        args.Batch,
 			Priority:     core.ItemPriority(args.Priority),
 			RequireHuman: args.RequireHuman,
+			TaskRef:      resolvedTaskRef,
 			Ask: &core.AskSpec{
 				Options:        args.Options,
 				MultiSelect:    args.MultiSelect,
@@ -367,12 +376,20 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		return item, false
 
 	case "askify_push_artifact":
-		var args core.CreateArtifactRequest
+		var args struct {
+			core.CreateArtifactRequest
+			Task  string `json:"task"`
+			Issue string `json:"issue"`
+		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
 		}
 		if strings.TrimSpace(args.Source) == "" {
 			args.Source = "mcp"
+		}
+		args.TaskRef = s.enrichTaskRef(resolveTaskRefInput(args.TaskRef, args.Task, args.Issue))
+		if strings.TrimSpace(args.Project) == "" && args.TaskRef != nil && args.TaskRef.WorkspaceID != "" {
+			args.Project = args.TaskRef.WorkspaceID
 		}
 		if args.RefType == core.RefBlob && s.blobs != nil && strings.TrimSpace(args.Ref) != "" {
 			if meta, err := s.blobs.Stat(ctx, strings.TrimSpace(args.Ref)); err == nil && meta != nil {
@@ -387,7 +404,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 				}
 			}
 		}
-		created, err := s.store.CreateArtifact(args)
+		created, err := s.store.CreateArtifact(args.CreateArtifactRequest)
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
 		}
@@ -400,6 +417,9 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Project     string `json:"project"`
 			Tag         string `json:"tag"`
 			Adopted     string `json:"adopted"`
+			Roadmap     string `json:"roadmap"`
+			Milestone   string `json:"milestone"`
+			Task        string `json:"task"`
 			Query       string `json:"query"`
 			Dedup       *bool  `json:"dedup"`
 			Limit       int    `json:"limit"`
@@ -413,17 +433,46 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if args.Dedup != nil {
 			dedup = *args.Dedup
 		}
+		var qTaskRef *core.TaskRef
+		if strings.TrimSpace(args.Task) != "" {
+			qTaskRef = s.enrichTaskRef(core.ParseTaskRefString(args.Task, false))
+		}
 		res := s.store.ListArtifacts(core.ArtifactFilter{
-			Kinds:        splitCSVQuery([]string{args.Kind}),
-			SourceGroups: splitCSVQuery([]string{args.SourceGroup}),
-			Projects:     splitCSVQuery([]string{args.Project}),
-			Tags:         splitCSVQuery([]string{args.Tag}),
-			Adopted:      splitCSVQuery([]string{args.Adopted}),
-			Query:        strings.TrimSpace(args.Query),
-			Dedup:        dedup,
-			Limit:        args.Limit,
+			Kinds:            splitCSVQuery([]string{args.Kind}),
+			SourceGroups:     splitCSVQuery([]string{args.SourceGroup}),
+			Projects:         splitCSVQuery([]string{args.Project}),
+			Tags:             splitCSVQuery([]string{args.Tag}),
+			Adopted:          splitCSVQuery([]string{args.Adopted}),
+			Roadmaps:         splitCSVQuery([]string{args.Roadmap}),
+			Milestones:       splitCSVQuery([]string{args.Milestone}),
+			TaskRef:          qTaskRef,
+			Query:            strings.TrimSpace(args.Query),
+			Dedup:            dedup,
+			Limit:            args.Limit,
+			TaskMetaResolver: s.artifactTaskMetaResolver(),
 		}, s.artifactBlobResolver(ctx))
 		return res, false
+
+	case "askify_task_links":
+		var args struct {
+			TaskID      string `json:"task_id"`
+			WorkspaceID string `json:"workspace_id"`
+			ExternalRef string `json:"external_ref"`
+			URL         string `json:"url"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		ref := s.enrichTaskRef(&core.TaskRef{
+			WorkspaceID: strings.TrimSpace(args.WorkspaceID),
+			TaskID:      strings.TrimSpace(args.TaskID),
+			ExternalRef: strings.TrimSpace(args.ExternalRef),
+			URL:         strings.TrimSpace(args.URL),
+		})
+		if ref == nil {
+			return map[string]string{"error": "task_id, external_ref, or url is required"}, true
+		}
+		return s.store.ListTaskLinks(ref, s.artifactBlobResolver(ctx), s.artifactTaskMetaResolver()), false
 
 	case "askify_workspace_create":
 		if s.workspaces == nil {
@@ -916,6 +965,19 @@ func mcpToolDefinitions() []map[string]any {
 					"path":    map[string]any{"type": "string"},
 					"title":   map[string]any{"type": "string"},
 					"content": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "askify_task_links",
+			"description": "Fetch all Ask decisions and artifacts linked to a task or external issue.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"task_id":      map[string]any{"type": "string", "description": "Task ID such as tsk-20261221-001 or FernFlow dir name"},
+					"workspace_id": map[string]any{"type": "string"},
+					"external_ref": map[string]any{"type": "string", "description": "External issue reference such as owner/repo#42"},
+					"url":          map[string]any{"type": "string"},
 				},
 			},
 		},

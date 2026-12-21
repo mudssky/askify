@@ -423,6 +423,8 @@ func runAsk(args []string, ioSet cliIO) error {
 		agentFlag       string
 		noSession       bool
 		sessionTurns    int
+		taskFlag        string
+		issueFlag       string
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -432,6 +434,8 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.StringVar(&questionFlag, "question", "", "提问标题（也可直接作为位置参数）")
 	fs.StringVar(&summaryFlag, "summary", "", "补充背景说明（支持 Markdown）")
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
+	fs.StringVar(&taskFlag, "task", "", "关联内置或本地任务 ID（如 tsk-20261221-001 或 ws/task）")
+	fs.StringVar(&issueFlag, "issue", "", "关联外部 Issue 编号或链接（如 owner/repo#42 或 Issue URL）")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识（如 claude-code / codex / cli）")
 	fs.StringVar(&priorityFlag, "priority", "", "队列优先级（urgent|high|normal|low）")
 	fs.StringVar(&batchFlag, "batch", "", "可选批次标签（便于 askify wait/collect --batch 批量回收）")
@@ -459,7 +463,8 @@ func runAsk(args []string, ioSet cliIO) error {
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "json": true, "spec": true,
-		"question": true, "summary": true, "project": true, "source": true, "priority": true,
+		"question": true, "summary": true, flagNameProject: true, "task": true, "issue": true,
+		"source": true, flagNamePriority: true,
 		"batch": true, "session-key": true, "o": true, "option": true, "file": true,
 		"before": true, "after": true, "timeout": true, "auto-timeout": true, "on-timeout": true,
 		"serve-host": true, "session": true, "agent": true, "session-turns": true,
@@ -479,6 +484,7 @@ func runAsk(args []string, ioSet cliIO) error {
 		Batch:        strings.TrimSpace(batchFlag),
 		Priority:     core.ItemPriority(priorityFlag),
 		RequireHuman: requireHuman,
+		TaskRef:      resolveCLITaskRef(taskFlag, issueFlag),
 		Ask: &core.AskSpec{
 			MultiSelect:   multiSelect,
 			AllowFreeText: allowText,

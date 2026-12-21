@@ -53,6 +53,8 @@ type StandaloneArtifact struct {
 	Source      string            `json:"source,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
 	Pinned      bool              `json:"pinned,omitempty"`
+	Final       bool              `json:"final,omitempty"`
+	TaskRef     *TaskRef          `json:"task_ref,omitempty"`
 	Meta        map[string]string `json:"meta,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
 	UpdatedAt   time.Time         `json:"updated_at"`
@@ -66,6 +68,9 @@ func (a *StandaloneArtifact) Clone() *StandaloneArtifact {
 	cp := *a
 	if a.Tags != nil {
 		cp.Tags = append([]string(nil), a.Tags...)
+	}
+	if a.TaskRef != nil {
+		cp.TaskRef = a.TaskRef.Clone()
 	}
 	if a.Meta != nil {
 		cp.Meta = make(map[string]string, len(a.Meta))
@@ -92,16 +97,21 @@ type CreateArtifactRequest struct {
 	Source      string            `json:"source,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
 	Pinned      bool              `json:"pinned,omitempty"`
+	Final       bool              `json:"final,omitempty"`
+	TaskRef     *TaskRef          `json:"task_ref,omitempty"`
 	Meta        map[string]string `json:"meta,omitempty"`
 }
 
-// UpdateArtifactRequest 更新独立产物标题、说明、标签或置顶状态。
+// UpdateArtifactRequest 更新独立产物标题、说明、标签、置顶、定稿或任务绑定状态。
 type UpdateArtifactRequest struct {
-	Title       *string   `json:"title,omitempty"`
-	Description *string   `json:"description,omitempty"`
-	Tags        *[]string `json:"tags,omitempty"`
-	Pinned      *bool     `json:"pinned,omitempty"`
-	Project     *string   `json:"project,omitempty"`
+	Title        *string   `json:"title,omitempty"`
+	Description  *string   `json:"description,omitempty"`
+	Tags         *[]string `json:"tags,omitempty"`
+	Pinned       *bool     `json:"pinned,omitempty"`
+	Final        *bool     `json:"final,omitempty"`
+	Project      *string   `json:"project,omitempty"`
+	TaskRef      *TaskRef  `json:"task_ref,omitempty"`
+	ClearTaskRef bool      `json:"clear_task_ref,omitempty"`
 }
 
 // ArtifactReference 描述一条产物被某次独立直推或审阅/提问条目引用的溯源记录。
@@ -120,6 +130,7 @@ type ArtifactReference struct {
 	Adopted      string     `json:"adopted"` // adopted | rejected | pending | standalone
 	Project      string     `json:"project,omitempty"`
 	Host         string     `json:"host,omitempty"`
+	TaskRef      *TaskRef   `json:"task_ref,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 }
 
@@ -148,6 +159,10 @@ type ArtifactEntry struct {
 	Adopted        string              `json:"adopted"`
 	Tags           []string            `json:"tags,omitempty"`
 	Pinned         bool                `json:"pinned,omitempty"`
+	Final          bool                `json:"final,omitempty"`
+	TaskRef        *TaskRef            `json:"task_ref,omitempty"`
+	Roadmap        string              `json:"roadmap,omitempty"`
+	Milestone      string              `json:"milestone,omitempty"`
 	PrimaryItemID  string              `json:"primary_item_id,omitempty"`
 	PrimaryItem    string              `json:"primary_item_title,omitempty"`
 	QuestionID     string              `json:"question_id,omitempty"`
@@ -160,19 +175,24 @@ type ArtifactEntry struct {
 
 // ArtifactFilter 定义统一产物管理中心的多维筛选与排序参数。
 type ArtifactFilter struct {
-	Kinds        []string
-	SourceGroups []string
-	Projects     []string
-	Tags         []string
-	Adopted      []string
-	Query        string
-	Since        *time.Time
-	Until        *time.Time
-	PinnedOnly   bool
-	Dedup        bool
-	Sort         string // newest | oldest | size_desc | refs_desc
-	Limit        int
-	Offset       int
+	Kinds            []string
+	SourceGroups     []string
+	Projects         []string
+	Tags             []string
+	Adopted          []string
+	Roadmaps         []string
+	Milestones       []string
+	TaskRef          *TaskRef
+	Query            string
+	Since            *time.Time
+	Until            *time.Time
+	PinnedOnly       bool
+	FinalOnly        bool
+	Dedup            bool
+	Sort             string // newest | oldest | size_desc | refs_desc
+	Limit            int
+	Offset           int
+	TaskMetaResolver ArtifactTaskMetaResolver
 }
 
 // ArtifactFacetCount 描述单个筛选维度的聚合计数。
@@ -190,6 +210,8 @@ type ArtifactFacets struct {
 	ByAdopted     map[string]int       `json:"by_adopted"`
 	Projects      []ArtifactFacetCount `json:"projects"`
 	Tags          []ArtifactFacetCount `json:"tags"`
+	Roadmaps      []ArtifactFacetCount `json:"roadmaps"`
+	Milestones    []ArtifactFacetCount `json:"milestones"`
 }
 
 // ArtifactListResult 是 GET /api/artifacts 的统一返回结构。
@@ -242,6 +264,8 @@ type artifactOccurrence struct {
 	Adopted      string
 	Tags         []string
 	Pinned       bool
+	Final        bool
+	TaskRef      *TaskRef
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -560,6 +584,7 @@ func extractItemOccurrences(item *Item) []artifactOccurrence {
 			OptionKey:   optionKey,
 			Decision:    decision,
 			Adopted:     adopted,
+			TaskRef:     item.TaskRef.Clone(),
 			CreatedAt:   ts,
 			UpdatedAt:   baseUpdated,
 		})
@@ -624,6 +649,7 @@ func extractItemOccurrences(item *Item) []artifactOccurrence {
 			ItemStatus:  item.Status,
 			Decision:    decision,
 			Adopted:     candidateAdoption(item, c),
+			TaskRef:     item.TaskRef.Clone(),
 			CreatedAt:   item.CreatedAt,
 			UpdatedAt:   baseUpdated,
 		})
@@ -791,6 +817,8 @@ func buildAllArtifactEntries(
 			Adopted:      ArtifactAdoptionStandalone,
 			Tags:         append([]string(nil), sa.Tags...),
 			Pinned:       sa.Pinned,
+			Final:        sa.Final,
+			TaskRef:      sa.TaskRef.Clone(),
 			CreatedAt:    sa.CreatedAt,
 			UpdatedAt:    updated,
 		})
@@ -872,6 +900,8 @@ func buildAllArtifactEntries(
 				Adopted:        o.Adopted,
 				Tags:           NormalizeArtifactTags(o.Tags),
 				Pinned:         o.Pinned,
+				Final:          o.Final,
+				TaskRef:        o.TaskRef.Clone(),
 				PrimaryItemID:  o.ItemID,
 				PrimaryItem:    o.ItemTitle,
 				QuestionID:     o.QuestionID,
@@ -927,6 +957,8 @@ func buildAllArtifactEntries(
 				Adopted:        o.Adopted,
 				Tags:           NormalizeArtifactTags(o.Tags),
 				Pinned:         o.Pinned,
+				Final:          o.Final,
+				TaskRef:        o.TaskRef.Clone(),
 				PrimaryItemID:  o.ItemID,
 				PrimaryItem:    o.ItemTitle,
 				QuestionID:     o.QuestionID,
@@ -945,6 +977,12 @@ func buildAllArtifactEntries(
 		existing.ReferenceCount = len(existing.References)
 		if o.Pinned {
 			existing.Pinned = true
+		}
+		if o.Final {
+			existing.Final = true
+		}
+		if existing.TaskRef == nil && o.TaskRef != nil {
+			existing.TaskRef = o.TaskRef.Clone()
 		}
 		if len(o.Tags) > 0 {
 			existing.Tags = NormalizeArtifactTags(append(existing.Tags, o.Tags...))
@@ -1015,6 +1053,7 @@ func occurrenceToReference(o artifactOccurrence) ArtifactReference {
 		Adopted:      o.Adopted,
 		Project:      o.Project,
 		Host:         o.Host,
+		TaskRef:      o.TaskRef.Clone(),
 		CreatedAt:    o.CreatedAt,
 	}
 }
@@ -1059,6 +1098,9 @@ func artifactMatchesSearch(e ArtifactEntry, tokens []string) bool {
 	add(e.Host)
 	add(e.PrimaryItemID)
 	add(e.PrimaryItem)
+	add(e.Roadmap)
+	add(e.Milestone)
+	appendTaskRefSearchTokens(add, e.TaskRef)
 	for _, t := range e.Tags {
 		add(t)
 	}
@@ -1067,6 +1109,7 @@ func artifactMatchesSearch(e ArtifactEntry, tokens []string) bool {
 		add(ref.ItemTitle)
 		add(ref.SourceRole)
 		add(ref.Project)
+		appendTaskRefSearchTokens(add, ref.TaskRef)
 	}
 	haystack := b.String()
 	for _, tok := range tokens {
@@ -1139,6 +1182,44 @@ func artifactMatchesAdopted(e ArtifactEntry, adopted map[string]struct{}) bool {
 	return false
 }
 
+func artifactMatchesTaskRef(e ArtifactEntry, query *TaskRef) bool {
+	if query == nil || query.IsEmpty() {
+		return true
+	}
+	if TaskRefMatches(e.TaskRef, query) {
+		return true
+	}
+	for _, ref := range e.References {
+		if TaskRefMatches(ref.TaskRef, query) {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveEntryTaskMeta(e *ArtifactEntry, resolver ArtifactTaskMetaResolver) {
+	if resolver == nil || e == nil {
+		return
+	}
+	if e.TaskRef != nil {
+		if meta, ok := resolver(e.TaskRef); ok {
+			e.Roadmap = strings.TrimSpace(meta.Roadmap)
+			e.Milestone = strings.TrimSpace(meta.Milestone)
+			return
+		}
+	}
+	for _, ref := range e.References {
+		if ref.TaskRef == nil {
+			continue
+		}
+		if meta, ok := resolver(ref.TaskRef); ok {
+			e.Roadmap = strings.TrimSpace(meta.Roadmap)
+			e.Milestone = strings.TrimSpace(meta.Milestone)
+			return
+		}
+	}
+}
+
 // BuildArtifactList 聚合独立产物与审阅/提问投影产物，执行多维筛选、统计 facets 并分页返回。
 func BuildArtifactList(
 	standalone []*StandaloneArtifact,
@@ -1147,12 +1228,19 @@ func BuildArtifactList(
 	resolver ArtifactBlobResolver,
 ) ArtifactListResult {
 	all := buildAllArtifactEntries(standalone, items, filter.Dedup, resolver)
+	if filter.TaskMetaResolver != nil {
+		for i := range all {
+			resolveEntryTaskMeta(&all[i], filter.TaskMetaResolver)
+		}
+	}
 
 	kindSet := toLowerSet(filter.Kinds)
 	sourceSet := toLowerSet(filter.SourceGroups)
 	projectSet := toLowerSet(filter.Projects)
 	tagSet := toLowerSet(filter.Tags)
 	adoptedSet := toLowerSet(filter.Adopted)
+	roadmapSet := toLowerSet(filter.Roadmaps)
+	milestoneSet := toLowerSet(filter.Milestones)
 	queryTokens := strings.Fields(strings.ToLower(strings.TrimSpace(filter.Query)))
 
 	facets := ArtifactFacets{
@@ -1162,10 +1250,18 @@ func BuildArtifactList(
 	}
 	projectCounts := map[string]int{}
 	tagCounts := map[string]int{}
+	roadmapCounts := map[string]int{}
+	milestoneCounts := map[string]int{}
 
 	var matched []ArtifactEntry
 	for _, e := range all {
 		if filter.PinnedOnly && !e.Pinned {
+			continue
+		}
+		if filter.FinalOnly && !e.Final {
+			continue
+		}
+		if !artifactMatchesTaskRef(e, filter.TaskRef) {
 			continue
 		}
 		if !artifactMatchesTime(e, filter.Since, filter.Until) {
@@ -1183,38 +1279,55 @@ func BuildArtifactList(
 		okProject := artifactMatchesProjects(e, projectSet)
 		okTag := artifactMatchesTags(e, tagSet)
 		okAdopted := artifactMatchesAdopted(e, adoptedSet)
+		okRoadmap := len(roadmapSet) == 0
+		if !okRoadmap {
+			_, okRoadmap = roadmapSet[strings.ToLower(e.Roadmap)]
+		}
+		okMilestone := len(milestoneSet) == 0
+		if !okMilestone {
+			_, okMilestone = milestoneSet[strings.ToLower(e.Milestone)]
+		}
 
 		// 计算交叉 facets：每个维度排除自身筛选，让顶栏 Chip 和下拉计数器始终自然响应其他筛选器
-		if okSource && okProject && okTag && okAdopted {
+		if okSource && okProject && okTag && okAdopted && okRoadmap && okMilestone {
 			facets.TotalAll++
 			facets.TotalBytes += e.Size
 			facets.ByKind[e.Kind]++
 		}
-		if okKind && okProject && okTag && okAdopted {
+		if okKind && okProject && okTag && okAdopted && okRoadmap && okMilestone {
 			facets.BySourceGroup[e.SourceGroup]++
 		}
-		if okKind && okSource && okProject && okTag {
+		if okKind && okSource && okProject && okTag && okRoadmap && okMilestone {
 			facets.ByAdopted[e.Adopted]++
 		}
-		if okKind && okSource && okTag && okAdopted && strings.TrimSpace(e.Project) != "" {
+		if okKind && okSource && okTag && okAdopted && okRoadmap && okMilestone && strings.TrimSpace(e.Project) != "" {
 			projectCounts[e.Project]++
 		}
-		if okKind && okSource && okProject && okAdopted {
+		if okKind && okSource && okProject && okAdopted && okRoadmap && okMilestone {
 			for _, t := range e.Tags {
 				tagCounts[t]++
 			}
 		}
+		if okKind && okSource && okProject && okTag && okAdopted && okMilestone && e.Roadmap != "" {
+			roadmapCounts[e.Roadmap]++
+		}
+		if okKind && okSource && okProject && okTag && okAdopted && okRoadmap && e.Milestone != "" {
+			milestoneCounts[e.Milestone]++
+		}
 
-		if okKind && okSource && okProject && okTag && okAdopted {
+		if okKind && okSource && okProject && okTag && okAdopted && okRoadmap && okMilestone {
 			matched = append(matched, e)
 		}
 	}
 
-	// 排序：默认置顶优先，其次按 sort 字段排序
+	// 排序：默认置顶/定稿优先，其次按 sort 字段排序
 	sortMode := strings.ToLower(strings.TrimSpace(filter.Sort))
 	sort.SliceStable(matched, func(i, j int) bool {
 		if matched[i].Pinned != matched[j].Pinned {
 			return matched[i].Pinned
+		}
+		if matched[i].Final != matched[j].Final {
+			return matched[i].Final
 		}
 		switch sortMode {
 		case "oldest":
@@ -1239,6 +1352,8 @@ func BuildArtifactList(
 
 	facets.Projects = sortFacetCounts(projectCounts)
 	facets.Tags = sortFacetCounts(tagCounts)
+	facets.Roadmaps = sortFacetCounts(roadmapCounts)
+	facets.Milestones = sortFacetCounts(milestoneCounts)
 
 	total := len(matched)
 	offset := filter.Offset

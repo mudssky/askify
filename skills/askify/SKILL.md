@@ -28,6 +28,8 @@ description: >-
    - 需要并行做其他独立工作时，使用 `askify ask --no-wait`（可配 `--auto-timeout 3m` 无人响应自动按推荐项放行），并**必须**立刻把 `askify wait` 挂进后台任务等待唤醒，绝不发完问题就结束回合不管；
    - 一次推多条审阅项时，先全部 `--no-wait` 推完，再用一条 `askify wait` 统一回收；
    - 仅需单向后台进度提醒/告警（不需要用户回复）时，才按需使用 `askify notify`。
-4. **收到回执 JSON 后**：
+4. **正在推进明确任务或 Issue 时顺手绑定上下文**：
+   - 调用 `askify ask` 或 `askify artifact push` 时优先附带 `--task <任务ID>`（内置 `tsk-*` 会自动反查工作区与标题）或 `--issue <owner/repo#N|URL>`（亦可用环境变量 `ASKIFY_TASK` / `FERNFLOW_TASK` 兜底），让审阅记录与产物自动汇总进任务时间线。
+5. **收到回执 JSON 后**：
    - 若 `decision == "discuss"`（用户点了「回到对话聊聊」），说明选项不满意或理解有偏差，**立即暂停动工并回到聊天窗口澄清**；
    - 其他终态（`answered` / `approved` / `changes_requested` / `timeout_auto`）按 `answers`、`selected_options`、`winner`、`comment` 继续执行。

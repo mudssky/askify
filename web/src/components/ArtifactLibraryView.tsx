@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Award,
   Box,
   Check,
   Columns2,
@@ -36,6 +37,7 @@ import {
   fetchArtifacts,
   openDesktopExternalURL,
   updateArtifact,
+  updateItemTaskRef,
   uploadBlobFile,
 } from '../lib/api'
 import {
@@ -61,11 +63,13 @@ import type {
   CanvasWellTone,
   DesktopStatus,
   StandaloneArtifact,
+  TaskRef,
   TaskTimePreset,
 } from '../lib/types'
 import { resolveTimeRangeBounds } from '../lib/workspace'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
+import { TaskRefBadge } from './TaskRefBadge'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
 
 const LazyCompareStage = lazy(() =>
@@ -82,6 +86,7 @@ interface ArtifactLibraryViewProps {
   onCanvasToneChange?: (tone: CanvasWellTone) => void
   onSelectArtifactRoute?: (artifactId: string | null) => void
   onJumpToItem: (itemId: string, questionId?: string) => void
+  onJumpToTask?: (ref: TaskRef) => void
   onTotalChange?: (total: number) => void
 }
 
@@ -93,6 +98,8 @@ const EMPTY_FACETS: ArtifactFacets = {
   by_adopted: {},
   projects: [],
   tags: [],
+  roadmaps: [],
+  milestones: [],
 }
 
 function renderKindIcon(kind: string, className = 'h-4 w-4') {
@@ -162,6 +169,7 @@ export function ArtifactLibraryView({
   onCanvasToneChange,
   onSelectArtifactRoute,
   onJumpToItem,
+  onJumpToTask,
   onTotalChange,
 }: ArtifactLibraryViewProps) {
   const { t } = useTranslation()
@@ -177,6 +185,8 @@ export function ArtifactLibraryView({
   const [projects, setProjects] = useState<string[]>([])
   const [tags, setTags] = useState<string[]>([])
   const [adopted, setAdopted] = useState<string[]>([])
+  const [roadmaps, setRoadmaps] = useState<string[]>([])
+  const [milestones, setMilestones] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [timePreset, setTimePreset] = useState<TaskTimePreset>('all')
@@ -184,6 +194,7 @@ export function ArtifactLibraryView({
   const [untilDate, setUntilDate] = useState('')
   const [dedup, setDedup] = useState(true)
   const [pinnedOnly, setPinnedOnly] = useState(false)
+  const [finalOnly, setFinalOnly] = useState(false)
   const [sortOrder, setSortOrder] = useState<ArtifactSortOrder>('newest')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [inspectorOpen, setInspectorOpen] = useState(true)
@@ -258,10 +269,13 @@ export function ArtifactLibraryView({
           projects,
           tags,
           adopted,
+          roadmaps,
+          milestones,
           query: debouncedQuery,
           since: resolvedBounds.sinceDate || undefined,
           until: resolvedBounds.untilDate || undefined,
           pinnedOnly,
+          finalOnly,
           dedup,
           sort: sortOrder,
           limit: 300,
@@ -285,10 +299,13 @@ export function ArtifactLibraryView({
       projects,
       tags,
       adopted,
+      roadmaps,
+      milestones,
       debouncedQuery,
       resolvedBounds.sinceDate,
       resolvedBounds.untilDate,
       pinnedOnly,
+      finalOnly,
       dedup,
       sortOrder,
       onTotalChange,
@@ -377,9 +394,12 @@ export function ArtifactLibraryView({
     projects.length > 0 ||
     tags.length > 0 ||
     adopted.length > 0 ||
+    roadmaps.length > 0 ||
+    milestones.length > 0 ||
     query.trim() !== '' ||
     timePreset !== 'all' ||
-    pinnedOnly
+    pinnedOnly ||
+    finalOnly
 
   const resetFilters = () => {
     setActiveCategoryId('all')
@@ -387,12 +407,15 @@ export function ArtifactLibraryView({
     setProjects([])
     setTags([])
     setAdopted([])
+    setRoadmaps([])
+    setMilestones([])
     setQuery('')
     setDebouncedQuery('')
     setTimePreset('all')
     setSinceDate('')
     setUntilDate('')
     setPinnedOnly(false)
+    setFinalOnly(false)
   }
 
   const handleCopyArtifactLink = (entry: ArtifactEntry, mode: 'workbench' | 'raw') => {
@@ -672,6 +695,67 @@ export function ArtifactLibraryView({
     [facets.tags],
   )
 
+  const roadmapOptions = useMemo(
+    () =>
+      (facets.roadmaps ?? []).map((rm) => ({
+        value: rm.name,
+        label: rm.name,
+        meta: String(rm.count),
+      })),
+    [facets.roadmaps],
+  )
+
+  const milestoneOptions = useMemo(
+    () =>
+      (facets.milestones ?? []).map((ms) => ({
+        value: ms.name,
+        label: ms.name,
+        meta: String(ms.count),
+      })),
+    [facets.milestones],
+  )
+
+  const handleToggleFinal = async (entry: ArtifactEntry) => {
+    if (!entry.standalone_id) {
+      return
+    }
+    setMutatingId(entry.id)
+    try {
+      await updateArtifact(entry.standalone_id, { final: !entry.final })
+      emitToast(t('taskLinks.finalUpdated'), 'positive')
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : 'Error', 'negative')
+    } finally {
+      setMutatingId(null)
+    }
+  }
+
+  const handleSaveEntryTaskRef = async (entry: ArtifactEntry, raw: string | null) => {
+    setMutatingId(entry.id)
+    try {
+      if (entry.standalone_id) {
+        if (!raw) {
+          await updateArtifact(entry.standalone_id, { clear_task_ref: true })
+        } else {
+          const isURL = /^https?:\/\//i.test(raw)
+          const isIssue = isURL || raw.includes('#')
+          await updateArtifact(entry.standalone_id, {
+            task_ref: isURL ? { url: raw } : isIssue ? { external_ref: raw } : { task_id: raw },
+          })
+        }
+      } else if (entry.primary_item_id) {
+        await updateItemTaskRef(entry.primary_item_id, raw ? { task: raw } : { clear: true })
+      }
+      emitToast(raw ? t('taskLinks.boundToast') : t('taskLinks.unboundToast'), 'positive')
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : 'Error', 'negative')
+    } finally {
+      setMutatingId(null)
+    }
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* 顶部融合工具区：高频分类 Chip + 多维筛选 + 视图切换 + 直推入口 */}
@@ -825,6 +909,30 @@ export function ArtifactLibraryView({
             />
           )}
 
+          {roadmapOptions.length > 0 && (
+            <SearchableMultiSelect
+              label={t('taskLinks.filterRoadmap')}
+              options={roadmapOptions}
+              values={roadmaps}
+              onChange={setRoadmaps}
+              searchPlaceholder={t('taskLinks.roadmapPlaceholder')}
+              emptyText={t('taskLinks.emptyRoadmaps')}
+              triggerClassName="h-7 max-w-[160px]"
+            />
+          )}
+
+          {milestoneOptions.length > 0 && (
+            <SearchableMultiSelect
+              label={t('taskLinks.filterMilestone')}
+              options={milestoneOptions}
+              values={milestones}
+              onChange={setMilestones}
+              searchPlaceholder={t('taskLinks.milestonePlaceholder')}
+              emptyText={t('taskLinks.emptyMilestones')}
+              triggerClassName="h-7 max-w-[160px]"
+            />
+          )}
+
           <TaskTimeRangePicker
             timeField="created_at"
             timePreset={timePreset}
@@ -871,6 +979,21 @@ export function ArtifactLibraryView({
           >
             <Pin className="h-3 w-3" />
             <span>{t('artifactLibrary.pin')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFinalOnly((v) => !v)}
+            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+            style={{
+              borderColor: finalOnly ? 'var(--askify-positive)' : 'var(--askify-border)',
+              background: finalOnly ? 'var(--askify-positive-bg)' : 'var(--askify-surface)',
+              color: finalOnly ? 'var(--askify-positive)' : 'var(--askify-muted)',
+              fontWeight: finalOnly ? 600 : 400,
+            }}
+          >
+            <Award className="h-3 w-3" />
+            <span>{t('taskLinks.finalOnly')}</span>
           </button>
 
           {hasActiveFilters && (
@@ -1715,6 +1838,43 @@ export function ArtifactLibraryView({
                           : t('artifactLibrary.pin')}
                       </span>
                     </button>
+
+                    {selectedEntry.standalone_id && (
+                      <button
+                        type="button"
+                        disabled={mutatingId === selectedEntry.id}
+                        onClick={() => void handleToggleFinal(selectedEntry)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
+                        style={{
+                          borderColor: selectedEntry.final
+                            ? 'var(--askify-positive)'
+                            : 'var(--askify-border)',
+                          background: selectedEntry.final
+                            ? 'var(--askify-positive-bg)'
+                            : 'var(--askify-surface)',
+                          color: selectedEntry.final
+                            ? 'var(--askify-positive)'
+                            : 'var(--askify-muted)',
+                        }}
+                      >
+                        <Award className="h-3 w-3" />
+                        <span>
+                          {selectedEntry.final
+                            ? t('taskLinks.unmarkFinal')
+                            : t('taskLinks.markFinal')}
+                        </span>
+                      </button>
+                    )}
+
+                    <TaskRefBadge
+                      taskRef={selectedEntry.task_ref}
+                      editable={Boolean(
+                        selectedEntry.standalone_id || selectedEntry.primary_item_id,
+                      )}
+                      compact
+                      onJumpToTask={onJumpToTask}
+                      onSaveTaskRef={(raw) => handleSaveEntryTaskRef(selectedEntry, raw)}
+                    />
 
                     {selectedEntry.standalone_id && !editingMeta && (
                       <>

@@ -287,6 +287,7 @@ type Item struct {
 	Ask          *AskSpec        `json:"ask,omitempty"`
 	Draft        *AskDraft       `json:"draft,omitempty"`
 	Session      *SessionContext `json:"session,omitempty"`
+	TaskRef      *TaskRef        `json:"task_ref,omitempty"`
 	Feedback     *Feedback       `json:"feedback,omitempty"`
 	CollectedAt  *time.Time      `json:"collected_at,omitempty"`
 	CreatedAt    time.Time       `json:"created_at"`
@@ -316,6 +317,9 @@ func (it *Item) Clone() *Item {
 			copy(sessCopy.Turns, it.Session.Turns)
 		}
 		cp.Session = &sessCopy
+	}
+	if it.TaskRef != nil {
+		cp.TaskRef = it.TaskRef.Clone()
 	}
 	if it.Feedback != nil {
 		fbCopy := *it.Feedback
@@ -358,6 +362,7 @@ type CreateItemRequest struct {
 	Candidates   []Candidate     `json:"candidates,omitempty"`
 	Ask          *AskSpec        `json:"ask,omitempty"`
 	Session      *SessionContext `json:"session,omitempty"`
+	TaskRef      *TaskRef        `json:"task_ref,omitempty"`
 }
 
 // SoundAsset 描述某个提示音槽位绑定的音效来源（内置合成预设、上传到 BlobStore 的自定义音频或外部 URL）。

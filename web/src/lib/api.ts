@@ -26,6 +26,8 @@ import type {
   StandaloneArtifact,
   SyncedUserPreferences,
   SyncProgressEvent,
+  TaskLinksResult,
+  TaskRef,
   TaskSourceCleanResult,
   TaskSourceListResponse,
   TaskSourceSummary,
@@ -110,10 +112,16 @@ export interface ArtifactQueryParams {
   projects?: string[]
   tags?: string[]
   adopted?: string[]
+  roadmaps?: string[]
+  milestones?: string[]
+  taskId?: string
+  workspaceId?: string
+  externalRef?: string
   query?: string
   since?: string
   until?: string
   pinnedOnly?: boolean
+  finalOnly?: boolean
   dedup?: boolean
   sort?: ArtifactSortOrder
   limit?: number
@@ -139,17 +147,35 @@ export async function fetchArtifacts(
   if (params.adopted && params.adopted.length > 0) {
     qs.set('adopted', params.adopted.join(','))
   }
-  if (params.query && params.query.trim()) {
+  if (params.roadmaps && params.roadmaps.length > 0) {
+    qs.set('roadmap', params.roadmaps.join(','))
+  }
+  if (params.milestones && params.milestones.length > 0) {
+    qs.set('milestone', params.milestones.join(','))
+  }
+  if (params.taskId?.trim()) {
+    qs.set('task_id', params.taskId.trim())
+  }
+  if (params.workspaceId?.trim()) {
+    qs.set('workspace_id', params.workspaceId.trim())
+  }
+  if (params.externalRef?.trim()) {
+    qs.set('external_ref', params.externalRef.trim())
+  }
+  if (params.query?.trim()) {
     qs.set('q', params.query.trim())
   }
-  if (params.since && params.since.trim()) {
+  if (params.since?.trim()) {
     qs.set('since', params.since.trim())
   }
-  if (params.until && params.until.trim()) {
+  if (params.until?.trim()) {
     qs.set('until', params.until.trim())
   }
   if (params.pinnedOnly) {
     qs.set('pinned', '1')
+  }
+  if (params.finalOnly) {
+    qs.set('final', '1')
   }
   if (params.dedup !== undefined) {
     qs.set('dedup', params.dedup ? '1' : '0')
@@ -177,7 +203,50 @@ export async function fetchArtifacts(
       by_adopted: data.facets?.by_adopted ?? {},
       projects: data.facets?.projects ?? [],
       tags: data.facets?.tags ?? [],
+      roadmaps: data.facets?.roadmaps ?? [],
+      milestones: data.facets?.milestones ?? [],
     },
+  }
+}
+
+export async function updateItemTaskRef(
+  itemId: string,
+  payload: { task_ref?: TaskRef; task?: string; issue?: string; clear?: boolean },
+): Promise<Item> {
+  return requestJSON<Item>(`/api/items/${encodeURIComponent(itemId)}/task-ref`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function fetchTaskLinks(params: {
+  taskId?: string
+  workspaceId?: string
+  externalRef?: string
+  url?: string
+  kind?: string
+}): Promise<TaskLinksResult> {
+  const qs = new URLSearchParams()
+  if (params.taskId?.trim()) {
+    qs.set('task_id', params.taskId.trim())
+  }
+  if (params.workspaceId?.trim()) {
+    qs.set('workspace_id', params.workspaceId.trim())
+  }
+  if (params.externalRef?.trim()) {
+    qs.set('external_ref', params.externalRef.trim())
+  }
+  if (params.url?.trim()) {
+    qs.set('url', params.url.trim())
+  }
+  if (params.kind?.trim()) {
+    qs.set('kind', params.kind.trim())
+  }
+  const data = await requestJSON<TaskLinksResult>(`/api/tasks/links?${qs.toString()}`)
+  return {
+    task_ref: data.task_ref,
+    items: data.items ?? [],
+    artifacts: data.artifacts ?? [],
   }
 }
 

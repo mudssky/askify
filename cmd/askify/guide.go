@@ -133,14 +133,15 @@ const guideWait = `askify wait / collect — 免输 ID 等待或批量拉取人�
 const guideArtifact = `askify artifact / share — 统一产物中心（非阻塞直推文件/原型/报告/链接，不占待审红点）
 
 常用示例：
-  askify share ./dist-preview --title "新页面原型" --project my-app --tags ui,v2
-  askify artifact push ./report.md --title "压测报告" --pinned
-  askify artifact push --url https://example.com/demo --title "在线预览"
-  askify artifact list --kind html --project my-app --json
+  askify share ./dist-preview --title "新页面原型" --project my-app --tags ui,v2 --task tsk-20261221-001
+  askify artifact push ./report.md --title "压测报告" --task tsk-20261221-001 --final
+  askify artifact push --url https://example.com/demo --title "在线预览" --issue owner/repo#42
+  askify artifact list --roadmap v1 --milestone m1 --json
   askify artifact delete art-20261221-001
 
 适用边界：
 - 仅用于沉淀可复用产物与分享链接（不阻塞等待人类答复）；
+- 传 --task <id>（内置 tsk-* 自动反查工作区与标题）或 --issue <ref|url>（亦可用 ASKIFY_TASK / FERNFLOW_TASK 环境变量兜底）即可把 Ask/产物自动汇总到对应任务时间线；
 - 审阅与提问过程中附带的截图、原型、文档与批注附件也会自动投影进产物库，并按 blob_id 去重聚合。`
 
 const guideTask = `askify task / roadmap / milestone / workspace — 内置原生可写任务与路线图系统

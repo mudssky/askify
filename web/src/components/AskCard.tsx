@@ -21,6 +21,7 @@ import {
   pauseItemTimeout,
   resolveMediaAssetUrl,
   saveItemDraft,
+  updateItemTaskRef,
   uploadBlobFile,
 } from '../lib/api'
 import {
@@ -51,12 +52,14 @@ import type {
   Item,
   MediaAsset,
   SubmitShortcut,
+  TaskRef,
 } from '../lib/types'
 import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
 import { SessionContextPanel } from './SessionContextPanel'
+import { TaskRefBadge } from './TaskRefBadge'
 
 const LazyCompareStage = lazy(async () => {
   const mod = await import('./CompareStage')
@@ -73,6 +76,8 @@ interface AskCardProps {
   onCanvasToneChange?: (tone: CanvasWellTone) => void
   onSubmit: (feedback: Feedback) => Promise<void>
   onComposingChange?: (composing: boolean) => void
+  onJumpToTask?: (ref: TaskRef) => void
+  onItemUpdated?: (item: Item) => void
 }
 
 export function AskCard({
@@ -85,6 +90,8 @@ export function AskCard({
   onCanvasToneChange,
   onSubmit,
   onComposingChange,
+  onJumpToTask,
+  onItemUpdated,
 }: AskCardProps) {
   const { t } = useTranslation()
   const isTerminal = item.status !== 'pending'
@@ -727,6 +734,23 @@ export function AskCard({
                     {item.project}
                   </span>
                 )}
+                <TaskRefBadge
+                  taskRef={item.task_ref}
+                  editable
+                  compact
+                  onJumpToTask={onJumpToTask}
+                  onSaveTaskRef={async (raw) => {
+                    const updated = await updateItemTaskRef(
+                      item.id,
+                      raw ? { task: raw } : { clear: true },
+                    )
+                    onItemUpdated?.(updated)
+                    emitToast(
+                      raw ? t('taskLinks.boundToast') : t('taskLinks.unboundToast'),
+                      'positive',
+                    )
+                  }}
+                />
                 {item.source && (
                   <span
                     className="font-mono-tabular hidden shrink-0 whitespace-nowrap xl:inline"

@@ -186,6 +186,23 @@ export interface Feedback {
   decided_at?: string
 }
 
+export type TaskRefKind = 'builtin' | 'fernflow' | 'github' | 'gitlab' | 'gitea' | 'custom' | string
+
+export interface TaskRef {
+  kind?: TaskRefKind
+  workspace_id?: string
+  task_id?: string
+  external_ref?: string
+  url?: string
+  title?: string
+}
+
+export interface TaskLinksResult {
+  task_ref?: TaskRef
+  items: Item[]
+  artifacts: ArtifactEntry[]
+}
+
 export interface Item {
   id: string
   kind: ItemKind
@@ -203,6 +220,7 @@ export interface Item {
   ask?: AskSpec
   draft?: AskDraft
   session?: SessionContext
+  task_ref?: TaskRef
   feedback?: Feedback
   created_at: string
   updated_at?: string
@@ -905,6 +923,8 @@ export interface StandaloneArtifact {
   source?: string
   tags?: string[]
   pinned?: boolean
+  final?: boolean
+  task_ref?: TaskRef
   meta?: Record<string, string>
   created_at: string
   updated_at: string
@@ -927,6 +947,8 @@ export interface CreateArtifactPayload {
   source?: string
   tags?: string[]
   pinned?: boolean
+  final?: boolean
+  task_ref?: TaskRef
   meta?: Record<string, string>
 }
 
@@ -935,7 +957,10 @@ export interface UpdateArtifactPayload {
   description?: string
   tags?: string[]
   pinned?: boolean
+  final?: boolean
   project?: string
+  task_ref?: TaskRef
+  clear_task_ref?: boolean
 }
 
 export interface ArtifactReference {
@@ -953,6 +978,7 @@ export interface ArtifactReference {
   adopted: ArtifactAdoptionStatus | string
   project?: string
   host?: string
+  task_ref?: TaskRef
   created_at: string
 }
 
@@ -980,6 +1006,10 @@ export interface ArtifactEntry {
   adopted: ArtifactAdoptionStatus | string
   tags?: string[]
   pinned?: boolean
+  final?: boolean
+  task_ref?: TaskRef
+  roadmap?: string
+  milestone?: string
   primary_item_id?: string
   primary_item_title?: string
   question_id?: string
@@ -1003,6 +1033,8 @@ export interface ArtifactFacets {
   by_adopted: Record<string, number>
   projects: ArtifactFacetCount[]
   tags: ArtifactFacetCount[]
+  roadmaps?: ArtifactFacetCount[]
+  milestones?: ArtifactFacetCount[]
 }
 
 export interface ArtifactListResult {

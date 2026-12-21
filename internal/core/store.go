@@ -302,6 +302,7 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		Candidates:   candidates,
 		Ask:          askSpec,
 		Session:      cloneSession(req.Session),
+		TaskRef:      NormalizeTaskRef(req.TaskRef),
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
@@ -1074,6 +1075,8 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		Source:      source,
 		Tags:        NormalizeArtifactTags(req.Tags),
 		Pinned:      req.Pinned,
+		Final:       req.Final,
+		TaskRef:     NormalizeTaskRef(req.TaskRef),
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -1135,6 +1138,14 @@ func (s *Store) UpdateArtifact(id string, req UpdateArtifactRequest) (*Standalon
 	if req.Pinned != nil {
 		next.Pinned = *req.Pinned
 	}
+	if req.Final != nil {
+		next.Final = *req.Final
+	}
+	if req.ClearTaskRef {
+		next.TaskRef = nil
+	} else if req.TaskRef != nil {
+		next.TaskRef = NormalizeTaskRef(req.TaskRef)
+	}
 	next.UpdatedAt = now
 	if err := s.repo.UpsertArtifact(next); err != nil {
 		s.mu.Unlock()
@@ -1178,6 +1189,87 @@ func (s *Store) DeleteArtifact(id string) error {
 		Timestamp:  now,
 	})
 	return nil
+}
+
+// UpdateItemTaskRef 为已有审阅/提问条目补绑、改绑或解绑任务引用（ref 为 nil 或空表示解绑）。
+func (s *Store) UpdateItemTaskRef(id string, ref *TaskRef) (*Item, error) {
+	target := strings.TrimSpace(id)
+	if target == "" {
+		return nil, fmt.Errorf("%w: item id is empty", ErrInvalidInput)
+	}
+	now := s.now().UTC()
+	s.mu.Lock()
+	existing, ok := s.items[target]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: item %s", ErrNotFound, target)
+	}
+	next := existing.Clone()
+	next.TaskRef = NormalizeTaskRef(ref)
+	next.UpdatedAt = now
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.items[target] = next
+	cloned := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      cloned.Clone(),
+		Timestamp: now,
+	})
+	return cloned, nil
+}
+
+// ListTaskLinks 聚合指定任务/Issue 名下全部关联的 Ask/Push 条目与产物条目（按时间降序）。
+func (s *Store) ListTaskLinks(query *TaskRef, resolver ArtifactBlobResolver, metaResolver ArtifactTaskMetaResolver) TaskLinksResult {
+	norm := NormalizeTaskRef(query)
+	if norm == nil {
+		return TaskLinksResult{
+			Items:     []*Item{},
+			Artifacts: []ArtifactEntry{},
+		}
+	}
+	s.mu.RLock()
+	standalone := make([]*StandaloneArtifact, 0, len(s.artifacts))
+	for _, a := range s.artifacts {
+		standalone = append(standalone, a.Clone())
+	}
+	allItems := make([]*Item, 0, len(s.items))
+	var linkedItems []*Item
+	for _, it := range s.items {
+		cp := it.Clone()
+		allItems = append(allItems, cp)
+		if TaskRefMatches(cp.TaskRef, norm) {
+			linkedItems = append(linkedItems, cp)
+		}
+	}
+	s.mu.RUnlock()
+
+	sort.SliceStable(linkedItems, func(i, j int) bool {
+		if !linkedItems[i].CreatedAt.Equal(linkedItems[j].CreatedAt) {
+			return linkedItems[i].CreatedAt.After(linkedItems[j].CreatedAt)
+		}
+		return linkedItems[i].ID > linkedItems[j].ID
+	})
+	if linkedItems == nil {
+		linkedItems = []*Item{}
+	}
+
+	artRes := BuildArtifactList(standalone, allItems, ArtifactFilter{
+		TaskRef:          norm,
+		Dedup:            true,
+		Limit:            200,
+		TaskMetaResolver: metaResolver,
+	}, resolver)
+
+	return TaskLinksResult{
+		TaskRef:   norm,
+		Items:     linkedItems,
+		Artifacts: artRes.Artifacts,
+	}
 }
 
 // ListArtifacts 统一查询独立直推产物与审阅/提问投影产物（支持按 blob_id 去重聚合与多维筛选）。

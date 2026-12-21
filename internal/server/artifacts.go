@@ -136,20 +136,34 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var queryTaskRef *core.TaskRef
+	if tid, wsID, extRef := strings.TrimSpace(q.Get("task_id")), strings.TrimSpace(q.Get("workspace_id")), strings.TrimSpace(q.Get("external_ref")); tid != "" || extRef != "" {
+		queryTaskRef = s.enrichTaskRef(&core.TaskRef{
+			WorkspaceID: wsID,
+			TaskID:      tid,
+			ExternalRef: extRef,
+		})
+	}
+
 	filter := core.ArtifactFilter{
-		Kinds:        splitCSVQuery(q["kind"]),
-		SourceGroups: splitCSVQuery(q["source_group"]),
-		Projects:     splitCSVQuery(q["project"]),
-		Tags:         splitCSVQuery(q["tag"]),
-		Adopted:      splitCSVQuery(q["adopted"]),
-		Query:        strings.TrimSpace(q.Get("q")),
-		Since:        since,
-		Until:        until,
-		PinnedOnly:   parseBoolDefault(q.Get("pinned"), false),
-		Dedup:        parseBoolDefault(q.Get("dedup"), true),
-		Sort:         strings.TrimSpace(q.Get("sort")),
-		Limit:        limit,
-		Offset:       offset,
+		Kinds:            splitCSVQuery(q["kind"]),
+		SourceGroups:     splitCSVQuery(q["source_group"]),
+		Projects:         splitCSVQuery(q["project"]),
+		Tags:             splitCSVQuery(q["tag"]),
+		Adopted:          splitCSVQuery(q["adopted"]),
+		Roadmaps:         splitCSVQuery(q["roadmap"]),
+		Milestones:       splitCSVQuery(q["milestone"]),
+		TaskRef:          queryTaskRef,
+		Query:            strings.TrimSpace(q.Get("q")),
+		Since:            since,
+		Until:            until,
+		PinnedOnly:       parseBoolDefault(q.Get("pinned"), false),
+		FinalOnly:        parseBoolDefault(q.Get("final"), false),
+		Dedup:            parseBoolDefault(q.Get("dedup"), true),
+		Sort:             strings.TrimSpace(q.Get("sort")),
+		Limit:            limit,
+		Offset:           offset,
+		TaskMetaResolver: s.artifactTaskMetaResolver(),
 	}
 
 	res := s.store.ListArtifacts(filter, s.artifactBlobResolver(r.Context()))
@@ -188,6 +202,11 @@ func (s *Server) handleCreateArtifact(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	req.TaskRef = s.enrichTaskRef(req.TaskRef)
+	if strings.TrimSpace(req.Project) == "" && req.TaskRef != nil && req.TaskRef.WorkspaceID != "" {
+		req.Project = req.TaskRef.WorkspaceID
+	}
+
 	created, err := s.store.CreateArtifact(req)
 	if err != nil {
 		if errors.Is(err, core.ErrInvalidInput) {
@@ -219,6 +238,9 @@ func (s *Server) handleUpdateArtifact(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if !req.ClearTaskRef && req.TaskRef != nil {
+		req.TaskRef = s.enrichTaskRef(req.TaskRef)
 	}
 	updated, err := s.store.UpdateArtifact(id, req)
 	if err != nil {

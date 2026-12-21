@@ -113,6 +113,7 @@ import { RoadmapView } from './RoadmapView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
 import { SyncLookbackPicker } from './SyncLookbackPicker'
+import { TaskLinksSection } from './TaskLinksSection'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
 
 type ObserverSubTab = 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
@@ -130,6 +131,8 @@ interface WorkspaceViewProps {
   externalSubTab?: ObserverSubTab
   externalNavSeq?: number
   onRouteChange?: (info: { wsId: string; wsName: string; subTab: ObserverSubTab }) => void
+  onJumpToItem?: (itemId: string) => void
+  onJumpToArtifact?: (artifactId: string) => void
 }
 
 interface DrawerContext {
@@ -228,6 +231,8 @@ export function WorkspaceView({
   externalSubTab,
   externalNavSeq = 0,
   onRouteChange,
+  onJumpToItem,
+  onJumpToArtifact,
 }: WorkspaceViewProps) {
   const { t, i18n } = useTranslation()
   const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
@@ -4759,6 +4764,15 @@ export function WorkspaceView({
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
                   {t('workspaceView.drawer.noPreviewableDoc')}
                 </div>
+              )}
+
+              {drawerCtx.kind === 'task' && drawerCtx.task && (
+                <TaskLinksSection
+                  task={drawerCtx.task}
+                  workspaceId={drawerCtx.workspaceId}
+                  onJumpToItem={onJumpToItem}
+                  onJumpToArtifact={onJumpToArtifact}
+                />
               )}
             </div>
           </aside>

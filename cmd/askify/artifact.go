@@ -24,6 +24,30 @@ type artifactCreateResult struct {
 	WorkbenchURL string `json:"workbench_url"`
 }
 
+const (
+	flagNameProject   = "project"
+	flagNameKind      = "kind"
+	flagNameMilestone = "milestone"
+	flagNamePriority  = "priority"
+	flagNameTask      = "task"
+	flagNameRoadmap   = "roadmap"
+)
+
+func resolveCLITaskRef(taskFlag, issueFlag string) *core.TaskRef {
+	if s := strings.TrimSpace(taskFlag); s != "" {
+		return core.ParseTaskRefString(s, false)
+	}
+	if s := strings.TrimSpace(issueFlag); s != "" {
+		return core.ParseTaskRefString(s, true)
+	}
+	for _, envKey := range []string{"ASKIFY_TASK", "FERNFLOW_TASK"} {
+		if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+			return core.ParseTaskRefString(v, false)
+		}
+	}
+	return nil
+}
+
 func (c *apiClient) createArtifact(ctx context.Context, req core.CreateArtifactRequest) (*artifactCreateResult, error) {
 	var out artifactCreateResult
 	if err := c.doJSON(ctx, http.MethodPost, "/api/artifacts", req, &out); err != nil {
@@ -122,21 +146,29 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&titleFlag, "title", "", "产物标题（省略时自动使用文件名或 URL）")
 	fs.StringVar(&descFlag, "desc", "", "产物简要说明")
 	fs.StringVar(&descFlag, "description", "", "同 --desc")
+	var (
+		taskFlag  string
+		issueFlag string
+		finalFlag bool
+	)
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
+	fs.StringVar(&taskFlag, "task", "", "关联内置或本地任务 ID（如 tsk-20261221-001）")
+	fs.StringVar(&issueFlag, "issue", "", "关联外部 Issue 编号或链接（如 owner/repo#42）")
 	fs.StringVar(&hostFlag, "host", "", "覆盖来源主机名（默认读取本机主机名）")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识")
 	fs.StringVar(&kindFlag, "kind", "", "显式产物类型（image|html|markdown|code|pdf|table|office|video|audio|model|url|file）")
 	fs.Var(&tagsFlags, "tag", "产物标签（可重复传入或逗号分隔）")
 	fs.Var(&tagsFlags, "tags", "同 --tag")
 	fs.BoolVar(&pinnedFlag, "pinned", false, "置顶该产物")
+	fs.BoolVar(&finalFlag, "final", false, "标记为定稿产物")
 	fs.BoolVar(&forceUploadFlag, "force-upload", false, "忽略本地去重强制上传")
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出结果")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "file": true,
 		"url": true, "inline": true, "title": true, "desc": true,
-		"description": true, "project": true, "host": true, "source": true,
-		"kind": true, "tag": true, "tags": true,
+		"description": true, flagNameProject: true, flagNameTask: true, "issue": true,
+		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -187,6 +219,8 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 		Source:      strings.TrimSpace(sourceFlag),
 		Tags:        core.NormalizeArtifactTags(tagsFlags),
 		Pinned:      pinnedFlag,
+		Final:       finalFlag,
+		TaskRef:     resolveCLITaskRef(taskFlag, issueFlag),
 	}
 
 	switch {
@@ -305,17 +339,28 @@ func runArtifactList(args []string, ioSet cliIO) error {
 	fs.Var(&sourceFlags, "source-group", "按来源分组筛选（standalone|review|note）")
 	fs.Var(&projectFlags, "project", "按项目筛选")
 	fs.Var(&tagFlags, "tag", "按标签筛选")
+	var (
+		roadmapFlags   stringSliceFlag
+		milestoneFlags stringSliceFlag
+		taskFilterFlag string
+		finalOnlyFlag  bool
+	)
 	fs.Var(&adoptedFlags, "adopted", "按采纳态筛选（adopted|rejected|pending|standalone）")
+	fs.Var(&roadmapFlags, "roadmap", "按所属路线图 ID 筛选")
+	fs.Var(&milestoneFlags, "milestone", "按所属里程碑 ID 筛选")
+	fs.StringVar(&taskFilterFlag, "task", "", "按关联任务 ID 筛选")
 	fs.StringVar(&queryFlag, "q", "", "关键词检索")
 	fs.BoolVar(&pinnedFlag, "pinned", false, "仅查看置顶产物")
+	fs.BoolVar(&finalOnlyFlag, "final", false, "仅查看定稿产物")
 	fs.BoolVar(&flatFlag, "flat", false, "关闭 blob_id 去重聚合，逐次展开引用")
 	fs.StringVar(&sortFlag, "sort", "newest", "排序方式（newest|oldest|size_desc|refs_desc）")
 	fs.IntVar(&limitFlag, "limit", 50, "返回最大条数")
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, "kind": true,
-		"source-group": true, "project": true, "tag": true, "adopted": true,
+		"server": true, "token": true, "config": true, flagNameKind: true,
+		"source-group": true, flagNameProject: true, "tag": true, "adopted": true,
+		flagNameRoadmap: true, flagNameMilestone: true, flagNameTask: true,
 		"q": true, "sort": true, "limit": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
@@ -338,11 +383,23 @@ func runArtifactList(args []string, ioSet cliIO) error {
 	for _, v := range adoptedFlags {
 		q.Add("adopted", v)
 	}
+	for _, v := range roadmapFlags {
+		q.Add("roadmap", v)
+	}
+	for _, v := range milestoneFlags {
+		q.Add("milestone", v)
+	}
+	if strings.TrimSpace(taskFilterFlag) != "" {
+		q.Set("task_id", strings.TrimSpace(taskFilterFlag))
+	}
 	if strings.TrimSpace(queryFlag) != "" {
 		q.Set("q", strings.TrimSpace(queryFlag))
 	}
 	if pinnedFlag {
 		q.Set("pinned", "true")
+	}
+	if finalOnlyFlag {
+		q.Set("final", "true")
 	}
 	if flatFlag {
 		q.Set("dedup", "false")

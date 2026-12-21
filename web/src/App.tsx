@@ -1826,6 +1826,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           onCanvasToneChange={setCanvasTone}
           onSubmit={handleSubmitFeedback}
           onComposingChange={setAskComposing}
+          onJumpToTask={handleJumpToTask}
+          onItemUpdated={(updated) =>
+            setItems((prev) => upsertItem(prev, updated, modeRef.current.queue))
+          }
         />
       )
     }
@@ -1876,6 +1880,27 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       </>
     )
   }
+
+  const handleJumpToTask = useCallback(
+    (ref: { workspace_id?: string; kind?: string; url?: string }) => {
+      if (ref.workspace_id || ref.kind === 'builtin') {
+        navigateToRoute({
+          tab: 'workspaces',
+          wsId: ref.workspace_id || '__builtin__',
+          wsSub: 'tasks',
+        })
+        return
+      }
+      if (ref.url) {
+        void openDesktopExternalURL(ref.url).then((ok) => {
+          if (!ok) {
+            window.open(ref.url, '_blank', 'noopener,noreferrer')
+          }
+        })
+      }
+    },
+    [navigateToRoute],
+  )
 
   const handleJumpToArtifactItem = useCallback(
     (itemId: string, questionId?: string) => {
@@ -2231,6 +2256,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   onCanvasToneChange={setCanvasTone}
                   onSelectArtifactRoute={handleArtifactRouteChange}
                   onJumpToItem={handleJumpToArtifactItem}
+                  onJumpToTask={handleJumpToTask}
                   onTotalChange={setArtifactTotal}
                 />
               </Suspense>
@@ -2253,6 +2279,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   externalSubTab={wsNavTarget.subTab}
                   externalNavSeq={wsNavTarget.seq}
                   onRouteChange={handleWorkspaceRouteChange}
+                  onJumpToItem={handleJumpToArtifactItem}
+                  onJumpToArtifact={(artifactId) =>
+                    navigateToRoute({ tab: 'artifacts', artifactId })
+                  }
                 />
               </Suspense>
             )}

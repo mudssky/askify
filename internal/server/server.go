@@ -177,7 +177,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/items/{id}/escalate", s.handleEscalateItem)
 	s.mux.HandleFunc("POST /api/items/{id}/pause-timeout", s.handlePauseItemTimeout)
 	s.mux.HandleFunc("PUT /api/items/{id}/draft", s.handleSaveItemDraft)
+	s.mux.HandleFunc("PATCH /api/items/{id}/task-ref", s.handleUpdateItemTaskRef)
 	s.mux.HandleFunc("GET /api/items/{id}/wait", s.handleWaitItem)
+	s.mux.HandleFunc("GET /api/tasks/links", s.handleGetTaskLinks)
 	s.mux.HandleFunc("GET /api/notices", s.handleListNotices)
 	s.mux.HandleFunc("POST /api/notices", s.handleCreateNotice)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
@@ -350,6 +352,10 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	req.TaskRef = s.enrichTaskRef(req.TaskRef)
+	if strings.TrimSpace(req.Project) == "" && req.TaskRef != nil && req.TaskRef.WorkspaceID != "" {
+		req.Project = req.TaskRef.WorkspaceID
 	}
 	item, err := s.store.CreateItem(req)
 	if err != nil {
