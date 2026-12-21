@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { FileText } from 'lucide-react'
 import { renderAsync } from 'docx-preview'
+import { FileText } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 interface DocxViewerProps {
   url: string

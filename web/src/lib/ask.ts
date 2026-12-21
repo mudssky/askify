@@ -25,15 +25,15 @@ export type AskAnswersMap = Record<string, AskAnswerDraft>
  * 将前端上传到 /api/blobs 后返回的元数据归一化为标准 MediaAsset，
  * 便于随逐题 Note 草稿或最终 Feedback 结构化回传给 Agent。
  */
-export function uploadedBlobToMediaAsset(meta: UploadedBlobMeta, fallbackName?: string): MediaAsset {
+export function uploadedBlobToMediaAsset(
+  meta: UploadedBlobMeta,
+  fallbackName?: string,
+): MediaAsset {
   const filename = (meta.filename || fallbackName || meta.id).trim()
   const mime = (meta.content_type || '').toLowerCase()
   const lowerName = filename.toLowerCase()
   let kind: MediaKind = 'file'
-  if (
-    mime.startsWith('image/') ||
-    /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(lowerName)
-  ) {
+  if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(lowerName)) {
     kind = 'image'
   } else if (mime.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(lowerName)) {
     kind = 'video'
@@ -278,7 +278,10 @@ export function initAskSessionState(item: Item): {
       }
     }
     if (typeof item.draft.current_index === 'number' && questions.length > 0) {
-      currentIndex = Math.max(0, Math.min(questions.length - 1, Math.floor(item.draft.current_index)))
+      currentIndex = Math.max(
+        0,
+        Math.min(questions.length - 1, Math.floor(item.draft.current_index)),
+      )
     }
   }
 
@@ -313,7 +316,6 @@ export function formatQuestionPillLabel(
   }
   return `${n}. ${raw}`
 }
-
 
 export function isQuestionAnswered(ans: AskAnswerDraft | undefined): boolean {
   if (!ans) {
@@ -399,7 +401,9 @@ export function buildAskFeedbackPayload(
   return {
     decision,
     answered_by: 'human',
-    ...(firstAns && firstAns.selected.length > 0 ? { selected_options: [...firstAns.selected] } : {}),
+    ...(firstAns && firstAns.selected.length > 0
+      ? { selected_options: [...firstAns.selected] }
+      : {}),
     ...(questions.length > 0 ? { answers: normalizedAnswers } : {}),
     ...(allAttachments.length > 0 ? { attachments: allAttachments } : {}),
     ...(mergedComment ? { comment: mergedComment } : {}),
@@ -455,9 +459,7 @@ export function formatTimeoutClock(remainingMs: number): string {
 export function buildNotePlaceholder(q: AskQuestion, ans: AskAnswerDraft | undefined): string {
   const selected = ans?.selected ?? []
   if (selected.length > 0) {
-    const labels = (q.options ?? [])
-      .filter((o) => selected.includes(o.key))
-      .map((o) => o.label)
+    const labels = (q.options ?? []).filter((o) => selected.includes(o.key)).map((o) => o.label)
     if (labels.length > 0) {
       return `给已选的「${labels.join(' + ')}」补充一句备注…（可选）`
     }
@@ -530,7 +532,10 @@ export function computePreferredPopupWidth(
     }
   }
 
-  return Math.min(700, Math.round(baseWidth * (scaleFactor > 1.05 ? Math.min(1.12, scaleFactor) : 1)))
+  return Math.min(
+    700,
+    Math.round(baseWidth * (scaleFactor > 1.05 ? Math.min(1.12, scaleFactor) : 1)),
+  )
 }
 
 export function mediaKindBadgeLabel(kind?: string): string {

@@ -352,7 +352,7 @@ func DefaultDesktopConfig() DesktopConfig {
 
 // S3Config 定义 S3 兼容对象存储连接参数（兼容 RustFS、阿里云 OSS、MinIO、Cloudflare R2）。
 type S3Config struct {
-	Endpoint       string `json:"endpoint,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"`
 	// PublicEndpoint 可选：当 CLI 所在工作机访问 RustFS/OSS 的地址与服务端内网地址不同时指定，留空复用 Endpoint。
 	PublicEndpoint string `json:"public_endpoint,omitempty"`
 	Region         string `json:"region,omitempty"`
@@ -432,10 +432,10 @@ func (s StorageConfig) MaxArchiveBytes() int64 {
 
 // WorkspaceMount 声明只读观测的工作区根目录（用于 V1.1 FernFlow / Trellis 观测台）。
 type WorkspaceMount struct {
-	ID       string `json:"id,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Path     string `json:"path"`
-	ScanSub  *bool  `json:"scan_sub,omitempty"` // 是否自动发现下级 1-2 层带 .fernflow/.trellis 的子仓（默认 true）
+	ID      string `json:"id,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Path    string `json:"path"`
+	ScanSub *bool  `json:"scan_sub,omitempty"` // 是否自动发现下级 1-2 层带 .fernflow/.trellis 的子仓（默认 true）
 }
 
 // EffectiveScanSub 返回是否自动扫描子仓（默认 true）。

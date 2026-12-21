@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +21,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { DesktopMainWindowAction } from '../lib/api'
 import type { DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
 
@@ -290,10 +290,7 @@ export function AppTopBar({
             color: 'var(--ab-muted)',
           }}
         >
-          <nav
-            aria-label="当前位置"
-            className="flex min-w-0 items-center gap-1 overflow-hidden"
-          >
+          <nav aria-label="当前位置" className="flex min-w-0 items-center gap-1 overflow-hidden">
             {breadcrumbs.map((seg, idx) => {
               const isLast = idx === breadcrumbs.length - 1
               return (

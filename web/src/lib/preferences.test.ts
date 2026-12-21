@@ -39,7 +39,11 @@ describe('user preferences sync helpers', () => {
 
   it('applies partial remote preferences without clobbering unspecified fields or local mute', () => {
     const current = {
-      appearance: { ...DEFAULT_APPEARANCE_SETTINGS, themeMode: 'sheet' as const, fontScale: 100 as const },
+      appearance: {
+        ...DEFAULT_APPEARANCE_SETTINGS,
+        themeMode: 'sheet' as const,
+        fontScale: 100 as const,
+      },
       sound: { ...DEFAULT_SOUND_SETTINGS, enabled: false, volume: 0.5 },
       submitShortcut: 'ctrl_enter' as const,
     }

@@ -32,13 +32,7 @@ export type MotionPreference = 'system' | 'normal' | 'reduced'
 export type UiFontPreset = 'default' | 'system' | 'reading' | 'kaiti' | 'custom'
 
 export type MonoFontPreset =
-  | 'default'
-  | 'sfmono'
-  | 'jetbrains'
-  | 'cascadia'
-  | 'fira'
-  | 'system'
-  | 'custom'
+  'default' | 'sfmono' | 'jetbrains' | 'cascadia' | 'fira' | 'system' | 'custom'
 
 export type MarkdownLineHeight = 'compact' | 'normal' | 'relaxed'
 
@@ -265,12 +259,7 @@ export interface HealthStatus {
 }
 
 export type WorkspaceFrameworkKind =
-  | 'fernflow'
-  | 'trellis'
-  | 'hybrid'
-  | 'gitlab'
-  | 'gitea'
-  | 'github'
+  'fernflow' | 'trellis' | 'hybrid' | 'gitlab' | 'gitea' | 'github'
 
 export type TaskTimeField = 'updated_at' | 'created_at' | 'completed_at'
 
@@ -697,11 +686,7 @@ export type DesktopBackgroundMemoryMode = 'keep' | 'idle' | 'aggressive'
 
 export type DesktopWindowLifecycleState = 'active' | 'hidden' | 'released'
 
-export type DesktopPopupRoutingMode =
-  | 'follow_active'
-  | 'single_device'
-  | 'mute_all'
-  | 'all_devices'
+export type DesktopPopupRoutingMode = 'follow_active' | 'single_device' | 'mute_all' | 'all_devices'
 
 export interface DesktopDeviceInfo {
   device_id: string

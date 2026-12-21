@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Archive,
@@ -18,6 +17,13 @@ import {
   Tag,
   X,
 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import type {
+  RoadmapLayoutMode,
+  WorkspaceRoadmap,
+  WorkspaceRoadmapMilestone,
+  WorkspaceTaskNode,
+} from '../lib/types'
 import {
   countRoadmapMilestones,
   filterRoadmaps,
@@ -29,12 +35,6 @@ import {
   isSafeExternalUrl,
   TASK_STATUS_LABEL_MAP,
 } from '../lib/workspace'
-import type {
-  RoadmapLayoutMode,
-  WorkspaceRoadmap,
-  WorkspaceRoadmapMilestone,
-  WorkspaceTaskNode,
-} from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 
 interface RoadmapViewProps {
@@ -46,10 +46,7 @@ interface RoadmapViewProps {
   activeTaskKey?: string
   onOpenTask: (task: WorkspaceTaskNode, initialDocPath?: string) => void
   onOpenRoadmapDoc: (roadmap: WorkspaceRoadmap) => void
-  onJumpToMilestoneTasks: (
-    roadmap: WorkspaceRoadmap,
-    milestone: WorkspaceRoadmapMilestone,
-  ) => void
+  onJumpToMilestoneTasks: (roadmap: WorkspaceRoadmap, milestone: WorkspaceRoadmapMilestone) => void
 }
 
 function sourcePillColors(sourceKind?: string): { bg: string; fg: string } {
@@ -152,9 +149,7 @@ export function RoadmapView({
   const availableSources = useMemo(() => {
     const counts = new Map<string, number>()
     for (const rm of roadmaps) {
-      const src = (rm.source_kind ?? (rm.projected ? 'external' : 'fernflow'))
-        .trim()
-        .toLowerCase()
+      const src = (rm.source_kind ?? (rm.projected ? 'external' : 'fernflow')).trim().toLowerCase()
       counts.set(src, (counts.get(src) ?? 0) + 1)
     }
     return Array.from(counts.entries())
@@ -169,10 +164,7 @@ export function RoadmapView({
 
   // 当可用来源变化且已选来源失效时自动回退到全部来源
   useEffect(() => {
-    if (
-      sourceFilter !== 'all' &&
-      !availableSources.some((item) => item.value === sourceFilter)
-    ) {
+    if (sourceFilter !== 'all' && !availableSources.some((item) => item.value === sourceFilter)) {
       setSourceFilter('all')
     }
   }, [availableSources, sourceFilter])
@@ -310,7 +302,9 @@ export function RoadmapView({
       <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
         <MapIcon className="h-7 w-7" style={{ color: 'var(--ab-muted)' }} />
         <div className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
-          {isExternalPartition ? '当前外部任务源暂无 Milestone 里程碑' : '当前工作区暂无路线图（Roadmap）'}
+          {isExternalPartition
+            ? '当前外部任务源暂无 Milestone 里程碑'
+            : '当前工作区暂无路线图（Roadmap）'}
         </div>
         <p className="max-w-lg text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
           {isExternalPartition
@@ -361,9 +355,7 @@ export function RoadmapView({
                     }}
                   >
                     <span>{getSourceDisplayLabel(src.value)}</span>
-                    <span className="font-mono-tabular text-[0.72rem] opacity-75">
-                      {src.count}
-                    </span>
+                    <span className="font-mono-tabular text-[0.72rem] opacity-75">{src.count}</span>
                   </button>
                 )
               })}
@@ -388,10 +380,7 @@ export function RoadmapView({
             </button>
           )}
 
-          <span
-            className="font-mono-tabular text-[0.79rem]"
-            style={{ color: 'var(--ab-muted)' }}
-          >
+          <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
             {summaryStats.roadmaps} 条路线图 · {summaryStats.milestones} 个里程碑 · 进度{' '}
             {summaryStats.completedTasks}/{summaryStats.totalTasks}
           </span>
@@ -547,8 +536,7 @@ export function RoadmapView({
                             className="h-full rounded-full"
                             style={{
                               width: `${rmPct}%`,
-                              background:
-                                rmPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
+                              background: rmPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
                             }}
                           />
                         </div>
@@ -563,8 +551,7 @@ export function RoadmapView({
 
                     <div className="space-y-0.5 px-2">
                       {rm.milestones.map((ms) => {
-                        const active =
-                          selectedRef?.rmKey === rmKey && selectedRef?.msId === ms.id
+                        const active = selectedRef?.rmKey === rmKey && selectedRef?.msId === ms.id
                         const stMeta = getRoadmapStatusMeta(ms.status)
                         const msPct = calcProgressPercent(ms.completed_tasks, ms.total_tasks)
                         return (
@@ -588,9 +575,7 @@ export function RoadmapView({
                                         background: active
                                           ? 'var(--ab-accent-soft)'
                                           : 'var(--ab-surface)',
-                                        color: active
-                                          ? 'var(--ab-accent)'
-                                          : 'var(--ab-text)',
+                                        color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
                                       }}
                                     >
                                       {ms.target_version}
@@ -642,9 +627,7 @@ export function RoadmapView({
                                     style={{
                                       width: `${msPct}%`,
                                       background:
-                                        msPct === 100
-                                          ? 'var(--ab-positive)'
-                                          : 'var(--ab-accent)',
+                                        msPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
                                     }}
                                   />
                                 </div>
@@ -822,10 +805,7 @@ export function RoadmapView({
                         {/* 进度条与统计 */}
                         <div className="mt-3 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span
-                              className="font-mono-tabular"
-                              style={{ color: 'var(--ab-text)' }}
-                            >
+                            <span className="font-mono-tabular" style={{ color: 'var(--ab-text)' }}>
                               完成进度：<strong>{ms.completed_tasks}</strong> / {ms.total_tasks} (
                               {msPct}%)
                             </span>
@@ -980,9 +960,7 @@ export function RoadmapView({
                                   onClick={() => onOpenTask(task)}
                                   className="cursor-pointer space-y-1.5 px-4 py-3 transition-colors hover:opacity-95"
                                   style={{
-                                    background: selected
-                                      ? 'var(--ab-accent-soft)'
-                                      : 'transparent',
+                                    background: selected ? 'var(--ab-accent-soft)' : 'transparent',
                                   }}
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1239,10 +1217,7 @@ export function RoadmapView({
                     </span>
                   </div>
                   {boardActiveRoadmap.description && (
-                    <p
-                      className="line-clamp-1 text-xs"
-                      style={{ color: 'var(--ab-muted)' }}
-                    >
+                    <p className="line-clamp-1 text-xs" style={{ color: 'var(--ab-muted)' }}>
                       {boardActiveRoadmap.description}
                     </p>
                   )}
@@ -1327,10 +1302,7 @@ export function RoadmapView({
                               </span>
                             )}
                             {ms.checkpoint === 'review' && (
-                              <span
-                                title="阶段验收门禁"
-                                style={{ color: 'var(--ab-warning)' }}
-                              >
+                              <span title="阶段验收门禁" style={{ color: 'var(--ab-warning)' }}>
                                 <Flag className="h-3 w-3" />
                               </span>
                             )}
@@ -1399,7 +1371,9 @@ export function RoadmapView({
                               ) : (
                                 <ChevronRight className="h-3 w-3" />
                               )}
-                              <span>{noteExpanded ? '收起说明与验收标准' : '查看说明与验收标准'}</span>
+                              <span>
+                                {noteExpanded ? '收起说明与验收标准' : '查看说明与验收标准'}
+                              </span>
                             </button>
                             {noteExpanded && (
                               <div
@@ -1448,9 +1422,7 @@ export function RoadmapView({
                                 onClick={() => onOpenTask(task)}
                                 className="cursor-pointer rounded-lg border p-2.5 transition-colors hover:opacity-95"
                                 style={{
-                                  borderColor: selected
-                                    ? 'var(--ab-accent)'
-                                    : 'var(--ab-border)',
+                                  borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
                                   background: selected
                                     ? 'var(--ab-accent-soft)'
                                     : 'var(--ab-surface)',

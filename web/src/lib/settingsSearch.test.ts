@@ -14,7 +14,9 @@ describe('settings search helpers', () => {
     const all = getAvailableSettingsSections(true)
     expect(filterSettingsSections(all, '')).toHaveLength(all.length)
     expect(filterSettingsSections(all, 'gitlab').map((s) => s.id)).toEqual(['sec-task-sources'])
-    expect(filterSettingsSections(all, 'markdown 换行').map((s) => s.id)).toEqual(['sec-typography'])
+    expect(filterSettingsSections(all, 'markdown 换行').map((s) => s.id)).toEqual([
+      'sec-typography',
+    ])
     expect(filterSettingsSections(all, 'webview 内存').map((s) => s.id)).toEqual([
       'sec-desktop-memory',
     ])

@@ -23,16 +23,9 @@ export function filterSelectOptions(
   options: readonly SearchableSelectOption[],
   query: string,
 ): SearchableSelectOption[] {
-  const tokens = query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
 
-  const ordered = [
-    ...options.filter((opt) => opt.pinned),
-    ...options.filter((opt) => !opt.pinned),
-  ]
+  const ordered = [...options.filter((opt) => opt.pinned), ...options.filter((opt) => !opt.pinned)]
 
   if (tokens.length === 0) {
     return ordered
@@ -118,4 +111,3 @@ export function formatMultiSelectTriggerLabel(
   }
   return `${prefix} (${selected.length})`
 }
-

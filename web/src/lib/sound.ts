@@ -39,11 +39,7 @@ const SOUND_DEDUP_STORAGE_KEY = 'agent-bench:last-sound-events'
  * 桌面主窗与独立置顶浮窗共享 127.0.0.1 网关源，同一条 item.created / notice.created
  * 事件在 windowMs（默认 5 秒）内只允许第一个抢占成功的窗口发声，避免双响回音。
  */
-export function claimSoundEvent(
-  eventKey: string,
-  windowMs = 5000,
-  now = Date.now(),
-): boolean {
+export function claimSoundEvent(eventKey: string, windowMs = 5000, now = Date.now()): boolean {
   const key = eventKey.trim()
   if (!key) {
     return true
@@ -66,8 +62,13 @@ export function claimSoundEvent(
     }
     next[key] = now
     // 最多保留最近 24 个事件键，避免 localStorage 无限增长
-    const entries = Object.entries(next).sort((a, b) => b[1] - a[1]).slice(0, 24)
-    window.localStorage.setItem(SOUND_DEDUP_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)))
+    const entries = Object.entries(next)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 24)
+    window.localStorage.setItem(
+      SOUND_DEDUP_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(entries)),
+    )
     return true
   } catch {
     return true
@@ -77,7 +78,9 @@ export function claimSoundEvent(
 /**
  * 规范化音效设置，保证音量处于 [0, 1] 区间。
  */
-export function normalizeSoundSettings(raw: Partial<SoundSettings> | null | undefined): SoundSettings {
+export function normalizeSoundSettings(
+  raw: Partial<SoundSettings> | null | undefined,
+): SoundSettings {
   const base = DEFAULT_SOUND_SETTINGS
   if (!raw || typeof raw !== 'object') {
     return { ...base }
@@ -124,11 +127,7 @@ export function saveSoundSettings(settings: SoundSettings): void {
 /**
  * 判断某个场景音效在当前设置下是否应当播放。
  */
-export function shouldPlaySoundCue(
-  cue: SoundCue,
-  settings: SoundSettings,
-  force = false,
-): boolean {
+export function shouldPlaySoundCue(cue: SoundCue, settings: SoundSettings, force = false): boolean {
   if (force) {
     return true
   }
@@ -211,7 +210,7 @@ export function computeSynthMasterGain(masterVolume: number): number {
   if (clamped <= 0) {
     return 0
   }
-  return Math.max(0.02, Math.pow(clamped, 1.6) * 0.82)
+  return Math.max(0.02, clamped ** 1.6 * 0.82)
 }
 
 function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: number): void {
@@ -270,7 +269,9 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
           { freq: 783.99, delay: 0.16, duration: 0.14, gain: 0.95, type: 'triangle' },
         ]
       case 'step':
-        return [{ freq: 392, endFreq: 480, delay: 0, duration: 0.085, gain: 0.78, type: 'triangle' }]
+        return [
+          { freq: 392, endFreq: 480, delay: 0, duration: 0.085, gain: 0.78, type: 'triangle' },
+        ]
       case 'clear':
         return [
           { freq: 440, delay: 0, duration: 0.11, gain: 0.78, type: 'triangle' },
@@ -357,10 +358,7 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
   }
 }
 
-function getClearVariantTones(
-  preset: BuiltinSoundPreset,
-  variant: ClearSoundVariant,
-): ToneSpec[] {
+function getClearVariantTones(preset: BuiltinSoundPreset, variant: ClearSoundVariant): ToneSpec[] {
   const baseWave: OscillatorType =
     preset === 'arcade' ? 'square' : preset === 'wood' ? 'triangle' : 'sine'
   const gainScale = preset === 'arcade' ? 0.62 : preset === 'soft' ? 0.78 : 0.9

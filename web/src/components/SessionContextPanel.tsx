@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { ChevronDown, ChevronRight, MessageSquareText, Terminal } from 'lucide-react'
+import { useState } from 'react'
 import type { SessionContext } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 
@@ -46,7 +46,11 @@ export function SessionContextPanel({
 
   const turnsBody = (
     <div
-      className={embedded ? 'flex flex-1 flex-col gap-3 overflow-hidden p-4' : 'space-y-2.5 border-t px-3.5 py-3 text-xs'}
+      className={
+        embedded
+          ? 'flex flex-1 flex-col gap-3 overflow-hidden p-4'
+          : 'space-y-2.5 border-t px-3.5 py-3 text-xs'
+      }
       style={embedded ? undefined : { borderColor: 'var(--ab-border)' }}
     >
       {(session.cwd || session.session_id || session.matched_by) && (
@@ -159,7 +163,10 @@ export function SessionContextPanel({
           ) : (
             <ChevronRight className="h-3.5 w-3.5 shrink-0" />
           )}
-          <MessageSquareText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+          <MessageSquareText
+            className="h-3.5 w-3.5 shrink-0"
+            style={{ color: 'var(--ab-accent)' }}
+          />
           <span className="truncate">Agent 会话上下文</span>
           <span
             className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.74rem]"

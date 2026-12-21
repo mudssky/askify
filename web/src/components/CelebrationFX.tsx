@@ -344,13 +344,7 @@ export function CelebrationFX({ kind, triggerKey, disabled = false }: Celebratio
     }
   }, [kind, triggerKey])
 
-  const canvasEl = (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[45]"
-    />
-  )
+  const canvasEl = <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[45]" />
 
   if (typeof document !== 'undefined' && document.body) {
     return createPortal(canvasEl, document.body)

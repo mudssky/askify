@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildCalendarMonthGrid,
   formatLocalDateYMD,
@@ -42,11 +42,7 @@ const RELATIVE_TIME_PRESETS: Array<{ value: TaskTimePreset; shortLabel: string }
   { value: 'all', shortLabel: '全部' },
 ]
 
-function formatCompactTriggerRange(
-  preset: TaskTimePreset,
-  since: string,
-  until: string,
-): string {
+function formatCompactTriggerRange(preset: TaskTimePreset, since: string, until: string): string {
   if (preset !== 'custom') {
     return TASK_TIME_PRESET_LABEL[preset] ?? '全部时间'
   }
@@ -137,11 +133,7 @@ export function TaskTimeRangePicker({
         setDraftStart('')
         setCustomSinceInput(since)
         setCustomUntilInput(until)
-        const anchor = isValidDateYMD(since)
-          ? since
-          : isValidDateYMD(until)
-            ? until
-            : todayStr
+        const anchor = isValidDateYMD(since) ? since : isValidDateYMD(until) ? until : todayStr
         setViewYear(Number(anchor.slice(0, 4)))
         setViewMonth(Number(anchor.slice(5, 7)) - 1)
       }

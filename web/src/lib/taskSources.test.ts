@@ -20,7 +20,12 @@ describe('task source form helpers', () => {
     const empty = createDefaultTaskSourceDraft()
     expect(validateTaskSourceDraft(empty)).toContain('名称')
 
-    const badUrl = { ...empty, name: 'Example GitLab', baseUrl: 'ftp://gitlab.example.com', token: 'tok' }
+    const badUrl = {
+      ...empty,
+      name: 'Example GitLab',
+      baseUrl: 'ftp://gitlab.example.com',
+      token: 'tok',
+    }
     expect(validateTaskSourceDraft(badUrl)).toContain('http://')
 
     const noToken = { ...empty, name: 'Example GitLab', baseUrl: 'https://gitlab.example.com' }
@@ -36,8 +41,11 @@ describe('task source form helpers', () => {
       validateTaskSourceDraft({ ...existing, scopeAll: true, projectIdsText: 'team/a, team/b' }),
     ).toBeNull()
     expect(
-      buildTaskSourceUpsertPayload({ ...existing, scopeAll: true, projectIdsText: 'team/a, team/b' })
-        .scopes,
+      buildTaskSourceUpsertPayload({
+        ...existing,
+        scopeAll: true,
+        projectIdsText: 'team/a, team/b',
+      }).scopes,
     ).toEqual(['all'])
   })
 

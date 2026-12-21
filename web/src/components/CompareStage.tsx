@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,18 +14,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { resolveCandidateUrl } from '../lib/api'
+import type { Candidate, CanvasWellTone, CompareViewMode, Item } from '../lib/types'
 import {
   defaultCompareViewForItem,
   detectStageMode,
   inferCandidateMediaKind,
 } from '../lib/workbench'
-import type {
-  Candidate,
-  CanvasWellTone,
-  CompareViewMode,
-  Item,
-} from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 import { PrototypeFrame } from './PrototypeFrame'
 import { SearchableSelect } from './SearchableSelect'
@@ -64,9 +59,7 @@ export function CompareStage({
   const candidates = item.candidates ?? []
   const stageMode = detectStageMode(item)
 
-  const [viewMode, setViewMode] = useState<CompareViewMode>(() =>
-    defaultCompareViewForItem(item),
-  )
+  const [viewMode, setViewMode] = useState<CompareViewMode>(() => defaultCompareViewForItem(item))
   const [flipIndex, setFlipIndex] = useState(0)
   const [pkLeftId, setPkLeftId] = useState('')
   const [pkRightId, setPkRightId] = useState('')
@@ -261,7 +254,9 @@ export function CompareStage({
           </span>
           {stageMode === 'multi' && (
             <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-              {viewMode === 'flip' ? `${flipIndex + 1}/${candidates.length}` : `${candidates.length} 项`}
+              {viewMode === 'flip'
+                ? `${flipIndex + 1}/${candidates.length}`
+                : `${candidates.length} 项`}
             </span>
           )}
           <button
@@ -287,7 +282,10 @@ export function CompareStage({
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-[1.07rem] font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <h1
+                className="truncate text-[1.07rem] font-semibold"
+                style={{ color: 'var(--ab-text)' }}
+              >
                 {item.title}
               </h1>
               <span
@@ -470,13 +468,19 @@ export function CompareStage({
 
       {/* 可折叠 Agent 会话上下文（如该条目附带了 session 快照） */}
       {!immersive && item.session && item.session.turns && item.session.turns.length > 0 && (
-        <div className="border-b px-4 py-2" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}>
+        <div
+          className="border-b px-4 py-2"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
           <SessionContextPanel session={item.session} defaultOpen={false} />
         </div>
       )}
 
       {/* 主画布内容区 */}
-      <div className="relative min-h-0 flex-1 overflow-hidden" style={{ background: 'var(--ab-canvas-well)' }}>
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden"
+        style={{ background: 'var(--ab-canvas-well)' }}
+      >
         {/* 1. 无候选物（纯摘要/说明报告） */}
         {candidates.length === 0 && (
           <div className="h-full overflow-y-auto p-6">
@@ -572,15 +576,24 @@ export function CompareStage({
                     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                          <span
+                            className="font-mono-tabular text-[0.79rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             #{idx + 1}
                           </span>
-                          <span className="truncate text-[0.93rem] font-medium" style={{ color: 'var(--ab-text)' }}>
+                          <span
+                            className="truncate text-[0.93rem] font-medium"
+                            style={{ color: 'var(--ab-text)' }}
+                          >
                             {cand.label}
                           </span>
                         </div>
                         {cand.note && (
-                          <p className="truncate text-[0.82rem]" style={{ color: 'var(--ab-muted)' }}>
+                          <p
+                            className="truncate text-[0.82rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             {cand.note}
                           </p>
                         )}
@@ -630,7 +643,10 @@ export function CompareStage({
                 <div className="flex items-center gap-2 text-xs">
                   <span
                     className="font-mono-tabular rounded px-1.5 py-0.5 font-medium"
-                    style={{ background: 'var(--ab-surface)', border: '1px solid var(--ab-border)' }}
+                    style={{
+                      background: 'var(--ab-surface)',
+                      border: '1px solid var(--ab-border)',
+                    }}
                   >
                     {flipIndex + 1} / {candidates.length}
                   </span>
@@ -781,7 +797,8 @@ export function CompareStage({
                         onClick={() => setPkStyle('side')}
                         className="rounded px-2 py-0.5"
                         style={{
-                          background: effectivePkStyle === 'side' ? 'var(--ab-surface)' : 'transparent',
+                          background:
+                            effectivePkStyle === 'side' ? 'var(--ab-surface)' : 'transparent',
                           color: effectivePkStyle === 'side' ? 'var(--ab-text)' : 'var(--ab-muted)',
                         }}
                       >
@@ -792,7 +809,8 @@ export function CompareStage({
                         onClick={() => setPkStyle('wipe')}
                         className="rounded px-2 py-0.5"
                         style={{
-                          background: effectivePkStyle === 'wipe' ? 'var(--ab-surface)' : 'transparent',
+                          background:
+                            effectivePkStyle === 'wipe' ? 'var(--ab-surface)' : 'transparent',
                           color: effectivePkStyle === 'wipe' ? 'var(--ab-text)' : 'var(--ab-muted)',
                         }}
                       >
@@ -857,13 +875,19 @@ export function CompareStage({
                     </div>
                     <span
                       className="pointer-events-none absolute left-3 top-3 rounded px-2 py-0.5 text-xs font-medium"
-                      style={{ background: 'var(--ab-surface)', border: '1px solid var(--ab-border)' }}
+                      style={{
+                        background: 'var(--ab-surface)',
+                        border: '1px solid var(--ab-border)',
+                      }}
                     >
                       {pkLeft.label}
                     </span>
                     <span
                       className="pointer-events-none absolute right-3 top-3 rounded px-2 py-0.5 text-xs font-medium"
-                      style={{ background: 'var(--ab-surface)', border: '1px solid var(--ab-border)' }}
+                      style={{
+                        background: 'var(--ab-surface)',
+                        border: '1px solid var(--ab-border)',
+                      }}
                     >
                       {pkRight.label}
                     </span>
@@ -874,8 +898,10 @@ export function CompareStage({
                       onClick={() => onSelectWinner(pkLeft.id)}
                       className="rounded-md border px-3 py-1 font-medium"
                       style={{
-                        borderColor: winnerId === pkLeft.id ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: winnerId === pkLeft.id ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                        borderColor:
+                          winnerId === pkLeft.id ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background:
+                          winnerId === pkLeft.id ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
                         color: winnerId === pkLeft.id ? 'var(--ab-accent)' : 'var(--ab-text)',
                       }}
                     >
@@ -889,8 +915,10 @@ export function CompareStage({
                       onClick={() => onSelectWinner(pkRight.id)}
                       className="rounded-md border px-3 py-1 font-medium"
                       style={{
-                        borderColor: winnerId === pkRight.id ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: winnerId === pkRight.id ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                        borderColor:
+                          winnerId === pkRight.id ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background:
+                          winnerId === pkRight.id ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
                         color: winnerId === pkRight.id ? 'var(--ab-accent)' : 'var(--ab-text)',
                       }}
                     >

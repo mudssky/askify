@@ -1,13 +1,13 @@
-import { useState } from 'react'
 import { FolderGit2, Inbox, Settings, Sparkles } from 'lucide-react'
+import { useState } from 'react'
 import {
   MARKDOWN_LINE_HEIGHT_MAP,
   resolveMonoFontFamily,
   resolveUiFontFamily,
 } from '../lib/appearance'
-import type { AppearanceSettings, ThemeName } from '../lib/types'
 import { emitToast } from '../lib/clipboard'
-import { CelebrationFX, pickRandomCelebration, type CelebrationKind } from './CelebrationFX'
+import type { AppearanceSettings, ThemeName } from '../lib/types'
+import { CelebrationFX, type CelebrationKind, pickRandomCelebration } from './CelebrationFX'
 
 interface InterfaceAppearancePreviewProps {
   appearance: AppearanceSettings
@@ -87,14 +87,18 @@ export function InterfaceAppearancePreview({
                   style={{ background: 'var(--ab-active)', color: 'var(--ab-text)' }}
                 >
                   <Inbox className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
-                  {appearance.defaultNavState === 'expanded' && <span className="truncate">审阅比选</span>}
+                  {appearance.defaultNavState === 'expanded' && (
+                    <span className="truncate">审阅比选</span>
+                  )}
                 </div>
                 <div
                   className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[0.79rem]"
                   style={{ color: 'var(--ab-muted)' }}
                 >
                   <Settings className="h-3.5 w-3.5 shrink-0" />
-                  {appearance.defaultNavState === 'expanded' && <span className="truncate">路由设置</span>}
+                  {appearance.defaultNavState === 'expanded' && (
+                    <span className="truncate">路由设置</span>
+                  )}
                 </div>
               </div>
               <span
@@ -144,12 +148,19 @@ export function InterfaceAppearancePreview({
                   </span>
                   <span
                     className="font-mono-tabular rounded border px-1 text-[0.72rem]"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)', color: 'var(--ab-accent)' }}
+                    style={{
+                      borderColor: 'var(--ab-border)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-accent)',
+                    }}
                   >
                     P1
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-1 text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
+                <div
+                  className="mt-1 flex items-center gap-1 text-[0.75rem]"
+                  style={{ color: 'var(--ab-muted)' }}
+                >
                   <FolderGit2 className="h-2.5 w-2.5" style={{ color: 'var(--ab-accent)' }} />
                   <span className="font-mono-tabular">agent-bench</span>
                 </div>
@@ -182,7 +193,11 @@ export function InterfaceAppearancePreview({
           >
             <div
               className="flex items-center justify-between border-b px-2.5 py-1 text-[0.75rem]"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: 'var(--ab-muted)',
+              }}
             >
               <span>截图对比画布底色</span>
               <span className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
@@ -286,7 +301,8 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
             界面常规标题与按钮文字（跟随「整体字号缩放」与「正文字体」）
           </div>
           <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-            当前正文栈：<span className="font-mono-tabular">{uiStack.split(',')[0]}</span> · 当前等宽栈：
+            当前正文栈：<span className="font-mono-tabular">{uiStack.split(',')[0]}</span> ·
+            当前等宽栈：
             <span className="font-mono-tabular">{monoStack.split(',')[0]}</span>
           </div>
         </div>
@@ -299,7 +315,11 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
           </span>
           <span
             className="font-mono-tabular rounded border px-2 py-1 text-xs"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-text)' }}
+            style={{
+              borderColor: 'var(--ab-border)',
+              background: 'var(--ab-raised)',
+              color: 'var(--ab-text)',
+            }}
           >
             2026-12-20 19:50
           </span>
@@ -319,7 +339,8 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
           <p>
             当你在工作区任务抽屉阅读 <code>prd.md</code> 或长篇设计评审报告时，这里会实时反映{' '}
             <strong>Markdown 独立字号</strong>、<strong>行距</strong>与<strong>正文字体族</strong>
-            的变化。切换「最佳列宽 (76ch)」时，虚线框会自动收束并居中以降低长行扫视疲劳；切换「铺满宽度」时则会完全展开利用宽屏空间。
+            的变化。切换「最佳列宽
+            (76ch)」时，虚线框会自动收束并居中以降低长行扫视疲劳；切换「铺满宽度」时则会完全展开利用宽屏空间。
           </p>
           <p>
             中文标点、English Words 与等宽数字 <code>0123456789</code>、<code>127.0.0.1:41740</code>{' '}

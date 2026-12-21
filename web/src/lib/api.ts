@@ -21,8 +21,8 @@ import type {
   ServerEvent,
   ServerHello,
   StandaloneArtifact,
-  SyncProgressEvent,
   SyncedUserPreferences,
+  SyncProgressEvent,
   TaskSourceCleanResult,
   TaskSourceListResponse,
   TaskSourceSummary,
@@ -117,7 +117,9 @@ export interface ArtifactQueryParams {
   offset?: number
 }
 
-export async function fetchArtifacts(params: ArtifactQueryParams = {}): Promise<ArtifactListResult> {
+export async function fetchArtifacts(
+  params: ArtifactQueryParams = {},
+): Promise<ArtifactListResult> {
   const qs = new URLSearchParams()
   if (params.kinds && params.kinds.length > 0) {
     qs.set('kind', params.kinds.join(','))
@@ -305,10 +307,7 @@ export async function releaseDesktopMemory(
 /**
  * 开启或关闭当前桌面端的本机勿扰模式（durationMinutes=0 表示持续勿扰直至手动关闭）。
  */
-export async function setDesktopDND(
-  enabled: boolean,
-  durationMinutes = 0,
-): Promise<DesktopStatus> {
+export async function setDesktopDND(enabled: boolean, durationMinutes = 0): Promise<DesktopStatus> {
   return requestJSON<DesktopStatus>('/_desktop/api/dnd', {
     method: 'POST',
     body: JSON.stringify({ enabled, duration_minutes: durationMinutes }),
@@ -344,9 +343,7 @@ export async function refreshDesktopHeartbeat(): Promise<DesktopStatus> {
  * 订阅桌面本地回环网关 SSE 控制通道（/_desktop/api/events），
  * 接收 desktop.focus_item / desktop.navigate_tab 等软导航事件，彻底免除点击通知时的整页白屏重载。
  */
-export function subscribeDesktopEvents(
-  onEvent: (ev: DesktopClientEvent) => void,
-): () => void {
+export function subscribeDesktopEvents(onEvent: (ev: DesktopClientEvent) => void): () => void {
   let closed = false
   let es: EventSource | null = null
   let retryTimer: number | null = null
@@ -434,9 +431,7 @@ export async function clearDesktopCache(): Promise<DesktopStatus> {
   })
 }
 
-export async function triggerDesktopTestPopup(
-  kind?: 'ask' | 'notify',
-): Promise<DesktopPopupEvent> {
+export async function triggerDesktopTestPopup(kind?: 'ask' | 'notify'): Promise<DesktopPopupEvent> {
   return requestJSON<DesktopPopupEvent>('/_desktop/api/test-popup', {
     method: 'POST',
     body: JSON.stringify(kind ? { kind } : {}),
@@ -457,7 +452,9 @@ export async function dismissDesktopPopup(): Promise<void> {
   })
 }
 
-export async function openDesktopItemPopup(item: Pick<Item, 'id' | 'title' | 'project' | 'kind' | 'priority'>): Promise<boolean> {
+export async function openDesktopItemPopup(
+  item: Pick<Item, 'id' | 'title' | 'project' | 'kind' | 'priority'>,
+): Promise<boolean> {
   try {
     const resp = await fetch('/_desktop/api/open-popup', {
       method: 'POST',
@@ -523,12 +520,7 @@ export async function startDesktopPopupDrag(): Promise<void> {
 }
 
 export type DesktopMainWindowAction =
-  | 'minimise'
-  | 'toggle_maximise'
-  | 'close'
-  | 'drag'
-  | 'reload'
-  | 'rebuild'
+  'minimise' | 'toggle_maximise' | 'close' | 'drag' | 'reload' | 'rebuild'
 
 /**
  * 触发桌面主窗原生动作（最小化/最大化切换/关闭/无边框拖动/刷新/强制重建），
@@ -801,9 +793,7 @@ export async function fetchWorkspaceEvents(
   return { events: data.events ?? [], total: data.total ?? 0 }
 }
 
-export async function fetchWorkspaceRoadmaps(
-  workspaceId: string,
-): Promise<WorkspaceRoadmap[]> {
+export async function fetchWorkspaceRoadmaps(workspaceId: string): Promise<WorkspaceRoadmap[]> {
   const data = await requestJSON<{ roadmaps?: WorkspaceRoadmap[] }>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/roadmaps`,
   )
@@ -898,13 +888,10 @@ export async function cleanTaskSource(
     resync?: boolean
   },
 ): Promise<TaskSourceCleanResult> {
-  return requestJSON<TaskSourceCleanResult>(
-    `/api/task-sources/${encodeURIComponent(id)}/clean`,
-    {
-      method: 'POST',
-      body: JSON.stringify(opts),
-    },
-  )
+  return requestJSON<TaskSourceCleanResult>(`/api/task-sources/${encodeURIComponent(id)}/clean`, {
+    method: 'POST',
+    body: JSON.stringify(opts),
+  })
 }
 
 export async function fetchAssetText(url: string): Promise<string> {

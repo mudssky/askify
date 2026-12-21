@@ -76,11 +76,11 @@ func New(opts Options) *Server {
 	}
 
 	var (
-		uiHash     string
-		indexHTML  []byte
-		indexETag  string
-		popupHTML  []byte
-		popupETag  string
+		uiHash    string
+		indexHTML []byte
+		indexETag string
+		popupHTML []byte
+		popupETag string
 	)
 	if opts.WebFS != nil {
 		if b, err := fs.ReadFile(opts.WebFS, "index.html"); err == nil {

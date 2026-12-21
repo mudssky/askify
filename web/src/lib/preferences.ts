@@ -50,7 +50,10 @@ export function mergeSyncedSoundWithLocal(
   return merged
 }
 
-export function normalizeSubmitShortcut(raw: unknown, fallback: SubmitShortcut = 'ctrl_enter'): SubmitShortcut {
+export function normalizeSubmitShortcut(
+  raw: unknown,
+  fallback: SubmitShortcut = 'ctrl_enter',
+): SubmitShortcut {
   return raw === 'enter' || raw === 'ctrl_enter' ? raw : fallback
 }
 

@@ -1,4 +1,3 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
@@ -9,15 +8,29 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppTopBar, type BreadcrumbSegment } from './components/AppTopBar'
+import { AskCard } from './components/AskCard'
+import {
+  CelebrationFX,
+  type CelebrationKind,
+  celebrationLabel,
+  pickRandomCelebration,
+  pickRandomCheer,
+} from './components/CelebrationFX'
+import { CommandPaletteModal } from './components/CommandPaletteModal'
+import { DecisionBar } from './components/DecisionBar'
+import { SearchableSelect } from './components/SearchableSelect'
 import {
   checkDesktopUpdate,
+  type DesktopMainWindowAction,
   fetchDesktopStatus,
   fetchHealth,
   fetchItems,
   fetchMode,
   fetchUserPreferences,
-  fetchWorkspaces,
   fetchWorkspaceSyncProgress,
+  fetchWorkspaces,
   notifyDesktopMainReady,
   openDesktopExternalURL,
   openDesktopItemPopup,
@@ -30,15 +43,7 @@ import {
   syncDesktopThemeBestEffort,
   triggerDesktopMainWindowAction,
   updateMode,
-  type DesktopMainWindowAction,
 } from './lib/api'
-import {
-  applyRemotePreferences,
-  areSyncedPreferencesEqual,
-  buildSyncedPreferencesSnapshot,
-  hasLocalBootstrapPreferences,
-  SHORTCUT_STORAGE_KEY,
-} from './lib/preferences'
 import {
   applyAppearanceToDocument,
   getSystemPrefersDark,
@@ -48,46 +53,35 @@ import {
   resolveReducedMotion,
   saveAppearanceSettings,
 } from './lib/appearance'
-import { copyToClipboard, emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
 import { itemStatusMeta } from './lib/ask'
+import { copyToClipboard, emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
 import {
+  type AppRoute,
   buildAppRouteSearch,
   createNavHistory,
+  type NavHistoryState,
   parseAppRouteFromSearch,
   pushNavHistory,
   replaceNavHistory,
   resolvePublicWebUrl,
   stepNavHistory,
-  type AppRoute,
-  type NavHistoryState,
   type WorkspaceSubTab,
 } from './lib/navigation'
 import {
-  loadPersistedViewState,
-  resolveDesktopSoftEvent,
-  resolveInitialMainTab,
-  savePersistedViewState,
-  type MainViewTab,
-} from './lib/viewState'
+  applyRemotePreferences,
+  areSyncedPreferencesEqual,
+  buildSyncedPreferencesSnapshot,
+  hasLocalBootstrapPreferences,
+  SHORTCUT_STORAGE_KEY,
+} from './lib/preferences'
 import {
   claimSoundEvent,
   loadSoundSettings,
   playSoundCue,
+  type SoundSettings,
   saveSoundSettings,
   unlockAudioContext,
-  type SoundSettings,
 } from './lib/sound'
-import {
-  DEFAULT_MODE_CONFIG,
-  filterQueueItems,
-  parseRuntimeEnv,
-  selectNextItemAfterDecision,
-  shouldAutoFocusIncoming,
-  sortItemsByQueue,
-  upsertItem,
-  type RuntimeEmbedEnv,
-} from './lib/workbench'
-import { isSyncProgressRunning, upsertSyncProgressEvent } from './lib/workspace'
 import type {
   AppearanceSettings,
   CanvasWellTone,
@@ -99,24 +93,30 @@ import type {
   NavRailState,
   RoutingMode,
   SubmitShortcut,
-  SyncProgressEvent,
   SyncedUserPreferences,
+  SyncProgressEvent,
   ThemeName,
   UserPreferencesRecord,
   WorkspaceSummary,
 } from './lib/types'
-import { AppTopBar, type BreadcrumbSegment } from './components/AppTopBar'
-import { AskCard } from './components/AskCard'
-import { CommandPaletteModal } from './components/CommandPaletteModal'
-import { SearchableSelect } from './components/SearchableSelect'
 import {
-  CelebrationFX,
-  celebrationLabel,
-  pickRandomCelebration,
-  pickRandomCheer,
-  type CelebrationKind,
-} from './components/CelebrationFX'
-import { DecisionBar } from './components/DecisionBar'
+  loadPersistedViewState,
+  type MainViewTab,
+  resolveDesktopSoftEvent,
+  resolveInitialMainTab,
+  savePersistedViewState,
+} from './lib/viewState'
+import {
+  DEFAULT_MODE_CONFIG,
+  filterQueueItems,
+  parseRuntimeEnv,
+  type RuntimeEmbedEnv,
+  selectNextItemAfterDecision,
+  shouldAutoFocusIncoming,
+  sortItemsByQueue,
+  upsertItem,
+} from './lib/workbench'
+import { isSyncProgressRunning, upsertSyncProgressEvent } from './lib/workspace'
 
 const LazyArtifactLibraryView = lazy(() =>
   import('./components/ArtifactLibraryView').then((m) => ({ default: m.ArtifactLibraryView })),
@@ -209,11 +209,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     () =>
       resolveInitialMainTab(
         runtimeEnv.initialTab ??
-          (initialUrlRoute.wsId
-            ? 'workspaces'
-            : initialUrlRoute.artifactId
-              ? 'artifacts'
-              : null),
+          (initialUrlRoute.wsId ? 'workspaces' : initialUrlRoute.artifactId ? 'artifacts' : null),
         runtimeEnv.initialItemId,
         loadPersistedViewState(),
       ),
@@ -395,7 +391,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     (route: AppRoute, opts?: { replace?: boolean }) => {
       applyRouteVisualState(route)
       const replace = Boolean(opts?.replace)
-      setNavHistory((prev) => (replace ? replaceNavHistory(prev, route) : pushNavHistory(prev, route)))
+      setNavHistory((prev) =>
+        replace ? replaceNavHistory(prev, route) : pushNavHistory(prev, route),
+      )
       syncBrowserUrl(route, replace)
     },
     [applyRouteVisualState, syncBrowserUrl],
@@ -702,32 +700,35 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   }, [soundSettings])
 
   // 将服务端同步回来的跨端偏好应用到本地状态（保留本机静音开关，且不触发回声写回）
-  const applyServerPreferencesRecord = useCallback((rec: UserPreferencesRecord | null | undefined) => {
-    if (!rec || !rec.exists || !rec.preferences) {
-      return
-    }
-    if (rec.version > 0 && rec.version < prefVersionRef.current) {
-      return
-    }
-    prefVersionRef.current = Math.max(prefVersionRef.current, rec.version)
-    const next = applyRemotePreferences(rec.preferences, {
-      appearance: appearanceRef.current,
-      sound: soundSettingsRef.current,
-      submitShortcut: submitShortcutRef.current,
-    })
-    lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
-      next.appearance,
-      next.sound,
-      next.submitShortcut,
-    )
-    setAppearance((prev) =>
-      JSON.stringify(prev) === JSON.stringify(next.appearance) ? prev : next.appearance,
-    )
-    setSoundSettings((prev) =>
-      JSON.stringify(prev) === JSON.stringify(next.sound) ? prev : next.sound,
-    )
-    setSubmitShortcut((prev) => (prev === next.submitShortcut ? prev : next.submitShortcut))
-  }, [])
+  const applyServerPreferencesRecord = useCallback(
+    (rec: UserPreferencesRecord | null | undefined) => {
+      if (!rec || !rec.exists || !rec.preferences) {
+        return
+      }
+      if (rec.version > 0 && rec.version < prefVersionRef.current) {
+        return
+      }
+      prefVersionRef.current = Math.max(prefVersionRef.current, rec.version)
+      const next = applyRemotePreferences(rec.preferences, {
+        appearance: appearanceRef.current,
+        sound: soundSettingsRef.current,
+        submitShortcut: submitShortcutRef.current,
+      })
+      lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
+        next.appearance,
+        next.sound,
+        next.submitShortcut,
+      )
+      setAppearance((prev) =>
+        JSON.stringify(prev) === JSON.stringify(next.appearance) ? prev : next.appearance,
+      )
+      setSoundSettings((prev) =>
+        JSON.stringify(prev) === JSON.stringify(next.sound) ? prev : next.sound,
+      )
+      setSubmitShortcut((prev) => (prev === next.submitShortcut ? prev : next.submitShortcut))
+    },
+    [],
+  )
 
   // 当外观、默认音量/音效开关或提交快捷键变更时，220ms 防抖写入服务端持久化并跨端广播
   // （仅切换本机静音 enabled 时快照相等，自动跳过上报）
@@ -807,7 +808,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         if (t === 'sheet' || t === 'sepia' || t === 'darkroom') {
           setUrlThemeOverride(t)
         }
-      } else if (data.type === 'agent-bench:tokens' && data.tokens && typeof data.tokens === 'object') {
+      } else if (
+        data.type === 'agent-bench:tokens' &&
+        data.tokens &&
+        typeof data.tokens === 'object'
+      ) {
         const rootStyle = document.documentElement.style
         for (const [k, v] of Object.entries(data.tokens as Record<string, unknown>)) {
           if (k.startsWith('--ab-') && typeof v === 'string') {
@@ -830,103 +835,106 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   }, [])
 
   // 全量同步服务端状态（用于首次加载、SSE 断线重连补齐、窗口回到前台静默对账）
-  const syncAll = useCallback(async (isInitial: boolean) => {
-    const now = Date.now()
-    if (!isInitial && now - lastSyncAtRef.current < 1500) {
-      return
-    }
-    lastSyncAtRef.current = now
-    try {
-      const [h, m, list, prefRec] = await Promise.all([
-        fetchHealth(),
-        fetchMode(),
-        fetchItems('all'),
-        fetchUserPreferences().catch(() => null),
-      ])
-      if (prefRec) {
-        if (prefRec.exists) {
-          if (isInitial || prefRec.version > prefVersionRef.current) {
-            applyServerPreferencesRecord(prefRec)
+  const syncAll = useCallback(
+    async (isInitial: boolean) => {
+      const now = Date.now()
+      if (!isInitial && now - lastSyncAtRef.current < 1500) {
+        return
+      }
+      lastSyncAtRef.current = now
+      try {
+        const [h, m, list, prefRec] = await Promise.all([
+          fetchHealth(),
+          fetchMode(),
+          fetchItems('all'),
+          fetchUserPreferences().catch(() => null),
+        ])
+        if (prefRec) {
+          if (prefRec.exists) {
+            if (isInitial || prefRec.version > prefVersionRef.current) {
+              applyServerPreferencesRecord(prefRec)
+            }
+          } else if (isInitial) {
+            const localSnap = buildSyncedPreferencesSnapshot(
+              appearanceRef.current,
+              soundSettingsRef.current,
+              submitShortcutRef.current,
+            )
+            lastSyncedPrefsRef.current = localSnap
+            // 老用户首次升级：服务端为空且本机 localStorage 已有用户配置时，静默迁移上报为初始基线
+            if (hasLocalBootstrapPreferences()) {
+              void replaceUserPreferences(localSnap)
+                .then((saved) => {
+                  if (saved.version > prefVersionRef.current) {
+                    prefVersionRef.current = saved.version
+                  }
+                })
+                .catch(() => undefined)
+            }
+          }
+          if (isInitial) {
+            prefsHydratedRef.current = true
           }
         } else if (isInitial) {
-          const localSnap = buildSyncedPreferencesSnapshot(
+          lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
             appearanceRef.current,
             soundSettingsRef.current,
             submitShortcutRef.current,
           )
-          lastSyncedPrefsRef.current = localSnap
-          // 老用户首次升级：服务端为空且本机 localStorage 已有用户配置时，静默迁移上报为初始基线
-          if (hasLocalBootstrapPreferences()) {
-            void replaceUserPreferences(localSnap)
-              .then((saved) => {
-                if (saved.version > prefVersionRef.current) {
-                  prefVersionRef.current = saved.version
-                }
-              })
-              .catch(() => undefined)
-          }
-        }
-        if (isInitial) {
           prefsHydratedRef.current = true
         }
-      } else if (isInitial) {
-        lastSyncedPrefsRef.current = buildSyncedPreferencesSnapshot(
-          appearanceRef.current,
-          soundSettingsRef.current,
-          submitShortcutRef.current,
-        )
-        prefsHydratedRef.current = true
-      }
-      if (isInitial || (h.workspace_count ?? 0) > 0) {
-        void refreshWorkspaces()
-        if (!isInitial) {
-          setWorkspaceSyncTick((prev) => ({ version: prev.version + 1, workspaceIds: undefined }))
-        }
-      }
-      if (h.ui_hash) {
-        if (uiHashRef.current && uiHashRef.current !== h.ui_hash) {
-          if (!composingRef.current) {
-            window.location.reload()
-            return
+        if (isInitial || (h.workspace_count ?? 0) > 0) {
+          void refreshWorkspaces()
+          if (!isInitial) {
+            setWorkspaceSyncTick((prev) => ({ version: prev.version + 1, workspaceIds: undefined }))
           }
-          setUiUpdateAvailable(true)
-        } else {
-          uiHashRef.current = h.ui_hash
         }
-      }
-      setHealth(h)
-      setMode(m)
-      const sorted = sortItemsByQueue(list, m.queue)
-      setItems(sorted)
+        if (h.ui_hash) {
+          if (uiHashRef.current && uiHashRef.current !== h.ui_hash) {
+            if (!composingRef.current) {
+              window.location.reload()
+              return
+            }
+            setUiUpdateAvailable(true)
+          } else {
+            uiHashRef.current = h.ui_hash
+          }
+        }
+        setHealth(h)
+        setMode(m)
+        const sorted = sortItemsByQueue(list, m.queue)
+        setItems(sorted)
 
-      setSelectedId((prev) => {
-        let nextId: string | null = null
-        if (prev && sorted.some((it) => it.id === prev)) {
-          nextId = prev
-        } else {
-          const firstPending = sorted.find((it) => it.status === 'pending')
-          if (firstPending) {
-            nextId = firstPending.id
+        setSelectedId((prev) => {
+          let nextId: string | null = null
+          if (prev && sorted.some((it) => it.id === prev)) {
+            nextId = prev
+          } else {
+            const firstPending = sorted.find((it) => it.status === 'pending')
+            if (firstPending) {
+              nextId = firstPending.id
+            }
           }
+          if (activeTabRef.current === 'workbench' && nextId !== prev) {
+            const nextRoute: AppRoute = { tab: 'workbench', itemId: nextId }
+            setNavHistory((hist) => replaceNavHistory(hist, nextRoute))
+            syncBrowserUrl(nextRoute, true)
+          }
+          return nextId
+        })
+        setErrorMsg(null)
+      } catch (err: unknown) {
+        if (isInitial) {
+          setErrorMsg(err instanceof Error ? err.message : '无法连接 agent-bench 控制面')
         }
-        if (activeTabRef.current === 'workbench' && nextId !== prev) {
-          const nextRoute: AppRoute = { tab: 'workbench', itemId: nextId }
-          setNavHistory((hist) => replaceNavHistory(hist, nextRoute))
-          syncBrowserUrl(nextRoute, true)
+      } finally {
+        if (isInitial) {
+          setLoading(false)
         }
-        return nextId
-      })
-      setErrorMsg(null)
-    } catch (err: unknown) {
-      if (isInitial) {
-        setErrorMsg(err instanceof Error ? err.message : '无法连接 agent-bench 控制面')
       }
-    } finally {
-      if (isInitial) {
-        setLoading(false)
-      }
-    }
-  }, [applyServerPreferencesRecord, refreshWorkspaces])
+    },
+    [applyServerPreferencesRecord, refreshWorkspaces],
+  )
 
   // 初始数据加载
   useEffect(() => {
@@ -1100,9 +1108,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
           if (ev.type === 'item.created' && incoming.status === 'pending') {
             const cue =
-              incoming.escalated || incoming.priority === 'urgent'
-                ? 'incoming_urgent'
-                : 'incoming'
+              incoming.escalated || incoming.priority === 'urgent' ? 'incoming_urgent' : 'incoming'
             if (claimSoundEvent(`item:${incoming.id}`)) {
               playSoundCue(cue, soundSettingsRef.current, modeRef.current.sounds)
             }
@@ -1400,15 +1406,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       const segs: BreadcrumbSegment[] = [
         {
           label: '工作区观测',
-          onClick: () =>
-            navigateToRoute({ tab: 'workspaces', wsId: wsRoute.wsId, wsSub: 'tasks' }),
+          onClick: () => navigateToRoute({ tab: 'workspaces', wsId: wsRoute.wsId, wsSub: 'tasks' }),
         },
       ]
       if (wsRoute.wsName || wsRoute.wsId) {
         segs.push({
           label: wsRoute.wsName || wsRoute.wsId || '',
-          onClick: () =>
-            navigateToRoute({ tab: 'workspaces', wsId: wsRoute.wsId, wsSub: 'tasks' }),
+          onClick: () => navigateToRoute({ tab: 'workspaces', wsId: wsRoute.wsId, wsSub: 'tasks' }),
         })
       }
       segs.push({ label: subLabel[wsRoute.subTab] ?? '任务看板' })
@@ -1641,7 +1645,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const renderWorkbenchStage = () => {
     if (loading) {
       return (
-        <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+        <div
+          className="flex flex-1 items-center justify-center text-xs"
+          style={{ color: 'var(--ab-muted)' }}
+        >
           正在连接 agent-bench 控制面…
         </div>
       )
@@ -1672,7 +1679,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               {lastDecidedItem ? '全部待办已处理完毕' : '待办队列已清零'}
             </h2>
             <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-              {lastDecidedItem ? celebrationCheer : '当前待审 0 条，新推送将通过实时通道自动到达并聚焦，无需手动刷新。'}
+              {lastDecidedItem
+                ? celebrationCheer
+                : '当前待审 0 条，新推送将通过实时通道自动到达并聚焦，无需手动刷新。'}
               {doneCount > 0 ? `（累计已处理 ${doneCount} 条）` : ''}
             </p>
             <div className="pt-1">
@@ -1683,7 +1692,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   setCelebrationKind(nextKind)
                   setCelebrationCheer(pickRandomCheer())
                   setCelebrationKey((k) => k + 1)
-                  playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds, true, nextKind)
+                  playSoundCue(
+                    'clear',
+                    soundSettingsRef.current,
+                    modeRef.current.sounds,
+                    true,
+                    nextKind,
+                  )
                 }}
                 className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors hover:opacity-85"
                 style={{
@@ -1830,10 +1845,24 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     )
   }
 
+  const handleJumpToArtifactItem = useCallback(
+    (itemId: string, questionId?: string) => {
+      setAskFocusTarget(questionId ? { itemId, questionId } : null)
+      navigateToRoute({ tab: 'workbench', itemId })
+      if (!itemsRef.current.some((it) => it.id === itemId)) {
+        void syncAll(false)
+      }
+    },
+    [navigateToRoute, syncAll],
+  )
+
   // ?embed=1 无外框窄栏嵌入模式（DSH 插件 / WebView / IDE iframe）
   if (runtimeEnv.embed) {
     return (
-      <div className="flex h-full flex-col overflow-hidden" style={{ background: 'var(--ab-surface)' }}>
+      <div
+        className="flex h-full flex-col overflow-hidden"
+        style={{ background: 'var(--ab-surface)' }}
+      >
         <div
           className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
@@ -1853,7 +1882,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               options={items.map((it) => ({
                 value: it.id,
                 label: `${it.status === 'pending' ? '● ' : '✓ '}${it.title}`,
-                description: [it.project, it.host ? `@${it.host}` : ''].filter(Boolean).join(' · ') || undefined,
+                description:
+                  [it.project, it.host ? `@${it.host}` : ''].filter(Boolean).join(' · ') ||
+                  undefined,
                 keywords: [it.id, it.project ?? '', it.host ?? '', it.kind],
               }))}
               triggerClassName="h-6 max-w-[220px]"
@@ -1880,8 +1911,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             style={{
               background:
                 toast.tone === 'negative' ? 'var(--ab-negative-bg)' : 'var(--ab-positive-bg)',
-              borderColor:
-                toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
+              borderColor: toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
               color: toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
             }}
           >
@@ -1913,17 +1943,6 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       }
     })
   }
-
-  const handleJumpToArtifactItem = useCallback(
-    (itemId: string, questionId?: string) => {
-      setAskFocusTarget(questionId ? { itemId, questionId } : null)
-      navigateToRoute({ tab: 'workbench', itemId })
-      if (!itemsRef.current.some((it) => it.id === itemId)) {
-        void syncAll(false)
-      }
-    },
-    [navigateToRoute, syncAll],
-  )
 
   const handleToggleSound = () => {
     const nextEnabled = !soundSettings.enabled
@@ -1988,23 +2007,19 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         {/* 左侧三态导航栏 */}
         <aside
           className={`flex shrink-0 flex-col justify-between overflow-hidden pb-3 pt-1.5 transition-[width] duration-150 ${
-            navState === 'rail'
-              ? 'w-[54px] items-center px-1.5'
-              : 'w-[200px] px-2.5'
+            navState === 'rail' ? 'w-[54px] items-center px-1.5' : 'w-[200px] px-2.5'
           } ${immersive || navState === 'hidden' ? 'hidden' : ''}`}
         >
           <nav className="flex w-full flex-col gap-1">
-            {(
-              [
-                ['workbench', '审阅比选', Inbox, pendingItems.length] as const,
-                ['history', '历史检索', Clock, items.length] as const,
-                ['artifacts', '产物库', Layers, artifactTotal] as const,
-                ...(workspaces.length > 0
-                  ? ([['workspaces', '工作区观测', FolderTree, workspaces.length]] as const)
-                  : []),
-                ['settings', '路由与设置', Settings, 0] as const,
-              ]
-            ).map(([tabKey, label, Icon, badge]) => {
+            {[
+              ['workbench', '审阅比选', Inbox, pendingItems.length] as const,
+              ['history', '历史检索', Clock, items.length] as const,
+              ['artifacts', '产物库', Layers, artifactTotal] as const,
+              ...(workspaces.length > 0
+                ? ([['workspaces', '工作区观测', FolderTree, workspaces.length]] as const)
+                : []),
+              ['settings', '路由与设置', Settings, 0] as const,
+            ].map(([tabKey, label, Icon, badge]) => {
               const active = activeTab === tabKey
               return (
                 <button
@@ -2113,278 +2128,129 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         {/* 右下主工作纸容器（方案 I 标志性 1px 细边圆角工作纸） */}
         <main
           className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
-            immersive
-              ? 'p-0'
-              : navState === 'hidden'
-                ? 'px-2 pb-2 pt-0'
-                : 'pb-2 pl-0 pr-2 pt-0'
+            immersive ? 'p-0' : navState === 'hidden' ? 'px-2 pb-2 pt-0' : 'pb-2 pl-0 pr-2 pt-0'
           }`}
         >
-        <div
-          className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
-            immersive ? 'rounded-none border-0' : 'rounded-[14px] border'
-          }`}
-          style={{
-            background: 'var(--ab-surface)',
-            borderColor: 'var(--ab-border)',
-          }}
-        >
-          {errorMsg && (
-            <div
-              className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
-              style={{
-                background: 'var(--ab-negative-bg)',
-                borderColor: 'var(--ab-border)',
-                color: 'var(--ab-negative)',
-              }}
-            >
-              <span>{errorMsg}</span>
-              <button type="button" onClick={() => setErrorMsg(null)} className="underline">
-                关闭
-              </button>
-            </div>
-          )}
-
-          {uiUpdateAvailable && (
-            <div
-              className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
-              style={{
-                background: 'var(--ab-accent-soft)',
-                borderColor: 'var(--ab-border)',
-                color: 'var(--ab-accent)',
-              }}
-            >
-              <span>检测到服务端已更新新版界面，提交完当前内容后可立即加载。</span>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="font-semibold underline"
-              >
-                立即加载新版
-              </button>
-            </div>
-          )}
-
-          {activeTab === 'artifacts' && (
-            <Suspense fallback={<StageChunkFallback label="正在加载产物库…" />}>
-              <LazyArtifactLibraryView
-                externalArtifactId={artifactNavTarget.artifactId}
-                externalNavSeq={artifactNavTarget.seq}
-                syncVersion={artifactSyncTick}
-                isDesktopShell={isDesktopShell}
-                desktopStatus={desktopStatus}
-                canvasTone={canvasTone}
-                onCanvasToneChange={setCanvasTone}
-                onSelectArtifactRoute={handleArtifactRouteChange}
-                onJumpToItem={handleJumpToArtifactItem}
-                onTotalChange={setArtifactTotal}
-              />
-            </Suspense>
-          )}
-
-          {activeTab === 'workspaces' && (
-            <Suspense fallback={<StageChunkFallback label="正在加载工作区观测台…" />}>
-              <LazyWorkspaceView
-                workspaces={workspaces}
-                onRefreshWorkspaces={refreshWorkspaces}
-                workspaceVersion={workspaceSyncTick.version}
-                changedWorkspaceIds={workspaceSyncTick.workspaceIds}
-                syncProgressItems={syncProgressItems}
-                onDismissSyncProgress={(sourceId) =>
-                  setSyncProgressItems((prev) =>
-                    sourceId ? prev.filter((item) => item.source_id !== sourceId) : [],
-                  )
-                }
-                externalWorkspaceId={wsNavTarget.wsId}
-                externalSubTab={wsNavTarget.subTab}
-                externalNavSeq={wsNavTarget.seq}
-                onRouteChange={handleWorkspaceRouteChange}
-              />
-            </Suspense>
-          )}
-
-          {activeTab === 'settings' && (
-            <Suspense fallback={<StageChunkFallback label="正在加载设置页…" />}>
-              <LazySettingsView
-                mode={mode}
-                health={health}
-                appearance={appearance}
-                effectiveTheme={effectiveTheme}
-                reducedMotion={reducedMotion}
-                submitShortcut={submitShortcut}
-                soundSettings={soundSettings}
-                saving={savingMode}
-                onSaveMode={handleSaveModeConfig}
-                onAppearanceChange={handleAppearanceChange}
-                onSubmitShortcutChange={setSubmitShortcut}
-                onSoundSettingsChange={setSoundSettings}
-                onRefreshWorkspaces={refreshWorkspaces}
-              />
-            </Suspense>
-          )}
-
-          {activeTab === 'history' && (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
+              immersive ? 'rounded-none border-0' : 'rounded-[14px] border'
+            }`}
+            style={{
+              background: 'var(--ab-surface)',
+              borderColor: 'var(--ab-border)',
+            }}
+          >
+            {errorMsg && (
               <div
-                className="flex flex-wrap items-center gap-2 border-b px-4 py-3"
-                style={{ borderColor: 'var(--ab-border)' }}
+                className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
+                style={{
+                  background: 'var(--ab-negative-bg)',
+                  borderColor: 'var(--ab-border)',
+                  color: 'var(--ab-negative)',
+                }}
               >
-                <div className="relative min-w-[220px] flex-1">
-                  <Search
-                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                    style={{ color: 'var(--ab-muted)' }}
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="SQLite FTS5 全文检索（标题、批注、项目、机器名、会话上下文）…"
-                    className="h-8 w-full rounded-md border pl-8 pr-3 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
-                    }}
-                  />
-                </div>
-                {knownHosts.length > 0 && (
-                  <SearchableSelect
-                    ariaLabel="按来源机器筛选"
-                    value={hostFilter}
-                    onChange={setHostFilter}
-                    placeholder="全部机器"
-                    searchPlaceholder="搜索来源机器名…"
-                    emptyText="未找到匹配机器"
-                    options={[
-                      {
-                        value: '',
-                        label: '全部机器',
-                        badge: '全局',
-                        pinned: true,
-                        keywords: ['all', '全部'],
-                      },
-                      ...knownHosts.map((h) => ({
-                        value: h,
-                        label: h,
-                      })),
-                    ]}
-                    triggerClassName="h-8 min-w-[140px] max-w-[220px]"
-                    popoverClassName="w-[240px]"
-                    align="right"
-                  />
-                )}
+                <span>{errorMsg}</span>
+                <button type="button" onClick={() => setErrorMsg(null)} className="underline">
+                  关闭
+                </button>
               </div>
+            )}
 
-              <div className="flex-1 overflow-y-auto">
-                {(searchResults ?? items)
-                  .filter((it) => !hostFilter || it.host === hostFilter)
-                  .map((it) => (
-                    <button
-                      key={it.id}
-                      type="button"
-                      onClick={() => {
-                        navigateToRoute({ tab: 'workbench', itemId: it.id })
-                      }}
-                      className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
-                      style={{
-                        borderColor: 'var(--ab-rule)',
-                        background:
-                          it.id === selectedId ? 'var(--ab-accent-soft)' : 'transparent',
-                      }}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
-                          <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                            {it.id}
-                          </span>
-                          {(() => {
-                            const meta = itemStatusMeta(it.status)
-                            return (
-                              <span
-                                className="rounded-full px-2 py-0.5 font-medium"
-                                style={{ background: meta.bg, color: meta.fg }}
-                              >
-                                {meta.label}
-                              </span>
-                            )
-                          })()}
-                          {renderPriorityBadge(it)}
-                          {it.project && (
-                            <span className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
-                              {it.project}
-                            </span>
-                          )}
-                          {it.host && (
-                            <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                              @{it.host}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 truncate text-[0.96rem] font-medium" style={{ color: 'var(--ab-text)' }}>
-                          {it.title}
-                        </div>
-                        {it.feedback?.comment && (
-                          <div className="mt-0.5 truncate text-xs" style={{ color: 'var(--ab-muted)' }}>
-                            回执：{it.feedback.comment}
-                          </div>
-                        )}
-                      </div>
-                      <span className="font-mono-tabular shrink-0 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                        {it.created_at.replace('T', ' ').slice(0, 16)}
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'workbench' && (
-            <div className="flex min-h-0 flex-1 overflow-hidden">
-              {/* 可折叠多推送队列（默认收起，管理多 Agent 并发推送时一键展开） */}
-              {!immersive && queueOpen && (
-                <section
-                  className="flex w-68 shrink-0 flex-col border-r"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            {uiUpdateAvailable && (
+              <div
+                className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
+                style={{
+                  background: 'var(--ab-accent-soft)',
+                  borderColor: 'var(--ab-border)',
+                  color: 'var(--ab-accent)',
+                }}
+              >
+                <span>检测到服务端已更新新版界面，提交完当前内容后可立即加载。</span>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="font-semibold underline"
                 >
-                  <div className="space-y-2 border-b p-3" style={{ borderColor: 'var(--ab-border)' }}>
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span>推送队列</span>
-                      <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                        {mode.queue.order}
-                      </span>
-                    </div>
-                    <div
-                      className="grid grid-cols-3 rounded-md border p-0.5 text-[0.79rem]"
-                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
-                    >
-                      {(
-                        [
-                          ['pending', `待审 (${pendingItems.length})`],
-                          ['done', '已完成'],
-                          ['all', '全部'],
-                        ] as const
-                      ).map(([fKey, label]) => (
-                        <button
-                          key={fKey}
-                          type="button"
-                          onClick={() => setQueueStatusFilter(fKey)}
-                          className="rounded py-1 transition-colors"
-                          style={{
-                            background: queueStatusFilter === fKey ? 'var(--ab-surface)' : 'transparent',
-                            color: queueStatusFilter === fKey ? 'var(--ab-text)' : 'var(--ab-muted)',
-                            fontWeight: queueStatusFilter === fKey ? 600 : 400,
-                          }}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                  立即加载新版
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'artifacts' && (
+              <Suspense fallback={<StageChunkFallback label="正在加载产物库…" />}>
+                <LazyArtifactLibraryView
+                  externalArtifactId={artifactNavTarget.artifactId}
+                  externalNavSeq={artifactNavTarget.seq}
+                  syncVersion={artifactSyncTick}
+                  isDesktopShell={isDesktopShell}
+                  desktopStatus={desktopStatus}
+                  canvasTone={canvasTone}
+                  onCanvasToneChange={setCanvasTone}
+                  onSelectArtifactRoute={handleArtifactRouteChange}
+                  onJumpToItem={handleJumpToArtifactItem}
+                  onTotalChange={setArtifactTotal}
+                />
+              </Suspense>
+            )}
+
+            {activeTab === 'workspaces' && (
+              <Suspense fallback={<StageChunkFallback label="正在加载工作区观测台…" />}>
+                <LazyWorkspaceView
+                  workspaces={workspaces}
+                  onRefreshWorkspaces={refreshWorkspaces}
+                  workspaceVersion={workspaceSyncTick.version}
+                  changedWorkspaceIds={workspaceSyncTick.workspaceIds}
+                  syncProgressItems={syncProgressItems}
+                  onDismissSyncProgress={(sourceId) =>
+                    setSyncProgressItems((prev) =>
+                      sourceId ? prev.filter((item) => item.source_id !== sourceId) : [],
+                    )
+                  }
+                  externalWorkspaceId={wsNavTarget.wsId}
+                  externalSubTab={wsNavTarget.subTab}
+                  externalNavSeq={wsNavTarget.seq}
+                  onRouteChange={handleWorkspaceRouteChange}
+                />
+              </Suspense>
+            )}
+
+            {activeTab === 'settings' && (
+              <Suspense fallback={<StageChunkFallback label="正在加载设置页…" />}>
+                <LazySettingsView
+                  mode={mode}
+                  health={health}
+                  appearance={appearance}
+                  effectiveTheme={effectiveTheme}
+                  reducedMotion={reducedMotion}
+                  submitShortcut={submitShortcut}
+                  soundSettings={soundSettings}
+                  saving={savingMode}
+                  onSaveMode={handleSaveModeConfig}
+                  onAppearanceChange={handleAppearanceChange}
+                  onSubmitShortcutChange={setSubmitShortcut}
+                  onSoundSettingsChange={setSoundSettings}
+                  onRefreshWorkspaces={refreshWorkspaces}
+                />
+              </Suspense>
+            )}
+
+            {activeTab === 'history' && (
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div
+                  className="flex flex-wrap items-center gap-2 border-b px-4 py-3"
+                  style={{ borderColor: 'var(--ab-border)' }}
+                >
+                  <div className="relative min-w-[220px] flex-1">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                      style={{ color: 'var(--ab-muted)' }}
+                    />
                     <input
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="搜索标题 / 批注 / 项目…"
-                      className="h-7 w-full rounded border px-2 text-xs outline-none"
+                      placeholder="SQLite FTS5 全文检索（标题、批注、项目、机器名、会话上下文）…"
+                      className="h-8 w-full rounded-md border pl-8 pr-3 text-xs outline-none"
                       style={{
                         borderColor: 'var(--ab-control)',
                         background: 'var(--ab-surface)',
@@ -2392,75 +2258,254 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       }}
                     />
                   </div>
+                  {knownHosts.length > 0 && (
+                    <SearchableSelect
+                      ariaLabel="按来源机器筛选"
+                      value={hostFilter}
+                      onChange={setHostFilter}
+                      placeholder="全部机器"
+                      searchPlaceholder="搜索来源机器名…"
+                      emptyText="未找到匹配机器"
+                      options={[
+                        {
+                          value: '',
+                          label: '全部机器',
+                          badge: '全局',
+                          pinned: true,
+                          keywords: ['all', '全部'],
+                        },
+                        ...knownHosts.map((h) => ({
+                          value: h,
+                          label: h,
+                        })),
+                      ]}
+                      triggerClassName="h-8 min-w-[140px] max-w-[220px]"
+                      popoverClassName="w-[240px]"
+                      align="right"
+                    />
+                  )}
+                </div>
 
-                  <div className="flex-1 overflow-y-auto">
-                    {displayedQueue.length === 0 ? (
-                      <div className="p-4 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
-                        当前筛选下没有条目
-                      </div>
-                    ) : (
-                      displayedQueue.map((it) => {
-                        const active = it.id === selectedId
-                        return (
-                          <button
-                            key={it.id}
-                            type="button"
-                            onClick={() => navigateToRoute({ tab: 'workbench', itemId: it.id })}
-                            className="block w-full border-b px-3.5 py-2.5 text-left transition-colors"
-                            style={{
-                              borderColor: 'var(--ab-rule)',
-                              background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                            }}
-                          >
-                            <div className="mb-1 flex items-center justify-between gap-1 text-[0.79rem]">
-                              <span className="font-mono-tabular truncate" style={{ color: 'var(--ab-muted)' }}>
-                                {it.kind} · {it.id.slice(-3)}
-                              </span>
-                              <div className="flex items-center gap-1">
-                                {renderPriorityBadge(it)}
-                                {it.status !== 'pending' && (
-                                  <span
-                                    className="rounded px-1 text-[0.72rem]"
-                                    style={{
-                                      background: 'var(--ab-positive-bg)',
-                                      color: 'var(--ab-positive)',
-                                    }}
-                                  >
-                                    {it.status}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div
-                              className="line-clamp-2 text-[0.93rem] font-medium leading-snug"
-                              style={{ color: 'var(--ab-text)' }}
+                <div className="flex-1 overflow-y-auto">
+                  {(searchResults ?? items)
+                    .filter((it) => !hostFilter || it.host === hostFilter)
+                    .map((it) => (
+                      <button
+                        key={it.id}
+                        type="button"
+                        onClick={() => {
+                          navigateToRoute({ tab: 'workbench', itemId: it.id })
+                        }}
+                        className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
+                        style={{
+                          borderColor: 'var(--ab-rule)',
+                          background:
+                            it.id === selectedId ? 'var(--ab-accent-soft)' : 'transparent',
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
+                            <span
+                              className="font-mono-tabular"
+                              style={{ color: 'var(--ab-muted)' }}
                             >
-                              {it.title}
-                            </div>
-                            {(it.project || it.host) && (
-                              <div
-                                className="font-mono-tabular mt-1 truncate text-[0.75rem]"
+                              {it.id}
+                            </span>
+                            {(() => {
+                              const meta = itemStatusMeta(it.status)
+                              return (
+                                <span
+                                  className="rounded-full px-2 py-0.5 font-medium"
+                                  style={{ background: meta.bg, color: meta.fg }}
+                                >
+                                  {meta.label}
+                                </span>
+                              )
+                            })()}
+                            {renderPriorityBadge(it)}
+                            {it.project && (
+                              <span
+                                className="font-mono-tabular"
+                                style={{ color: 'var(--ab-accent)' }}
+                              >
+                                {it.project}
+                              </span>
+                            )}
+                            {it.host && (
+                              <span
+                                className="font-mono-tabular"
                                 style={{ color: 'var(--ab-muted)' }}
                               >
-                                {[it.project, it.host ? `@${it.host}` : ''].filter(Boolean).join(' · ')}
-                              </div>
+                                @{it.host}
+                              </span>
                             )}
-                          </button>
-                        )
-                      })
-                    )}
-                  </div>
-                </section>
-              )}
-
-              {/* 右侧核心画布 + 底部决策条 */}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                {renderWorkbenchStage()}
+                          </div>
+                          <div
+                            className="mt-1 truncate text-[0.96rem] font-medium"
+                            style={{ color: 'var(--ab-text)' }}
+                          >
+                            {it.title}
+                          </div>
+                          {it.feedback?.comment && (
+                            <div
+                              className="mt-0.5 truncate text-xs"
+                              style={{ color: 'var(--ab-muted)' }}
+                            >
+                              回执：{it.feedback.comment}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className="font-mono-tabular shrink-0 text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          {it.created_at.replace('T', ' ').slice(0, 16)}
+                        </span>
+                      </button>
+                    ))}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      </main>
+            )}
+
+            {activeTab === 'workbench' && (
+              <div className="flex min-h-0 flex-1 overflow-hidden">
+                {/* 可折叠多推送队列（默认收起，管理多 Agent 并发推送时一键展开） */}
+                {!immersive && queueOpen && (
+                  <section
+                    className="flex w-68 shrink-0 flex-col border-r"
+                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                  >
+                    <div
+                      className="space-y-2 border-b p-3"
+                      style={{ borderColor: 'var(--ab-border)' }}
+                    >
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span>推送队列</span>
+                        <span
+                          className="font-mono-tabular text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          {mode.queue.order}
+                        </span>
+                      </div>
+                      <div
+                        className="grid grid-cols-3 rounded-md border p-0.5 text-[0.79rem]"
+                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                      >
+                        {(
+                          [
+                            ['pending', `待审 (${pendingItems.length})`],
+                            ['done', '已完成'],
+                            ['all', '全部'],
+                          ] as const
+                        ).map(([fKey, label]) => (
+                          <button
+                            key={fKey}
+                            type="button"
+                            onClick={() => setQueueStatusFilter(fKey)}
+                            className="rounded py-1 transition-colors"
+                            style={{
+                              background:
+                                queueStatusFilter === fKey ? 'var(--ab-surface)' : 'transparent',
+                              color:
+                                queueStatusFilter === fKey ? 'var(--ab-text)' : 'var(--ab-muted)',
+                              fontWeight: queueStatusFilter === fKey ? 600 : 400,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="搜索标题 / 批注 / 项目…"
+                        className="h-7 w-full rounded border px-2 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--ab-control)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto">
+                      {displayedQueue.length === 0 ? (
+                        <div
+                          className="p-4 text-center text-xs"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          当前筛选下没有条目
+                        </div>
+                      ) : (
+                        displayedQueue.map((it) => {
+                          const active = it.id === selectedId
+                          return (
+                            <button
+                              key={it.id}
+                              type="button"
+                              onClick={() => navigateToRoute({ tab: 'workbench', itemId: it.id })}
+                              className="block w-full border-b px-3.5 py-2.5 text-left transition-colors"
+                              style={{
+                                borderColor: 'var(--ab-rule)',
+                                background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                              }}
+                            >
+                              <div className="mb-1 flex items-center justify-between gap-1 text-[0.79rem]">
+                                <span
+                                  className="font-mono-tabular truncate"
+                                  style={{ color: 'var(--ab-muted)' }}
+                                >
+                                  {it.kind} · {it.id.slice(-3)}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  {renderPriorityBadge(it)}
+                                  {it.status !== 'pending' && (
+                                    <span
+                                      className="rounded px-1 text-[0.72rem]"
+                                      style={{
+                                        background: 'var(--ab-positive-bg)',
+                                        color: 'var(--ab-positive)',
+                                      }}
+                                    >
+                                      {it.status}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div
+                                className="line-clamp-2 text-[0.93rem] font-medium leading-snug"
+                                style={{ color: 'var(--ab-text)' }}
+                              >
+                                {it.title}
+                              </div>
+                              {(it.project || it.host) && (
+                                <div
+                                  className="font-mono-tabular mt-1 truncate text-[0.75rem]"
+                                  style={{ color: 'var(--ab-muted)' }}
+                                >
+                                  {[it.project, it.host ? `@${it.host}` : '']
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </div>
+                              )}
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* 右侧核心画布 + 底部决策条 */}
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  {renderWorkbenchStage()}
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
       </div>
 
       {/* 不打断当前审阅的新消息轻提示胶囊（仅纯 WebUI 展示，7 秒自动淡出，悬停暂停） */}

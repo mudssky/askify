@@ -2,16 +2,17 @@ import { renderAsync as renderPeleMermaid } from 'pele/lazy'
 import { describe, expect, it } from 'vitest'
 import { resolveCandidateUrl } from './api'
 import {
-  DEFAULT_SOUND_SETTINGS,
   claimSoundEvent,
+  DEFAULT_SOUND_SETTINGS,
   normalizeSoundSettings,
   resolveCustomSoundUrl,
   shouldPlaySoundCue,
 } from './sound'
+import type { Item } from './types'
 import {
-  DEFAULT_MODE_CONFIG,
   buildCopyableDirective,
   canQuickReplyAskInPopup,
+  DEFAULT_MODE_CONFIG,
   defaultCompareViewForItem,
   detectStageMode,
   inferCandidateMediaKind,
@@ -24,7 +25,6 @@ import {
   sortItemsByQueue,
   upsertItem,
 } from './workbench'
-import type { Item } from './types'
 
 function makeItem(overrides: Partial<Item>): Item {
   return {
@@ -243,7 +243,11 @@ describe('workbench core logic', () => {
     expect(shouldAutoFocusIncoming(makeItem({ status: 'approved' }), false)).toBe(true)
     expect(shouldAutoFocusIncoming(undefined, false)).toBe(true)
 
-    const merged = upsertItem(list, makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }), q)
+    const merged = upsertItem(
+      list,
+      makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }),
+      q,
+    )
     expect(merged[0].id).toBe('ab-3')
   })
 
@@ -253,14 +257,18 @@ describe('workbench core logic', () => {
     expect(matchSubmitShortcut(base, 'ctrl_enter')).toBeNull()
     expect(matchSubmitShortcut({ ...base, ctrlKey: true }, 'ctrl_enter')).toBe('approve')
     expect(matchSubmitShortcut({ ...base, metaKey: true }, 'ctrl_enter')).toBe('approve')
-    expect(matchSubmitShortcut({ ...base, ctrlKey: true, shiftKey: true }, 'ctrl_enter')).toBe('reject')
+    expect(matchSubmitShortcut({ ...base, ctrlKey: true, shiftKey: true }, 'ctrl_enter')).toBe(
+      'reject',
+    )
     // enter 高频极速模式
     expect(matchSubmitShortcut(base, 'enter')).toBe('approve')
     expect(matchSubmitShortcut({ ...base, shiftKey: true }, 'enter')).toBeNull()
     expect(matchSubmitShortcut({ ...base, ctrlKey: true, shiftKey: true }, 'enter')).toBe('reject')
     // 中文输入法候选词回车绝不误触发
     expect(matchSubmitShortcut({ ...base, isComposing: true }, 'enter')).toBeNull()
-    expect(matchSubmitShortcut({ ...base, ctrlKey: true, isComposing: true }, 'ctrl_enter')).toBeNull()
+    expect(
+      matchSubmitShortcut({ ...base, ctrlKey: true, isComposing: true }, 'ctrl_enter'),
+    ).toBeNull()
   })
 
   it('builds structured copyable feedback directive', () => {
@@ -306,12 +314,10 @@ describe('workbench core logic', () => {
     expect(
       resolveCustomSoundUrl({ source: 'blob', blob_id: 'f-abc123', filename: 'ding.mp3' }),
     ).toBe('/api/blobs/f-abc123')
-    expect(
-      resolveCustomSoundUrl({ source: 'url', url: 'https://example.com/bell.ogg' }),
-    ).toBe('https://example.com/bell.ogg')
-    expect(
-      resolveCustomSoundUrl({ source: 'url', url: 'javascript:alert(1)' }),
-    ).toBeNull()
+    expect(resolveCustomSoundUrl({ source: 'url', url: 'https://example.com/bell.ogg' })).toBe(
+      'https://example.com/bell.ogg',
+    )
+    expect(resolveCustomSoundUrl({ source: 'url', url: 'javascript:alert(1)' })).toBeNull()
     expect(resolveCustomSoundUrl({ source: 'builtin', preset: 'wood' })).toBeNull()
 
     // 跨窗音效去重：无 window 环境兜底返回 true；有 localStorage 时同窗口内去重、超时后放行

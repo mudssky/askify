@@ -269,4 +269,3 @@ func TestDiskCacheServeOrFetchAsset(t *testing.T) {
 		t.Fatalf("unexpected body: %q", rec2.Body.String())
 	}
 }
-

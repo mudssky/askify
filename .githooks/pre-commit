@@ -1,0 +1,37 @@
+#!/usr/bin/env sh
+# Pre-commit hook (seconds-level, staged content only; worktree-safe via core.hooksPath).
+# Corresponding CI gates: .github/workflows/ci.yml (go-check, web-check, secret-scan).
+set -eu
+
+# 1. Secret scan on staged changes (fail-closed if betterleaks is missing).
+if ! command -v betterleaks >/dev/null 2>&1; then
+  echo "pre-commit: betterleaks is required on PATH for staged secret scanning" >&2
+  exit 1
+fi
+betterleaks git --pre-commit --staged --redact --no-banner -c .betterleaks.toml .
+
+# 2. Read-only Go format check on staged *.go files.
+go_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+if [ -n "$go_files" ]; then
+  if ! command -v golangci-lint >/dev/null 2>&1; then
+    echo "pre-commit: golangci-lint is required on PATH for Go formatting check" >&2
+    exit 1
+  fi
+  # shellcheck disable=SC2086
+  golangci-lint fmt --diff $go_files
+fi
+
+# 3. Read-only Biome check on staged web/ frontend files.
+web_files=$(git diff --cached --name-only --diff-filter=ACMR -- \
+  'web/*.ts' 'web/*.tsx' 'web/*.js' 'web/*.jsx' 'web/*.mjs' 'web/*.cjs' 'web/*.json' 'web/*.jsonc' 'web/*.css' \
+  'web/**/*.ts' 'web/**/*.tsx' 'web/**/*.js' 'web/**/*.jsx' 'web/**/*.mjs' 'web/**/*.cjs' 'web/**/*.json' 'web/**/*.jsonc' 'web/**/*.css' \
+  | grep -v '^web/dist/' || true)
+if [ -n "$web_files" ]; then
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "pre-commit: pnpm is required on PATH for web Biome check" >&2
+    exit 1
+  fi
+  rel_web_files=$(printf '%s\n' "$web_files" | sed 's|^web/||')
+  # shellcheck disable=SC2086
+  (cd web && pnpm exec biome check --no-errors-on-unmatched $rel_web_files)
+fi

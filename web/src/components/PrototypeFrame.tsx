@@ -1,8 +1,18 @@
+import {
+  Code2,
+  ExternalLink,
+  Eye,
+  FileText,
+  Maximize2,
+  Monitor,
+  Smartphone,
+  Tablet,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Code2, ExternalLink, Eye, FileText, Monitor, Smartphone, Tablet } from 'lucide-react'
 import { fetchAssetText, resolveCandidateUrl } from '../lib/api'
-import { inferCandidateMediaKind } from '../lib/workbench'
 import type { Candidate, CanvasWellTone, Item, ViewportPreset } from '../lib/types'
+import { inferCandidateMediaKind } from '../lib/workbench'
+import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 
 interface PrototypeFrameProps {
@@ -33,6 +43,7 @@ export function PrototypeFrame({
   const assetUrl = resolveCandidateUrl(item.id, candidate)
   const [viewport, setViewport] = useState<ViewportPreset>('full')
   const [showRawMarkdown, setShowRawMarkdown] = useState(false)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const [textContent, setTextContent] = useState<string>(
     candidate.ref_type === 'inline' ? candidate.ref : '',
   )
@@ -79,23 +90,57 @@ export function PrototypeFrame({
 
   if (mediaKind === 'image') {
     return (
-      <div
-        className={`relative flex h-full w-full items-center justify-center overflow-auto ${canvasClass}`}
-      >
-        {assetUrl ? (
-          <img
-            src={assetUrl}
-            alt={candidate.label}
-            className="block max-h-full max-w-full object-contain transition-transform duration-150"
-            style={zoom !== 1 ? { transform: `scale(${zoom})`, transformOrigin: 'center' } : undefined}
-            draggable={false}
+      <>
+        <div
+          className={`group relative flex h-full w-full items-center justify-center overflow-auto ${canvasClass}`}
+        >
+          {assetUrl ? (
+            <>
+              <img
+                src={assetUrl}
+                alt={candidate.label}
+                className="block max-h-full max-w-full object-contain transition-transform duration-150"
+                style={
+                  zoom !== 1
+                    ? { transform: `scale(${zoom})`, transformOrigin: 'center' }
+                    : undefined
+                }
+                draggable={false}
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setLightboxOpen(true)
+                }}
+                aria-label={`放大预览 ${candidate.label}`}
+                title="打开大图查看器（支持缩放 / 拖拽 / 1:1 / 旋转）"
+                className="absolute right-2.5 top-2.5 inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs opacity-0 shadow-sm transition-opacity hover:opacity-100 group-hover:opacity-90"
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-text)',
+                }}
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                {!compact && <span>看大图</span>}
+              </button>
+            </>
+          ) : (
+            <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+              无效图片引用：{candidate.ref}
+            </span>
+          )}
+        </div>
+        {lightboxOpen && assetUrl && (
+          <ImageLightboxModal
+            url={assetUrl}
+            label={candidate.label || candidate.ref}
+            initialBackdrop={canvasTone}
+            onClose={() => setLightboxOpen(false)}
           />
-        ) : (
-          <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-            无效图片引用：{candidate.ref}
-          </span>
         )}
-      </div>
+      </>
     )
   }
 
@@ -109,7 +154,10 @@ export function PrototypeFrame({
           className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
         >
-          <span className="flex min-w-0 items-center gap-1.5 font-medium" style={{ color: 'var(--ab-text)' }}>
+          <span
+            className="flex min-w-0 items-center gap-1.5 font-medium"
+            style={{ color: 'var(--ab-text)' }}
+          >
             <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
             <span className="truncate">{candidate.label}</span>
           </span>
@@ -147,8 +195,13 @@ export function PrototypeFrame({
                 </button>
               </div>
             )}
-            <span className="font-mono-tabular hidden max-w-[200px] truncate text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
-              {candidate.ref_type === 'inline' ? 'inline markdown' : candidate.note || candidate.ref}
+            <span
+              className="font-mono-tabular hidden max-w-[200px] truncate text-[0.79rem] sm:inline"
+              style={{ color: 'var(--ab-muted)' }}
+            >
+              {candidate.ref_type === 'inline'
+                ? 'inline markdown'
+                : candidate.note || candidate.ref}
             </span>
           </div>
         </div>
@@ -169,10 +222,7 @@ export function PrototypeFrame({
               {textContent || '（空内容）'}
             </pre>
           ) : (
-            <MarkdownView
-              content={textContent || '（空内容）'}
-              className="mx-auto max-w-3xl"
-            />
+            <MarkdownView content={textContent || '（空内容）'} className="mx-auto max-w-3xl" />
           )}
         </div>
       </div>
@@ -242,7 +292,10 @@ export function PrototypeFrame({
             }}
           />
         ) : (
-          <div className="flex items-center justify-center p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+          <div
+            className="flex items-center justify-center p-4 text-xs"
+            style={{ color: 'var(--ab-muted)' }}
+          >
             无效网页引用：{candidate.ref}
           </div>
         )}

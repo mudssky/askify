@@ -6,8 +6,8 @@ import type {
   MarkdownFontSize,
   MarkdownLineHeight,
   MarkdownWidthMode,
-  MotionPreference,
   MonoFontPreset,
+  MotionPreference,
   NavRailState,
   ThemeMode,
   ThemeName,
@@ -25,13 +25,14 @@ export const DEFAULT_UI_FONT_STACK =
 export const DEFAULT_MONO_FONT_STACK =
   '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
-export const UI_FONT_SCALE_OPTIONS: readonly { value: UiFontScale; label: string; desc: string }[] = [
-  { value: 90, label: '90% 紧凑', desc: '小屏 / 同屏多看信息' },
-  { value: 100, label: '100% 标准', desc: '默认推荐比例' },
-  { value: 110, label: '110% 舒适', desc: '高分屏轻松阅读' },
-  { value: 120, label: '120% 大号', desc: '远距 / 护眼放大' },
-  { value: 130, label: '130% 超大', desc: '大屏 / 极致清晰' },
-]
+export const UI_FONT_SCALE_OPTIONS: readonly { value: UiFontScale; label: string; desc: string }[] =
+  [
+    { value: 90, label: '90% 紧凑', desc: '小屏 / 同屏多看信息' },
+    { value: 100, label: '100% 标准', desc: '默认推荐比例' },
+    { value: 110, label: '110% 舒适', desc: '高分屏轻松阅读' },
+    { value: 120, label: '120% 大号', desc: '远距 / 护眼放大' },
+    { value: 130, label: '130% 超大', desc: '大屏 / 极致清晰' },
+  ]
 
 export const MARKDOWN_FONT_SIZE_OPTIONS: readonly MarkdownFontSize[] = [13, 14, 15, 16, 18]
 
@@ -57,13 +58,15 @@ export const UI_FONT_PRESETS: readonly {
     value: 'system',
     label: '系统原生无衬线（苹方 / 雅黑）',
     desc: '-apple-system / PingFang SC / Microsoft YaHei UI',
-    stack: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif',
+    stack:
+      '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif',
   },
   {
     value: 'reading',
     label: '宋体衬线（阅读纸感）',
     desc: 'Songti SC / Noto Serif SC / Georgia',
-    stack: '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif',
+    stack:
+      '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif',
   },
   {
     value: 'kaiti',
@@ -313,7 +316,8 @@ export function normalizeAppearanceSettings(
     motion: isMotionPreference(obj.motion) ? obj.motion : base.motion,
     fontScale: isUiFontScale(obj.fontScale) ? obj.fontScale : base.fontScale,
     uiFontPreset: isUiFontPreset(obj.uiFontPreset) ? obj.uiFontPreset : base.uiFontPreset,
-    customUiFont: typeof obj.customUiFont === 'string' ? sanitizeCustomFontName(obj.customUiFont) : '',
+    customUiFont:
+      typeof obj.customUiFont === 'string' ? sanitizeCustomFontName(obj.customUiFont) : '',
     monoFontPreset: isMonoFontPreset(obj.monoFontPreset) ? obj.monoFontPreset : base.monoFontPreset,
     customMonoFont:
       typeof obj.customMonoFont === 'string' ? sanitizeCustomFontName(obj.customMonoFont) : '',
@@ -323,9 +327,7 @@ export function normalizeAppearanceSettings(
     markdownLineHeight: isMarkdownLineHeight(obj.markdownLineHeight)
       ? obj.markdownLineHeight
       : base.markdownLineHeight,
-    markdownWidth: isMarkdownWidthMode(obj.markdownWidth)
-      ? obj.markdownWidth
-      : base.markdownWidth,
+    markdownWidth: isMarkdownWidthMode(obj.markdownWidth) ? obj.markdownWidth : base.markdownWidth,
     markdownCodeWrap:
       typeof obj.markdownCodeWrap === 'boolean' ? obj.markdownCodeWrap : base.markdownCodeWrap,
     defaultNavState: isNavRailState(obj.defaultNavState)
@@ -373,10 +375,7 @@ export function resolveReducedMotion(
 /**
  * 构建正文字体 CSS 栈（支持本机自定义字体名安全回退）。
  */
-export function resolveUiFontFamily(
-  preset: UiFontPreset,
-  customFont: string,
-): string {
+export function resolveUiFontFamily(preset: UiFontPreset, customFont: string): string {
   if (preset === 'custom') {
     const clean = sanitizeCustomFontName(customFont)
     return clean ? `"${clean}", ${DEFAULT_UI_FONT_STACK}` : DEFAULT_UI_FONT_STACK
@@ -388,10 +387,7 @@ export function resolveUiFontFamily(
 /**
  * 构建等宽字体 CSS 栈（支持本机自定义字体名安全回退）。
  */
-export function resolveMonoFontFamily(
-  preset: MonoFontPreset,
-  customFont: string,
-): string {
+export function resolveMonoFontFamily(preset: MonoFontPreset, customFont: string): string {
   if (preset === 'custom') {
     const clean = sanitizeCustomFontName(customFont)
     return clean ? `"${clean}", ${DEFAULT_MONO_FONT_STACK}` : DEFAULT_MONO_FONT_STACK

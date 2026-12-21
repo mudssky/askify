@@ -40,7 +40,9 @@ describe('sound volume curve and settings helpers', () => {
     expect(shouldPlaySoundCue('step', { ...DEFAULT_SOUND_SETTINGS, enabled: false })).toBe(false)
     expect(shouldPlaySoundCue('step', { ...DEFAULT_SOUND_SETTINGS, volume: 0 })).toBe(false)
     expect(shouldPlaySoundCue('step', { ...DEFAULT_SOUND_SETTINGS, onStepDone: false })).toBe(false)
-    expect(shouldPlaySoundCue('step', { ...DEFAULT_SOUND_SETTINGS, enabled: false }, true)).toBe(true)
+    expect(shouldPlaySoundCue('step', { ...DEFAULT_SOUND_SETTINGS, enabled: false }, true)).toBe(
+      true,
+    )
     expect(shouldPlaySoundCue('incoming', DEFAULT_SOUND_SETTINGS)).toBe(true)
   })
 })

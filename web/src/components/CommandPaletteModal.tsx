@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
@@ -15,8 +14,9 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import type { Item, WorkspaceSummary } from '../lib/types'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppRoute } from '../lib/navigation'
+import type { Item, WorkspaceSummary } from '../lib/types'
 
 export interface CommandPaletteAction {
   id: string
@@ -26,7 +26,20 @@ export interface CommandPaletteAction {
   badge?: string
   shortcut?: string
   keywords: string
-  icon: 'item-pending' | 'item-done' | 'workspace' | 'roadmap' | 'artifacts' | 'tab' | 'copy' | 'external' | 'refresh' | 'memory' | 'update' | 'settings' | 'shortcut'
+  icon:
+    | 'item-pending'
+    | 'item-done'
+    | 'workspace'
+    | 'roadmap'
+    | 'artifacts'
+    | 'tab'
+    | 'copy'
+    | 'external'
+    | 'refresh'
+    | 'memory'
+    | 'update'
+    | 'settings'
+    | 'shortcut'
   run: () => void
 }
 

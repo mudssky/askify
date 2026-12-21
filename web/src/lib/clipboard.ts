@@ -22,10 +22,7 @@ export function subscribeToast(listener: ToastListener): () => void {
 /**
  * 发送一条全局轻提示 Toast。
  */
-export function emitToast(
-  text: string,
-  tone: ToastMessage['tone'] = 'positive',
-): void {
+export function emitToast(text: string, tone: ToastMessage['tone'] = 'positive'): void {
   toastSeq += 1
   const msg: ToastMessage = { id: toastSeq, text, tone }
   for (const fn of listeners) {
@@ -39,10 +36,7 @@ export function emitToast(
  * 2. Tailnet HTTP 等非安全上下文自动降级为隐藏 textarea + execCommand('copy')；
  * 3. 可选自动弹出全局 Toast 提示，避免静默无反馈。
  */
-export async function copyToClipboard(
-  text: string,
-  toastSuccessText?: string,
-): Promise<boolean> {
+export async function copyToClipboard(text: string, toastSuccessText?: string): Promise<boolean> {
   let ok = false
   if (
     typeof navigator !== 'undefined' &&

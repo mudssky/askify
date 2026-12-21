@@ -1,4 +1,3 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   CheckCircle2,
@@ -14,6 +13,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   openDesktopItemPopup,
   pauseItemTimeout,
@@ -22,6 +22,7 @@ import {
   uploadBlobFile,
 } from '../lib/api'
 import {
+  type AskAnswersMap,
   buildAskDraftPayload,
   buildAskFeedbackPayload,
   buildBeforeAfterCandidates,
@@ -38,9 +39,9 @@ import {
   mediaKindBadgeLabel,
   stepOptionFocusIndex,
   uploadedBlobToMediaAsset,
-  type AskAnswersMap,
 } from '../lib/ask'
-import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
+import { emitToast } from '../lib/clipboard'
+import type { ImageViewerItem } from '../lib/imageViewer'
 import type {
   AskOption,
   CanvasWellTone,
@@ -49,7 +50,7 @@ import type {
   MediaAsset,
   SubmitShortcut,
 } from '../lib/types'
-import { emitToast } from '../lib/clipboard'
+import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
@@ -97,7 +98,10 @@ export function AskCard({
   const [uploadingFiles, setUploadingFiles] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [dragOverNote, setDragOverNote] = useState(false)
-  const [previewImage, setPreviewImage] = useState<{ url: string; label: string } | null>(null)
+  const [previewImage, setPreviewImage] = useState<{
+    images: ImageViewerItem[]
+    initialIndex: number
+  } | null>(null)
   const [rightPaneTab, setRightPaneTab] = useState<'media' | 'session'>('media')
 
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -266,7 +270,10 @@ export function AskCard({
     }
   }, [answers, isDesktopShell, isTerminal, item, pauseTimeoutOnInteract, qIndex, questions])
 
-  const answeredCount = useMemo(() => countAnsweredQuestions(questions, answers), [questions, answers])
+  const answeredCount = useMemo(
+    () => countAnsweredQuestions(questions, answers),
+    [questions, answers],
+  )
   const canSubmit = !isTerminal && !submitting && answeredCount > 0
 
   // Note 输入框随文本内容自动撑高（84px ~ 320px），避免超过 3 行就出现局促滚动条
@@ -533,6 +540,30 @@ export function AskCard({
   const hasRightPane =
     focusedPreviews.length > 0 || beforeAfterCandidates.length > 0 || mixedAttachments.length > 0
 
+  const focusedPreviewImages = useMemo<ImageViewerItem[]>(() => {
+    const out: ImageViewerItem[] = []
+    for (const asset of focusedPreviews) {
+      if ((asset.kind ?? '').toLowerCase() !== 'image') continue
+      const url = resolveMediaAssetUrl(item.id, asset)
+      if (!url) continue
+      const lbl = asset.label || mediaKindBadgeLabel('image')
+      out.push({ url, label: lbl, downloadName: lbl })
+    }
+    return out
+  }, [focusedPreviews, item.id])
+
+  const mixedAttachmentImages = useMemo<ImageViewerItem[]>(() => {
+    const out: ImageViewerItem[] = []
+    for (const asset of mixedAttachments) {
+      if ((asset.kind ?? '').toLowerCase() !== 'image') continue
+      const url = resolveMediaAssetUrl(item.id, asset)
+      if (!url) continue
+      const lbl = asset.label || mediaKindBadgeLabel('image')
+      out.push({ url, label: lbl, downloadName: lbl })
+    }
+    return out
+  }, [mixedAttachments, item.id])
+
   // 一键切入复用 CompareStage 并排/卷帘对比多选项
   if (compareOpen && activeQ && optionCompareCandidates.length >= 2) {
     const syntheticItem: Item = {
@@ -543,7 +574,10 @@ export function AskCard({
     }
     const curWinner = activeAns.selected[0] ?? optionCompareCandidates[0].id
     return (
-      <div className="flex flex-1 flex-col overflow-hidden" style={{ background: 'var(--ab-canvas-well)' }}>
+      <div
+        className="flex flex-1 flex-col overflow-hidden"
+        style={{ background: 'var(--ab-canvas-well)' }}
+      >
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
@@ -553,9 +587,7 @@ export function AskCard({
             <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
               {activeQ.question}
             </span>
-            <span style={{ color: 'var(--ab-muted)' }}>
-              （选定胜出方案将自动回填为本题答案）
-            </span>
+            <span style={{ color: 'var(--ab-muted)' }}>（选定胜出方案将自动回填为本题答案）</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -574,7 +606,10 @@ export function AskCard({
         </div>
         <Suspense
           fallback={
-            <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <div
+              className="flex flex-1 items-center justify-center text-xs"
+              style={{ color: 'var(--ab-muted)' }}
+            >
               正在加载并排对比舞台…
             </div>
           }
@@ -721,13 +756,19 @@ export function AskCard({
               </div>
             </div>
 
-            <h1 className="text-[1.06rem] font-semibold leading-snug" style={{ color: 'var(--ab-text)' }}>
+            <h1
+              className="text-[1.06rem] font-semibold leading-snug"
+              style={{ color: 'var(--ab-text)' }}
+            >
               {item.title}
             </h1>
 
             {item.summary && (
               <div className="mt-1.5 text-[0.86rem]">
-                <MarkdownView content={item.summary} className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0" />
+                <MarkdownView
+                  content={item.summary}
+                  className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                />
               </div>
             )}
 
@@ -752,11 +793,20 @@ export function AskCard({
                       style={{
                         borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
                         background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-                        color: active ? 'var(--ab-accent)' : done ? 'var(--ab-text)' : 'var(--ab-muted)',
+                        color: active
+                          ? 'var(--ab-accent)'
+                          : done
+                            ? 'var(--ab-text)'
+                            : 'var(--ab-muted)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      {done && <Check className="h-3 w-3 shrink-0" style={{ color: 'var(--ab-positive)' }} />}
+                      {done && (
+                        <Check
+                          className="h-3 w-3 shrink-0"
+                          style={{ color: 'var(--ab-positive)' }}
+                        />
+                      )}
                       <span>{pillLabel}</span>
                     </button>
                   )
@@ -788,7 +838,10 @@ export function AskCard({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ab-muted)' }}>
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    style={{ color: 'var(--ab-muted)' }}
+                  >
                     <Clock className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
                     {timeoutPaused
                       ? '已由人工接管，超时倒计时已取消（绝不抢答）'
@@ -833,8 +886,13 @@ export function AskCard({
             {/* 选项列表 */}
             {activeQ && options.length > 0 && (
               <div className="mt-3 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--ab-muted)' }}>
-                  <span>{multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}</span>
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                  style={{ color: 'var(--ab-muted)' }}
+                >
+                  <span>
+                    {multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}
+                  </span>
                   <div className="flex items-center gap-2">
                     {comparableOptionCount >= 2 && (
                       <button
@@ -872,7 +930,11 @@ export function AskCard({
                       type="button"
                       disabled={isTerminal}
                       onClick={() => activateOption(opt, idx)}
-                      title={shortcutNum && !isTerminal ? `快捷键 ${shortcutNum} 或 ↑/↓ + Enter` : undefined}
+                      title={
+                        shortcutNum && !isTerminal
+                          ? `快捷键 ${shortcutNum} 或 ↑/↓ + Enter`
+                          : undefined
+                      }
                       className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default"
                       style={{
                         background: picked ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
@@ -928,7 +990,10 @@ export function AskCard({
                           )}
                         </div>
                         {opt.desc && (
-                          <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                          <p
+                            className="mt-0.5 text-xs leading-relaxed"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             {opt.desc}
                           </p>
                         )}
@@ -1014,7 +1079,9 @@ export function AskCard({
                         <Paperclip className="h-3 w-3" />
                         <span>{uploadingFiles ? '上传中…' : '添加图片/文件'}</span>
                       </button>
-                      <span className="font-mono-tabular text-[0.72rem]">可粘贴截图 · Esc 退回导航</span>
+                      <span className="font-mono-tabular text-[0.72rem]">
+                        可粘贴截图 · Esc 退回导航
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1101,14 +1168,31 @@ export function AskCard({
                           >
                             <button
                               type="button"
-                              onClick={() => setPreviewImage({ url, label })}
+                              onClick={() => {
+                                const noteImages: ImageViewerItem[] = []
+                                let targetIdx = 0
+                                for (let i = 0; i < activeAns.attachments.length; i++) {
+                                  const a = activeAns.attachments[i]
+                                  if ((a.kind ?? '').toLowerCase() !== 'image') continue
+                                  const u = resolveMediaAssetUrl(item.id, a)
+                                  if (!u) continue
+                                  if (i === idx) {
+                                    targetIdx = noteImages.length
+                                  }
+                                  const l = a.label || a.ref || '附件'
+                                  noteImages.push({ url: u, label: l, downloadName: l })
+                                }
+                                setPreviewImage({
+                                  images:
+                                    noteImages.length > 0
+                                      ? noteImages
+                                      : [{ url, label, downloadName: label }],
+                                  initialIndex: targetIdx,
+                                })
+                              }}
                               className="block h-full w-full cursor-zoom-in"
                             >
-                              <img
-                                src={url}
-                                alt={label}
-                                className="h-full w-full object-cover"
-                              />
+                              <img src={url} alt={label} className="h-full w-full object-cover" />
                             </button>
                             {!isTerminal && (
                               <button
@@ -1136,7 +1220,10 @@ export function AskCard({
                             background: 'var(--ab-raised)',
                           }}
                         >
-                          <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+                          <FileText
+                            className="h-3.5 w-3.5 shrink-0"
+                            style={{ color: 'var(--ab-accent)' }}
+                          />
                           <a
                             href={url || undefined}
                             download={att.label || 'attachment'}
@@ -1335,15 +1422,31 @@ export function AskCard({
                         </button>
                       )}
                     </div>
-                    {focusedPreviews.map((asset, idx) => (
-                      <MediaAssetRenderer
-                        key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
-                        item={item}
-                        asset={asset}
-                        canvasTone={effectiveTone}
-                        fillHeight={singlePrimaryRightMedia}
-                      />
-                    ))}
+                    {focusedPreviews.map((asset, idx) => {
+                      const imgUrl =
+                        (asset.kind ?? '').toLowerCase() === 'image'
+                          ? resolveMediaAssetUrl(item.id, asset)
+                          : ''
+                      const imgGalleryIdx = imgUrl
+                        ? Math.max(
+                            0,
+                            focusedPreviewImages.findIndex((g) => g.url === imgUrl),
+                          )
+                        : 0
+                      return (
+                        <MediaAssetRenderer
+                          key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                          item={item}
+                          asset={asset}
+                          canvasTone={effectiveTone}
+                          fillHeight={singlePrimaryRightMedia}
+                          galleryImages={
+                            focusedPreviewImages.length > 1 ? focusedPreviewImages : undefined
+                          }
+                          galleryIndex={imgGalleryIdx}
+                        />
+                      )
+                    })}
                   </div>
                 )}
 
@@ -1374,7 +1477,10 @@ export function AskCard({
                     >
                       <Suspense
                         fallback={
-                          <div className="flex flex-1 items-center justify-center py-10 text-xs" style={{ color: 'var(--ab-muted)' }}>
+                          <div
+                            className="flex flex-1 items-center justify-center py-10 text-xs"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             正在加载对比舞台…
                           </div>
                         }
@@ -1408,19 +1514,38 @@ export function AskCard({
                     }
                   >
                     {!hasSession && (
-                      <div className="shrink-0 text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                      <div
+                        className="shrink-0 text-xs font-semibold"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         附带产物（{mixedAttachments.length} 份异构资源）
                       </div>
                     )}
-                    {mixedAttachments.map((asset, idx) => (
-                      <MediaAssetRenderer
-                        key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
-                        item={item}
-                        asset={asset}
-                        canvasTone={effectiveTone}
-                        fillHeight={singlePrimaryRightMedia}
-                      />
-                    ))}
+                    {mixedAttachments.map((asset, idx) => {
+                      const imgUrl =
+                        (asset.kind ?? '').toLowerCase() === 'image'
+                          ? resolveMediaAssetUrl(item.id, asset)
+                          : ''
+                      const imgGalleryIdx = imgUrl
+                        ? Math.max(
+                            0,
+                            mixedAttachmentImages.findIndex((g) => g.url === imgUrl),
+                          )
+                        : 0
+                      return (
+                        <MediaAssetRenderer
+                          key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                          item={item}
+                          asset={asset}
+                          canvasTone={effectiveTone}
+                          fillHeight={singlePrimaryRightMedia}
+                          galleryImages={
+                            mixedAttachmentImages.length > 1 ? mixedAttachmentImages : undefined
+                          }
+                          galleryIndex={imgGalleryIdx}
+                        />
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -1430,8 +1555,9 @@ export function AskCard({
       </div>
       {previewImage && (
         <ImageLightboxModal
-          url={previewImage.url}
-          label={previewImage.label}
+          images={previewImage.images}
+          initialIndex={previewImage.initialIndex}
+          initialBackdrop={effectiveTone}
           onClose={() => setPreviewImage(null)}
         />
       )}

@@ -41,19 +41,19 @@ type edgeSyncTrigger struct {
 }
 
 type edgeWatchOptions struct {
-	serverFlag   string
-	tokenFlag    string
-	configFlag   string
-	dataDir      string
-	idFilter     string
-	schedule     []dailySlot
-	loc          *time.Location
-	syncOnStart  bool
-	quiet        bool
-	providers    map[core.TaskSourceKind]tasksource.Provider
-	onRoundDone  func(reason string, summary edgeTaskSourceSyncSummary, err error)
-	out          io.Writer
-	errOut       io.Writer
+	serverFlag  string
+	tokenFlag   string
+	configFlag  string
+	dataDir     string
+	idFilter    string
+	schedule    []dailySlot
+	loc         *time.Location
+	syncOnStart bool
+	quiet       bool
+	providers   map[core.TaskSourceKind]tasksource.Provider
+	onRoundDone func(reason string, summary edgeTaskSourceSyncSummary, err error)
+	out         io.Writer
+	errOut      io.Writer
 }
 
 func runTaskSourceWatch(args []string, ioSet cliIO) error {

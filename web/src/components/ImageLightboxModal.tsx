@@ -1,94 +1,1018 @@
-import { useEffect } from 'react'
-import { Download, X } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  FlipHorizontal2,
+  Maximize2,
+  RotateCcw,
+  RotateCw,
+  Scan,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
+import {
+  buildImageTransformCss,
+  clampOffset,
+  computeFitScale,
+  computeWheelScale,
+  formatScalePercent,
+  type ImageTransformState,
+  type ImageViewerBackdrop,
+  type ImageViewerItem,
+  INITIAL_IMAGE_TRANSFORM,
+  PIXELATED_SCALE_THRESHOLD,
+  type Size2D,
+  stepGalleryIndex,
+  stepScale,
+  toggleDoubleClickZoom,
+  zoomAtPoint,
+} from '../lib/imageViewer'
 
-interface ImageLightboxModalProps {
-  url: string
-  label: string
+export interface ImageLightboxModalProps {
+  /** 单图模式：图片地址（当传入非空 images 时优先使用 images） */
+  url?: string
+  /** 单图模式：图片标题与默认下载名 */
+  label?: string
+  /** 多图画廊模式：按顺序展示的图片集合 */
+  images?: ImageViewerItem[]
+  /** 多图模式初始索引（默认 0） */
+  initialIndex?: number
+  /** 初始画布底色（默认 'auto'） */
+  initialBackdrop?: ImageViewerBackdrop
+  /** 关闭灯箱回调 */
   onClose: () => void
 }
 
+const BACKDROP_OPTIONS: Array<{ id: ImageViewerBackdrop; label: string; title: string }> = [
+  { id: 'auto', label: '主题', title: '跟随界面主题画布底色' },
+  { id: 'checker', label: '棋盘', title: '透明棋盘格底色（适合检查 PNG 透明边缘）' },
+  { id: 'dark', label: '深底', title: '深色画布底色（适合浅色/白色截图）' },
+  { id: 'light', label: '浅底', title: '浅色画布底色（适合暗色界面截图）' },
+]
+
 /**
- * 应用内图片灯箱预览弹窗：
- * 替代 <a target="_blank"> 外跳系统浏览器，让桌面端与 Web 端点击 Note 贴图或预览图时
- * 直接在当前窗口内高清看图，按 Esc 或右上角按钮关闭，支持一键无外跳下载。
+ * 计算画布底色样式（内置棋盘格梯度，不依赖外部 CSS 类，方便跨项目直接复制复用）。
  */
-export function ImageLightboxModal({ url, label, onClose }: ImageLightboxModalProps) {
+function getBackdropStyle(backdrop: ImageViewerBackdrop): CSSProperties {
+  if (backdrop === 'light') {
+    return { backgroundColor: '#f8fafc' }
+  }
+  if (backdrop === 'dark') {
+    return { backgroundColor: '#0b0d10' }
+  }
+  if (backdrop === 'checker') {
+    return {
+      backgroundColor: '#1e232a',
+      backgroundImage:
+        'linear-gradient(45deg, #2b323c 25%, transparent 25%), ' +
+        'linear-gradient(-45deg, #2b323c 25%, transparent 25%), ' +
+        'linear-gradient(45deg, transparent 75%, #2b323c 75%), ' +
+        'linear-gradient(-45deg, transparent 75%, #2b323c 75%)',
+      backgroundSize: '16px 16px',
+      backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0',
+    }
+  }
+  return { backgroundColor: 'var(--ab-canvas-well, #0e1014)' }
+}
+
+/**
+ * 应用内专业图片灯箱预览组件（零业务耦合，可独立复制到任意 React + Tailwind + Lucide 项目）：
+ * - 以光标为中心的滚轮缩放 & 触控板双指捏合缩放
+ * - 鼠标左键拖拽平移（防拖出视口边界）与双击「适应窗口 ↔ 1:1 原图」智能切换
+ * - 放大 / 缩小 / 适应窗口 / 1:1 原始像素 / 左右旋转 90° / 水平翻转 / 300%+ 像素锐化
+ * - 画布底色切换（主题 / 透明棋盘格 / 深底 / 浅底）
+ * - 多图画廊左右切换、底部缩略图条与循环键盘导航
+ * - 一键复制图片到剪贴板、无外跳下载、原始分辨率展示与完整快捷键支持
+ */
+export function ImageLightboxModal({
+  url,
+  label,
+  images,
+  initialIndex = 0,
+  initialBackdrop = 'auto',
+  onClose,
+}: ImageLightboxModalProps) {
+  const gallery = useMemo<ImageViewerItem[]>(() => {
+    if (images && images.length > 0) {
+      return images
+    }
+    if (url) {
+      return [{ url, label: label || '图片预览', downloadName: label || 'image' }]
+    }
+    return []
+  }, [images, url, label])
+
+  const clampedInitialIndex = useMemo(() => {
+    if (gallery.length === 0) {
+      return 0
+    }
+    return Math.max(0, Math.min(gallery.length - 1, initialIndex))
+  }, [gallery.length, initialIndex])
+
+  const [activeIndex, setActiveIndex] = useState(clampedInitialIndex)
+  const [backdrop, setBackdrop] = useState<ImageViewerBackdrop>(initialBackdrop)
+  const [naturalSize, setNaturalSize] = useState<Size2D>({ width: 0, height: 0 })
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [transform, setTransform] = useState<ImageTransformState>(INITIAL_IMAGE_TRANSFORM)
+  const [dragging, setDragging] = useState(false)
+  const [animateTransform, setAnimateTransform] = useState(false)
+  const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  const transformRef = useRef(transform)
+  const naturalSizeRef = useRef(naturalSize)
+  const isFitModeRef = useRef(true)
+  const draggingRef = useRef(false)
+  const didDragMoveRef = useRef(false)
+  const dragOriginRef = useRef({ clientX: 0, clientY: 0, x: 0, y: 0 })
+  const copyTimerRef = useRef<number | null>(null)
+
+  transformRef.current = transform
+  naturalSizeRef.current = naturalSize
+
+  useEffect(() => {
+    setActiveIndex(clampedInitialIndex)
+  }, [clampedInitialIndex])
+
+  const currentItem = gallery[activeIndex] ?? gallery[0] ?? null
+  const currentUrl = currentItem?.url ?? ''
+  const currentLabel = currentItem?.label || '图片预览'
+  const currentDownloadName = currentItem?.downloadName || currentLabel || 'image'
+  const hasMultiple = gallery.length > 1
+
+  const getViewportSize = useCallback((): Size2D => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (!rect) {
+      return { width: 0, height: 0 }
+    }
+    return { width: rect.width, height: rect.height }
+  }, [])
+
+  const applyFittedView = useCallback(
+    (
+      nextNatural: Size2D,
+      rotation: number = 0,
+      flipX: boolean = false,
+      flipY: boolean = false,
+      smooth: boolean = false,
+    ) => {
+      const viewport = getViewportSize()
+      const fit = computeFitScale(nextNatural, viewport, rotation)
+      isFitModeRef.current = true
+      setAnimateTransform(smooth)
+      setTransform({
+        scale: fit,
+        x: 0,
+        y: 0,
+        rotation,
+        flipX,
+        flipY,
+      })
+    },
+    [getViewportSize],
+  )
+
+  // 切换图片时重置状态并检测缓存图片是否已就绪
+  useEffect(() => {
+    setLoadState('loading')
+    setNaturalSize({ width: 0, height: 0 })
+    setCopyFeedback('idle')
+    isFitModeRef.current = true
+    setAnimateTransform(false)
+    setTransform(INITIAL_IMAGE_TRANSFORM)
+
+    const imgEl = imgRef.current
+    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      const nextNatural = { width: imgEl.naturalWidth, height: imgEl.naturalHeight }
+      setNaturalSize(nextNatural)
+      setLoadState('ready')
+      applyFittedView(nextNatural, 0, false, false, false)
+    }
+  }, [currentUrl, applyFittedView])
+
+  // 窗口/画布尺寸变化时，若当前处于适应窗口态则自动重新适配
+  useEffect(() => {
+    const stageEl = stageRef.current
+    if (!stageEl || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      const nat = naturalSizeRef.current
+      if (nat.width <= 0 || nat.height <= 0) {
+        return
+      }
+      const cur = transformRef.current
+      if (isFitModeRef.current) {
+        applyFittedView(nat, cur.rotation, cur.flipX, cur.flipY, false)
+      } else {
+        const vp = getViewportSize()
+        const clamped = clampOffset(cur.x, cur.y, cur.scale, nat, vp, cur.rotation)
+        if (clamped.x !== cur.x || clamped.y !== cur.y) {
+          setAnimateTransform(false)
+          setTransform((prev) => ({ ...prev, x: clamped.x, y: clamped.y }))
+        }
+      }
+    })
+    observer.observe(stageEl)
+    return () => observer.disconnect()
+  }, [applyFittedView, getViewportSize])
+
+  // 使用原生非 passive wheel 监听，确保可拦截浏览器的 Ctrl+Wheel 页面缩放并实现光标定点缩放
+  useEffect(() => {
+    const stageEl = stageRef.current
+    if (!stageEl) {
+      return
+    }
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const nat = naturalSizeRef.current
+      if (nat.width <= 0 || nat.height <= 0) {
+        return
+      }
+      const rect = stageEl.getBoundingClientRect()
+      const cur = transformRef.current
+      const nextScale = computeWheelScale(cur.scale, e.deltaY, e.ctrlKey)
+      if (nextScale === cur.scale) {
+        return
+      }
+      const zoomed = zoomAtPoint(
+        cur,
+        nextScale,
+        e.clientX,
+        e.clientY,
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      )
+      const clamped = clampOffset(
+        zoomed.x,
+        zoomed.y,
+        zoomed.scale,
+        nat,
+        { width: rect.width, height: rect.height },
+        zoomed.rotation,
+      )
+      isFitModeRef.current = false
+      setAnimateTransform(false)
+      setTransform({ ...zoomed, x: clamped.x, y: clamped.y })
+    }
+    stageEl.addEventListener('wheel', onWheel, { passive: false })
+    return () => stageEl.removeEventListener('wheel', onWheel)
+  }, [])
+
+  // 卸载时清理剪贴板提示定时器
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleZoomStep = useCallback(
+    (direction: 'in' | 'out') => {
+      const nat = naturalSizeRef.current
+      const vp = getViewportSize()
+      isFitModeRef.current = false
+      setAnimateTransform(true)
+      setTransform((prev) => {
+        const nextScale = stepScale(prev.scale, direction)
+        const ratio = prev.scale > 0 ? nextScale / prev.scale : 1
+        const nextX = prev.x * ratio
+        const nextY = prev.y * ratio
+        const clamped = clampOffset(nextX, nextY, nextScale, nat, vp, prev.rotation)
+        return { ...prev, scale: nextScale, x: clamped.x, y: clamped.y }
+      })
+    },
+    [getViewportSize],
+  )
+
+  const handleFitWindow = useCallback(() => {
+    const nat = naturalSizeRef.current
+    const cur = transformRef.current
+    if (nat.width <= 0 || nat.height <= 0) {
+      setAnimateTransform(true)
+      setTransform((prev) => ({ ...prev, scale: 1, x: 0, y: 0 }))
+      return
+    }
+    applyFittedView(nat, cur.rotation, cur.flipX, cur.flipY, true)
+  }, [applyFittedView])
+
+  const handleActualSize = useCallback(() => {
+    const nat = naturalSizeRef.current
+    const vp = getViewportSize()
+    isFitModeRef.current = false
+    setAnimateTransform(true)
+    setTransform((prev) => {
+      const clamped = clampOffset(0, 0, 1, nat, vp, prev.rotation)
+      return { ...prev, scale: 1, x: clamped.x, y: clamped.y }
+    })
+  }, [getViewportSize])
+
+  const handleRotate = useCallback(
+    (deltaDeg: number) => {
+      const nat = naturalSizeRef.current
+      const vp = getViewportSize()
+      setAnimateTransform(true)
+      setTransform((prev) => {
+        const nextRotation = prev.rotation + deltaDeg
+        if (isFitModeRef.current && nat.width > 0 && nat.height > 0) {
+          const fit = computeFitScale(nat, vp, nextRotation)
+          return { ...prev, rotation: nextRotation, scale: fit, x: 0, y: 0 }
+        }
+        const clamped = clampOffset(prev.x, prev.y, prev.scale, nat, vp, nextRotation)
+        return { ...prev, rotation: nextRotation, x: clamped.x, y: clamped.y }
+      })
+    },
+    [getViewportSize],
+  )
+
+  const handleFlipX = useCallback(() => {
+    setAnimateTransform(true)
+    setTransform((prev) => ({ ...prev, flipX: !prev.flipX }))
+  }, [])
+
+  const handleStepImage = useCallback(
+    (delta: number) => {
+      if (gallery.length <= 1) {
+        return
+      }
+      setActiveIndex((prev) => stepGalleryIndex(prev, delta, gallery.length))
+    },
+    [gallery.length],
+  )
+
+  const handleCopyImage = useCallback(async () => {
+    if (!currentUrl) {
+      return
+    }
+    const scheduleReset = (state: 'copied' | 'failed') => {
+      setCopyFeedback(state)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopyFeedback('idle')
+      }, 1800)
+    }
+
+    try {
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.clipboard?.write ||
+        typeof ClipboardItem === 'undefined'
+      ) {
+        scheduleReset('failed')
+        return
+      }
+
+      const resp = await fetch(currentUrl)
+      if (!resp.ok) {
+        throw new Error('fetch failed')
+      }
+      const rawBlob = await resp.blob()
+      let pngBlob: Blob = rawBlob
+
+      if (rawBlob.type !== 'image/png') {
+        const imgEl = imgRef.current
+        if (!imgEl || imgEl.naturalWidth <= 0 || imgEl.naturalHeight <= 0) {
+          throw new Error('image not ready for canvas conversion')
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = imgEl.naturalWidth
+        canvas.height = imgEl.naturalHeight
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          throw new Error('canvas context unavailable')
+        }
+        ctx.drawImage(imgEl, 0, 0)
+        pngBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) {
+              resolve(blob)
+            } else {
+              reject(new Error('png encode failed'))
+            }
+          }, 'image/png')
+        })
+      }
+
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+      scheduleReset('copied')
+    } catch {
+      scheduleReset('failed')
+    }
+  }, [currentUrl])
+
+  // 捕获阶段监听键盘快捷键，避免穿透触发背景页面的 Esc / 方向键行为
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
         onClose()
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleZoomStep('in')
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleZoomStep('out')
+      } else if (e.key === '0') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleFitWindow()
+      } else if (e.key === '1') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleActualSize()
+      } else if (e.key === 'r') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleRotate(90)
+      } else if (e.key === 'R') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleRotate(-90)
+      } else if (e.key === 'h' || e.key === 'H') {
+        e.preventDefault()
+        e.stopPropagation()
+        handleFlipX()
+      } else if (e.key === 'ArrowLeft' && hasMultiple) {
+        e.preventDefault()
+        e.stopPropagation()
+        handleStepImage(-1)
+      } else if (e.key === 'ArrowRight' && hasMultiple) {
+        e.preventDefault()
+        e.stopPropagation()
+        handleStepImage(1)
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [onClose])
+  }, [
+    onClose,
+    handleZoomStep,
+    handleFitWindow,
+    handleActualSize,
+    handleRotate,
+    handleFlipX,
+    handleStepImage,
+    hasMultiple,
+  ])
 
-  return (
+  const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const imgEl = e.currentTarget
+    const nextNatural = { width: imgEl.naturalWidth, height: imgEl.naturalHeight }
+    setNaturalSize(nextNatural)
+    setLoadState('ready')
+    applyFittedView(nextNatural, 0, false, false, false)
+  }
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || loadState !== 'ready') {
+      return
+    }
+    if ((e.target as HTMLElement | null)?.closest('button')) {
+      return
+    }
+    draggingRef.current = true
+    didDragMoveRef.current = false
+    setDragging(true)
+    setAnimateTransform(false)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragOriginRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      x: transformRef.current.x,
+      y: transformRef.current.y,
+    }
+  }
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) {
+      return
+    }
+    const dx = e.clientX - dragOriginRef.current.clientX
+    const dy = e.clientY - dragOriginRef.current.clientY
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      didDragMoveRef.current = true
+    }
+    const cur = transformRef.current
+    const nat = naturalSizeRef.current
+    const vp = getViewportSize()
+    const clamped = clampOffset(
+      dragOriginRef.current.x + dx,
+      dragOriginRef.current.y + dy,
+      cur.scale,
+      nat,
+      vp,
+      cur.rotation,
+    )
+    if (clamped.x !== cur.x || clamped.y !== cur.y) {
+      isFitModeRef.current = false
+      setTransform((prev) => ({ ...prev, x: clamped.x, y: clamped.y }))
+    }
+  }
+
+  const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) {
+      return
+    }
+    draggingRef.current = false
+    setDragging(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }
+
+  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (didDragMoveRef.current) {
+      didDragMoveRef.current = false
+      return
+    }
+    // 仅点击空白背景时关闭，点击图片本身或按钮不误关
+    if (e.target === stageRef.current) {
+      onClose()
+    }
+  }
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement | null)?.closest('button')) {
+      return
+    }
+    const nat = naturalSizeRef.current
+    const stageEl = stageRef.current
+    if (!stageEl || nat.width <= 0 || nat.height <= 0) {
+      return
+    }
+    const rect = stageEl.getBoundingClientRect()
+    const cur = transformRef.current
+    const fit = computeFitScale(nat, { width: rect.width, height: rect.height }, cur.rotation)
+    const next = toggleDoubleClickZoom(
+      cur,
+      fit,
+      e.clientX,
+      e.clientY,
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    )
+    const clamped = clampOffset(
+      next.x,
+      next.y,
+      next.scale,
+      nat,
+      { width: rect.width, height: rect.height },
+      next.rotation,
+    )
+    isFitModeRef.current =
+      Math.abs(next.scale - fit) <= 0.02 && Math.abs(clamped.x) <= 2 && Math.abs(clamped.y) <= 2
+    setAnimateTransform(true)
+    setTransform({ ...next, x: clamped.x, y: clamped.y })
+  }
+
+  if (!currentItem) {
+    return null
+  }
+
+  const toolBtnClass =
+    'inline-flex h-7 items-center justify-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85'
+  const toolIconBtnClass =
+    'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-opacity hover:opacity-85'
+  const toolBtnStyle: CSSProperties = {
+    borderColor: 'var(--ab-border, #e3e8ec)',
+    background: 'var(--ab-surface, #ffffff)',
+    color: 'var(--ab-text, #131518)',
+  }
+
+  const modalNode = (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`图片预览：${label}`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
-      style={{ background: 'rgba(10, 12, 16, 0.72)', backdropFilter: 'blur(3px)' }}
+      aria-label={`图片预览：${currentLabel}`}
+      className="fixed inset-0 z-50 flex flex-col select-none"
+      style={{
+        background: 'rgba(10, 12, 16, 0.82)',
+        backdropFilter: 'blur(4px)',
+        color: 'var(--ab-text, #131518)',
+      }}
     >
+      {/* 顶部工具栏 */}
       <div
-        className="flex max-h-[90vh] max-w-[92vw] flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2 text-xs sm:px-4"
         style={{
-          borderColor: 'var(--ab-border)',
-          background: 'var(--ab-surface)',
-          color: 'var(--ab-text)',
+          borderColor: 'var(--ab-border, #e3e8ec)',
+          background: 'var(--ab-raised, #f7f9fb)',
+          color: 'var(--ab-text, #131518)',
         }}
       >
-        <div
-          className="flex items-center justify-between gap-4 border-b px-4 py-2.5 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
-        >
-          <span className="min-w-0 truncate font-medium" title={label}>
-            {label}
+        {/* 左侧标题 + 计数 + 分辨率 */}
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="max-w-[36vw] truncate font-medium sm:max-w-[28vw]" title={currentLabel}>
+            {currentLabel}
           </span>
-          <div className="flex shrink-0 items-center gap-2">
-            <a
-              href={url}
-              download={label || 'image'}
-              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-85"
+          {hasMultiple && (
+            <span
+              className="shrink-0 rounded border px-1.5 py-0.5 text-[11px] tabular-nums"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--ab-border, #e3e8ec)',
+                background: 'var(--ab-surface, #ffffff)',
+                color: 'var(--ab-muted, #5a626b)',
+                fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)',
               }}
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>下载</span>
-            </a>
+              {activeIndex + 1} / {gallery.length}
+            </span>
+          )}
+          {naturalSize.width > 0 && naturalSize.height > 0 && (
+            <span
+              className="hidden shrink-0 text-[11px] tabular-nums md:inline"
+              style={{
+                color: 'var(--ab-muted, #5a626b)',
+                fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)',
+              }}
+            >
+              {naturalSize.width} × {naturalSize.height}
+            </span>
+          )}
+        </div>
+
+        {/* 右侧控制分组 */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* 缩放组 */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={onClose}
-              aria-label="关闭预览"
-              title="关闭预览（Esc）"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-opacity hover:opacity-80"
+              onClick={() => handleZoomStep('out')}
+              aria-label="缩小"
+              title="缩小 (-)"
+              className={toolIconBtnClass}
+              style={toolBtnStyle}
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleFitWindow}
+              title="点击适应窗口 (0)"
+              className="inline-flex h-7 min-w-[52px] items-center justify-center rounded-md border px-1.5 text-[11px] font-medium tabular-nums transition-opacity hover:opacity-85"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-muted)',
+                ...toolBtnStyle,
+                fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)',
               }}
             >
-              <X className="h-4 w-4" />
+              {formatScalePercent(transform.scale)}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleZoomStep('in')}
+              aria-label="放大"
+              title="放大 (+)"
+              className={toolIconBtnClass}
+              style={toolBtnStyle}
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {/* 适应窗口 & 1:1 原始像素 */}
+          <div className="hidden items-center gap-1 sm:flex">
+            <button
+              type="button"
+              onClick={handleFitWindow}
+              title="适应窗口 (0)"
+              className={toolBtnClass}
+              style={toolBtnStyle}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>适应</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleActualSize}
+              title="1:1 原始像素尺寸 (1)"
+              className={toolBtnClass}
+              style={toolBtnStyle}
+            >
+              <Scan className="h-3.5 w-3.5" />
+              <span>1:1</span>
+            </button>
+          </div>
+
+          {/* 旋转与翻转 */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => handleRotate(-90)}
+              aria-label="逆时针旋转 90°"
+              title="逆时针旋转 90° (Shift+R)"
+              className={toolIconBtnClass}
+              style={toolBtnStyle}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRotate(90)}
+              aria-label="顺时针旋转 90°"
+              title="顺时针旋转 90° (R)"
+              className={toolIconBtnClass}
+              style={toolBtnStyle}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleFlipX}
+              aria-label="水平翻转"
+              title="水平翻转 (H)"
+              className={toolIconBtnClass}
+              style={{
+                ...toolBtnStyle,
+                borderColor: transform.flipX
+                  ? 'var(--ab-accent, #1b6c80)'
+                  : 'var(--ab-border, #e3e8ec)',
+                color: transform.flipX ? 'var(--ab-accent, #1b6c80)' : 'var(--ab-text, #131518)',
+              }}
+            >
+              <FlipHorizontal2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* 画布底色切换 */}
+          <div
+            className="hidden items-center overflow-hidden rounded-md border lg:flex"
+            style={{
+              borderColor: 'var(--ab-border, #e3e8ec)',
+              background: 'var(--ab-surface, #ffffff)',
+            }}
+          >
+            {BACKDROP_OPTIONS.map((opt) => {
+              const active = backdrop === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setBackdrop(opt.id)}
+                  title={opt.title}
+                  className="h-7 px-2 text-[11px] font-medium transition-colors"
+                  style={{
+                    background: active
+                      ? 'var(--ab-accent-soft, rgba(27, 108, 128, 0.12))'
+                      : 'transparent',
+                    color: active ? 'var(--ab-accent, #1b6c80)' : 'var(--ab-muted, #5a626b)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* 复制 & 下载 & 关闭 */}
+          <button
+            type="button"
+            onClick={() => void handleCopyImage()}
+            title="复制图片到剪贴板"
+            className={toolBtnClass}
+            style={{
+              ...toolBtnStyle,
+              color:
+                copyFeedback === 'copied'
+                  ? 'var(--ab-positive, #1e7b4f)'
+                  : copyFeedback === 'failed'
+                    ? 'var(--ab-negative, #c4242a)'
+                    : 'var(--ab-text, #131518)',
+            }}
+          >
+            {copyFeedback === 'copied' ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {copyFeedback === 'copied'
+                ? '已复制'
+                : copyFeedback === 'failed'
+                  ? '复制失败'
+                  : '复制'}
+            </span>
+          </button>
+
+          <a
+            href={currentUrl}
+            download={currentDownloadName}
+            title="下载原图"
+            className={toolBtnClass}
+            style={toolBtnStyle}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">下载</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭预览"
+            title="关闭预览 (Esc)"
+            className={toolIconBtnClass}
+            style={{
+              borderColor: 'var(--ab-border, #e3e8ec)',
+              background: 'var(--ab-surface, #ffffff)',
+              color: 'var(--ab-muted, #5a626b)',
+            }}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <div
-          className="flex min-h-[240px] flex-1 items-center justify-center overflow-auto p-4"
-          style={{ background: 'var(--ab-canvas-well)' }}
-        >
+      </div>
+
+      {/* 中间交互画布 */}
+      <div
+        ref={stageRef}
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+        style={{
+          ...getBackdropStyle(backdrop),
+          cursor: loadState === 'ready' ? (dragging ? 'grabbing' : 'grab') : 'default',
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onClick={handleStageClick}
+        onDoubleClick={handleDoubleClick}
+      >
+        {loadState === 'loading' && (
+          <div
+            className="pointer-events-none absolute rounded-md border px-3 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--ab-border, #e3e8ec)',
+              background: 'var(--ab-surface, #ffffff)',
+              color: 'var(--ab-muted, #5a626b)',
+            }}
+          >
+            正在加载图片…
+          </div>
+        )}
+
+        {loadState === 'error' ? (
+          <div
+            className="flex flex-col items-center gap-2 rounded-lg border px-5 py-4 text-xs"
+            style={{
+              borderColor: 'var(--ab-border, #e3e8ec)',
+              background: 'var(--ab-surface, #ffffff)',
+              color: 'var(--ab-muted, #5a626b)',
+            }}
+          >
+            <span>图片加载失败：{currentLabel}</span>
+            <a
+              href={currentUrl}
+              download={currentDownloadName}
+              className="underline"
+              style={{ color: 'var(--ab-accent, #1b6c80)' }}
+            >
+              尝试直接下载查看
+            </a>
+          </div>
+        ) : (
           <img
-            src={url}
-            alt={label}
-            className="max-h-[78vh] max-w-[86vw] rounded object-contain"
+            ref={imgRef}
+            src={currentUrl}
+            alt={currentLabel}
+            draggable={false}
+            onLoad={handleImageLoad}
+            onError={() => setLoadState('error')}
+            style={{
+              width: naturalSize.width > 0 ? `${naturalSize.width}px` : undefined,
+              height: naturalSize.height > 0 ? `${naturalSize.height}px` : undefined,
+              maxWidth: 'none',
+              maxHeight: 'none',
+              opacity: loadState === 'ready' ? 1 : 0,
+              transform: buildImageTransformCss(transform),
+              transformOrigin: 'center center',
+              transition: animateTransform
+                ? 'transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+                : 'none',
+              imageRendering: transform.scale >= PIXELATED_SCALE_THRESHOLD ? 'pixelated' : 'auto',
+              willChange: 'transform',
+            }}
           />
-        </div>
+        )}
+
+        {/* 多图左右切换浮标 */}
+        {hasMultiple && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                handleStepImage(-1)
+              }}
+              aria-label="上一张"
+              title="上一张 (←)"
+              className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-opacity hover:opacity-100"
+              style={{
+                borderColor: 'var(--ab-border, #e3e8ec)',
+                background: 'var(--ab-surface, #ffffff)',
+                color: 'var(--ab-text, #131518)',
+                opacity: 0.86,
+              }}
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                handleStepImage(1)
+              }}
+              aria-label="下一张"
+              title="下一张 (→)"
+              className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-opacity hover:opacity-100"
+              style={{
+                borderColor: 'var(--ab-border, #e3e8ec)',
+                background: 'var(--ab-surface, #ffffff)',
+                color: 'var(--ab-text, #131518)',
+                opacity: 0.86,
+              }}
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* 底部多图缩略图条 + 快捷键提示 */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-1.5 text-[11px]"
+        style={{
+          borderColor: 'var(--ab-border, #e3e8ec)',
+          background: 'var(--ab-raised, #f7f9fb)',
+          color: 'var(--ab-muted, #5a626b)',
+        }}
+      >
+        {hasMultiple ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+            {gallery.map((item, idx) => {
+              const active = idx === activeIndex
+              return (
+                <button
+                  key={`${item.url}-${idx}`}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  title={item.label || `第 ${idx + 1} 张`}
+                  className="h-9 w-12 shrink-0 overflow-hidden rounded border transition-all"
+                  style={{
+                    borderColor: active ? 'var(--ab-accent, #1b6c80)' : 'var(--ab-border, #e3e8ec)',
+                    boxShadow: active ? '0 0 0 1px var(--ab-accent, #1b6c80)' : 'none',
+                    opacity: active ? 1 : 0.65,
+                  }}
+                >
+                  <img
+                    src={item.url}
+                    alt={item.label || `缩略图 ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                    draggable={false}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <span className="truncate">
+            滚轮 / 捏合缩放 · 拖拽平移 · 双击切换 1:1 · 空白处或 Esc 关闭
+          </span>
+        )}
+
+        <span
+          className="hidden shrink-0 sm:inline"
+          style={{ fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)' }}
+        >
+          {hasMultiple ? '←/→ 切图 · ' : ''}+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转
+        </span>
       </div>
     </div>
   )
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalNode, document.body)
+  }
+  return modalNode
 }

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Presentation } from 'lucide-react'
 import JSZip from 'jszip'
+import { ChevronLeft, ChevronRight, Presentation } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 interface ParsedSlide {
   index: number
@@ -259,7 +259,10 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
       </h4>
 
       {slide.paragraphs.length > 0 && (
-        <ul className="mt-2.5 space-y-1.5 pl-4 text-xs leading-relaxed" style={{ color: 'var(--ab-text)' }}>
+        <ul
+          className="mt-2.5 space-y-1.5 pl-4 text-xs leading-relaxed"
+          style={{ color: 'var(--ab-text)' }}
+        >
           {slide.paragraphs.map((p, idx) => (
             <li key={idx} className="list-disc">
               {p}
@@ -344,7 +347,10 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              <span className="font-mono-tabular px-1 text-[0.75rem]" style={{ color: 'var(--ab-text)' }}>
+              <span
+                className="font-mono-tabular px-1 text-[0.75rem]"
+                style={{ color: 'var(--ab-text)' }}
+              >
                 {activeIdx + 1} / {slides.length}
               </span>
               <button

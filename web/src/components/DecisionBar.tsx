@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Check, CheckCircle2, Copy, RotateCcw, Star, XCircle } from 'lucide-react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { copyToClipboard } from '../lib/clipboard'
-import { buildCopyableDirective, matchSubmitShortcut } from '../lib/workbench'
 import type { Feedback, Item, SubmitShortcut } from '../lib/types'
+import { buildCopyableDirective, matchSubmitShortcut } from '../lib/workbench'
 
 interface DecisionBarProps {
   item: Item

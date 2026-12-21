@@ -8,9 +8,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"github.com/mudssky/agent-bench/internal/core"
 	"github.com/mudssky/agent-bench/internal/desktop"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type trayController struct {

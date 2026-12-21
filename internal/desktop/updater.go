@@ -142,7 +142,7 @@ func stripRestartArgs(args []string, stripMinimized bool) []string {
 }
 
 // SendLocalNotification 绕过远端弹窗路由与勿扰策略，向当前系统发送桌面端自身的状态反馈通知
-//（如手动在托盘检查更新、更新失败或重启失败，确保 WebView 黑屏时仍有清晰反馈）。
+// （如手动在托盘检查更新、更新失败或重启失败，确保 WebView 黑屏时仍有清晰反馈）。
 func (c *Controller) SendLocalNotification(id, title, body string) {
 	if c == nil {
 		return

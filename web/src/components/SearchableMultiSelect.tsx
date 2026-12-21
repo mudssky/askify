@@ -1,12 +1,20 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   filterSelectOptions,
   formatMultiSelectTriggerLabel,
+  type SearchableSelectOption,
   selectAllVisibleValues,
   stepEnabledOptionIndex,
   toggleMultiSelectValue,
-  type SearchableSelectOption,
 } from '../lib/select'
 
 interface SearchableMultiSelectProps {
@@ -57,10 +65,7 @@ export function SearchableMultiSelect({
 
   const selectedSet = useMemo(() => new Set(values), [values])
 
-  const filteredOptions = useMemo(
-    () => filterSelectOptions(options, query),
-    [options, query],
-  )
+  const filteredOptions = useMemo(() => filterSelectOptions(options, query), [options, query])
 
   useEffect(() => {
     if (!open) {
@@ -236,7 +241,9 @@ export function SearchableMultiSelect({
             className="flex items-center justify-between border-b px-2.5 py-1 text-[0.79rem]"
             style={{ borderColor: 'var(--ab-rule)', color: 'var(--ab-muted)' }}
           >
-            <span className="font-mono-tabular">已选 {values.length} / {options.length}</span>
+            <span className="font-mono-tabular">
+              已选 {values.length} / {options.length}
+            </span>
             <div className="flex items-center gap-2">
               {filteredOptions.length > 0 && (
                 <button

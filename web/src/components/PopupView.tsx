@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Bell,
@@ -10,6 +9,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
@@ -28,24 +28,14 @@ import {
   resolveEffectiveTheme,
   resolveReducedMotion,
 } from '../lib/appearance'
-import {
-  claimSoundEvent,
-  loadSoundSettings,
-  playSoundCue,
-  unlockAudioContext,
-} from '../lib/sound'
+import { claimSoundEvent, loadSoundSettings, playSoundCue, unlockAudioContext } from '../lib/sound'
+import type { DesktopPopupEvent, Item, ModeConfig, NoticeLevel } from '../lib/types'
 import {
   canQuickReplyAskInPopup,
   isSafeExternalUrl,
-  resolveNumericShortcutIndex,
   type RuntimeEmbedEnv,
+  resolveNumericShortcutIndex,
 } from '../lib/workbench'
-import type {
-  DesktopPopupEvent,
-  Item,
-  ModeConfig,
-  NoticeLevel,
-} from '../lib/types'
 
 const NOTICE_AUTO_DISMISS_MS = 6000
 const NOTICE_TICK_MS = 50
@@ -162,21 +152,18 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
     })
   }, [])
 
-  const handleOpenMain = useCallback(
-    (itemId?: string) => {
-      if (dismissedRef.current) {
-        return
-      }
-      dismissedRef.current = true
-      void openDesktopMainWindow(itemId)
-        .catch(() => undefined)
-        .finally(() => {
-          dismissedRef.current = false
-          void dismissDesktopPopup().catch(() => undefined)
-        })
-    },
-    [],
-  )
+  const handleOpenMain = useCallback((itemId?: string) => {
+    if (dismissedRef.current) {
+      return
+    }
+    dismissedRef.current = true
+    void openDesktopMainWindow(itemId)
+      .catch(() => undefined)
+      .finally(() => {
+        dismissedRef.current = false
+        void dismissDesktopPopup().catch(() => undefined)
+      })
+  }, [])
 
   // 加载桌面网关最新弹窗载荷与服务端音效配置；若是条目类型，进一步拉取完整条目以支持 1..4 快捷单选直答
   useEffect(() => {
@@ -209,7 +196,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
 
         const targetItemId =
           effectiveEvent?.kind === 'item'
-            ? (effectiveEvent.item_id || effectiveEvent.id || runtimeEnv.popupId || '')
+            ? effectiveEvent.item_id || effectiveEvent.id || runtimeEnv.popupId || ''
             : ''
         let loadedItem: Item | null = null
         if (targetItemId) {
@@ -288,9 +275,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
   }, [loading, event?.id, refreshNonce])
 
   const isTestAsk =
-    event?.kind === 'test' &&
-    event?.item_kind === 'ask' &&
-    (event.options?.length ?? 0) > 0
+    event?.kind === 'test' && event?.item_kind === 'ask' && (event.options?.length ?? 0) > 0
   const quickReply = canQuickReplyAskInPopup(item) || isTestAsk
   const options = isTestAsk ? (event?.options ?? []) : (item?.ask?.options ?? [])
 
@@ -441,9 +426,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               ) : (
                 <Bell className="h-3 w-3" />
               )}
-              <span>
-                {isTestAsk ? '测试提问' : itemKindLabel(item?.kind ?? event?.item_kind)}
-              </span>
+              <span>{isTestAsk ? '测试提问' : itemKindLabel(item?.kind ?? event?.item_kind)}</span>
             </span>
           )}
           {project && (
@@ -479,7 +462,10 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       {/* 主体内容区 */}
       <div className="flex min-h-0 flex-1 flex-col justify-between px-3.5 py-2.5">
         {loading ? (
-          <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+          <div
+            className="flex flex-1 items-center justify-center text-xs"
+            style={{ color: 'var(--ab-muted)' }}
+          >
             正在载入通知…
           </div>
         ) : doneMessage ? (
@@ -494,7 +480,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               {doneMessage}
             </div>
             <div className="text-[0.82rem]" style={{ color: 'var(--ab-muted)' }}>
-              {isTestAsk ? '测试预览不写入队列，浮窗即将自动收起' : '已唤醒对应 Agent，浮窗即将自动收起'}
+              {isTestAsk
+                ? '测试预览不写入队列，浮窗即将自动收起'
+                : '已唤醒对应 Agent，浮窗即将自动收起'}
             </div>
           </div>
         ) : (
@@ -508,7 +496,11 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               </h1>
               {body && (
                 <p
-                  className={quickReply ? 'line-clamp-2 text-xs leading-relaxed' : 'line-clamp-3 text-xs leading-relaxed'}
+                  className={
+                    quickReply
+                      ? 'line-clamp-2 text-xs leading-relaxed'
+                      : 'line-clamp-3 text-xs leading-relaxed'
+                  }
                   style={{ color: 'var(--ab-muted)' }}
                 >
                   {body}
@@ -529,7 +521,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                         className="flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-95 disabled:opacity-55"
                         style={{
                           borderColor: opt.recommended ? 'var(--ab-accent)' : 'var(--ab-border)',
-                          background: opt.recommended ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                          background: opt.recommended
+                            ? 'var(--ab-accent-soft)'
+                            : 'var(--ab-raised)',
                           color: 'var(--ab-text)',
                         }}
                       >

@@ -847,6 +847,3 @@ func TestRichAskMultiStepTimeoutPauseDraftAndDiscuss(t *testing.T) {
 		t.Fatalf("require_human item must never schedule AutoDecideAt, got %v", guardItem.Ask.AutoDecideAt)
 	}
 }
-
-
-

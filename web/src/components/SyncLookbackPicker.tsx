@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildCalendarMonthGrid,
   describeSyncLookbackHint,
@@ -235,7 +235,10 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   )
                 })}
               </div>
-              <div className="px-0.5 text-[0.79rem] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+              <div
+                className="px-0.5 text-[0.79rem] leading-relaxed"
+                style={{ color: 'var(--ab-muted)' }}
+              >
                 {hint}
               </div>
             </div>

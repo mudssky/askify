@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	desktopHeartbeatInterval     = 25 * time.Second
-	desktopActiveReportMinGap    = 5 * time.Second
-	desktopHeartbeatHTTPTimeout  = 5 * time.Second
+	desktopHeartbeatInterval    = 25 * time.Second
+	desktopActiveReportMinGap   = 5 * time.Second
+	desktopHeartbeatHTTPTimeout = 5 * time.Second
 )
 
 // PopupDecisionInput 封装一次桌面端弹窗/提示音放行判定的全部纯数据输入。
@@ -37,11 +37,11 @@ type PopupDecision struct {
 }
 
 // EvaluatePopupDecision 是与平台和 GUI 完全解耦的纯函数判定引擎：
-// 1. 手动测试弹窗（Force）直接放行；
-// 2. 本机开启勿扰（DND）或系统锁屏时无条件静默；
-// 3. 本机单机模式（local）直接放行；
-// 4. 远端多设备模式按服务端路由策略（follow_active / single_device / mute_all / all_devices）判定，
-//    若尚未拉到路由快照（兼容旧版服务端）则温和回退为放行。
+//  1. 手动测试弹窗（Force）直接放行；
+//  2. 本机开启勿扰（DND）或系统锁屏时无条件静默；
+//  3. 本机单机模式（local）直接放行；
+//  4. 远端多设备模式按服务端路由策略（follow_active / single_device / mute_all / all_devices）判定，
+//     若尚未拉到路由快照（兼容旧版服务端）则温和回退为放行。
 func EvaluatePopupDecision(in PopupDecisionInput) PopupDecision {
 	if in.Force {
 		return PopupDecision{Allow: true, Reason: "force"}

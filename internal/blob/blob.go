@@ -57,11 +57,11 @@ type Store interface {
 
 // PresignResult 描述服务端签发给 CLI 的直传预签名信息。
 type PresignResult struct {
-	BlobID      string            `json:"blob_id"`
-	Method      string            `json:"method"`
-	UploadURL   string            `json:"upload_url"`
-	Headers     map[string]string `json:"headers,omitempty"`
-	ExpiresAt   string            `json:"expires_at"`
+	BlobID    string            `json:"blob_id"`
+	Method    string            `json:"method"`
+	UploadURL string            `json:"upload_url"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	ExpiresAt string            `json:"expires_at"`
 }
 
 // DirectUploader 是 S3 等对象存储后端可选实现的直传扩展接口：

@@ -283,20 +283,20 @@ func runArtifactList(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag      string
-		tokenFlag       string
-		configFlag      string
-		kindFlags       stringSliceFlag
-		sourceFlags     stringSliceFlag
-		projectFlags    stringSliceFlag
-		tagFlags        stringSliceFlag
-		adoptedFlags    stringSliceFlag
-		queryFlag       string
-		pinnedFlag      bool
-		flatFlag        bool
-		sortFlag        string
-		limitFlag       int
-		jsonFlag        bool
+		serverFlag   string
+		tokenFlag    string
+		configFlag   string
+		kindFlags    stringSliceFlag
+		sourceFlags  stringSliceFlag
+		projectFlags stringSliceFlag
+		tagFlags     stringSliceFlag
+		adoptedFlags stringSliceFlag
+		queryFlag    string
+		pinnedFlag   bool
+		flatFlag     bool
+		sortFlag     string
+		limitFlag    int
+		jsonFlag     bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")

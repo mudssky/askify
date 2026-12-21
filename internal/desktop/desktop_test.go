@@ -729,4 +729,3 @@ subscribed:
 		t.Fatalf("cross-origin status = %d, want 403", csrfResp.StatusCode)
 	}
 }
-

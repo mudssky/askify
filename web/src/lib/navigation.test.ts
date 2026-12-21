@@ -44,15 +44,15 @@ describe('navigation route & history helpers', () => {
     expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: 'art-1' })).toBe(
       '?tab=artifacts&artifact=art-1',
     )
-    expect(
-      buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'tasks' }),
-    ).toBe('?tab=workspaces&ws=agent-bench')
-    expect(
-      buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'roadmaps' }),
-    ).toBe('?tab=workspaces&ws=agent-bench&sub=roadmaps')
-    expect(
-      buildAppRouteSearch({ tab: 'settings' }, '?embed=1&theme=sepia&item=old'),
-    ).toBe('?embed=1&theme=sepia&tab=settings')
+    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'tasks' })).toBe(
+      '?tab=workspaces&ws=agent-bench',
+    )
+    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'roadmaps' })).toBe(
+      '?tab=workspaces&ws=agent-bench&sub=roadmaps',
+    )
+    expect(buildAppRouteSearch({ tab: 'settings' }, '?embed=1&theme=sepia&item=old')).toBe(
+      '?embed=1&theme=sepia&tab=settings',
+    )
   })
 
   it('pushes, deduplicates, replaces, and steps back/forward in history stack', () => {

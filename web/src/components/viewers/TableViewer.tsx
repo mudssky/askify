@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search, Table as TableIcon } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   detectTableSubkind,
   filterAndSortTableRows,

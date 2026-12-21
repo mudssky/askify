@@ -750,21 +750,21 @@ func runPush(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag   string
-		tokenFlag    string
-		configFlag   string
-		titleFlag    string
-		summaryFlag  string
-		kindFlag     string
-		projectFlag  string
-		sourceFlag   string
-		priorityFlag string
-		beforeFlag   string
-		afterFlag    string
-		manifestFlag string
-		markdownFlag string
-		urlsFlag     stringSliceFlag
-		filesFlag    stringSliceFlag
+		serverFlag     string
+		tokenFlag      string
+		configFlag     string
+		titleFlag      string
+		summaryFlag    string
+		kindFlag       string
+		projectFlag    string
+		sourceFlag     string
+		priorityFlag   string
+		beforeFlag     string
+		afterFlag      string
+		manifestFlag   string
+		markdownFlag   string
+		urlsFlag       stringSliceFlag
+		filesFlag      stringSliceFlag
 		requireHuman   bool
 		waitFlag       bool
 		timeoutFlag    string
@@ -1798,4 +1798,3 @@ func defaultHealthcheckURL(listenAddr string) string {
 	}
 	return fmt.Sprintf("http://127.0.0.1:%s/api/health", port)
 }
-

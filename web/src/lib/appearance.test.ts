@@ -64,18 +64,18 @@ describe('appearance preferences helpers', () => {
   })
 
   it('resolves system theme following and respects explicit URL override', () => {
-    expect(
-      resolveEffectiveTheme({ themeMode: 'system', systemLightTheme: 'sheet' }, true),
-    ).toBe('darkroom')
-    expect(
-      resolveEffectiveTheme({ themeMode: 'system', systemLightTheme: 'sepia' }, false),
-    ).toBe('sepia')
+    expect(resolveEffectiveTheme({ themeMode: 'system', systemLightTheme: 'sheet' }, true)).toBe(
+      'darkroom',
+    )
+    expect(resolveEffectiveTheme({ themeMode: 'system', systemLightTheme: 'sepia' }, false)).toBe(
+      'sepia',
+    )
     expect(
       resolveEffectiveTheme({ themeMode: 'system', systemLightTheme: 'sheet' }, true, 'sepia'),
     ).toBe('sepia')
-    expect(
-      resolveEffectiveTheme({ themeMode: 'darkroom', systemLightTheme: 'sheet' }, false),
-    ).toBe('darkroom')
+    expect(resolveEffectiveTheme({ themeMode: 'darkroom', systemLightTheme: 'sheet' }, false)).toBe(
+      'darkroom',
+    )
   })
 
   it('resolves reduced motion preference cleanly', () => {

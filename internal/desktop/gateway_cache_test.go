@@ -260,4 +260,3 @@ func TestGatewayPopupDragEndpoint(t *testing.T) {
 		t.Fatalf("expected OnDragPopup called once, got %d", dragCalls.Load())
 	}
 }
-

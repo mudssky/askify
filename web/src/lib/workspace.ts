@@ -199,9 +199,7 @@ export function isAggregateWorkspace(workspaceId: string): boolean {
 /**
  * 判断某个工作区摘要是否属于外部 Issue 任务源（GitLab / Gitea / GitHub）。
  */
-export function isExternalWorkspace(
-  ws: Pick<WorkspaceSummary, 'kind' | 'source_mode'>,
-): boolean {
+export function isExternalWorkspace(ws: Pick<WorkspaceSummary, 'kind' | 'source_mode'>): boolean {
   const mode = (ws.source_mode ?? '').trim().toLowerCase()
   if (mode === 'external') {
     return true
@@ -291,9 +289,7 @@ export function getTaskUniqueKey(
 /**
  * 生成跨仓全局视角下唯一稳定的 Spec 键。
  */
-export function getSpecUniqueKey(
-  doc: Pick<WorkspaceSpecDoc, 'workspace_id' | 'rel_path'>,
-): string {
+export function getSpecUniqueKey(doc: Pick<WorkspaceSpecDoc, 'workspace_id' | 'rel_path'>): string {
   return `${doc.workspace_id ?? ''}:${doc.rel_path}`
 }
 
@@ -702,9 +698,7 @@ export function filterTaskTreeMulti(
     }
   }
 
-  const roots = (nodes ?? [])
-    .map(visit)
-    .filter((n): n is WorkspaceTaskNode => n !== null)
+  const roots = (nodes ?? []).map(visit).filter((n): n is WorkspaceTaskNode => n !== null)
   return sortTasks(roots, filter.sort)
 }
 
@@ -918,7 +912,16 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
     .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
     .map(({ display, count }) => ({ value: display, label: display, count }))
 
-  const statusOrder = ['in_progress', 'planning', 'todo', 'blocked', 'review', 'completed', 'done', 'cancelled']
+  const statusOrder = [
+    'in_progress',
+    'planning',
+    'todo',
+    'blocked',
+    'review',
+    'completed',
+    'done',
+    'cancelled',
+  ]
   const statuses: TaskFacetItem[] = Array.from(statusCounts.entries())
     .sort((a, b) => {
       const ia = statusOrder.indexOf(a[0])
@@ -1147,7 +1150,9 @@ export function loadTaskBoardPrefs(): TaskBoardPrefs {
     const parsed = JSON.parse(raw) as Partial<TaskBoardPrefs>
     const groupMode: KanbanGroupMode = parsed.groupMode === 'label' ? 'label' : 'status'
     const cols = Array.isArray(parsed.customLabelColumns)
-      ? parseCustomLabelList(parsed.customLabelColumns.filter((v): v is string => typeof v === 'string').join(','))
+      ? parseCustomLabelList(
+          parsed.customLabelColumns.filter((v): v is string => typeof v === 'string').join(','),
+        )
       : DEFAULT_TASK_BOARD_PREFS.customLabelColumns
     return {
       groupMode,
@@ -1310,9 +1315,7 @@ function sanitizeStringArray(raw: unknown): string[] {
 function normalizeTaskFilterState(raw: unknown): TaskFilterState {
   const tf = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const timeField: TaskTimeField =
-    tf.timeField === 'created_at' || tf.timeField === 'completed_at'
-      ? tf.timeField
-      : 'updated_at'
+    tf.timeField === 'created_at' || tf.timeField === 'completed_at' ? tf.timeField : 'updated_at'
   const timePreset: TaskTimePreset =
     tf.timePreset === 'today' ||
     tf.timePreset === '7d' ||
@@ -1489,7 +1492,11 @@ export function upsertSyncProgressEvent(
     if (item.source_id === sourceId) {
       return false
     }
-    if (sourceId !== '__edge_wakeup__' && incoming.phase !== 'queued' && item.source_id === '__edge_wakeup__') {
+    if (
+      sourceId !== '__edge_wakeup__' &&
+      incoming.phase !== 'queued' &&
+      item.source_id === '__edge_wakeup__'
+    ) {
       return false
     }
     return true
@@ -1639,5 +1646,3 @@ export function filterRoadmaps(
 
   return out
 }
-
-

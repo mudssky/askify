@@ -33,23 +33,23 @@ type StoreOptions struct {
 // - 维护内存状态机、每条目的等待广播通道与 SSE EventBus；
 // - 写操作先落盘再更新内存并广播，保证重启后历史完整可回看。
 type Store struct {
-	mu         sync.RWMutex
-	repo       Repository
-	ownsRepo   bool
+	mu               sync.RWMutex
+	repo             Repository
+	ownsRepo         bool
 	items            map[string]*Item
 	artifacts        map[string]*StandaloneArtifact
 	waiters          map[string]chan struct{}
 	timeoutTimers    map[string]*time.Timer
 	seqByDay         map[string]int
 	artifactSeqByDay map[string]int
-	notices        []*Notice
-	noticeSeq      int64
-	mode           ModeConfig
-	bus            *EventBus
-	notifier       Notifier
-	onModeSave     func(ModeConfig) error
-	now            func() time.Time
-	closed         bool
+	notices          []*Notice
+	noticeSeq        int64
+	mode             ModeConfig
+	bus              *EventBus
+	notifier         Notifier
+	onModeSave       func(ModeConfig) error
+	now              func() time.Time
+	closed           bool
 }
 
 // NewStore 初始化持久化仓库（默认 SQLite）并加载全部历史记录。
@@ -96,19 +96,19 @@ func NewStore(opts StoreOptions) (*Store, error) {
 	}
 
 	s := &Store{
-		repo:          repo,
-		ownsRepo:      ownsRepo,
+		repo:             repo,
+		ownsRepo:         ownsRepo,
 		items:            make(map[string]*Item),
 		artifacts:        make(map[string]*StandaloneArtifact),
 		waiters:          make(map[string]chan struct{}),
 		timeoutTimers:    make(map[string]*time.Timer),
 		seqByDay:         make(map[string]int),
 		artifactSeqByDay: make(map[string]int),
-		mode:          mode.Clone(),
-		bus:           NewEventBus(),
-		notifier:      opts.Notifier,
-		onModeSave:    opts.OnModeSave,
-		now:           nowFn,
+		mode:             mode.Clone(),
+		bus:              NewEventBus(),
+		notifier:         opts.Notifier,
+		onModeSave:       opts.OnModeSave,
+		now:              nowFn,
 	}
 
 	if err := s.loadInitial(dataDir); err != nil {

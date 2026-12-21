@@ -58,35 +58,35 @@ type Snapshot struct {
 	IsPopupOwner         bool                              `json:"is_popup_owner"`
 	PopupRouting         *core.DesktopPopupRoutingSnapshot `json:"popup_routing,omitempty"`
 	LocalKind            LocalKind                         `json:"local_kind,omitempty"`
-	State                State                            `json:"state"`
-	TargetURL            string                           `json:"target_url,omitempty"`
-	RemoteURL            string                           `json:"remote_url,omitempty"`
-	HasToken             bool                             `json:"has_token"`
-	GatewayURL           string                           `json:"gateway_url,omitempty"`
-	PendingCount         int                              `json:"pending_count"`
-	LastError            string                           `json:"last_error,omitempty"`
-	Cache                cache.Stats                      `json:"cache"`
-	CacheMaxMB           int                              `json:"cache_max_mb"`
-	NotifyEnabled        bool                             `json:"notify_enabled"`
-	CloseToTray          bool                             `json:"close_to_tray"`
-	PopupMode            core.DesktopPopupMode            `json:"popup_mode"`
-	PopupPosition        core.DesktopPopupPosition        `json:"popup_position"`
-	AskPopupPosition     core.DesktopPopupPosition        `json:"ask_popup_position"`
-	NotifyPopupPosition  core.DesktopPopupPosition        `json:"notify_popup_position"`
-	Theme                core.DesktopTheme                `json:"theme"`
-	BackgroundMemoryMode core.DesktopBackgroundMemoryMode `json:"background_memory_mode"`
-	IdleReleaseMinutes   int                              `json:"idle_release_minutes"`
-	PopupIdleRelease     bool                             `json:"popup_idle_release"`
-	MainWindowState      WindowLifecycleState             `json:"main_window_state"`
-	PopupWindowState     WindowLifecycleState             `json:"popup_window_state"`
-	Platform             string                           `json:"platform,omitempty"`
-	FramelessMain        bool                             `json:"frameless_main,omitempty"`
-	MainWindowMaximised  bool                             `json:"main_window_maximised,omitempty"`
-	LocalListen          string                           `json:"local_listen"`
-	BlobDriver           string                           `json:"blob_driver,omitempty"`
-	DesktopVersion       string                           `json:"desktop_version"`
-	DesktopSHA256        string                           `json:"desktop_sha256,omitempty"`
-	Update               UpdateState                      `json:"update"`
+	State                State                             `json:"state"`
+	TargetURL            string                            `json:"target_url,omitempty"`
+	RemoteURL            string                            `json:"remote_url,omitempty"`
+	HasToken             bool                              `json:"has_token"`
+	GatewayURL           string                            `json:"gateway_url,omitempty"`
+	PendingCount         int                               `json:"pending_count"`
+	LastError            string                            `json:"last_error,omitempty"`
+	Cache                cache.Stats                       `json:"cache"`
+	CacheMaxMB           int                               `json:"cache_max_mb"`
+	NotifyEnabled        bool                              `json:"notify_enabled"`
+	CloseToTray          bool                              `json:"close_to_tray"`
+	PopupMode            core.DesktopPopupMode             `json:"popup_mode"`
+	PopupPosition        core.DesktopPopupPosition         `json:"popup_position"`
+	AskPopupPosition     core.DesktopPopupPosition         `json:"ask_popup_position"`
+	NotifyPopupPosition  core.DesktopPopupPosition         `json:"notify_popup_position"`
+	Theme                core.DesktopTheme                 `json:"theme"`
+	BackgroundMemoryMode core.DesktopBackgroundMemoryMode  `json:"background_memory_mode"`
+	IdleReleaseMinutes   int                               `json:"idle_release_minutes"`
+	PopupIdleRelease     bool                              `json:"popup_idle_release"`
+	MainWindowState      WindowLifecycleState              `json:"main_window_state"`
+	PopupWindowState     WindowLifecycleState              `json:"popup_window_state"`
+	Platform             string                            `json:"platform,omitempty"`
+	FramelessMain        bool                              `json:"frameless_main,omitempty"`
+	MainWindowMaximised  bool                              `json:"main_window_maximised,omitempty"`
+	LocalListen          string                            `json:"local_listen"`
+	BlobDriver           string                            `json:"blob_driver,omitempty"`
+	DesktopVersion       string                            `json:"desktop_version"`
+	DesktopSHA256        string                            `json:"desktop_sha256,omitempty"`
+	Update               UpdateState                       `json:"update"`
 }
 
 // PrefsPatch 描述一次桌面端偏好热更新请求（字段均可选）。
@@ -226,31 +226,31 @@ type Controller struct {
 	clientMu       sync.RWMutex
 	desktopClients map[chan DesktopClientEvent]struct{}
 
-	mu               sync.RWMutex
-	cfg              core.Config
-	mode             core.DesktopMode
-	configuredMode   core.DesktopMode
-	localKind        LocalKind
-	state            State
-	targetURL        string
-	token            string
-	blobDriver       string
-	lastErr          string
-	pendingCount     int
-	latestPopup      *PopupEvent
-	mainWindowState     WindowLifecycleState
-	popupWindowState    WindowLifecycleState
-	framelessMain       bool
-	mainWindowMaximised bool
-	embedded            *embeddedBackend
-	started         bool
-	closed          bool
-	selfExePath     string
-	selfSHA256      string
-	selfOS          string
-	selfArch        string
-	minReleaseBytes int64
-	spawnRestart    func(exePath string, args []string) error
+	mu                   sync.RWMutex
+	cfg                  core.Config
+	mode                 core.DesktopMode
+	configuredMode       core.DesktopMode
+	localKind            LocalKind
+	state                State
+	targetURL            string
+	token                string
+	blobDriver           string
+	lastErr              string
+	pendingCount         int
+	latestPopup          *PopupEvent
+	mainWindowState      WindowLifecycleState
+	popupWindowState     WindowLifecycleState
+	framelessMain        bool
+	mainWindowMaximised  bool
+	embedded             *embeddedBackend
+	started              bool
+	closed               bool
+	selfExePath          string
+	selfSHA256           string
+	selfOS               string
+	selfArch             string
+	minReleaseBytes      int64
+	spawnRestart         func(exePath string, args []string) error
 	latestRelease        *DesktopReleaseInfo
 	updateState          UpdateState
 	updateLoopStop       chan struct{}

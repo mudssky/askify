@@ -993,5 +993,3 @@ func TestRichAskPauseTimeoutDraftAndMCP(t *testing.T) {
 		t.Fatalf("expected discuss terminal status and nil draft, got %+v", finished)
 	}
 }
-
-

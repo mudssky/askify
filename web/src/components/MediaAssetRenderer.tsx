@@ -1,8 +1,19 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { Box, Download, ExternalLink, FileCode2, FileText, Film, Maximize2, Music, X } from 'lucide-react'
+import {
+  Box,
+  Download,
+  ExternalLink,
+  FileCode2,
+  FileText,
+  Film,
+  Maximize2,
+  Music,
+  X,
+} from 'lucide-react'
+import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
 import { detectOfficeSubkind } from '../lib/artifacts'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
+import type { ImageViewerItem } from '../lib/imageViewer'
 import type { CanvasWellTone, Item, MediaAsset } from '../lib/types'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
@@ -38,6 +49,10 @@ interface MediaAssetRendererProps {
   fillHeight?: boolean
   /** 隐藏外层标题条（例如已在检查器顶部展示元信息与操作条时） */
   hideHeader?: boolean
+  /** 可选：所属图片组画廊列表（传入后灯箱支持左右连续翻看同组图片） */
+  galleryImages?: ImageViewerItem[]
+  /** 可选：当前图片在画廊列表中的索引 */
+  galleryIndex?: number
 }
 
 /**
@@ -53,6 +68,8 @@ export function MediaAssetRenderer({
   compact = false,
   fillHeight = false,
   hideHeader = false,
+  galleryImages,
+  galleryIndex = 0,
 }: MediaAssetRendererProps) {
   const kind = (asset.kind ?? 'file').toLowerCase()
   const url = resolveMediaAssetUrl(item.id, asset)
@@ -304,7 +321,14 @@ export function MediaAssetRenderer({
           </div>
         </div>
         {lightboxOpen && url && (
-          <ImageLightboxModal url={url} label={label} onClose={() => setLightboxOpen(false)} />
+          <ImageLightboxModal
+            url={url}
+            label={label}
+            images={galleryImages}
+            initialIndex={galleryIndex}
+            initialBackdrop={canvasTone}
+            onClose={() => setLightboxOpen(false)}
+          />
         )}
       </>
     )
@@ -379,7 +403,11 @@ export function MediaAssetRenderer({
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
         >
           {headerBar}
-          <div className={fillHeight ? 'min-h-0 flex-1 overflow-auto p-4' : 'max-h-[540px] overflow-auto p-4'}>
+          <div
+            className={
+              fillHeight ? 'min-h-0 flex-1 overflow-auto p-4' : 'max-h-[540px] overflow-auto p-4'
+            }
+          >
             {mdBody}
           </div>
         </div>
@@ -514,7 +542,11 @@ export function MediaAssetRenderer({
     if (subkind === 'docx' && url) {
       const renderDocx = (isFull: boolean) => (
         <Suspense fallback={<ViewerLoadingFallback label="正在按需加载 Word (.docx) 渲染引擎…" />}>
-          <LazyDocxViewer url={url} compact={isFull ? false : compact} fillHeight={isFull || fillHeight} />
+          <LazyDocxViewer
+            url={url}
+            compact={isFull ? false : compact}
+            fillHeight={isFull || fillHeight}
+          />
         </Suspense>
       )
       return (
@@ -539,8 +571,14 @@ export function MediaAssetRenderer({
 
     if (subkind === 'pptx' && url) {
       const renderPptx = (isFull: boolean) => (
-        <Suspense fallback={<ViewerLoadingFallback label="正在按需加载演示文稿 (.pptx) 解析引擎…" />}>
-          <LazyPptxViewer url={url} compact={isFull ? false : compact} fillHeight={isFull || fillHeight} />
+        <Suspense
+          fallback={<ViewerLoadingFallback label="正在按需加载演示文稿 (.pptx) 解析引擎…" />}
+        >
+          <LazyPptxViewer
+            url={url}
+            compact={isFull ? false : compact}
+            fillHeight={isFull || fillHeight}
+          />
         </Suspense>
       )
       return (
@@ -586,7 +624,8 @@ export function MediaAssetRenderer({
                 {label}
               </div>
               <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-                旧版二进制 Office 文档（.doc / .ppt）暂不支持纯浏览器直渲，建议下载或转为 .docx / .pptx / .pdf。
+                旧版二进制 Office 文档（.doc / .ppt）暂不支持纯浏览器直渲，建议下载或转为 .docx /
+                .pptx / .pdf。
               </div>
             </div>
           </div>
@@ -628,7 +667,10 @@ export function MediaAssetRenderer({
               className="mx-auto max-h-[420px] w-full rounded"
             />
           ) : (
-            <div className="flex items-center gap-2 py-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <div
+              className="flex items-center gap-2 py-4 text-xs"
+              style={{ color: 'var(--ab-muted)' }}
+            >
               <Film className="h-4 w-4" />
               视频地址不可用
             </div>
@@ -684,7 +726,8 @@ export function MediaAssetRenderer({
               {label}
             </div>
             <div className="font-mono-tabular text-xs" style={{ color: 'var(--ab-muted)' }}>
-              {asset.mime || (kind === 'model' ? '3D 模型资产（已支持本地 Range 缓存）' : '二进制 / 外部附件')}
+              {asset.mime ||
+                (kind === 'model' ? '3D 模型资产（已支持本地 Range 缓存）' : '二进制 / 外部附件')}
             </div>
           </div>
         </div>

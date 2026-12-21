@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   filterSelectOptions,
   formatMultiSelectTriggerLabel,
+  type SearchableSelectOption,
   selectAllVisibleValues,
   stepEnabledOptionIndex,
   toggleMultiSelectValue,
-  type SearchableSelectOption,
 } from './select'
 
 describe('searchable select helpers', () => {

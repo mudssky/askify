@@ -80,4 +80,3 @@ func DefaultCacheDir() string {
 	}
 	return filepath.Join(home, ".cache", appDirName)
 }
-

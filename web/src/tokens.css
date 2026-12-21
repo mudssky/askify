@@ -3,7 +3,8 @@
  * Web 主端、?embed=1 嵌入态与独立超轻量桌面弹窗 popup.html 100% 共用此 Token 契约。
  */
 :root {
-  --ab-font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --ab-font-sans:
+    "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --ab-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ab-font-scale: 1;
   --ab-md-font-size: 14px;

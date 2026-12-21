@@ -1,25 +1,15 @@
+import { Check, Code2, Copy, Eye, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { renderAsync } from 'pele/lazy'
 import {
   isValidElement,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-  type WheelEvent as ReactWheelEvent,
 } from 'react'
-import { renderAsync } from 'pele/lazy'
-import {
-  Check,
-  Code2,
-  Copy,
-  Eye,
-  Maximize2,
-  RotateCcw,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
@@ -31,8 +21,8 @@ import 'katex/dist/katex.min.css'
 import { copyToClipboard } from '../lib/clipboard'
 import {
   GITLAB_SANITIZE_SCHEMA,
-  preprocessGitLabMarkdown,
   type MarkdownFlavor,
+  preprocessGitLabMarkdown,
 } from '../lib/markdown'
 
 interface MarkdownViewProps {
@@ -163,7 +153,10 @@ function MermaidLightbox({
             Mermaid 大图查看（Pele）
           </span>
           {naturalWidth > 0 && naturalHeight > 0 && (
-            <span className="font-mono-tabular hidden text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+            <span
+              className="font-mono-tabular hidden text-[0.79rem] sm:inline"
+              style={{ color: 'var(--ab-muted)' }}
+            >
               {Math.round(naturalWidth)} × {Math.round(naturalHeight)}
             </span>
           )}
@@ -259,7 +252,8 @@ function MermaidBlock({ code }: { code: string }) {
   useEffect(() => {
     let cancelled = false
     setErrorMsg(null)
-    const rootStyle = typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null
+    const rootStyle =
+      typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null
     const sansFont =
       rootStyle?.getPropertyValue('--ab-font-sans').trim() ||
       '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
@@ -318,7 +312,10 @@ function MermaidBlock({ code }: { code: string }) {
           className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[0.79rem]"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
         >
-          <span className="font-mono-tabular uppercase tracking-wide" style={{ color: 'var(--ab-muted)' }}>
+          <span
+            className="font-mono-tabular uppercase tracking-wide"
+            style={{ color: 'var(--ab-muted)' }}
+          >
             mermaid · pele
           </span>
 
@@ -398,10 +395,7 @@ function MermaidBlock({ code }: { code: string }) {
             </pre>
           </div>
         ) : svg ? (
-          <div
-            className="overflow-auto p-4"
-            style={{ background: 'var(--ab-surface)' }}
-          >
+          <div className="overflow-auto p-4" style={{ background: 'var(--ab-surface)' }}>
             <div
               role="button"
               tabIndex={0}
@@ -465,7 +459,10 @@ function CodeBlock({
         className="flex items-center justify-between border-b px-3 py-1 text-[0.79rem]"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
       >
-        <span className="font-mono-tabular uppercase tracking-wide" style={{ color: 'var(--ab-muted)' }}>
+        <span
+          className="font-mono-tabular uppercase tracking-wide"
+          style={{ color: 'var(--ab-muted)' }}
+        >
           {language || 'code'}
         </span>
         <button
@@ -488,11 +485,7 @@ function CodeBlock({
  * 100% 离线打包，样式跟随 --ab-* 三套皮肤语义变量。
  * 仅当 flavor="gitlab" 时启用 GitLab 注释清理与安全 HTML 折叠块（<details>/<summary>）渲染，默认完全保持原管道不变。
  */
-export function MarkdownView({
-  content,
-  className = '',
-  flavor = 'default',
-}: MarkdownViewProps) {
+export function MarkdownView({ content, className = '', flavor = 'default' }: MarkdownViewProps) {
   const isGitLab = flavor === 'gitlab'
   const preparedContent = useMemo(
     () => (isGitLab ? preprocessGitLabMarkdown(content) : content),

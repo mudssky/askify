@@ -1,4 +1,3 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Box,
@@ -14,8 +13,8 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
-  List,
   Link2,
+  List,
   Music,
   PanelRightClose,
   PanelRightOpen,
@@ -28,6 +27,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createArtifact,
   deleteArtifact,
@@ -52,7 +52,6 @@ import {
 import { mediaKindBadgeLabel } from '../lib/ask'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
 import { resolvePublicWebUrl } from '../lib/navigation'
-import { resolveTimeRangeBounds } from '../lib/workspace'
 import type {
   ArtifactEntry,
   ArtifactFacets,
@@ -61,6 +60,7 @@ import type {
   DesktopStatus,
   TaskTimePreset,
 } from '../lib/types'
+import { resolveTimeRangeBounds } from '../lib/workspace'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
@@ -232,7 +232,8 @@ export function ArtifactLibraryView({
   }, [query])
 
   const activeCategory = useMemo(
-    () => ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === activeCategoryId) ?? ARTIFACT_CATEGORY_CHIPS[0],
+    () =>
+      ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === activeCategoryId) ?? ARTIFACT_CATEGORY_CHIPS[0],
     [activeCategoryId],
   )
 
@@ -543,7 +544,7 @@ export function ArtifactLibraryView({
 
     setUploading(true)
     try {
-      let created
+      let created: ArtifactRecord
       if (uploadMode === 'file') {
         if (!uploadFile) {
           setUploadError('请先选择一个本地文件')
@@ -992,7 +993,9 @@ export function ArtifactLibraryView({
                 }}
               >
                 <Columns2 className="h-3.5 w-3.5" />
-                <span>{compareEntries.length < 2 ? '再选 1 项开始对比' : '立即并排 / 卷帘对比'}</span>
+                <span>
+                  {compareEntries.length < 2 ? '再选 1 项开始对比' : '立即并排 / 卷帘对比'}
+                </span>
               </button>
             </div>
           </div>
@@ -1042,7 +1045,10 @@ export function ArtifactLibraryView({
                 <div className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
                   {hasActiveFilters ? '当前筛选条件下暂无匹配产物' : '产物库还是空的'}
                 </div>
-                <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                <p
+                  className="max-w-md text-xs leading-relaxed"
+                  style={{ color: 'var(--ab-muted)' }}
+                >
                   {hasActiveFilters
                     ? '可以清空部分筛选条件，或切换「去重聚合 / 逐次展开」查看全部记录。'
                     : 'Agent 发起 ask/push 附带的截图、HTML 原型、Markdown、表格与文档会自动沉淀于此；也可用 abench share 或右上角「直推产物」零阻塞上传。'}
@@ -1326,7 +1332,10 @@ export function ArtifactLibraryView({
                               {entry.title}
                             </span>
                             {entry.pinned && (
-                              <Pin className="h-3 w-3 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+                              <Pin
+                                className="h-3 w-3 shrink-0"
+                                style={{ color: 'var(--ab-accent)' }}
+                              />
                             )}
                             {entry.reference_count > 1 && (
                               <span
@@ -1370,7 +1379,8 @@ export function ArtifactLibraryView({
                               {adopt.label}
                             </span>
                             <span className="text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
-                              {ARTIFACT_SOURCE_GROUP_LABEL[entry.source_group] ?? entry.source_group}
+                              {ARTIFACT_SOURCE_GROUP_LABEL[entry.source_group] ??
+                                entry.source_group}
                             </span>
                           </div>
                         </td>
@@ -1602,7 +1612,9 @@ export function ArtifactLibraryView({
                         }}
                       >
                         <Columns2 className="h-3 w-3" />
-                        <span>{compareIds.includes(selectedEntry.id) ? '已加入对比' : '加入对比'}</span>
+                        <span>
+                          {compareIds.includes(selectedEntry.id) ? '已加入对比' : '加入对比'}
+                        </span>
                       </button>
                     )}
 
@@ -1672,17 +1684,17 @@ export function ArtifactLibraryView({
                 </div>
 
                 {/* 溯源上下文列表（支持跨轮次引用与一键跳回原提问） */}
-                <div
-                  className="border-t p-3.5"
-                  style={{ borderColor: 'var(--ab-border)' }}
-                >
+                <div className="border-t p-3.5" style={{ borderColor: 'var(--ab-border)' }}>
                   <div
                     className="mb-2 flex items-center justify-between text-xs font-semibold"
                     style={{ color: 'var(--ab-text)' }}
                   >
                     <span>引用与溯源上下文 ({selectedEntry.references.length})</span>
                     {selectedEntry.blob_id && (
-                      <span className="font-mono-tabular text-[0.72rem] font-normal" style={{ color: 'var(--ab-muted)' }}>
+                      <span
+                        className="font-mono-tabular text-[0.72rem] font-normal"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         {selectedEntry.blob_id.slice(0, 14)}
                       </span>
                     )}
@@ -1760,10 +1772,7 @@ export function ArtifactLibraryView({
                 </div>
 
                 {/* 元数据区 */}
-                <div
-                  className="border-t p-3.5 text-xs"
-                  style={{ borderColor: 'var(--ab-border)' }}
-                >
+                <div className="border-t p-3.5 text-xs" style={{ borderColor: 'var(--ab-border)' }}>
                   <div className="mb-2 font-semibold" style={{ color: 'var(--ab-text)' }}>
                     产物元数据
                   </div>
@@ -1775,7 +1784,10 @@ export function ArtifactLibraryView({
                     {selectedEntry.filename && (
                       <>
                         <dt style={{ color: 'var(--ab-muted)' }}>文件名</dt>
-                        <dd className="font-mono-tabular break-all" style={{ color: 'var(--ab-text)' }}>
+                        <dd
+                          className="font-mono-tabular break-all"
+                          style={{ color: 'var(--ab-text)' }}
+                        >
                           {selectedEntry.filename}
                         </dd>
                       </>
@@ -1850,7 +1862,10 @@ export function ArtifactLibraryView({
               className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             >
-              <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <div
+                className="flex items-center gap-2 font-semibold"
+                style={{ color: 'var(--ab-text)' }}
+              >
                 <Columns2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
                 <span>{compareItem.title}</span>
               </div>
@@ -1871,7 +1886,10 @@ export function ArtifactLibraryView({
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <Suspense
                 fallback={
-                  <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                  <div
+                    className="flex flex-1 items-center justify-center text-xs"
+                    style={{ color: 'var(--ab-muted)' }}
+                  >
                     正在加载对比舞台…
                   </div>
                 }
@@ -1920,7 +1938,10 @@ export function ArtifactLibraryView({
               className="flex items-center justify-between border-b px-4 py-3"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             >
-              <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <div
+                className="flex items-center gap-2 text-sm font-semibold"
+                style={{ color: 'var(--ab-text)' }}
+              >
                 <Upload className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
                 <span>直推独立产物（不占待审红点）</span>
               </div>

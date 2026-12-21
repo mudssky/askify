@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mudssky/agent-bench/internal/core"
 	_ "modernc.org/sqlite"
+
+	"github.com/mudssky/agent-bench/internal/core"
 )
 
 func TestNormalizeGitRemoteURLAndSanitizeRepoKey(t *testing.T) {
@@ -428,7 +429,7 @@ func TestStrategyACrossHostAntiStaleAndArchiveGuard(t *testing.T) {
 				Task: TaskNode{
 					DirName: "12-20-alpha", RelDir: "12-20-alpha",
 					Archived: false,
-					ID: "12-20-alpha", Name: "12-20-alpha", Title: "Alpha Zombie", Status: "in_progress",
+					ID:       "12-20-alpha", Name: "12-20-alpha", Title: "Alpha Zombie", Status: "in_progress",
 				},
 				ContentHash: "alpha-zombie", MtimeNs: 1000,
 			},
@@ -516,7 +517,7 @@ func TestStrategyASameHostOperationsTrusted(t *testing.T) {
 				Task: TaskNode{
 					DirName: "12-20-x", RelDir: "12-20-x",
 					Archived: false,
-					ID: "12-20-x", Name: "12-20-x", Title: "X Restored", Status: "in_progress",
+					ID:       "12-20-x", Name: "12-20-x", Title: "X Restored", Status: "in_progress",
 				},
 				ContentHash: "x3", MtimeNs: 4000,
 			},

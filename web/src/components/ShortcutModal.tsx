@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
 import { Keyboard, X } from 'lucide-react'
+import { useEffect } from 'react'
 import type { SubmitShortcut } from '../lib/types'
 
 interface ShortcutModalProps {
@@ -99,7 +99,10 @@ export function ShortcutModal({
           className="flex items-center justify-between border-b px-5 py-3.5"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
         >
-          <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+          <div
+            className="flex items-center gap-2 text-sm font-semibold"
+            style={{ color: 'var(--ab-text)' }}
+          >
             <Keyboard className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
             <span>快捷键速查</span>
           </div>
@@ -169,7 +172,11 @@ export function ShortcutModal({
                     <span className="flex shrink-0 items-center gap-1">
                       {item.keys.map((k, idx) =>
                         k === '或' || k === '–' ? (
-                          <span key={`${k}-${idx}`} className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                          <span
+                            key={`${k}-${idx}`}
+                            className="text-[0.79rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             {k}
                           </span>
                         ) : (

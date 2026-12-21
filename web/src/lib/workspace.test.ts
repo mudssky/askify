@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type {
+  WorkspaceRoadmap,
+  WorkspaceSpecReport,
+  WorkspaceSummary,
+  WorkspaceTaskNode,
+} from './types'
 import {
   ALL_WORKSPACES_ID,
   buildActiveFilterChips,
@@ -32,12 +38,6 @@ import {
   UNASSIGNED_FILTER_VALUE,
   upsertSyncProgressEvent,
 } from './workspace'
-import type {
-  WorkspaceRoadmap,
-  WorkspaceSpecReport,
-  WorkspaceSummary,
-  WorkspaceTaskNode,
-} from './types'
 
 describe('workspace observer helpers', () => {
   it('filters task tree while preserving parent nodes for matched children', () => {
@@ -280,9 +280,9 @@ describe('workspace observer helpers', () => {
     ]
 
     expect(getTaskUniqueKey(tasks[0])).not.toBe(getTaskUniqueKey(tasks[1]))
-    expect(
-      getSpecUniqueKey({ workspace_id: 'ws-a', rel_path: 'api.md' }),
-    ).not.toBe(getSpecUniqueKey({ workspace_id: 'ws-b', rel_path: 'api.md' }))
+    expect(getSpecUniqueKey({ workspace_id: 'ws-a', rel_path: 'api.md' })).not.toBe(
+      getSpecUniqueKey({ workspace_id: 'ws-b', rel_path: 'api.md' }),
+    )
 
     const cols = groupTasksIntoKanbanColumns(tasks, 'sitehub')
     expect(cols.find((c) => c.key === 'in_progress')?.items.map((t) => t.workspace_id)).toEqual([
@@ -386,10 +386,9 @@ describe('workspace observer helpers', () => {
       ['repo-a', 1],
     ])
     expect(facets.assignees.map((a) => a.value)).toContain(UNASSIGNED_FILTER_VALUE)
-    expect(extractTaskRepos({ external_id: 'team/app#42', repos: ['TEAM/APP', 'team/web'] })).toEqual([
-      'TEAM/APP',
-      'team/web',
-    ])
+    expect(
+      extractTaskRepos({ external_id: 'team/app#42', repos: ['TEAM/APP', 'team/web'] }),
+    ).toEqual(['TEAM/APP', 'team/web'])
     expect(
       extractTaskRepos({
         source_kind: 'fernflow',
@@ -404,11 +403,7 @@ describe('workspace observer helpers', () => {
     ).toEqual([])
 
     // Multi-repo filter matches external_id prefix case-insensitively
-    const byRepo = filterTasksMulti(
-      tasks,
-      { ...DEFAULT_TASK_FILTER, repos: ['TEAM/APP'] },
-      now,
-    )
+    const byRepo = filterTasksMulti(tasks, { ...DEFAULT_TASK_FILTER, repos: ['TEAM/APP'] }, now)
     expect(byRepo.map((t) => t.id)).toEqual(['42', '43'])
     const repoChips = buildActiveFilterChips({ ...DEFAULT_TASK_FILTER, repos: ['team/app'] })
     expect(repoChips).toEqual([
@@ -679,9 +674,11 @@ describe('workspace observer helpers', () => {
     expect(matched.map((t) => t.id)).toEqual(['roadmap'])
 
     const chips = buildActiveFilterChips(filter)
-    expect(chips.some((c) => c.dimension === 'milestone' && c.text === '里程碑: v0-3-review-and-roadmap')).toBe(
-      true,
-    )
+    expect(
+      chips.some(
+        (c) => c.dimension === 'milestone' && c.text === '里程碑: v0-3-review-and-roadmap',
+      ),
+    ).toBe(true)
 
     const persisted = normalizePersistedWorkspaceFilters({
       activePartition: 'local',

@@ -259,9 +259,7 @@ export function sortItemsByQueue(items: readonly Item[], queue: QueueConfig): It
         if (wa !== wb) {
           return wb - wa
         }
-        return queue.order === 'priority_fifo'
-          ? compareCreatedAsc(a, b)
-          : -compareCreatedAsc(a, b)
+        return queue.order === 'priority_fifo' ? compareCreatedAsc(a, b) : -compareCreatedAsc(a, b)
       }
       case 'fifo':
         return compareCreatedAsc(a, b)
@@ -277,13 +275,10 @@ export function sortItemsByQueue(items: readonly Item[], queue: QueueConfig): It
 /**
  * 将 SSE 推送的单条 Item 合并进本地列表并按队列规则重排。
  */
-export function upsertItem(
-  items: readonly Item[],
-  incoming: Item,
-  queue: QueueConfig,
-): Item[] {
+export function upsertItem(items: readonly Item[], incoming: Item, queue: QueueConfig): Item[] {
   const idx = items.findIndex((it) => it.id === incoming.id)
-  const next = idx >= 0 ? items.map((it) => (it.id === incoming.id ? incoming : it)) : [...items, incoming]
+  const next =
+    idx >= 0 ? items.map((it) => (it.id === incoming.id ? incoming : it)) : [...items, incoming]
   return sortItemsByQueue(next, queue)
 }
 
@@ -300,9 +295,7 @@ export function selectNextItemAfterDecision(
   if (!autoAdvance) {
     return decidedId
   }
-  const nextPending = sortedItems.find(
-    (it) => it.id !== decidedId && it.status === 'pending',
-  )
+  const nextPending = sortedItems.find((it) => it.id !== decidedId && it.status === 'pending')
   return nextPending ? nextPending.id : null
 }
 
@@ -322,10 +315,7 @@ export type ShortcutAction = 'approve' | 'reject' | null
  * - ctrl_enter 模式（默认防误触）：Ctrl/⌘ + Enter 通过；Ctrl/⌘ + Shift + Enter 打回修改；Enter 换行；
  * - enter 模式（高频极速连审）：Enter 直接通过；Shift + Enter 换行；Ctrl/⌘ + Shift + Enter 打回修改。
  */
-export function matchSubmitShortcut(
-  ev: KeyEventLike,
-  mode: SubmitShortcut,
-): ShortcutAction {
+export function matchSubmitShortcut(ev: KeyEventLike, mode: SubmitShortcut): ShortcutAction {
   if (ev.isComposing || ev.key !== 'Enter') {
     return null
   }

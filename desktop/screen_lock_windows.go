@@ -5,7 +5,7 @@ package main
 import "syscall"
 
 var (
-	user32DLL           = syscall.NewLazyDLL("user32.dll")
+	user32DLL            = syscall.NewLazyDLL("user32.dll")
 	procOpenInputDesktop = user32DLL.NewProc("OpenInputDesktop")
 	procCloseDesktop     = user32DLL.NewProc("CloseDesktop")
 )

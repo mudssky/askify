@@ -1,9 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
   filterSelectOptions,
-  stepEnabledOptionIndex,
   type SearchableSelectOption,
+  stepEnabledOptionIndex,
 } from '../lib/select'
 
 export type { SearchableSelectOption }
@@ -68,10 +76,7 @@ export function SearchableSelect({
     [options, value],
   )
 
-  const filteredOptions = useMemo(
-    () => filterSelectOptions(options, query),
-    [options, query],
-  )
+  const filteredOptions = useMemo(() => filterSelectOptions(options, query), [options, query])
 
   const pinnedCount = useMemo(() => {
     if (query.trim()) {
@@ -273,17 +278,18 @@ export function SearchableSelect({
                 <X className="h-3 w-3" />
               </button>
             )}
-            <span className="font-mono-tabular shrink-0 text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
-              {query.trim() ? `${filteredOptions.length}/${options.length}` : `${options.length} 项`}
+            <span
+              className="font-mono-tabular shrink-0 text-[0.75rem]"
+              style={{ color: 'var(--ab-muted)' }}
+            >
+              {query.trim()
+                ? `${filteredOptions.length}/${options.length}`
+                : `${options.length} 项`}
             </span>
           </div>
 
           {/* 选项滚动列表 */}
-          <div
-            id={listboxId}
-            role="listbox"
-            className="max-h-72 overflow-y-auto py-1"
-          >
+          <div id={listboxId} role="listbox" className="max-h-72 overflow-y-auto py-1">
             {filteredOptions.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-6 text-center text-xs">
                 <span style={{ color: 'var(--ab-muted)' }}>{emptyText}</span>
@@ -309,7 +315,8 @@ export function SearchableSelect({
               filteredOptions.map((opt, idx) => {
                 const isSelected = opt.value === value
                 const isHighlighted = idx === highlightIdx
-                const showPinnedDivider = pinnedCount > 0 && idx === pinnedCount - 1 && idx < filteredOptions.length - 1
+                const showPinnedDivider =
+                  pinnedCount > 0 && idx === pinnedCount - 1 && idx < filteredOptions.length - 1
                 return (
                   <div key={opt.value}>
                     <button
@@ -373,15 +380,14 @@ export function SearchableSelect({
                           </span>
                         )}
                         <span className="inline-flex h-3.5 w-3.5 items-center justify-center">
-                          {isSelected && <Check className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />}
+                          {isSelected && (
+                            <Check className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                          )}
                         </span>
                       </div>
                     </button>
                     {showPinnedDivider && (
-                      <div
-                        className="my-1 border-t"
-                        style={{ borderColor: 'var(--ab-rule)' }}
-                      />
+                      <div className="my-1 border-t" style={{ borderColor: 'var(--ab-rule)' }} />
                     )}
                   </div>
                 )
@@ -392,7 +398,11 @@ export function SearchableSelect({
           {footer && (
             <div
               className="border-t px-3 py-1.5 text-[0.79rem]"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: 'var(--ab-muted)',
+              }}
             >
               {footer}
             </div>

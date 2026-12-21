@@ -258,7 +258,10 @@ button:disabled {
   padding: 10px 12px;
   text-align: left;
   font-size: 0.92rem;
-  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    opacity 0.14s ease;
 }
 
 .ab-popup-shell:not(.ab-kbd-nav) .ab-opt-btn:hover:not(:disabled) {
@@ -498,22 +501,71 @@ button:disabled {
   font-weight: 500;
 }
 
+.ab-lightbox-tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.ab-lightbox-tool-btn,
+.ab-lightbox-pct-btn {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ab-border);
+  border-radius: 5px;
+  background: var(--ab-surface);
+  color: var(--ab-text);
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ab-lightbox-tool-btn {
+  min-width: 24px;
+  padding: 0 6px;
+}
+
+.ab-lightbox-pct-btn {
+  min-width: 44px;
+  padding: 0 6px;
+  font-family: var(--ab-font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.ab-lightbox-tool-btn:hover,
+.ab-lightbox-pct-btn:hover {
+  border-color: var(--ab-accent);
+  color: var(--ab-accent);
+}
+
 .ab-lightbox-body {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
   align-items: center;
   justify-content: center;
-  overflow: auto;
+  overflow: hidden;
   padding: 12px;
   background: var(--ab-canvas-well);
+  cursor: grab;
+  user-select: none;
+}
+
+.ab-lightbox-body--dragging {
+  cursor: grabbing;
 }
 
 .ab-lightbox-img {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 6px;
-  object-fit: contain;
+  max-width: none;
+  max-height: none;
+  border-radius: 4px;
+  transform-origin: center center;
+  opacity: 0;
+  will-change: transform;
 }
 
 .ab-note-toggle {

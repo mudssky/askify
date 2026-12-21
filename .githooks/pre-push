@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Pre-push hook (~1-3s warm cache): incremental Go lint against origin/main.
+# Corresponding CI gate: .github/workflows/ci.yml (go-check job).
+set -eu
+
+if ! command -v golangci-lint >/dev/null 2>&1; then
+  echo "pre-push: golangci-lint is required on PATH" >&2
+  exit 1
+fi
+
+if git rev-parse --verify origin/main >/dev/null 2>&1; then
+  golangci-lint run --new-from-merge-base=origin/main ./...
+else
+  golangci-lint run --new-from-rev=HEAD~1 ./...
+fi

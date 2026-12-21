@@ -16,7 +16,13 @@ export interface NavHistoryState {
   index: number
 }
 
-const VALID_TABS: readonly AppTab[] = ['workbench', 'history', 'artifacts', 'workspaces', 'settings']
+const VALID_TABS: readonly AppTab[] = [
+  'workbench',
+  'history',
+  'artifacts',
+  'workspaces',
+  'settings',
+]
 const VALID_WS_SUBS: readonly WorkspaceSubTab[] = ['tasks', 'roadmaps', 'specs', 'telemetry']
 
 export function isValidAppTab(raw: string | null | undefined): raw is AppTab {
@@ -47,7 +53,10 @@ export function normalizeAppRoute(route: AppRoute): AppRoute {
   return { tab: route.tab }
 }
 
-export function routesEqual(a: AppRoute | null | undefined, b: AppRoute | null | undefined): boolean {
+export function routesEqual(
+  a: AppRoute | null | undefined,
+  b: AppRoute | null | undefined,
+): boolean {
   if (!a || !b) {
     return false
   }

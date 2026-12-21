@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   cleanTaskSource,
   createTaskSource,
@@ -30,16 +30,16 @@ import {
   formatPollIntervalLabel,
   POLL_INTERVAL_PRESETS,
   summaryToTaskSourceDraft,
-  validateTaskSourceDraft,
   type TaskSourceFormDraft,
+  validateTaskSourceDraft,
 } from '../lib/taskSources'
-import { formatTaskTimestamp, getSourceDisplayLabel } from '../lib/workspace'
 import type {
   TaskBoardMappingConfig,
   TaskSourceKind,
   TaskSourceSummary,
   TaskSourceTestResult,
 } from '../lib/types'
+import { formatTaskTimestamp, getSourceDisplayLabel } from '../lib/workspace'
 
 interface TaskSourcesSectionProps {
   onWorkspacesChanged?: () => Promise<void>
@@ -103,9 +103,16 @@ const PLATFORM_OPTIONS: readonly {
  * - Token 仅在服务端持久化，对外列表仅展示脱敏状态（has_token）；
  * - 提供「测试连接」与「立即同步」即时诊断反馈。
  */
-export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: TaskSourcesSectionProps) {
+export function TaskSourcesSection({
+  onWorkspacesChanged,
+  hidden = false,
+}: TaskSourcesSectionProps) {
   const [sources, setSources] = useState<TaskSourceSummary[]>([])
-  const [supportedKinds, setSupportedKinds] = useState<TaskSourceKind[]>(['gitlab', 'gitea', 'github'])
+  const [supportedKinds, setSupportedKinds] = useState<TaskSourceKind[]>([
+    'gitlab',
+    'gitea',
+    'github',
+  ])
   const [defaultMapping, setDefaultMapping] = useState<TaskBoardMappingConfig>({})
   const [configured, setConfigured] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -265,7 +272,11 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
     }
   }
 
-  const handleClean = async (item: TaskSourceSummary, mode: 'prune_closed' | 'clear_all', resync = false) => {
+  const handleClean = async (
+    item: TaskSourceSummary,
+    mode: 'prune_closed' | 'clear_all',
+    resync = false,
+  ) => {
     setBusyId(item.id)
     try {
       const res = await cleanTaskSource(item.id, { mode, resync })
@@ -348,16 +359,22 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
       </div>
 
       <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-        将外部只读 Issue 同步进全局任务看板与抽屉（默认合并拉取「指派给我 + 我创建的」并去重，支持自定义标签→看板列映射与原链接跳转）。
-        Access Token 仅保存在服务端配置文件中，状态接口绝不回传明文凭据。
+        将外部只读 Issue 同步进全局任务看板与抽屉（默认合并拉取「指派给我 +
+        我创建的」并去重，支持自定义标签→看板列映射与原链接跳转）。 Access Token
+        仅保存在服务端配置文件中，状态接口绝不回传明文凭据。
       </p>
 
       {!configured ? (
         <div
           className="rounded-lg border p-3 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+          style={{
+            borderColor: 'var(--ab-border)',
+            background: 'var(--ab-raised)',
+            color: 'var(--ab-muted)',
+          }}
         >
-          当前服务端未启用外部任务源管理器（请确认使用新版 <code className="font-mono-tabular">abench serve</code>）。
+          当前服务端未启用外部任务源管理器（请确认使用新版{' '}
+          <code className="font-mono-tabular">abench serve</code>）。
         </div>
       ) : (
         <>
@@ -369,7 +386,8 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
             >
               <div>尚未配置任何外部任务源</div>
               <div className="mt-1 text-[0.79rem]">
-                点击右上角「新增任务源」接入 GitLab、Gitea / Forgejo 或 GitHub（仅需只读 Issue 权限 Token）。
+                点击右上角「新增任务源」接入 GitLab、Gitea / Forgejo 或 GitHub（仅需只读 Issue 权限
+                Token）。
               </div>
             </div>
           ) : (
@@ -388,7 +406,10 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem] font-semibold"
-                            style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+                            style={{
+                              background: 'var(--ab-accent-soft)',
+                              color: 'var(--ab-accent)',
+                            }}
                           >
                             {getSourceDisplayLabel(item.kind)}
                           </span>
@@ -398,7 +419,9 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                           <span
                             className="rounded-full px-2 py-0.5 text-[0.75rem]"
                             style={{
-                              background: item.enabled ? 'var(--ab-positive-bg)' : 'var(--ab-surface)',
+                              background: item.enabled
+                                ? 'var(--ab-positive-bg)'
+                                : 'var(--ab-surface)',
                               color: item.enabled ? 'var(--ab-positive)' : 'var(--ab-muted)',
                             }}
                           >
@@ -421,7 +444,9 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                           <span className="truncate">{item.base_url}</span>
                           <span>
                             范围:{' '}
-                            {item.scopes.includes('all') ? '项目/群组全部 Issue (all)' : item.scopes.join(' + ')}
+                            {item.scopes.includes('all')
+                              ? '项目/群组全部 Issue (all)'
+                              : item.scopes.join(' + ')}
                           </span>
                           {(item.project_ids?.length ?? 0) > 0 && (
                             <span>项目: {item.project_ids!.join(', ')}</span>
@@ -430,7 +455,9 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                             <span>群组: {item.group_ids!.join(', ')}</span>
                           )}
                           <span>已同步 {item.synced_tasks} 条任务</span>
-                          <span>同步频率: {formatPollIntervalLabel(item.poll_interval_seconds)}</span>
+                          <span>
+                            同步频率: {formatPollIntervalLabel(item.poll_interval_seconds)}
+                          </span>
                           {item.last_synced_at && (
                             <span>最近同步: {formatTaskTimestamp(item.last_synced_at)}</span>
                           )}
@@ -439,7 +466,10 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         {item.last_error && (
                           <div
                             className="mt-1 flex items-center gap-1.5 rounded px-2 py-1 text-[0.79rem]"
-                            style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+                            style={{
+                              background: 'var(--ab-negative-bg)',
+                              color: 'var(--ab-negative)',
+                            }}
                           >
                             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                             <span className="break-all">{item.last_error}</span>
@@ -687,25 +717,38 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         }
                       }}
                     />
-                    <span style={{ color: draft.scopeAll ? 'var(--ab-accent)' : 'var(--ab-text)', fontWeight: draft.scopeAll ? 600 : 400 }}>
+                    <span
+                      style={{
+                        color: draft.scopeAll ? 'var(--ab-accent)' : 'var(--ab-text)',
+                        fontWeight: draft.scopeAll ? 600 : 400,
+                      }}
+                    >
                       所选项目/群组内全部 Issue（适合多项目统计）
                     </span>
                   </label>
-                  <label className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}>
+                  <label
+                    className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
+                  >
                     <input
                       type="checkbox"
                       disabled={draft.scopeAll}
                       checked={!draft.scopeAll && draft.scopeAssignedToMe}
-                      onChange={(e) => setDraft((d) => ({ ...d, scopeAssignedToMe: e.target.checked }))}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, scopeAssignedToMe: e.target.checked }))
+                      }
                     />
                     <span>指派给我（assigned_to_me）</span>
                   </label>
-                  <label className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}>
+                  <label
+                    className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
+                  >
                     <input
                       type="checkbox"
                       disabled={draft.scopeAll}
                       checked={!draft.scopeAll && draft.scopeCreatedByMe}
-                      onChange={(e) => setDraft((d) => ({ ...d, scopeCreatedByMe: e.target.checked }))}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, scopeCreatedByMe: e.target.checked }))
+                      }
                     />
                     <span>我创建的（created_by_me）</span>
                   </label>
@@ -720,7 +763,8 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                 </div>
                 {draft.scopeAll && (
                   <div className="text-[0.79rem]" style={{ color: 'var(--ab-accent)' }}>
-                    已启用全项目拉取模式：请在下方「限定项目」或「限定群组」中填写一个或多个目标（逗号分隔，例如 <code className="font-mono-tabular">team/app-a, team/app-b</code>）。
+                    已启用全项目拉取模式：请在下方「限定项目」或「限定群组」中填写一个或多个目标（逗号分隔，例如{' '}
+                    <code className="font-mono-tabular">team/app-a, team/app-b</code>）。
                   </div>
                 )}
               </div>
@@ -736,7 +780,11 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                   className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
                 >
                   <span>高级范围与轮询设置（项目/群组/标签过滤、已关闭保留天数）</span>
-                  {showAdvanced ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {showAdvanced ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
                 </button>
                 {showAdvanced && (
                   <div
@@ -744,13 +792,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     style={{ borderColor: 'var(--ab-rule)' }}
                   >
                     <div>
-                      <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                      <label
+                        className="mb-1 block text-[0.79rem]"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         限定项目 / 仓库（可选，逗号分隔）
                       </label>
                       <input
                         type="text"
                         value={draft.projectIdsText}
-                        onChange={(e) => setDraft((d) => ({ ...d, projectIdsText: e.target.value }))}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, projectIdsText: e.target.value }))
+                        }
                         placeholder={currentPlatform.projectPlaceholder}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
@@ -761,7 +814,10 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                      <label
+                        className="mb-1 block text-[0.79rem]"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         {currentPlatform.groupLabel}
                       </label>
                       <input
@@ -778,13 +834,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                      <label
+                        className="mb-1 block text-[0.79rem]"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         限定标签过滤（可选，逗号分隔）
                       </label>
                       <input
                         type="text"
                         value={draft.filterLabelsText}
-                        onChange={(e) => setDraft((d) => ({ ...d, filterLabelsText: e.target.value }))}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, filterLabelsText: e.target.value }))
+                        }
                         placeholder="例如：bug, feat"
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
@@ -796,7 +857,10 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           同步已关闭天数（0=仅打开）
                         </label>
                         <input
@@ -805,7 +869,10 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                           max={365}
                           value={draft.includeClosedDays}
                           onChange={(e) =>
-                            setDraft((d) => ({ ...d, includeClosedDays: Number(e.target.value) || 0 }))
+                            setDraft((d) => ({
+                              ...d,
+                              includeClosedDays: Number(e.target.value) || 0,
+                            }))
                           }
                           className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                           style={{
@@ -816,7 +883,10 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           后台轮询间隔（秒，0=仅手动，默认 7200）
                         </label>
                         <input
@@ -851,7 +921,9 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                                 className="rounded border px-1.5 py-0.5 text-[0.72rem] transition-colors"
                                 style={{
                                   borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                                  background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                                  background: active
+                                    ? 'var(--ab-accent-soft)'
+                                    : 'var(--ab-surface)',
                                   color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
                                 }}
                               >
@@ -866,9 +938,13 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                       <input
                         type="checkbox"
                         checked={draft.includeSystemNotes}
-                        onChange={(e) => setDraft((d) => ({ ...d, includeSystemNotes: e.target.checked }))}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, includeSystemNotes: e.target.checked }))
+                        }
                       />
-                      <span>评论流（comments.md）包含 GitLab 系统操作记录（默认仅保留人工讨论评论）</span>
+                      <span>
+                        评论流（comments.md）包含 GitLab 系统操作记录（默认仅保留人工讨论评论）
+                      </span>
                     </label>
                   </div>
                 )}
@@ -888,17 +964,24 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                     <Tag className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
                     <span>标签 → 看板状态与优先级映射规则（留空使用系统默认）</span>
                   </span>
-                  {showMapping ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {showMapping ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
                 </button>
                 {showMapping && (
                   <div className="space-y-3 border-t p-3" style={{ borderColor: 'var(--ab-rule)' }}>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
                       <span style={{ color: 'var(--ab-muted)' }}>
-                        逗号分隔标签名（大小写不敏感，自动兼容 <code className="font-mono-tabular">status::doing</code> 等 scoped label）。
+                        逗号分隔标签名（大小写不敏感，自动兼容{' '}
+                        <code className="font-mono-tabular">status::doing</code> 等 scoped label）。
                       </span>
                       <button
                         type="button"
-                        onClick={() => setDraft((d) => applyDefaultMappingToDraft(d, defaultMapping))}
+                        onClick={() =>
+                          setDraft((d) => applyDefaultMappingToDraft(d, defaultMapping))
+                        }
                         className="rounded border px-2 py-0.5 text-[0.79rem] hover:opacity-85"
                         style={{
                           borderColor: 'var(--ab-border)',
@@ -912,13 +995,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           待办 / 规划中（todo）
                         </label>
                         <input
                           type="text"
                           value={draft.statusTodoText}
-                          onChange={(e) => setDraft((d) => ({ ...d, statusTodoText: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, statusTodoText: e.target.value }))
+                          }
                           placeholder="留空默认：todo, backlog, planned"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -929,13 +1017,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           进行中（in_progress）
                         </label>
                         <input
                           type="text"
                           value={draft.statusInProgressText}
-                          onChange={(e) => setDraft((d) => ({ ...d, statusInProgressText: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, statusInProgressText: e.target.value }))
+                          }
                           placeholder="留空默认：doing, in progress, wip"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -946,13 +1039,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           阻塞 / 待审（blocked）
                         </label>
                         <input
                           type="text"
                           value={draft.statusBlockedText}
-                          onChange={(e) => setDraft((d) => ({ ...d, statusBlockedText: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, statusBlockedText: e.target.value }))
+                          }
                           placeholder="留空默认：blocked, review, waiting"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -963,13 +1061,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           已完成（completed）
                         </label>
                         <input
                           type="text"
                           value={draft.statusCompletedText}
-                          onChange={(e) => setDraft((d) => ({ ...d, statusCompletedText: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, statusCompletedText: e.target.value }))
+                          }
                           placeholder="留空默认：done, completed, resolved"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -983,13 +1086,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
 
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           P0 紧急
                         </label>
                         <input
                           type="text"
                           value={draft.priorityP0Text}
-                          onChange={(e) => setDraft((d) => ({ ...d, priorityP0Text: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, priorityP0Text: e.target.value }))
+                          }
                           placeholder="p0, urgent"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -1000,13 +1108,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           P1 高
                         </label>
                         <input
                           type="text"
                           value={draft.priorityP1Text}
-                          onChange={(e) => setDraft((d) => ({ ...d, priorityP1Text: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, priorityP1Text: e.target.value }))
+                          }
                           placeholder="p1, high"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -1017,13 +1130,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           P2 中
                         </label>
                         <input
                           type="text"
                           value={draft.priorityP2Text}
-                          onChange={(e) => setDraft((d) => ({ ...d, priorityP2Text: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, priorityP2Text: e.target.value }))
+                          }
                           placeholder="p2, medium"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
@@ -1034,13 +1152,18 @@ export function TaskSourcesSection({ onWorkspacesChanged, hidden = false }: Task
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           P3 低
                         </label>
                         <input
                           type="text"
                           value={draft.priorityP3Text}
-                          onChange={(e) => setDraft((d) => ({ ...d, priorityP3Text: e.target.value }))}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, priorityP3Text: e.target.value }))
+                          }
                           placeholder="p3, low"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{

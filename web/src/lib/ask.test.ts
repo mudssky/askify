@@ -58,8 +58,16 @@ describe('rich ask shared helpers', () => {
             header: '布局',
             question: '采用哪套原型？',
             options: [
-              { key: 'card', label: '卡片', preview: { kind: 'image', ref_type: 'blob', ref: 'f-1' } },
-              { key: 'split', label: '分栏', preview: { kind: 'html', ref_type: 'blob', ref: 'd-2' } },
+              {
+                key: 'card',
+                label: '卡片',
+                preview: { kind: 'image', ref_type: 'blob', ref: 'f-1' },
+              },
+              {
+                key: 'split',
+                label: '分栏',
+                preview: { kind: 'html', ref_type: 'blob', ref: 'd-2' },
+              },
             ],
           },
         ],
@@ -84,7 +92,15 @@ describe('rich ask shared helpers', () => {
           auth: {
             selected: ['jwt'],
             note: 'Access Token 15m',
-            attachments: [{ kind: 'image', label: 'shot.png', ref_type: 'blob', ref: 'f-shot', asset_id: 'f-shot' }],
+            attachments: [
+              {
+                kind: 'image',
+                label: 'shot.png',
+                ref_type: 'blob',
+                ref: 'f-shot',
+                asset_id: 'f-shot',
+              },
+            ],
           },
         },
       },
@@ -95,7 +111,9 @@ describe('rich ask shared helpers', () => {
     expect(session.answers.auth).toEqual({
       selected: ['jwt'],
       note: 'Access Token 15m',
-      attachments: [{ kind: 'image', label: 'shot.png', ref_type: 'blob', ref: 'f-shot', asset_id: 'f-shot' }],
+      attachments: [
+        { kind: 'image', label: 'shot.png', ref_type: 'blob', ref: 'f-shot', asset_id: 'f-shot' },
+      ],
     })
     expect(countAnsweredQuestions(session.questions, session.answers)).toBe(1)
 
@@ -111,7 +129,12 @@ describe('rich ask shared helpers', () => {
         ask: {
           questions: [
             { id: 'auth', header: '认证', question: 'Q1', options: [{ key: 'jwt', label: 'JWT' }] },
-            { id: 'cache', header: '缓存', question: 'Q2', options: [{ key: '2g', label: '2 GB' }] },
+            {
+              id: 'cache',
+              header: '缓存',
+              question: 'Q2',
+              options: [{ key: '2g', label: '2 GB' }],
+            },
           ],
         },
       }),
@@ -176,7 +199,16 @@ describe('rich ask shared helpers', () => {
 
     // 简短单题走紧凑宽度，多题或富媒体按整组最大题放宽且不超过上限
     const shortW = computePreferredPopupWidth(
-      [{ id: 'q1', question: '继续吗？', options: [{ key: 'y', label: '继续' }, { key: 'n', label: '取消' }] }],
+      [
+        {
+          id: 'q1',
+          question: '继续吗？',
+          options: [
+            { key: 'y', label: '继续' },
+            { key: 'n', label: '取消' },
+          ],
+        },
+      ],
       makeAskItem({ title: '继续吗？' }),
     )
     const richW = computePreferredPopupWidth(

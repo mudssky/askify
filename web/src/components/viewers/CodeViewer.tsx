@@ -1,5 +1,3 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, WrapText } from 'lucide-react'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
 import c from 'highlight.js/lib/languages/c'
@@ -18,8 +16,10 @@ import sql from 'highlight.js/lib/languages/sql'
 import typescript from 'highlight.js/lib/languages/typescript'
 import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
-import { copyToClipboard } from '../../lib/clipboard'
+import { Check, Copy, WrapText } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { extractFileExtension } from '../../lib/artifacts'
+import { copyToClipboard } from '../../lib/clipboard'
 
 let registered = false
 function ensureLanguagesRegistered() {
@@ -204,7 +204,10 @@ export function CodeViewer({
         className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[0.75rem]"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
       >
-        <div className="font-mono-tabular flex items-center gap-2" style={{ color: 'var(--ab-muted)' }}>
+        <div
+          className="font-mono-tabular flex items-center gap-2"
+          style={{ color: 'var(--ab-muted)' }}
+        >
           <span>{lang ? lang.toUpperCase() : 'TEXT'}</span>
           <span>·</span>
           <span>{lineCount} 行</span>

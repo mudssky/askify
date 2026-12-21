@@ -143,7 +143,8 @@ export function summaryToTaskSourceDraft(summary: TaskSourceSummary): TaskSource
     includeClosedDays: summary.include_closed_days ?? 30,
     includeSystemNotes: Boolean(summary.include_system_notes),
     pollIntervalSeconds:
-      typeof summary.poll_interval_seconds === 'number' && Number.isFinite(summary.poll_interval_seconds)
+      typeof summary.poll_interval_seconds === 'number' &&
+      Number.isFinite(summary.poll_interval_seconds)
         ? summary.poll_interval_seconds
         : DEFAULT_POLL_INTERVAL_SECONDS,
     statusTodoText: formatCommaTokens(sl?.todo),
@@ -223,9 +224,7 @@ export function validateTaskSourceDraft(
 /**
  * 将表单草稿归一化为服务端 CRUD / 测试连接 API 载荷。
  */
-export function buildTaskSourceUpsertPayload(
-  draft: TaskSourceFormDraft,
-): TaskSourceUpsertPayload {
+export function buildTaskSourceUpsertPayload(draft: TaskSourceFormDraft): TaskSourceUpsertPayload {
   const scopes: string[] = []
   if (draft.scopeAll) {
     scopes.push('all')
@@ -250,7 +249,10 @@ export function buildTaskSourceUpsertPayload(
     if (rounded <= 0) {
       pollSeconds = 0
     } else {
-      pollSeconds = Math.max(MIN_POLL_INTERVAL_SECONDS, Math.min(MAX_POLL_INTERVAL_SECONDS, rounded))
+      pollSeconds = Math.max(
+        MIN_POLL_INTERVAL_SECONDS,
+        Math.min(MAX_POLL_INTERVAL_SECONDS, rounded),
+      )
     }
   }
 

@@ -27,6 +27,7 @@ import {
   saveAppearanceSettings,
 } from './lib/appearance'
 import {
+  type AskAnswersMap,
   buildAskDraftPayload,
   buildAskFeedbackPayload,
   buildNotePlaceholder,
@@ -39,12 +40,25 @@ import {
   initAskSessionState,
   isQuestionAnswered,
   mediaKindBadgeLabel,
+  type PointerCoord,
   questionHasRichMedia,
   stepOptionFocusIndex,
   uploadedBlobToMediaAsset,
-  type AskAnswersMap,
-  type PointerCoord,
 } from './lib/ask'
+import {
+  buildImageTransformCss,
+  clampOffset,
+  computeFitScale,
+  computeWheelScale,
+  formatScalePercent,
+  type ImageTransformState,
+  INITIAL_IMAGE_TRANSFORM,
+  PIXELATED_SCALE_THRESHOLD,
+  type Size2D,
+  stepScale,
+  toggleDoubleClickZoom,
+  zoomAtPoint,
+} from './lib/imageViewer'
 import { mergeSyncedSoundWithLocal } from './lib/preferences'
 import {
   claimSoundEvent,
@@ -53,12 +67,6 @@ import {
   saveSoundSettings,
   unlockAudioContext,
 } from './lib/sound'
-import {
-  isSafeExternalUrl,
-  parseRuntimeEnv,
-  resolveNumericShortcutIndex,
-  type RuntimeEmbedEnv,
-} from './lib/workbench'
 import type {
   AskOption,
   AskQuestion,
@@ -68,6 +76,12 @@ import type {
   ModeConfig,
   NoticeLevel,
 } from './lib/types'
+import {
+  isSafeExternalUrl,
+  parseRuntimeEnv,
+  type RuntimeEmbedEnv,
+  resolveNumericShortcutIndex,
+} from './lib/workbench'
 
 const NOTICE_AUTO_DISMISS_MS = 6000
 const NOTICE_TICK_MS = 50
@@ -81,11 +95,9 @@ const ICONS = {
   checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   alertTriangle:
     '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-  xCircle:
-    '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
-  messageSquare:
-    '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  messageSquare: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   externalLink:
     '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   sparkles:
@@ -244,6 +256,12 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   let readySentKey: string | null = null
   let loadGeneration = 0
   let countdownTimer: number | null = null
+  let lightboxActions: {
+    zoomStep: (dir: 'in' | 'out') => void
+    fit: () => void
+    actual: () => void
+    rotate: (delta: number) => void
+  } | null = null
   let askTimeoutTimer: number | null = null
   let autoCloseTimer: number | null = null
   let readyTimer: number | null = null
@@ -519,9 +537,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     let maxH = noticeMode ? 196 : 320
     const savedQIndex = state.qIndex
     try {
-      const count = !noticeMode && isAskInteractive() && state.questions.length > 0
-        ? state.questions.length
-        : 1
+      const count =
+        !noticeMode && isAskInteractive() && state.questions.length > 0 ? state.questions.length : 1
       for (let i = 0; i < count; i++) {
         if (count > 1) {
           state.qIndex = i
@@ -766,9 +783,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     const body = state.item?.summary || state.event?.body || ''
     const project = state.item?.project || state.event?.project || ''
     const targetItemId =
-      state.item?.id ||
-      state.event?.item_id ||
-      (state.event?.kind === 'item' ? state.event.id : '')
+      state.item?.id || state.event?.item_id || (state.event?.kind === 'item' ? state.event.id : '')
     const safeExternalUrl = isSafeExternalUrl(state.event?.url)
       ? (state.event?.url?.trim() ?? '')
       : ''
@@ -849,7 +864,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
     if (!noticeMode && state.item?.require_human) {
       tags.appendChild(el('span', 'ab-pill-urgent', '需真人拍板'))
-    } else if (!noticeMode && (state.item?.priority === 'urgent' || state.event?.priority === 'urgent')) {
+    } else if (
+      !noticeMode &&
+      (state.item?.priority === 'urgent' || state.event?.priority === 'urgent')
+    ) {
       tags.appendChild(el('span', 'ab-pill-urgent', '紧急'))
     }
 
@@ -1009,9 +1027,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             topRow.appendChild(el('span', 'ab-opt-label', opt.label))
             const previews = getEffectiveOptionPreviews(opt)
             if (previews.length > 0) {
-              topRow.appendChild(
-                el('span', 'ab-opt-kind', mediaKindBadgeLabel(previews[0].kind)),
-              )
+              topRow.appendChild(el('span', 'ab-opt-kind', mediaKindBadgeLabel(previews[0].kind)))
             }
             if (opt.recommended) {
               const rec = el('span', 'ab-opt-rec')
@@ -1047,11 +1063,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             atts.length > 0
           if (!showArea) {
             const toggleRow = el('div', 'ab-note-actions-row')
-            const toggleBtn = el(
-              'button',
-              'ab-note-toggle',
-              '+ 给本题加 Note 备注 / 贴图（N）',
-            )
+            const toggleBtn = el('button', 'ab-note-toggle', '+ 给本题加 Note 备注 / 贴图（N）')
             toggleBtn.type = 'button'
             toggleBtn.addEventListener('click', toggleNoteForCurrent)
             toggleRow.appendChild(toggleBtn)
@@ -1204,9 +1216,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       }
 
       if (!noticeMode && state.item && state.item.status !== 'pending') {
-        content.appendChild(
-          el('div', 'ab-banner-done', `该条目已处理（${state.item.status}）`),
-        )
+        content.appendChild(el('div', 'ab-banner-done', `该条目已处理（${state.item.status}）`))
       }
 
       if (state.errorMsg) {
@@ -1221,9 +1231,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         const hint = el(
           'span',
           'ab-footer-hint',
-          state.hovered
-            ? '已暂停倒计时'
-            : `${Math.ceil(state.remainingMs / 1000)}s 后自动收起`,
+          state.hovered ? '已暂停倒计时' : `${Math.ceil(state.remainingMs / 1000)}s 后自动收起`,
         )
         if (!measuring) {
           countdownHintEl = hint
@@ -1269,9 +1277,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           discussBtn.addEventListener('click', () => void handleDiscuss())
           leftActions.appendChild(discussBtn)
         } else {
-          leftActions.appendChild(
-            el('span', 'ab-footer-hint', '↑/↓ 切换 · Enter 确认 · 1–4 直选'),
-          )
+          leftActions.appendChild(el('span', 'ab-footer-hint', '↑/↓ 切换 · Enter 确认 · 1–4 直选'))
         }
         footer.appendChild(leftActions)
 
@@ -1351,28 +1357,275 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       }
     }
 
-    // 弹窗内图片灯箱遮罩（不弹出系统浏览器，按 Esc 或右上角按钮关闭）
+    // 弹窗内图片灯箱遮罩（不弹出系统浏览器，支持滚轮缩放、拖拽平移、旋转与快捷键）
+    if (!measuring) {
+      lightboxActions = null
+    }
     if (!measuring && state.lightbox) {
       const overlay = el('div', 'ab-lightbox-overlay')
       const head = el('div', 'ab-lightbox-head')
       head.appendChild(el('span', 'ab-lightbox-title', state.lightbox.label))
+
+      const tools = el('div', 'ab-lightbox-tools')
+      const zoomOutBtn = el('button', 'ab-lightbox-tool-btn', '−')
+      zoomOutBtn.type = 'button'
+      zoomOutBtn.title = '缩小 (-)'
+      const zoomPctBtn = el('button', 'ab-lightbox-pct-btn', '100%')
+      zoomPctBtn.type = 'button'
+      zoomPctBtn.title = '适应窗口 (0)'
+      const zoomInBtn = el('button', 'ab-lightbox-tool-btn', '+')
+      zoomInBtn.type = 'button'
+      zoomInBtn.title = '放大 (+)'
+      const actualBtn = el('button', 'ab-lightbox-tool-btn', '1:1')
+      actualBtn.type = 'button'
+      actualBtn.title = '1:1 原始像素 (1)'
+      const rotateBtn = el('button', 'ab-lightbox-tool-btn', '↻')
+      rotateBtn.type = 'button'
+      rotateBtn.title = '顺时针旋转 90° (R)'
       const closeLb = el('button', 'ab-close-btn')
       closeLb.type = 'button'
       closeLb.title = '关闭预览（Esc）'
       closeLb.appendChild(createIcon('x', 14))
       closeLb.addEventListener('click', () => {
         state.lightbox = null
+        lightboxActions = null
         render()
       })
-      head.appendChild(closeLb)
+      tools.append(zoomOutBtn, zoomPctBtn, zoomInBtn, actualBtn, rotateBtn, closeLb)
+      head.appendChild(tools)
       overlay.appendChild(head)
+
       const imgWrap = el('div', 'ab-lightbox-body')
       const fullImg = el('img', 'ab-lightbox-img')
       fullImg.src = state.lightbox.url
       fullImg.alt = state.lightbox.label
+      fullImg.draggable = false
       imgWrap.appendChild(fullImg)
       overlay.appendChild(imgWrap)
       shell.appendChild(overlay)
+
+      let lbTransform: ImageTransformState = { ...INITIAL_IMAGE_TRANSFORM }
+      let lbNatural: Size2D = { width: 0, height: 0 }
+      let lbFitMode = true
+      let lbDragging = false
+      let lbDragOrigin = { cx: 0, cy: 0, x: 0, y: 0 }
+
+      const getWrapSize = (): Size2D => {
+        const r = imgWrap.getBoundingClientRect()
+        return { width: r.width, height: r.height }
+      }
+
+      const syncImgStyle = (smooth: boolean) => {
+        fullImg.style.transition = smooth
+          ? 'transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+          : 'none'
+        fullImg.style.transform = buildImageTransformCss(lbTransform)
+        fullImg.style.imageRendering =
+          lbTransform.scale >= PIXELATED_SCALE_THRESHOLD ? 'pixelated' : 'auto'
+        zoomPctBtn.textContent = formatScalePercent(lbTransform.scale)
+      }
+
+      const fitLightbox = (smooth: boolean) => {
+        if (lbNatural.width <= 0 || lbNatural.height <= 0) {
+          return
+        }
+        const fit = computeFitScale(lbNatural, getWrapSize(), lbTransform.rotation, { padding: 12 })
+        lbFitMode = true
+        lbTransform = { ...lbTransform, scale: fit, x: 0, y: 0 }
+        syncImgStyle(smooth)
+      }
+
+      const zoomStepLightbox = (dir: 'in' | 'out') => {
+        if (lbNatural.width <= 0 || lbNatural.height <= 0) {
+          return
+        }
+        lbFitMode = false
+        const nextScale = stepScale(lbTransform.scale, dir)
+        const ratio = lbTransform.scale > 0 ? nextScale / lbTransform.scale : 1
+        const clamped = clampOffset(
+          lbTransform.x * ratio,
+          lbTransform.y * ratio,
+          nextScale,
+          lbNatural,
+          getWrapSize(),
+          lbTransform.rotation,
+          24,
+        )
+        lbTransform = { ...lbTransform, scale: nextScale, x: clamped.x, y: clamped.y }
+        syncImgStyle(true)
+      }
+
+      const actualLightbox = () => {
+        if (lbNatural.width <= 0 || lbNatural.height <= 0) {
+          return
+        }
+        lbFitMode = false
+        const clamped = clampOffset(0, 0, 1, lbNatural, getWrapSize(), lbTransform.rotation, 24)
+        lbTransform = { ...lbTransform, scale: 1, x: clamped.x, y: clamped.y }
+        syncImgStyle(true)
+      }
+
+      const rotateLightbox = (delta: number) => {
+        const nextRot = lbTransform.rotation + delta
+        if (lbFitMode && lbNatural.width > 0 && lbNatural.height > 0) {
+          const fit = computeFitScale(lbNatural, getWrapSize(), nextRot, { padding: 12 })
+          lbTransform = { ...lbTransform, rotation: nextRot, scale: fit, x: 0, y: 0 }
+        } else {
+          const clamped = clampOffset(
+            lbTransform.x,
+            lbTransform.y,
+            lbTransform.scale,
+            lbNatural,
+            getWrapSize(),
+            nextRot,
+            24,
+          )
+          lbTransform = { ...lbTransform, rotation: nextRot, x: clamped.x, y: clamped.y }
+        }
+        syncImgStyle(true)
+      }
+
+      const onImageReady = () => {
+        if (fullImg.naturalWidth <= 0 || fullImg.naturalHeight <= 0) {
+          return
+        }
+        lbNatural = { width: fullImg.naturalWidth, height: fullImg.naturalHeight }
+        fullImg.style.width = `${lbNatural.width}px`
+        fullImg.style.height = `${lbNatural.height}px`
+        fullImg.style.opacity = '1'
+        fitLightbox(false)
+      }
+
+      fullImg.addEventListener('load', onImageReady)
+      if (fullImg.complete && fullImg.naturalWidth > 0) {
+        queueMicrotask(onImageReady)
+      }
+
+      imgWrap.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault()
+          if (lbNatural.width <= 0 || lbNatural.height <= 0) {
+            return
+          }
+          const rect = imgWrap.getBoundingClientRect()
+          const nextScale = computeWheelScale(lbTransform.scale, e.deltaY, e.ctrlKey)
+          if (nextScale === lbTransform.scale) {
+            return
+          }
+          const zoomed = zoomAtPoint(
+            lbTransform,
+            nextScale,
+            e.clientX,
+            e.clientY,
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          )
+          const clamped = clampOffset(
+            zoomed.x,
+            zoomed.y,
+            zoomed.scale,
+            lbNatural,
+            { width: rect.width, height: rect.height },
+            zoomed.rotation,
+            24,
+          )
+          lbFitMode = false
+          lbTransform = { ...zoomed, x: clamped.x, y: clamped.y }
+          syncImgStyle(false)
+        },
+        { passive: false },
+      )
+
+      imgWrap.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || lbNatural.width <= 0) {
+          return
+        }
+        lbDragging = true
+        imgWrap.classList.add('ab-lightbox-body--dragging')
+        imgWrap.setPointerCapture(e.pointerId)
+        lbDragOrigin = { cx: e.clientX, cy: e.clientY, x: lbTransform.x, y: lbTransform.y }
+      })
+
+      imgWrap.addEventListener('pointermove', (e) => {
+        if (!lbDragging) {
+          return
+        }
+        const clamped = clampOffset(
+          lbDragOrigin.x + (e.clientX - lbDragOrigin.cx),
+          lbDragOrigin.y + (e.clientY - lbDragOrigin.cy),
+          lbTransform.scale,
+          lbNatural,
+          getWrapSize(),
+          lbTransform.rotation,
+          24,
+        )
+        if (clamped.x !== lbTransform.x || clamped.y !== lbTransform.y) {
+          lbFitMode = false
+          lbTransform = { ...lbTransform, x: clamped.x, y: clamped.y }
+          syncImgStyle(false)
+        }
+      })
+
+      const endDrag = (e: PointerEvent) => {
+        if (!lbDragging) {
+          return
+        }
+        lbDragging = false
+        imgWrap.classList.remove('ab-lightbox-body--dragging')
+        if (imgWrap.hasPointerCapture(e.pointerId)) {
+          imgWrap.releasePointerCapture(e.pointerId)
+        }
+      }
+      imgWrap.addEventListener('pointerup', endDrag)
+      imgWrap.addEventListener('pointercancel', endDrag)
+
+      imgWrap.addEventListener('dblclick', (e) => {
+        if (lbNatural.width <= 0 || lbNatural.height <= 0) {
+          return
+        }
+        const rect = imgWrap.getBoundingClientRect()
+        const fit = computeFitScale(
+          lbNatural,
+          { width: rect.width, height: rect.height },
+          lbTransform.rotation,
+          { padding: 12 },
+        )
+        const next = toggleDoubleClickZoom(
+          lbTransform,
+          fit,
+          e.clientX,
+          e.clientY,
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        )
+        const clamped = clampOffset(
+          next.x,
+          next.y,
+          next.scale,
+          lbNatural,
+          { width: rect.width, height: rect.height },
+          next.rotation,
+          24,
+        )
+        lbFitMode =
+          Math.abs(next.scale - fit) <= 0.02 && Math.abs(clamped.x) <= 2 && Math.abs(clamped.y) <= 2
+        lbTransform = { ...next, x: clamped.x, y: clamped.y }
+        syncImgStyle(true)
+      })
+
+      zoomOutBtn.addEventListener('click', () => zoomStepLightbox('out'))
+      zoomInBtn.addEventListener('click', () => zoomStepLightbox('in'))
+      zoomPctBtn.addEventListener('click', () => fitLightbox(true))
+      actualBtn.addEventListener('click', () => actualLightbox())
+      rotateBtn.addEventListener('click', () => rotateLightbox(90))
+
+      lightboxActions = {
+        zoomStep: zoomStepLightbox,
+        fit: () => fitLightbox(true),
+        actual: actualLightbox,
+        rotate: rotateLightbox,
+      }
     }
 
     return shell
@@ -1608,6 +1861,25 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
 
     if (state.lightbox) {
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault()
+        lightboxActions?.zoomStep('in')
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault()
+        lightboxActions?.zoomStep('out')
+      } else if (e.key === '0') {
+        e.preventDefault()
+        lightboxActions?.fit()
+      } else if (e.key === '1') {
+        e.preventDefault()
+        lightboxActions?.actual()
+      } else if (e.key === 'r') {
+        e.preventDefault()
+        lightboxActions?.rotate(90)
+      } else if (e.key === 'R') {
+        e.preventDefault()
+        lightboxActions?.rotate(-90)
+      }
       return
     }
 

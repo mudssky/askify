@@ -1,10 +1,4 @@
-import type {
-  ArtifactEntry,
-  ArtifactFacets,
-  Candidate,
-  Item,
-  MediaAsset,
-} from './types'
+import type { ArtifactEntry, ArtifactFacets, Candidate, Item, MediaAsset } from './types'
 
 export interface ArtifactCategoryChip {
   id: string
@@ -166,10 +160,7 @@ export interface ParsedDelimitedTable {
  * 纯 JS RFC-4180 CSV / TSV 解析器（支持 BOM、引号转义 `""`、单元格内换行与逗号/制表符自动探测）。
  * 零第三方依赖，保证点击普通 CSV/TSV 时不触发 Excel 解析块加载。
  */
-export function parseDelimitedText(
-  rawInput: string,
-  hintFilename?: string,
-): ParsedDelimitedTable {
+export function parseDelimitedText(rawInput: string, hintFilename?: string): ParsedDelimitedTable {
   const text = rawInput.replace(/^﻿/, '')
   const ext = extractFileExtension(hintFilename)
 
@@ -338,8 +329,8 @@ export function artifactEntryToCompareCandidate(entry: ArtifactEntry): Candidate
   const ref = isInline
     ? (entry.content ?? '')
     : isBlob
-      ? (entry.blob_id || entry.ref || '')
-      : (entry.ref || entry.preview_url || '')
+      ? entry.blob_id || entry.ref || ''
+      : entry.ref || entry.preview_url || ''
   return {
     id: entry.id,
     label: entry.title || entry.filename || entry.id,

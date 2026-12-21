@@ -1,4 +1,3 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowUp,
@@ -27,6 +26,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   applyDesktopUpdate,
   checkDesktopUpdate,
@@ -52,16 +52,8 @@ import {
   UI_FONT_PRESETS,
   UI_FONT_SCALE_OPTIONS,
 } from '../lib/appearance'
-import {
-  InterfaceAppearancePreview,
-  TypographyReadingPreview,
-} from './AppearancePreview'
-import { TaskSourcesSection } from './TaskSourcesSection'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
-import {
-  filterSettingsSections,
-  getAvailableSettingsSections,
-} from '../lib/settingsSearch'
+import { filterSettingsSections, getAvailableSettingsSections } from '../lib/settingsSearch'
 import {
   BUILTIN_SOUND_PRESETS,
   playSoundCue,
@@ -92,6 +84,8 @@ import type {
   ThemeName,
   UiDensity,
 } from '../lib/types'
+import { InterfaceAppearancePreview, TypographyReadingPreview } from './AppearancePreview'
+import { TaskSourcesSection } from './TaskSourcesSection'
 
 interface SettingsViewProps {
   mode: ModeConfig
@@ -135,7 +129,11 @@ function windowLifecycleLabel(st: DesktopWindowLifecycleState | undefined): {
   }
 }
 
-const POPUP_POSITION_GRID: readonly { value: DesktopPopupPosition; short: string; label: string }[] = [
+const POPUP_POSITION_GRID: readonly {
+  value: DesktopPopupPosition
+  short: string
+  label: string
+}[] = [
   { value: 'top-left', short: '左上', label: '屏幕左上角' },
   { value: 'top-center', short: '顶中', label: '屏幕顶部居中' },
   { value: 'top-right', short: '右上', label: '屏幕右上角' },
@@ -157,7 +155,7 @@ function formatCacheBytes(bytes: number | undefined): string {
 
 function popupPositionLabel(pos: DesktopPopupPosition | undefined): string {
   const found = POPUP_POSITION_GRID.find((cell) => cell.value === pos)
-  return found ? found.label : pos ?? '未设置'
+  return found ? found.label : (pos ?? '未设置')
 }
 
 interface PopupPositionPickerProps {
@@ -305,10 +303,7 @@ export function SettingsView({
     [allSettingsSections, settingsQuery],
   )
 
-  const visibleSectionIds = useMemo(
-    () => new Set(tocSections.map((s) => s.id)),
-    [tocSections],
-  )
+  const visibleSectionIds = useMemo(() => new Set(tocSections.map((s) => s.id)), [tocSections])
 
   // 根据设置搜索词实时显隐对应设置区块，避免卸载子表单导致未保存草稿丢失
   useLayoutEffect(() => {
@@ -410,7 +405,10 @@ export function SettingsView({
       if (!enabled) {
         emitToast('已关闭本机勿扰模式，恢复弹窗接收', 'positive')
       } else if (durationMinutes > 0) {
-        emitToast(`已开启本机勿扰（${durationMinutes / 60} 小时后自动恢复，不影响其他设备）`, 'positive')
+        emitToast(
+          `已开启本机勿扰（${durationMinutes / 60} 小时后自动恢复，不影响其他设备）`,
+          'positive',
+        )
       } else {
         emitToast('已开启本机勿扰（直到手动关闭，不影响其他设备）', 'positive')
       }
@@ -528,7 +526,11 @@ export function SettingsView({
 
   const handleSaveCacheMaxMB = async (mbOverride?: number) => {
     const parsed = mbOverride ?? Number.parseInt(cacheMaxMBInput.trim(), 10)
-    if (!Number.isFinite(parsed) || parsed < MIN_DESKTOP_CACHE_MB || parsed > MAX_DESKTOP_CACHE_MB) {
+    if (
+      !Number.isFinite(parsed) ||
+      parsed < MIN_DESKTOP_CACHE_MB ||
+      parsed > MAX_DESKTOP_CACHE_MB
+    ) {
       emitToast(`缓存上限需在 ${MIN_DESKTOP_CACHE_MB}–${MAX_DESKTOP_CACHE_MB} MB 之间`, 'negative')
       return
     }
@@ -595,7 +597,10 @@ export function SettingsView({
       setDesktopStatus(next)
       const u = next.update
       if (u?.status === 'available') {
-        emitToast(`发现桌面端新版（${u.latest_version || '最新构建'}），可一键更新并重启`, 'positive')
+        emitToast(
+          `发现桌面端新版（${u.latest_version || '最新构建'}），可一键更新并重启`,
+          'positive',
+        )
       } else if (u?.status === 'up_to_date') {
         emitToast('当前桌面端已是最新版本', 'info')
       } else if (u?.status === 'unavailable') {
@@ -738,7 +743,10 @@ export function SettingsView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ background: 'var(--ab-surface)' }}>
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      style={{ background: 'var(--ab-surface)' }}
+    >
       {/* 顶部吸顶设置搜索栏（全屏宽窄屏通用，输入关键字瞬间过滤设置区块与右侧目录） */}
       <div
         className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5 sm:px-8"
@@ -803,7 +811,8 @@ export function SettingsView({
               className="font-mono-tabular rounded-full border px-2 py-0.5"
               style={{
                 borderColor: tocSections.length > 0 ? 'var(--ab-accent)' : 'var(--ab-negative)',
-                background: tocSections.length > 0 ? 'var(--ab-accent-soft)' : 'var(--ab-negative-bg)',
+                background:
+                  tocSections.length > 0 ? 'var(--ab-accent-soft)' : 'var(--ab-negative-bg)',
                 color: tocSections.length > 0 ? 'var(--ab-accent)' : 'var(--ab-negative)',
               }}
             >
@@ -859,17 +868,18 @@ export function SettingsView({
         })}
       </nav>
 
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto px-5 py-6 sm:px-8"
-      >
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-5 py-6 sm:px-8">
         <div className="mx-auto flex max-w-5xl items-start gap-8">
           {/* 左侧主设置内容流 */}
           <div className="min-w-0 flex-1 space-y-6 pb-16">
             {settingsQuery.trim() && tocSections.length === 0 && (
               <div
                 className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center text-xs"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-raised)',
+                  color: 'var(--ab-muted)',
+                }}
               >
                 <div>未找到与「{settingsQuery.trim()}」匹配的设置区块</div>
                 <button
@@ -891,7 +901,8 @@ export function SettingsView({
                 路由策略、队列调度与外观音效设置
               </h1>
               <p className="mt-1 text-xs" style={{ color: 'var(--ab-muted)' }}>
-                路由、队列与自定义音效配置会实时同步至中心控制面并持久化写入 config.json，跨设备打开自动一致。
+                路由、队列与自定义音效配置会实时同步至中心控制面并持久化写入
+                config.json，跨设备打开自动一致。
               </p>
 
               {/* 服务端运行状态概览 */}
@@ -901,7 +912,10 @@ export function SettingsView({
                   style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
                 >
                   <div className="p-3" style={{ background: 'var(--ab-raised)' }}>
-                    <div className="flex items-center gap-1.5 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                    <div
+                      className="flex items-center gap-1.5 text-[0.79rem]"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
                       <Database className="h-3.5 w-3.5" />
                       <span>数据库引擎</span>
                     </div>
@@ -910,7 +924,10 @@ export function SettingsView({
                     </div>
                   </div>
                   <div className="p-3" style={{ background: 'var(--ab-raised)' }}>
-                    <div className="flex items-center gap-1.5 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                    <div
+                      className="flex items-center gap-1.5 text-[0.79rem]"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
                       <HardDrive className="h-3.5 w-3.5" />
                       <span>资产存储</span>
                     </div>
@@ -920,7 +937,10 @@ export function SettingsView({
                     </div>
                   </div>
                   <div className="p-3" style={{ background: 'var(--ab-raised)' }}>
-                    <div className="flex items-center gap-1.5 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                    <div
+                      className="flex items-center gap-1.5 text-[0.79rem]"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
                       <Shield className="h-3.5 w-3.5" />
                       <span>访问鉴权</span>
                     </div>
@@ -932,7 +952,9 @@ export function SettingsView({
                     <div className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                       控制面版本
                     </div>
-                    <div className="font-mono-tabular mt-1 text-sm font-semibold">{health.version}</div>
+                    <div className="font-mono-tabular mt-1 text-sm font-semibold">
+                      {health.version}
+                    </div>
                   </div>
                 </section>
               )}
@@ -1019,13 +1041,17 @@ export function SettingsView({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 font-semibold">
-                            <Download className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                            <Download
+                              className="h-3.5 w-3.5"
+                              style={{ color: 'var(--ab-accent)' }}
+                            />
                             <span>桌面端程序更新</span>
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.79rem] font-normal"
                               style={{ background: 'var(--ab-surface)', color: 'var(--ab-muted)' }}
                             >
-                              {desktopStatus.desktop_version || desktopStatus.update.current_version}
+                              {desktopStatus.desktop_version ||
+                                desktopStatus.update.current_version}
                               {desktopStatus.desktop_sha256
                                 ? ` · ${desktopStatus.desktop_sha256.slice(0, 8)}`
                                 : ''}
@@ -1061,11 +1087,15 @@ export function SettingsView({
                               {desktopStatus.update.notes}
                             </p>
                           )}
-                          {desktopStatus.update.status === 'error' && desktopStatus.update.error && (
-                            <p className="mt-1 text-[0.82rem]" style={{ color: 'var(--ab-negative)' }}>
-                              {desktopStatus.update.error}
-                            </p>
-                          )}
+                          {desktopStatus.update.status === 'error' &&
+                            desktopStatus.update.error && (
+                              <p
+                                className="mt-1 text-[0.82rem]"
+                                style={{ color: 'var(--ab-negative)' }}
+                              >
+                                {desktopStatus.update.error}
+                              </p>
+                            )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2">
@@ -1085,7 +1115,9 @@ export function SettingsView({
                               color: 'var(--ab-text)',
                             }}
                           >
-                            <RefreshCw className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                            <RefreshCw
+                              className={`h-3 w-3 ${checkingUpdate ? 'animate-spin' : ''}`}
+                            />
                             <span>{checkingUpdate ? '检查中…' : '检查更新'}</span>
                           </button>
 
@@ -1117,7 +1149,10 @@ export function SettingsView({
                                 : `正在下载新版桌面端（${desktopStatus.update.progress ?? 0}%）…`}
                             </span>
                             {desktopStatus.update.size ? (
-                              <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                              <span
+                                className="font-mono-tabular"
+                                style={{ color: 'var(--ab-muted)' }}
+                              >
                                 {formatCacheBytes(desktopStatus.update.downloaded_bytes ?? 0)} /{' '}
                                 {formatCacheBytes(desktopStatus.update.size)}
                               </span>
@@ -1232,8 +1267,12 @@ export function SettingsView({
                             </span>
                           )}
                         </div>
-                        <p className="text-[0.82rem] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-                          优先复用本机运行中的 <code className="font-mono-tabular">abench serve</code>
+                        <p
+                          className="text-[0.82rem] leading-relaxed"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          优先复用本机运行中的{' '}
+                          <code className="font-mono-tabular">abench serve</code>
                           ；未启动时自动在桌面进程内拉起本地控制面，零外部依赖。
                         </p>
                         <div
@@ -1274,7 +1313,10 @@ export function SettingsView({
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 font-semibold">
-                          <HardDrive className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                          <HardDrive
+                            className="h-3.5 w-3.5"
+                            style={{ color: 'var(--ab-accent)' }}
+                          />
                           <span>本地内容寻址磁盘缓存（SHA-256 LRU）</span>
                         </div>
                         <button
@@ -1304,9 +1346,12 @@ export function SettingsView({
                                 已用 <strong>{formatCacheBytes(used)}</strong> /{' '}
                                 {formatCacheBytes(max)}（{pct}%）
                               </span>
-                              <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                                {desktopStatus.cache.entry_count} 项 · 命中 {desktopStatus.cache.hits} / 未命中{' '}
-                                {desktopStatus.cache.misses}
+                              <span
+                                className="font-mono-tabular"
+                                style={{ color: 'var(--ab-muted)' }}
+                              >
+                                {desktopStatus.cache.entry_count} 项 · 命中{' '}
+                                {desktopStatus.cache.hits} / 未命中 {desktopStatus.cache.misses}
                               </span>
                             </div>
                             <div
@@ -1374,7 +1419,9 @@ export function SettingsView({
                                 className="font-mono-tabular h-6 rounded border px-2 text-[0.79rem] transition-colors disabled:opacity-50"
                                 style={{
                                   borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                                  background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                                  background: active
+                                    ? 'var(--ab-accent-soft)'
+                                    : 'var(--ab-surface)',
                                   color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
                                 }}
                               >
@@ -1412,7 +1459,8 @@ export function SettingsView({
                   </div>
 
                   <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-                    自绘 AlwaysOnTop 浮窗绕过系统免打扰静默；单选 Ask（1–4 项）可直接点选或按数字键 1–4
+                    自绘 AlwaysOnTop 浮窗绕过系统免打扰静默；单选 Ask（1–4 项）可直接点选或按数字键
+                    1–4
                     极速回执，其余条目点击直达主窗。浮窗提示音自动跟随下方「提示音效」配置，并与主窗自动去重。
                   </p>
 
@@ -1521,7 +1569,8 @@ export function SettingsView({
                         <div>
                           <div className="font-semibold">单向通知弹窗位置</div>
                           <div className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                            当前：{popupPositionLabel(desktopStatus.notify_popup_position)}（默认贴角）
+                            当前：{popupPositionLabel(desktopStatus.notify_popup_position)}
+                            （默认贴角）
                           </div>
                         </div>
                         <button
@@ -1540,7 +1589,11 @@ export function SettingsView({
                         </button>
                       </div>
                       <PopupPositionPicker
-                        value={desktopStatus.notify_popup_position || desktopStatus.popup_position || 'bottom-right'}
+                        value={
+                          desktopStatus.notify_popup_position ||
+                          desktopStatus.popup_position ||
+                          'bottom-right'
+                        }
                         disabled={desktopSaving}
                         onChange={(pos) =>
                           void handleDesktopPrefPatch(
@@ -1641,7 +1694,10 @@ export function SettingsView({
                         )}
                       </div>
                     </div>
-                    <p className="text-[0.79rem] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                    <p
+                      className="text-[0.79rem] leading-relaxed"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
                       离开工位或投屏前可一键开启本机勿扰（也可从系统托盘右键切换），仅本机静默且自动退出多设备抢占，不影响你在其他电脑正常弹窗；系统锁屏时桌面端也会自动静默不弹置顶窗。
                     </p>
                   </div>
@@ -1680,7 +1736,9 @@ export function SettingsView({
                               color: 'var(--ab-muted)',
                             }}
                           >
-                            <RefreshCw className={`h-3 w-3 ${routingSaving ? 'animate-spin' : ''}`} />
+                            <RefreshCw
+                              className={`h-3 w-3 ${routingSaving ? 'animate-spin' : ''}`}
+                            />
                             <span>刷新设备</span>
                           </button>
                         </div>
@@ -1689,8 +1747,16 @@ export function SettingsView({
                       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {(
                           [
-                            ['follow_active', '自动跟随最近活跃', '最近操作的桌面端自动接收，跳过勿扰/锁屏设备'],
-                            ['single_device', '手动锁定单台设备', '仅指定的一台电脑弹窗，其他桌面端静默'],
+                            [
+                              'follow_active',
+                              '自动跟随最近活跃',
+                              '最近操作的桌面端自动接收，跳过勿扰/锁屏设备',
+                            ],
+                            [
+                              'single_device',
+                              '手动锁定单台设备',
+                              '仅指定的一台电脑弹窗，其他桌面端静默',
+                            ],
                             ['mute_all', '全局静音', '所有桌面端暂停置顶弹窗'],
                             ['all_devices', '全部设备', '所有未勿扰且未锁屏的桌面端均弹窗'],
                           ] as readonly [DesktopPopupRoutingMode, string, string][]
@@ -1727,7 +1793,10 @@ export function SettingsView({
                               >
                                 {label}
                               </div>
-                              <div className="mt-0.5 text-[0.75rem] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                              <div
+                                className="mt-0.5 text-[0.75rem] leading-snug"
+                                style={{ color: 'var(--ab-muted)' }}
+                              >
                                 {desc}
                               </div>
                             </button>
@@ -1737,12 +1806,19 @@ export function SettingsView({
 
                       {/* 在线桌面端列表 */}
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                        <div
+                          className="flex items-center justify-between text-[0.79rem]"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
                           <span>
-                            在线桌面端（{desktopStatus.popup_routing?.devices?.length ?? 0} 台 · WebUI 不参与桌面互斥抢占）
+                            在线桌面端（{desktopStatus.popup_routing?.devices?.length ?? 0} 台 ·
+                            WebUI 不参与桌面互斥抢占）
                           </span>
                           {desktopStatus.popup_routing?.effective_device_name && (
-                            <span className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
+                            <span
+                              className="font-mono-tabular"
+                              style={{ color: 'var(--ab-accent)' }}
+                            >
                               当前接收：{desktopStatus.popup_routing.effective_device_name}
                             </span>
                           )}
@@ -1767,14 +1843,18 @@ export function SettingsView({
                                 key={dev.device_id}
                                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2"
                                 style={{
-                                  borderColor: isEffective ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  borderColor: isEffective
+                                    ? 'var(--ab-accent)'
+                                    : 'var(--ab-border)',
                                   background: 'var(--ab-surface)',
                                 }}
                               >
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <Monitor
                                     className="h-3.5 w-3.5 shrink-0"
-                                    style={{ color: isEffective ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
+                                    style={{
+                                      color: isEffective ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                    }}
                                   />
                                   <span className="font-medium" style={{ color: 'var(--ab-text)' }}>
                                     {dev.name}
@@ -1782,20 +1862,29 @@ export function SettingsView({
                                   {isSelf && (
                                     <span
                                       className="rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
-                                      style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+                                      style={{
+                                        background: 'var(--ab-accent-soft)',
+                                        color: 'var(--ab-accent)',
+                                      }}
                                     >
                                       本机
                                     </span>
                                   )}
                                   {dev.os && (
-                                    <span className="font-mono-tabular text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
+                                    <span
+                                      className="font-mono-tabular text-[0.75rem]"
+                                      style={{ color: 'var(--ab-muted)' }}
+                                    >
                                       {dev.os}
                                     </span>
                                   )}
                                   {dev.dnd_active && (
                                     <span
                                       className="rounded-full px-1.5 py-0.5 text-[0.72rem]"
-                                      style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
+                                      style={{
+                                        background: 'var(--ab-warning-bg)',
+                                        color: 'var(--ab-warning)',
+                                      }}
                                     >
                                       勿扰中
                                     </span>
@@ -1803,7 +1892,10 @@ export function SettingsView({
                                   {dev.locked && (
                                     <span
                                       className="rounded-full px-1.5 py-0.5 text-[0.72rem]"
-                                      style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                                      style={{
+                                        background: 'var(--ab-raised)',
+                                        color: 'var(--ab-muted)',
+                                      }}
                                     >
                                       已锁屏
                                     </span>
@@ -1811,7 +1903,10 @@ export function SettingsView({
                                   {isEffective && (
                                     <span
                                       className="rounded-full px-1.5 py-0.5 text-[0.72rem] font-medium"
-                                      style={{ background: 'var(--ab-positive-bg)', color: 'var(--ab-positive)' }}
+                                      style={{
+                                        background: 'var(--ab-positive-bg)',
+                                        color: 'var(--ab-positive)',
+                                      }}
                                     >
                                       接收弹窗中
                                     </span>
@@ -1876,7 +1971,10 @@ export function SettingsView({
                     </button>
                   </div>
                   <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-                    默认采用「常驻极速」不释放主窗 WebView，确保从托盘随时秒开。若本机内存较吃紧，可按需开启闲置或关闭即释放——后台纯 Go 托盘、SSE 监听、系统通知与置顶弹窗全程照常工作，重新打开主窗会自动恢复上次所在页面。
+                    默认采用「常驻极速」不释放主窗
+                    WebView，确保从托盘随时秒开。若本机内存较吃紧，可按需开启闲置或关闭即释放——后台纯
+                    Go 托盘、SSE
+                    监听、系统通知与置顶弹窗全程照常工作，重新打开主窗会自动恢复上次所在页面。
                   </p>
 
                   {/* WebView 存活状态条 */}
@@ -1892,7 +1990,10 @@ export function SettingsView({
                         <div
                           key={label}
                           className="flex items-center justify-between rounded-lg border px-3 py-2"
-                          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-raised)',
+                          }}
                         >
                           <span style={{ color: 'var(--ab-muted)' }}>{label}</span>
                           <span
@@ -1923,11 +2024,7 @@ export function SettingsView({
                   <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
                     {(
                       [
-                        [
-                          'keep',
-                          '常驻极速（默认）',
-                          '关闭到托盘仅隐藏不销毁，重新打开零等待。',
-                        ],
+                        ['keep', '常驻极速（默认）', '关闭到托盘仅隐藏不销毁，重新打开零等待。'],
                         [
                           'idle',
                           '闲置自动释放',
@@ -1960,10 +2057,16 @@ export function SettingsView({
                             background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
                           }}
                         >
-                          <div className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
+                          <div
+                            className="text-xs font-semibold"
+                            style={{ color: 'var(--ab-text)' }}
+                          >
                             {title}
                           </div>
-                          <div className="text-[0.79rem] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                          <div
+                            className="text-[0.79rem] leading-snug"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             {desc}
                           </div>
                         </button>
@@ -2101,7 +2204,10 @@ export function SettingsView({
                           }}
                         >
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
+                            <span
+                              className="text-xs font-semibold"
+                              style={{ color: 'var(--ab-text)' }}
+                            >
                               {name}
                             </span>
                             <span className="flex items-center gap-1">
@@ -2115,7 +2221,10 @@ export function SettingsView({
                               />
                             </span>
                           </div>
-                          <span className="text-[0.79rem] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                          <span
+                            className="text-[0.79rem] leading-snug"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             {desc}
                           </span>
                         </button>
@@ -2166,7 +2275,10 @@ export function SettingsView({
                 </div>
 
                 {/* 2. 主强调色预设 + 界面密度 + 减弱动效 */}
-                <div className="grid grid-cols-1 gap-3 border-t pt-3.5 md:grid-cols-3" style={{ borderColor: 'var(--ab-rule)' }}>
+                <div
+                  className="grid grid-cols-1 gap-3 border-t pt-3.5 md:grid-cols-3"
+                  style={{ borderColor: 'var(--ab-rule)' }}
+                >
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
                       主强调色预设
@@ -2202,7 +2314,10 @@ export function SettingsView({
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
                       界面信息密度
                     </div>
-                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                    <div
+                      className="inline-flex items-center rounded-md border p-0.5"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
                       {(
                         [
                           ['comfortable', '标准舒适'],
@@ -2236,7 +2351,10 @@ export function SettingsView({
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
                       动效与粒子特效
                     </div>
-                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                    <div
+                      className="inline-flex items-center rounded-md border p-0.5"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
                       {(
                         [
                           ['system', '跟随系统'],
@@ -2269,12 +2387,18 @@ export function SettingsView({
                 </div>
 
                 {/* 3. 默认侧栏形态 & 截图画布默认底色 */}
-                <div className="grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2" style={{ borderColor: 'var(--ab-rule)' }}>
+                <div
+                  className="grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2"
+                  style={{ borderColor: 'var(--ab-rule)' }}
+                >
                   <div>
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
                       默认侧栏形态（更改后同步生效）
                     </div>
-                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                    <div
+                      className="inline-flex items-center rounded-md border p-0.5"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
                       {(
                         [
                           ['rail', '极窄图标轨'],
@@ -2287,7 +2411,9 @@ export function SettingsView({
                           <button
                             key={navKey}
                             type="button"
-                            onClick={() => patchAppearance({ defaultNavState: navKey as NavRailState })}
+                            onClick={() =>
+                              patchAppearance({ defaultNavState: navKey as NavRailState })
+                            }
                             className="rounded px-2.5 py-1 text-[0.79rem] transition-colors"
                             style={{
                               background: active ? 'var(--ab-surface)' : 'transparent',
@@ -2306,7 +2432,10 @@ export function SettingsView({
                     <div className="mb-1.5 font-medium" style={{ color: 'var(--ab-muted)' }}>
                       截图对比画布默认底色
                     </div>
-                    <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}>
+                    <div
+                      className="inline-flex items-center rounded-md border p-0.5"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
                       {(
                         [
                           ['auto', '随主题'],
@@ -2386,7 +2515,10 @@ export function SettingsView({
                           >
                             {opt.label}
                           </div>
-                          <div className="mt-0.5 text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
+                          <div
+                            className="mt-0.5 text-[0.75rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
                             {opt.desc}
                           </div>
                         </button>
@@ -2550,7 +2682,9 @@ export function SettingsView({
                           value={appearance.customUiFont}
                           onChange={(e) =>
                             patchAppearance({
-                              customUiFont: e.target.value.replace(/[\r\n\t;"'{}<>\\]/g, '').slice(0, 64),
+                              customUiFont: e.target.value
+                                .replace(/[\r\n\t;"'{}<>\\]/g, '')
+                                .slice(0, 64),
                             })
                           }
                           onBlur={(e) =>
@@ -2578,11 +2712,17 @@ export function SettingsView({
                               className="rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
                               style={{
                                 borderColor:
-                                  appearance.customUiFont === fname ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  appearance.customUiFont === fname
+                                    ? 'var(--ab-accent)'
+                                    : 'var(--ab-border)',
                                 background:
-                                  appearance.customUiFont === fname ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                                  appearance.customUiFont === fname
+                                    ? 'var(--ab-accent-soft)'
+                                    : 'var(--ab-raised)',
                                 color:
-                                  appearance.customUiFont === fname ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                  appearance.customUiFont === fname
+                                    ? 'var(--ab-accent)'
+                                    : 'var(--ab-muted)',
                               }}
                             >
                               {fname}
@@ -2629,7 +2769,9 @@ export function SettingsView({
                           value={appearance.customMonoFont}
                           onChange={(e) =>
                             patchAppearance({
-                              customMonoFont: e.target.value.replace(/[\r\n\t;"'{}<>\\]/g, '').slice(0, 64),
+                              customMonoFont: e.target.value
+                                .replace(/[\r\n\t;"'{}<>\\]/g, '')
+                                .slice(0, 64),
                             })
                           }
                           onBlur={(e) =>
@@ -2657,11 +2799,17 @@ export function SettingsView({
                               className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
                               style={{
                                 borderColor:
-                                  appearance.customMonoFont === fname ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  appearance.customMonoFont === fname
+                                    ? 'var(--ab-accent)'
+                                    : 'var(--ab-border)',
                                 background:
-                                  appearance.customMonoFont === fname ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                                  appearance.customMonoFont === fname
+                                    ? 'var(--ab-accent-soft)'
+                                    : 'var(--ab-raised)',
                                 color:
-                                  appearance.customMonoFont === fname ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                  appearance.customMonoFont === fname
+                                    ? 'var(--ab-accent)'
+                                    : 'var(--ab-muted)',
                               }}
                             >
                               {fname}
@@ -2718,7 +2866,10 @@ export function SettingsView({
                       <div className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
                         {title}
                       </div>
-                      <div className="mt-1 text-[0.82rem] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                      <div
+                        className="mt-1 text-[0.82rem] leading-snug"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         {desc}
                       </div>
                     </button>
@@ -2763,7 +2914,9 @@ export function SettingsView({
                       onSoundSettingsChange({ ...soundSettings, enabled: e.target.checked })
                     }
                   />
-                  <span>{soundSettings.enabled ? '本机已开启（仅本机）' : '本机已静音（仅本机）'}</span>
+                  <span>
+                    {soundSettings.enabled ? '本机已开启（仅本机）' : '本机已静音（仅本机）'}
+                  </span>
                 </label>
               </div>
 
@@ -2789,7 +2942,12 @@ export function SettingsView({
                       onPointerUp={(e) => {
                         const vol = Number((e.currentTarget as HTMLInputElement).value) / 100
                         if (vol > 0) {
-                          playSoundCue('step', { ...soundSettings, volume: vol }, draft.sounds, true)
+                          playSoundCue(
+                            'step',
+                            { ...soundSettings, volume: vol },
+                            draft.sounds,
+                            true,
+                          )
                         }
                       }}
                       onKeyUp={(e) => {
@@ -2801,13 +2959,21 @@ export function SettingsView({
                         ) {
                           const vol = Number((e.currentTarget as HTMLInputElement).value) / 100
                           if (vol > 0) {
-                            playSoundCue('step', { ...soundSettings, volume: vol }, draft.sounds, true)
+                            playSoundCue(
+                              'step',
+                              { ...soundSettings, volume: vol },
+                              draft.sounds,
+                              true,
+                            )
                           }
                         }
                       }}
                       className="flex-1"
                     />
-                    <span className="font-mono-tabular w-9 text-right" style={{ color: 'var(--ab-muted)' }}>
+                    <span
+                      className="font-mono-tabular w-9 text-right"
+                      style={{ color: 'var(--ab-muted)' }}
+                    >
                       {Math.round(soundSettings.volume * 100)}%
                     </span>
                   </div>
@@ -2861,10 +3027,16 @@ export function SettingsView({
                               className="mt-0.5"
                             />
                             <span>
-                              <span className="block font-semibold" style={{ color: 'var(--ab-text)' }}>
+                              <span
+                                className="block font-semibold"
+                                style={{ color: 'var(--ab-text)' }}
+                              >
                                 {slot.label}
                               </span>
-                              <span className="mt-0.5 block text-[0.79rem] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                              <span
+                                className="mt-0.5 block text-[0.79rem] leading-snug"
+                                style={{ color: 'var(--ab-muted)' }}
+                              >
                                 {slot.desc}
                               </span>
                             </span>
@@ -2872,7 +3044,9 @@ export function SettingsView({
 
                           <button
                             type="button"
-                            onClick={() => playSoundCue(slot.cue, soundSettings, draft.sounds, true)}
+                            onClick={() =>
+                              playSoundCue(slot.cue, soundSettings, draft.sounds, true)
+                            }
                             className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[0.79rem] font-medium transition-colors hover:opacity-85"
                             style={{
                               borderColor: 'var(--ab-control)',
@@ -2992,8 +3166,16 @@ export function SettingsView({
                 {(
                   [
                     ['manual', '人工审阅 (manual)', '新条目进入队列等待真人确认'],
-                    ['auto', '全自动规则 (auto)', '自动勾选推荐项或按预设文本回复（尊重 --require-human）'],
-                    ['supervisor', '主 Agent 托管 (supervisor)', '保持 pending 由主 Agent 订阅代答或升级转人工'],
+                    [
+                      'auto',
+                      '全自动规则 (auto)',
+                      '自动勾选推荐项或按预设文本回复（尊重 --require-human）',
+                    ],
+                    [
+                      'supervisor',
+                      '主 Agent 托管 (supervisor)',
+                      '保持 pending 由主 Agent 订阅代答或升级转人工',
+                    ],
                   ] as const
                 ).map(([key, title, desc]) => {
                   const active = draft.default_mode === key
@@ -3001,7 +3183,9 @@ export function SettingsView({
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setDraft((prev) => ({ ...prev, default_mode: key as RoutingMode }))}
+                      onClick={() =>
+                        setDraft((prev) => ({ ...prev, default_mode: key as RoutingMode }))
+                      }
                       className="rounded-lg border p-3 text-left transition-colors"
                       style={{
                         borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
@@ -3011,7 +3195,10 @@ export function SettingsView({
                       <div className="text-xs font-semibold" style={{ color: 'var(--ab-text)' }}>
                         {title}
                       </div>
-                      <div className="mt-1 text-[0.82rem] leading-snug" style={{ color: 'var(--ab-muted)' }}>
+                      <div
+                        className="mt-1 text-[0.82rem] leading-snug"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
                         {desc}
                       </div>
                     </button>
@@ -3021,7 +3208,10 @@ export function SettingsView({
 
               <div className="mt-4 space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label
+                    className="mb-1 block text-xs font-medium"
+                    style={{ color: 'var(--ab-muted)' }}
+                  >
                     全自动默认答复指令（auto_reply）
                   </label>
                   <input
@@ -3081,7 +3271,9 @@ export function SettingsView({
                       color: 'var(--ab-text)',
                     }}
                   >
-                    <option value="priority_fifo">优先级降序 + 先到先得（推荐，避免早到的 Agent 饿死）</option>
+                    <option value="priority_fifo">
+                      优先级降序 + 先到先得（推荐，避免早到的 Agent 饿死）
+                    </option>
                     <option value="priority_lifo">优先级降序 + 最新优先</option>
                     <option value="fifo">纯先到先得（FIFO）</option>
                     <option value="lifo">纯最新优先（LIFO）</option>
@@ -3161,9 +3353,13 @@ export function SettingsView({
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-xs font-semibold">AGENTS.md / CLAUDE.md 极简接入提示词（2 行）</span>
+                  <span className="text-xs font-semibold">
+                    AGENTS.md / CLAUDE.md 极简接入提示词（2 行）
+                  </span>
                   <p className="mt-0.5 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                    平时不占上下文，Agent 调用时按需执行 <code className="font-mono-tabular">abench guide</code> 获取与当前版本一致的命令示例与等待策略。
+                    平时不占上下文，Agent 调用时按需执行{' '}
+                    <code className="font-mono-tabular">abench guide</code>{' '}
+                    获取与当前版本一致的命令示例与等待策略。
                   </p>
                 </div>
                 <button
