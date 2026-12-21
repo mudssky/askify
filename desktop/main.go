@@ -229,7 +229,8 @@ func main() {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		Windows: application.WindowsOptions{
-			AdditionalBrowserArgs: []string{"--autoplay-policy=no-user-gesture-required"},
+			DisableQuitOnLastWindowClosed: true,
+			AdditionalBrowserArgs:         []string{"--autoplay-policy=no-user-gesture-required"},
 		},
 		Assets: application.AssetOptions{
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +268,17 @@ func main() {
 	// macOS 点击 Dock 图标时立即恢复隐藏或已释放的主窗口。
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(_ *application.ApplicationEvent) {
 		showMainWindow("", nil)
+	})
+
+	// Windows 系统从休眠/挂起唤醒时自动释放失效的后台 WebView2 或重建已掉线的可见窗口，防止次日恢复黑屏。
+	app.Event.OnApplicationEvent(events.Common.SystemDidWake, func(_ *application.ApplicationEvent) {
+		mc.OnSystemWake()
+	})
+	app.Event.OnApplicationEvent(events.Windows.APMResumeSuspend, func(_ *application.ApplicationEvent) {
+		mc.OnSystemWake()
+	})
+	app.Event.OnApplicationEvent(events.Windows.APMResumeAutomatic, func(_ *application.ApplicationEvent) {
+		mc.OnSystemWake()
 	})
 
 	// 应用启动后主动检查并申请系统通知权限（macOS UserNotifications 必需）。
@@ -332,6 +344,22 @@ func main() {
 		}
 		showMainWindow(ctrl.SetupURL(), nil)
 	}
+	rebuildMain := func() {
+		snap := ctrl.Snapshot()
+		if snap.State == desktop.StateConnected {
+			mc.Rebuild(ctrl.GatewayURL() + "/")
+			return
+		}
+		mc.Rebuild(ctrl.SetupURL())
+	}
+	restartApp := func() {
+		go func() {
+			if err := ctrl.RestartSelf(); err != nil {
+				log.Printf("restart agent-bench failed: %v", err)
+				ctrl.SendLocalNotification("ab-restart-error", "重启 agent-bench 失败", err.Error())
+			}
+		}()
+	}
 	quitApp := func() {
 		quitting.Store(true)
 		app.Quit()
@@ -340,7 +368,7 @@ func main() {
 	pc := newPopupController(app, ctrl, &mainWinPtr, &quitting)
 	popupCtrl.Store(pc)
 
-	tc := newTrayController(app, ctrl, openMain, openSetup, quitApp)
+	tc := newTrayController(app, ctrl, openMain, openSetup, rebuildMain, restartApp, quitApp)
 	trayCtrl.Store(tc)
 
 	if err := app.Run(); err != nil {

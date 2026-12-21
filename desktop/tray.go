@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,13 +14,15 @@ import (
 )
 
 type trayController struct {
-	app        *application.App
-	ctrl       *desktop.Controller
-	tray       *application.SystemTray
-	menu       *application.Menu
-	openMain   func()
-	openSetup  func()
-	quitApp    func()
+	app         *application.App
+	ctrl        *desktop.Controller
+	tray        *application.SystemTray
+	menu        *application.Menu
+	openMain    func()
+	openSetup   func()
+	rebuildMain func()
+	restartApp  func()
+	quitApp     func()
 
 	mu             sync.Mutex
 	statusItem     *application.MenuItem
@@ -38,6 +41,8 @@ func newTrayController(
 	ctrl *desktop.Controller,
 	openMain func(),
 	openSetup func(),
+	rebuildMain func(),
+	restartApp func(),
 	quitApp func(),
 ) *trayController {
 	tray := app.SystemTray.New()
@@ -49,13 +54,15 @@ func newTrayController(
 	}
 
 	tc := &trayController{
-		app:       app,
-		ctrl:      ctrl,
-		tray:      tray,
-		menu:      app.NewMenu(),
-		openMain:  openMain,
-		openSetup: openSetup,
-		quitApp:   quitApp,
+		app:         app,
+		ctrl:        ctrl,
+		tray:        tray,
+		menu:        app.NewMenu(),
+		openMain:    openMain,
+		openSetup:   openSetup,
+		rebuildMain: rebuildMain,
+		restartApp:  restartApp,
+		quitApp:     quitApp,
 	}
 
 	tc.statusItem = tc.menu.Add("agent-bench · 初始化中").SetEnabled(false)
@@ -132,6 +139,11 @@ func newTrayController(
 			tc.Update(tc.ctrl.Snapshot())
 		}()
 	})
+	toolsSub.Add("重建主窗口（修复黑屏/白屏）").OnClick(func(_ *application.Context) {
+		if tc.rebuildMain != nil {
+			tc.rebuildMain()
+		}
+	})
 	toolsSub.Add("释放后台 WebView 内存").OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.RequestReleaseMemory("all")
@@ -147,6 +159,11 @@ func newTrayController(
 
 	tc.menu.AddSeparator()
 
+	tc.menu.Add("重启 agent-bench").OnClick(func(_ *application.Context) {
+		if tc.restartApp != nil {
+			tc.restartApp()
+		}
+	})
 	tc.menu.Add("退出 agent-bench").OnClick(func(_ *application.Context) {
 		tc.quitApp()
 	})
@@ -180,14 +197,57 @@ func (tc *trayController) switchToRemote() {
 func (tc *trayController) handleUpdateClick() {
 	snap := tc.ctrl.Snapshot()
 	if snap.Update.Status == desktop.UpdateStatusAvailable {
-		_, _ = tc.ctrl.StartApplyUpdate()
+		st, err := tc.ctrl.StartApplyUpdate()
+		if err != nil {
+			tc.ctrl.SendLocalNotification("ab-update-error", "启动更新失败", err.Error())
+			return
+		}
+		ver := strings.TrimSpace(st.LatestVersion)
+		if ver == "" {
+			ver = "最新版本"
+		}
+		tc.ctrl.SendLocalNotification(
+			"ab-update-downloading",
+			"正在更新 agent-bench",
+			fmt.Sprintf("正在后台下载 %s，校验通过后会自动替换并重启。", ver),
+		)
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	st, err := tc.ctrl.CheckForUpdate(ctx)
-	if err == nil && st.Status == desktop.UpdateStatusAvailable {
-		tc.openSetup()
+	if err != nil || st.Status == desktop.UpdateStatusError {
+		msg := strings.TrimSpace(st.Error)
+		if msg == "" && err != nil {
+			msg = err.Error()
+		}
+		tc.ctrl.SendLocalNotification("ab-update-check-error", "检查桌面端更新失败", msg)
+		return
+	}
+	switch st.Status {
+	case desktop.UpdateStatusAvailable:
+		ver := strings.TrimSpace(st.LatestVersion)
+		if ver == "" {
+			ver = "新版本"
+		}
+		body := fmt.Sprintf("检测到 %s，再次点击托盘「发现新版 · 点击更新并重启」即可自动下载并重启（不依赖窗口界面）。", ver)
+		if notes := strings.TrimSpace(st.Notes); notes != "" {
+			body = fmt.Sprintf("检测到 %s：%s（再次点击托盘更新项即可自动更新并重启）", ver, notes)
+		}
+		tc.ctrl.SendLocalNotification("ab-update-available", "发现 agent-bench 桌面端新版", body)
+	case desktop.UpdateStatusUpToDate:
+		ver := strings.TrimSpace(st.CurrentVersion)
+		if ver == "" {
+			ver = "当前版本"
+		}
+		tc.ctrl.SendLocalNotification("ab-update-uptodate", "桌面端已是最新版本", fmt.Sprintf("当前版本 %s 与服务端一致。", ver))
+	case desktop.UpdateStatusUnavailable:
+		msg := strings.TrimSpace(st.Error)
+		if msg == "" {
+			msg = "服务端暂未发布适用于当前平台的桌面端安装包。"
+		}
+		tc.ctrl.SendLocalNotification("ab-update-unavailable", "暂无可用更新包", msg)
 	}
 }
 
@@ -294,7 +354,11 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		if tc.updateItem != nil {
 			switch snap.Update.Status {
 			case desktop.UpdateStatusAvailable:
-				tc.updateItem.SetLabel("发现新版 · 点击更新并重启")
+				if ver := strings.TrimSpace(snap.Update.LatestVersion); ver != "" {
+					tc.updateItem.SetLabel(fmt.Sprintf("发现新版（%s）· 点击更新并重启", ver))
+				} else {
+					tc.updateItem.SetLabel("发现新版 · 点击更新并重启")
+				}
 				tc.updateItem.SetEnabled(true)
 			case desktop.UpdateStatusDownloading:
 				tc.updateItem.SetLabel(fmt.Sprintf("正在下载更新（%d%%）…", snap.Update.Progress))
@@ -307,6 +371,9 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 				tc.updateItem.SetEnabled(false)
 			case desktop.UpdateStatusUpToDate:
 				tc.updateItem.SetLabel("检查桌面端更新（已是最新）")
+				tc.updateItem.SetEnabled(true)
+			case desktop.UpdateStatusError:
+				tc.updateItem.SetLabel("检查更新失败 · 点击重试")
 				tc.updateItem.SetEnabled(true)
 			default:
 				tc.updateItem.SetLabel("检查桌面端更新")

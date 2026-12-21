@@ -194,3 +194,94 @@ func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
 		t.Fatalf("expected up_to_date after applying update, got err=%v st=%+v", err, st)
 	}
 }
+
+func TestDesktopRestartSelfAndGatewayEndpoint(t *testing.T) {
+	if got := stripRestartArgs([]string{"--minimized", "--wait-pid", "99", "--mode=remote", "-minimized=true"}, true); !slices.Equal(got, []string{"--mode=remote"}) {
+		t.Fatalf("stripRestartArgs mismatch: got %+v", got)
+	}
+
+	fakeExe := filepath.Join(t.TempDir(), "agent-bench-desktop")
+	if err := os.WriteFile(fakeExe, []byte("stub"), 0o755); err != nil {
+		t.Fatalf("write stub exe: %v", err)
+	}
+
+	cfg := core.DefaultConfig()
+	cfg.Desktop.Mode = core.DesktopModeLocal
+	cfg.Desktop.CacheDir = filepath.Join(t.TempDir(), "cache")
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+
+	var restartCalled atomic.Bool
+	spawnCh := make(chan []string, 2)
+	notifyCh := make(chan NotificationEvent, 2)
+
+	ctrl := NewController(Options{
+		ConfigPath: cfgPath,
+		DataDir:    t.TempDir(),
+		Version:    "0.2.0-dev",
+		OnNotify: func(ev NotificationEvent) {
+			notifyCh <- ev
+		},
+		OnRequestRestart: func() {
+			restartCalled.Store(true)
+		},
+	})
+	ctrl.mu.Lock()
+	ctrl.selfExePath = fakeExe
+	ctrl.spawnRestart = func(exePath string, args []string) error {
+		spawnCh <- append([]string{exePath}, args...)
+		return nil
+	}
+	ctrl.mu.Unlock()
+
+	// 本地通知回调即使在未连远端/无弹窗时也能送达
+	ctrl.SendLocalNotification("ab-update-test", "测试标题", "测试内容")
+	select {
+	case ev := <-notifyCh:
+		if ev.ID != "ab-update-test" || ev.Title != "测试标题" {
+			t.Fatalf("unexpected local notification: %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for SendLocalNotification")
+	}
+
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("ctrl.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = ctrl.Shutdown(context.Background()) })
+
+	gw := ctrl.GatewayURL()
+	req, err := http.NewRequest(http.MethodPost, gw+"/_desktop/api/restart", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", gw)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST /_desktop/api/restart: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("expected 202 from /_desktop/api/restart, got %d", resp.StatusCode)
+	}
+
+	select {
+	case spawned := <-spawnCh:
+		if len(spawned) == 0 || spawned[0] != fakeExe || !slices.Contains(spawned, "--wait-pid") {
+			t.Fatalf("unexpected restart spawn args: %+v", spawned)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for RestartSelf spawn")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && !restartCalled.Load() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !restartCalled.Load() {
+		t.Fatal("expected OnRequestRestart to fire after RestartSelf")
+	}
+}

@@ -118,6 +118,10 @@ func validateBinaryHeader(goos string, header []byte) error {
 }
 
 func stripWaitPIDArgs(args []string) []string {
+	return stripRestartArgs(args, false)
+}
+
+func stripRestartArgs(args []string, stripMinimized bool) []string {
 	out := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -128,9 +132,75 @@ func stripWaitPIDArgs(args []string) []string {
 		if strings.HasPrefix(a, "--wait-pid=") || strings.HasPrefix(a, "-wait-pid=") {
 			continue
 		}
+		if stripMinimized && (a == "--minimized" || a == "-minimized" ||
+			strings.HasPrefix(a, "--minimized=") || strings.HasPrefix(a, "-minimized=")) {
+			continue
+		}
 		out = append(out, a)
 	}
 	return out
+}
+
+// SendLocalNotification 绕过远端弹窗路由与勿扰策略，向当前系统发送桌面端自身的状态反馈通知
+//（如手动在托盘检查更新、更新失败或重启失败，确保 WebView 黑屏时仍有清晰反馈）。
+func (c *Controller) SendLocalNotification(id, title, body string) {
+	if c == nil {
+		return
+	}
+	c.mu.RLock()
+	cb := c.onNotify
+	c.mu.RUnlock()
+	if cb == nil {
+		return
+	}
+	cb(NotificationEvent{
+		ID:    strings.TrimSpace(id),
+		Title: strings.TrimSpace(title),
+		Body:  strings.TrimSpace(body),
+	})
+}
+
+// RestartSelf 拉起一个带 --wait-pid 的新桌面进程并请求当前进程优雅退出（用于托盘一键重启与黑屏恢复）。
+func (c *Controller) RestartSelf() error {
+	if c == nil {
+		return errors.New("desktop controller is nil")
+	}
+	c.mu.RLock()
+	exePath := strings.TrimSpace(c.selfExePath)
+	spawnFn := c.spawnRestart
+	restartFn := c.onRequestRestart
+	c.mu.RUnlock()
+
+	if exePath == "" {
+		detected, err := os.Executable()
+		if err != nil || strings.TrimSpace(detected) == "" {
+			return fmt.Errorf("无法定位当前桌面端可执行文件路径: %w", err)
+		}
+		if resolved, rErr := filepath.EvalSymlinks(detected); rErr == nil && resolved != "" {
+			detected = resolved
+		}
+		exePath = detected
+	}
+
+	launchArgs := append(stripRestartArgs(os.Args[1:], true), "--wait-pid", strconv.Itoa(os.Getpid()))
+	if err := c.launchSelfProcess(exePath, launchArgs, spawnFn); err != nil {
+		return fmt.Errorf("拉起新进程失败: %w", err)
+	}
+	if restartFn != nil {
+		time.AfterFunc(150*time.Millisecond, func() {
+			restartFn()
+		})
+	}
+	return nil
+}
+
+func (c *Controller) launchSelfProcess(exePath string, launchArgs []string, spawnFn func(string, []string) error) error {
+	if spawnFn != nil {
+		return spawnFn(exePath, launchArgs)
+	}
+	cmd := exec.Command(exePath, launchArgs...)
+	cmd.Dir = filepath.Dir(exePath)
+	return cmd.Start()
 }
 
 func (c *Controller) initSelfBinaryInfo() {
@@ -386,6 +456,7 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		st.Status = UpdateStatusError
 		st.Error = err.Error()
 		c.setUpdateState(st)
+		c.SendLocalNotification("ab-update-error", "agent-bench 更新失败", err.Error())
 		return err
 	}
 
@@ -536,17 +607,9 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 	cleanupTmp = false
 
 	launchArgs := append(stripWaitPIDArgs(os.Args[1:]), "--wait-pid", strconv.Itoa(os.Getpid()))
-	if spawnFn != nil {
-		if err := spawnFn(exePath, launchArgs); err != nil {
-			// 新文件已就位，但拉起失败时尝试回滚或提示手动重启
-			return fail(fmt.Errorf("已替换为新版文件，但自动拉起失败（请手动重新打开程序）: %w", err))
-		}
-	} else {
-		cmd := exec.Command(exePath, launchArgs...)
-		cmd.Dir = filepath.Dir(exePath)
-		if err := cmd.Start(); err != nil {
-			return fail(fmt.Errorf("已替换为新版文件，但自动拉起失败（请手动重新打开程序）: %w", err))
-		}
+	if err := c.launchSelfProcess(exePath, launchArgs, spawnFn); err != nil {
+		// 新文件已就位，但拉起失败时提示手动重启
+		return fail(fmt.Errorf("已替换为新版文件，但自动拉起失败（请手动重新打开程序）: %w", err))
 	}
 
 	// 留出极短缓冲让状态轮询拿到 applying=100%，随后退出当前旧进程

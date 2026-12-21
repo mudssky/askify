@@ -27,6 +27,7 @@ import {
   fetchWorkspaceEvents,
   fetchWorkspaceOverview,
   fetchWorkspaceTasks,
+  syncTaskSource,
   triggerWorkspaceSync,
 } from '../lib/api'
 import { emitToast } from '../lib/clipboard'
@@ -261,6 +262,7 @@ export function WorkspaceView({
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [retryingSourceIds, setRetryingSourceIds] = useState<Record<string, boolean>>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const [boardPrefs, setBoardPrefs] = useState<TaskBoardPrefs>(() => loadTaskBoardPrefs())
@@ -679,6 +681,37 @@ export function WorkspaceView({
       emitToast(err instanceof Error ? err.message : '工作区同步失败', 'negative')
     } finally {
       setSyncing(false)
+    }
+  }
+
+  const handleRetrySyncProgress = async (prog: SyncProgressEvent) => {
+    const key = prog.source_id
+    if (!key || retryingSourceIds[key]) {
+      return
+    }
+    setRetryingSourceIds((prev) => ({ ...prev, [key]: true }))
+    try {
+      const isEdgeSource = Boolean(prog.host && prog.host !== 'server')
+      if (isEdgeSource) {
+        await triggerWorkspaceSync()
+        emitToast(`已重新唤醒 @${prog.host} 采集节点`, 'info')
+      } else {
+        await syncTaskSource(key, false)
+        await onRefreshWorkspaces()
+        await loadOverview()
+        if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
+          await loadArchivedTasks()
+        }
+        emitToast(`已重试同步「${prog.source_name || key}」`, 'positive')
+      }
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '重试同步失败', 'negative')
+    } finally {
+      setRetryingSourceIds((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
     }
   }
 
@@ -1494,6 +1527,24 @@ export function WorkspaceView({
                       <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
                         {prog.current}/{prog.total} ({pct}%)
                       </span>
+                    )}
+                    {isError && prog.source_id && (
+                      <button
+                        type="button"
+                        disabled={Boolean(retryingSourceIds[prog.source_id])}
+                        onClick={() => void handleRetrySyncProgress(prog)}
+                        className="inline-flex h-5 items-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors hover:opacity-90 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--ab-negative)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-negative)',
+                        }}
+                      >
+                        <RefreshCw
+                          className={`h-2.5 w-2.5 ${retryingSourceIds[prog.source_id] ? 'animate-spin' : ''}`}
+                        />
+                        <span>{retryingSourceIds[prog.source_id] ? '重试中…' : '重试'}</span>
+                      </button>
                     )}
                     {onDismissSyncProgress && (
                       <button

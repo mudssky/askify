@@ -107,6 +107,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/heartbeat", gw.handleTriggerHeartbeat)
 	mux.HandleFunc("POST /_desktop/api/update/check", gw.handleUpdateCheck)
 	mux.HandleFunc("POST /_desktop/api/update/apply", gw.handleUpdateApply)
+	mux.HandleFunc("POST /_desktop/api/restart", gw.handleRestart)
 	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
 	mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", gw.handleBlobProxy)
 	mux.HandleFunc("GET /assets/{subpath...}", gw.handleAssetProxy)
@@ -451,6 +452,17 @@ func (g *gatewayServer) handleUpdateApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeDesktopJSON(w, http.StatusAccepted, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleRestart(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	if err := g.ctrl.RestartSelf(); err != nil {
+		writeDesktopJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }
 
 func (g *gatewayServer) verifyDesktopMutation(w http.ResponseWriter, r *http.Request) bool {

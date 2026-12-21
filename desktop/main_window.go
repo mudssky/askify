@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -336,6 +337,79 @@ func (mc *mainWindowController) ReleaseIfHidden() {
 		}
 		mc.ctrl.SetMainWindowState(desktop.WindowStateReleased)
 		debug.FreeOSMemory()
+	})
+}
+
+// Rebuild 强制销毁当前主窗口并按当前皮肤底色新建 WebView（即使窗口处于可见态，专门用于修复休眠/锁屏后 WebView2 GPU 表面黑屏或白屏）。
+func (mc *mainWindowController) Rebuild(targetURL string) {
+	if mc == nil || mc.app == nil || mc.ctrl == nil {
+		return
+	}
+	mc.ctrl.MarkActive()
+	mc.idleSched.Cancel()
+
+	application.InvokeAsync(func() {
+		if mc.quitting != nil && mc.quitting.Load() {
+			return
+		}
+		mc.mu.Lock()
+		oldWin := mc.win
+		if oldWin != nil {
+			mc.releasing = true
+			mc.pendingShow = false
+		}
+		mc.mu.Unlock()
+
+		if oldWin != nil {
+			oldWin.Close()
+			mc.mu.Lock()
+			if mc.win == oldWin {
+				mc.win = nil
+			}
+			mc.releasing = false
+			mc.mu.Unlock()
+			if mc.mainWinPtr != nil {
+				mc.mainWinPtr.Store(nil)
+			}
+			debug.FreeOSMemory()
+		}
+
+		urlToLoad := targetURL
+		if urlToLoad == "" {
+			urlToLoad = mc.ctrl.InitialURL()
+		}
+		mc.createWindowLockedSync(urlToLoad, true)
+	})
+}
+
+// OnSystemWake 在系统从休眠/挂起唤醒时保护 Windows WebView2 不出现黑屏：
+// 1. 若主窗处于后台隐藏态，直接释放可能已失效的旧 WebView2 表面，下次点击托盘时以全新表面显现；
+// 2. 若主窗处于前台可见态，延迟 1.5 秒等待显示驱动与 DWM 恢复；若 WebView2 渲染进程已掉线（无活跃 SSE），自动重建主窗。
+func (mc *mainWindowController) OnSystemWake() {
+	if mc == nil || mc.ctrl == nil || runtime.GOOS != "windows" {
+		return
+	}
+	mc.mu.Lock()
+	hasWin := mc.win != nil
+	isHidden := mc.hidden
+	mc.mu.Unlock()
+	if !hasWin {
+		return
+	}
+	if isHidden {
+		mc.ReleaseIfHidden()
+		return
+	}
+	time.AfterFunc(1500*time.Millisecond, func() {
+		if mc.quitting != nil && mc.quitting.Load() {
+			return
+		}
+		mc.mu.Lock()
+		stillVisible := mc.win != nil && !mc.hidden
+		mc.mu.Unlock()
+		if stillVisible && !mc.ctrl.HasActiveDesktopClients() {
+			mc.Rebuild("")
+		}
 	})
 }
 
