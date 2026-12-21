@@ -23,7 +23,8 @@
 - **先做路线图适配（`12-21-roadmap-view-and-fernflow-adaptation`）**：让 `agent-bench` 能直接消费 FernFlow `roadmap-v1` 并把外部 Milestone 自动投影进来，先用交互原型定好布局再动代码；
 - **再补产物管理闭环（`12-21-unified-artifact-library`）**：把 Ask/Push/Note 中的图片、HTML 原型、Markdown、视频等沉淀为可分类检索、可跨条目对比、可一键跳回原提问的统一 Artifact 中心；
 - **收口视觉批注最后一公里（`12-21-image-annotation-boxes`）**：在截图/灯箱中直接拖框标号 `1/2/3`，回传结构化坐标与标注合成图，减少「左上角那个按钮」式的口头沟通成本；
-- **补齐顶栏导航与页面 Web 链接（`12-21-desktop-menubar-navigation-and-web-links`）**：讨论并落地应用顶栏通用 `←/→` 导航历史栈、面包屑、页面 Deep Link 双向同步、桌面端「复制真实 Server Web 链接 / 在浏览器打开」及桌面原生菜单栏方案。
+- **补齐顶栏导航与页面 Web 链接（`12-21-desktop-menubar-navigation-and-web-links`）**：讨论并落地应用顶栏通用 `←/→` 导航历史栈、面包屑、页面 Deep Link 双向同步、桌面端「复制真实 Server Web 链接 / 在浏览器打开」及桌面原生菜单栏方案；
+- **打通任务/Issue 与 Ask、产物版本闭环（`12-21-task-ask-artifact-binding-and-versioning`）**：让 Ask 决策与推送产物可绑定本地 FernFlow 任务或外部 GitHub/GitLab/Gitea Issue，串联同任务下的产物版本链（v1/v2/v3），配合 Skill 自动绑定引导与开放任务源接入。
 
 ## v0-4-ecosystem-and-launch
 
