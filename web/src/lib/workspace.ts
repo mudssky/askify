@@ -1,9 +1,11 @@
 import type {
   KanbanGroupMode,
+  RoadmapLayoutMode,
   SyncProgressEvent,
   TaskSortOrder,
   TaskTimeField,
   TaskTimePreset,
+  WorkspaceRoadmap,
   WorkspaceSpecDoc,
   WorkspaceSpecReport,
   WorkspaceSummary,
@@ -66,6 +68,7 @@ export interface TaskFilterState {
   priorities: string[]
   labels: string[]
   assignees: string[]
+  milestones: string[]
   timeField: TaskTimeField
   timePreset: TaskTimePreset
   since: string
@@ -81,6 +84,7 @@ export const DEFAULT_TASK_FILTER: TaskFilterState = {
   priorities: [],
   labels: [],
   assignees: [],
+  milestones: [],
   timeField: 'updated_at',
   timePreset: 'all',
   since: '',
@@ -111,11 +115,22 @@ export interface TaskFilterFacets {
   priorities: TaskFacetItem[]
   labels: TaskFacetItem[]
   assignees: TaskFacetItem[]
+  milestones: TaskFacetItem[]
 }
 
 export interface ActiveFilterChip {
   key: string
-  dimension: 'source' | 'repo' | 'status' | 'priority' | 'label' | 'assignee' | 'time' | 'query' | 'sort'
+  dimension:
+    | 'source'
+    | 'repo'
+    | 'status'
+    | 'priority'
+    | 'label'
+    | 'assignee'
+    | 'milestone'
+    | 'time'
+    | 'query'
+    | 'sort'
   value: string
   text: string
 }
@@ -563,6 +578,13 @@ export function matchesTaskFilter(
     }
   }
 
+  if (filter.milestones.length > 0) {
+    const ms = (task.milestone ?? '').trim().toLowerCase()
+    if (!ms || !filter.milestones.some((selected) => selected.trim().toLowerCase() === ms)) {
+      return false
+    }
+  }
+
   const { sinceDate, untilDate } = resolveTimeRangeBounds(
     filter.timePreset,
     filter.since,
@@ -698,6 +720,7 @@ export function hasActiveTaskFilters(filter: TaskFilterState): boolean {
     filter.priorities.length > 0 ||
     filter.labels.length > 0 ||
     filter.assignees.length > 0 ||
+    filter.milestones.length > 0 ||
     filter.timePreset !== 'all' ||
     filter.sort !== 'default'
   )
@@ -786,6 +809,14 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       text: `负责人: ${a === UNASSIGNED_FILTER_VALUE ? '未指派' : a}`,
     })
   }
+  for (const m of filter.milestones) {
+    chips.push({
+      key: `milestone:${m}`,
+      dimension: 'milestone',
+      value: m,
+      text: `里程碑: ${m}`,
+    })
+  }
   if (filter.sort !== 'default') {
     chips.push({
       key: `sort:${filter.sort}`,
@@ -815,6 +846,7 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
   const priorityCounts = new Map<string, number>()
   const labelCounts = new Map<string, { display: string; count: number }>()
   const assigneeCounts = new Map<string, { display: string; count: number }>()
+  const milestoneCounts = new Map<string, { display: string; count: number }>()
   let unassignedCount = 0
 
   for (const task of tasks ?? []) {
@@ -865,6 +897,17 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
         assigneeCounts.set(key, { display: assignee, count: 1 })
       }
     }
+
+    const milestone = (task.milestone ?? '').trim()
+    if (milestone) {
+      const key = milestone.toLowerCase()
+      const existing = milestoneCounts.get(key)
+      if (existing) {
+        existing.count++
+      } else {
+        milestoneCounts.set(key, { display: milestone, count: 1 })
+      }
+    }
   }
 
   const sources: TaskFacetItem[] = Array.from(sourceCounts.entries())
@@ -904,7 +947,11 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
     assignees.push({ value: UNASSIGNED_FILTER_VALUE, label: '未指派', count: unassignedCount })
   }
 
-  return { sources, repos, statuses, priorities, labels, assignees }
+  const milestones: TaskFacetItem[] = Array.from(milestoneCounts.values())
+    .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
+    .map(({ display, count }) => ({ value: display, label: display, count }))
+
+  return { sources, repos, statuses, priorities, labels, assignees, milestones }
 }
 
 /**
@@ -1211,7 +1258,8 @@ export interface PartitionViewState {
 
 export interface PersistedWorkspaceFilters {
   activePartition: WorkspacePartition
-  subTab: 'tasks' | 'specs' | 'telemetry'
+  subTab: 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
+  roadmapLayout: RoadmapLayoutMode
   specTab: SpecFilterTab
   specQuery: string
   partitions: Record<WorkspacePartition, PartitionViewState>
@@ -1230,6 +1278,7 @@ export function createDefaultPartitionViewState(): PartitionViewState {
 export const DEFAULT_PERSISTED_WORKSPACE_FILTERS: PersistedWorkspaceFilters = {
   activePartition: 'local',
   subTab: 'tasks',
+  roadmapLayout: 'split',
   specTab: 'all',
   specQuery: '',
   partitions: {
@@ -1286,6 +1335,7 @@ function normalizeTaskFilterState(raw: unknown): TaskFilterState {
     priorities: sanitizeStringArray(tf.priorities),
     labels: sanitizeStringArray(tf.labels),
     assignees: sanitizeStringArray(tf.assignees),
+    milestones: sanitizeStringArray(tf.milestones),
     timeField,
     timePreset,
     since: typeof tf.since === 'string' ? tf.since : '',
@@ -1322,6 +1372,7 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
     return {
       activePartition: 'local',
       subTab: 'tasks',
+      roadmapLayout: 'split',
       specTab: 'all',
       specQuery: '',
       partitions: {
@@ -1333,8 +1384,11 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
   const obj = raw as Record<string, unknown>
   const activePartition: WorkspacePartition =
     obj.activePartition === 'external' ? 'external' : 'local'
-  const subTab =
-    obj.subTab === 'specs' || obj.subTab === 'telemetry' ? obj.subTab : 'tasks'
+  const subTab: PersistedWorkspaceFilters['subTab'] =
+    obj.subTab === 'roadmaps' || obj.subTab === 'specs' || obj.subTab === 'telemetry'
+      ? obj.subTab
+      : 'tasks'
+  const roadmapLayout: RoadmapLayoutMode = obj.roadmapLayout === 'board' ? 'board' : 'split'
   const specTab: SpecFilterTab =
     obj.specTab === 'issues' ||
     obj.specTab === 'legacy' ||
@@ -1354,6 +1408,7 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
     return {
       activePartition,
       subTab,
+      roadmapLayout,
       specTab,
       specQuery,
       partitions: {
@@ -1368,6 +1423,7 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
   return {
     activePartition: 'local',
     subTab,
+    roadmapLayout,
     specTab,
     specQuery,
     partitions: {
@@ -1440,4 +1496,148 @@ export function upsertSyncProgressEvent(
   })
   return [incoming, ...filtered].slice(0, 8)
 }
+
+export interface RoadmapFilterOptions {
+  source?: string
+  showBaseline?: boolean
+  query?: string
+}
+
+export interface RoadmapStatusMeta {
+  label: string
+  bg: string
+  fg: string
+}
+
+/**
+ * 将路线图 / 里程碑状态映射为可读中文与主题语义色变量。
+ */
+export function getRoadmapStatusMeta(status?: string): RoadmapStatusMeta {
+  switch ((status ?? '').trim().toLowerCase()) {
+    case 'completed':
+    case 'done':
+      return { label: '已完成', bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+    case 'active':
+    case 'in_progress':
+    case 'doing':
+      return { label: '进行中', bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+    case 'blocked':
+      return { label: '阻塞', bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+    case 'paused':
+    case 'archived':
+      return { label: '已归档', bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
+    case 'planned':
+    case 'planning':
+    case 'draft':
+    default:
+      return { label: '规划中', bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+  }
+}
+
+/**
+ * 统计路线图集合中所有里程碑总数。
+ */
+export function countRoadmapMilestones(roadmaps?: readonly WorkspaceRoadmap[]): number {
+  let total = 0
+  for (const rm of roadmaps ?? []) {
+    total += rm.milestones?.length ?? rm.milestone_count ?? 0
+  }
+  return total
+}
+
+/**
+ * 生成跨仓全局视角下唯一稳定的路线图键。
+ */
+export function getRoadmapUniqueKey(rm: Pick<WorkspaceRoadmap, 'workspace_id' | 'id'>): string {
+  return `${rm.workspace_id ?? ''}:${rm.id}`
+}
+
+/**
+ * 按来源、是否包含已交付只读基线里程碑与关键词过滤路线图及其里程碑/任务列表。
+ */
+export function filterRoadmaps(
+  roadmaps: readonly WorkspaceRoadmap[],
+  opts: RoadmapFilterOptions = {},
+): WorkspaceRoadmap[] {
+  const sourceFilter = (opts.source ?? 'all').trim().toLowerCase()
+  const showBaseline = opts.showBaseline ?? true
+  const query = (opts.query ?? '').trim().toLowerCase()
+
+  const out: WorkspaceRoadmap[] = []
+  for (const rm of roadmaps ?? []) {
+    const rmSource = (rm.source_kind ?? (rm.projected ? 'external' : 'fernflow'))
+      .trim()
+      .toLowerCase()
+    if (sourceFilter && sourceFilter !== 'all' && rmSource !== sourceFilter) {
+      continue
+    }
+
+    const roadmapMetaHit =
+      !query ||
+      [
+        rm.workspace_name ?? '',
+        rm.id,
+        rm.slug ?? '',
+        rm.title,
+        rm.description ?? '',
+        rm.scope ?? '',
+        rm.naming ?? '',
+        rmSource,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
+
+    const filteredMilestones = []
+    for (const ms of rm.milestones ?? []) {
+      if (!showBaseline && ms.is_baseline) {
+        continue
+      }
+      if (!query) {
+        filteredMilestones.push(ms)
+        continue
+      }
+      const msMetaHit = [
+        ms.id,
+        ms.title,
+        ms.target_version ?? '',
+        ms.due_date ?? '',
+        ms.acceptance ?? '',
+        ms.description ?? '',
+        ms.doc_section ?? '',
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
+
+      if (msMetaHit || roadmapMetaHit) {
+        filteredMilestones.push(ms)
+        continue
+      }
+
+      const matchedTasks = (ms.resolved_tasks ?? []).filter((t) =>
+        buildTaskSearchHaystack(t).includes(query),
+      )
+      if (matchedTasks.length > 0) {
+        filteredMilestones.push({
+          ...ms,
+          resolved_tasks: matchedTasks,
+        })
+      }
+    }
+
+    if (filteredMilestones.length === 0) {
+      continue
+    }
+
+    out.push({
+      ...rm,
+      milestones: filteredMilestones,
+      milestone_count: filteredMilestones.length,
+    })
+  }
+
+  return out
+}
+
 

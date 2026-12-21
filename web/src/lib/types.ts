@@ -277,6 +277,8 @@ export type TaskSortOrder = 'default' | 'updated_desc' | 'created_desc' | 'prior
 
 export type KanbanGroupMode = 'status' | 'label'
 
+export type RoadmapLayoutMode = 'split' | 'board'
+
 export interface WorkspaceSummary {
   id: string
   name: string
@@ -290,10 +292,12 @@ export interface WorkspaceSummary {
   has_tasks: boolean
   has_specs: boolean
   has_telemetry: boolean
+  has_roadmaps?: boolean
   active_tasks: number
   archived_tasks: number
   spec_count: number
   event_count: number
+  roadmap_count?: number
 }
 
 export interface WorkspaceTaskNode {
@@ -314,7 +318,9 @@ export interface WorkspaceTaskNode {
   scope?: string
   author?: string
   assignee?: string
+  roadmap?: string
   milestone?: string
+  checkpoint?: string
   labels?: string[]
   parent?: string
   repos?: string[]
@@ -459,18 +465,72 @@ export interface WorkspaceTelemetryReport {
   zero_hit_dirs?: WorkspaceNamedCount[]
 }
 
+export interface WorkspaceRoadmapExternalRef {
+  kind?: string
+  ref?: string
+  url?: string
+  close_on_merge?: boolean
+}
+
+export interface WorkspaceRoadmapMilestone {
+  id: string
+  title: string
+  target_version?: string
+  due_date?: string
+  description?: string
+  acceptance?: string
+  checkpoint?: string
+  external_ref?: WorkspaceRoadmapExternalRef
+  tasks?: string[]
+  doc_section?: string
+  status?: string
+  is_baseline?: boolean
+  total_tasks: number
+  completed_tasks: number
+  in_progress_tasks: number
+  archived_tasks: number
+  missing_tasks?: string[]
+  resolved_tasks?: WorkspaceTaskNode[]
+}
+
+export interface WorkspaceRoadmap {
+  workspace_id?: string
+  workspace_name?: string
+  source_kind?: WorkspaceFrameworkKind | string
+  projected?: boolean
+  schema?: number
+  id: string
+  slug?: string
+  title: string
+  description?: string
+  status?: string
+  scope?: string
+  naming?: string
+  checkpoint_policy?: string
+  created_at?: string
+  external_ref?: WorkspaceRoadmapExternalRef
+  doc_path?: string
+  doc_summary?: string
+  milestones: WorkspaceRoadmapMilestone[]
+  milestone_count: number
+  total_tasks: number
+  completed_tasks: number
+  archived_tasks: number
+}
+
 export interface WorkspaceOverview {
   workspace: WorkspaceSummary
   task_stats: WorkspaceTaskStats
   task_tree: WorkspaceTaskNode[]
   tasks: WorkspaceTaskNode[]
+  roadmaps?: WorkspaceRoadmap[]
   specs: WorkspaceSpecReport
   telemetry: WorkspaceTelemetryReport
 }
 
 export interface WorkspaceDocResponse {
   workspace_id: string
-  kind: 'task' | 'spec' | string
+  kind: 'task' | 'spec' | 'roadmap' | string
   rel_path: string
   title: string
   content: string
@@ -483,6 +543,8 @@ export interface WorkspaceSyncResult {
   tasks_deleted: number
   specs_upserted: number
   specs_deleted: number
+  roadmaps_upserted?: number
+  roadmaps_deleted?: number
   docs_upserted: number
   docs_deleted: number
   events_inserted: number
@@ -498,6 +560,8 @@ export interface WorkspaceUpdatePayload {
   tasks_deleted?: number
   specs_upserted?: number
   specs_deleted?: number
+  roadmaps_upserted?: number
+  roadmaps_deleted?: number
   docs_upserted?: number
   docs_deleted?: number
   events_inserted?: number

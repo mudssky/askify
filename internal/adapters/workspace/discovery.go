@@ -217,6 +217,8 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 		total.TasksDeleted += res.TasksDeleted
 		total.SpecsUpserted += res.SpecsUpserted
 		total.SpecsDeleted += res.SpecsDeleted
+		total.RoadmapsUpserted += res.RoadmapsUpserted
+		total.RoadmapsDeleted += res.RoadmapsDeleted
 		total.DocsUpserted += res.DocsUpserted
 		total.DocsDeleted += res.DocsDeleted
 		total.EventsInserted += res.EventsInserted
@@ -344,10 +346,16 @@ func (r *Registry) List() []WorkspaceSummary {
 	return list
 }
 
-// Overview 返回指定工作区的完整观测快照（任务树、归档月索引、Spec 体检、Telemetry 报表）。
+// Overview 返回指定工作区的完整观测快照（任务树、归档月索引、路线图、Spec 体检、Telemetry 报表）。
 func (r *Registry) Overview(workspaceID string, days int) (*Overview, error) {
 	r.ensureInitialSync()
 	return r.store.Overview(workspaceID, days, r.now())
+}
+
+// Roadmaps 返回指定工作区（含聚合视角）的本地 FernFlow 路线图与外部 Milestone 自动投影列表。
+func (r *Registry) Roadmaps(workspaceID string) ([]Roadmap, error) {
+	r.ensureInitialSync()
+	return r.store.Roadmaps(workspaceID)
 }
 
 // ListTasks 从 SQLite 按活跃/归档、月份、状态与关键字（含正文）查询任务列表。
@@ -499,7 +507,8 @@ func scanWorkspaceIncremental(
 	staleCutoff := now.AddDate(0, 0, -defaultSpecStaleDays)
 
 	// taskJSONParserVersion 在 task.json 解析规则升级时递增，保证存量任务文件自动增量重解析一次。
-	const taskJSONParserVersion = "v2:"
+	const taskJSONParserVersion = "v3:"
+	const roadmapJSONParserVersion = "v1:"
 
 	isUnchangedLocal := func(kind, rel string, size, mtime int64) (FileStateEntry, bool) {
 		if existingLocal == nil {
@@ -510,6 +519,9 @@ func scanWorkspaceIncremental(
 			return FileStateEntry{}, false
 		}
 		if kind == "task_json" && !strings.HasPrefix(prev.ContentHash, taskJSONParserVersion) {
+			return FileStateEntry{}, false
+		}
+		if kind == "roadmap_json" && !strings.HasPrefix(prev.ContentHash, roadmapJSONParserVersion) {
 			return FileStateEntry{}, false
 		}
 		return prev, prev.SizeBytes == size && prev.MtimeNs == mtime && prev.ContentHash != ""
@@ -713,6 +725,100 @@ func scanWorkspaceIncremental(
 		})
 	}
 
+	// 2b. 扫描 FernFlow Roadmap 目录（.fernflow/roadmaps/<slug>/{roadmap.json,roadmap.md}）
+	roadmapCands := discoverRoadmapCandidates(ws)
+	for _, cand := range roadmapCands {
+		docRelPath := ""
+		mdContent := ""
+		mdChanged := false
+
+		if cand.hasMD {
+			docRelPath = filepath.ToSlash(cand.slug + "/roadmap.md")
+			docKey := fileStateKey("roadmap_doc", docRelPath)
+			seenKeys[docKey] = true
+
+			if mdInfo, ok := isRegularNonSymlink(cand.mdPath); ok {
+				mdSize := mdInfo.Size()
+				mdMtime := mdInfo.ModTime().UnixNano()
+				if _, unchanged := isUnchangedLocal("roadmap_doc", docRelPath, mdSize, mdMtime); !unchanged {
+					if content, hash, ok := readDocCappedAndHash(cand.mdPath); ok {
+						mdContent = content
+						if !isUnchangedRemote("roadmap_doc", docRelPath, hash) {
+							mdChanged = true
+							payload.UpsertDocs = append(payload.UpsertDocs, SyncedDoc{
+								Kind:        "roadmap",
+								RelPath:     docRelPath,
+								Title:       extractMarkdownTitle(content, cand.slug),
+								Content:     content,
+								SizeBytes:   mdSize,
+								ContentHash: hash,
+								MtimeNs:     mdMtime,
+							})
+							payload.UpsertFileStates = append(payload.UpsertFileStates, FileStateEntry{
+								FileKind:    "roadmap_doc",
+								RelPath:     docRelPath,
+								SizeBytes:   mdSize,
+								MtimeNs:     mdMtime,
+								ContentHash: hash,
+							})
+						}
+					}
+				}
+			}
+		} else if existingLocal != nil {
+			// 若 roadmap.md 刚被删除，强制重解析 roadmap.json 以清空旧 doc_section/doc_summary
+			if _, hadMD := existingLocal[fileStateKey("roadmap_doc", filepath.ToSlash(cand.slug+"/roadmap.md"))]; hadMD {
+				mdChanged = true
+			}
+		}
+
+		rInfo, ok := isRegularNonSymlink(cand.jsonPath)
+		if !ok {
+			continue
+		}
+		rKey := fileStateKey("roadmap_json", cand.slug)
+		seenKeys[rKey] = true
+
+		rSize := rInfo.Size()
+		rMtime := rInfo.ModTime().UnixNano()
+		if !mdChanged {
+			if _, unchanged := isUnchangedLocal("roadmap_json", cand.slug, rSize, rMtime); unchanged {
+				continue
+			}
+		}
+
+		rawBytes, err := os.ReadFile(cand.jsonPath)
+		if err != nil {
+			continue
+		}
+		if cand.hasMD && mdContent == "" {
+			if content, _, ok := readDocCappedAndHash(cand.mdPath); ok {
+				mdContent = content
+			}
+		}
+		rHash := roadmapJSONParserVersion + sha256Hex(append(append([]byte{}, rawBytes...), []byte("\n"+mdContent)...))
+		if isUnchangedRemote("roadmap_json", cand.slug, rHash) {
+			continue
+		}
+
+		rm, parsed := parseRoadmapBytes(rawBytes, mdContent, cand.slug, docRelPath)
+		if !parsed {
+			continue
+		}
+		payload.UpsertRoadmaps = append(payload.UpsertRoadmaps, SyncRoadmapRecord{
+			Roadmap:     rm,
+			ContentHash: rHash,
+			MtimeNs:     rMtime,
+		})
+		payload.UpsertFileStates = append(payload.UpsertFileStates, FileStateEntry{
+			FileKind:    "roadmap_json",
+			RelPath:     cand.slug,
+			SizeBytes:   rSize,
+			MtimeNs:     rMtime,
+			ContentHash: rHash,
+		})
+	}
+
 	// 3. 扫描运行期 Telemetry 事件日志（events-YYYY-MM.jsonl）
 	var runtimeDirs []struct {
 		dir    string
@@ -805,6 +911,10 @@ func scanWorkspaceIncremental(
 		case "spec_doc":
 			payload.DeletedSpecPaths = append(payload.DeletedSpecPaths, relPath)
 			payload.DeletedSpecDocs = append(payload.DeletedSpecDocs, relPath)
+		case "roadmap_json":
+			payload.DeletedRoadmapIDs = append(payload.DeletedRoadmapIDs, relPath)
+		case "roadmap_doc":
+			payload.DeletedRoadmapDocs = append(payload.DeletedRoadmapDocs, relPath)
 		case "event_file":
 			payload.DeletedEventFiles = append(payload.DeletedEventFiles, relPath)
 		}
@@ -971,7 +1081,7 @@ func detectUsableFrameworkDir(rootPath, dirName string) string {
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return ""
 	}
-	for _, sub := range []string{"tasks", "spec", ".runtime", "archive"} {
+	for _, sub := range []string{"tasks", "spec", "roadmaps", ".runtime", "archive"} {
 		subPath := filepath.Join(candidate, sub)
 		if subInfo, err := os.Lstat(subPath); err == nil && subInfo.IsDir() && subInfo.Mode()&os.ModeSymlink == 0 {
 			return candidate

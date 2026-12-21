@@ -267,6 +267,27 @@ func (s *Server) handleWorkspaceOverview(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, ov)
 }
 
+func (s *Server) handleWorkspaceRoadmaps(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
+		return
+	}
+	wsID := r.PathValue("id")
+	roadmaps, err := s.workspaces.Roadmaps(wsID)
+	if err != nil {
+		if errors.Is(err, workspace.ErrWorkspaceNotFound) {
+			writeJSONError(w, http.StatusNotFound, "workspace not found")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"roadmaps": roadmaps,
+		"count":    len(roadmaps),
+	})
+}
+
 func parseMultiQueryParam(q map[string][]string, keys ...string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -321,6 +342,7 @@ func (s *Server) handleWorkspaceTasks(w http.ResponseWriter, r *http.Request) {
 		Labels:     parseMultiQueryParam(q, "labels", "label"),
 		Assignees:  parseMultiQueryParam(q, "assignees", "assignee"),
 		Repos:      parseMultiQueryParam(q, "repos", "repo"),
+		Milestones: parseMultiQueryParam(q, "milestones", "milestone"),
 		TimeField:  q.Get("time_field"),
 		Since:      q.Get("since"),
 		Until:      q.Get("until"),

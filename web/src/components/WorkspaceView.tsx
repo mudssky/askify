@@ -10,10 +10,12 @@ import {
   Columns3,
   ExternalLink,
   FileText,
+  Flag,
   FolderGit2,
   FolderTree,
   Globe,
   List,
+  Map as MapIcon,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -43,6 +45,7 @@ import { loadPersistedViewState, savePersistedViewState } from '../lib/viewState
 import {
   buildActiveFilterChips,
   collectTaskFilterFacets,
+  countRoadmapMilestones,
   DEFAULT_TASK_FILTER,
   EXTERNAL_WORKSPACES_ID,
   filterTasksMulti,
@@ -82,23 +85,27 @@ import {
   type WorkspacePartition,
 } from '../lib/workspace'
 import type {
+  RoadmapLayoutMode,
   SyncProgressEvent,
   TaskSortOrder,
   WorkspaceArchiveMonthStat,
   WorkspaceDocResponse,
   WorkspaceOverview,
+  WorkspaceRoadmap,
+  WorkspaceRoadmapMilestone,
   WorkspaceSpecDoc,
   WorkspaceSummary,
   WorkspaceTaskNode,
   WorkspaceTelemetryEvent,
 } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
+import { RoadmapView } from './RoadmapView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
 import { SyncLookbackPicker } from './SyncLookbackPicker'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
 
-type ObserverSubTab = 'tasks' | 'specs' | 'telemetry'
+type ObserverSubTab = 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
 type TaskScopeTab = 'active' | 'archived'
 type TaskLayoutMode = 'list' | 'kanban'
 
@@ -112,9 +119,10 @@ interface WorkspaceViewProps {
 }
 
 interface DrawerContext {
-  kind: 'task' | 'spec'
+  kind: 'task' | 'spec' | 'roadmap'
   workspaceId: string
   workspaceName?: string
+  title?: string
   task?: WorkspaceTaskNode
   docPaths: string[]
   activePath: string
@@ -260,9 +268,16 @@ export function WorkspaceView({
   const archiveMonth = currentPartitionState.archiveMonth
 
   const [subTab, setSubTab] = useState<ObserverSubTab>(initialPersisted.subTab)
-  // 外部 Issue 分区聚焦任务看板与归档检索，自动隐藏空的 Spec 体检与调用统计 Tab
+  const [roadmapLayout, setRoadmapLayout] = useState<RoadmapLayoutMode>(
+    initialPersisted.roadmapLayout,
+  )
+  // 外部 Issue 分区聚焦任务看板与 Milestone 自动投影路线图，自动隐藏空的 Spec 体检与调用统计 Tab
   const effectiveSubTab: ObserverSubTab =
-    effectivePartition === 'external' ? 'tasks' : subTab
+    effectivePartition === 'external'
+      ? subTab === 'roadmaps'
+        ? 'roadmaps'
+        : 'tasks'
+      : subTab
   const [days, setDays] = useState<number>(90)
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
@@ -463,11 +478,12 @@ export function WorkspaceView({
     savePersistedWorkspaceFilters({
       activePartition: effectivePartition,
       subTab,
+      roadmapLayout,
       specTab,
       specQuery,
       partitions: partitionStates,
     })
-  }, [effectivePartition, subTab, specTab, specQuery, partitionStates])
+  }, [effectivePartition, subTab, roadmapLayout, specTab, specQuery, partitionStates])
 
   useEffect(() => {
     void loadOverview(false)
@@ -501,6 +517,7 @@ export function WorkspaceView({
           labels: taskFilter.labels,
           assignees: taskFilter.assignees,
           repos: taskFilter.repos,
+          milestones: taskFilter.milestones,
           timeField: taskFilter.timeField,
           since: sinceDate,
           until: untilDate,
@@ -666,7 +683,7 @@ export function WorkspaceView({
   }, [overview, archiveTasks, drawerCtx])
 
   const loadDocContent = useCallback(
-    async (workspaceId: string, kind: 'task' | 'spec', relPath: string) => {
+    async (workspaceId: string, kind: 'task' | 'spec' | 'roadmap', relPath: string) => {
       if (!workspaceId || isAggregateWorkspace(workspaceId) || !relPath) {
         setActiveDoc(null)
         return
@@ -721,6 +738,48 @@ export function WorkspaceView({
     })
     void loadDocContent(targetWsId, 'spec', doc.rel_path)
   }
+
+  const openRoadmapDocDrawer = (rm: WorkspaceRoadmap) => {
+    if (!rm.doc_path) {
+      return
+    }
+    const targetWsId = rm.workspace_id || selectedWsId
+    const targetWsName =
+      rm.workspace_name || workspaces.find((w) => w.id === targetWsId)?.name
+    setDrawerCtx({
+      kind: 'roadmap',
+      workspaceId: targetWsId,
+      workspaceName: targetWsName,
+      title: rm.title,
+      docPaths: [rm.doc_path],
+      activePath: rm.doc_path,
+    })
+    void loadDocContent(targetWsId, 'roadmap', rm.doc_path)
+  }
+
+  const handleJumpToMilestoneTasks = useCallback(
+    (rm: WorkspaceRoadmap, ms: WorkspaceRoadmapMilestone) => {
+      const firstResolvedMilestone = (ms.resolved_tasks ?? [])
+        .map((t) => (t.milestone ?? '').trim())
+        .find((v) => v.length > 0)
+      const filterValue = firstResolvedMilestone || (rm.projected ? ms.title : ms.id)
+      const nextScope: TaskScopeTab =
+        ms.is_baseline || (ms.archived_tasks > 0 && ms.archived_tasks >= ms.total_tasks)
+          ? 'archived'
+          : 'active'
+      updateCurrentPartition((prev) => ({
+        ...prev,
+        taskScope: nextScope,
+        archiveMonth: 'all',
+        taskFilter: {
+          ...DEFAULT_TASK_FILTER,
+          milestones: filterValue ? [filterValue] : [],
+        },
+      }))
+      setSubTab('tasks')
+    },
+    [updateCurrentPartition],
+  )
 
   const switchDrawerDoc = (nextPath: string) => {
     if (!drawerCtx || nextPath === drawerCtx.activePath) {
@@ -934,6 +993,8 @@ export function WorkspaceView({
             return { ...prev, labels: prev.labels.filter((v) => v !== chip.value) }
           case 'assignee':
             return { ...prev, assignees: prev.assignees.filter((v) => v !== chip.value) }
+          case 'milestone':
+            return { ...prev, milestones: prev.milestones.filter((v) => v !== chip.value) }
           case 'time':
             return { ...prev, timePreset: 'all', since: '', until: '' }
           case 'sort':
@@ -1071,6 +1132,29 @@ export function WorkspaceView({
     [taskFacets.assignees],
   )
 
+  const milestoneSelectOptions = useMemo<SearchableSelectOption[]>(() => {
+    const byKey = new Map<string, SearchableSelectOption>()
+    for (const item of taskFacets.milestones) {
+      byKey.set(item.value.toLowerCase(), {
+        value: item.value,
+        label: item.label,
+        meta: `${item.count}`,
+      })
+    }
+    for (const selected of taskFilter.milestones) {
+      const key = selected.trim().toLowerCase()
+      if (!key || byKey.has(key)) {
+        continue
+      }
+      byKey.set(key, {
+        value: selected,
+        label: selected,
+        meta: '0',
+      })
+    }
+    return Array.from(byKey.values())
+  }, [taskFacets.milestones, taskFilter.milestones])
+
   // 按当前视图真实可用维度自适应显隐筛选项，避免无数据或单一固定值的空下拉占空间
   const showRepoFilter =
     taskFilter.repos.length > 0 ||
@@ -1083,6 +1167,8 @@ export function WorkspaceView({
   const showSourceFilter = taskFilter.sources.length > 0 || sourceSelectOptions.length > 1
   const showStatusFilter = taskFilter.statuses.length > 0 || statusSelectOptions.length > 1
   const showPriorityFilter = taskFilter.priorities.length > 0 || prioritySelectOptions.length > 0
+  const showMilestoneFilter =
+    taskFilter.milestones.length > 0 || milestoneSelectOptions.length > 0
   const showLabelFilter = taskFilter.labels.length > 0 || labelSelectOptions.length > 0
   // 本地工作区（FernFlow / Trellis）无团队分工概念，隐藏「负责人」筛选，仅外部 Issues 分区或已选中时展示
   const showAssigneeFilter =
@@ -1093,6 +1179,7 @@ export function WorkspaceView({
     showSourceFilter ||
     showStatusFilter ||
     showPriorityFilter ||
+    showMilestoneFilter ||
     showLabelFilter ||
     showAssigneeFilter
   const showLabelKanbanToggle = labelSelectOptions.length > 0 || boardPrefs.groupMode === 'label'
@@ -1213,6 +1300,8 @@ export function WorkspaceView({
     overview?.task_stats.archived ??
     (inAggregateMode ? workspaceTotals.archived : (wsSummary?.archived_tasks ?? 0))
   const totalTaskCount = activeTaskCount + archivedTaskCount
+  const roadmaps = overview?.roadmaps ?? []
+  const roadmapMilestoneCount = countRoadmapMilestones(roadmaps)
   const specTotalCount =
     overview?.specs.summary.total ??
     (inAggregateMode ? workspaceTotals.specs : (wsSummary?.spec_count ?? 0))
@@ -1354,6 +1443,20 @@ export function WorkspaceView({
             </span>
           )}
           {renderWorkspaceOriginChip(node.workspace_id, node.workspace_name)}
+          {node.milestone && (
+            <span
+              className="font-mono-tabular inline-flex max-w-[150px] items-center gap-0.5 truncate rounded border px-1.5 py-0.5 text-[0.72rem]"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: 'var(--ab-accent)',
+              }}
+              title={`里程碑: ${node.milestone}`}
+            >
+              <Flag className="h-2.5 w-2.5 shrink-0 opacity-80" />
+              <span className="truncate">{node.milestone}</span>
+            </span>
+          )}
           {node.scope && (
             <span
               className="font-mono-tabular rounded px-1.5 py-0.5"
@@ -1593,6 +1696,7 @@ export function WorkspaceView({
               {(
                 [
                   ['tasks', '任务看板', FolderTree, totalTaskCount],
+                  ['roadmaps', '路线图', MapIcon, roadmapMilestoneCount],
                   ['specs', 'Spec 体检', BookOpen, specTotalCount],
                   ['telemetry', '调用统计', BarChart3, eventTotalCount],
                 ] as const
@@ -1618,20 +1722,36 @@ export function WorkspaceView({
               })}
             </div>
           ) : (
-            <span
-              className="font-mono-tabular inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs"
-              style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-muted)',
-              }}
+            <div
+              className="inline-flex items-center rounded-md border p-0.5 text-xs"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
             >
-              <FolderTree className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
-              <span>总工单</span>
-              <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
-                {totalTaskCount}
-              </span>
-            </span>
+              {(
+                [
+                  ['tasks', '任务看板', FolderTree, totalTaskCount],
+                  ['roadmaps', '路线图', MapIcon, roadmapMilestoneCount],
+                ] as const
+              ).map(([key, label, Icon, count]) => {
+                const active = effectiveSubTab === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSubTab(key)}
+                    className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                    <span className="font-mono-tabular text-[0.75rem] opacity-80">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
           )}
 
           {(() => {
@@ -2398,6 +2518,16 @@ export function WorkspaceView({
                   emptyText="暂无优先级"
                 />
               )}
+              {showMilestoneFilter && (
+                <SearchableMultiSelect
+                  label="里程碑"
+                  options={milestoneSelectOptions}
+                  values={taskFilter.milestones}
+                  onChange={(milestones) => updateTaskFilter({ milestones })}
+                  searchPlaceholder="搜索里程碑…"
+                  emptyText="当前视图暂无里程碑"
+                />
+              )}
               {showLabelFilter && (
                 <SearchableMultiSelect
                   label="标签"
@@ -2692,6 +2822,20 @@ export function WorkspaceView({
                               @{node.assignee}
                             </span>
                           )}
+                          {node.milestone && (
+                            <span
+                              className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.75rem]"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-raised)',
+                                color: 'var(--ab-accent)',
+                              }}
+                              title={`里程碑: ${node.milestone}`}
+                            >
+                              <Flag className="h-2.5 w-2.5 shrink-0 opacity-80" />
+                              <span>{node.milestone}</span>
+                            </span>
+                          )}
                           {node.scope && (
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5"
@@ -2848,6 +2992,20 @@ export function WorkspaceView({
                             <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
                               {node.external_id || node.dir_name}
                             </span>
+                            {node.milestone && (
+                              <span
+                                className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.75rem]"
+                                style={{
+                                  borderColor: 'var(--ab-border)',
+                                  background: 'var(--ab-raised)',
+                                  color: 'var(--ab-accent)',
+                                }}
+                                title={`里程碑: ${node.milestone}`}
+                              >
+                                <Flag className="h-2.5 w-2.5 shrink-0 opacity-80" />
+                                <span>{node.milestone}</span>
+                              </span>
+                            )}
                             {(node.labels ?? []).map((lb) => (
                               <span
                                 key={lb}
@@ -2911,6 +3069,22 @@ export function WorkspaceView({
               </div>
             )}
           </div>
+        ) : effectiveSubTab === 'roadmaps' ? (
+          <RoadmapView
+            roadmaps={roadmaps}
+            layout={roadmapLayout}
+            onLayoutChange={setRoadmapLayout}
+            inAggregateMode={inAggregateMode}
+            isExternalPartition={effectivePartition === 'external'}
+            activeTaskKey={
+              drawerCtx?.kind === 'task' && drawerCtx.task
+                ? getTaskUniqueKey(drawerCtx.task)
+                : undefined
+            }
+            onOpenTask={openTaskDrawer}
+            onOpenRoadmapDoc={openRoadmapDocDrawer}
+            onJumpToMilestoneTasks={handleJumpToMilestoneTasks}
+          />
         ) : effectiveSubTab === 'specs' ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Spec 健康概览 KPI 条 */}
@@ -3515,7 +3689,11 @@ export function WorkspaceView({
                     </span>
                   )}
                   <h2 className="truncate text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
-                    {drawerCtx.task ? drawerCtx.task.title : (activeDoc?.title ?? 'Spec 文档预览')}
+                    {drawerCtx.task
+                      ? drawerCtx.task.title
+                      : (drawerCtx.title ??
+                        activeDoc?.title ??
+                        (drawerCtx.kind === 'roadmap' ? '路线图文档预览' : 'Spec 文档预览'))}
                   </h2>
                 </div>
 

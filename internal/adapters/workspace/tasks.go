@@ -13,9 +13,13 @@ import (
 var archiveMonthRe = regexp.MustCompile(`^\d{4}-(?:0[1-9]|1[0-2])$`)
 
 type rawTaskMetaFernflow struct {
-	Repos  json.RawMessage `json:"repos"`
-	Labels []string        `json:"labels"`
-	Tags   []string        `json:"tags"`
+	Repos       json.RawMessage     `json:"repos"`
+	Labels      []string            `json:"labels"`
+	Tags        []string            `json:"tags"`
+	Roadmap     string              `json:"roadmap"`
+	Milestone   string              `json:"milestone"`
+	Checkpoint  string              `json:"checkpoint"`
+	ExternalRef *RoadmapExternalRef `json:"external_ref"`
 }
 
 type rawTaskMeta struct {
@@ -276,6 +280,7 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 
 	var metaRepos, ffRepos json.RawMessage
 	var metaLabels, metaTags, ffLabels, ffTags []string
+	var ffRoadmap, ffMilestone, ffCheckpoint, ffExtID, ffExtURL string
 	if raw.Meta != nil {
 		metaRepos = raw.Meta.Repos
 		metaLabels = raw.Meta.Labels
@@ -284,13 +289,20 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 			ffRepos = raw.Meta.Fernflow.Repos
 			ffLabels = raw.Meta.Fernflow.Labels
 			ffTags = raw.Meta.Fernflow.Tags
+			ffRoadmap = strings.TrimSpace(raw.Meta.Fernflow.Roadmap)
+			ffMilestone = strings.TrimSpace(raw.Meta.Fernflow.Milestone)
+			ffCheckpoint = strings.TrimSpace(raw.Meta.Fernflow.Checkpoint)
+			if raw.Meta.Fernflow.ExternalRef != nil {
+				ffExtID = strings.TrimSpace(raw.Meta.Fernflow.ExternalRef.Ref)
+				ffExtURL = strings.TrimSpace(raw.Meta.Fernflow.ExternalRef.URL)
+			}
 		}
 	}
 
 	return TaskNode{
 		SourceKind:   sourceKind,
-		ExternalID:   strings.TrimSpace(raw.ExternalID),
-		ExternalURL:  strings.TrimSpace(raw.ExternalURL),
+		ExternalID:   firstNonEmpty(raw.ExternalID, ffExtID),
+		ExternalURL:  firstNonEmpty(raw.ExternalURL, ffExtURL),
 		DirName:      cand.dirName,
 		RelDir:       cand.relDir,
 		ArchiveMonth: archiveMonth,
@@ -303,7 +315,9 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 		Scope:        strings.TrimSpace(raw.Scope),
 		Author:       strings.TrimSpace(raw.Author),
 		Assignee:     strings.TrimSpace(raw.Assignee),
-		Milestone:    strings.TrimSpace(raw.Milestone),
+		Roadmap:      ffRoadmap,
+		Milestone:    firstNonEmpty(raw.Milestone, ffMilestone),
+		Checkpoint:   ffCheckpoint,
 		Labels:       mergeUniqueLabels(raw.Labels, raw.Tags, metaLabels, metaTags, ffLabels, ffTags),
 		Parent:       strings.TrimSpace(raw.Parent),
 		Repos:        mergeUniqueLabels(parseTaskRepos(raw.Repos), parseTaskRepos(ffRepos), parseTaskRepos(metaRepos)),

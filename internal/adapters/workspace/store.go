@@ -87,7 +87,9 @@ func (s *Store) initSchema() error {
 			scope         TEXT NOT NULL DEFAULT '',
 			author        TEXT NOT NULL DEFAULT '',
 			assignee      TEXT NOT NULL DEFAULT '',
+			roadmap       TEXT NOT NULL DEFAULT '',
 			milestone     TEXT NOT NULL DEFAULT '',
+			checkpoint    TEXT NOT NULL DEFAULT '',
 			labels_json   TEXT NOT NULL DEFAULT '[]',
 			parent        TEXT NOT NULL DEFAULT '',
 			repos_json    TEXT NOT NULL DEFAULT '[]',
@@ -127,6 +129,25 @@ func (s *Store) initSchema() error {
 			content_hash    TEXT NOT NULL DEFAULT '',
 			mtime_ns        INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (workspace_id, rel_path)
+		);`,
+		`CREATE TABLE IF NOT EXISTS ws_roadmaps (
+			workspace_id      TEXT NOT NULL,
+			id                TEXT NOT NULL,
+			slug              TEXT NOT NULL DEFAULT '',
+			title             TEXT NOT NULL,
+			description       TEXT NOT NULL DEFAULT '',
+			status            TEXT NOT NULL DEFAULT 'active',
+			scope             TEXT NOT NULL DEFAULT '',
+			naming            TEXT NOT NULL DEFAULT 'custom',
+			checkpoint_policy TEXT NOT NULL DEFAULT 'milestone',
+			created_at        TEXT NOT NULL DEFAULT '',
+			external_ref_json TEXT NOT NULL DEFAULT '',
+			doc_path          TEXT NOT NULL DEFAULT '',
+			doc_summary       TEXT NOT NULL DEFAULT '',
+			milestones_json   TEXT NOT NULL DEFAULT '[]',
+			content_hash      TEXT NOT NULL DEFAULT '',
+			mtime_ns          INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (workspace_id, id)
 		);`,
 		`CREATE TABLE IF NOT EXISTS ws_docs (
 			workspace_id TEXT NOT NULL,
@@ -192,7 +213,9 @@ func (s *Store) initSchema() error {
 		{"external_url", "TEXT NOT NULL DEFAULT ''"},
 		{"labels_json", "TEXT NOT NULL DEFAULT '[]'"},
 		{"author", "TEXT NOT NULL DEFAULT ''"},
+		{"roadmap", "TEXT NOT NULL DEFAULT ''"},
 		{"milestone", "TEXT NOT NULL DEFAULT ''"},
+		{"checkpoint", "TEXT NOT NULL DEFAULT ''"},
 		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := s.ensureColumn("ws_tasks", col.name, col.ddl); err != nil {
@@ -203,6 +226,7 @@ func (s *Store) initSchema() error {
 		`CREATE INDEX IF NOT EXISTS idx_ws_workspaces_repo_key ON ws_workspaces(repo_key);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_source_kind ON ws_tasks(source_kind);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_updated_at ON ws_tasks(updated_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_milestone ON ws_tasks(workspace_id, milestone);`,
 	} {
 		if _, err := s.db.Exec(idxStmt); err != nil {
 			return fmt.Errorf("init workspace index: %w", err)
@@ -635,6 +659,30 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			res.DocsDeleted += int(n)
 		}
 	}
+	for _, rmKey := range payload.DeletedRoadmapIDs {
+		execRes, err := tx.Exec(`DELETE FROM ws_roadmaps WHERE workspace_id = ? AND (id = ? OR slug = ?)`, wsID, rmKey, rmKey)
+		if err != nil {
+			return res, err
+		}
+		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'roadmap_json' AND rel_path = ?`, wsID, rmKey); err != nil {
+			return res, err
+		}
+		if n, _ := execRes.RowsAffected(); n > 0 {
+			res.RoadmapsDeleted += int(n)
+		}
+	}
+	for _, relPath := range payload.DeletedRoadmapDocs {
+		execRes, err := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'roadmap' AND rel_path = ?`, wsID, relPath)
+		if err != nil {
+			return res, err
+		}
+		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'roadmap_doc' AND rel_path = ?`, wsID, relPath); err != nil {
+			return res, err
+		}
+		if n, _ := execRes.RowsAffected(); n > 0 {
+			res.DocsDeleted += int(n)
+		}
+	}
 	for _, relPath := range payload.DeletedEventFiles {
 		if _, err := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'event_file' AND rel_path = ?`, wsID, relPath); err != nil {
 			return res, err
@@ -647,11 +695,11 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			INSERT INTO ws_tasks (
 				workspace_id, rel_dir, dir_name, archived, archive_month,
 				id, name, title, description, status, priority, scope,
-				author, assignee, milestone, labels_json,
+				author, assignee, roadmap, milestone, checkpoint, labels_json,
 				parent, repos_json, branch, source_kind, external_id, external_url,
 				created_at, updated_at, completed_at, docs_json,
 				source_host, content_hash, mtime_ns
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(workspace_id, rel_dir) DO UPDATE SET
 				dir_name = excluded.dir_name,
 				archived = excluded.archived,
@@ -665,7 +713,9 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 				scope = excluded.scope,
 				author = excluded.author,
 				assignee = excluded.assignee,
+				roadmap = excluded.roadmap,
 				milestone = excluded.milestone,
+				checkpoint = excluded.checkpoint,
 				labels_json = excluded.labels_json,
 				parent = excluded.parent,
 				repos_json = excluded.repos_json,
@@ -817,7 +867,8 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			if _, err := stmt.Exec(
 				wsID, relDir, dirName, boolToInt(t.Archived), t.ArchiveMonth,
 				t.ID, t.Name, t.Title, t.Description, t.Status, t.Priority, t.Scope,
-				strings.TrimSpace(t.Author), strings.TrimSpace(t.Assignee), strings.TrimSpace(t.Milestone), labelsJSON,
+				strings.TrimSpace(t.Author), strings.TrimSpace(t.Assignee),
+				strings.TrimSpace(t.Roadmap), strings.TrimSpace(t.Milestone), strings.TrimSpace(t.Checkpoint), labelsJSON,
 				t.Parent, reposJSON, t.Branch, sourceKind, strings.TrimSpace(t.ExternalID), strings.TrimSpace(t.ExternalURL),
 				t.CreatedAt, updatedAt, t.CompletedAt, docsJSON,
 				taskHost, rec.ContentHash, rec.MtimeNs,
@@ -875,6 +926,79 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 				return res, err
 			}
 			res.SpecsUpserted++
+		}
+	}
+
+	// 3b. 增量 Upsert FernFlow Roadmap 路线图元信息
+	if len(payload.UpsertRoadmaps) > 0 {
+		stmt, err := tx.Prepare(`
+			INSERT INTO ws_roadmaps (
+				workspace_id, id, slug, title, description, status, scope,
+				naming, checkpoint_policy, created_at, external_ref_json,
+				doc_path, doc_summary, milestones_json, content_hash, mtime_ns
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(workspace_id, id) DO UPDATE SET
+				slug = excluded.slug,
+				title = excluded.title,
+				description = excluded.description,
+				status = excluded.status,
+				scope = excluded.scope,
+				naming = excluded.naming,
+				checkpoint_policy = excluded.checkpoint_policy,
+				created_at = excluded.created_at,
+				external_ref_json = excluded.external_ref_json,
+				doc_path = excluded.doc_path,
+				doc_summary = excluded.doc_summary,
+				milestones_json = excluded.milestones_json,
+				content_hash = excluded.content_hash,
+				mtime_ns = excluded.mtime_ns
+		`)
+		if err != nil {
+			return res, err
+		}
+		defer stmt.Close()
+
+		for _, rec := range payload.UpsertRoadmaps {
+			rm := rec.Roadmap
+			rmID := firstNonEmpty(rm.ID, rm.Slug)
+			if rmID == "" {
+				continue
+			}
+			rmSlug := firstNonEmpty(rm.Slug, rmID)
+			extRefJSON := ""
+			if rm.ExternalRef != nil {
+				if b, mErr := json.Marshal(rm.ExternalRef); mErr == nil {
+					extRefJSON = string(b)
+				}
+			}
+			msClean := make([]RoadmapMilestone, 0, len(rm.Milestones))
+			for _, ms := range rm.Milestones {
+				msc := ms
+				// 落库仅存规范定义与文档片段，任务列表与统计在读取时实时水合
+				msc.ResolvedTasks = nil
+				msc.MissingTasks = nil
+				msc.Status = ""
+				msc.IsBaseline = false
+				msc.TotalTasks = 0
+				msc.CompletedTasks = 0
+				msc.InProgressTasks = 0
+				msc.ArchivedTasks = 0
+				msClean = append(msClean, msc)
+			}
+			msBytes, err := json.Marshal(msClean)
+			if err != nil {
+				msBytes = []byte("[]")
+			}
+			if _, err := stmt.Exec(
+				wsID, rmID, rmSlug, firstNonEmpty(rm.Title, rmID), rm.Description,
+				firstNonEmpty(rm.Status, "active"), rm.Scope,
+				firstNonEmpty(rm.Naming, "custom"), firstNonEmpty(rm.CheckpointPolicy, "milestone"),
+				rm.CreatedAt, extRefJSON, rm.DocPath, rm.DocSummary, string(msBytes),
+				rec.ContentHash, rec.MtimeNs,
+			); err != nil {
+				return res, err
+			}
+			res.RoadmapsUpserted++
 		}
 	}
 
@@ -1039,7 +1163,7 @@ func (s *Store) DeleteWorkspace(workspaceID string) (bool, error) {
 	if existed == 0 {
 		return false, nil
 	}
-	for _, tbl := range []string{"ws_file_state", "ws_docs", "ws_specs", "ws_tasks", "ws_events", "ws_workspaces"} {
+	for _, tbl := range []string{"ws_file_state", "ws_docs", "ws_roadmaps", "ws_specs", "ws_tasks", "ws_events", "ws_workspaces"} {
 		col := "workspace_id"
 		if tbl == "ws_workspaces" {
 			col = "id"
@@ -1157,7 +1281,7 @@ func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) error {
 		}
 	}()
 	for _, id := range stale {
-		for _, tbl := range []string{"ws_file_state", "ws_docs", "ws_specs", "ws_tasks", "ws_events", "ws_workspaces"} {
+		for _, tbl := range []string{"ws_file_state", "ws_docs", "ws_roadmaps", "ws_specs", "ws_tasks", "ws_events", "ws_workspaces"} {
 			col := "workspace_id"
 			if tbl == "ws_workspaces" {
 				col = "id"
@@ -1185,6 +1309,12 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 0) AS active_tasks,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 1) AS archived_tasks,
 			(SELECT COUNT(*) FROM ws_specs s WHERE s.workspace_id = w.id) AS spec_count,
+			(
+				(SELECT COUNT(*) FROM ws_roadmaps r WHERE r.workspace_id = w.id) +
+				CASE WHEN (LOWER(COALESCE(w.kind, '')) IN ('gitlab', 'gitea', 'github') OR LOWER(COALESCE(w.source_mode, '')) = 'external')
+				     AND EXISTS (SELECT 1 FROM ws_tasks t WHERE t.workspace_id = w.id AND TRIM(t.milestone) != '')
+				THEN 1 ELSE 0 END
+			) AS roadmap_count,
 			(SELECT COUNT(*) FROM ws_events e WHERE e.workspace_id = w.id) AS event_count
 		FROM ws_workspaces w
 		ORDER BY CASE WHEN w.rel_path = '.' THEN 0 ELSE 1 END, w.name ASC
@@ -1201,13 +1331,14 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 		if err := rows.Scan(
 			&ws.ID, &ws.Name, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
 			&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt,
-			&ws.ActiveTasks, &ws.ArchivedTasks, &ws.SpecCount, &ws.EventCount,
+			&ws.ActiveTasks, &ws.ArchivedTasks, &ws.SpecCount, &ws.RoadmapCount, &ws.EventCount,
 		); err != nil {
 			return nil, err
 		}
 		ws.Kind = FrameworkKind(kindStr)
 		ws.HasTasks = ws.ActiveTasks > 0 || ws.ArchivedTasks > 0
 		ws.HasSpecs = ws.SpecCount > 0
+		ws.HasRoadmaps = ws.RoadmapCount > 0
 		ws.HasTelemetry = ws.EventCount > 0
 		out = append(out, ws)
 	}
@@ -1319,12 +1450,19 @@ func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview
 		return nil, err
 	}
 
+	roadmaps, err := s.queryRoadmapsLocked(workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
 	ws.ActiveTasks = stats.Active
 	ws.ArchivedTasks = stats.Archived
 	ws.SpecCount = specs.Summary.Total
+	ws.RoadmapCount = len(roadmaps)
 	ws.EventCount = len(events)
 	ws.HasTasks = stats.Active > 0 || stats.Archived > 0
 	ws.HasSpecs = specs.Summary.Total > 0
+	ws.HasRoadmaps = len(roadmaps) > 0
 	ws.HasTelemetry = len(events) > 0
 
 	if tree == nil {
@@ -1333,15 +1471,32 @@ func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview
 	if activeTasks == nil {
 		activeTasks = []*TaskNode{}
 	}
+	if roadmaps == nil {
+		roadmaps = []Roadmap{}
+	}
 
 	return &Overview{
 		Workspace: *ws,
 		TaskStats: stats,
 		TaskTree:  tree,
 		Tasks:     activeTasks,
+		Roadmaps:  roadmaps,
 		Specs:     specs,
 		Telemetry: telemetry,
 	}, nil
+}
+
+// Roadmaps 返回指定工作区（或聚合视角）的全部本地 FernFlow 路线图与外部 Milestone 自动投影列表。
+func (s *Store) Roadmaps(workspaceID string) ([]Roadmap, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !isAggregateWorkspacesID(workspaceID) {
+		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
+			return nil, err
+		}
+	}
+	return s.queryRoadmapsLocked(workspaceID)
 }
 
 const taskSelectColumns = `
@@ -1350,7 +1505,7 @@ const taskSelectColumns = `
 	t.external_id, t.external_url,
 	t.rel_dir, t.dir_name, t.archived, t.archive_month,
 	t.id, t.name, t.title, t.description, t.status, t.priority,
-	t.scope, t.author, t.assignee, t.milestone, t.labels_json,
+	t.scope, t.author, t.assignee, t.roadmap, t.milestone, t.checkpoint, t.labels_json,
 	t.parent, t.repos_json, t.branch,
 	t.created_at,
 	COALESCE(NULLIF(t.updated_at, ''), NULLIF(t.completed_at, ''), t.created_at),
@@ -1541,6 +1696,13 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 		}
 		for _, r := range repos {
 			args = append(args, r)
+		}
+	}
+
+	if milestones := normalizeFilterValues(filter.Milestones, false); len(milestones) > 0 {
+		where = append(where, fmt.Sprintf("LOWER(TRIM(t.milestone)) IN (%s)", makeSQLPlaceholders(len(milestones))))
+		for _, m := range milestones {
+			args = append(args, m)
 		}
 	}
 
@@ -2086,6 +2248,178 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 	return buildSpecReport(docs, events), nil
 }
 
+func (s *Store) queryRoadmapsLocked(workspaceID string) ([]Roadmap, error) {
+	allMode := isAllWorkspacesID(workspaceID)
+	localMode := isLocalWorkspacesID(workspaceID)
+	externalMode := isExternalWorkspacesID(workspaceID)
+
+	allTasks, err := s.queryAllTasksForRoadmapsLocked(workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	var result []Roadmap
+
+	// 1. 本地 FernFlow Roadmaps（__external__ 视图跳过本地表查询）
+	if !externalMode {
+		var (
+			rows *sql.Rows
+			qErr error
+		)
+		if allMode {
+			rows, qErr = s.db.Query(`
+				SELECT r.workspace_id, COALESCE(w.name, r.workspace_id),
+				       r.id, r.slug, r.title, r.description, r.status, r.scope,
+				       r.naming, r.checkpoint_policy, r.created_at, r.external_ref_json,
+				       r.doc_path, r.doc_summary, r.milestones_json
+				FROM ws_roadmaps r
+				LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
+				ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC
+			`)
+		} else if localMode {
+			rows, qErr = s.db.Query(`
+				SELECT r.workspace_id, COALESCE(w.name, r.workspace_id),
+				       r.id, r.slug, r.title, r.description, r.status, r.scope,
+				       r.naming, r.checkpoint_policy, r.created_at, r.external_ref_json,
+				       r.doc_path, r.doc_summary, r.milestones_json
+				FROM ws_roadmaps r
+				LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
+				WHERE (` + localWorkspaceFilterCond + `)
+				ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC
+			`)
+		} else {
+			rows, qErr = s.db.Query(`
+				SELECT r.workspace_id, COALESCE(w.name, r.workspace_id),
+				       r.id, r.slug, r.title, r.description, r.status, r.scope,
+				       r.naming, r.checkpoint_policy, r.created_at, r.external_ref_json,
+				       r.doc_path, r.doc_summary, r.milestones_json
+				FROM ws_roadmaps r
+				LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
+				WHERE r.workspace_id = ?
+				ORDER BY r.id ASC
+			`, workspaceID)
+		}
+		if qErr != nil {
+			return nil, qErr
+		}
+		var rawRoadmaps []Roadmap
+		for rows.Next() {
+			var rm Roadmap
+			var extRefJSON, milestonesJSON string
+			if scanErr := rows.Scan(
+				&rm.WorkspaceID, &rm.WorkspaceName,
+				&rm.ID, &rm.Slug, &rm.Title, &rm.Description, &rm.Status, &rm.Scope,
+				&rm.Naming, &rm.CheckpointPolicy, &rm.CreatedAt, &extRefJSON,
+				&rm.DocPath, &rm.DocSummary, &milestonesJSON,
+			); scanErr != nil {
+				_ = rows.Close()
+				return nil, scanErr
+			}
+			rm.SourceKind = string(FrameworkFernFlow)
+			rm.Schema = 1
+			if strings.TrimSpace(extRefJSON) != "" {
+				var ref RoadmapExternalRef
+				if json.Unmarshal([]byte(extRefJSON), &ref) == nil {
+					rm.ExternalRef = sanitizeExternalRef(&ref)
+				}
+			}
+			if strings.TrimSpace(milestonesJSON) != "" {
+				var ms []RoadmapMilestone
+				if json.Unmarshal([]byte(milestonesJSON), &ms) == nil {
+					rm.Milestones = ms
+				}
+			}
+			rawRoadmaps = append(rawRoadmaps, rm)
+		}
+		if rErr := rows.Err(); rErr != nil {
+			_ = rows.Close()
+			return nil, rErr
+		}
+		_ = rows.Close()
+		result = append(result, hydrateLocalRoadmaps(rawRoadmaps, allTasks)...)
+	}
+
+	// 2. 外部平台 Milestone 自动投影（__local__ 视图不包含外部任务）
+	if !localMode {
+		result = append(result, projectExternalRoadmaps(allTasks)...)
+	}
+
+	if result == nil {
+		result = []Roadmap{}
+	}
+	return result, nil
+}
+
+func (s *Store) queryAllTasksForRoadmapsLocked(workspaceID string) ([]*TaskNode, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if isAllWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			WITH ranked AS (
+				SELECT t.workspace_id, t.rel_dir,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY ` + taskDedupKeyExpr + `
+				         ORDER BY ` + effectiveUpdatedExpr + ` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			)
+			SELECT ` + taskSelectColumns + `
+			FROM ranked r
+			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE r.rn = 1`)
+	} else if isExternalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			WITH ranked AS (
+				SELECT t.workspace_id, t.rel_dir,
+				       ROW_NUMBER() OVER (
+				         PARTITION BY ` + taskDedupKeyExpr + `
+				         ORDER BY ` + effectiveUpdatedExpr + ` DESC, t.archived DESC, t.workspace_id ASC
+				       ) AS rn
+				FROM ws_tasks t
+				LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+				WHERE (` + externalWorkspaceFilterCond + `)
+			)
+			SELECT ` + taskSelectColumns + `
+			FROM ranked r
+			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE r.rn = 1`)
+	} else if isLocalWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(
+			`SELECT ` + taskSelectColumns + `
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE (` + localWorkspaceFilterCond + `)`,
+		)
+	} else {
+		rows, err = s.db.Query(
+			`SELECT `+taskSelectColumns+`
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.workspace_id = ?`,
+			workspaceID,
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tasks := []*TaskNode{}
+	for rows.Next() {
+		node, scanErr := scanTaskRow(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		tasks = append(tasks, node)
+	}
+	return tasks, rows.Err()
+}
+
 func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
 	var t TaskNode
 	var archivedInt int
@@ -2095,7 +2429,7 @@ func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
 		&t.SourceKind, &t.ExternalID, &t.ExternalURL,
 		&t.RelDir, &t.DirName, &archivedInt, &t.ArchiveMonth,
 		&t.ID, &t.Name, &t.Title, &t.Description, &t.Status, &t.Priority,
-		&t.Scope, &t.Author, &t.Assignee, &t.Milestone, &labelsJSON,
+		&t.Scope, &t.Author, &t.Assignee, &t.Roadmap, &t.Milestone, &t.Checkpoint, &labelsJSON,
 		&t.Parent, &reposJSON, &t.Branch,
 		&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt, &docsJSON, &t.SourceHost,
 	); err != nil {
@@ -2110,7 +2444,7 @@ func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
 
 func validateDocQuery(kind, relPath string) (string, string, error) {
 	k := strings.ToLower(strings.TrimSpace(kind))
-	if k != "task" && k != "spec" {
+	if k != "task" && k != "spec" && k != "roadmap" {
 		return "", "", ErrInvalidDocPath
 	}
 	cleaned := strings.TrimSpace(relPath)

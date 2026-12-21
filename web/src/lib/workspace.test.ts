@@ -3,9 +3,11 @@ import {
   ALL_WORKSPACES_ID,
   buildActiveFilterChips,
   collectTaskFilterFacets,
+  countRoadmapMilestones,
   DEFAULT_TASK_FILTER,
   EXTERNAL_WORKSPACES_ID,
   extractTaskRepos,
+  filterRoadmaps,
   filterTasksMulti,
   filterTaskTree,
   flattenTaskTree,
@@ -30,7 +32,12 @@ import {
   UNASSIGNED_FILTER_VALUE,
   upsertSyncProgressEvent,
 } from './workspace'
-import type { WorkspaceSpecReport, WorkspaceSummary, WorkspaceTaskNode } from './types'
+import type {
+  WorkspaceRoadmap,
+  WorkspaceSpecReport,
+  WorkspaceSummary,
+  WorkspaceTaskNode,
+} from './types'
 
 describe('workspace observer helpers', () => {
   it('filters task tree while preserving parent nodes for matched children', () => {
@@ -629,5 +636,168 @@ describe('workspace observer helpers', () => {
     })
     expect(list).toHaveLength(1)
     expect(isSyncProgressRunning(list[0])).toBe(false)
+  })
+
+  it('filters tasks by milestones, collects milestone facets, and persists roadmap view prefs', () => {
+    const tasks: WorkspaceTaskNode[] = [
+      {
+        dir_name: '12-21-roadmap',
+        id: 'roadmap',
+        name: 'roadmap',
+        title: '路线图视图适配',
+        status: 'in_progress',
+        milestone: 'v0-3-review-and-roadmap',
+      },
+      {
+        dir_name: '12-21-oss',
+        id: 'oss',
+        name: 'oss',
+        title: '开源发布验证',
+        status: 'planning',
+        milestone: 'v0-4-ecosystem-and-launch',
+      },
+      {
+        dir_name: '12-21-other',
+        id: 'other',
+        name: 'other',
+        title: '无里程碑任务',
+        status: 'todo',
+      },
+    ]
+
+    const facets = collectTaskFilterFacets(tasks)
+    expect(facets.milestones.map((m) => [m.value, m.count])).toEqual([
+      ['v0-3-review-and-roadmap', 1],
+      ['v0-4-ecosystem-and-launch', 1],
+    ])
+
+    const filter = {
+      ...DEFAULT_TASK_FILTER,
+      milestones: ['v0-3-review-and-roadmap'],
+    }
+    const matched = filterTasksMulti(tasks, filter)
+    expect(matched.map((t) => t.id)).toEqual(['roadmap'])
+
+    const chips = buildActiveFilterChips(filter)
+    expect(chips.some((c) => c.dimension === 'milestone' && c.text === '里程碑: v0-3-review-and-roadmap')).toBe(
+      true,
+    )
+
+    const persisted = normalizePersistedWorkspaceFilters({
+      activePartition: 'local',
+      subTab: 'roadmaps',
+      roadmapLayout: 'board',
+      partitions: {
+        local: {
+          taskFilter: { milestones: ['v0-3-review-and-roadmap', 'v0-3-review-and-roadmap'] },
+        },
+      },
+    })
+    expect(persisted.subTab).toBe('roadmaps')
+    expect(persisted.roadmapLayout).toBe('board')
+    expect(persisted.partitions.local.taskFilter.milestones).toEqual(['v0-3-review-and-roadmap'])
+  })
+
+  it('filters roadmaps by source, baseline toggle, and keyword query', () => {
+    const roadmaps: WorkspaceRoadmap[] = [
+      {
+        workspace_id: 'agent-bench',
+        workspace_name: 'agent-bench',
+        source_kind: 'fernflow',
+        id: 'v0-workbench',
+        title: 'agent-bench v0.x 演进路线',
+        milestone_count: 2,
+        total_tasks: 2,
+        completed_tasks: 1,
+        archived_tasks: 1,
+        milestones: [
+          {
+            id: 'v0-2-baseline',
+            title: 'v0.2 已交付基线',
+            is_baseline: true,
+            status: 'completed',
+            total_tasks: 1,
+            completed_tasks: 1,
+            in_progress_tasks: 0,
+            archived_tasks: 1,
+            resolved_tasks: [
+              {
+                dir_name: '12-20-popup',
+                id: 'popup',
+                name: 'popup',
+                title: '桌面弹窗',
+                status: 'completed',
+                archived: true,
+              },
+            ],
+          },
+          {
+            id: 'v0-3-review',
+            title: 'v0.3 审阅与路线图',
+            is_baseline: false,
+            status: 'active',
+            total_tasks: 1,
+            completed_tasks: 0,
+            in_progress_tasks: 1,
+            archived_tasks: 0,
+            resolved_tasks: [
+              {
+                dir_name: '12-21-roadmap',
+                id: 'roadmap',
+                name: 'roadmap',
+                title: '路线图视图适配',
+                status: 'in_progress',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        workspace_id: 'src-gl',
+        workspace_name: 'GitLab',
+        source_kind: 'gitlab',
+        projected: true,
+        id: 'external-gitlab',
+        title: 'GitLab · 里程碑视图',
+        milestone_count: 1,
+        total_tasks: 1,
+        completed_tasks: 0,
+        archived_tasks: 0,
+        milestones: [
+          {
+            id: 'sprint-12',
+            title: 'Sprint 12',
+            status: 'active',
+            total_tasks: 1,
+            completed_tasks: 0,
+            in_progress_tasks: 1,
+            archived_tasks: 0,
+            resolved_tasks: [
+              {
+                dir_name: 'gl-42',
+                id: 'gl-42',
+                name: 'gl-42',
+                external_id: 'team/app#42',
+                title: '修复导出接口',
+                status: 'in_progress',
+              },
+            ],
+          },
+        ],
+      },
+    ]
+
+    expect(countRoadmapMilestones(roadmaps)).toBe(3)
+
+    const noBaseline = filterRoadmaps(roadmaps, { showBaseline: false })
+    expect(noBaseline[0].milestones.map((m) => m.id)).toEqual(['v0-3-review'])
+
+    const onlyGitlab = filterRoadmaps(roadmaps, { source: 'gitlab' })
+    expect(onlyGitlab).toHaveLength(1)
+    expect(onlyGitlab[0].id).toBe('external-gitlab')
+
+    const byIssueQuery = filterRoadmaps(roadmaps, { query: '#42' })
+    expect(byIssueQuery).toHaveLength(1)
+    expect(byIssueQuery[0].milestones[0].resolved_tasks?.map((t) => t.id)).toEqual(['gl-42'])
   })
 })

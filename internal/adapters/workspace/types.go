@@ -37,10 +37,12 @@ type WorkspaceSummary struct {
 	LastSyncedAt  string        `json:"last_synced_at,omitempty"`
 	HasTasks      bool          `json:"has_tasks"`
 	HasSpecs      bool          `json:"has_specs"`
+	HasRoadmaps   bool          `json:"has_roadmaps"`
 	HasTelemetry  bool          `json:"has_telemetry"`
 	ActiveTasks   int           `json:"active_tasks"`
 	ArchivedTasks int           `json:"archived_tasks"`
 	SpecCount     int           `json:"spec_count"`
+	RoadmapCount  int           `json:"roadmap_count"`
 	EventCount    int           `json:"event_count"`
 }
 
@@ -63,7 +65,9 @@ type TaskNode struct {
 	Scope         string      `json:"scope,omitempty"`
 	Author        string      `json:"author,omitempty"`
 	Assignee      string      `json:"assignee,omitempty"`
+	Roadmap       string      `json:"roadmap,omitempty"`
 	Milestone     string      `json:"milestone,omitempty"`
+	Checkpoint    string      `json:"checkpoint,omitempty"`
 	Labels        []string    `json:"labels,omitempty"`
 	Parent        string      `json:"parent,omitempty"`
 	Repos         []string    `json:"repos,omitempty"`
@@ -105,6 +109,7 @@ type TaskFilter struct {
 	Labels     []string
 	Assignees  []string
 	Repos      []string
+	Milestones []string
 	TimeField  string // updated_at（默认）| created_at | completed_at
 	Since      string // YYYY-MM-DD 或 RFC3339
 	Until      string // YYYY-MM-DD 或 RFC3339
@@ -239,12 +244,71 @@ type TelemetryReport struct {
 	ZeroHitDirs    []NamedCount `json:"zero_hit_dirs"`
 }
 
+// RoadmapExternalRef 映射 FernFlow roadmap-v1 / task-v1 的外部追踪对象只读引用。
+type RoadmapExternalRef struct {
+	Provider     string `json:"provider,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+	Ref          string `json:"ref,omitempty"`
+	URL          string `json:"url,omitempty"`
+	CloseOnMerge *bool  `json:"close_on_merge,omitempty"`
+}
+
+// RoadmapMilestone 描述路线图中的单个里程碑（支持 FernFlow 本地定义与外部平台 Milestone 自动投影）。
+// 预留 DueDate / Description 字段用于阶段二按需扩展外部平台 Milestone 元数据拉取。
+type RoadmapMilestone struct {
+	ID              string              `json:"id"`
+	Title           string              `json:"title"`
+	TargetVersion   string              `json:"target_version,omitempty"`
+	DueDate         string              `json:"due_date,omitempty"`
+	Description     string              `json:"description,omitempty"`
+	Acceptance      string              `json:"acceptance,omitempty"`
+	Checkpoint      string              `json:"checkpoint,omitempty"`
+	ExternalRef     *RoadmapExternalRef `json:"external_ref,omitempty"`
+	TaskRefs        []string            `json:"tasks,omitempty"`
+	DocSection      string              `json:"doc_section,omitempty"`
+	Status          string              `json:"status,omitempty"`
+	IsBaseline      bool                `json:"is_baseline,omitempty"`
+	TotalTasks      int                 `json:"total_tasks"`
+	CompletedTasks  int                 `json:"completed_tasks"`
+	InProgressTasks int                 `json:"in_progress_tasks"`
+	ArchivedTasks   int                 `json:"archived_tasks"`
+	MissingTasks    []string            `json:"missing_tasks,omitempty"`
+	ResolvedTasks   []*TaskNode         `json:"resolved_tasks,omitempty"`
+}
+
+// Roadmap 描述一条统一只读路线图（来自本地 FernFlow roadmap-v1 或外部 Issue 源按 Milestone 自动投影）。
+type Roadmap struct {
+	WorkspaceID      string              `json:"workspace_id,omitempty"`
+	WorkspaceName    string              `json:"workspace_name,omitempty"`
+	SourceKind       string              `json:"source_kind,omitempty"` // fernflow | gitlab | gitea | github
+	Projected        bool                `json:"projected,omitempty"`   // true 表示外部平台 Milestone 自动投影
+	Schema           int                 `json:"schema,omitempty"`
+	ID               string              `json:"id"`
+	Slug             string              `json:"slug,omitempty"`
+	Title            string              `json:"title"`
+	Description      string              `json:"description,omitempty"`
+	Status           string              `json:"status,omitempty"`
+	Scope            string              `json:"scope,omitempty"`
+	Naming           string              `json:"naming,omitempty"`
+	CheckpointPolicy string              `json:"checkpoint_policy,omitempty"`
+	CreatedAt        string              `json:"created_at,omitempty"`
+	ExternalRef      *RoadmapExternalRef `json:"external_ref,omitempty"`
+	DocPath          string              `json:"doc_path,omitempty"`
+	DocSummary       string              `json:"doc_summary,omitempty"`
+	Milestones       []RoadmapMilestone  `json:"milestones"`
+	MilestoneCount   int                 `json:"milestone_count"`
+	TotalTasks       int                 `json:"total_tasks"`
+	CompletedTasks   int                 `json:"completed_tasks"`
+	ArchivedTasks    int                 `json:"archived_tasks"`
+}
+
 // Overview 是单个工作区观测页的完整只读快照。
 type Overview struct {
 	Workspace WorkspaceSummary `json:"workspace"`
 	TaskStats TaskStats        `json:"task_stats"`
 	TaskTree  []*TaskNode      `json:"task_tree"`
 	Tasks     []*TaskNode      `json:"tasks"`
+	Roadmaps  []Roadmap        `json:"roadmaps"`
 	Specs     SpecReport       `json:"specs"`
 	Telemetry TelemetryReport  `json:"telemetry"`
 }
@@ -294,9 +358,16 @@ type SyncSpecRecord struct {
 	MtimeNs     int64   `json:"mtime_ns,omitempty"`
 }
 
+// SyncRoadmapRecord 表示待同步的单个 FernFlow Roadmap 记录（含内容哈希）。
+type SyncRoadmapRecord struct {
+	Roadmap     Roadmap `json:"roadmap"`
+	ContentHash string  `json:"content_hash"`
+	MtimeNs     int64   `json:"mtime_ns,omitempty"`
+}
+
 // FileStateEntry 记录单文件同步指纹，用于快速增量跳过未变更文件。
 type FileStateEntry struct {
-	FileKind    string `json:"file_kind"` // task_json | task_doc | spec_doc | event_file
+	FileKind    string `json:"file_kind"` // task_json | task_doc | spec_doc | roadmap_json | roadmap_doc | event_file
 	RelPath     string `json:"rel_path"`
 	SizeBytes   int64  `json:"size_bytes"`
 	MtimeNs     int64  `json:"mtime_ns"`
@@ -318,31 +389,37 @@ type SyncWorkspaceMeta struct {
 
 // SyncPayload 是本地扫描或跨机 CLI 推送给中心服务端的增量同步批次。
 type SyncPayload struct {
-	Workspace         SyncWorkspaceMeta `json:"workspace"`
-	UpsertTasks       []SyncTaskRecord  `json:"upsert_tasks,omitempty"`
-	UpsertSpecs       []SyncSpecRecord  `json:"upsert_specs,omitempty"`
-	UpsertDocs        []SyncedDoc       `json:"upsert_docs,omitempty"`
-	UpsertEvents      []TelemetryEvent  `json:"upsert_events,omitempty"`
-	UpsertFileStates  []FileStateEntry  `json:"upsert_file_states,omitempty"`
-	DeletedTaskDirs    []string          `json:"deleted_task_dirs,omitempty"`
-	DeletedExternalIDs []string          `json:"deleted_external_ids,omitempty"` // 远端 404/410 确认已删除的外部工单编号，跨同平台同宿主多规则一并清理
-	DeletedSpecPaths   []string          `json:"deleted_spec_paths,omitempty"`
-	DeletedTaskDocs    []string          `json:"deleted_task_docs,omitempty"`
-	DeletedSpecDocs    []string          `json:"deleted_spec_docs,omitempty"`
-	DeletedEventFiles  []string          `json:"deleted_event_files,omitempty"`
+	Workspace          SyncWorkspaceMeta   `json:"workspace"`
+	UpsertTasks        []SyncTaskRecord    `json:"upsert_tasks,omitempty"`
+	UpsertSpecs        []SyncSpecRecord    `json:"upsert_specs,omitempty"`
+	UpsertRoadmaps     []SyncRoadmapRecord `json:"upsert_roadmaps,omitempty"`
+	UpsertDocs         []SyncedDoc         `json:"upsert_docs,omitempty"`
+	UpsertEvents       []TelemetryEvent    `json:"upsert_events,omitempty"`
+	UpsertFileStates   []FileStateEntry    `json:"upsert_file_states,omitempty"`
+	DeletedTaskDirs    []string            `json:"deleted_task_dirs,omitempty"`
+	DeletedExternalIDs []string            `json:"deleted_external_ids,omitempty"` // 远端 404/410 确认已删除的外部工单编号，跨同平台同宿主多规则一并清理
+	DeletedSpecPaths   []string            `json:"deleted_spec_paths,omitempty"`
+	DeletedRoadmapIDs  []string            `json:"deleted_roadmap_ids,omitempty"`
+	DeletedTaskDocs    []string            `json:"deleted_task_docs,omitempty"`
+	DeletedSpecDocs    []string            `json:"deleted_spec_docs,omitempty"`
+	DeletedRoadmapDocs []string            `json:"deleted_roadmap_docs,omitempty"`
+	DeletedEventFiles  []string            `json:"deleted_event_files,omitempty"`
 }
 
 // HasChanges 判断增量同步批次是否携带任何新增、更新或删除操作。
 func (p SyncPayload) HasChanges() bool {
 	return len(p.UpsertTasks) > 0 ||
 		len(p.UpsertSpecs) > 0 ||
+		len(p.UpsertRoadmaps) > 0 ||
 		len(p.UpsertDocs) > 0 ||
 		len(p.UpsertEvents) > 0 ||
 		len(p.DeletedTaskDirs) > 0 ||
 		len(p.DeletedExternalIDs) > 0 ||
 		len(p.DeletedSpecPaths) > 0 ||
+		len(p.DeletedRoadmapIDs) > 0 ||
 		len(p.DeletedTaskDocs) > 0 ||
 		len(p.DeletedSpecDocs) > 0 ||
+		len(p.DeletedRoadmapDocs) > 0 ||
 		len(p.DeletedEventFiles) > 0
 }
 
@@ -355,6 +432,8 @@ type SyncResult struct {
 	TasksDeleted        int      `json:"tasks_deleted"`
 	SpecsUpserted       int      `json:"specs_upserted"`
 	SpecsDeleted        int      `json:"specs_deleted"`
+	RoadmapsUpserted    int      `json:"roadmaps_upserted,omitempty"`
+	RoadmapsDeleted     int      `json:"roadmaps_deleted,omitempty"`
 	DocsUpserted        int      `json:"docs_upserted"`
 	DocsDeleted         int      `json:"docs_deleted"`
 	EventsInserted      int      `json:"events_inserted"`
@@ -368,6 +447,8 @@ func (r SyncResult) HasChanges() bool {
 		r.TasksDeleted > 0 ||
 		r.SpecsUpserted > 0 ||
 		r.SpecsDeleted > 0 ||
+		r.RoadmapsUpserted > 0 ||
+		r.RoadmapsDeleted > 0 ||
 		r.DocsUpserted > 0 ||
 		r.DocsDeleted > 0 ||
 		r.EventsInserted > 0

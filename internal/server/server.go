@@ -205,6 +205,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/workspaces/sync/progress", s.handlePostWorkspaceSyncProgress)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/hashes", s.handleWorkspaceHashes)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/overview", s.handleWorkspaceOverview)
+	s.mux.HandleFunc("GET /api/workspaces/{id}/roadmaps", s.handleWorkspaceRoadmaps)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/tasks", s.handleWorkspaceTasks)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)

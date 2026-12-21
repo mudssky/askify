@@ -29,6 +29,7 @@ import type {
   UserPreferencesRecord,
   WorkspaceDocResponse,
   WorkspaceOverview,
+  WorkspaceRoadmap,
   WorkspaceSummary,
   WorkspaceSyncResult,
   WorkspaceTaskListResult,
@@ -560,6 +561,7 @@ export async function fetchWorkspaceTasks(
     labels?: string[]
     assignees?: string[]
     repos?: string[]
+    milestones?: string[]
     timeField?: string
     since?: string
     until?: string
@@ -596,6 +598,9 @@ export async function fetchWorkspaceTasks(
   }
   if (opts.repos && opts.repos.length > 0) {
     params.set('repos', opts.repos.join(','))
+  }
+  if (opts.milestones && opts.milestones.length > 0) {
+    params.set('milestones', opts.milestones.join(','))
   }
   if (opts.timeField && opts.timeField !== 'updated_at') {
     params.set('time_field', opts.timeField)
@@ -655,9 +660,18 @@ export async function fetchWorkspaceEvents(
   return { events: data.events ?? [], total: data.total ?? 0 }
 }
 
+export async function fetchWorkspaceRoadmaps(
+  workspaceId: string,
+): Promise<WorkspaceRoadmap[]> {
+  const data = await requestJSON<{ roadmaps?: WorkspaceRoadmap[] }>(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/roadmaps`,
+  )
+  return data.roadmaps ?? []
+}
+
 export async function fetchWorkspaceDoc(
   workspaceId: string,
-  kind: 'task' | 'spec',
+  kind: 'task' | 'spec' | 'roadmap',
   relPath: string,
 ): Promise<WorkspaceDocResponse> {
   const params = new URLSearchParams({ kind, path: relPath })
