@@ -548,15 +548,7 @@
     "shortcutsHint": "+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转"
   },
   "datePicker": {
-    "weekdays": [
-      "一",
-      "二",
-      "三",
-      "四",
-      "五",
-      "六",
-      "日"
-    ],
+    "weekdays": ["一", "二", "三", "四", "五", "六", "日"],
     "monthYear": "{{year}} 年 {{month}} 月",
     "prevMonth": "上个月",
     "nextMonth": "下个月",
@@ -1071,6 +1063,18 @@
     "colProject": "项目",
     "colSize": "体积",
     "colTime": "时间",
+    "pageRange": "第 {{start}}–{{end}} 条，共 {{total}} 条",
+    "pageSizeAria": "每页显示条数",
+    "pageSizeOption": "{{size}} 条/页",
+    "prevPage": "上一页",
+    "nextPage": "下一页",
+    "pageAria": "第 {{page}} 页",
+    "loadedSummary": "已加载 {{loaded}} / {{total}} 条",
+    "autoLoadMoreHint": "滚到底部自动续载下一批",
+    "loadingMore": "正在加载更多…",
+    "loadMoreBatch": "续载下一批",
+    "allLoadedHint": "已全部加载（共 {{total}} 条）",
+    "backToTop": "回顶部",
     "selectArtifactPrompt": "点击左侧任意产物，按需加载实时预览、分享链接与提问溯源",
     "editTitlePlaceholder": "产物标题",
     "editTagsPlaceholder": "标签（逗号分隔，如 prototype, v0.3）",
@@ -1564,7 +1568,11 @@
       "newProject": "新建项目",
       "roadmap": "路线图",
       "milestone": "里程碑",
-      "newTask": "新建任务"
+      "newTask": "新建任务",
+      "newRoadmap": "新建路线图",
+      "newMilestone": "新建里程碑",
+      "moreCreateAria": "更多新建选项",
+      "moreCreateTitle": "新建项目、路线图或里程碑"
     },
     "select": {
       "builtinLabel": "全部内置项目",
@@ -2175,5 +2183,30 @@
     "milestonePlaceholder": "搜索里程碑…",
     "emptyRoadmaps": "暂无已绑定路线图的产物",
     "emptyMilestones": "暂无已绑定里程碑的产物"
+  },
+  "imageAnnotator": {
+    "annotateBtn": "画框批注",
+    "annotateBtnCount": "画框批注 ({{count}})",
+    "modalTitle": "图片画框批注",
+    "drawModeOn": "画框模式：开启",
+    "drawModeOff": "画框模式：关闭（浏览）",
+    "undo": "撤销",
+    "clearAll": "清空本图",
+    "sidebarTitle": "批注清单（本图 1..N）",
+    "boxCount": "{{count}} 处",
+    "emptyHint": "在左侧图片上按住拖拽即可画出矩形批注框（支持拖动位置、拖右下角缩放、Ctrl+Z 撤销）。",
+    "commentPlaceholder": "填写 #{{index}} 区域的修改意见…",
+    "deleteBox": "删除",
+    "attachSynthesizedLabel": "提交时自动附带带红框序号的合成图 PNG（推荐多模态 Agent 精准定位）",
+    "cancel": "取消",
+    "apply": "保存批注",
+    "close": "关闭",
+    "readOnlyTitle": "历史批注回看",
+    "synthesizingToast": "正在合成带框标注图…",
+    "savedToast": "已更新 {{count}} 处画框批注",
+    "colorPickerTitle": "选择画框颜色",
+    "summaryBar": "已标注 {{count}} 处图片区域",
+    "noComment": "（未填备注）",
+    "viewBtnCount": "查看批注 ({{count}})"
   }
 }

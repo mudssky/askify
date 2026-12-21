@@ -236,4 +236,62 @@ describe('rich ask shared helpers', () => {
     expect(richW).toBeGreaterThanOrEqual(640)
     expect(richW).toBeLessThanOrEqual(700)
   })
+
+  it('preserves and aggregates image annotations across drafts, feedback and history replay', () => {
+    const box1 = {
+      id: 'ann-1',
+      index: 9,
+      asset_ref: 'f-before',
+      asset_name: 'before.png',
+      rect: { x: 0.1, y: 0.2, w: 0.3, h: 0.2 },
+      comment: '右上角按钮偏右',
+    }
+    const box2 = {
+      id: 'ann-2',
+      index: 5,
+      asset_ref: 'f-after',
+      asset_name: 'after.png',
+      rect: { x: 0.5, y: 0.4, w: 0.2, h: 0.15 },
+      comment: '这里间距刚好',
+    }
+    const item = makeAskItem({
+      ask: {
+        questions: [
+          { id: 'q1', header: '截图', question: '请检查', options: [{ key: 'ok', label: 'OK' }] },
+          { id: 'q2', header: '对比', question: '二选一', options: [{ key: 'a', label: 'A' }] },
+        ],
+      },
+      draft: {
+        current_index: 0,
+        answers: {
+          q1: { annotations: [box1] },
+          q2: { annotations: [box2] },
+        },
+      },
+    })
+
+    const session = initAskSessionState(item)
+    expect(countAnsweredQuestions(session.questions, session.answers)).toBe(2)
+    expect(session.answers.q1.annotations?.[0].index).toBe(1)
+    expect(session.answers.q2.annotations?.[0].index).toBe(1)
+
+    const draft = buildAskDraftPayload(session.questions, session.answers, 0)
+    expect(draft.annotations).toHaveLength(2)
+    expect(draft.answers?.q1?.annotations?.[0].comment).toBe('右上角按钮偏右')
+
+    const fb = buildAskFeedbackPayload(session.questions, session.answers, 'answered')
+    expect(fb.annotations).toHaveLength(2)
+    expect(fb.annotations?.map((a) => a.index)).toEqual([1, 1])
+    expect(fb.answers?.q2?.annotations?.[0].asset_ref).toBe('f-after')
+
+    const terminalItem = makeAskItem({
+      ...item,
+      status: 'answered',
+      draft: undefined,
+      feedback: fb,
+    })
+    const replayed = initAskSessionState(terminalItem)
+    expect(replayed.answers.q1.annotations).toHaveLength(1)
+    expect(replayed.answers.q2.annotations).toHaveLength(1)
+  })
 })

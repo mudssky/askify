@@ -8,6 +8,7 @@ import {
   MessageSquareText,
   Paperclip,
   Pause,
+  Pencil,
   PictureInPicture2,
   ShieldAlert,
   Sparkles,
@@ -16,6 +17,12 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '../i18n'
+import {
+  filterAnnotationsForAsset,
+  replaceAssetAnnotations,
+  resolveMediaAssetAnnotationRef,
+  synthesizeAnnotatedImageFile,
+} from '../lib/annotations'
 import {
   openDesktopItemPopup,
   pauseItemTimeout,
@@ -47,14 +54,17 @@ import { emitToast } from '../lib/clipboard'
 import type { ImageViewerItem } from '../lib/imageViewer'
 import type {
   AskOption,
+  AskQuestion,
   CanvasWellTone,
   Feedback,
+  ImageAnnotation,
   Item,
   MediaAsset,
   SubmitShortcut,
   TaskRef,
 } from '../lib/types'
 import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
+import { ImageAnnotatorModal } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
@@ -113,11 +123,20 @@ export function AskCard({
     initialIndex: number
   } | null>(null)
   const [rightPaneTab, setRightPaneTab] = useState<'media' | 'session'>('media')
+  const [attachSynthesized, setAttachSynthesized] = useState(true)
+  const [synthesizingAnnotations, setSynthesizingAnnotations] = useState(false)
+  const [annotatorTarget, setAnnotatorTarget] = useState<{
+    url: string
+    label: string
+    assetRef: string
+    readOnly: boolean
+  } | null>(null)
 
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const pauseSentRef = useRef<string | null>(null)
   const lastSavedDraftAtRef = useRef<string | null>(null)
+  const annotatedAssetUrlMapRef = useRef<Map<string, { url: string; label: string }>>(new Map())
 
   const effectiveTone = onCanvasToneChange ? canvasTone : localTone
   const handleToneChange = onCanvasToneChange ?? setLocalTone
@@ -140,6 +159,7 @@ export function AskCard({
     setFocusedOptIndex(0)
     setCompareOpen(false)
     setPreviewImage(null)
+    setAnnotatorTarget(null)
     setRightPaneTab('media')
     setTimeoutPaused(Boolean(item.ask?.timeout_paused))
     pauseSentRef.current = null
@@ -297,30 +317,190 @@ export function AskCard({
     el.style.height = `${nextHeight}px`
   }, [activeAns.note, activeQ?.id])
 
+  const resolveAskAssetUrl = useCallback(
+    (assetRef: string): { url: string; label: string } | null => {
+      const key = assetRef.trim().toLowerCase()
+      if (!key) {
+        return null
+      }
+      const cached = annotatedAssetUrlMapRef.current.get(key)
+      if (cached) {
+        return cached
+      }
+      const pool: MediaAsset[] = []
+      if (item.ask?.attachments) {
+        pool.push(...item.ask.attachments)
+      }
+      if (item.ask?.compare?.before) {
+        pool.push(item.ask.compare.before)
+      }
+      if (item.ask?.compare?.after) {
+        pool.push(item.ask.compare.after)
+      }
+      for (const q of questions as AskQuestion[]) {
+        if (q.attachments) {
+          pool.push(...q.attachments)
+        }
+        if (q.compare?.before) {
+          pool.push(q.compare.before)
+        }
+        if (q.compare?.after) {
+          pool.push(q.compare.after)
+        }
+        for (const opt of q.options ?? []) {
+          pool.push(...getEffectiveOptionPreviews(opt))
+        }
+      }
+      for (const asset of pool) {
+        if ((asset.kind ?? '').toLowerCase() !== 'image') {
+          continue
+        }
+        const url = resolveMediaAssetUrl(item.id, asset)
+        if (!url) {
+          continue
+        }
+        if (resolveMediaAssetAnnotationRef(asset, url).toLowerCase() === key) {
+          return { url, label: asset.label || asset.ref || 'image.png' }
+        }
+      }
+      return null
+    },
+    [item.ask?.attachments, item.ask?.compare, item.id, questions],
+  )
+
+  const openAnnotator = useCallback(
+    (url: string, label: string, assetRef: string) => {
+      if (!url) {
+        return
+      }
+      if (!isTerminal) {
+        pauseTimeoutOnInteract()
+      }
+      annotatedAssetUrlMapRef.current.set(assetRef.trim().toLowerCase(), { url, label })
+      setAnnotatorTarget({ url, label, assetRef, readOnly: isTerminal })
+    },
+    [isTerminal, pauseTimeoutOnInteract],
+  )
+
+  const handleSaveAssetAnnotations = useCallback(
+    (assetRef: string, boxes: ImageAnnotation[], nextAttachSynthesized: boolean) => {
+      if (isTerminal || !activeQ) {
+        return
+      }
+      setAttachSynthesized(nextAttachSynthesized)
+      setAnswers((prev) => {
+        const cur = prev[activeQ.id] ?? { selected: [], note: '', attachments: [] }
+        const merged = replaceAssetAnnotations(cur.annotations ?? [], assetRef, boxes)
+        return {
+          ...prev,
+          [activeQ.id]: {
+            ...cur,
+            annotations: merged,
+          },
+        }
+      })
+      emitToast(t('imageAnnotator.savedToast', { count: boxes.length }))
+    },
+    [activeQ, isTerminal, t],
+  )
+
+  const enrichAnswersWithSynthesizedImages = useCallback(
+    async (targetAnswers: AskAnswersMap): Promise<AskAnswersMap> => {
+      if (!attachSynthesized) {
+        return targetAnswers
+      }
+      const hasAny = questions.some((q) => (targetAnswers[q.id]?.annotations?.length ?? 0) > 0)
+      if (!hasAny) {
+        return targetAnswers
+      }
+      setSynthesizingAnnotations(true)
+      emitToast(t('imageAnnotator.synthesizingToast'))
+      try {
+        const nextAnswers: AskAnswersMap = { ...targetAnswers }
+        for (const q of questions) {
+          const cur = nextAnswers[q.id]
+          const anns = cur?.annotations ?? []
+          if (anns.length === 0) {
+            continue
+          }
+          const byAsset = new Map<string, ImageAnnotation[]>()
+          for (const box of anns) {
+            const k = box.asset_ref.trim().toLowerCase()
+            const list = byAsset.get(k) ?? []
+            list.push(box)
+            byAsset.set(k, list)
+          }
+          const synthesizedAssets: MediaAsset[] = []
+          for (const [, boxes] of byAsset) {
+            const ref = boxes[0]?.asset_ref ?? ''
+            const resolved = resolveAskAssetUrl(ref)
+            if (!resolved) {
+              continue
+            }
+            try {
+              const file = await synthesizeAnnotatedImageFile(
+                resolved.url,
+                boxes,
+                boxes[0]?.asset_name || resolved.label,
+              )
+              if (!file) {
+                continue
+              }
+              const meta = await uploadBlobFile(file)
+              synthesizedAssets.push(uploadedBlobToMediaAsset(meta, file.name))
+            } catch {
+              // Keep structured JSON coordinates even if PNG synthesis/upload fails
+            }
+          }
+          if (synthesizedAssets.length > 0 && cur) {
+            nextAnswers[q.id] = {
+              ...cur,
+              attachments: [...(cur.attachments ?? []), ...synthesizedAssets],
+            }
+          }
+        }
+        return nextAnswers
+      } finally {
+        setSynthesizingAnnotations(false)
+      }
+    },
+    [attachSynthesized, questions, resolveAskAssetUrl, t],
+  )
+
   const handleSubmit = useCallback(
     async (overrideAnswers?: AskAnswersMap) => {
-      if (isTerminal || submitting) {
+      if (isTerminal || submitting || synthesizingAnnotations) {
         return
       }
       const targetAnswers = overrideAnswers ?? answers
       if (countAnsweredQuestions(questions, targetAnswers) === 0) {
         return
       }
-      await onSubmit(buildAskFeedbackPayload(questions, targetAnswers, 'answered'))
+      const enriched = await enrichAnswersWithSynthesizedImages(targetAnswers)
+      await onSubmit(buildAskFeedbackPayload(questions, enriched, 'answered'))
     },
-    [answers, isTerminal, onSubmit, questions, submitting],
+    [
+      answers,
+      enrichAnswersWithSynthesizedImages,
+      isTerminal,
+      onSubmit,
+      questions,
+      submitting,
+      synthesizingAnnotations,
+    ],
   )
 
   const handleDiscuss = useCallback(async () => {
-    if (isTerminal || submitting) {
+    if (isTerminal || submitting || synthesizingAnnotations) {
       return
     }
     pauseTimeoutOnInteract()
     const currentNote = activeAns.note.trim()
+    const enriched = await enrichAnswersWithSynthesizedImages(answers)
     await onSubmit(
       buildAskFeedbackPayload(
         questions,
-        answers,
+        enriched,
         'discuss',
         currentNote ? undefined : t('askCard.defaultDiscussNote'),
       ),
@@ -328,11 +508,13 @@ export function AskCard({
   }, [
     activeAns.note,
     answers,
+    enrichAnswersWithSynthesizedImages,
     isTerminal,
     onSubmit,
     pauseTimeoutOnInteract,
     questions,
     submitting,
+    synthesizingAnnotations,
     t,
   ])
 
@@ -402,7 +584,7 @@ export function AskCard({
 
   // 全局键盘支持（100% 对齐 Harness 方向键 + Enter 肌肉记忆）
   useEffect(() => {
-    if (isTerminal || !activeQ || compareOpen || previewImage) {
+    if (isTerminal || !activeQ || compareOpen || previewImage || annotatorTarget) {
       return
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -540,6 +722,7 @@ export function AskCard({
     activeQ,
     activateOption,
     allowFreeText,
+    annotatorTarget,
     canSubmit,
     compareOpen,
     focusedOptIndex,
@@ -666,6 +849,11 @@ export function AskCard({
             canvasTone={effectiveTone}
             immersive={false}
             embed={false}
+            annotations={activeAns.annotations}
+            readOnlyAnnotations={isTerminal}
+            onAnnotateCandidate={(cand, url, assetRef) =>
+              openAnnotator(url, cand.label || cand.ref, assetRef)
+            }
             onSelectWinner={(candidateId) => {
               const idx = options.findIndex((o) => o.key === candidateId)
               if (idx >= 0) {
@@ -680,6 +868,24 @@ export function AskCard({
             onToggleImmersive={() => undefined}
           />
         </Suspense>
+        {annotatorTarget && (
+          <ImageAnnotatorModal
+            url={annotatorTarget.url}
+            label={annotatorTarget.label}
+            assetRef={annotatorTarget.assetRef}
+            initialAnnotations={filterAnnotationsForAsset(
+              activeAns.annotations,
+              annotatorTarget.assetRef,
+            )}
+            attachSynthesized={attachSynthesized}
+            onAttachSynthesizedChange={setAttachSynthesized}
+            readOnly={annotatorTarget.readOnly}
+            onSave={(boxes, attach) =>
+              handleSaveAssetAnnotations(annotatorTarget.assetRef, boxes, attach)
+            }
+            onClose={() => setAnnotatorTarget(null)}
+          />
+        )}
       </div>
     )
   }
@@ -1086,6 +1292,72 @@ export function AskCard({
                     </button>
                   )
                 })}
+              </div>
+            )}
+
+            {/* 批注汇总条（有画框批注时展示，支持一键回看或继续编辑） */}
+            {(activeAns.annotations?.length ?? 0) > 0 && (
+              <div
+                className="mt-3 rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  borderColor: 'var(--askify-accent)',
+                  background: 'var(--askify-accent-soft)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 font-medium"
+                    style={{ color: 'var(--askify-accent)' }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {t('imageAnnotator.summaryBar', {
+                      count: activeAns.annotations?.length ?? 0,
+                    })}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {Array.from(
+                      new Map(
+                        (activeAns.annotations ?? []).map((a) => [
+                          a.asset_ref.trim().toLowerCase(),
+                          a,
+                        ]),
+                      ).values(),
+                    ).map((sample) => {
+                      const count = filterAnnotationsForAsset(
+                        activeAns.annotations,
+                        sample.asset_ref,
+                      ).length
+                      const resolved = resolveAskAssetUrl(sample.asset_ref)
+                      const chipLabel = sample.asset_name || resolved?.label || sample.asset_ref
+                      return (
+                        <button
+                          key={sample.asset_ref}
+                          type="button"
+                          disabled={!resolved}
+                          onClick={() => {
+                            if (resolved) {
+                              openAnnotator(resolved.url, chipLabel, sample.asset_ref)
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85 disabled:opacity-60"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        >
+                          <span className="max-w-[140px] truncate">{chipLabel}</span>
+                          <span
+                            className="font-mono-tabular"
+                            style={{ color: 'var(--askify-accent)' }}
+                          >
+                            ({count})
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1516,6 +1788,10 @@ export function AskCard({
                             focusedPreviewImages.findIndex((g) => g.url === imgUrl),
                           )
                         : 0
+                      const assetRef = imgUrl ? resolveMediaAssetAnnotationRef(asset, imgUrl) : ''
+                      const assetAnnotations = assetRef
+                        ? filterAnnotationsForAsset(activeAns.annotations, assetRef)
+                        : undefined
                       return (
                         <MediaAssetRenderer
                           key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
@@ -1527,6 +1803,18 @@ export function AskCard({
                             focusedPreviewImages.length > 1 ? focusedPreviewImages : undefined
                           }
                           galleryIndex={imgGalleryIdx}
+                          annotations={assetAnnotations}
+                          readOnlyAnnotations={isTerminal}
+                          onAnnotate={
+                            imgUrl && assetRef
+                              ? () =>
+                                  openAnnotator(
+                                    imgUrl,
+                                    asset.label || mediaKindBadgeLabel('image'),
+                                    assetRef,
+                                  )
+                              : undefined
+                          }
                         />
                       )
                     })}
@@ -1582,6 +1870,11 @@ export function AskCard({
                           canvasTone={effectiveTone}
                           immersive={false}
                           embed={true}
+                          annotations={activeAns.annotations}
+                          readOnlyAnnotations={isTerminal}
+                          onAnnotateCandidate={(cand, url, assetRef) =>
+                            openAnnotator(url, cand.label || cand.ref, assetRef)
+                          }
                           onSelectWinner={() => undefined}
                           onToggleStar={() => undefined}
                           onToggleEliminate={() => undefined}
@@ -1621,6 +1914,10 @@ export function AskCard({
                             mixedAttachmentImages.findIndex((g) => g.url === imgUrl),
                           )
                         : 0
+                      const assetRef = imgUrl ? resolveMediaAssetAnnotationRef(asset, imgUrl) : ''
+                      const assetAnnotations = assetRef
+                        ? filterAnnotationsForAsset(activeAns.annotations, assetRef)
+                        : undefined
                       return (
                         <MediaAssetRenderer
                           key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
@@ -1632,6 +1929,18 @@ export function AskCard({
                             mixedAttachmentImages.length > 1 ? mixedAttachmentImages : undefined
                           }
                           galleryIndex={imgGalleryIdx}
+                          annotations={assetAnnotations}
+                          readOnlyAnnotations={isTerminal}
+                          onAnnotate={
+                            imgUrl && assetRef
+                              ? () =>
+                                  openAnnotator(
+                                    imgUrl,
+                                    asset.label || mediaKindBadgeLabel('image'),
+                                    assetRef,
+                                  )
+                              : undefined
+                          }
                         />
                       )
                     })}
@@ -1648,6 +1957,24 @@ export function AskCard({
           initialIndex={previewImage.initialIndex}
           initialBackdrop={effectiveTone}
           onClose={() => setPreviewImage(null)}
+        />
+      )}
+      {annotatorTarget && (
+        <ImageAnnotatorModal
+          url={annotatorTarget.url}
+          label={annotatorTarget.label}
+          assetRef={annotatorTarget.assetRef}
+          initialAnnotations={filterAnnotationsForAsset(
+            activeAns.annotations,
+            annotatorTarget.assetRef,
+          )}
+          attachSynthesized={attachSynthesized}
+          onAttachSynthesizedChange={setAttachSynthesized}
+          readOnly={annotatorTarget.readOnly}
+          onSave={(boxes, attach) =>
+            handleSaveAssetAnnotations(annotatorTarget.assetRef, boxes, attach)
+          }
+          onClose={() => setAnnotatorTarget(null)}
         />
       )}
     </div>

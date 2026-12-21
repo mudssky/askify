@@ -9,6 +9,7 @@ import {
   Maximize2,
   Minimize2,
   MoveVertical,
+  Pencil,
   SlidersHorizontal,
   Star,
   ZoomIn,
@@ -16,8 +17,15 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { filterAnnotationsForAsset, resolveCandidateAnnotationRef } from '../lib/annotations'
 import { resolveCandidateUrl } from '../lib/api'
-import type { Candidate, CanvasWellTone, CompareViewMode, Item } from '../lib/types'
+import type {
+  Candidate,
+  CanvasWellTone,
+  CompareViewMode,
+  ImageAnnotation,
+  Item,
+} from '../lib/types'
 import {
   defaultCompareViewForItem,
   detectStageMode,
@@ -36,6 +44,9 @@ interface CompareStageProps {
   canvasTone: CanvasWellTone
   immersive: boolean
   embed: boolean
+  annotations?: ImageAnnotation[]
+  readOnlyAnnotations?: boolean
+  onAnnotateCandidate?: (candidate: Candidate, imageUrl: string, assetRef: string) => void
   onSelectWinner: (candidateId: string) => void
   onToggleStar: (candidateId: string) => void
   onToggleEliminate: (candidateId: string) => void
@@ -51,6 +62,9 @@ export function CompareStage({
   canvasTone,
   immersive,
   embed,
+  annotations,
+  readOnlyAnnotations = false,
+  onAnnotateCandidate,
   onSelectWinner,
   onToggleStar,
   onToggleEliminate,
@@ -152,6 +166,60 @@ export function CompareStage({
 
   const currentFlipCandidate = candidates[flipIndex] ?? candidates[0]
 
+  const getCandidateAnnotations = (cand: Candidate) =>
+    filterAnnotationsForAsset(
+      annotations,
+      resolveCandidateAnnotationRef(cand, resolveCandidateUrl(item.id, cand)),
+    )
+
+  const getCandidateAnnotateHandler = (cand: Candidate) => {
+    if (!onAnnotateCandidate || inferCandidateMediaKind(item, cand) !== 'image') {
+      return undefined
+    }
+    const url = resolveCandidateUrl(item.id, cand)
+    if (!url) {
+      return undefined
+    }
+    const assetRef = resolveCandidateAnnotationRef(cand, url)
+    return () => onAnnotateCandidate(cand, url, assetRef)
+  }
+
+  const renderAnnotateButton = (cand: Candidate, compactButtons = false) => {
+    const handler = getCandidateAnnotateHandler(cand)
+    if (!handler) {
+      return null
+    }
+    const count = getCandidateAnnotations(cand).length
+    if (readOnlyAnnotations && count === 0) {
+      return null
+    }
+    return (
+      <button
+        type="button"
+        onClick={handler}
+        className="inline-flex h-7 items-center gap-1 rounded border px-2 text-xs font-medium transition-colors hover:opacity-90"
+        style={{
+          borderColor: count > 0 ? 'var(--askify-accent)' : 'var(--askify-border)',
+          background: count > 0 ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+          color: count > 0 ? 'var(--askify-accent)' : 'var(--askify-text)',
+        }}
+      >
+        <Pencil className="h-3 w-3" />
+        {!compactButtons ? (
+          <span>
+            {readOnlyAnnotations
+              ? t('imageAnnotator.viewBtnCount', { count })
+              : count > 0
+                ? t('imageAnnotator.annotateBtnCount', { count })
+                : t('imageAnnotator.annotateBtn')}
+          </span>
+        ) : (
+          count > 0 && <span>{count}</span>
+        )}
+      </button>
+    )
+  }
+
   const renderCandidateActions = (cand: Candidate, compactButtons = false) => {
     const picked = winnerId === cand.id
     const starred = starredIds.includes(cand.id)
@@ -159,6 +227,7 @@ export function CompareStage({
 
     return (
       <div className="flex items-center gap-1">
+        {renderAnnotateButton(cand, compactButtons)}
         <button
           type="button"
           title={t('compare.starTitle')}
@@ -436,6 +505,7 @@ export function CompareStage({
                   >
                     <ZoomIn className="h-3.5 w-3.5" />
                   </button>
+                  {renderAnnotateButton(candidates[0], embed)}
                 </div>
               )}
 
@@ -518,6 +588,9 @@ export function CompareStage({
                   canvasTone={canvasTone}
                   showViewportBar={true}
                   zoom={zoom}
+                  annotations={getCandidateAnnotations(candidates[0])}
+                  readOnlyAnnotations={readOnlyAnnotations}
+                  onAnnotate={getCandidateAnnotateHandler(candidates[0])}
                 />
               </div>
               {candidates[0].note && (
@@ -580,6 +653,9 @@ export function CompareStage({
                         candidate={cand}
                         canvasTone={canvasTone}
                         compact={true}
+                        annotations={getCandidateAnnotations(cand)}
+                        readOnlyAnnotations={readOnlyAnnotations}
+                        onAnnotate={getCandidateAnnotateHandler(cand)}
                       />
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
@@ -645,6 +721,9 @@ export function CompareStage({
                   candidate={currentFlipCandidate}
                   canvasTone={canvasTone}
                   showViewportBar={true}
+                  annotations={getCandidateAnnotations(currentFlipCandidate)}
+                  readOnlyAnnotations={readOnlyAnnotations}
+                  onAnnotate={getCandidateAnnotateHandler(currentFlipCandidate)}
                 />
               </div>
 
@@ -708,6 +787,9 @@ export function CompareStage({
                     candidate={cand}
                     canvasTone={canvasTone}
                     showViewportBar={true}
+                    annotations={getCandidateAnnotations(cand)}
+                    readOnlyAnnotations={readOnlyAnnotations}
+                    onAnnotate={getCandidateAnnotateHandler(cand)}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -744,6 +826,9 @@ export function CompareStage({
                     candidate={cand}
                     canvasTone={canvasTone}
                     showViewportBar={true}
+                    annotations={getCandidateAnnotations(cand)}
+                    readOnlyAnnotations={readOnlyAnnotations}
+                    onAnnotate={getCandidateAnnotateHandler(cand)}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -918,44 +1003,54 @@ export function CompareStage({
                       {pkRight.label}
                     </span>
                   </div>
-                  <div className="flex w-full max-w-5xl items-center justify-between text-xs">
-                    <button
-                      type="button"
-                      onClick={() => onSelectWinner(pkLeft.id)}
-                      className="rounded-md border px-3 py-1 font-medium"
-                      style={{
-                        borderColor:
-                          winnerId === pkLeft.id ? 'var(--askify-accent)' : 'var(--askify-border)',
-                        background:
-                          winnerId === pkLeft.id
-                            ? 'var(--askify-accent-soft)'
-                            : 'var(--askify-surface)',
-                        color:
-                          winnerId === pkLeft.id ? 'var(--askify-accent)' : 'var(--askify-text)',
-                      }}
-                    >
-                      {t('compare.pickLeft', { label: pkLeft.label })}
-                    </button>
+                  <div className="flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectWinner(pkLeft.id)}
+                        className="rounded-md border px-3 py-1 font-medium"
+                        style={{
+                          borderColor:
+                            winnerId === pkLeft.id
+                              ? 'var(--askify-accent)'
+                              : 'var(--askify-border)',
+                          background:
+                            winnerId === pkLeft.id
+                              ? 'var(--askify-accent-soft)'
+                              : 'var(--askify-surface)',
+                          color:
+                            winnerId === pkLeft.id ? 'var(--askify-accent)' : 'var(--askify-text)',
+                        }}
+                      >
+                        {t('compare.pickLeft', { label: pkLeft.label })}
+                      </button>
+                      {renderAnnotateButton(pkLeft, true)}
+                    </div>
                     <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
                       {t('compare.wipePosition', { percent: wipePercent })}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onSelectWinner(pkRight.id)}
-                      className="rounded-md border px-3 py-1 font-medium"
-                      style={{
-                        borderColor:
-                          winnerId === pkRight.id ? 'var(--askify-accent)' : 'var(--askify-border)',
-                        background:
-                          winnerId === pkRight.id
-                            ? 'var(--askify-accent-soft)'
-                            : 'var(--askify-surface)',
-                        color:
-                          winnerId === pkRight.id ? 'var(--askify-accent)' : 'var(--askify-text)',
-                      }}
-                    >
-                      {t('compare.pickRight', { label: pkRight.label })}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {renderAnnotateButton(pkRight, true)}
+                      <button
+                        type="button"
+                        onClick={() => onSelectWinner(pkRight.id)}
+                        className="rounded-md border px-3 py-1 font-medium"
+                        style={{
+                          borderColor:
+                            winnerId === pkRight.id
+                              ? 'var(--askify-accent)'
+                              : 'var(--askify-border)',
+                          background:
+                            winnerId === pkRight.id
+                              ? 'var(--askify-accent-soft)'
+                              : 'var(--askify-surface)',
+                          color:
+                            winnerId === pkRight.id ? 'var(--askify-accent)' : 'var(--askify-text)',
+                        }}
+                      >
+                        {t('compare.pickRight', { label: pkRight.label })}
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -976,18 +1071,23 @@ export function CompareStage({
                           style={{ borderColor: 'var(--askify-border)' }}
                         >
                           <strong className="truncate">{cand.label}</strong>
-                          <button
-                            type="button"
-                            onClick={() => onSelectWinner(cand.id)}
-                            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium"
-                            style={{
-                              background: picked ? 'var(--askify-accent)' : 'var(--askify-raised)',
-                              color: picked ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
-                            }}
-                          >
-                            <Check className="h-3 w-3" />
-                            <span>{picked ? t('compare.selected') : t('compare.pickThis')}</span>
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {renderAnnotateButton(cand, embed)}
+                            <button
+                              type="button"
+                              onClick={() => onSelectWinner(cand.id)}
+                              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium"
+                              style={{
+                                background: picked
+                                  ? 'var(--askify-accent)'
+                                  : 'var(--askify-raised)',
+                                color: picked ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
+                              }}
+                            >
+                              <Check className="h-3 w-3" />
+                              <span>{picked ? t('compare.selected') : t('compare.pickThis')}</span>
+                            </button>
+                          </div>
                         </div>
                         <div className="min-h-0 flex-1">
                           <PrototypeFrame
@@ -995,6 +1095,9 @@ export function CompareStage({
                             candidate={cand}
                             canvasTone={canvasTone}
                             showViewportBar={false}
+                            annotations={getCandidateAnnotations(cand)}
+                            readOnlyAnnotations={readOnlyAnnotations}
+                            onAnnotate={getCandidateAnnotateHandler(cand)}
                           />
                         </div>
                       </div>

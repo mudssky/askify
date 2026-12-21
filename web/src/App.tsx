@@ -1,4 +1,5 @@
 import {
+  ArrowUp,
   CheckCircle2,
   Clock,
   FolderTree,
@@ -21,8 +22,16 @@ import {
 } from './components/CelebrationFX'
 import { CommandPaletteModal } from './components/CommandPaletteModal'
 import { DecisionBar } from './components/DecisionBar'
+import { ImageAnnotatorModal } from './components/ImageAnnotatorModal'
 import { SearchableSelect } from './components/SearchableSelect'
 import { getAppLocale, i18n, t as i18nT, setAppLocale } from './i18n'
+import {
+  filterAnnotationsForAsset,
+  reindexAnnotationsByAsset,
+  replaceAssetAnnotations,
+  resolveCandidateAnnotationRef,
+  synthesizeAnnotatedImageFile,
+} from './lib/annotations'
 import {
   checkDesktopUpdate,
   type DesktopMainWindowAction,
@@ -39,12 +48,14 @@ import {
   patchUserPreferences,
   releaseDesktopMemory,
   replaceUserPreferences,
+  resolveCandidateUrl,
   submitFeedback,
   subscribeDesktopEvents,
   subscribeEvents,
   syncDesktopThemeBestEffort,
   triggerDesktopMainWindowAction,
   updateMode,
+  uploadBlobFile,
 } from './lib/api'
 import {
   applyAppearanceToDocument,
@@ -55,7 +66,7 @@ import {
   resolveReducedMotion,
   saveAppearanceSettings,
 } from './lib/appearance'
-import { formatFeedbackSummary, itemStatusMeta } from './lib/ask'
+import { formatFeedbackSummary, itemStatusMeta, uploadedBlobToMediaAsset } from './lib/ask'
 import { copyToClipboard, emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
 import {
   type AppRoute,
@@ -91,7 +102,9 @@ import type {
   DesktopStatus,
   Feedback,
   HealthStatus,
+  ImageAnnotation,
   Item,
+  MediaAsset,
   ModeConfig,
   NavRailState,
   RoutingMode,
@@ -295,6 +308,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [starredIds, setStarredIds] = useState<string[]>([])
   const [eliminatedIds, setEliminatedIds] = useState<string[]>([])
   const [comment, setComment] = useState('')
+  const [itemAnnotations, setItemAnnotations] = useState<ImageAnnotation[]>([])
+  const [attachSynthesized, setAttachSynthesized] = useState(true)
+  const [compareAnnotatorTarget, setCompareAnnotatorTarget] = useState<{
+    url: string
+    label: string
+    assetRef: string
+    readOnly: boolean
+  } | null>(null)
   const [askComposing, setAskComposing] = useState(false)
   const [canvasTone, setCanvasTone] = useState<CanvasWellTone>(() => appearance.defaultCanvasTone)
   const [submitting, setSubmitting] = useState(false)
@@ -1195,6 +1216,49 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     return () => window.clearTimeout(timer)
   }, [searchQuery, hostFilter])
 
+  // 历史记录列表采用自动续载流（每批 40 条 + 滚到底自动续载），兼顾丝滑滚动与 DOM 轻量化
+  const HISTORY_BATCH_SIZE = 40
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(HISTORY_BATCH_SIZE)
+  const historyScrollRef = useRef<HTMLDivElement | null>(null)
+  const historySentinelRef = useRef<HTMLDivElement | null>(null)
+
+  const filteredHistoryItems = useMemo(
+    () => (searchResults ?? items).filter((it) => !hostFilter || it.host === hostFilter),
+    [searchResults, items, hostFilter],
+  )
+  const visibleHistoryItems = useMemo(
+    () => filteredHistoryItems.slice(0, historyVisibleCount),
+    [filteredHistoryItems, historyVisibleCount],
+  )
+
+  useEffect(() => {
+    setHistoryVisibleCount(HISTORY_BATCH_SIZE)
+    historyScrollRef.current?.scrollTo({ top: 0 })
+  }, [searchQuery, hostFilter])
+
+  useEffect(() => {
+    if (activeTab !== 'history' || historyVisibleCount >= filteredHistoryItems.length) {
+      return
+    }
+    const sentinel = historySentinelRef.current
+    const root = historyScrollRef.current
+    if (!sentinel || !root || typeof IntersectionObserver === 'undefined') {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setHistoryVisibleCount((prev) =>
+            Math.min(filteredHistoryItems.length, prev + HISTORY_BATCH_SIZE),
+          )
+        }
+      },
+      { root, rootMargin: '220px 0px' },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [activeTab, historyVisibleCount, filteredHistoryItems.length])
+
   const selectedItem = useMemo(
     () => items.find((it) => it.id === selectedId) ?? null,
     [items, selectedId],
@@ -1202,11 +1266,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
   // 切换条目时恢复或重置局部草稿状态
   useEffect(() => {
+    setCompareAnnotatorTarget(null)
     if (!selectedItem) {
       setWinnerId('')
       setStarredIds([])
       setEliminatedIds([])
       setComment('')
+      setItemAnnotations([])
       return
     }
     if (selectedItem.feedback) {
@@ -1214,6 +1280,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       setStarredIds(selectedItem.feedback.starred ?? [])
       setEliminatedIds(selectedItem.feedback.eliminated ?? [])
       setComment(selectedItem.feedback.comment ?? '')
+      setItemAnnotations(selectedItem.feedback.annotations ?? [])
     } else {
       setWinnerId(
         selectedItem.candidates && selectedItem.candidates.length === 1
@@ -1223,6 +1290,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       setStarredIds([])
       setEliminatedIds([])
       setComment('')
+      setItemAnnotations([])
     }
   }, [selectedItem?.id])
 
@@ -1234,7 +1302,57 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       setSubmitting(true)
       setErrorMsg(null)
       try {
-        const updated = await submitFeedback(selectedItem.id, feedback)
+        let finalFeedback: Feedback = feedback
+        if (
+          selectedItem.kind !== 'ask' &&
+          itemAnnotations.length > 0 &&
+          (!feedback.annotations || feedback.annotations.length === 0)
+        ) {
+          const normalized = reindexAnnotationsByAsset(itemAnnotations)
+          const synthesizedAssets: MediaAsset[] = []
+          if (attachSynthesized) {
+            emitToast(t('imageAnnotator.synthesizingToast'))
+            const byAsset = new Map<string, ImageAnnotation[]>()
+            for (const box of normalized) {
+              const k = box.asset_ref.trim().toLowerCase()
+              const list = byAsset.get(k) ?? []
+              list.push(box)
+              byAsset.set(k, list)
+            }
+            for (const [key, boxes] of byAsset) {
+              const cand = (selectedItem.candidates ?? []).find((c) => {
+                const url = resolveCandidateUrl(selectedItem.id, c)
+                return resolveCandidateAnnotationRef(c, url).toLowerCase() === key
+              })
+              const url = cand ? resolveCandidateUrl(selectedItem.id, cand) : ''
+              if (!url) {
+                continue
+              }
+              try {
+                const file = await synthesizeAnnotatedImageFile(
+                  url,
+                  boxes,
+                  boxes[0]?.asset_name || cand?.label || 'annotated.png',
+                )
+                if (!file) {
+                  continue
+                }
+                const meta = await uploadBlobFile(file)
+                synthesizedAssets.push(uploadedBlobToMediaAsset(meta, file.name))
+              } catch {
+                // Keep structured JSON coordinates even if synthesis fails
+              }
+            }
+          }
+          finalFeedback = {
+            ...feedback,
+            annotations: normalized,
+            ...(synthesizedAssets.length > 0
+              ? { attachments: [...(feedback.attachments ?? []), ...synthesizedAssets] }
+              : {}),
+          }
+        }
+        const updated = await submitFeedback(selectedItem.id, finalFeedback)
         const nextList = upsertItem(itemsRef.current, updated, modeRef.current.queue)
         setItems(nextList)
         setLastDecidedItem(updated)
@@ -1260,7 +1378,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setSubmitting(false)
       }
     },
-    [selectedItem, celebrationKind, t],
+    [attachSynthesized, selectedItem, celebrationKind, itemAnnotations, t],
   )
 
   const currentRoute = useMemo<AppRoute>(() => {
@@ -1848,6 +1966,16 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             canvasTone={canvasTone}
             immersive={immersive}
             embed={runtimeEnv.embed}
+            annotations={itemAnnotations}
+            readOnlyAnnotations={selectedItem.status !== 'pending'}
+            onAnnotateCandidate={(cand, url, assetRef) =>
+              setCompareAnnotatorTarget({
+                url,
+                label: cand.label || cand.ref,
+                assetRef,
+                readOnly: selectedItem.status !== 'pending',
+              })
+            }
             onSelectWinner={setWinnerId}
             onToggleStar={toggleStar}
             onToggleEliminate={toggleEliminate}
@@ -1869,6 +1997,28 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           onCommentChange={setComment}
           onSubmit={handleSubmitFeedback}
         />
+        {compareAnnotatorTarget && (
+          <ImageAnnotatorModal
+            url={compareAnnotatorTarget.url}
+            label={compareAnnotatorTarget.label}
+            assetRef={compareAnnotatorTarget.assetRef}
+            initialAnnotations={filterAnnotationsForAsset(
+              itemAnnotations,
+              compareAnnotatorTarget.assetRef,
+            )}
+            attachSynthesized={attachSynthesized}
+            onAttachSynthesizedChange={setAttachSynthesized}
+            readOnly={compareAnnotatorTarget.readOnly}
+            onSave={(boxes, attach) => {
+              setAttachSynthesized(attach)
+              setItemAnnotations((prev) =>
+                replaceAssetAnnotations(prev, compareAnnotatorTarget.assetRef, boxes),
+              )
+              emitToast(t('imageAnnotator.savedToast', { count: boxes.length }))
+            }}
+            onClose={() => setCompareAnnotatorTarget(null)}
+          />
+        )}
       </>
     )
   }
@@ -2351,87 +2501,153 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   )}
                 </div>
 
-                <div className="flex-1 overflow-y-auto">
-                  {(searchResults ?? items)
-                    .filter((it) => !hostFilter || it.host === hostFilter)
-                    .map((it) => (
-                      <button
-                        key={it.id}
-                        type="button"
-                        onClick={() => {
-                          navigateToRoute({ tab: 'workbench', itemId: it.id })
-                        }}
-                        className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
-                        style={{
-                          borderColor: 'var(--askify-rule)',
-                          background:
-                            it.id === selectedId ? 'var(--askify-accent-soft)' : 'transparent',
-                        }}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
+                <div ref={historyScrollRef} className="flex-1 overflow-y-auto">
+                  {visibleHistoryItems.map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => {
+                        navigateToRoute({ tab: 'workbench', itemId: it.id })
+                      }}
+                      className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
+                      style={{
+                        borderColor: 'var(--askify-rule)',
+                        background:
+                          it.id === selectedId ? 'var(--askify-accent-soft)' : 'transparent',
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
+                          <span
+                            className="font-mono-tabular"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {it.id}
+                          </span>
+                          {(() => {
+                            const meta = itemStatusMeta(it.status)
+                            return (
+                              <span
+                                className="rounded-full px-2 py-0.5 font-medium"
+                                style={{ background: meta.bg, color: meta.fg }}
+                              >
+                                {meta.label}
+                              </span>
+                            )
+                          })()}
+                          {renderPriorityBadge(it)}
+                          {it.project && (
+                            <span
+                              className="font-mono-tabular"
+                              style={{ color: 'var(--askify-accent)' }}
+                            >
+                              {it.project}
+                            </span>
+                          )}
+                          {it.host && (
                             <span
                               className="font-mono-tabular"
                               style={{ color: 'var(--askify-muted)' }}
                             >
-                              {it.id}
+                              @{it.host}
                             </span>
-                            {(() => {
-                              const meta = itemStatusMeta(it.status)
-                              return (
-                                <span
-                                  className="rounded-full px-2 py-0.5 font-medium"
-                                  style={{ background: meta.bg, color: meta.fg }}
-                                >
-                                  {meta.label}
-                                </span>
-                              )
-                            })()}
-                            {renderPriorityBadge(it)}
-                            {it.project && (
-                              <span
-                                className="font-mono-tabular"
-                                style={{ color: 'var(--askify-accent)' }}
-                              >
-                                {it.project}
-                              </span>
-                            )}
-                            {it.host && (
-                              <span
-                                className="font-mono-tabular"
-                                style={{ color: 'var(--askify-muted)' }}
-                              >
-                                @{it.host}
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className="mt-1 truncate text-[0.96rem] font-medium"
-                            style={{ color: 'var(--askify-text)' }}
-                          >
-                            {it.title}
-                          </div>
-                          {(() => {
-                            const summary = formatFeedbackSummary(it.feedback)
-                            return summary ? (
-                              <div
-                                className="mt-0.5 truncate text-xs"
-                                style={{ color: 'var(--askify-muted)' }}
-                              >
-                                {t('app.receiptPrefix', { comment: summary })}
-                              </div>
-                            ) : null
-                          })()}
+                          )}
                         </div>
-                        <span
-                          className="font-mono-tabular shrink-0 text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
+                        <div
+                          className="mt-1 truncate text-[0.96rem] font-medium"
+                          style={{ color: 'var(--askify-text)' }}
                         >
-                          {it.created_at.replace('T', ' ').slice(0, 16)}
+                          {it.title}
+                        </div>
+                        {(() => {
+                          const summary = formatFeedbackSummary(it.feedback)
+                          return summary ? (
+                            <div
+                              className="mt-0.5 truncate text-xs"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
+                              {t('app.receiptPrefix', { comment: summary })}
+                            </div>
+                          ) : null
+                        })()}
+                      </div>
+                      <span
+                        className="font-mono-tabular shrink-0 text-[0.79rem]"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {it.created_at.replace('T', ' ').slice(0, 16)}
+                      </span>
+                    </button>
+                  ))}
+                  {filteredHistoryItems.length > 0 && (
+                    <div
+                      ref={historySentinelRef}
+                      className="flex items-center justify-center gap-2 py-4 text-xs"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
+                      {visibleHistoryItems.length < filteredHistoryItems.length ? (
+                        <>
+                          <span>{t('artifactLibrary.autoLoadMoreHint')}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHistoryVisibleCount((prev) =>
+                                Math.min(filteredHistoryItems.length, prev + HISTORY_BATCH_SIZE),
+                              )
+                            }
+                            className="rounded-md border px-2 py-0.5 text-[0.74rem] transition-colors"
+                            style={{
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-text)',
+                            }}
+                          >
+                            {t('artifactLibrary.loadMoreBatch')}
+                          </button>
+                        </>
+                      ) : (
+                        <span>
+                          {t('artifactLibrary.allLoadedHint', {
+                            total: filteredHistoryItems.length,
+                          })}
                         </span>
-                      </button>
-                    ))}
+                      )}
+                    </div>
+                  )}
                 </div>
+
+                {filteredHistoryItems.length > 0 && (
+                  <div
+                    className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
+                    }}
+                  >
+                    <span className="font-mono-tabular text-[0.74rem]">
+                      {t('artifactLibrary.loadedSummary', {
+                        loaded: visibleHistoryItems.length,
+                        total: filteredHistoryItems.length,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        historyScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                      }
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-muted)',
+                      }}
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                      <span>{t('artifactLibrary.backToTop')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

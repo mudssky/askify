@@ -397,6 +397,17 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 	if fbCopy.Attachments != nil {
 		fbCopy.Attachments = cloneMediaSlice(fbCopy.Attachments)
 	}
+	if len(fbCopy.Annotations) > 0 {
+		fbCopy.Annotations = NormalizeImageAnnotations(fbCopy.Annotations)
+	} else if len(fbCopy.Answers) > 0 {
+		var merged []ImageAnnotation
+		for _, ans := range fbCopy.Answers {
+			if len(ans.Annotations) > 0 {
+				merged = append(merged, ans.Annotations...)
+			}
+		}
+		fbCopy.Annotations = NormalizeImageAnnotations(merged)
+	}
 	if fbCopy.Starred != nil {
 		fbCopy.Starred = append([]string(nil), fbCopy.Starred...)
 	}

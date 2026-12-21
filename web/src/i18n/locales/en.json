@@ -548,15 +548,7 @@
     "shortcutsHint": "+/- Zoom · 0 Fit · 1 Actual · R Rotate · H Flip"
   },
   "datePicker": {
-    "weekdays": [
-      "Mon",
-      "Tue",
-      "Wed",
-      "Thu",
-      "Fri",
-      "Sat",
-      "Sun"
-    ],
+    "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     "monthYear": "{{year}}-{{month}}",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
@@ -1071,6 +1063,18 @@
     "colProject": "Project",
     "colSize": "Size",
     "colTime": "Time",
+    "pageRange": "Showing {{start}}–{{end}} of {{total}}",
+    "pageSizeAria": "Items per page",
+    "pageSizeOption": "{{size}} / page",
+    "prevPage": "Previous",
+    "nextPage": "Next",
+    "pageAria": "Page {{page}}",
+    "loadedSummary": "Loaded {{loaded}} of {{total}}",
+    "autoLoadMoreHint": "Scroll down to load more automatically",
+    "loadingMore": "Loading more…",
+    "loadMoreBatch": "Load more",
+    "allLoadedHint": "All {{total}} items loaded",
+    "backToTop": "Top",
     "selectArtifactPrompt": "Click any artifact on the left to load live preview, share links, and provenance",
     "editTitlePlaceholder": "Artifact title",
     "editTagsPlaceholder": "Tags (comma-separated, e.g. prototype, v0.3)",
@@ -1564,7 +1568,11 @@
       "newProject": "New Project",
       "roadmap": "Roadmap",
       "milestone": "Milestone",
-      "newTask": "New Task"
+      "newTask": "New Task",
+      "newRoadmap": "New Roadmap",
+      "newMilestone": "New Milestone",
+      "moreCreateAria": "More create options",
+      "moreCreateTitle": "Create project, roadmap, or milestone"
     },
     "select": {
       "builtinLabel": "All Built-in Projects",
@@ -2175,5 +2183,30 @@
     "milestonePlaceholder": "Search milestones…",
     "emptyRoadmaps": "No artifacts linked to roadmaps",
     "emptyMilestones": "No artifacts linked to milestones"
+  },
+  "imageAnnotator": {
+    "annotateBtn": "Annotate",
+    "annotateBtnCount": "Annotate ({{count}})",
+    "modalTitle": "Image Box Annotations",
+    "drawModeOn": "Draw mode: ON",
+    "drawModeOff": "Draw mode: OFF",
+    "undo": "Undo",
+    "clearAll": "Clear image",
+    "sidebarTitle": "Annotations (1..N per image)",
+    "boxCount": "{{count}}",
+    "emptyHint": "Drag on the image to draw a box. Drag boxes to reposition, drag bottom-right corner to resize, Ctrl+Z to undo.",
+    "commentPlaceholder": "Describe the requested change for area #{{index}}…",
+    "deleteBox": "Delete",
+    "attachSynthesizedLabel": "Auto-attach synthesized annotated PNG on submit (recommended for vision agents)",
+    "cancel": "Cancel",
+    "apply": "Save annotations",
+    "close": "Close",
+    "readOnlyTitle": "Saved Annotations",
+    "synthesizingToast": "Rendering annotated PNG…",
+    "savedToast": "Saved {{count}} box annotation(s)",
+    "colorPickerTitle": "Select box color",
+    "summaryBar": "{{count}} annotated image regions",
+    "noComment": "(No note)",
+    "viewBtnCount": "Annotations ({{count}})"
   }
 }

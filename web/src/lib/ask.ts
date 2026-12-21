@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { reindexAnnotationsByAsset } from './annotations'
 import type {
   AskCompare,
   AskDraft,
@@ -6,6 +7,7 @@ import type {
   AskQuestion,
   Candidate,
   Feedback,
+  ImageAnnotation,
   Item,
   ItemStatus,
   MediaAsset,
@@ -18,6 +20,7 @@ export interface AskAnswerDraft {
   selected: string[]
   note: string
   attachments: MediaAsset[]
+  annotations?: ImageAnnotation[]
 }
 
 export type AskAnswersMap = Record<string, AskAnswerDraft>
@@ -252,28 +255,63 @@ export function initAskSessionState(item: Item): {
   if (item.status !== 'pending' && item.feedback) {
     const fb = item.feedback
     if (fb.answers) {
+      let hasPerQuestionAnnotations = false
       for (const q of questions) {
         const saved = fb.answers[q.id]
         if (saved) {
+          const savedAnns =
+            saved.annotations && saved.annotations.length > 0
+              ? reindexAnnotationsByAsset(saved.annotations)
+              : undefined
+          if (savedAnns) {
+            hasPerQuestionAnnotations = true
+          }
           answers[q.id] = {
             selected: [...(saved.selected ?? [])],
             note: saved.note ?? '',
             attachments: [...(saved.attachments ?? [])],
+            ...(savedAnns ? { annotations: savedAnns } : {}),
           }
         }
       }
+      if (!hasPerQuestionAnnotations && fb.annotations?.length && questions.length > 0) {
+        answers[questions[0].id] = {
+          ...answers[questions[0].id],
+          annotations: reindexAnnotationsByAsset(fb.annotations),
+        }
+      }
+    } else if (fb.annotations?.length && questions.length > 0) {
+      answers[questions[0].id] = {
+        ...answers[questions[0].id],
+        annotations: reindexAnnotationsByAsset(fb.annotations),
+      }
     }
   } else if (item.draft) {
+    let hasPerQuestionAnnotations = false
     if (item.draft.answers) {
       for (const q of questions) {
         const saved = item.draft.answers[q.id]
         if (saved) {
+          const savedAnns =
+            saved.annotations && saved.annotations.length > 0
+              ? reindexAnnotationsByAsset(saved.annotations)
+              : undefined
+          if (savedAnns) {
+            hasPerQuestionAnnotations = true
+          }
           answers[q.id] = {
             selected: [...(saved.selected ?? [])],
             note: saved.note ?? '',
             attachments: [...(saved.attachments ?? [])],
+            ...(savedAnns ? { annotations: savedAnns } : {}),
           }
         }
+      }
+    }
+    if (!hasPerQuestionAnnotations && item.draft.annotations?.length && questions.length > 0) {
+      answers[questions[0].id] = {
+        ...answers[questions[0].id],
+        annotations: reindexAnnotationsByAsset(item.draft.annotations),
       }
     }
     if (typeof item.draft.current_index === 'number' && questions.length > 0) {
@@ -321,7 +359,12 @@ export function isQuestionAnswered(ans: AskAnswerDraft | undefined): boolean {
   if (!ans) {
     return false
   }
-  return ans.selected.length > 0 || ans.note.trim().length > 0 || (ans.attachments?.length ?? 0) > 0
+  return (
+    ans.selected.length > 0 ||
+    ans.note.trim().length > 0 ||
+    (ans.attachments?.length ?? 0) > 0 ||
+    (ans.annotations?.length ?? 0) > 0
+  )
 }
 
 export function countAnsweredQuestions(questions: AskQuestion[], answers: AskAnswersMap): number {
@@ -343,6 +386,7 @@ export function buildAskDraftPayload(
   currentIndex: number,
 ): AskDraft {
   const mapped: Record<string, QuestionAnswer> = {}
+  const allAnnotations: ImageAnnotation[] = []
   for (const q of questions) {
     const a = answers[q.id]
     if (!a) {
@@ -350,17 +394,26 @@ export function buildAskDraftPayload(
     }
     const note = a.note.trim()
     const atts = a.attachments ?? []
-    if (a.selected.length > 0 || note || atts.length > 0) {
+    const anns =
+      a.annotations && a.annotations.length > 0 ? reindexAnnotationsByAsset(a.annotations) : []
+    if (a.selected.length > 0 || note || atts.length > 0 || anns.length > 0) {
       mapped[q.id] = {
         ...(a.selected.length > 0 ? { selected: [...a.selected] } : {}),
         ...(note ? { note } : {}),
         ...(atts.length > 0 ? { attachments: [...atts] } : {}),
+        ...(anns.length > 0 ? { annotations: anns } : {}),
+      }
+      if (anns.length > 0) {
+        allAnnotations.push(...anns)
       }
     }
   }
   return {
     answers: mapped,
     current_index: currentIndex,
+    ...(allAnnotations.length > 0
+      ? { annotations: reindexAnnotationsByAsset(allAnnotations) }
+      : {}),
   }
 }
 
@@ -374,15 +427,22 @@ export function buildAskFeedbackPayload(
   extraComment?: string,
 ): Feedback {
   const normalizedAnswers: Record<string, QuestionAnswer> = {}
+  const allAnnotations: ImageAnnotation[] = []
 
   for (const q of questions) {
     const a = answers[q.id] ?? { selected: [], note: '', attachments: [] }
     const trimmedNote = a.note.trim()
     const atts = a.attachments ?? []
+    const anns =
+      a.annotations && a.annotations.length > 0 ? reindexAnnotationsByAsset(a.annotations) : []
     normalizedAnswers[q.id] = {
       ...(a.selected.length > 0 ? { selected: [...a.selected] } : {}),
       ...(trimmedNote ? { note: trimmedNote } : {}),
       ...(atts.length > 0 ? { attachments: [...atts] } : {}),
+      ...(anns.length > 0 ? { annotations: anns } : {}),
+    }
+    if (anns.length > 0) {
+      allAnnotations.push(...anns)
     }
   }
 
@@ -392,6 +452,9 @@ export function buildAskFeedbackPayload(
     decision,
     answered_by: 'human',
     ...(questions.length > 0 ? { answers: normalizedAnswers } : {}),
+    ...(allAnnotations.length > 0
+      ? { annotations: reindexAnnotationsByAsset(allAnnotations) }
+      : {}),
     ...(trimmedExtra ? { comment: trimmedExtra } : {}),
   }
 }

@@ -153,6 +153,7 @@ func cloneQuestionAnswers(in map[string]QuestionAnswer) map[string]QuestionAnswe
 		cp := QuestionAnswer{
 			Note:        v.Note,
 			Attachments: cloneMediaSlice(v.Attachments),
+			Annotations: NormalizeImageAnnotations(v.Annotations),
 		}
 		if len(v.Selected) > 0 {
 			cp.Selected = append([]string(nil), v.Selected...)
@@ -169,6 +170,7 @@ func (d *AskDraft) Clone() *AskDraft {
 	}
 	return &AskDraft{
 		Answers:      cloneQuestionAnswers(d.Answers),
+		Annotations:  NormalizeImageAnnotations(d.Annotations),
 		CurrentIndex: d.CurrentIndex,
 		Comment:      d.Comment,
 		UpdatedAt:    d.UpdatedAt,

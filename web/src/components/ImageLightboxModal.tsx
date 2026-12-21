@@ -6,6 +6,7 @@ import {
   Download,
   FlipHorizontal2,
   Maximize2,
+  Pencil,
   RotateCcw,
   RotateCw,
   Scan,
@@ -42,6 +43,8 @@ import {
   toggleDoubleClickZoom,
   zoomAtPoint,
 } from '../lib/imageViewer'
+import type { ImageAnnotation } from '../lib/types'
+import { AnnotationOverlayBoxes } from './ImageAnnotatorModal'
 
 export interface ImageLightboxModalProps {
   /** 单图模式：图片地址（当传入非空 images 时优先使用 images） */
@@ -54,6 +57,12 @@ export interface ImageLightboxModalProps {
   initialIndex?: number
   /** 初始画布底色（默认 'auto'） */
   initialBackdrop?: ImageViewerBackdrop
+  /** 可选：当前单图已有的画框批注（缩放平移时随图贴合显示） */
+  annotations?: ImageAnnotation[]
+  /** 可选：只读历史回看模式 */
+  readOnlyAnnotations?: boolean
+  /** 可选：点击顶部「画框批注」按钮切入专业标注模态框 */
+  onOpenAnnotator?: (currentUrl: string, currentLabel: string) => void
   /** 关闭灯箱回调 */
   onClose: () => void
 }
@@ -100,6 +109,9 @@ export function ImageLightboxModal({
   images,
   initialIndex = 0,
   initialBackdrop = 'auto',
+  annotations,
+  readOnlyAnnotations = false,
+  onOpenAnnotator,
   onClose,
 }: ImageLightboxModalProps) {
   const { t } = useTranslation()
@@ -794,6 +806,33 @@ export function ImageLightboxModal({
             })}
           </div>
 
+          {/* 画框批注入口 */}
+          {onOpenAnnotator && (!readOnlyAnnotations || (annotations?.length ?? 0) > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenAnnotator(currentUrl, currentLabel)
+              }}
+              className={toolBtnClass}
+              style={{
+                borderColor: 'var(--askify-accent, #1b6c80)',
+                background: 'var(--askify-accent-soft, rgba(27, 108, 128, 0.12))',
+                color: 'var(--askify-accent, #1b6c80)',
+                fontWeight: 600,
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              <span>
+                {readOnlyAnnotations
+                  ? t('imageAnnotator.viewBtnCount', { count: annotations?.length ?? 0 })
+                  : (annotations?.length ?? 0) > 0
+                    ? t('imageAnnotator.annotateBtnCount', { count: annotations?.length ?? 0 })
+                    : t('imageAnnotator.annotateBtn')}
+              </span>
+            </button>
+          )}
+
           {/* 复制 & 下载 & 关闭 */}
           <button
             type="button"
@@ -900,13 +939,8 @@ export function ImageLightboxModal({
             </a>
           </div>
         ) : (
-          <img
-            ref={imgRef}
-            src={currentUrl}
-            alt={currentLabel}
-            draggable={false}
-            onLoad={handleImageLoad}
-            onError={() => setLoadState('error')}
+          <div
+            className="relative inline-block leading-none"
             style={{
               width: naturalSize.width > 0 ? `${naturalSize.width}px` : undefined,
               height: naturalSize.height > 0 ? `${naturalSize.height}px` : undefined,
@@ -918,10 +952,33 @@ export function ImageLightboxModal({
               transition: animateTransform
                 ? 'transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1)'
                 : 'none',
-              imageRendering: transform.scale >= PIXELATED_SCALE_THRESHOLD ? 'pixelated' : 'auto',
               willChange: 'transform',
             }}
-          />
+          >
+            <img
+              ref={imgRef}
+              src={currentUrl}
+              alt={currentLabel}
+              draggable={false}
+              onLoad={handleImageLoad}
+              onError={() => setLoadState('error')}
+              style={{
+                display: 'block',
+                width: naturalSize.width > 0 ? `${naturalSize.width}px` : undefined,
+                height: naturalSize.height > 0 ? `${naturalSize.height}px` : undefined,
+                maxWidth: 'none',
+                maxHeight: 'none',
+                imageRendering: transform.scale >= PIXELATED_SCALE_THRESHOLD ? 'pixelated' : 'auto',
+                pointerEvents: 'none',
+              }}
+            />
+            {loadState === 'ready' &&
+              annotations &&
+              annotations.length > 0 &&
+              (!hasMultiple || currentUrl === url) && (
+                <AnnotationOverlayBoxes annotations={annotations} />
+              )}
+          </div>
         )}
 
         {/* 多图左右切换浮标 */}

@@ -7,6 +7,7 @@ import {
   Film,
   Maximize2,
   Music,
+  Pencil,
   X,
 } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
@@ -16,7 +17,8 @@ import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
 import { detectOfficeSubkind } from '../lib/artifacts'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
 import type { ImageViewerItem } from '../lib/imageViewer'
-import type { CanvasWellTone, Item, MediaAsset } from '../lib/types'
+import type { CanvasWellTone, ImageAnnotation, Item, MediaAsset } from '../lib/types'
+import { AnnotationOverlayBoxes } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 import { PrototypeFrame } from './PrototypeFrame'
@@ -55,6 +57,12 @@ interface MediaAssetRendererProps {
   galleryImages?: ImageViewerItem[]
   /** 可选：当前图片在画廊列表中的索引 */
   galleryIndex?: number
+  /** 可选：该图片已有的画框批注列表 */
+  annotations?: ImageAnnotation[]
+  /** 可选：点击画框批注按钮回调 */
+  onAnnotate?: () => void
+  /** 可选：是否为只读历史回看态 */
+  readOnlyAnnotations?: boolean
 }
 
 /**
@@ -72,6 +80,9 @@ export function MediaAssetRenderer({
   hideHeader = false,
   galleryImages,
   galleryIndex = 0,
+  annotations,
+  onAnnotate,
+  readOnlyAnnotations = false,
 }: MediaAssetRendererProps) {
   const { t } = useTranslation()
   const kind = (asset.kind ?? 'file').toLowerCase()
@@ -164,15 +175,36 @@ export function MediaAssetRenderer({
           {mediaKindBadgeLabel(kind)}
         </span>
         {kind === 'image' && url ? (
-          <button
-            type="button"
-            onClick={() => setLightboxOpen(true)}
-            className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
-            style={{ color: 'var(--askify-accent)' }}
-          >
-            <Maximize2 className="h-3 w-3" />
-            {t('media.zoomPreview')}
-          </button>
+          <div className="flex items-center gap-2">
+            {onAnnotate && (!readOnlyAnnotations || (annotations?.length ?? 0) > 0) && (
+              <button
+                type="button"
+                onClick={onAnnotate}
+                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.74rem] font-medium hover:opacity-85"
+                style={{
+                  borderColor: 'var(--askify-accent)',
+                  background: 'var(--askify-accent-soft)',
+                  color: 'var(--askify-accent)',
+                }}
+              >
+                <Pencil className="h-3 w-3" />
+                {readOnlyAnnotations
+                  ? t('imageAnnotator.viewBtnCount', { count: annotations?.length ?? 0 })
+                  : (annotations?.length ?? 0) > 0
+                    ? t('imageAnnotator.annotateBtnCount', { count: annotations?.length ?? 0 })
+                    : t('imageAnnotator.annotateBtn')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
+              style={{ color: 'var(--askify-accent)' }}
+            >
+              <Maximize2 className="h-3 w-3" />
+              {t('media.zoomPreview')}
+            </button>
+          </div>
         ) : (
           <>
             {canFullscreen && (url || asset.ref_type === 'inline') && (
@@ -303,19 +335,24 @@ export function MediaAssetRenderer({
             style={{ background: 'var(--askify-canvas-well)' }}
           >
             {url ? (
-              <img
-                src={url}
-                alt={label}
-                onClick={() => setLightboxOpen(true)}
-                title={t('media.clickToZoom')}
-                className={
-                  compact
-                    ? 'max-h-60 cursor-zoom-in rounded object-contain'
-                    : fillHeight
-                      ? 'max-h-full max-w-full cursor-zoom-in rounded object-contain'
-                      : 'max-h-[460px] cursor-zoom-in rounded object-contain'
-                }
-              />
+              <div className="relative inline-block leading-none">
+                <img
+                  src={url}
+                  alt={label}
+                  onClick={() => setLightboxOpen(true)}
+                  title={t('media.clickToZoom')}
+                  className={
+                    compact
+                      ? 'block max-h-60 cursor-zoom-in rounded object-contain'
+                      : fillHeight
+                        ? 'block max-h-full max-w-full cursor-zoom-in rounded object-contain'
+                        : 'block max-h-[460px] cursor-zoom-in rounded object-contain'
+                  }
+                />
+                {annotations && annotations.length > 0 && (
+                  <AnnotationOverlayBoxes annotations={annotations} compact={compact} />
+                )}
+              </div>
             ) : (
               <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
                 {t('media.imageUnavailable')}
@@ -330,6 +367,9 @@ export function MediaAssetRenderer({
             images={galleryImages}
             initialIndex={galleryIndex}
             initialBackdrop={canvasTone}
+            annotations={annotations}
+            readOnlyAnnotations={readOnlyAnnotations}
+            onOpenAnnotator={onAnnotate ? () => onAnnotate() : undefined}
             onClose={() => setLightboxOpen(false)}
           />
         )}

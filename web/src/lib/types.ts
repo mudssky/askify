@@ -145,14 +145,43 @@ export interface AskSpec {
   timeout_paused?: boolean
 }
 
+export interface AnnotationRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface AnnotationPixelRect {
+  x: number
+  y: number
+  w: number
+  h: number
+  image_width?: number
+  image_height?: number
+}
+
+export interface ImageAnnotation {
+  id?: string
+  asset_ref: string
+  asset_name?: string
+  index: number
+  rect: AnnotationRect
+  pixel_rect?: AnnotationPixelRect
+  color?: string
+  comment?: string
+}
+
 export interface QuestionAnswer {
   selected?: string[]
   note?: string
   attachments?: MediaAsset[]
+  annotations?: ImageAnnotation[]
 }
 
 export interface AskDraft {
   answers?: Record<string, QuestionAnswer>
+  annotations?: ImageAnnotation[]
   current_index?: number
   comment?: string
   updated_at?: string
@@ -179,6 +208,7 @@ export interface Feedback {
   winner?: string
   answers?: Record<string, QuestionAnswer>
   attachments?: MediaAsset[]
+  annotations?: ImageAnnotation[]
   starred?: string[]
   eliminated?: string[]
   comment?: string

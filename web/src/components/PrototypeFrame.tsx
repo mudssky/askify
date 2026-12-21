@@ -5,6 +5,7 @@ import {
   FileText,
   Maximize2,
   Monitor,
+  Pencil,
   Smartphone,
   Tablet,
 } from 'lucide-react'
@@ -12,8 +13,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as i18nT } from '../i18n'
 import { fetchAssetText, resolveCandidateUrl } from '../lib/api'
-import type { Candidate, CanvasWellTone, Item, ViewportPreset } from '../lib/types'
+import type { Candidate, CanvasWellTone, ImageAnnotation, Item, ViewportPreset } from '../lib/types'
 import { inferCandidateMediaKind } from '../lib/workbench'
+import { AnnotationOverlayBoxes } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 
@@ -24,6 +26,9 @@ interface PrototypeFrameProps {
   compact?: boolean
   showViewportBar?: boolean
   zoom?: number
+  annotations?: ImageAnnotation[]
+  readOnlyAnnotations?: boolean
+  onAnnotate?: () => void
 }
 
 const VIEWPORT_WIDTHS: Record<ViewportPreset, string> = {
@@ -40,6 +45,9 @@ export function PrototypeFrame({
   compact = false,
   showViewportBar = false,
   zoom = 1,
+  annotations,
+  readOnlyAnnotations = false,
+  onAnnotate,
 }: PrototypeFrameProps) {
   const { t } = useTranslation()
   const mediaKind = inferCandidateMediaKind(item, candidate)
@@ -92,6 +100,7 @@ export function PrototypeFrame({
   const canvasClass = `canvas-bg-${canvasTone}`
 
   if (mediaKind === 'image') {
+    const annCount = annotations?.length ?? 0
     return (
       <>
         <div
@@ -99,35 +108,75 @@ export function PrototypeFrame({
         >
           {assetUrl ? (
             <>
-              <img
-                src={assetUrl}
-                alt={candidate.label}
-                className="block max-h-full max-w-full object-contain transition-transform duration-150"
+              <div
+                className="relative inline-block max-h-full max-w-full leading-none transition-transform duration-150"
                 style={
                   zoom !== 1
                     ? { transform: `scale(${zoom})`, transformOrigin: 'center' }
                     : undefined
                 }
-                draggable={false}
-              />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setLightboxOpen(true)
-                }}
-                aria-label={t('prototype.zoomAria', { label: candidate.label })}
-                title={t('prototype.openLightboxTitle')}
-                className="absolute right-2.5 top-2.5 inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs opacity-0 shadow-sm transition-opacity hover:opacity-100 group-hover:opacity-90"
-                style={{
-                  borderColor: 'var(--askify-border)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
               >
-                <Maximize2 className="h-3.5 w-3.5" />
-                {!compact && <span>{t('prototype.viewFull')}</span>}
-              </button>
+                <img
+                  src={assetUrl}
+                  alt={candidate.label}
+                  className="block max-h-full max-w-full object-contain"
+                  draggable={false}
+                />
+                {annCount > 0 && annotations && (
+                  <AnnotationOverlayBoxes annotations={annotations} compact={compact} />
+                )}
+              </div>
+              <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                {onAnnotate && (!readOnlyAnnotations || annCount > 0) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onAnnotate()
+                    }}
+                    className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium shadow-sm transition-opacity ${
+                      annCount > 0
+                        ? 'opacity-95 hover:opacity-100'
+                        : 'opacity-0 hover:opacity-100 group-hover:opacity-90'
+                    }`}
+                    style={{
+                      borderColor: 'var(--askify-accent)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-accent)',
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {!compact && (
+                      <span>
+                        {readOnlyAnnotations
+                          ? t('imageAnnotator.viewBtnCount', { count: annCount })
+                          : annCount > 0
+                            ? t('imageAnnotator.annotateBtnCount', { count: annCount })
+                            : t('imageAnnotator.annotateBtn')}
+                      </span>
+                    )}
+                    {compact && annCount > 0 && <span>{annCount}</span>}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setLightboxOpen(true)
+                  }}
+                  aria-label={t('prototype.zoomAria', { label: candidate.label })}
+                  title={t('prototype.openLightboxTitle')}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs opacity-0 shadow-sm transition-opacity hover:opacity-100 group-hover:opacity-90"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  {!compact && <span>{t('prototype.viewFull')}</span>}
+                </button>
+              </div>
             </>
           ) : (
             <span className="text-xs" style={{ color: 'var(--askify-muted)' }}>
@@ -140,6 +189,9 @@ export function PrototypeFrame({
             url={assetUrl}
             label={candidate.label || candidate.ref}
             initialBackdrop={canvasTone}
+            annotations={annotations}
+            readOnlyAnnotations={readOnlyAnnotations}
+            onOpenAnnotator={onAnnotate ? () => onAnnotate() : undefined}
             onClose={() => setLightboxOpen(false)}
           />
         )}

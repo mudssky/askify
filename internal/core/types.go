@@ -220,16 +220,18 @@ type AskSpec struct {
 	TimeoutPaused  bool          `json:"timeout_paused,omitempty"`
 }
 
-// QuestionAnswer 表示多题连问中单道题目的结构化答案、逐题 Note 及可选图片/文件附件。
+// QuestionAnswer 表示多题连问中单道题目的结构化答案、逐题 Note、附件及图片画框批注。
 type QuestionAnswer struct {
-	Selected    []string     `json:"selected,omitempty"`
-	Note        string       `json:"note,omitempty"`
-	Attachments []MediaAsset `json:"attachments,omitempty"`
+	Selected    []string          `json:"selected,omitempty"`
+	Note        string            `json:"note,omitempty"`
+	Attachments []MediaAsset      `json:"attachments,omitempty"`
+	Annotations []ImageAnnotation `json:"annotations,omitempty"`
 }
 
 // AskDraft 保存用户在桌面置顶弹窗中作答到一半、点击「展开主窗」时的未提交草稿。
 type AskDraft struct {
 	Answers      map[string]QuestionAnswer `json:"answers,omitempty"`
+	Annotations  []ImageAnnotation         `json:"annotations,omitempty"`
 	CurrentIndex int                       `json:"current_index,omitempty"`
 	Comment      string                    `json:"comment,omitempty"`
 	UpdatedAt    time.Time                 `json:"updated_at,omitempty"`
@@ -242,6 +244,7 @@ type Feedback struct {
 	Winner      string                    `json:"winner,omitempty"`
 	Answers     map[string]QuestionAnswer `json:"answers,omitempty"`
 	Attachments []MediaAsset              `json:"attachments,omitempty"`
+	Annotations []ImageAnnotation         `json:"annotations,omitempty"`
 	Starred     []string                  `json:"starred,omitempty"`
 	Eliminated  []string                  `json:"eliminated,omitempty"`
 	Comment     string                    `json:"comment,omitempty"`
@@ -327,6 +330,9 @@ func (it *Item) Clone() *Item {
 		}
 		if it.Feedback.Attachments != nil {
 			fbCopy.Attachments = cloneMediaSlice(it.Feedback.Attachments)
+		}
+		if it.Feedback.Annotations != nil {
+			fbCopy.Annotations = cloneImageAnnotations(it.Feedback.Annotations)
 		}
 		if it.Feedback.Starred != nil {
 			fbCopy.Starred = append([]string(nil), it.Feedback.Starred...)
