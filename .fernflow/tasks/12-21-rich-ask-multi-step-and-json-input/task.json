@@ -1,0 +1,39 @@
+{
+  "id": "rich-ask-multi-step-and-json-input",
+  "name": "rich-ask-multi-step-and-json-input",
+  "title": "统一 Ask 入口升级：浮窗连问、Note 批注、超时自动放行、富媒体对比与 JSON 契约",
+  "description": "将 abench ask 收敛为 Agent 唯一主力交互入口：对标 Claude AskUserQuestion 实现单题秒回与多题连问、逐题 Note、超时无人响应自动按推荐项放行，以桌面置顶浮窗为主操作面，并通过同构 JSON Schema 打通图片/HTML/改前改后并排对比能力",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/core/types.go",
+    "cmd/abench/main.go",
+    "cmd/abench/guide.go",
+    "internal/server/mcp.go",
+    "web/src/components/AskCard.tsx",
+    "web/src/components/CompareStage.tsx",
+    "web/src/components/PopupView.tsx",
+    "web/src/popup-main.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": []
+    }
+  }
+}

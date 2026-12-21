@@ -1,0 +1,2133 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 原型 K：统一 Ask（浮窗连问 / 超时兜底 / 异构富媒体对比）</title>
+<style>
+  :root {
+    --ab-font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --ab-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  html[data-theme="sheet"] {
+    --ab-ground: #f3f6f8;
+    --ab-surface: #ffffff;
+    --ab-raised: #f7f9fb;
+    --ab-active: #e8eef2;
+    --ab-canvas-well: #f4f6f8;
+    --ab-border: #e3e8ec;
+    --ab-rule: #eef1f4;
+    --ab-control: #cdd4db;
+    --ab-text: #131518;
+    --ab-muted: #5a626b;
+    --ab-accent: #1b6c80;
+    --ab-accent-fg: #ffffff;
+    --ab-accent-soft: #e6f2f5;
+    --ab-secondary: #2f70bb;
+    --ab-positive: #1e7b4f;
+    --ab-positive-bg: #e3f7ec;
+    --ab-warning: #92400e;
+    --ab-warning-bg: #fef6e4;
+    --ab-negative: #c4242a;
+    --ab-negative-bg: #fdecec;
+    --ab-desktop-bg: radial-gradient(circle at 20% 20%, #dde6ee 0%, #c8d3de 55%, #b8c5d4 100%);
+    --ab-shadow: 0 18px 46px rgba(15, 23, 42, 0.16), 0 2px 10px rgba(15, 23, 42, 0.08);
+  }
+
+  html[data-theme="sepia"] {
+    --ab-ground: #f1ece2;
+    --ab-surface: #fdfbf6;
+    --ab-raised: #f6f2e9;
+    --ab-active: #e9e2d3;
+    --ab-canvas-well: #f3eee3;
+    --ab-border: #e2dacb;
+    --ab-rule: #ede6d9;
+    --ab-control: #cfc5b4;
+    --ab-text: #262018;
+    --ab-muted: #706556;
+    --ab-accent: #1f6f54;
+    --ab-accent-fg: #fdfbf6;
+    --ab-accent-soft: #e3f1eb;
+    --ab-secondary: #2f70bb;
+    --ab-positive: #1f6f54;
+    --ab-positive-bg: #e3f1eb;
+    --ab-warning: #9a5514;
+    --ab-warning-bg: #fbf0e1;
+    --ab-negative: #b42d2d;
+    --ab-negative-bg: #fceaea;
+    --ab-desktop-bg: radial-gradient(circle at 22% 18%, #e4dccb 0%, #d3c8b4 55%, #c2b6a1 100%);
+    --ab-shadow: 0 18px 46px rgba(38, 32, 24, 0.18), 0 2px 10px rgba(38, 32, 24, 0.09);
+  }
+
+  html[data-theme="darkroom"] {
+    --ab-ground: #0e1013;
+    --ab-surface: #15181d;
+    --ab-raised: #1b1f26;
+    --ab-active: #242a33;
+    --ab-canvas-well: #0a0c0f;
+    --ab-border: rgba(255, 255, 255, 0.1);
+    --ab-rule: rgba(255, 255, 255, 0.06);
+    --ab-control: rgba(255, 255, 255, 0.18);
+    --ab-text: #eef1f5;
+    --ab-muted: #8a94a3;
+    --ab-accent: #34d399;
+    --ab-accent-fg: #062117;
+    --ab-accent-soft: rgba(52, 211, 153, 0.14);
+    --ab-secondary: #60a5fa;
+    --ab-positive: #34d399;
+    --ab-positive-bg: rgba(52, 211, 153, 0.14);
+    --ab-warning: #f59e0b;
+    --ab-warning-bg: rgba(245, 158, 11, 0.14);
+    --ab-negative: #f87171;
+    --ab-negative-bg: rgba(248, 113, 113, 0.15);
+    --ab-desktop-bg: radial-gradient(circle at 20% 20%, #1a212b 0%, #10141b 55%, #090b0f 100%);
+    --ab-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 2px 12px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: var(--ab-font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    background: var(--ab-ground);
+    color: var(--ab-text);
+    overflow: hidden;
+  }
+
+  button, input, textarea {
+    font-family: inherit;
+    color: inherit;
+  }
+  button { cursor: pointer; }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* 顶部原型控制台 */
+  .topbar {
+    min-height: 50px;
+    padding: 8px 16px;
+    background: var(--ab-surface);
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .topbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand {
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 99px;
+    background: var(--ab-accent);
+  }
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    background: var(--ab-raised);
+    border: 1px solid var(--ab-border);
+    border-radius: 8px;
+  }
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--ab-muted);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { color: var(--ab-text); }
+  .seg-btn.active {
+    background: var(--ab-surface);
+    color: var(--ab-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    border: 1px solid var(--ab-border);
+  }
+  .seg-btn.accent-active.active {
+    background: var(--ab-accent);
+    color: var(--ab-accent-fg);
+    border-color: transparent;
+  }
+
+  .pill-btn {
+    border: 1px solid var(--ab-border);
+    background: var(--ab-raised);
+    color: var(--ab-text);
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .pill-btn:hover { background: var(--ab-active); border-color: var(--ab-control); }
+  .pill-btn.primary {
+    background: var(--ab-accent);
+    color: var(--ab-accent-fg);
+    border-color: transparent;
+  }
+  .pill-btn.primary:hover { filter: brightness(1.06); }
+  .pill-btn.danger {
+    background: var(--ab-negative-bg);
+    color: var(--ab-negative);
+    border-color: transparent;
+  }
+
+  .stage-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* 模拟桌面（居中聚焦弹窗模式，贴齐真实 agent-bench ask_popup_position = center） */
+  .desktop-sim {
+    flex: 1;
+    position: relative;
+    background: var(--ab-desktop-bg);
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+  }
+  /* 极低存在感的底部终端状态条，不抢居中弹窗视线 */
+  .mock-term-dock {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--ab-font-mono);
+    font-size: 11.5px;
+    color: var(--ab-muted);
+    opacity: 0.92;
+  }
+
+  /* 桌面置顶居中弹窗（100% 对齐 web/src/popup.css 视觉语言；固定宽度 480px 不跳变） */
+  .popup-host {
+    width: 480px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100vh - 140px);
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 10px;
+    box-shadow: var(--ab-shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 20;
+  }
+  .ab-popup-stripe {
+    height: 3px;
+    width: 100%;
+    background: var(--ab-accent);
+    flex-shrink: 0;
+  }
+  .ab-popup-stripe.danger { background: var(--ab-negative); }
+
+  .popup-head {
+    padding: 8px 14px;
+    background: var(--ab-raised);
+    border-bottom: 1px solid var(--ab-rule);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: grab;
+    user-select: none;
+  }
+  .popup-head:active { cursor: grabbing; }
+  .popup-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    background: var(--ab-accent-soft);
+    color: var(--ab-accent);
+    white-space: nowrap;
+  }
+  .badge.warn { background: var(--ab-warning-bg); color: var(--ab-warning); }
+  .badge.danger { background: var(--ab-negative-bg); color: var(--ab-negative); }
+  .badge.neutral { background: var(--ab-surface); color: var(--ab-muted); border: 1px solid var(--ab-border); border-radius: 5px; padding: 1px 6px; }
+  .badge.ok { background: var(--ab-positive-bg); color: var(--ab-positive); }
+
+  .popup-body {
+    padding: 12px 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  /* 题签进度条 */
+  .q-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .q-chip {
+    border: 1px solid var(--ab-border);
+    background: var(--ab-raised);
+    color: var(--ab-muted);
+    padding: 4px 9px;
+    border-radius: 99px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.14s ease;
+  }
+  .q-chip:hover { color: var(--ab-text); border-color: var(--ab-control); }
+  .q-chip.active {
+    background: var(--ab-accent-soft);
+    color: var(--ab-accent);
+    border-color: var(--ab-accent);
+    font-weight: 600;
+  }
+  .q-chip.done::before {
+    content: "✓";
+    font-size: 11px;
+    color: var(--ab-positive);
+    font-weight: 700;
+  }
+
+  .q-title {
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.45;
+  }
+  .q-hint {
+    font-size: 12.5px;
+    color: var(--ab-muted);
+  }
+
+  /* 选项按钮（贴齐 web/src/popup.css .ab-opt-btn + Harness 方向键焦点态） */
+  .opt-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .opt-item {
+    border: 1px solid var(--ab-border);
+    background: var(--ab-raised);
+    border-radius: 8px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+    position: relative;
+  }
+  .opt-item:hover {
+    border-color: var(--ab-control);
+  }
+  .opt-item.focused {
+    border-color: var(--ab-accent);
+    box-shadow: inset 3px 0 0 var(--ab-accent);
+  }
+  .opt-item.selected {
+    background: var(--ab-accent-soft);
+    border-color: var(--ab-accent);
+  }
+  .opt-kbd {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    border: 1px solid var(--ab-control);
+    background: var(--ab-surface);
+    color: var(--ab-text);
+    font-family: var(--ab-font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .opt-item.selected .opt-kbd,
+  .opt-item.focused .opt-kbd {
+    background: var(--ab-accent);
+    color: var(--ab-accent-fg);
+    border-color: transparent;
+  }
+  .opt-content { flex: 1; min-width: 0; }
+  .opt-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .opt-label { font-weight: 600; font-size: 13.5px; }
+  .opt-desc { font-size: 12px; color: var(--ab-muted); margin-top: 2px; }
+
+  /* 浮窗内缩略预览 */
+  .mini-preview-box {
+    border: 1px solid var(--ab-border);
+    background: var(--ab-canvas-well);
+    border-radius: 10px;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .mini-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--ab-muted);
+  }
+
+  /* Note 备注区 */
+  .note-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .note-trigger {
+    align-self: flex-start;
+    border: 1px dashed var(--ab-control);
+    background: transparent;
+    color: var(--ab-muted);
+    padding: 4px 9px;
+    border-radius: 7px;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .note-trigger:hover { color: var(--ab-text); background: var(--ab-raised); }
+  .note-input {
+    width: 100%;
+    border: 1px solid var(--ab-control);
+    background: var(--ab-surface);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    outline: none;
+    resize: vertical;
+    min-height: 58px;
+  }
+  .note-input:focus { border-color: var(--ab-accent); }
+
+  /* 超时倒计时条 */
+  .timeout-bar {
+    padding: 8px 14px;
+    background: var(--ab-raised);
+    border-top: 1px solid var(--ab-border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .timeout-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .progress-track {
+    height: 4px;
+    width: 100%;
+    background: var(--ab-active);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--ab-accent);
+    transition: width 0.2s linear;
+  }
+  .progress-fill.paused { background: var(--ab-warning); }
+
+  .popup-foot {
+    padding: 10px 14px;
+    border-top: 1px solid var(--ab-border);
+    background: var(--ab-surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* 主窗工作台模式 */
+  .main-workbench {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    background: var(--ab-ground);
+    padding: 10px;
+    gap: 10px;
+  }
+  .nav-rail {
+    width: 52px;
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 12px;
+    padding: 10px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .rail-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ab-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    position: relative;
+  }
+  .rail-icon.active {
+    background: var(--ab-accent-soft);
+    color: var(--ab-accent);
+    border-color: var(--ab-border);
+  }
+  .rail-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 99px;
+    background: var(--ab-accent);
+  }
+
+  .workpaper {
+    flex: 1;
+    min-width: 0;
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .wp-head {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .wp-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(340px, 430px) 1fr;
+    overflow: hidden;
+  }
+  .wp-body.full-compare {
+    grid-template-columns: 1fr;
+  }
+  .wp-left {
+    padding: 18px;
+    border-right: 1px solid var(--ab-border);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .wp-right {
+    background: var(--ab-canvas-well);
+    padding: 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* 预览卡 / 异构媒体块 */
+  .media-card {
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .media-card-head {
+    padding: 9px 12px;
+    background: var(--ab-raised);
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .media-card-body {
+    padding: 14px;
+    background: var(--ab-canvas-well);
+  }
+
+  /* 模拟渲染：图片 / 卷帘 Wipe / HTML 原型 / Markdown / 3D 模型 */
+  .wipe-stage {
+    position: relative;
+    width: 100%;
+    height: 230px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--ab-border);
+    user-select: none;
+    cursor: ew-resize;
+    background: var(--ab-surface);
+  }
+  .wipe-layer {
+    position: absolute;
+    inset: 0;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .wipe-after {
+    clip-path: inset(0 0 0 var(--wipe, 50%));
+  }
+  .wipe-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--wipe, 50%);
+    width: 2px;
+    background: var(--ab-accent);
+    pointer-events: none;
+  }
+  .wipe-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 28px;
+    height: 28px;
+    border-radius: 99px;
+    background: var(--ab-accent);
+    color: var(--ab-accent-fg);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  .html-sandbox {
+    margin: 0 auto;
+    border: 1px solid var(--ab-border);
+    border-radius: 10px;
+    background: var(--ab-surface);
+    overflow: hidden;
+    transition: width 0.2s ease;
+  }
+  .html-sandbox.desktop { width: 100%; }
+  .html-sandbox.tablet { width: 460px; max-width: 100%; }
+  .html-sandbox.mobile { width: 290px; max-width: 100%; }
+
+  .md-prose {
+    font-size: 13.5px;
+    line-height: 1.72;
+    color: var(--ab-text);
+  }
+  .md-prose h4 { font-size: 14px; margin-bottom: 6px; }
+  .md-prose p { margin-bottom: 8px; }
+  .md-prose code {
+    font-family: var(--ab-font-mono);
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--ab-active);
+  }
+  .md-prose pre {
+    font-family: var(--ab-font-mono);
+    font-size: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--ab-raised);
+    border: 1px solid var(--ab-border);
+    overflow-x: auto;
+    margin: 8px 0;
+  }
+
+  /* 3D 模型交互预览卡（纯 CSS 3D，零外部依赖） */
+  .model-stage {
+    height: 210px;
+    border-radius: 8px;
+    border: 1px solid var(--ab-border);
+    background: radial-gradient(circle at 50% 45%, var(--ab-surface) 0%, var(--ab-active) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 520px;
+    cursor: grab;
+    user-select: none;
+    position: relative;
+    overflow: hidden;
+  }
+  .model-stage:active { cursor: grabbing; }
+  .cube {
+    width: 88px;
+    height: 88px;
+    position: relative;
+    transform-style: preserve-3d;
+  }
+  .cube-face {
+    position: absolute;
+    inset: 0;
+    border: 1.5px solid var(--ab-accent);
+    background: var(--ab-accent-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--ab-font-mono);
+    font-size: 11px;
+    color: var(--ab-accent);
+    font-weight: 600;
+    opacity: 0.9;
+  }
+  .cube-face.front  { transform: translateZ(44px); }
+  .cube-face.back   { transform: rotateY(180deg) translateZ(44px); }
+  .cube-face.right  { transform: rotateY(90deg) translateZ(44px); }
+  .cube-face.left   { transform: rotateY(-90deg) translateZ(44px); }
+  .cube-face.top    { transform: rotateX(90deg) translateZ(44px); }
+  .cube-face.bottom { transform: rotateX(-90deg) translateZ(44px); }
+
+  /* 并排对比网格 */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+
+  /* 右侧 JSON 契约抽屉 */
+  .json-drawer {
+    width: 390px;
+    max-width: 44vw;
+    background: var(--ab-surface);
+    border-left: 1px solid var(--ab-border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .json-drawer.hidden { display: none; }
+  .json-pre {
+    flex: 1;
+    padding: 14px;
+    font-family: var(--ab-font-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--ab-canvas-well);
+  }
+
+  /* 已提交反馈横幅 */
+  .done-banner {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--ab-positive-bg);
+    color: var(--ab-positive);
+    border: 1px solid var(--ab-border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .done-banner.timeout {
+    background: var(--ab-warning-bg);
+    color: var(--ab-warning);
+  }
+
+  .kbd-hint {
+    font-size: 11px;
+    color: var(--ab-muted);
+    font-family: var(--ab-font-mono);
+  }
+
+  @media (max-width: 900px) {
+    .mock-editor { display: none; }
+    .popup-host { position: static; width: 100%; max-width: 100%; margin: 0 auto; }
+    .wp-body { grid-template-columns: 1fr; }
+    .wp-left { border-right: 0; border-bottom: 1px solid var(--ab-border); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-group">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>agent-bench · 统一 Ask 原型</span>
+      </div>
+      <div class="seg" role="tablist" aria-label="视图模式">
+        <button class="seg-btn accent-active active" id="mode-popup" onclick="setView('popup')">桌面置顶浮窗（主力入口）</button>
+        <button class="seg-btn accent-active" id="mode-main" onclick="setView('main')">主窗富媒体审阅台</button>
+      </div>
+      <div class="seg" role="tablist" aria-label="测试场景">
+        <button class="seg-btn active" id="sc-single" onclick="selectScenario('single')">1. 单题秒回+超时</button>
+        <button class="seg-btn" id="sc-multi" onclick="selectScenario('multi')">2. 三题连问+异构选项</button>
+        <button class="seg-btn" id="sc-mixed" onclick="selectScenario('mixed')">3. 多格式混排验收</button>
+        <button class="seg-btn" id="sc-guard" onclick="selectScenario('guard')">4. 强制人工红线</button>
+      </div>
+    </div>
+    <div class="topbar-group">
+      <div class="seg" aria-label="主题皮肤">
+        <button class="seg-btn active" id="th-sepia" onclick="setTheme('sepia')">暖纸</button>
+        <button class="seg-btn" id="th-sheet" onclick="setTheme('sheet')">浅纸</button>
+        <button class="seg-btn" id="th-darkroom" onclick="setTheme('darkroom')">暗房</button>
+      </div>
+      <button class="pill-btn" id="toggle-json-btn" onclick="toggleJsonDrawer()">{ } 查看 JSON 契约</button>
+      <button class="pill-btn" onclick="resetCurrentScenario()">重置当前场景</button>
+    </div>
+  </header>
+
+  <div class="stage-wrap">
+    <!-- 视图 1：模拟桌面 + 屏幕居中聚焦弹窗 -->
+    <section class="desktop-sim" id="view-popup">
+      <div class="popup-host" id="popup-host">
+        <!-- 动态渲染 -->
+      </div>
+      <div class="mock-term-dock">
+        <span id="term-status">● 后台 wait 监听中（主线程正并行做其他任务）</span>
+        <span>快捷键：<strong>↑/↓</strong> 切换 · <strong>Enter</strong> 确认 · <strong>Space</strong> 多选 · <strong>1–4</strong> 直选 · <strong>←/→</strong> 切题 · <strong>N</strong> 备注 · <strong>C</strong> 回对话</span>
+      </div>
+    </section>
+
+    <!-- 视图 2：主窗完整审阅台 -->
+    <section class="main-workbench" id="view-main" style="display:none;">
+      <aside class="nav-rail" aria-label="极窄侧栏">
+        <button class="rail-icon active" title="统一 Ask 审阅队列">✦<span class="rail-dot"></span></button>
+        <button class="rail-icon" title="多源任务看板">☷</button>
+        <button class="rail-icon" title="通知流">🔔</button>
+        <button class="rail-icon" title="外观与路由设置" style="margin-top:auto;">⚙</button>
+      </aside>
+      <main class="workpaper" id="main-workpaper">
+        <!-- 动态渲染 -->
+      </main>
+    </section>
+
+    <!-- 右侧实时 JSON 契约抽屉 -->
+    <aside class="json-drawer hidden" id="json-drawer">
+      <div class="popup-head" style="cursor:default;">
+        <div class="seg">
+          <button class="seg-btn active" id="jt-req" onclick="setJsonTab('req')">Agent --json 请求</button>
+          <button class="seg-btn" id="jt-res" onclick="setJsonTab('res')">回传 Feedback</button>
+        </div>
+        <button class="pill-btn" onclick="toggleJsonDrawer()">关闭</button>
+      </div>
+      <pre class="json-pre" id="json-pre"></pre>
+    </aside>
+  </div>
+</div>
+
+<script>
+// ======================== 场景与数据定义 ========================
+const SCENARIOS = {
+  single: {
+    id: 'ask-single-01',
+    project: 'agent-bench',
+    agent: 'Claude Code',
+    title: '桌面本地缓存上限默认值设多少？',
+    summary: '将在首次启动桌面端时写入默认配置，用户后续可在设置页随时修改。',
+    timeoutSeconds: 180,
+    onTimeout: 'auto_recommended',
+    requireHuman: false,
+    sessionTurns: [
+      { role: 'user', text: '把桌面端 SHA-256 缓存默认上限配得保守一点，别把小容量笔记本撑爆。' },
+      { role: 'agent', text: '已核对 LRU 淘汰策略与 Range 206 缓存占用，准备确定默认容量后写入 config 默认值。' }
+    ],
+    questions: [
+      {
+        id: 'cache_size',
+        header: '缓存上限',
+        question: '桌面本地内容寻址缓存默认上限选哪档？',
+        multiSelect: false,
+        options: [
+          { key: '2g', label: '2 GB（推荐）', desc: '兼顾高清截图、演示视频与小硬盘空间', recommended: true },
+          { key: '5g', label: '5 GB', desc: '适合频繁审阅 3D 模型与大体积多媒体资产' },
+          { key: '512m', label: '512 MB', desc: '极简占用，仅缓存最近审阅项' }
+        ]
+      }
+    ]
+  },
+
+  multi: {
+    id: 'ask-multi-02',
+    project: 'web-portal',
+    agent: 'Codex',
+    title: '登录改版三项关键决策（连问 + 异构选项预览）',
+    summary: '三题强关联：后端认证决定前端会话态，视觉布局决定下一步生成的页面代码。',
+    timeoutSeconds: 300,
+    onTimeout: 'auto_recommended',
+    requireHuman: false,
+    sessionTurns: [
+      { role: 'user', text: '帮我重做登录与认证流程，顺便把两套界面方案和一份极简方案一起给我挑。' },
+      { role: 'agent', text: '已整理好认证、缓存策略与 3 套异构界面候选（截图 / 可交互 HTML / Markdown 说明），发起一次连问确认。' }
+    ],
+    questions: [
+      {
+        id: 'auth',
+        header: '认证方式',
+        question: '后台 API 优先采用哪种认证方案？',
+        multiSelect: false,
+        options: [
+          {
+            key: 'jwt',
+            label: 'JWT + Refresh Cookie（推荐）',
+            desc: '无状态水平扩展友好，Refresh 走 HttpOnly Cookie',
+            recommended: true,
+            preview: {
+              kind: 'markdown',
+              label: 'auth-jwt.md',
+              content: '#### JWT + HttpOnly Refresh 流程\nAccess Token 有效期 `15m`，放内存不落 `localStorage`；Refresh Token 走 `HttpOnly + SameSite=Lax`。\n```text\nBrowser ──(Bearer 15m)──▶ API\n   └──(Refresh Cookie)──▶ /auth/refresh\n```'
+            }
+          },
+          {
+            key: 'session',
+            label: '服务端 Redis Session',
+            desc: '踢人下线即时生效，适合强审计后台',
+            preview: {
+              kind: 'markdown',
+              label: 'auth-session.md',
+              content: '#### 服务端 Session 方案\n所有状态集中存 Redis，吊销会话 0 延迟；需要维护一份 Redis 依赖与续期滑动窗口。'
+            }
+          }
+        ]
+      },
+      {
+        id: 'features',
+        header: '首期功能',
+        question: '首期同步开启哪些登录增强项？（可多选）',
+        multiSelect: true,
+        options: [
+          { key: 'passkey', label: 'Passkey / 生物识别', desc: '桌面端与移动端免密登录', recommended: true },
+          { key: 'oauth', label: 'GitHub / GitLab OAuth', desc: '开发者一键快捷授权', recommended: true },
+          { key: 'magic', label: '邮箱免密登录链接', desc: '适合无密码外部试用用户' }
+        ]
+      },
+      {
+        id: 'layout',
+        header: '视觉布局',
+        question: '登录页采用哪一版方案？（异构预览：图片 / HTML 原型 / Markdown）',
+        multiSelect: false,
+        options: [
+          {
+            key: 'card_img',
+            label: '方案 A · 居中暖纸卡片（设计图）',
+            desc: '高留白单栏聚焦，适合轻量工具首屏',
+            recommended: true,
+            preview: {
+              kind: 'image',
+              label: 'login-option-a.png',
+              variant: 'card'
+            }
+          },
+          {
+            key: 'split_html',
+            label: '方案 B · 左右分栏可交互原型（HTML）',
+            desc: '左侧展示价值主张与暖纸色板，右侧实时登录交互',
+            preview: {
+              kind: 'html',
+              label: 'dist-login-b/index.html',
+              variant: 'split'
+            }
+          },
+          {
+            key: 'minimal_md',
+            label: '方案 C · 极简 CLI Token 粘贴流（Markdown 草案）',
+            desc: '面向纯开发者场景，先出最小闭环',
+            preview: {
+              kind: 'markdown',
+              label: 'login-minimal-spec.md',
+              content: '#### 极简 Token 登录草案\n1. 首次打开弹出单输入框：`ABENCH_TOKEN`\n2. 校验通过自动写入安全 Cookie\n3. 跳过注册页与密码找回流程，最快 10 分钟上线'
+            }
+          }
+        ]
+      }
+    ]
+  },
+
+  mixed: {
+    id: 'ask-mixed-03',
+    project: 'game-editor',
+    agent: 'Claude Code',
+    title: '首页改版 + 3D 资产加载验证（异构多格式混排验收）',
+    summary: '同一次 ask 混排提交：Markdown 验收摘要 + 改前/改后卷帘对比图 + 多视口 HTML 原型 + 可拖拽旋转的 .glb 3D 模型。未传 options 时自动生成「通过 / 打回修改」。',
+    timeoutSeconds: 60,
+    onTimeout: 'wait',
+    requireHuman: false,
+    sessionTurns: [
+      { role: 'user', text: '把导航栏挤压修好，顺便把新导出的角色方块模型和移动端原型一起发给我验收。' },
+      { role: 'agent', text: '已完成 CSS 布局修复、HTML 原型构建与 scene-box.glb 导出，统一打包为一次异构 ask 提交验收。' }
+    ],
+    questions: [
+      {
+        id: 'acceptance',
+        header: '综合验收',
+        question: '请综合检查下方 Markdown 报告、改前/改后对比图、HTML 原型与 3D 模型，是否放行合并？',
+        multiSelect: false,
+        mixedAttachments: [
+          { kind: 'markdown', label: 'change-summary.md' },
+          { kind: 'compare_image', label: 'before.png ↔ after.png（可拖拽卷帘）' },
+          { kind: 'html', label: 'preview-dist/index.html（支持多视口）' },
+          { kind: 'model', label: 'assets/crate-v2.glb（可拖拽旋转 · 缓存 HIT）' }
+        ],
+        options: [
+          { key: 'approved', label: '验收通过，继续合并（推荐）', desc: '视觉修复、原型响应与模型拓扑均符合预期', recommended: true },
+          { key: 'changes_requested', label: '打回修改（附下方备注）', desc: '指出需要微调的细节，Agent 立即返工' }
+        ]
+      }
+    ]
+  },
+
+  guard: {
+    id: 'ask-guard-04',
+    project: 'infra-ops',
+    agent: 'OpenCode',
+    title: '确认执行数据库旧表归档清理？（--require-human）',
+    summary: '此操作会清理 90 天前的临时事件日志表（已先生成备份快照）。检测到 --require-human 红线，强制人工拍板，绝不超时自动放行。',
+    timeoutSeconds: 0,
+    onTimeout: 'wait',
+    requireHuman: true,
+    sessionTurns: [
+      { role: 'user', text: '整理一下 90 天前的临时调试事件表，执行删除前一定弹窗让我确认。' },
+      { role: 'agent', text: '已完成快照备份 `backup-20261221.sql.gz`（14.2 MB），现通过 --require-human 请求显式确认。' }
+    ],
+    questions: [
+      {
+        id: 'confirm_clean',
+        header: '安全确认',
+        question: '确认删除 90 天前的临时调试事件记录（约 128,400 行）？',
+        multiSelect: false,
+        options: [
+          { key: 'yes', label: '确认清理（已核对备份）', desc: '仅清理 90 天前临时日志，不影响正式业务表' },
+          { key: 'no', label: '暂不清理，先保留', desc: '取消本次清理并保持现状', recommended: true }
+        ]
+      }
+    ]
+  }
+};
+
+// ======================== 运行状态 ========================
+const state = {
+  view: 'popup',          // 'popup' | 'main'
+  scenarioKey: 'single',
+  theme: 'sepia',
+  jsonDrawerOpen: false,
+  jsonTab: 'req',
+  qIndex: 0,
+  answers: {},            // { [qId]: { selected: string[], note: string } }
+  noteOpen: {},           // { [qId]: boolean }
+  focusedOptionKey: null,
+  compareMode: false,     // 主窗是否切入多选项并排对比
+  compareStyle: 'grid',   // 'grid' | 'wipe'
+  wipePercent: 52,
+  htmlViewport: 'desktop',
+  modelRotX: -22,
+  modelRotY: 34,
+  submitted: null,        // null | { decision, answered_by, ... }
+  remainingSec: 0,
+  timeoutPaused: false,
+  timerId: null
+};
+
+function currentScenario() {
+  return SCENARIOS[state.scenarioKey];
+}
+function currentQuestion() {
+  const sc = currentScenario();
+  return sc.questions[state.qIndex] || sc.questions[0];
+}
+function ensureAnswer(qId) {
+  if (!state.answers[qId]) {
+    state.answers[qId] = { selected: [], note: '' };
+  }
+  return state.answers[qId];
+}
+
+// ======================== 超时倒计时 ========================
+function stopTimer() {
+  if (state.timerId) {
+    clearInterval(state.timerId);
+    state.timerId = null;
+  }
+}
+function startTimerIfNeeded() {
+  stopTimer();
+  const sc = currentScenario();
+  if (state.submitted || sc.requireHuman || !sc.timeoutSeconds || sc.onTimeout === 'wait') {
+    state.remainingSec = 0;
+    return;
+  }
+  state.remainingSec = sc.timeoutSeconds;
+  state.timeoutPaused = false;
+  state.timerId = setInterval(() => {
+    if (state.timeoutPaused || state.submitted) return;
+    state.remainingSec = Math.max(0, +(state.remainingSec - 0.25).toFixed(2));
+    updateCountdownDOM();
+    if (state.remainingSec <= 0) {
+      stopTimer();
+      triggerTimeoutAutoSubmit();
+    }
+  }, 250);
+}
+function pauseTimeoutByUser() {
+  const sc = currentScenario();
+  if (sc.requireHuman || !sc.timeoutSeconds || sc.onTimeout === 'wait' || state.timeoutPaused) return;
+  state.timeoutPaused = true;
+  updateCountdownDOM();
+}
+function triggerTimeoutAutoSubmit() {
+  const sc = currentScenario();
+  const answersMap = {};
+  sc.questions.forEach(q => {
+    const existing = state.answers[q.id];
+    if (existing && existing.selected.length > 0) {
+      answersMap[q.id] = { selected: [...existing.selected], note: existing.note };
+    } else {
+      const rec = q.options.filter(o => o.recommended).map(o => o.key);
+      const picked = rec.length > 0 ? (q.multiSelect ? rec : [rec[0]]) : [q.options[0].key];
+      state.answers[q.id] = { selected: picked, note: existing?.note || '' };
+      answersMap[q.id] = { selected: picked, note: existing?.note || '' };
+    }
+  });
+  finalizeSubmit('timeout_auto', 'timeout');
+}
+
+function formatClock(sec) {
+  const total = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function updateCountdownDOM() {
+  const sc = currentScenario();
+  const fill = document.getElementById('timeout-fill');
+  const txt = document.getElementById('timeout-text');
+  if (!fill || !txt) return;
+  if (state.timeoutPaused) {
+    fill.classList.add('paused');
+    txt.textContent = '已由人工接管，倒计时已取消（绝不抢答）';
+    return;
+  }
+  const pct = sc.timeoutSeconds ? Math.max(0, (state.remainingSec / sc.timeoutSeconds) * 100) : 0;
+  fill.style.width = pct + '%';
+  txt.textContent = `异步等待中 · ${formatClock(state.remainingSec)} 后若仍未回复将按推荐项自动处理`;
+}
+
+function notePlaceholderFor(q) {
+  const ans = ensureAnswer(q.id);
+  if (ans.selected.length > 0) {
+    const names = q.options.filter(o => ans.selected.includes(o.key)).map(o => o.label).join(' + ');
+    return `给已选的「${names}」补充一句备注…（可选，按此方向直接执行）`;
+  }
+  return '补充本题约束或自定义说明…（可选）';
+}
+
+function triggerChatAboutThis() {
+  if (state.submitted) return;
+  pauseTimeoutByUser();
+  const q = currentQuestion();
+  const ans = ensureAnswer(q.id);
+  const reason = ans.note.trim() || '当前选项都不太合适或理解有偏差，先暂停执行，回到聊天窗口讨论清楚';
+  ensureAnswer(q.id).note = reason;
+  finalizeSubmit('discuss', 'human');
+}
+
+// ======================== 核心交互动作 ========================
+function selectScenario(key) {
+  state.scenarioKey = key;
+  state.qIndex = 0;
+  state.answers = {};
+  state.noteOpen = {};
+  state.compareMode = false;
+  state.submitted = null;
+  state.timeoutPaused = false;
+  state.htmlViewport = 'desktop';
+  const q0 = currentScenario().questions[0];
+  state.focusedOptionKey = q0.options[0]?.key || null;
+
+  document.querySelectorAll('[id^="sc-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('sc-' + key)?.classList.add('active');
+
+  startTimerIfNeeded();
+  renderAll();
+}
+
+function resetCurrentScenario() {
+  selectScenario(state.scenarioKey);
+}
+
+function setView(v) {
+  state.view = v;
+  document.getElementById('mode-popup').classList.toggle('active', v === 'popup');
+  document.getElementById('mode-main').classList.toggle('active', v === 'main');
+  document.getElementById('view-popup').style.display = v === 'popup' ? 'flex' : 'none';
+  document.getElementById('view-main').style.display = v === 'main' ? 'flex' : 'none';
+  renderAll();
+}
+
+function expandToMainPreservingDraft(openCompare = false) {
+  pauseTimeoutByUser();
+  state.compareMode = Boolean(openCompare);
+  setView('main');
+}
+
+function setTheme(t) {
+  state.theme = t;
+  document.documentElement.setAttribute('data-theme', t);
+  ['sepia', 'sheet', 'darkroom'].forEach(k => {
+    document.getElementById('th-' + k)?.classList.toggle('active', k === t);
+  });
+}
+
+function toggleJsonDrawer() {
+  state.jsonDrawerOpen = !state.jsonDrawerOpen;
+  document.getElementById('json-drawer').classList.toggle('hidden', !state.jsonDrawerOpen);
+  document.getElementById('toggle-json-btn').classList.toggle('primary', state.jsonDrawerOpen);
+  renderJsonDrawer();
+}
+
+function setJsonTab(tab) {
+  state.jsonTab = tab;
+  document.getElementById('jt-req').classList.toggle('active', tab === 'req');
+  document.getElementById('jt-res').classList.toggle('active', tab === 'res');
+  renderJsonDrawer();
+}
+
+function jumpQuestion(idx) {
+  const sc = currentScenario();
+  if (idx < 0 || idx >= sc.questions.length) return;
+  pauseTimeoutByUser();
+  state.qIndex = idx;
+  state.compareMode = false;
+  state.focusedOptionKey = sc.questions[idx].options[0]?.key || null;
+  renderAll();
+}
+
+function toggleNote(qId) {
+  pauseTimeoutByUser();
+  state.noteOpen[qId] = !state.noteOpen[qId];
+  renderAll();
+  if (state.noteOpen[qId]) {
+    setTimeout(() => {
+      document.getElementById('note-input-' + qId)?.focus();
+    }, 20);
+  }
+}
+
+function updateNote(qId, val) {
+  pauseTimeoutByUser();
+  ensureAnswer(qId).note = val;
+  renderJsonDrawer();
+}
+
+function handleOptionClick(qId, optKey, fromCompare = false) {
+  if (state.submitted) return;
+  pauseTimeoutByUser();
+  const sc = currentScenario();
+  const q = sc.questions.find(item => item.id === qId);
+  if (!q) return;
+  const ans = ensureAnswer(qId);
+  state.focusedOptionKey = optKey;
+
+  if (q.multiSelect) {
+    if (ans.selected.includes(optKey)) {
+      ans.selected = ans.selected.filter(k => k !== optKey);
+    } else {
+      ans.selected = [...ans.selected, optKey];
+    }
+    renderAll();
+    return;
+  }
+
+  // 单选：参照 Claude Code 体验
+  ans.selected = [optKey];
+  if (fromCompare) {
+    state.compareMode = false;
+  }
+
+  const isSingleQuestion = sc.questions.length === 1;
+  const isEditingNote = Boolean(state.noteOpen[qId]);
+  const isMixedAcceptance = Boolean(q.mixedAttachments);
+
+  // 单题单选且未展开 Note、非综合异构验收：选中即立即提交！
+  if (isSingleQuestion && !isEditingNote && !isMixedAcceptance) {
+    finalizeSubmit('answered', 'human');
+    return;
+  }
+
+  // 多题连问：非最后一题且未展开 Note 时自动推进下一题
+  if (!isSingleQuestion && !isEditingNote && state.qIndex < sc.questions.length - 1) {
+    state.qIndex += 1;
+    state.focusedOptionKey = sc.questions[state.qIndex].options[0]?.key || null;
+  }
+
+  renderAll();
+}
+
+function buildFeedbackPayload(decision = 'answered', answeredBy = 'human') {
+  const sc = currentScenario();
+  const answersObj = {};
+  sc.questions.forEach(q => {
+    const a = state.answers[q.id] || { selected: [], note: '' };
+    answersObj[q.id] = {
+      selected: a.selected,
+      ...(a.note.trim() ? { note: a.note.trim() } : {})
+    };
+  });
+  const firstQ = sc.questions[0];
+  const firstAns = state.answers[firstQ.id] || { selected: [], note: '' };
+  const payload = {
+    item_id: sc.id,
+    decision,
+    answered_by: answeredBy,
+    ...(sc.questions.length === 1
+      ? {
+          selected_options: firstAns.selected,
+          ...(firstAns.note.trim() ? { comment: firstAns.note.trim() } : {})
+        }
+      : {}),
+    answers: answersObj,
+    decided_at: new Date().toISOString()
+  };
+  return payload;
+}
+
+function finalizeSubmit(decision = 'answered', answeredBy = 'human') {
+  stopTimer();
+  state.submitted = buildFeedbackPayload(decision, answeredBy);
+  renderAll();
+}
+
+function canSubmitAll() {
+  const sc = currentScenario();
+  return sc.questions.some(q => {
+    const a = state.answers[q.id];
+    return a && (a.selected.length > 0 || a.note.trim().length > 0);
+  });
+}
+
+function answeredCount() {
+  const sc = currentScenario();
+  return sc.questions.filter(q => {
+    const a = state.answers[q.id];
+    return a && (a.selected.length > 0 || a.note.trim().length > 0);
+  }).length;
+}
+
+// ======================== 渲染：富媒体块 ========================
+function renderOptionPreviewHTML(preview, compact = false) {
+  if (!preview) {
+    return `<div class="q-hint" style="padding:20px;text-align:center;">当前选项为纯文本选项，无需额外预览</div>`;
+  }
+  if (preview.kind === 'markdown') {
+    return `<div class="md-prose">${simpleMdToHtml(preview.content || '')}</div>`;
+  }
+  if (preview.kind === 'image') {
+    const h = compact ? 130 : 240;
+    return `
+      <div style="height:${h}px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-surface);padding:14px;display:flex;align-items:center;justify-content:center;">
+        <div style="width:${compact ? '180px' : '240px'};border:1px solid var(--ab-border);border-radius:10px;background:var(--ab-raised);padding:${compact ? '10px' : '16px'};text-align:center;">
+          <div style="width:24px;height:24px;border-radius:7px;background:var(--ab-accent);margin:0 auto 8px;"></div>
+          <div style="font-weight:700;font-size:${compact ? '11.5px' : '13px'};margin-bottom:6px;">登录 agent-bench</div>
+          <div style="height:20px;border-radius:5px;border:1px solid var(--ab-border);background:var(--ab-surface);margin-bottom:6px;"></div>
+          <div style="height:22px;border-radius:5px;background:var(--ab-accent);color:var(--ab-accent-fg);font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:600;">继续</div>
+        </div>
+      </div>
+    `;
+  }
+  if (preview.kind === 'html') {
+    if (compact) {
+      return `
+        <div style="border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-surface);overflow:hidden;display:grid;grid-template-columns:1fr 1fr;height:130px;">
+          <div style="background:var(--ab-accent-soft);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;">
+            <span class="badge" style="align-self:flex-start;">HTML 沙箱</span>
+            <strong style="font-size:11.5px;">暖纸护眼工作台</strong>
+            <span style="font-size:10.5px;color:var(--ab-muted);">左侧价值主张</span>
+          </div>
+          <div style="padding:10px;display:flex;flex-direction:column;justify-content:center;gap:5px;">
+            <input placeholder="点击可真输入..." onclick="event.stopPropagation()" style="font-size:11px;padding:4px 6px;border:1px solid var(--ab-border);border-radius:5px;background:var(--ab-raised);" />
+            <button onclick="event.stopPropagation(); this.textContent='已触发原型登录 ✓'" style="font-size:11px;padding:4px;border:0;border-radius:5px;background:var(--ab-accent);color:var(--ab-accent-fg);font-weight:600;">试点登录</button>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="q-hint">交互式 HTML 沙箱（可直接点击输入测试）</span>
+          <div class="seg">
+            <button class="seg-btn ${state.htmlViewport==='desktop'?'active':''}" onclick="setHtmlViewport('desktop')">桌面</button>
+            <button class="seg-btn ${state.htmlViewport==='tablet'?'active':''}" onclick="setHtmlViewport('tablet')">平板</button>
+            <button class="seg-btn ${state.htmlViewport==='mobile'?'active':''}" onclick="setHtmlViewport('mobile')">手机</button>
+          </div>
+        </div>
+        <div class="html-sandbox ${state.htmlViewport}">
+          <div style="display:grid;grid-template-columns:${state.htmlViewport==='mobile'?'1fr':'1.1fr 1fr'};min-height:210px;">
+            <div style="background:var(--ab-accent-soft);padding:18px;display:flex;flex-direction:column;justify-content:center;gap:8px;">
+              <span class="badge" style="align-self:flex-start;">真实可交互原型</span>
+              <div style="font-size:16px;font-weight:700;">并排审阅 · 暖纸护眼</div>
+              <div style="font-size:12px;color:var(--ab-muted);">把分散在多个终端里的 Agent 决策收拢到同一张专注工作桌。</div>
+            </div>
+            <div style="padding:18px;display:flex;flex-direction:column;justify-content:center;gap:9px;">
+              <div style="font-weight:600;font-size:13px;">开发者登录</div>
+              <input placeholder="输入访问 Token 或邮箱" style="padding:7px 9px;border:1px solid var(--ab-border);border-radius:7px;background:var(--ab-raised);font-size:12.5px;" />
+              <button class="pill-btn primary" style="justify-content:center;" onclick="this.textContent='交互响应正常 ✓'">立即进入工作台</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  return '';
+}
+
+function renderMixedAttachmentsHTML() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <!-- 1. Markdown -->
+      <div class="media-card">
+        <div class="media-card-head">
+          <span><strong>Markdown 报告</strong> · change-summary.md</span>
+          <span class="badge neutral">kind: markdown</span>
+        </div>
+        <div class="media-card-body">
+          <div class="md-prose">
+            <h4>本次改动摘要</h4>
+            <p>修复窄屏下顶栏按钮换行挤压问题，并将 <code>crate-v2.glb</code> 导出为压缩纹理（体积由 18.4 MB 降至 4.1 MB）。</p>
+            <pre>Before: nav-bar overflow hidden → 右侧按钮被截断
+After:  flex-wrap + compact token → 移动端与桌面端均完整可见</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 改前/改后拖拽卷帘图 -->
+      <div class="media-card">
+        <div class="media-card-head">
+          <span><strong>改前 / 改后卷帘对比</strong> · 左右拖动滑块细看差异</span>
+          <span class="badge">kind: image (wipe ${state.wipePercent}%)</span>
+        </div>
+        <div class="media-card-body">
+          <div class="wipe-stage" id="wipe-stage" style="--wipe:${state.wipePercent}%;" onmousedown="startWipeDrag(event)" ontouchstart="startWipeDrag(event)">
+            <div class="wipe-layer" style="background:var(--ab-negative-bg);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="badge danger">改前 Before</span>
+                <span style="font-size:11px;color:var(--ab-negative);">按钮溢出遮挡</span>
+              </div>
+              <div style="background:var(--ab-surface);border:1px solid var(--ab-border);border-radius:8px;padding:10px;display:flex;gap:8px;overflow:hidden;">
+                <div style="padding:5px 10px;background:var(--ab-active);border-radius:6px;white-space:nowrap;">工作区观测台</div>
+                <div style="padding:5px 10px;background:var(--ab-active);border-radius:6px;white-space:nowrap;">多源任务筛选器</div>
+                <div style="padding:5px 10px;background:var(--ab-negative-bg);color:var(--ab-negative);border-radius:6px;white-space:nowrap;">保存设置（被截断...</div>
+              </div>
+              <div class="q-hint">左侧：修复前窄屏顶栏发生横向截断</div>
+            </div>
+            <div class="wipe-layer wipe-after" style="background:var(--ab-positive-bg);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span></span>
+                <span class="badge ok">改后 After</span>
+              </div>
+              <div style="background:var(--ab-surface);border:1px solid var(--ab-accent);border-radius:8px;padding:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                <div style="padding:4px 9px;background:var(--ab-accent-soft);color:var(--ab-accent);border-radius:6px;font-weight:600;font-size:12px;">工作区</div>
+                <div style="padding:4px 9px;background:var(--ab-raised);border-radius:6px;font-size:12px;">多源筛选</div>
+                <div style="padding:4px 9px;background:var(--ab-accent);color:var(--ab-accent-fg);border-radius:6px;font-size:12px;margin-left:auto;">保存设置 ✓</div>
+              </div>
+              <div class="q-hint" style="text-align:right;">右侧：修复后自适应排布、主按钮完整对齐</div>
+            </div>
+            <div class="wipe-handle"><div class="wipe-knob">↔</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. HTML 多视口原型 -->
+      <div class="media-card">
+        <div class="media-card-head">
+          <span><strong>HTML 原型沙箱</strong> · preview-dist/index.html</span>
+          <span class="badge neutral">kind: html</span>
+        </div>
+        <div class="media-card-body">
+          ${renderOptionPreviewHTML({ kind: 'html' }, false)}
+        </div>
+      </div>
+
+      <!-- 4. 3D 模型预览（未来扩展演示） -->
+      <div class="media-card">
+        <div class="media-card-head">
+          <span><strong>3D 模型预览器（按需懒加载插件示例）</strong> · crate-v2.glb</span>
+          <span class="badge ok">kind: model · Cache HIT</span>
+        </div>
+        <div class="media-card-body">
+          <div class="model-stage" id="model-stage" onmousedown="startModelDrag(event)">
+            <div class="cube" id="model-cube" style="transform:rotateX(${state.modelRotX}deg) rotateY(${state.modelRotY}deg);">
+              <div class="cube-face front">FRONT</div>
+              <div class="cube-face back">BACK</div>
+              <div class="cube-face right">RIGHT</div>
+              <div class="cube-face left">LEFT</div>
+              <div class="cube-face top">TOP</div>
+              <div class="cube-face bottom">BOTTOM</div>
+            </div>
+            <div style="position:absolute;bottom:8px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:11px;color:var(--ab-muted);">
+              <span>按住鼠标拖拽旋转模型</span>
+              <span style="font-family:var(--ab-font-mono);">4.1 MB · Range 206</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function simpleMdToHtml(md) {
+  return md
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => `<pre>${escapeHtml(code.trim())}</pre>`)
+    .replace(/^#### (.*)$/gm, '<h4>$1</h4>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/^([^<].*)$/gm, '<p>$1</p>');
+}
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ======================== 渲染：桌面浮窗 ========================
+function renderPopup() {
+  const sc = currentScenario();
+  const q = currentQuestion();
+  const ans = ensureAnswer(q.id);
+  const host = document.getElementById('popup-host');
+  const hasRichOptions = q.options.some(o => o.preview);
+  const hasMixed = Boolean(q.mixedAttachments);
+
+  const focusedOpt = q.options.find(o => o.key === state.focusedOptionKey) || q.options[0];
+  const showTimeout = !state.submitted && !sc.requireHuman && sc.timeoutSeconds > 0 && sc.onTimeout !== 'wait';
+
+  let bodyHtml = '';
+
+  // 多题题签
+  if (sc.questions.length > 1) {
+    bodyHtml += `<div class="q-chips">`;
+    sc.questions.forEach((item, idx) => {
+      const a = state.answers[item.id];
+      const done = a && (a.selected.length > 0 || a.note.trim().length > 0);
+      bodyHtml += `<button class="q-chip ${idx === state.qIndex ? 'active' : ''} ${done ? 'done' : ''}" onclick="jumpQuestion(${idx})">${idx + 1}. ${escapeHtml(item.header)}</button>`;
+    });
+    bodyHtml += `</div>`;
+  }
+
+  // 安全红线提示
+  if (sc.requireHuman) {
+    bodyHtml += `<div class="badge danger" style="align-self:flex-start;">🛡 --require-human · 强制人工确认（禁止超时自动放行）</div>`;
+  }
+
+  bodyHtml += `
+    <div>
+      <div class="q-title">${escapeHtml(q.question)}</div>
+      ${sc.summary && state.qIndex === 0 ? `<div class="q-hint" style="margin-top:3px;">${escapeHtml(sc.summary)}</div>` : ''}
+    </div>
+  `;
+
+  // 已提交状态
+  if (state.submitted) {
+    const isTimeout = state.submitted.decision === 'timeout_auto';
+    const isDiscuss = state.submitted.decision === 'discuss';
+    bodyHtml += `
+      <div class="done-banner ${isTimeout || isDiscuss ? 'timeout' : ''}">
+        <strong>${
+          isTimeout
+            ? '⏱ 异步超时：服务端已按推荐项自动放行并唤醒后台 Agent'
+            : isDiscuss
+              ? '💬 已退回聊天讨论（decision: discuss），Agent 将暂停动工并在对话中澄清'
+              : '✓ 回执已实时送达，Agent 已继续执行'
+        }</strong>
+        <span style="font-size:12px;">右侧可打开「{ } 查看 JSON 契约 → 回传 Feedback」查看完整结构化回执。</span>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button class="pill-btn" onclick="resetCurrentScenario()">再试一次</button>
+          <button class="pill-btn" onclick="if(!state.jsonDrawerOpen) toggleJsonDrawer(); setJsonTab('res');">看回传 JSON</button>
+        </div>
+      </div>
+    `;
+  } else {
+    // 异构混合附件摘要（浮窗轻量入口）
+    if (hasMixed) {
+      bodyHtml += `
+        <div class="mini-preview-box">
+          <div class="mini-preview-head">
+            <span>包含 4 份异构混合产物</span>
+            <button class="pill-btn primary" style="padding:3px 8px;font-size:11.5px;" onclick="expandToMainPreservingDraft(false)">展开主窗细看对比 ↗</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <span class="badge neutral">📄 Markdown 摘要</span>
+            <span class="badge">🖼 改前/改后卷帘图</span>
+            <span class="badge neutral">🌐 多视口 HTML 原型</span>
+            <span class="badge ok">🧊 3D 模型 .glb</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // 选项列表（带方向键焦点高亮 .focused）
+    bodyHtml += `<div class="opt-list">`;
+    q.options.forEach((opt, i) => {
+      const sel = ans.selected.includes(opt.key);
+      const isFocused = state.focusedOptionKey === opt.key;
+      bodyHtml += `
+        <button class="opt-item ${sel ? 'selected' : ''} ${isFocused ? 'focused' : ''}"
+          onmouseenter="focusOption('${opt.key}')"
+          onclick="handleOptionClick('${q.id}', '${opt.key}')">
+          <span class="opt-kbd">${q.multiSelect ? (sel ? '✓' : i + 1) : i + 1}</span>
+          <span class="opt-content">
+            <span class="opt-row">
+              <span class="opt-label">${escapeHtml(opt.label)}</span>
+              ${opt.recommended ? `<span class="badge">推荐</span>` : ''}
+              ${opt.preview ? `<span class="badge neutral">${opt.preview.kind}</span>` : ''}
+              ${isFocused ? `<span class="kbd-hint" style="margin-left:auto;">${q.multiSelect ? 'Space 勾选' : 'Enter 确认'}</span>` : ''}
+            </span>
+            ${opt.desc ? `<div class="opt-desc">${escapeHtml(opt.desc)}</div>` : ''}
+          </span>
+        </button>
+      `;
+    });
+    bodyHtml += `</div>`;
+
+    // 选项缩略预览（如果当前题选项有 preview）
+    if (hasRichOptions && focusedOpt?.preview) {
+      bodyHtml += `
+        <div class="mini-preview-box">
+          <div class="mini-preview-head">
+            <span>聚焦预览：<strong>${escapeHtml(focusedOpt.preview.label || focusedOpt.label)}</strong></span>
+            <button class="pill-btn" style="padding:2px 8px;font-size:11px;" onclick="expandToMainPreservingDraft(true)">并排大图对比（保草稿）↗</button>
+          </div>
+          ${renderOptionPreviewHTML(focusedOpt.preview, true)}
+        </div>
+      `;
+    }
+
+    // 逐题 Note
+    const isNoteOpen = Boolean(state.noteOpen[q.id]) || ans.note.trim().length > 0;
+    bodyHtml += `<div class="note-wrap">`;
+    if (!isNoteOpen) {
+      bodyHtml += `<button class="note-trigger" onclick="toggleNote('${q.id}')">+ 给本题加一句 Note 备注（快捷键 N）</button>`;
+    } else {
+      bodyHtml += `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--ab-muted);">
+          <span>本题 Note 备注（将随选项结构化回传）</span>
+          <button style="border:0;background:transparent;color:var(--ab-muted);font-size:11.5px;" onclick="toggleNote('${q.id}')">收起</button>
+        </div>
+        <textarea class="note-input" id="note-input-${q.id}" placeholder="${escapeHtml(notePlaceholderFor(q))}" oninput="updateNote('${q.id}', this.value)">${escapeHtml(ans.note)}</textarea>
+      `;
+    }
+    bodyHtml += `</div>`;
+  }
+
+  // 超时倒计时区
+  let timeoutHtml = '';
+  if (showTimeout) {
+    const pct = Math.max(0, (state.remainingSec / sc.timeoutSeconds) * 100);
+    timeoutHtml = `
+      <div class="timeout-bar">
+        <div class="timeout-row">
+          <span id="timeout-text" style="color:var(--ab-muted);">${state.timeoutPaused ? '已由人工接管，倒计时已取消（绝不抢答）' : `异步等待中 · ${formatClock(state.remainingSec)} 后若仍未回复将按推荐项自动处理`}</span>
+          <div style="display:flex;gap:6px;">
+            ${!state.timeoutPaused ? `<button class="pill-btn" style="padding:2px 7px;font-size:11px;" onclick="pauseTimeoutByUser()">暂停 (P)</button>` : ''}
+            <button class="pill-btn" style="padding:2px 7px;font-size:11px;" onclick="triggerTimeoutAutoSubmit()">模拟超时</button>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill ${state.timeoutPaused ? 'paused' : ''}" id="timeout-fill" style="width:${pct}%;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 底部动作条
+  const multiOrManualSubmit = sc.questions.length > 1 || q.multiSelect || Boolean(state.noteOpen[q.id]) || hasMixed;
+  let footHtml = '';
+  if (!state.submitted) {
+    footHtml = `
+      <div class="popup-foot">
+        <button class="pill-btn" style="padding:4px 8px;font-size:11.5px;" title="选项都不满意或理解有误？先暂停执行，回对话聊聊 (快捷键 C)" onclick="triggerChatAboutThis()">💬 回到对话聊聊 (C)</button>
+        <div style="display:flex;gap:6px;">
+          <button class="pill-btn" onclick="expandToMainPreservingDraft(false)">主窗展开 ↗</button>
+          ${multiOrManualSubmit ? `<button class="pill-btn primary" ${canSubmitAll() ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} onclick="finalizeSubmit('answered','human')">${sc.questions.length > 1 ? `提交全部 (${answeredCount()}/${sc.questions.length})` : '确认提交'}</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  host.innerHTML = `
+    <div class="ab-popup-stripe ${sc.requireHuman ? 'danger' : ''}"></div>
+    <div class="popup-head" id="popup-drag-bar">
+      <div class="popup-meta">
+        <span class="badge">${escapeHtml(sc.agent)}</span>
+        <span class="badge neutral">${escapeHtml(sc.project)}</span>
+        <span style="font-size:11.5px;color:var(--ab-muted);">居中聚焦弹窗</span>
+      </div>
+      <span class="kbd-hint">↑/↓ + Enter</span>
+    </div>
+    <div class="popup-body">${bodyHtml}</div>
+    ${timeoutHtml}
+    ${footHtml}
+  `;
+
+  renderTerminalLog();
+}
+
+// ======================== 渲染：底部极简终端状态条 ========================
+function renderTerminalLog() {
+  const sc = currentScenario();
+  const statusEl = document.getElementById('term-status');
+  if (!statusEl) return;
+
+  if (state.submitted) {
+    statusEl.style.color = 'var(--ab-positive)';
+    statusEl.textContent = state.submitted.decision === 'timeout_auto'
+      ? `● [${sc.agent}] 异步超时 → 已按推荐项自动放行（点击右上「{ } 查看 JSON 契约」查看回执）`
+      : state.submitted.decision === 'discuss'
+        ? `● [${sc.agent}] 已退回对话讨论（decision: discuss，暂不动工）`
+        : `● [${sc.agent}] 后台 abench wait 已收到回执并唤醒继续执行`;
+  } else {
+    statusEl.style.color = 'var(--ab-muted)';
+    statusEl.textContent = sc.requireHuman
+      ? `● [${sc.agent}] --require-human 强制人工确认等待中`
+      : `● [${sc.agent}] 后台 wait 监听中（主线程并行处理其他任务 · 右上「{ } 查看 JSON 契约」看请求/回执）`;
+  }
+}
+
+// ======================== 渲染：主窗审阅台 ========================
+function renderMainWorkbench() {
+  const sc = currentScenario();
+  const q = currentQuestion();
+  const ans = ensureAnswer(q.id);
+  const wp = document.getElementById('main-workpaper');
+  const richCount = q.options.filter(o => o.preview).length;
+  const hasMixed = Boolean(q.mixedAttachments);
+  const focusedOpt = q.options.find(o => o.key === state.focusedOptionKey) || q.options[0];
+
+  const chipsHtml = sc.questions.length > 1
+    ? `<div class="q-chips">${sc.questions.map((item, idx) => {
+        const a = state.answers[item.id];
+        const done = a && (a.selected.length > 0 || a.note.trim().length > 0);
+        return `<button class="q-chip ${idx === state.qIndex ? 'active' : ''} ${done ? 'done' : ''}" onclick="jumpQuestion(${idx})">${idx + 1}. ${escapeHtml(item.header)}</button>`;
+      }).join('')}</div>`
+    : `<span class="badge">${escapeHtml(q.header)}</span>`;
+
+  let bodyInner = '';
+  if (state.compareMode && richCount >= 2) {
+    // 嵌入式 CompareStage 并排对比模式
+    bodyInner = `
+      <div class="wp-body full-compare">
+        <div class="wp-right">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <div class="q-title">并排对比本题候选方案：${escapeHtml(q.question)}</div>
+              <div class="q-hint">支持图片 + HTML 交互原型 + Markdown 异构同屏对比，选定即自动回填当前题目答案</div>
+            </div>
+            <button class="pill-btn" onclick="state.compareMode=false; renderAll();">← 返回连问表单</button>
+          </div>
+          <div class="compare-grid">
+            ${q.options.map((opt, idx) => {
+              const sel = ans.selected.includes(opt.key);
+              return `
+                <div class="media-card" style="${sel ? 'border-color:var(--ab-accent);' : ''}">
+                  <div class="media-card-head">
+                    <span><strong>${idx + 1}. ${escapeHtml(opt.label)}</strong></span>
+                    <span class="badge neutral">${opt.preview?.kind || 'text'}</span>
+                  </div>
+                  <div class="media-card-body" style="flex:1;">
+                    ${renderOptionPreviewHTML(opt.preview, false)}
+                    <div class="opt-desc" style="margin-top:8px;">${escapeHtml(opt.desc || '')}</div>
+                  </div>
+                  <div style="padding:10px 12px;border-top:1px solid var(--ab-border);display:flex;justify-content:space-between;align-items:center;">
+                    ${opt.recommended ? '<span class="badge">Agent 推荐</span>' : '<span></span>'}
+                    <button class="pill-btn ${sel ? 'primary' : ''}" onclick="handleOptionClick('${q.id}','${opt.key}', true)">${sel ? '✓ 已选为本题答案' : '选它作为本题答案'}</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    // 标准左右分栏（左：连问 + Note + 会话上下文；右：实时富媒体预览 / 异构混排画布）
+    const rightContent = hasMixed
+      ? renderMixedAttachmentsHTML()
+      : (focusedOpt?.preview
+          ? `
+            <div class="media-card">
+              <div class="media-card-head">
+                <span><strong>选项实时预览</strong> · ${escapeHtml(focusedOpt.preview.label || focusedOpt.label)}</span>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <span class="badge neutral">kind: ${focusedOpt.preview.kind}</span>
+                  ${richCount >= 2 ? `<button class="pill-btn primary" style="padding:3px 9px;font-size:11.5px;" onclick="state.compareMode=true; renderAll();">⊞ 并排对比全部 ${richCount} 个选项</button>` : ''}
+                </div>
+              </div>
+              <div class="media-card-body">
+                ${renderOptionPreviewHTML(focusedOpt.preview, false)}
+              </div>
+            </div>
+          `
+          : `
+            <div class="media-card">
+              <div class="media-card-head">
+                <span><strong>Agent 最近会话上下文</strong>（无需切回终端）</span>
+                <span class="badge neutral">${escapeHtml(sc.agent)}</span>
+              </div>
+              <div class="media-card-body" style="display:flex;flex-direction:column;gap:10px;">
+                ${sc.sessionTurns.map(t => `
+                  <div style="padding:10px 12px;border-radius:8px;background:var(--ab-surface);border:1px solid var(--ab-border);">
+                    <div style="font-size:11px;font-weight:700;color:var(--ab-muted);margin-bottom:3px;">${t.role === 'user' ? 'USER' : sc.agent.toUpperCase()}</div>
+                    <div style="font-size:13px;">${escapeHtml(t.text)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `);
+
+    bodyInner = `
+      <div class="wp-body">
+        <div class="wp-left">
+          ${sc.requireHuman ? `<div class="badge danger" style="align-self:flex-start;">🛡 --require-human · 强制人工确认</div>` : ''}
+          <div>
+            <div class="q-title">${escapeHtml(q.question)}</div>
+            <div class="q-hint" style="margin-top:4px;">${escapeHtml(sc.summary)}</div>
+          </div>
+
+          ${state.submitted ? `
+            <div class="done-banner ${state.submitted.decision === 'timeout_auto' ? 'timeout' : ''}">
+              <strong>${state.submitted.decision === 'timeout_auto' ? '⏱ 已超时按推荐项自动放行' : '✓ 审阅回执已送达 Agent'}</strong>
+              <button class="pill-btn" style="align-self:flex-start;" onclick="resetCurrentScenario()">重置体验</button>
+            </div>
+          ` : `
+            <div class="opt-list">
+              ${q.options.map((opt, i) => {
+                const sel = ans.selected.includes(opt.key);
+                const isFocused = state.focusedOptionKey === opt.key;
+                return `
+                  <button class="opt-item ${sel ? 'selected' : ''} ${isFocused ? 'focused' : ''}"
+                    onmouseenter="focusOption('${opt.key}')"
+                    onclick="handleOptionClick('${q.id}', '${opt.key}')">
+                    <span class="opt-kbd">${q.multiSelect ? (sel ? '✓' : i + 1) : i + 1}</span>
+                    <span class="opt-content">
+                      <span class="opt-row">
+                        <span class="opt-label">${escapeHtml(opt.label)}</span>
+                        ${opt.recommended ? '<span class="badge">推荐</span>' : ''}
+                        ${opt.preview ? `<span class="badge neutral">${opt.preview.kind}</span>` : ''}
+                        ${isFocused ? `<span class="kbd-hint" style="margin-left:auto;">${q.multiSelect ? 'Space 勾选' : 'Enter 确认'}</span>` : ''}
+                      </span>
+                      ${opt.desc ? `<div class="opt-desc">${escapeHtml(opt.desc)}</div>` : ''}
+                    </span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="note-wrap">
+              <div style="font-size:12px;color:var(--ab-muted);font-weight:600;">本题 Note 备注（可选，随选项结构化回传）</div>
+              <textarea class="note-input" id="note-input-${q.id}" placeholder="${escapeHtml(notePlaceholderFor(q))}" oninput="updateNote('${q.id}', this.value)">${escapeHtml(ans.note)}</textarea>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--ab-border);flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;">
+                <button class="pill-btn" onclick="setView('popup')">← 回到浮窗（保草稿）</button>
+                <button class="pill-btn" onclick="triggerChatAboutThis()">💬 回到对话聊聊 (C)</button>
+              </div>
+              <button class="pill-btn primary" ${canSubmitAll() ? '' : 'disabled style="opacity:0.45;"'} onclick="finalizeSubmit('answered','human')">
+                ${sc.questions.length > 1 ? `提交全部 (${answeredCount()}/${sc.questions.length})` : '确认提交'}
+              </button>
+            </div>
+          `}
+        </div>
+
+        <div class="wp-right">
+          ${rightContent}
+          ${(focusedOpt?.preview || hasMixed) ? `
+            <div class="media-card">
+              <div class="media-card-head">
+                <span><strong>Agent 最近会话上下文</strong></span>
+                <span class="badge neutral">${escapeHtml(sc.agent)}</span>
+              </div>
+              <div class="media-card-body" style="display:flex;flex-direction:column;gap:8px;">
+                ${sc.sessionTurns.map(t => `
+                  <div style="font-size:12.5px;"><strong style="color:var(--ab-muted);">${t.role === 'user' ? '你' : sc.agent}：</strong>${escapeHtml(t.text)}</div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  wp.innerHTML = `
+    <div class="wp-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="badge">${escapeHtml(sc.project)}</span>
+        <strong style="font-size:14.5px;">${escapeHtml(sc.title)}</strong>
+      </div>
+      ${chipsHtml}
+    </div>
+    ${bodyInner}
+  `;
+}
+
+// ======================== 渲染：JSON 契约面板 ========================
+function buildAgentRequestPreview() {
+  const sc = currentScenario();
+  return {
+    title: sc.title,
+    summary: sc.summary,
+    ...(sc.timeoutSeconds ? { timeout_seconds: sc.timeoutSeconds, on_timeout: sc.onTimeout } : {}),
+    ...(sc.requireHuman ? { require_human: true } : {}),
+    questions: sc.questions.map(q => ({
+      id: q.id,
+      header: q.header,
+      question: q.question,
+      ...(q.multiSelect ? { multi_select: true } : {}),
+      ...(q.mixedAttachments ? { attachments: q.mixedAttachments.map(a => ({ kind: a.kind, file: './' + a.label.split('（')[0] })) } : {}),
+      options: q.options.map(o => ({
+        key: o.key,
+        label: o.label,
+        ...(o.recommended ? { recommended: true } : {}),
+        ...(o.preview ? { preview: { kind: o.preview.kind, ...(o.preview.kind === 'markdown' ? { content: '...' } : { file: './' + o.preview.label }) } } : {})
+      }))
+    }))
+  };
+}
+
+function renderJsonDrawer() {
+  if (!state.jsonDrawerOpen) return;
+  const pre = document.getElementById('json-pre');
+  if (state.jsonTab === 'req') {
+    pre.textContent = JSON.stringify(buildAgentRequestPreview(), null, 2);
+  } else {
+    const payload = state.submitted || buildFeedbackPayload('pending_draft', 'human');
+    pre.textContent = JSON.stringify(payload, null, 2);
+  }
+}
+
+function focusOption(optKey) {
+  if (state.focusedOptionKey === optKey) return;
+  state.focusedOptionKey = optKey;
+  renderAll();
+}
+
+function setHtmlViewport(vp) {
+  state.htmlViewport = vp;
+  renderMainWorkbench();
+}
+
+// ======================== 交互：卷帘滑块 & 3D 模型拖拽 ========================
+function startWipeDrag(e) {
+  e.preventDefault();
+  const stage = document.getElementById('wipe-stage');
+  if (!stage) return;
+  const update = (clientX) => {
+    const rect = stage.getBoundingClientRect();
+    const pct = Math.max(6, Math.min(94, Math.round(((clientX - rect.left) / rect.width) * 100)));
+    state.wipePercent = pct;
+    stage.style.setProperty('--wipe', pct + '%');
+  };
+  const onMove = (ev) => update(ev.touches ? ev.touches[0].clientX : ev.clientX);
+  const onUp = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    window.removeEventListener('touchmove', onMove);
+    window.removeEventListener('touchend', onUp);
+  };
+  onMove(e);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  window.addEventListener('touchmove', onMove);
+  window.addEventListener('touchend', onUp);
+}
+
+function startModelDrag(e) {
+  e.preventDefault();
+  let lastX = e.clientX;
+  let lastY = e.clientY;
+  const onMove = (ev) => {
+    const dx = ev.clientX - lastX;
+    const dy = ev.clientY - lastY;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    state.modelRotY += dx * 0.7;
+    state.modelRotX = Math.max(-75, Math.min(75, state.modelRotX - dy * 0.7));
+    const cube = document.getElementById('model-cube');
+    if (cube) {
+      cube.style.transform = `rotateX(${state.modelRotX}deg) rotateY(${state.modelRotY}deg)`;
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+
+// ======================== 全局快捷键（100% 对齐 Harness 方向键 + Enter 肌肉记忆） ========================
+window.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    // 在 Note 输入框中按 Esc 退回键盘选项导航，不关闭整个弹窗
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.target.blur();
+    }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  const sc = currentScenario();
+  const q = currentQuestion();
+  const opts = q.options;
+
+  // ↑ / ↓ 或 k / j 移动选项焦点
+  if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+    if (opts.length > 0 && !state.submitted) {
+      e.preventDefault();
+      pauseTimeoutByUser();
+      const curIdx = Math.max(0, opts.findIndex(o => o.key === state.focusedOptionKey));
+      state.focusedOptionKey = opts[(curIdx + 1) % opts.length].key;
+      renderAll();
+    }
+    return;
+  }
+  if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+    if (opts.length > 0 && !state.submitted) {
+      e.preventDefault();
+      pauseTimeoutByUser();
+      const curIdx = Math.max(0, opts.findIndex(o => o.key === state.focusedOptionKey));
+      state.focusedOptionKey = opts[(curIdx - 1 + opts.length) % opts.length].key;
+      renderAll();
+    }
+    return;
+  }
+
+  // Space：多选题勾选当前高亮项
+  if (e.key === ' ' && q.multiSelect && !state.submitted) {
+    e.preventDefault();
+    const targetKey = state.focusedOptionKey || opts[0]?.key;
+    if (targetKey) {
+      handleOptionClick(q.id, targetKey);
+    }
+    return;
+  }
+
+  // Enter：单选确认当前高亮项；多选则推进下一题或提交全部
+  if (e.key === 'Enter' && !state.submitted) {
+    e.preventDefault();
+    if (q.multiSelect) {
+      if (state.qIndex < sc.questions.length - 1) {
+        jumpQuestion(state.qIndex + 1);
+      } else if (canSubmitAll()) {
+        finalizeSubmit('answered', 'human');
+      }
+      return;
+    }
+    const targetKey = state.focusedOptionKey || opts[0]?.key;
+    if (targetKey) {
+      const ans = ensureAnswer(q.id);
+      // 若多题的最后一题已经选好且用户再次按 Enter，直接提交全部
+      if (sc.questions.length > 1 && state.qIndex === sc.questions.length - 1 && ans.selected.includes(targetKey)) {
+        finalizeSubmit('answered', 'human');
+      } else {
+        handleOptionClick(q.id, targetKey);
+      }
+    }
+    return;
+  }
+
+  if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key) - 1;
+    if (opts[idx]) {
+      e.preventDefault();
+      handleOptionClick(q.id, opts[idx].key);
+    }
+  } else if (e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    toggleNote(q.id);
+  } else if (e.key.toLowerCase() === 'c') {
+    e.preventDefault();
+    triggerChatAboutThis();
+  } else if (e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    pauseTimeoutByUser();
+  } else if (e.key === 'ArrowLeft') {
+    if (state.qIndex > 0) { e.preventDefault(); jumpQuestion(state.qIndex - 1); }
+  } else if (e.key === 'ArrowRight') {
+    if (state.qIndex < sc.questions.length - 1) { e.preventDefault(); jumpQuestion(state.qIndex + 1); }
+  }
+});
+
+function renderAll() {
+  if (state.view === 'popup') {
+    renderPopup();
+  } else {
+    renderMainWorkbench();
+  }
+  renderJsonDrawer();
+}
+
+// 初始化
+selectScenario('single');
+</script>
+</body>
+</html>

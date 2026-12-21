@@ -1,0 +1,40 @@
+{
+  "id": "server-user-preferences-and-device-overrides",
+  "name": "server-user-preferences-and-device-overrides",
+  "title": "用户偏好服务端持久化与按 user_id 隔离（浏览器/多桌面端同步 + 本机覆盖层）",
+  "description": "将外观主题、字体排版、提示音默认音量与开关、交互快捷键等跨端用户偏好从纯 localStorage 迁移至服务端 SQLite 按 user_id 持久化（单人默认 default，为 V3 多用户零迁移铺路），同时保留 localStorage 首屏防闪烁缓存与本机静音/弹窗位置等设备级覆盖层",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/core/types.go",
+    "internal/core/sqlite.go",
+    "internal/server/server.go",
+    "web/src/lib/appearance.ts",
+    "web/src/lib/sound.ts",
+    "web/src/lib/api.ts",
+    "web/src/App.tsx",
+    "web/src/popup-main.ts",
+    "web/src/components/SettingsView.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": []
+    }
+  }
+}
