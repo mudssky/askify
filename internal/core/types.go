@@ -497,6 +497,9 @@ type EventType string
 const (
 	EventItemCreated             EventType = "item.created"
 	EventItemUpdated             EventType = "item.updated"
+	EventArtifactCreated         EventType = "artifact.created"
+	EventArtifactUpdated         EventType = "artifact.updated"
+	EventArtifactDeleted         EventType = "artifact.deleted"
 	EventModeChanged             EventType = "mode.changed"
 	EventPreferencesUpdated      EventType = "preferences.updated"
 	EventWorkspaceUpdated        EventType = "workspace.updated"
@@ -624,6 +627,8 @@ func (r *UserPreferencesRecord) Clone() *UserPreferencesRecord {
 type Event struct {
 	Type           EventType                    `json:"type"`
 	Item           *Item                        `json:"item,omitempty"`
+	Artifact       *StandaloneArtifact          `json:"artifact,omitempty"`
+	ArtifactID     string                       `json:"artifact_id,omitempty"`
 	Mode           *ModeConfig                  `json:"mode,omitempty"`
 	Preferences    *UserPreferencesRecord       `json:"preferences,omitempty"`
 	Workspace      *WorkspaceUpdate             `json:"workspace,omitempty"`

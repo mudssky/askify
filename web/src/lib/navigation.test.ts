@@ -28,10 +28,22 @@ describe('navigation route & history helpers', () => {
       wsId: 'demo-repo',
       wsSub: 'tasks',
     })
+    expect(parseAppRouteFromSearch('?tab=artifacts&artifact=art-20261221-001')).toEqual({
+      tab: 'artifacts',
+      artifactId: 'art-20261221-001',
+    })
+    expect(parseAppRouteFromSearch('?artifact=art-20261221-002')).toEqual({
+      tab: 'artifacts',
+      artifactId: 'art-20261221-002',
+    })
 
     expect(buildAppRouteSearch({ tab: 'workbench', itemId: null })).toBe('')
     expect(buildAppRouteSearch({ tab: 'workbench', itemId: 'ab-1' })).toBe('?item=ab-1')
     expect(buildAppRouteSearch({ tab: 'history' })).toBe('?tab=history')
+    expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: null })).toBe('?tab=artifacts')
+    expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: 'art-1' })).toBe(
+      '?tab=artifacts&artifact=art-1',
+    )
     expect(
       buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'tasks' }),
     ).toBe('?tab=workspaces&ws=agent-bench')

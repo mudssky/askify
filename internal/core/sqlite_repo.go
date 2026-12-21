@@ -77,6 +77,17 @@ func (r *SQLiteRepository) initSchema() error {
 			version    INTEGER NOT NULL DEFAULT 1,
 			updated_at TEXT NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS standalone_artifacts (
+			id         TEXT PRIMARY KEY,
+			kind       TEXT NOT NULL,
+			project    TEXT NOT NULL DEFAULT '',
+			pinned     INTEGER NOT NULL DEFAULT 0,
+			payload    TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_created ON standalone_artifacts(created_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_project ON standalone_artifacts(project);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := r.db.Exec(stmt); err != nil {
@@ -438,6 +449,100 @@ func (r *SQLiteRepository) UpsertUserPreferences(
 		Preferences: json.RawMessage(encoded),
 		UpdatedAt:   ts,
 	}, nil
+}
+
+// LoadAllArtifacts 从 SQLite 加载全部独立直推产物。
+func (r *SQLiteRepository) LoadAllArtifacts() ([]*StandaloneArtifact, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.Query(`SELECT payload FROM standalone_artifacts ORDER BY created_at ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query standalone_artifacts: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*StandaloneArtifact
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("scan standalone_artifact payload: %w", err)
+		}
+		var a StandaloneArtifact
+		if err := json.Unmarshal([]byte(raw), &a); err != nil || a.ID == "" {
+			continue
+		}
+		cp := a
+		out = append(out, &cp)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate standalone_artifacts: %w", err)
+	}
+	return out, nil
+}
+
+// UpsertArtifact 写入或更新独立直推产物记录。
+func (r *SQLiteRepository) UpsertArtifact(a *StandaloneArtifact) error {
+	if a == nil || strings.TrimSpace(a.ID) == "" {
+		return fmt.Errorf("%w: artifact id is empty", ErrInvalidInput)
+	}
+	payload, err := json.Marshal(a)
+	if err != nil {
+		return fmt.Errorf("marshal artifact %s: %w", a.ID, err)
+	}
+	updatedAt := a.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = a.CreatedAt
+	}
+	pinned := 0
+	if a.Pinned {
+		pinned = 1
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err = r.db.Exec(`
+		INSERT INTO standalone_artifacts (id, kind, project, pinned, payload, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			kind       = excluded.kind,
+			project    = excluded.project,
+			pinned     = excluded.pinned,
+			payload    = excluded.payload,
+			updated_at = excluded.updated_at
+	`,
+		a.ID,
+		a.Kind,
+		a.Project,
+		pinned,
+		string(payload),
+		a.CreatedAt.UTC().Format(time.RFC3339Nano),
+		updatedAt.UTC().Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return fmt.Errorf("upsert artifact %s: %w", a.ID, err)
+	}
+	return nil
+}
+
+// DeleteArtifact 按 ID 删除独立产物记录。
+func (r *SQLiteRepository) DeleteArtifact(id string) error {
+	target := strings.TrimSpace(id)
+	if target == "" {
+		return fmt.Errorf("%w: artifact id is empty", ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	res, err := r.db.Exec(`DELETE FROM standalone_artifacts WHERE id = ?`, target)
+	if err != nil {
+		return fmt.Errorf("delete artifact %s: %w", target, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: artifact %s", ErrNotFound, target)
+	}
+	return nil
 }
 
 // Close 关闭底层 SQLite 连接。

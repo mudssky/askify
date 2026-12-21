@@ -365,6 +365,65 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return item, false
 
+	case "agent_bench_push_artifact":
+		var args core.CreateArtifactRequest
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		if strings.TrimSpace(args.Source) == "" {
+			args.Source = "mcp"
+		}
+		if args.RefType == core.RefBlob && s.blobs != nil && strings.TrimSpace(args.Ref) != "" {
+			if meta, err := s.blobs.Stat(ctx, strings.TrimSpace(args.Ref)); err == nil && meta != nil {
+				if strings.TrimSpace(args.Filename) == "" {
+					args.Filename = meta.Filename
+				}
+				if strings.TrimSpace(args.Mime) == "" {
+					args.Mime = meta.ContentType
+				}
+				if args.Size <= 0 {
+					args.Size = meta.Size
+				}
+			}
+		}
+		created, err := s.store.CreateArtifact(args)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return buildArtifactCreateResponse(created), false
+
+	case "agent_bench_list_artifacts":
+		var args struct {
+			Kind        string `json:"kind"`
+			SourceGroup string `json:"source_group"`
+			Project     string `json:"project"`
+			Tag         string `json:"tag"`
+			Adopted     string `json:"adopted"`
+			Query       string `json:"query"`
+			Dedup       *bool  `json:"dedup"`
+			Limit       int    `json:"limit"`
+		}
+		if len(rawArgs) > 0 && string(rawArgs) != "null" {
+			if err := json.Unmarshal(rawArgs, &args); err != nil {
+				return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+			}
+		}
+		dedup := true
+		if args.Dedup != nil {
+			dedup = *args.Dedup
+		}
+		res := s.store.ListArtifacts(core.ArtifactFilter{
+			Kinds:        splitCSVQuery([]string{args.Kind}),
+			SourceGroups: splitCSVQuery([]string{args.SourceGroup}),
+			Projects:     splitCSVQuery([]string{args.Project}),
+			Tags:         splitCSVQuery([]string{args.Tag}),
+			Adopted:      splitCSVQuery([]string{args.Adopted}),
+			Query:        strings.TrimSpace(args.Query),
+			Dedup:        dedup,
+			Limit:        args.Limit,
+		}, s.artifactBlobResolver(ctx))
+		return res, false
+
 	default:
 		return map[string]string{"error": fmt.Sprintf("unknown tool %q", name)}, true
 	}
@@ -529,6 +588,43 @@ func mcpToolDefinitions() []map[string]any {
 					"comment":          map[string]any{"type": "string"},
 					"by":               map[string]any{"type": "string"},
 					"escalate":         map[string]any{"type": "boolean"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_push_artifact",
+			"description": "向统一产物管理中心非阻塞直推独立产物（不占待审红点，支持 blob/url/inline，推送后立即可预览与分享）。",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"title"},
+				"properties": map[string]any{
+					"title":       map[string]any{"type": "string", "description": "产物标题"},
+					"description": map[string]any{"type": "string", "description": "可选说明"},
+					"kind":        map[string]any{"type": "string", "description": "image|html|markdown|code|video|audio|model|url|file"},
+					"ref_type":    map[string]any{"type": "string", "enum": []string{"blob", "url", "inline"}},
+					"ref":         map[string]any{"type": "string", "description": "blob_id 或 http(s):// URL"},
+					"content":     map[string]any{"type": "string", "description": "当 ref_type=inline 时的内联内容"},
+					"filename":    map[string]any{"type": "string"},
+					"project":     map[string]any{"type": "string"},
+					"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"pinned":      map[string]any{"type": "boolean"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_list_artifacts",
+			"description": "检索统一产物管理中心中的独立产物与历史审阅/提问产物（默认按 blob_id 去重聚合）。",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"kind":         map[string]any{"type": "string"},
+					"source_group": map[string]any{"type": "string", "description": "standalone|review|note"},
+					"project":      map[string]any{"type": "string"},
+					"tag":          map[string]any{"type": "string"},
+					"adopted":      map[string]any{"type": "string", "description": "adopted|rejected|pending|standalone"},
+					"query":        map[string]any{"type": "string"},
+					"dedup":        map[string]any{"type": "boolean"},
+					"limit":        map[string]any{"type": "integer"},
 				},
 			},
 		},

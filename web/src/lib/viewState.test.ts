@@ -5,6 +5,7 @@ describe('desktop view state & soft navigation helpers', () => {
   it('prioritizes explicit URL item or tab over persisted view state', () => {
     expect(resolveInitialMainTab(null, 'ab-123', { activeTab: 'workspaces' })).toBe('workbench')
     expect(resolveInitialMainTab('settings', null, { activeTab: 'workspaces' })).toBe('settings')
+    expect(resolveInitialMainTab('artifacts', null, { activeTab: 'workspaces' })).toBe('artifacts')
     expect(resolveInitialMainTab(null, null, { activeTab: 'workspaces' })).toBe('workspaces')
     expect(resolveInitialMainTab(null, null, { activeTab: 'history' })).toBe('history')
   })

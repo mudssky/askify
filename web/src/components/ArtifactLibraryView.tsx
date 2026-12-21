@@ -1,0 +1,2175 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  Box,
+  Check,
+  Columns2,
+  Copy,
+  ExternalLink,
+  FileCode2,
+  FileSpreadsheet,
+  FileText,
+  Film,
+  Globe,
+  Image as ImageIcon,
+  Layers,
+  LayoutGrid,
+  List,
+  Link2,
+  Music,
+  PanelRightClose,
+  PanelRightOpen,
+  Pin,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import {
+  createArtifact,
+  deleteArtifact,
+  fetchArtifacts,
+  openDesktopExternalURL,
+  updateArtifact,
+  uploadBlobFile,
+} from '../lib/api'
+import {
+  ARTIFACT_CATEGORY_CHIPS,
+  ARTIFACT_SOURCE_GROUP_LABEL,
+  ARTIFACT_SOURCE_ROLE_LABEL,
+  artifactAdoptionMeta,
+  artifactEntryToMediaAsset,
+  artifactEntryToSyntheticItem,
+  buildCrossArtifactCompareItem,
+  countCategoryChip,
+  formatArtifactTime,
+  formatBytes,
+  isArtifactComparable,
+} from '../lib/artifacts'
+import { mediaKindBadgeLabel } from '../lib/ask'
+import { copyToClipboard, emitToast } from '../lib/clipboard'
+import { resolvePublicWebUrl } from '../lib/navigation'
+import { resolveTimeRangeBounds } from '../lib/workspace'
+import type {
+  ArtifactEntry,
+  ArtifactFacets,
+  ArtifactSortOrder,
+  CanvasWellTone,
+  DesktopStatus,
+  TaskTimePreset,
+} from '../lib/types'
+import { MediaAssetRenderer } from './MediaAssetRenderer'
+import { SearchableMultiSelect } from './SearchableMultiSelect'
+import { TaskTimeRangePicker } from './TaskTimeRangePicker'
+
+const LazyCompareStage = lazy(() =>
+  import('./CompareStage').then((m) => ({ default: m.CompareStage })),
+)
+
+interface ArtifactLibraryViewProps {
+  externalArtifactId?: string | null
+  externalNavSeq?: number
+  syncVersion?: number
+  isDesktopShell?: boolean
+  desktopStatus?: DesktopStatus | null
+  canvasTone?: CanvasWellTone
+  onCanvasToneChange?: (tone: CanvasWellTone) => void
+  onSelectArtifactRoute?: (artifactId: string | null) => void
+  onJumpToItem: (itemId: string, questionId?: string) => void
+  onTotalChange?: (total: number) => void
+}
+
+const EMPTY_FACETS: ArtifactFacets = {
+  total_all: 0,
+  total_bytes: 0,
+  by_kind: {},
+  by_source_group: {},
+  by_adopted: {},
+  projects: [],
+  tags: [],
+}
+
+function renderKindIcon(kind: string, className = 'h-4 w-4') {
+  switch (kind.toLowerCase()) {
+    case 'image':
+      return <ImageIcon className={className} />
+    case 'html':
+    case 'url':
+      return <Globe className={className} />
+    case 'markdown':
+    case 'office':
+    case 'pdf':
+      return <FileText className={className} />
+    case 'table':
+      return <FileSpreadsheet className={className} />
+    case 'code':
+      return <FileCode2 className={className} />
+    case 'video':
+      return <Film className={className} />
+    case 'audio':
+      return <Music className={className} />
+    case 'model':
+      return <Box className={className} />
+    default:
+      return <Layers className={className} />
+  }
+}
+
+function resolvePublicPreviewUrl(
+  entry: ArtifactEntry,
+  isDesktopShell: boolean,
+  desktopStatus?: DesktopStatus | null,
+): string {
+  const raw = entry.preview_url || (entry.ref_type === 'url' ? entry.ref : '') || ''
+  if (!raw) {
+    return ''
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    return raw
+  }
+  const base = resolvePublicWebUrl(
+    { tab: 'workbench', itemId: null },
+    {
+      origin: typeof window !== 'undefined' ? window.location.origin : '',
+      isDesktopShell,
+      desktopStatus,
+    },
+  )
+  const originBase = base.url.replace(/\/+$/, '')
+  return `${originBase}${raw.startsWith('/') ? raw : `/${raw}`}`
+}
+
+/**
+ * 方案 C · 融合工作台统一产物管理中心：
+ * - 顶栏高频分类 Chip + 多维可搜索筛选（SearchableMultiSelect / TaskTimeRangePicker）+ 去重/逐次展开切换；
+ * - 画廊网格 ↔ 紧凑明细视图切换；
+ * - 仅在选中产物进入右侧可折叠检查器时才按需渲染对应格式查看器（PDF / Code / CSV·TSV·Excel / Word / PPTX 各自独立懒加载）；
+ * - 支持勾选 2–4 项视觉/HTML/Markdown 产物一键拉起 CompareStage 跨条目并排/卷帘对比，以及一键溯源跳回原提问与独立直推上传。
+ */
+export function ArtifactLibraryView({
+  externalArtifactId = null,
+  externalNavSeq = 0,
+  syncVersion = 0,
+  isDesktopShell = false,
+  desktopStatus = null,
+  canvasTone = 'auto',
+  onCanvasToneChange,
+  onSelectArtifactRoute,
+  onJumpToItem,
+  onTotalChange,
+}: ArtifactLibraryViewProps) {
+  const [artifacts, setArtifacts] = useState<ArtifactEntry[]>([])
+  const [total, setTotal] = useState(0)
+  const [facets, setFacets] = useState<ArtifactFacets>(EMPTY_FACETS)
+  const [loading, setLoading] = useState(true)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  // 筛选与视图状态
+  const [activeCategoryId, setActiveCategoryId] = useState<string>('all')
+  const [sourceGroups, setSourceGroups] = useState<string[]>([])
+  const [projects, setProjects] = useState<string[]>([])
+  const [tags, setTags] = useState<string[]>([])
+  const [adopted, setAdopted] = useState<string[]>([])
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [timePreset, setTimePreset] = useState<TaskTimePreset>('all')
+  const [sinceDate, setSinceDate] = useState('')
+  const [untilDate, setUntilDate] = useState('')
+  const [dedup, setDedup] = useState(true)
+  const [pinnedOnly, setPinnedOnly] = useState(false)
+  const [sortOrder, setSortOrder] = useState<ArtifactSortOrder>('newest')
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [selectedId, setSelectedId] = useState<string | null>(externalArtifactId)
+
+  // 跨条目对比多选
+  const [compareIds, setCompareIds] = useState<string[]>([])
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareTone, setCompareTone] = useState<CanvasWellTone>(canvasTone)
+
+  // 独立直推产物弹窗
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [uploadMode, setUploadMode] = useState<'file' | 'url' | 'inline'>('file')
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadTitle, setUploadTitle] = useState('')
+  const [uploadDesc, setUploadDesc] = useState('')
+  const [uploadProject, setUploadProject] = useState('')
+  const [uploadTags, setUploadTags] = useState('')
+  const [uploadUrl, setUploadUrl] = useState('')
+  const [uploadInline, setUploadInline] = useState('')
+  const [uploadPinned, setUploadPinned] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  // 独立产物操作态
+  const [mutatingId, setMutatingId] = useState<string | null>(null)
+  const [editingMeta, setEditingMeta] = useState(false)
+  const [editTitleDraft, setEditTitleDraft] = useState('')
+  const [editTagsDraft, setEditTagsDraft] = useState('')
+
+  const appliedNavSeqRef = useRef(-1)
+  useEffect(() => {
+    if (appliedNavSeqRef.current === externalNavSeq && appliedNavSeqRef.current !== -1) {
+      return
+    }
+    appliedNavSeqRef.current = externalNavSeq
+    if (externalArtifactId) {
+      setSelectedId(externalArtifactId)
+      setInspectorOpen(true)
+    }
+  }, [externalArtifactId, externalNavSeq])
+
+  // 搜索词 200ms 防抖
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query.trim())
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  const activeCategory = useMemo(
+    () => ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === activeCategoryId) ?? ARTIFACT_CATEGORY_CHIPS[0],
+    [activeCategoryId],
+  )
+
+  const resolvedBounds = useMemo(
+    () => resolveTimeRangeBounds(timePreset, sinceDate, untilDate),
+    [timePreset, sinceDate, untilDate],
+  )
+
+  const loadArtifacts = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true)
+      }
+      try {
+        const res = await fetchArtifacts({
+          kinds: activeCategory.kinds,
+          sourceGroups,
+          projects,
+          tags,
+          adopted,
+          query: debouncedQuery,
+          since: resolvedBounds.sinceDate || undefined,
+          until: resolvedBounds.untilDate || undefined,
+          pinnedOnly,
+          dedup,
+          sort: sortOrder,
+          limit: 300,
+        })
+        setArtifacts(res.artifacts)
+        setTotal(res.total)
+        setFacets(res.facets)
+        onTotalChange?.(res.facets.total_all)
+        setErrorMsg(null)
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : '加载产物库失败')
+      } finally {
+        if (!silent) {
+          setLoading(false)
+        }
+      }
+    },
+    [
+      activeCategory.kinds,
+      sourceGroups,
+      projects,
+      tags,
+      adopted,
+      debouncedQuery,
+      resolvedBounds.sinceDate,
+      resolvedBounds.untilDate,
+      pinnedOnly,
+      dedup,
+      sortOrder,
+      onTotalChange,
+    ],
+  )
+
+  useEffect(() => {
+    void loadArtifacts(false)
+  }, [loadArtifacts])
+
+  // 响应外部 SSE 推送（新产物 / 新条目 / 审阅更新）静默刷新
+  const prevSyncVersionRef = useRef(syncVersion)
+  useEffect(() => {
+    if (syncVersion !== prevSyncVersionRef.current) {
+      prevSyncVersionRef.current = syncVersion
+      void loadArtifacts(true)
+    }
+  }, [syncVersion, loadArtifacts])
+
+  // 当列表刷新且当前选中项不在结果中时，自动保留空态或选中第一条（仅首次无选中时自动选第一条）
+  const selectedEntry = useMemo(
+    () =>
+      artifacts.find(
+        (a) =>
+          a.id === selectedId ||
+          (selectedId && a.standalone_id === selectedId) ||
+          (selectedId && a.blob_id === selectedId),
+      ) ?? null,
+    [artifacts, selectedId],
+  )
+
+  useEffect(() => {
+    if (!selectedId && artifacts.length > 0 && inspectorOpen) {
+      setSelectedId(artifacts[0].id)
+    }
+  }, [artifacts, selectedId, inspectorOpen])
+
+  useEffect(() => {
+    setEditingMeta(false)
+  }, [selectedEntry?.id])
+
+  // 清理已不在列表中的对比勾选项
+  useEffect(() => {
+    setCompareIds((prev) => prev.filter((id) => artifacts.some((a) => a.id === id)))
+  }, [artifacts])
+
+  const compareEntries = useMemo(
+    () =>
+      compareIds
+        .map((id) => artifacts.find((a) => a.id === id))
+        .filter((e): e is ArtifactEntry => Boolean(e)),
+    [compareIds, artifacts],
+  )
+
+  const compareItem = useMemo(
+    () => (compareEntries.length >= 2 ? buildCrossArtifactCompareItem(compareEntries) : null),
+    [compareEntries],
+  )
+
+  const selectArtifact = (entry: ArtifactEntry) => {
+    setSelectedId(entry.id)
+    setInspectorOpen(true)
+    onSelectArtifactRoute?.(entry.id)
+  }
+
+  const toggleCompareEntry = (entry: ArtifactEntry) => {
+    if (!isArtifactComparable(entry)) {
+      emitToast('该类型暂不支持并排视觉对比（支持图片 / HTML 原型 / Markdown）', 'info')
+      return
+    }
+    setCompareIds((prev) => {
+      if (prev.includes(entry.id)) {
+        return prev.filter((id) => id !== entry.id)
+      }
+      if (prev.length >= 4) {
+        emitToast('跨条目对比最多同时选择 4 个产物', 'info')
+        return prev
+      }
+      return [...prev, entry.id]
+    })
+  }
+
+  const hasActiveFilters =
+    activeCategoryId !== 'all' ||
+    sourceGroups.length > 0 ||
+    projects.length > 0 ||
+    tags.length > 0 ||
+    adopted.length > 0 ||
+    query.trim() !== '' ||
+    timePreset !== 'all' ||
+    pinnedOnly
+
+  const resetFilters = () => {
+    setActiveCategoryId('all')
+    setSourceGroups([])
+    setProjects([])
+    setTags([])
+    setAdopted([])
+    setQuery('')
+    setDebouncedQuery('')
+    setTimePreset('all')
+    setSinceDate('')
+    setUntilDate('')
+    setPinnedOnly(false)
+  }
+
+  const handleCopyArtifactLink = (entry: ArtifactEntry, mode: 'workbench' | 'raw') => {
+    if (mode === 'raw') {
+      const url = resolvePublicPreviewUrl(entry, isDesktopShell, desktopStatus)
+      if (!url) {
+        emitToast('该内联产物暂无独立文件直链，可复制产物库深链', 'info')
+        return
+      }
+      void copyToClipboard(url, '已复制产物直达预览链接')
+      return
+    }
+    const resolved = resolvePublicWebUrl(
+      { tab: 'artifacts', artifactId: entry.id },
+      {
+        origin: typeof window !== 'undefined' ? window.location.origin : '',
+        isDesktopShell,
+        desktopStatus,
+      },
+    )
+    void copyToClipboard(
+      resolved.url,
+      resolved.mappedToRemote ? '已复制远端产物库深链' : '已复制产物库深链',
+    )
+  }
+
+  const handleOpenRawInBrowser = (entry: ArtifactEntry) => {
+    const url = resolvePublicPreviewUrl(entry, isDesktopShell, desktopStatus)
+    if (!url) {
+      return
+    }
+    if (isDesktopShell) {
+      void openDesktopExternalURL(url).then((ok) => {
+        if (!ok) {
+          window.open(url, '_blank', 'noopener,noreferrer')
+        }
+      })
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+  }
+
+  const handleTogglePin = async (entry: ArtifactEntry) => {
+    if (!entry.standalone_id) {
+      // 审阅投影产物尚无独立记录时，直接为其创建一条关联同一 Blob/URL 的独立置顶记录
+      setMutatingId(entry.id)
+      try {
+        const created = await createArtifact({
+          title: entry.title,
+          description: entry.description,
+          kind: entry.kind,
+          ref_type: entry.ref_type,
+          ref: entry.ref_type === 'blob' ? entry.blob_id || entry.ref : entry.ref,
+          content: entry.content,
+          filename: entry.filename,
+          mime: entry.mime,
+          size: entry.size,
+          project: entry.project,
+          tags: entry.tags,
+          pinned: true,
+          source: 'web',
+        })
+        emitToast('已收藏置顶至产物库', 'positive')
+        setSelectedId(created.id)
+        await loadArtifacts(true)
+      } catch (err: unknown) {
+        emitToast(err instanceof Error ? err.message : '置顶失败', 'negative')
+      } finally {
+        setMutatingId(null)
+      }
+      return
+    }
+
+    setMutatingId(entry.id)
+    try {
+      await updateArtifact(entry.standalone_id, { pinned: !entry.pinned })
+      emitToast(!entry.pinned ? '已置顶产物' : '已取消置顶', 'info')
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '更新置顶失败', 'negative')
+    } finally {
+      setMutatingId(null)
+    }
+  }
+
+  const handleSaveMetaEdit = async (entry: ArtifactEntry) => {
+    if (!entry.standalone_id) {
+      return
+    }
+    const nextTitle = editTitleDraft.trim()
+    if (!nextTitle) {
+      emitToast('产物标题不能为空', 'negative')
+      return
+    }
+    const nextTags = editTagsDraft
+      .split(/[,，]/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+    setMutatingId(entry.id)
+    try {
+      await updateArtifact(entry.standalone_id, {
+        title: nextTitle,
+        tags: nextTags,
+      })
+      setEditingMeta(false)
+      emitToast('已更新产物信息', 'positive')
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '保存失败', 'negative')
+    } finally {
+      setMutatingId(null)
+    }
+  }
+
+  const handleDeleteStandalone = async (entry: ArtifactEntry) => {
+    if (!entry.standalone_id) {
+      return
+    }
+    setMutatingId(entry.id)
+    try {
+      await deleteArtifact(entry.standalone_id)
+      emitToast('已移除独立产物记录', 'info')
+      if (selectedId === entry.id || selectedId === entry.standalone_id) {
+        setSelectedId(null)
+        onSelectArtifactRoute?.(null)
+      }
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '删除失败', 'negative')
+    } finally {
+      setMutatingId(null)
+    }
+  }
+
+  const resetUploadModal = () => {
+    setUploadFile(null)
+    setUploadTitle('')
+    setUploadDesc('')
+    setUploadProject('')
+    setUploadTags('')
+    setUploadUrl('')
+    setUploadInline('')
+    setUploadPinned(false)
+    setUploadError(null)
+  }
+
+  const handleSubmitUpload = async () => {
+    setUploadError(null)
+    const parsedTags = uploadTags
+      .split(/[,，]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    setUploading(true)
+    try {
+      let created
+      if (uploadMode === 'file') {
+        if (!uploadFile) {
+          setUploadError('请先选择一个本地文件')
+          return
+        }
+        const blobMeta = await uploadBlobFile(uploadFile)
+        created = await createArtifact({
+          title: uploadTitle.trim() || uploadFile.name,
+          description: uploadDesc.trim() || undefined,
+          ref_type: 'blob',
+          ref: blobMeta.id,
+          filename: blobMeta.filename || uploadFile.name,
+          mime: blobMeta.content_type || uploadFile.type || undefined,
+          size: blobMeta.size || uploadFile.size,
+          project: uploadProject.trim() || undefined,
+          tags: parsedTags.length > 0 ? parsedTags : undefined,
+          pinned: uploadPinned,
+          source: 'web',
+        })
+      } else if (uploadMode === 'url') {
+        const cleanUrl = uploadUrl.trim()
+        if (!/^https?:\/\//i.test(cleanUrl)) {
+          setUploadError('请输入合法的 http:// 或 https:// 链接')
+          return
+        }
+        created = await createArtifact({
+          title: uploadTitle.trim() || cleanUrl,
+          description: uploadDesc.trim() || undefined,
+          kind: 'url',
+          ref_type: 'url',
+          ref: cleanUrl,
+          project: uploadProject.trim() || undefined,
+          tags: parsedTags.length > 0 ? parsedTags : undefined,
+          pinned: uploadPinned,
+          source: 'web',
+        })
+      } else {
+        if (!uploadInline.trim()) {
+          setUploadError('请输入 Markdown 或文本内容')
+          return
+        }
+        created = await createArtifact({
+          title: uploadTitle.trim() || '内联文档笔记',
+          description: uploadDesc.trim() || undefined,
+          kind: 'markdown',
+          ref_type: 'inline',
+          content: uploadInline,
+          project: uploadProject.trim() || undefined,
+          tags: parsedTags.length > 0 ? parsedTags : undefined,
+          pinned: uploadPinned,
+          source: 'web',
+        })
+      }
+
+      emitToast(`已直推产物「${created.title}」`, 'positive')
+      setUploadOpen(false)
+      resetUploadModal()
+      setSelectedId(created.id)
+      setInspectorOpen(true)
+      onSelectArtifactRoute?.(created.id)
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : '推送产物失败')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  // 下拉选项
+  const sourceGroupOptions = useMemo(
+    () =>
+      (['standalone', 'review', 'note'] as const).map((g) => ({
+        value: g,
+        label: ARTIFACT_SOURCE_GROUP_LABEL[g],
+        meta: String(facets.by_source_group[g] ?? 0),
+      })),
+    [facets.by_source_group],
+  )
+
+  const adoptedOptions = useMemo(
+    () =>
+      (['adopted', 'pending', 'rejected', 'standalone'] as const).map((a) => ({
+        value: a,
+        label: artifactAdoptionMeta(a).label,
+        meta: String(facets.by_adopted[a] ?? 0),
+      })),
+    [facets.by_adopted],
+  )
+
+  const projectOptions = useMemo(
+    () =>
+      facets.projects.map((p) => ({
+        value: p.name,
+        label: p.name,
+        meta: String(p.count),
+      })),
+    [facets.projects],
+  )
+
+  const tagOptions = useMemo(
+    () =>
+      facets.tags.map((t) => ({
+        value: t.name,
+        label: `#${t.name}`,
+        meta: String(t.count),
+      })),
+    [facets.tags],
+  )
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* 顶部融合工具区：高频分类 Chip + 多维筛选 + 视图切换 + 直推入口 */}
+      <div
+        className="shrink-0 space-y-2 border-b px-4 py-2.5"
+        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+      >
+        {/* Row 1：高频分类 Chip + 统计与直推按钮 */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5">
+            {ARTIFACT_CATEGORY_CHIPS.map((chip) => {
+              const cnt = countCategoryChip(chip, facets)
+              const active = activeCategoryId === chip.id
+              // 若该分类当前总数为 0 且未激活，保留核心 6 项，折叠冷门空分类以免顶栏过长
+              const alwaysShow =
+                chip.id === 'all' ||
+                chip.id === 'html' ||
+                chip.id === 'image' ||
+                chip.id === 'markdown' ||
+                chip.id === 'table' ||
+                chip.id === 'office'
+              if (!alwaysShow && cnt === 0 && !active) {
+                return null
+              }
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setActiveCategoryId(chip.id)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors"
+                  style={{
+                    borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                    background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                    color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  <span>{chip.label}</span>
+                  <span
+                    className="font-mono-tabular rounded-full px-1.5 text-[0.72rem]"
+                    style={{
+                      background: active ? 'var(--ab-accent)' : 'var(--ab-surface)',
+                      color: active ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                    }}
+                  >
+                    {cnt}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              className="font-mono-tabular hidden text-[0.75rem] xl:inline"
+              style={{ color: 'var(--ab-muted)' }}
+              title="按当前范围汇总的已登记产物总占用"
+            >
+              {total} 项 · {formatBytes(facets.total_bytes)}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => void loadArtifacts(false)}
+              title="刷新产物库"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors hover:opacity-85"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-surface)',
+                color: 'var(--ab-muted)',
+              }}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                resetUploadModal()
+                setUploadOpen(true)
+              }}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-opacity hover:opacity-90"
+              style={{
+                background: 'var(--ab-accent)',
+                color: 'var(--ab-accent-fg)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>直推产物</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2：关键词 + 多维筛选 + 去重/置顶 + 排序 + 视图与检查器开关 */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="relative min-w-[180px] max-w-[280px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+              style={{ color: 'var(--ab-muted)' }}
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="检索标题、文件名、提问 ID、标签…"
+              className="h-7 w-full rounded-md border pl-7 pr-2.5 text-xs outline-none"
+              style={{
+                borderColor: 'var(--ab-control)',
+                background: 'var(--ab-surface)',
+                color: 'var(--ab-text)',
+              }}
+            />
+          </div>
+
+          <SearchableMultiSelect
+            label="来源"
+            options={sourceGroupOptions}
+            values={sourceGroups}
+            onChange={setSourceGroups}
+            triggerClassName="h-7 max-w-[140px]"
+          />
+
+          <SearchableMultiSelect
+            label="采纳态"
+            options={adoptedOptions}
+            values={adopted}
+            onChange={setAdopted}
+            triggerClassName="h-7 max-w-[140px]"
+          />
+
+          {projectOptions.length > 0 && (
+            <SearchableMultiSelect
+              label="项目"
+              options={projectOptions}
+              values={projects}
+              onChange={setProjects}
+              triggerClassName="h-7 max-w-[160px]"
+            />
+          )}
+
+          {tagOptions.length > 0 && (
+            <SearchableMultiSelect
+              label="标签"
+              options={tagOptions}
+              values={tags}
+              onChange={setTags}
+              triggerClassName="h-7 max-w-[150px]"
+            />
+          )}
+
+          <TaskTimeRangePicker
+            timeField="created_at"
+            timePreset={timePreset}
+            since={sinceDate}
+            until={untilDate}
+            hideFieldSelector={true}
+            fieldDisplayLabel="时间"
+            emptyScopeLabel="展示全部时间范围内的产物"
+            ariaLabel="产物时间筛选"
+            onChange={(patch) => {
+              if (patch.timePreset !== undefined) setTimePreset(patch.timePreset)
+              if (patch.since !== undefined) setSinceDate(patch.since)
+              if (patch.until !== undefined) setUntilDate(patch.until)
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={() => setDedup((v) => !v)}
+            title="开启时按相同内容 SHA-256（blob_id）折叠去重并汇总引用次数；关闭后逐次展开每次出现"
+            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+            style={{
+              borderColor: dedup ? 'var(--ab-accent)' : 'var(--ab-border)',
+              background: dedup ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+              color: dedup ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              fontWeight: dedup ? 600 : 400,
+            }}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>{dedup ? '去重聚合' : '逐次展开'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPinnedOnly((v) => !v)}
+            title="仅看置顶/定稿产物"
+            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+            style={{
+              borderColor: pinnedOnly ? 'var(--ab-accent)' : 'var(--ab-border)',
+              background: pinnedOnly ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+              color: pinnedOnly ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              fontWeight: pinnedOnly ? 600 : 400,
+            }}
+          >
+            <Pin className="h-3 w-3" />
+            <span>置顶</span>
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="h-7 rounded-md px-2 text-xs hover:underline"
+              style={{ color: 'var(--ab-muted)' }}
+            >
+              重置筛选
+            </button>
+          )}
+
+          <div className="ml-auto flex items-center gap-1.5">
+            <select
+              aria-label="排序方式"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as ArtifactSortOrder)}
+              className="h-7 rounded-md border px-2 text-xs outline-none"
+              style={{
+                borderColor: 'var(--ab-border)',
+                background: 'var(--ab-surface)',
+                color: 'var(--ab-text)',
+              }}
+            >
+              <option value="newest">最新优先</option>
+              <option value="oldest">最早优先</option>
+              <option value="size_desc">体积从大到小</option>
+              <option value="refs_desc">引用次数优先</option>
+            </select>
+
+            <div
+              className="inline-flex h-7 items-center rounded-md border p-0.5"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                title="画廊网格"
+                aria-label="画廊网格"
+                className="inline-flex h-5.5 w-6 items-center justify-center rounded transition-colors"
+                style={{
+                  background: viewMode === 'grid' ? 'var(--ab-surface)' : 'transparent',
+                  color: viewMode === 'grid' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                }}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                title="紧凑明细"
+                aria-label="紧凑明细"
+                className="inline-flex h-5.5 w-6 items-center justify-center rounded transition-colors"
+                style={{
+                  background: viewMode === 'list' ? 'var(--ab-surface)' : 'transparent',
+                  color: viewMode === 'list' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                }}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setInspectorOpen((v) => !v)}
+              title={inspectorOpen ? '收起右侧预览检查器' : '展开右侧预览检查器'}
+              className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+              style={{
+                borderColor: inspectorOpen ? 'var(--ab-accent)' : 'var(--ab-border)',
+                background: inspectorOpen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                color: inspectorOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              }}
+            >
+              {inspectorOpen ? (
+                <PanelRightClose className="h-3.5 w-3.5" />
+              ) : (
+                <PanelRightOpen className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden md:inline">{inspectorOpen ? '收起预览' : '展开预览'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 跨条目对比选择栏（仅勾选 ≥ 1 项时浮现） */}
+        {compareEntries.length > 0 && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--ab-accent)',
+              background: 'var(--ab-accent-soft)',
+            }}
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <Columns2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+              <span className="font-semibold" style={{ color: 'var(--ab-accent)' }}>
+                跨条目对比 ({compareEntries.length}/4)
+              </span>
+              {compareEntries.map((ce) => (
+                <span
+                  key={ce.id}
+                  className="inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2 py-0.5 text-[0.74rem]"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-text)',
+                  }}
+                >
+                  <span className="truncate">{ce.title}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCompareIds((prev) => prev.filter((id) => id !== ce.id))}
+                    aria-label={`取消对比 ${ce.title}`}
+                    className="opacity-65 hover:opacity-100"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCompareIds([])}
+                className="text-xs hover:underline"
+                style={{ color: 'var(--ab-muted)' }}
+              >
+                清空
+              </button>
+              <button
+                type="button"
+                disabled={compareEntries.length < 2}
+                onClick={() => {
+                  setCompareTone(canvasTone)
+                  setCompareOpen(true)
+                }}
+                className="inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-opacity disabled:opacity-45"
+                style={{
+                  background: 'var(--ab-accent)',
+                  color: 'var(--ab-accent-fg)',
+                }}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+                <span>{compareEntries.length < 2 ? '再选 1 项开始对比' : '立即并排 / 卷帘对比'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 主内容双栏：左侧画廊/明细列表 + 右侧可折叠预览与溯源检查器 */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* 左侧主列表区 */}
+        <div
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3.5"
+          style={{ background: 'var(--ab-canvas-well)' }}
+        >
+          {errorMsg && (
+            <div
+              className="mb-3 rounded-lg border px-3 py-2 text-xs"
+              style={{
+                borderColor: 'var(--ab-negative)',
+                background: 'var(--ab-negative-bg)',
+                color: 'var(--ab-negative)',
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {loading && artifacts.length === 0 ? (
+            <div
+              className="flex flex-1 items-center justify-center text-xs"
+              style={{ color: 'var(--ab-muted)' }}
+            >
+              正在加载统一产物库…
+            </div>
+          ) : artifacts.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+              <div
+                className="flex h-12 w-12 items-center justify-center rounded-full border"
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-muted)',
+                }}
+              >
+                <Layers className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                  {hasActiveFilters ? '当前筛选条件下暂无匹配产物' : '产物库还是空的'}
+                </div>
+                <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                  {hasActiveFilters
+                    ? '可以清空部分筛选条件，或切换「去重聚合 / 逐次展开」查看全部记录。'
+                    : 'Agent 发起 ask/push 附带的截图、HTML 原型、Markdown、表格与文档会自动沉淀于此；也可用 abench share 或右上角「直推产物」零阻塞上传。'}
+                </p>
+              </div>
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-md border px-3 py-1.5 text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--ab-control)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-text)',
+                  }}
+                >
+                  清空筛选条件
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetUploadModal()
+                    setUploadOpen(true)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
+                  style={{
+                    background: 'var(--ab-accent)',
+                    color: 'var(--ab-accent-fg)',
+                  }}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  上传第一份产物
+                </button>
+              )}
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div
+              className={`grid gap-3 ${
+                inspectorOpen
+                  ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+              }`}
+            >
+              {artifacts.map((entry) => {
+                const selected = selectedEntry?.id === entry.id
+                const checked = compareIds.includes(entry.id)
+                const comparable = isArtifactComparable(entry)
+                const adopt = artifactAdoptionMeta(entry.adopted)
+                const isImgThumb = entry.kind === 'image' && Boolean(entry.preview_url)
+                return (
+                  <div
+                    key={entry.id}
+                    onClick={() => selectArtifact(entry)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        selectArtifact(entry)
+                      }
+                    }}
+                    className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all"
+                    style={{
+                      background: 'var(--ab-surface)',
+                      borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
+                      boxShadow: selected ? '0 0 0 1px var(--ab-accent)' : undefined,
+                    }}
+                  >
+                    {/* 缩略图区：图片走原生 lazy <img>，其他重格式仅展示轻量视觉占位卡，点击进入检查器才按需加载查看器 */}
+                    <div
+                      className="relative flex h-32 items-center justify-center overflow-hidden border-b"
+                      style={{
+                        borderColor: 'var(--ab-border)',
+                        background: 'var(--ab-raised)',
+                      }}
+                    >
+                      {isImgThumb ? (
+                        <img
+                          src={entry.preview_url}
+                          alt={entry.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1.5 px-4 text-center">
+                          <div
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border"
+                            style={{
+                              borderColor: 'var(--ab-border)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-accent)',
+                            }}
+                          >
+                            {renderKindIcon(entry.kind, 'h-5 w-5')}
+                          </div>
+                          <span
+                            className="font-mono-tabular max-w-[180px] truncate text-[0.72rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
+                            {entry.filename || mediaKindBadgeLabel(entry.kind)}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* 左上：加入跨条目对比勾选 */}
+                      {comparable && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleCompareEntry(entry)
+                          }}
+                          title={checked ? '取消跨条目对比' : '勾选加入跨条目对比'}
+                          aria-label={checked ? '取消跨条目对比' : '勾选加入跨条目对比'}
+                          className={`absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded border transition-opacity ${
+                            checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                          }`}
+                          style={{
+                            borderColor: checked ? 'var(--ab-accent)' : 'var(--ab-control)',
+                            background: checked ? 'var(--ab-accent)' : 'var(--ab-surface)',
+                            color: checked ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                          }}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </button>
+                      )}
+
+                      {/* 右上：置顶按钮 / 状态 */}
+                      <button
+                        type="button"
+                        disabled={mutatingId === entry.id}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleTogglePin(entry)
+                        }}
+                        title={entry.pinned ? '取消置顶' : '置顶收藏'}
+                        className={`absolute right-2 top-2 inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.7rem] transition-opacity ${
+                          entry.pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
+                        style={{
+                          borderColor: entry.pinned ? 'var(--ab-accent)' : 'var(--ab-border)',
+                          background: entry.pinned ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                          color: entry.pinned ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        }}
+                      >
+                        <Pin className="h-2.5 w-2.5" />
+                        {entry.pinned && <span>置顶</span>}
+                      </button>
+                    </div>
+
+                    {/* 卡片正文 */}
+                    <div className="flex flex-1 flex-col gap-1.5 p-3">
+                      <div className="flex flex-wrap items-center gap-1 text-[0.72rem]">
+                        <span
+                          className="rounded px-1.5 py-0.5 font-medium"
+                          style={{
+                            background: 'var(--ab-raised)',
+                            color: 'var(--ab-text)',
+                          }}
+                        >
+                          {mediaKindBadgeLabel(entry.kind)}
+                        </span>
+                        <span
+                          className="rounded px-1.5 py-0.5 font-medium"
+                          style={{ background: adopt.bg, color: adopt.fg }}
+                        >
+                          {adopt.label}
+                        </span>
+                        {entry.reference_count > 1 && (
+                          <span
+                            className="font-mono-tabular rounded px-1.5 py-0.5"
+                            style={{
+                              background: 'var(--ab-accent-soft)',
+                              color: 'var(--ab-accent)',
+                            }}
+                            title={`被 ${entry.reference_count} 条记录共同引用`}
+                          >
+                            ×{entry.reference_count}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        className="line-clamp-2 text-[0.88rem] font-semibold leading-snug"
+                        style={{ color: 'var(--ab-text)' }}
+                        title={entry.title}
+                      >
+                        {entry.title}
+                      </div>
+
+                      <div
+                        className="font-mono-tabular mt-auto flex items-center justify-between gap-2 pt-1 text-[0.72rem]"
+                        style={{ color: 'var(--ab-muted)' }}
+                      >
+                        <span className="truncate">
+                          {[entry.project, formatBytes(entry.size)].filter(Boolean).join(' · ')}
+                        </span>
+                        <span className="shrink-0">{formatArtifactTime(entry.created_at)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            /* 紧凑明细表格视图 */
+            <div
+              className="overflow-hidden rounded-xl border"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            >
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr
+                    className="border-b text-[0.74rem]"
+                    style={{
+                      borderColor: 'var(--ab-border)',
+                      background: 'var(--ab-raised)',
+                      color: 'var(--ab-muted)',
+                    }}
+                  >
+                    <th className="w-8 px-2.5 py-2 text-center">对比</th>
+                    <th className="px-2.5 py-2">产物名称</th>
+                    <th className="px-2.5 py-2">类型</th>
+                    <th className="px-2.5 py-2">来源 / 采纳</th>
+                    <th className="hidden px-2.5 py-2 md:table-cell">项目</th>
+                    <th className="hidden px-2.5 py-2 sm:table-cell">体积</th>
+                    <th className="px-2.5 py-2 text-right">时间</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {artifacts.map((entry) => {
+                    const selected = selectedEntry?.id === entry.id
+                    const checked = compareIds.includes(entry.id)
+                    const comparable = isArtifactComparable(entry)
+                    const adopt = artifactAdoptionMeta(entry.adopted)
+                    return (
+                      <tr
+                        key={entry.id}
+                        onClick={() => selectArtifact(entry)}
+                        className="cursor-pointer border-b transition-colors last:border-b-0"
+                        style={{
+                          borderColor: 'var(--ab-rule)',
+                          background: selected ? 'var(--ab-accent-soft)' : 'transparent',
+                        }}
+                      >
+                        <td
+                          className="px-2.5 py-2 text-center"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (comparable) {
+                              toggleCompareEntry(entry)
+                            }
+                          }}
+                        >
+                          {comparable ? (
+                            <span
+                              className="inline-flex h-4 w-4 items-center justify-center rounded border align-middle"
+                              style={{
+                                borderColor: checked ? 'var(--ab-accent)' : 'var(--ab-control)',
+                                background: checked ? 'var(--ab-accent)' : 'transparent',
+                                color: 'var(--ab-accent-fg)',
+                              }}
+                            >
+                              {checked && <Check className="h-2.5 w-2.5" />}
+                            </span>
+                          ) : (
+                            <span className="opacity-25">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-[280px] px-2.5 py-2">
+                          <div className="flex items-center gap-2">
+                            <span style={{ color: 'var(--ab-accent)' }}>
+                              {renderKindIcon(entry.kind, 'h-3.5 w-3.5 shrink-0')}
+                            </span>
+                            <span
+                              className="truncate font-medium"
+                              style={{ color: 'var(--ab-text)' }}
+                              title={entry.title}
+                            >
+                              {entry.title}
+                            </span>
+                            {entry.pinned && (
+                              <Pin className="h-3 w-3 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+                            )}
+                            {entry.reference_count > 1 && (
+                              <span
+                                className="font-mono-tabular shrink-0 rounded px-1 text-[0.7rem]"
+                                style={{
+                                  background: 'var(--ab-accent-soft)',
+                                  color: 'var(--ab-accent)',
+                                }}
+                              >
+                                ×{entry.reference_count}
+                              </span>
+                            )}
+                          </div>
+                          {entry.filename && entry.filename !== entry.title && (
+                            <div
+                              className="font-mono-tabular truncate pl-5.5 text-[0.72rem]"
+                              style={{ color: 'var(--ab-muted)' }}
+                            >
+                              {entry.filename}
+                            </div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2">
+                          <span
+                            className="rounded border px-1.5 py-0.5 text-[0.72rem]"
+                            style={{
+                              borderColor: 'var(--ab-border)',
+                              background: 'var(--ab-raised)',
+                              color: 'var(--ab-muted)',
+                            }}
+                          >
+                            {mediaKindBadgeLabel(entry.kind)}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2">
+                          <div className="flex items-center gap-1">
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[0.72rem]"
+                              style={{ background: adopt.bg, color: adopt.fg }}
+                            >
+                              {adopt.label}
+                            </span>
+                            <span className="text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
+                              {ARTIFACT_SOURCE_GROUP_LABEL[entry.source_group] ?? entry.source_group}
+                            </span>
+                          </div>
+                        </td>
+                        <td
+                          className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 md:table-cell"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          {entry.project || '—'}
+                        </td>
+                        <td
+                          className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 sm:table-cell"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          {formatBytes(entry.size)}
+                        </td>
+                        <td
+                          className="font-mono-tabular whitespace-nowrap px-2.5 py-2 text-right"
+                          style={{ color: 'var(--ab-muted)' }}
+                        >
+                          {formatArtifactTime(entry.created_at)}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* 右侧可折叠预览与溯源检查器 */}
+        {inspectorOpen && (
+          <aside
+            className="flex w-full shrink-0 flex-col overflow-hidden border-l lg:w-[460px] xl:w-[540px]"
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          >
+            {!selectedEntry ? (
+              <div
+                className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs"
+                style={{ color: 'var(--ab-muted)' }}
+              >
+                <Sparkles className="h-5 w-5 opacity-60" />
+                <span>点击左侧任意产物，按需加载实时预览、分享链接与提问溯源</span>
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                {/* 检查器头部：标题 + 快捷动作 */}
+                <div
+                  className="shrink-0 space-y-2 border-b p-3.5"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[0.72rem]">
+                        <span
+                          className="font-mono-tabular rounded border px-1.5 py-0.5"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-text)',
+                          }}
+                        >
+                          {mediaKindBadgeLabel(selectedEntry.kind)}
+                        </span>
+                        {(() => {
+                          const adopt = artifactAdoptionMeta(selectedEntry.adopted)
+                          return (
+                            <span
+                              className="rounded px-1.5 py-0.5 font-medium"
+                              style={{ background: adopt.bg, color: adopt.fg }}
+                            >
+                              {adopt.label}
+                            </span>
+                          )
+                        })()}
+                        <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                          {ARTIFACT_SOURCE_ROLE_LABEL[selectedEntry.source_role] ??
+                            selectedEntry.source_role}
+                        </span>
+                      </div>
+
+                      {editingMeta ? (
+                        <div className="space-y-1.5 pt-1">
+                          <input
+                            type="text"
+                            value={editTitleDraft}
+                            onChange={(e) => setEditTitleDraft(e.target.value)}
+                            className="h-7 w-full rounded border px-2 text-xs outline-none"
+                            style={{
+                              borderColor: 'var(--ab-accent)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-text)',
+                            }}
+                            placeholder="产物标题"
+                          />
+                          <input
+                            type="text"
+                            value={editTagsDraft}
+                            onChange={(e) => setEditTagsDraft(e.target.value)}
+                            className="h-7 w-full rounded border px-2 text-xs outline-none"
+                            style={{
+                              borderColor: 'var(--ab-control)',
+                              background: 'var(--ab-surface)',
+                              color: 'var(--ab-text)',
+                            }}
+                            placeholder="标签（逗号分隔，如 prototype, v0.3）"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={mutatingId === selectedEntry.id}
+                              onClick={() => void handleSaveMetaEdit(selectedEntry)}
+                              className="rounded px-2.5 py-1 text-xs font-medium"
+                              style={{
+                                background: 'var(--ab-accent)',
+                                color: 'var(--ab-accent-fg)',
+                              }}
+                            >
+                              保存
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMeta(false)}
+                              className="rounded border px-2 py-1 text-xs"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                color: 'var(--ab-muted)',
+                              }}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <h3
+                          className="break-words text-sm font-semibold leading-snug"
+                          style={{ color: 'var(--ab-text)' }}
+                        >
+                          {selectedEntry.title}
+                        </h3>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setInspectorOpen(false)}
+                      title="收起检查器"
+                      aria-label="收起检查器"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border hover:opacity-80"
+                      style={{
+                        borderColor: 'var(--ab-border)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-muted)',
+                      }}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {selectedEntry.description && !editingMeta && (
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                      {selectedEntry.description}
+                    </p>
+                  )}
+
+                  {/* 快捷操作按钮行 */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
+                    {selectedEntry.preview_url && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyArtifactLink(selectedEntry, 'raw')}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border px-2 font-medium transition-opacity hover:opacity-85"
+                        style={{
+                          borderColor: 'var(--ab-accent)',
+                          background: 'var(--ab-accent-soft)',
+                          color: 'var(--ab-accent)',
+                        }}
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>复制直链</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyArtifactLink(selectedEntry, 'workbench')}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
+                      style={{
+                        borderColor: 'var(--ab-border)',
+                        background: 'var(--ab-surface)',
+                        color: 'var(--ab-text)',
+                      }}
+                    >
+                      <Link2 className="h-3 w-3" />
+                      <span>深链</span>
+                    </button>
+
+                    {selectedEntry.preview_url && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRawInBrowser(selectedEntry)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
+                        style={{
+                          borderColor: 'var(--ab-border)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>新标签</span>
+                      </button>
+                    )}
+
+                    {isArtifactComparable(selectedEntry) && (
+                      <button
+                        type="button"
+                        onClick={() => toggleCompareEntry(selectedEntry)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
+                        style={{
+                          borderColor: compareIds.includes(selectedEntry.id)
+                            ? 'var(--ab-accent)'
+                            : 'var(--ab-border)',
+                          background: compareIds.includes(selectedEntry.id)
+                            ? 'var(--ab-accent-soft)'
+                            : 'var(--ab-surface)',
+                          color: compareIds.includes(selectedEntry.id)
+                            ? 'var(--ab-accent)'
+                            : 'var(--ab-text)',
+                        }}
+                      >
+                        <Columns2 className="h-3 w-3" />
+                        <span>{compareIds.includes(selectedEntry.id) ? '已加入对比' : '加入对比'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={mutatingId === selectedEntry.id}
+                      onClick={() => void handleTogglePin(selectedEntry)}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
+                      style={{
+                        borderColor: selectedEntry.pinned ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background: selectedEntry.pinned
+                          ? 'var(--ab-accent-soft)'
+                          : 'var(--ab-surface)',
+                        color: selectedEntry.pinned ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      }}
+                    >
+                      <Pin className="h-3 w-3" />
+                      <span>{selectedEntry.pinned ? '已置顶' : '置顶'}</span>
+                    </button>
+
+                    {selectedEntry.standalone_id && !editingMeta && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditTitleDraft(selectedEntry.title)
+                            setEditTagsDraft((selectedEntry.tags ?? []).join(', '))
+                            setEditingMeta(true)
+                          }}
+                          className="inline-flex h-7 items-center rounded-md border px-2 transition-opacity hover:opacity-85"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-muted)',
+                          }}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          disabled={mutatingId === selectedEntry.id}
+                          onClick={() => void handleDeleteStandalone(selectedEntry)}
+                          title="删除此独立产物记录（不影响历史提问记录）"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-opacity hover:opacity-85"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-surface)',
+                            color: 'var(--ab-negative)',
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* 主预览区（按需渲染对应格式查看器） */}
+                <div className="p-3.5">
+                  <MediaAssetRenderer
+                    key={selectedEntry.id}
+                    item={artifactEntryToSyntheticItem(selectedEntry)}
+                    asset={artifactEntryToMediaAsset(selectedEntry)}
+                    canvasTone={canvasTone}
+                    compact={true}
+                  />
+                </div>
+
+                {/* 溯源上下文列表（支持跨轮次引用与一键跳回原提问） */}
+                <div
+                  className="border-t p-3.5"
+                  style={{ borderColor: 'var(--ab-border)' }}
+                >
+                  <div
+                    className="mb-2 flex items-center justify-between text-xs font-semibold"
+                    style={{ color: 'var(--ab-text)' }}
+                  >
+                    <span>引用与溯源上下文 ({selectedEntry.references.length})</span>
+                    {selectedEntry.blob_id && (
+                      <span className="font-mono-tabular text-[0.72rem] font-normal" style={{ color: 'var(--ab-muted)' }}>
+                        {selectedEntry.blob_id.slice(0, 14)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {selectedEntry.references.map((ref) => {
+                      const refAdopt = artifactAdoptionMeta(ref.adopted)
+                      return (
+                        <div
+                          key={ref.occurrence_id}
+                          className="rounded-lg border p-2.5 text-xs"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-raised)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <span
+                                className="rounded px-1.5 py-0.5 text-[0.7rem] font-medium"
+                                style={{ background: refAdopt.bg, color: refAdopt.fg }}
+                              >
+                                {refAdopt.label}
+                              </span>
+                              <span style={{ color: 'var(--ab-muted)' }}>
+                                {ARTIFACT_SOURCE_ROLE_LABEL[ref.source_role] ?? ref.source_role}
+                              </span>
+                              {ref.item_id && (
+                                <span
+                                  className="font-mono-tabular text-[0.72rem]"
+                                  style={{ color: 'var(--ab-muted)' }}
+                                >
+                                  {ref.item_id}
+                                </span>
+                              )}
+                            </div>
+                            {ref.item_id && (
+                              <button
+                                type="button"
+                                onClick={() => onJumpToItem(ref.item_id!, ref.question_id)}
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded border px-2 py-0.5 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
+                                style={{
+                                  borderColor: 'var(--ab-accent)',
+                                  background: 'var(--ab-accent-soft)',
+                                  color: 'var(--ab-accent)',
+                                }}
+                              >
+                                <span>跳回原提问</span>
+                                <ArrowUpRight className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                          {ref.item_title && (
+                            <div
+                              className="mt-1 truncate font-medium"
+                              style={{ color: 'var(--ab-text)' }}
+                              title={ref.item_title}
+                            >
+                              {ref.item_title}
+                            </div>
+                          )}
+                          <div
+                            className="font-mono-tabular mt-1 flex flex-wrap items-center gap-x-2 text-[0.72rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
+                            {ref.question_id && <span>题目: {ref.question_id}</span>}
+                            {ref.option_key && <span>选项: {ref.option_key}</span>}
+                            {ref.project && <span>{ref.project}</span>}
+                            <span>{formatArtifactTime(ref.created_at)}</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 元数据区 */}
+                <div
+                  className="border-t p-3.5 text-xs"
+                  style={{ borderColor: 'var(--ab-border)' }}
+                >
+                  <div className="mb-2 font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    产物元数据
+                  </div>
+                  <dl className="grid grid-cols-[72px_1fr] gap-y-1.5 text-[0.76rem]">
+                    <dt style={{ color: 'var(--ab-muted)' }}>标识 ID</dt>
+                    <dd className="font-mono-tabular break-all" style={{ color: 'var(--ab-text)' }}>
+                      {selectedEntry.id}
+                    </dd>
+                    {selectedEntry.filename && (
+                      <>
+                        <dt style={{ color: 'var(--ab-muted)' }}>文件名</dt>
+                        <dd className="font-mono-tabular break-all" style={{ color: 'var(--ab-text)' }}>
+                          {selectedEntry.filename}
+                        </dd>
+                      </>
+                    )}
+                    <dt style={{ color: 'var(--ab-muted)' }}>MIME / 大小</dt>
+                    <dd className="font-mono-tabular" style={{ color: 'var(--ab-text)' }}>
+                      {[selectedEntry.mime || '—', formatBytes(selectedEntry.size)].join(' · ')}
+                    </dd>
+                    {selectedEntry.project && (
+                      <>
+                        <dt style={{ color: 'var(--ab-muted)' }}>所属项目</dt>
+                        <dd className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
+                          {selectedEntry.project}
+                        </dd>
+                      </>
+                    )}
+                    {selectedEntry.host && (
+                      <>
+                        <dt style={{ color: 'var(--ab-muted)' }}>来源主机</dt>
+                        <dd className="font-mono-tabular" style={{ color: 'var(--ab-text)' }}>
+                          @{selectedEntry.host}
+                        </dd>
+                      </>
+                    )}
+                    {(selectedEntry.tags?.length ?? 0) > 0 && (
+                      <>
+                        <dt style={{ color: 'var(--ab-muted)' }}>标签</dt>
+                        <dd className="flex flex-wrap gap-1">
+                          {selectedEntry.tags!.map((t) => (
+                            <span
+                              key={t}
+                              className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-raised)',
+                                color: 'var(--ab-muted)',
+                              }}
+                            >
+                              #{t}
+                            </span>
+                          ))}
+                        </dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {/* 跨条目 CompareStage 对比弹窗 */}
+      {compareOpen && compareItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="跨条目产物对比台"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+          style={{ background: 'rgba(0, 0, 0, 0.56)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setCompareOpen(false)
+            }
+          }}
+        >
+          <div
+            className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          >
+            <div
+              className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            >
+              <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--ab-text)' }}>
+                <Columns2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                <span>{compareItem.title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
+                style={{
+                  borderColor: 'var(--ab-control)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-text)',
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+                关闭
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Suspense
+                fallback={
+                  <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    正在加载对比舞台…
+                  </div>
+                }
+              >
+                <LazyCompareStage
+                  item={compareItem}
+                  winnerId=""
+                  starredIds={[]}
+                  eliminatedIds={[]}
+                  canvasTone={compareTone}
+                  immersive={false}
+                  embed={true}
+                  onSelectWinner={() => undefined}
+                  onToggleStar={() => undefined}
+                  onToggleEliminate={() => undefined}
+                  onCanvasToneChange={(tone) => {
+                    setCompareTone(tone)
+                    onCanvasToneChange?.(tone)
+                  }}
+                  onToggleImmersive={() => undefined}
+                />
+              </Suspense>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 独立直推产物弹窗（零阻塞、不占待审队列） */}
+      {uploadOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="直推独立产物"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !uploading) {
+              setUploadOpen(false)
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-[520px] overflow-hidden rounded-xl border shadow-2xl"
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          >
+            <div
+              className="flex items-center justify-between border-b px-4 py-3"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            >
+              <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                <Upload className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                <span>直推独立产物（不占待审红点）</span>
+              </div>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setUploadOpen(false)}
+                className="rounded p-1 hover:opacity-80"
+                style={{ color: 'var(--ab-muted)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-4 text-xs">
+              {/* 来源形态切换 */}
+              <div
+                className="grid grid-cols-3 rounded-lg p-0.5"
+                style={{ background: 'var(--ab-raised)' }}
+              >
+                {(
+                  [
+                    ['file', '本地文件上传'],
+                    ['url', '网页链接 URL'],
+                    ['inline', '内联 Markdown'],
+                  ] as const
+                ).map(([mKey, mLabel]) => {
+                  const active = uploadMode === mKey
+                  return (
+                    <button
+                      key={mKey}
+                      type="button"
+                      onClick={() => setUploadMode(mKey)}
+                      className="rounded-md py-1.5 font-medium transition-colors"
+                      style={{
+                        background: active ? 'var(--ab-surface)' : 'transparent',
+                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      }}
+                    >
+                      {mLabel}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {uploadMode === 'file' && (
+                <div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null
+                      setUploadFile(f)
+                      if (f && !uploadTitle.trim()) {
+                        setUploadTitle(f.name)
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors hover:opacity-90"
+                    style={{
+                      borderColor: uploadFile ? 'var(--ab-accent)' : 'var(--ab-control)',
+                      background: 'var(--ab-raised)',
+                      color: 'var(--ab-text)',
+                    }}
+                  >
+                    <Upload className="h-5 w-5" style={{ color: 'var(--ab-accent)' }} />
+                    <span className="font-medium">
+                      {uploadFile
+                        ? `${uploadFile.name}（${formatBytes(uploadFile.size)}）`
+                        : '点击选择文件（支持图片 / HTML / PDF / CSV / Excel / Word / PPTX / 代码 / 音视频）'}
+                    </span>
+                    <span className="text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
+                      多文件静态 HTML 目录可用 CLI：abench share ./dist-preview
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {uploadMode === 'url' && (
+                <div className="space-y-1">
+                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    预览链接 URL
+                  </label>
+                  <input
+                    type="url"
+                    value={uploadUrl}
+                    onChange={(e) => setUploadUrl(e.target.value)}
+                    placeholder="https://example.com/demo"
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+              )}
+
+              {uploadMode === 'inline' && (
+                <div className="space-y-1">
+                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    Markdown 正文
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={uploadInline}
+                    onChange={(e) => setUploadInline(e.target.value)}
+                    placeholder="# 设计结论\n\n支持 GFM 表格、代码高亮与公式…"
+                    className="w-full rounded-md border p-2.5 font-mono outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    标题
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="留空自动使用文件名"
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    所属项目（可选）
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadProject}
+                    onChange={(e) => setUploadProject(e.target.value)}
+                    placeholder="例如 agent-bench"
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    标签（逗号分隔，可选）
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadTags}
+                    onChange={(e) => setUploadTags(e.target.value)}
+                    placeholder="prototype, v0.3, final"
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    简要说明（可选）
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadDesc}
+                    onChange={(e) => setUploadDesc(e.target.value)}
+                    placeholder="补充用途或版本说明"
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={uploadPinned}
+                  onChange={(e) => setUploadPinned(e.target.checked)}
+                />
+                <span style={{ color: 'var(--ab-text)' }}>立即置顶为定稿 / 常用产物</span>
+              </label>
+
+              {uploadError && (
+                <div
+                  className="rounded-md border px-2.5 py-1.5"
+                  style={{
+                    borderColor: 'var(--ab-negative)',
+                    background: 'var(--ab-negative-bg)',
+                    color: 'var(--ab-negative)',
+                  }}
+                >
+                  {uploadError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => setUploadOpen(false)}
+                  className="h-8 rounded-md border px-3 font-medium"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-surface)',
+                    color: 'var(--ab-muted)',
+                  }}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => void handleSubmitUpload()}
+                  className="h-8 rounded-md px-4 font-semibold disabled:opacity-50"
+                  style={{
+                    background: 'var(--ab-accent)',
+                    color: 'var(--ab-accent-fg)',
+                  }}
+                >
+                  {uploading ? '上传中…' : '推送到产物库'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -8,6 +8,7 @@ import {
   GitBranch,
   Inbox,
   Keyboard,
+  Layers,
   RefreshCw,
   Search,
   Settings,
@@ -25,7 +26,7 @@ export interface CommandPaletteAction {
   badge?: string
   shortcut?: string
   keywords: string
-  icon: 'item-pending' | 'item-done' | 'workspace' | 'roadmap' | 'tab' | 'copy' | 'external' | 'refresh' | 'memory' | 'update' | 'settings' | 'shortcut'
+  icon: 'item-pending' | 'item-done' | 'workspace' | 'roadmap' | 'artifacts' | 'tab' | 'copy' | 'external' | 'refresh' | 'memory' | 'update' | 'settings' | 'shortcut'
   run: () => void
 }
 
@@ -55,6 +56,8 @@ function renderIcon(kind: CommandPaletteAction['icon']) {
       return <FolderTree className={cls} style={{ color: 'var(--ab-accent)' }} />
     case 'roadmap':
       return <GitBranch className={cls} style={{ color: 'var(--ab-accent)' }} />
+    case 'artifacts':
+      return <Layers className={cls} style={{ color: 'var(--ab-accent)' }} />
     case 'copy':
       return <Copy className={cls} />
     case 'external':
@@ -193,6 +196,15 @@ export function CommandPaletteModal({
         keywords: 'history search archive 历史 检索 归档',
         icon: 'tab',
         run: () => onNavigate({ tab: 'history' }),
+      },
+      {
+        id: 'nav-artifacts',
+        group: '导航',
+        title: '前往 · 产物库',
+        subtitle: '分类浏览、检索与跨条目对比截图、原型、文档与代码产物',
+        keywords: 'artifacts library files prototypes docs 产物 产物库 原型 交付 文档',
+        icon: 'artifacts',
+        run: () => onNavigate({ tab: 'artifacts', artifactId: null }),
       },
       {
         id: 'nav-settings',

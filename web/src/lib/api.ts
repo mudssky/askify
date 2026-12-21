@@ -1,6 +1,10 @@
 import type {
+  ArtifactEntry,
+  ArtifactListResult,
+  ArtifactSortOrder,
   AskDraft,
   Candidate,
+  CreateArtifactPayload,
   DesktopBackgroundMemoryMode,
   DesktopClientEvent,
   DesktopPopupEvent,
@@ -16,6 +20,7 @@ import type {
   Notice,
   ServerEvent,
   ServerHello,
+  StandaloneArtifact,
   SyncProgressEvent,
   SyncedUserPreferences,
   TaskSourceCleanResult,
@@ -25,6 +30,7 @@ import type {
   TaskSourceTestResult,
   TaskSourceUpsertPayload,
   ThemeName,
+  UpdateArtifactPayload,
   UploadedBlobMeta,
   UserPreferencesRecord,
   WorkspaceDocResponse,
@@ -93,6 +99,109 @@ export async function fetchNotices(limit?: number): Promise<Notice[]> {
   const qs = limit && limit > 0 ? `?limit=${limit}` : ''
   const data = await requestJSON<{ notices: Notice[] }>(`/api/notices${qs}`)
   return data.notices ?? []
+}
+
+export interface ArtifactQueryParams {
+  kinds?: string[]
+  sourceGroups?: string[]
+  projects?: string[]
+  tags?: string[]
+  adopted?: string[]
+  query?: string
+  since?: string
+  until?: string
+  pinnedOnly?: boolean
+  dedup?: boolean
+  sort?: ArtifactSortOrder
+  limit?: number
+  offset?: number
+}
+
+export async function fetchArtifacts(params: ArtifactQueryParams = {}): Promise<ArtifactListResult> {
+  const qs = new URLSearchParams()
+  if (params.kinds && params.kinds.length > 0) {
+    qs.set('kind', params.kinds.join(','))
+  }
+  if (params.sourceGroups && params.sourceGroups.length > 0) {
+    qs.set('source_group', params.sourceGroups.join(','))
+  }
+  if (params.projects && params.projects.length > 0) {
+    qs.set('project', params.projects.join(','))
+  }
+  if (params.tags && params.tags.length > 0) {
+    qs.set('tag', params.tags.join(','))
+  }
+  if (params.adopted && params.adopted.length > 0) {
+    qs.set('adopted', params.adopted.join(','))
+  }
+  if (params.query && params.query.trim()) {
+    qs.set('q', params.query.trim())
+  }
+  if (params.since && params.since.trim()) {
+    qs.set('since', params.since.trim())
+  }
+  if (params.until && params.until.trim()) {
+    qs.set('until', params.until.trim())
+  }
+  if (params.pinnedOnly) {
+    qs.set('pinned', '1')
+  }
+  if (params.dedup !== undefined) {
+    qs.set('dedup', params.dedup ? '1' : '0')
+  }
+  if (params.sort) {
+    qs.set('sort', params.sort)
+  }
+  if (params.limit && params.limit > 0) {
+    qs.set('limit', String(params.limit))
+  }
+  if (params.offset && params.offset > 0) {
+    qs.set('offset', String(params.offset))
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  const data = await requestJSON<ArtifactListResult>(`/api/artifacts${suffix}`)
+  return {
+    artifacts: data.artifacts ?? [],
+    total: data.total ?? 0,
+    dedup: data.dedup ?? true,
+    facets: {
+      total_all: data.facets?.total_all ?? 0,
+      total_bytes: data.facets?.total_bytes ?? 0,
+      by_kind: data.facets?.by_kind ?? {},
+      by_source_group: data.facets?.by_source_group ?? {},
+      by_adopted: data.facets?.by_adopted ?? {},
+      projects: data.facets?.projects ?? [],
+      tags: data.facets?.tags ?? [],
+    },
+  }
+}
+
+export async function fetchArtifact(id: string, dedup = true): Promise<ArtifactEntry> {
+  const qs = dedup ? '' : '?dedup=0'
+  return requestJSON<ArtifactEntry>(`/api/artifacts/${encodeURIComponent(id)}${qs}`)
+}
+
+export async function createArtifact(payload: CreateArtifactPayload): Promise<StandaloneArtifact> {
+  return requestJSON<StandaloneArtifact>('/api/artifacts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateArtifact(
+  id: string,
+  patch: UpdateArtifactPayload,
+): Promise<StandaloneArtifact> {
+  return requestJSON<StandaloneArtifact>(`/api/artifacts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  })
+}
+
+export async function deleteArtifact(id: string): Promise<void> {
+  await requestJSON<{ deleted: boolean }>(`/api/artifacts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
 }
 
 export async function fetchDesktopStatus(): Promise<DesktopStatus | null> {
@@ -965,6 +1074,9 @@ export function subscribeEvents(
     current.addEventListener('workspace.updated', handleEvent as EventListener)
     current.addEventListener('notice.created', handleEvent as EventListener)
     current.addEventListener('task_source.sync_progress', handleEvent as EventListener)
+    current.addEventListener('artifact.created', handleEvent as EventListener)
+    current.addEventListener('artifact.updated', handleEvent as EventListener)
+    current.addEventListener('artifact.deleted', handleEvent as EventListener)
   }
 
   connect()

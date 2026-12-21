@@ -18,6 +18,10 @@ interface TaskTimeRangePickerProps {
   timePreset: TaskTimePreset
   since: string
   until: string
+  hideFieldSelector?: boolean
+  fieldDisplayLabel?: string
+  emptyScopeLabel?: string
+  ariaLabel?: string
   onChange: (patch: {
     timeField?: TaskTimeField
     timePreset?: TaskTimePreset
@@ -64,6 +68,10 @@ export function TaskTimeRangePicker({
   timePreset,
   since,
   until,
+  hideFieldSelector = false,
+  fieldDisplayLabel,
+  emptyScopeLabel = '展示全部时间范围内的任务',
+  ariaLabel = '工单时间筛选',
   onChange,
 }: TaskTimeRangePickerProps) {
   const [open, setOpen] = useState(false)
@@ -194,7 +202,7 @@ export function TaskTimeRangePicker({
     (viewYear === today.getFullYear() && viewMonth < today.getMonth())
 
   const isFiltered = timePreset !== 'all'
-  const fieldLabel = TASK_TIME_FIELD_LABEL[timeField]
+  const fieldLabel = fieldDisplayLabel ?? TASK_TIME_FIELD_LABEL[timeField]
   const rangeLabel = formatCompactTriggerRange(timePreset, since, until)
 
   // 日历高亮区间：正在点选时显示 draftStart，否则显示当前生效的起止区间
@@ -206,7 +214,7 @@ export function TaskTimeRangePicker({
       <button
         type="button"
         onClick={handleToggleOpen}
-        aria-label="工单时间筛选"
+        aria-label={ariaLabel}
         title={`按${fieldLabel}筛选：${rangeLabel}`}
         className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
         style={{
@@ -237,35 +245,37 @@ export function TaskTimeRangePicker({
           }}
         >
           {/* 时间维度切换：更新时间 / 创建时间 / 完成时间 */}
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[0.79rem] font-medium" style={{ color: 'var(--ab-muted)' }}>
-              筛选依据
-            </span>
-            <div
-              className="inline-flex rounded-md p-0.5 text-[0.79rem]"
-              style={{ background: 'var(--ab-raised)' }}
-            >
-              {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => {
-                const active = timeField === k
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => onChange({ timeField: k })}
-                    className="rounded px-2 py-0.5 transition-colors"
-                    style={{
-                      background: active ? 'var(--ab-surface)' : 'transparent',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                      fontWeight: active ? 600 : 400,
-                      boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
-                    }}
-                  >
-                    {TASK_TIME_FIELD_LABEL[k]}
-                  </button>
-                )
-              })}
+          {!hideFieldSelector && (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[0.79rem] font-medium" style={{ color: 'var(--ab-muted)' }}>
+                筛选依据
+              </span>
+              <div
+                className="inline-flex rounded-md p-0.5 text-[0.79rem]"
+                style={{ background: 'var(--ab-raised)' }}
+              >
+                {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => {
+                  const active = timeField === k
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => onChange({ timeField: k })}
+                      className="rounded px-2 py-0.5 transition-colors"
+                      style={{
+                        background: active ? 'var(--ab-surface)' : 'transparent',
+                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        fontWeight: active ? 600 : 400,
+                        boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+                      }}
+                    >
+                      {TASK_TIME_FIELD_LABEL[k]}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* 3-tab 分段控制：相对 / 日历 / 自定义 */}
           <div
@@ -332,7 +342,7 @@ export function TaskTimeRangePicker({
               >
                 {activeBounds.sinceDate || activeBounds.untilDate
                   ? `当前范围：${activeBounds.sinceDate || '不限'} ~ ${activeBounds.untilDate || '不限'}`
-                  : '展示全部时间范围内的任务'}
+                  : emptyScopeLabel}
               </div>
             </div>
           )}

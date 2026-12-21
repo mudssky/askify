@@ -1,11 +1,12 @@
 import type { DesktopStatus } from './types'
 
-export type AppTab = 'workbench' | 'history' | 'workspaces' | 'settings'
+export type AppTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'settings'
 export type WorkspaceSubTab = 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
 
 export interface AppRoute {
   tab: AppTab
   itemId?: string | null
+  artifactId?: string | null
   wsId?: string
   wsSub?: WorkspaceSubTab
 }
@@ -15,7 +16,7 @@ export interface NavHistoryState {
   index: number
 }
 
-const VALID_TABS: readonly AppTab[] = ['workbench', 'history', 'workspaces', 'settings']
+const VALID_TABS: readonly AppTab[] = ['workbench', 'history', 'artifacts', 'workspaces', 'settings']
 const VALID_WS_SUBS: readonly WorkspaceSubTab[] = ['tasks', 'roadmaps', 'specs', 'telemetry']
 
 export function isValidAppTab(raw: string | null | undefined): raw is AppTab {
@@ -33,6 +34,10 @@ export function normalizeAppRoute(route: AppRoute): AppRoute {
   if (route.tab === 'workbench') {
     const itemId = route.itemId?.trim() || null
     return itemId ? { tab: 'workbench', itemId } : { tab: 'workbench', itemId: null }
+  }
+  if (route.tab === 'artifacts') {
+    const artifactId = route.artifactId?.trim() || null
+    return artifactId ? { tab: 'artifacts', artifactId } : { tab: 'artifacts', artifactId: null }
   }
   if (route.tab === 'workspaces') {
     const wsId = route.wsId?.trim() || undefined
@@ -54,6 +59,9 @@ export function routesEqual(a: AppRoute | null | undefined, b: AppRoute | null |
   if (na.tab === 'workbench') {
     return (na.itemId ?? null) === (nb.itemId ?? null)
   }
+  if (na.tab === 'artifacts') {
+    return (na.artifactId ?? null) === (nb.artifactId ?? null)
+  }
   if (na.tab === 'workspaces') {
     return (na.wsId ?? '') === (nb.wsId ?? '') && (na.wsSub ?? 'tasks') === (nb.wsSub ?? 'tasks')
   }
@@ -61,18 +69,21 @@ export function routesEqual(a: AppRoute | null | undefined, b: AppRoute | null |
 }
 
 /**
- * 从 URL 查询串解析当前主视图路由（支持 ?tab=、?item=、?ws=、?sub= 深链）。
+ * 从 URL 查询串解析当前主视图路由（支持 ?tab=、?item=、?artifact=、?ws=、?sub= 深链）。
  */
 export function parseAppRouteFromSearch(search: string): AppRoute {
   const params = new URLSearchParams(search)
   const tabRaw = (params.get('tab') ?? '').trim().toLowerCase()
   const itemRaw = params.get('item')?.trim() || null
+  const artifactRaw = params.get('artifact')?.trim() || null
   const wsRaw = params.get('ws')?.trim() || undefined
   const subRaw = (params.get('sub') ?? '').trim().toLowerCase()
 
   let tab: AppTab = 'workbench'
   if (isValidAppTab(tabRaw)) {
     tab = tabRaw
+  } else if (artifactRaw && !itemRaw) {
+    tab = 'artifacts'
   } else if (wsRaw && !itemRaw) {
     tab = 'workspaces'
   }
@@ -80,13 +91,14 @@ export function parseAppRouteFromSearch(search: string): AppRoute {
   return normalizeAppRoute({
     tab,
     itemId: tab === 'workbench' ? itemRaw : null,
+    artifactId: tab === 'artifacts' ? artifactRaw : null,
     wsId: tab === 'workspaces' ? wsRaw : undefined,
     wsSub: tab === 'workspaces' && isValidWorkspaceSubTab(subRaw) ? subRaw : undefined,
   })
 }
 
 /**
- * 将应用路由序列化为干净的 URL 查询串（如 ?item=ab-1、?tab=workspaces&ws=demo&sub=roadmaps）。
+ * 将应用路由序列化为干净的 URL 查询串（如 ?item=ab-1、?tab=artifacts&artifact=art-1、?tab=workspaces&ws=demo&sub=roadmaps）。
  * 传入 preserveSearch 时会保留 embed/theme 等非路由环境参数；公开分享链接不传 preserveSearch。
  */
 export function buildAppRouteSearch(route: AppRoute, preserveSearch?: string): string {
@@ -108,6 +120,9 @@ export function buildAppRouteSearch(route: AppRoute, preserveSearch?: string): s
   }
   if (norm.tab === 'workbench' && norm.itemId) {
     params.set('item', norm.itemId)
+  }
+  if (norm.tab === 'artifacts' && norm.artifactId) {
+    params.set('artifact', norm.artifactId)
   }
   if (norm.tab === 'workspaces') {
     if (norm.wsId) {

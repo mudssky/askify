@@ -35,7 +35,7 @@ const guideOverview = `agent-bench (abench) Agent 极简操作卡（统一以 ab
 - answers: 多题结构化回执 { "<q_id>": { "selected": [...], "note": "..." } }
 - selected_options / comment / winner: 兼容单题与比选回执
 
-按主题细查：abench guide ask | push | notify | wait | snippet`
+按主题细查：abench guide ask | push | artifact | notify | wait | snippet`
 
 const guideAsk = `abench ask — 统一提问、连问与异构富媒体验收入口（支持 CLI 快捷模式与 JSON 模式）
 
@@ -130,15 +130,28 @@ const guideWait = `abench wait / collect — 免输 ID 等待或批量拉取人�
 - 内置 25s 分段长轮询 + 断网/502/504 自动退避重连：既能秒级响应用户点击，又可安全穿透反代超时长时间等待。
 - 单条卡点直接阻塞等；并行做其他任务时将 abench wait 放入后台任务等待自动唤醒；严禁对提问 --no-wait 后直接结束回合。`
 
+const guideArtifact = `abench artifact / share — 统一产物中心（非阻塞直推文件/原型/报告/链接，不占待审红点）
+
+常用示例：
+  abench share ./dist-preview --title "新页面原型" --project my-app --tags ui,v2
+  abench artifact push ./report.md --title "压测报告" --pinned
+  abench artifact push --url https://example.com/demo --title "在线预览"
+  abench artifact list --kind html --project my-app --json
+  abench artifact delete art-20261221-001
+
+适用边界：
+- 仅用于沉淀可复用产物与分享链接（不阻塞等待人类答复）；
+- 审阅与提问过程中附带的截图、原型、文档与批注附件也会自动投影进产物库，并按 blob_id 去重聚合。`
+
 func runGuide(args []string, ioSet cliIO) error {
 	topic := ""
 	for _, arg := range args {
 		if arg == "-h" || arg == "--help" {
-			fmt.Fprintln(ioSet.out, "用法: abench guide [ask|push|notify|wait|snippet]")
+			fmt.Fprintln(ioSet.out, "用法: abench guide [ask|push|artifact|notify|wait|snippet]")
 			return nil
 		}
 		if strings.HasPrefix(arg, "-") {
-			return fmt.Errorf("unknown flag %q (用法: abench guide [ask|push|notify|wait|snippet])", arg)
+			return fmt.Errorf("unknown flag %q (用法: abench guide [ask|push|artifact|notify|wait|snippet])", arg)
 		}
 		if topic == "" {
 			topic = strings.ToLower(strings.TrimSpace(arg))
@@ -155,6 +168,9 @@ func runGuide(args []string, ioSet cliIO) error {
 	case "push":
 		fmt.Fprintln(ioSet.out, guidePush)
 		return nil
+	case "artifact", "artifacts", "share":
+		fmt.Fprintln(ioSet.out, guideArtifact)
+		return nil
 	case "notify":
 		fmt.Fprintln(ioSet.out, guideNotify)
 		return nil
@@ -165,6 +181,6 @@ func runGuide(args []string, ioSet cliIO) error {
 		fmt.Fprintln(ioSet.out, agentPromptSnippet)
 		return nil
 	default:
-		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, notify, wait, snippet)", topic)
+		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, artifact, notify, wait, snippet)", topic)
 	}
 }

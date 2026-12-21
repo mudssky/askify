@@ -14,7 +14,7 @@ export type StageMode = 'ask' | 'single' | 'pair' | 'multi'
 
 export type CandidateMediaKind = 'image' | 'iframe' | 'markdown'
 
-export type InitialTab = 'workbench' | 'history' | 'workspaces' | 'settings'
+export type InitialTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'settings'
 
 export interface RuntimeEmbedEnv {
   embed: boolean
@@ -73,6 +73,7 @@ export function parseRuntimeEnv(search: string): RuntimeEmbedEnv {
   if (
     tabRaw === 'workbench' ||
     tabRaw === 'history' ||
+    tabRaw === 'artifacts' ||
     tabRaw === 'workspaces' ||
     tabRaw === 'settings'
   ) {

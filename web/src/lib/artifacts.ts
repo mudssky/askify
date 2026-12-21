@@ -1,0 +1,373 @@
+import type {
+  ArtifactEntry,
+  ArtifactFacets,
+  Candidate,
+  Item,
+  MediaAsset,
+} from './types'
+
+export interface ArtifactCategoryChip {
+  id: string
+  label: string
+  kinds: string[]
+}
+
+export const ARTIFACT_CATEGORY_CHIPS: readonly ArtifactCategoryChip[] = [
+  { id: 'all', label: '全部', kinds: [] },
+  { id: 'html', label: 'HTML 原型', kinds: ['html', 'url'] },
+  { id: 'image', label: '图片', kinds: ['image'] },
+  { id: 'markdown', label: 'Markdown', kinds: ['markdown'] },
+  { id: 'table', label: '表格', kinds: ['table'] },
+  { id: 'office', label: '文档', kinds: ['office'] },
+  { id: 'pdf', label: 'PDF', kinds: ['pdf'] },
+  { id: 'code', label: '代码', kinds: ['code'] },
+  { id: 'media', label: '音视频', kinds: ['video', 'audio'] },
+  { id: 'other', label: '3D / 附件', kinds: ['model', 'file'] },
+]
+
+export function countCategoryChip(chip: ArtifactCategoryChip, facets: ArtifactFacets): number {
+  if (chip.kinds.length === 0) {
+    return facets.total_all
+  }
+  return chip.kinds.reduce((sum, k) => sum + (facets.by_kind[k] ?? 0), 0)
+}
+
+export const ARTIFACT_SOURCE_GROUP_LABEL: Record<string, string> = {
+  standalone: '独立直推',
+  review: '审阅/提问',
+  note: '批注附件',
+}
+
+export const ARTIFACT_SOURCE_ROLE_LABEL: Record<string, string> = {
+  standalone: '独立直推产物',
+  push_candidate: '推送候选稿',
+  ask_attachment: '提问附带产物',
+  ask_compare_before: '改前对比 (Before)',
+  ask_compare_after: '改后对比 (After)',
+  ask_question_attachment: '分题附带产物',
+  ask_option_preview: '选项预览图/稿',
+  note_attachment: '批注附件',
+}
+
+export function artifactAdoptionMeta(adopted?: string): {
+  label: string
+  bg: string
+  fg: string
+} {
+  switch ((adopted ?? '').toLowerCase()) {
+    case 'adopted':
+      return { label: '已采纳', bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+    case 'rejected':
+      return { label: '未采纳', bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+    case 'pending':
+      return { label: '待审中', bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+    default:
+      return { label: '独立产出', bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+  }
+}
+
+export function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) {
+    return '—'
+  }
+  const units = ['B', 'KB', 'MB', 'GB']
+  let val = bytes
+  let idx = 0
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024
+    idx += 1
+  }
+  return idx === 0 ? `${Math.round(val)} B` : `${val.toFixed(val >= 100 ? 0 : 1)} ${units[idx]}`
+}
+
+export function formatArtifactTime(iso?: string): string {
+  if (!iso) {
+    return '—'
+  }
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) {
+    return iso
+  }
+  const now = Date.now()
+  const diffMs = now - d.getTime()
+  const diffMin = Math.floor(diffMs / 60_000)
+  if (diffMin >= 0 && diffMin < 1) {
+    return '刚刚'
+  }
+  if (diffMin >= 1 && diffMin < 60) {
+    return `${diffMin} 分钟前`
+  }
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr >= 1 && diffHr < 24) {
+    return `${diffHr} 小时前`
+  }
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const sameYear = y === new Date(now).getFullYear()
+  return sameYear ? `${m}-${day} ${hh}:${mm}` : `${y}-${m}-${day}`
+}
+
+export function extractFileExtension(nameOrRef?: string): string {
+  const raw = (nameOrRef ?? '').trim()
+  if (!raw) {
+    return ''
+  }
+  const clean = raw.split(/[?#]/)[0]
+  const slashIdx = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'))
+  const base = slashIdx >= 0 ? clean.slice(slashIdx + 1) : clean
+  const dotIdx = base.lastIndexOf('.')
+  if (dotIdx <= 0 || dotIdx === base.length - 1) {
+    return ''
+  }
+  return base.slice(dotIdx).toLowerCase()
+}
+
+export type TableSubkind = 'csv' | 'tsv' | 'xlsx' | 'xls'
+
+export function detectTableSubkind(filenameOrLabel?: string, mime?: string): TableSubkind {
+  const ext = extractFileExtension(filenameOrLabel)
+  const lowerMime = (mime ?? '').toLowerCase()
+  if (ext === '.xlsx' || lowerMime.includes('spreadsheetml')) {
+    return 'xlsx'
+  }
+  if (ext === '.xls' || lowerMime.includes('ms-excel')) {
+    return 'xls'
+  }
+  if (ext === '.tsv' || lowerMime === 'text/tab-separated-values') {
+    return 'tsv'
+  }
+  return 'csv'
+}
+
+export type OfficeSubkind = 'docx' | 'pptx' | 'legacy'
+
+export function detectOfficeSubkind(filenameOrLabel?: string, mime?: string): OfficeSubkind {
+  const ext = extractFileExtension(filenameOrLabel)
+  const lowerMime = (mime ?? '').toLowerCase()
+  if (ext === '.docx' || lowerMime.includes('wordprocessingml')) {
+    return 'docx'
+  }
+  if (ext === '.pptx' || lowerMime.includes('presentationml')) {
+    return 'pptx'
+  }
+  return 'legacy'
+}
+
+export interface ParsedDelimitedTable {
+  delimiter: ',' | '\t'
+  headers: string[]
+  rows: string[][]
+}
+
+/**
+ * 纯 JS RFC-4180 CSV / TSV 解析器（支持 BOM、引号转义 `""`、单元格内换行与逗号/制表符自动探测）。
+ * 零第三方依赖，保证点击普通 CSV/TSV 时不触发 Excel 解析块加载。
+ */
+export function parseDelimitedText(
+  rawInput: string,
+  hintFilename?: string,
+): ParsedDelimitedTable {
+  const text = rawInput.replace(/^﻿/, '')
+  const ext = extractFileExtension(hintFilename)
+
+  let delimiter: ',' | '\t' = ext === '.tsv' ? '\t' : ','
+  if (ext !== '.tsv' && ext !== '.csv') {
+    const firstLine = text.split(/\r?\n/, 1)[0] ?? ''
+    const tabCount = (firstLine.match(/\t/g) ?? []).length
+    const commaCount = (firstLine.match(/,/g) ?? []).length
+    if (tabCount > 0 && tabCount >= commaCount) {
+      delimiter = '\t'
+    }
+  }
+
+  const parsedRows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let inQuotes = false
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"'
+          i += 1
+        } else {
+          inQuotes = false
+        }
+      } else {
+        cell += ch
+      }
+      continue
+    }
+
+    if (ch === '"' && cell.length === 0) {
+      inQuotes = true
+    } else if (ch === delimiter) {
+      row.push(cell)
+      cell = ''
+    } else if (ch === '\r') {
+      row.push(cell)
+      cell = ''
+      parsedRows.push(row)
+      row = []
+      if (text[i + 1] === '\n') {
+        i += 1
+      }
+    } else if (ch === '\n') {
+      row.push(cell)
+      cell = ''
+      parsedRows.push(row)
+      row = []
+    } else {
+      cell += ch
+    }
+  }
+
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell)
+    parsedRows.push(row)
+  }
+
+  const nonEmpty = parsedRows.filter((r) => r.some((c) => c.trim() !== ''))
+  if (nonEmpty.length === 0) {
+    return { delimiter, headers: [], rows: [] }
+  }
+
+  const colCount = nonEmpty.reduce((max, r) => Math.max(max, r.length), 0)
+  const normalize = (r: string[]) => {
+    const out = r.slice()
+    while (out.length < colCount) {
+      out.push('')
+    }
+    return out
+  }
+
+  const rawHeaders = normalize(nonEmpty[0])
+  const headers = rawHeaders.map((h, idx) => (h.trim() ? h.trim() : `列 ${idx + 1}`))
+  const rows = nonEmpty.slice(1).map(normalize)
+
+  return { delimiter, headers, rows }
+}
+
+export type TableSortDirection = 'asc' | 'desc' | null
+
+function parseFiniteNumericCell(raw: string): number | null {
+  const cleaned = raw.trim().replace(/,/g, '').replace(/%$/, '')
+  if (!cleaned) {
+    return null
+  }
+  const n = Number(cleaned)
+  return Number.isFinite(n) ? n : null
+}
+
+export function filterAndSortTableRows(
+  rows: string[][],
+  query: string,
+  sortCol: number | null,
+  sortDir: TableSortDirection,
+): string[][] {
+  const q = query.trim().toLowerCase()
+  const filtered = q
+    ? rows.filter((r) => r.some((cell) => cell.toLowerCase().includes(q)))
+    : rows.slice()
+
+  if (sortCol === null || !sortDir) {
+    return filtered
+  }
+
+  const factor = sortDir === 'asc' ? 1 : -1
+  return filtered.sort((a, b) => {
+    const va = (a[sortCol] ?? '').trim()
+    const vb = (b[sortCol] ?? '').trim()
+    if (va === vb) {
+      return 0
+    }
+    if (!va) {
+      return 1
+    }
+    if (!vb) {
+      return -1
+    }
+    const na = parseFiniteNumericCell(va)
+    const nb = parseFiniteNumericCell(vb)
+    if (na !== null && nb !== null) {
+      return (na - nb) * factor
+    }
+    return va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' }) * factor
+  })
+}
+
+export function artifactEntryToMediaAsset(entry: ArtifactEntry): MediaAsset {
+  return {
+    kind: entry.kind,
+    label: entry.filename || entry.title,
+    ref_type: entry.ref_type,
+    ref: entry.ref_type === 'blob' ? entry.blob_id || entry.ref : entry.ref,
+    asset_id: entry.asset_id || entry.blob_id || undefined,
+    content: entry.content,
+    mime: entry.mime,
+  }
+}
+
+export function artifactEntryToSyntheticItem(entry: ArtifactEntry): Item {
+  return {
+    id: entry.primary_item_id || entry.id,
+    kind:
+      entry.kind === 'html' || entry.kind === 'url'
+        ? 'prototype'
+        : entry.kind === 'markdown'
+          ? 'markdown'
+          : 'visual',
+    title: entry.title,
+    project: entry.project,
+    host: entry.host,
+    source: entry.source,
+    status: 'approved',
+    created_at: entry.created_at,
+    updated_at: entry.updated_at,
+  }
+}
+
+export function artifactEntryToCompareCandidate(entry: ArtifactEntry): Candidate {
+  const isBlob = entry.ref_type === 'blob'
+  const isInline = entry.ref_type === 'inline'
+  const ref = isInline
+    ? (entry.content ?? '')
+    : isBlob
+      ? (entry.blob_id || entry.ref || '')
+      : (entry.ref || entry.preview_url || '')
+  return {
+    id: entry.id,
+    label: entry.title || entry.filename || entry.id,
+    ref_type: entry.ref_type,
+    ref,
+    asset_id: isBlob ? entry.blob_id || entry.ref : entry.asset_id,
+    note: [entry.project, entry.filename, formatBytes(entry.size)].filter(Boolean).join(' · '),
+  }
+}
+
+export function buildCrossArtifactCompareItem(entries: ArtifactEntry[]): Item {
+  const allHtml = entries.every((e) => e.kind === 'html' || e.kind === 'url')
+  const allMd = entries.every((e) => e.kind === 'markdown')
+  return {
+    id: `artifact-compare-${entries.map((e) => e.id).join('_')}`,
+    kind: allHtml ? 'prototype' : allMd ? 'markdown' : 'visual',
+    title: `跨条目产物对比（${entries.length} 项）`,
+    summary: entries.map((e) => e.title).join(' vs '),
+    status: 'approved',
+    candidates: entries.map(artifactEntryToCompareCandidate),
+    created_at: new Date().toISOString(),
+  }
+}
+
+/**
+ * 判断某条产物是否适合进入 CompareStage 视觉/原型/Markdown 对比台。
+ */
+export function isArtifactComparable(entry: ArtifactEntry): boolean {
+  const k = (entry.kind ?? '').toLowerCase()
+  return k === 'image' || k === 'html' || k === 'url' || k === 'markdown'
+}

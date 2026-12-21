@@ -1,11 +1,33 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Box, Download, ExternalLink, FileCode2, FileText, Film, Maximize2, Music, X } from 'lucide-react'
 import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
+import { detectOfficeSubkind } from '../lib/artifacts'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
 import type { CanvasWellTone, Item, MediaAsset } from '../lib/types'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
 import { PrototypeFrame } from './PrototypeFrame'
+
+const LazyCodeViewer = lazy(() =>
+  import('./viewers/CodeViewer').then((m) => ({ default: m.CodeViewer })),
+)
+const LazyTableViewer = lazy(() =>
+  import('./viewers/TableViewer').then((m) => ({ default: m.TableViewer })),
+)
+const LazyDocxViewer = lazy(() =>
+  import('./viewers/DocxViewer').then((m) => ({ default: m.DocxViewer })),
+)
+const LazyPptxViewer = lazy(() =>
+  import('./viewers/PptxViewer').then((m) => ({ default: m.PptxViewer })),
+)
+
+function ViewerLoadingFallback({ label }: { label: string }) {
+  return (
+    <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+      {label}
+    </div>
+  )
+}
 
 interface MediaAssetRendererProps {
   item: Item
@@ -14,12 +36,15 @@ interface MediaAssetRendererProps {
   compact?: boolean
   /** 在桌面全屏双栏单主预览态下自动撑满父容器剩余高度，避免外层产生滚动条 */
   fillHeight?: boolean
+  /** 隐藏外层标题条（例如已在检查器顶部展示元信息与操作条时） */
+  hideHeader?: boolean
 }
 
 /**
  * 可扩展异构媒体渲染器注册表（Renderer Registry）：
- * 按 MediaAsset.kind 分发到对应查看器（图片 / HTML 多视口沙箱 / Markdown / 代码 / 视频 / 音频 / 3D 模型或文件降级卡），
- * 遇到未来扩展的新格式或未启用 3D 查看器时自动优雅降级为信息卡 + 打开/下载，绝不白屏报错。
+ * 按 MediaAsset.kind 分发到对应查看器（图片 / HTML 多视口沙箱 / Markdown / 代码高亮 /
+ * PDF 原生预览 / CSV·TSV·Excel 表格 / Word·PPT Office 文档 / 视频 / 音频 / 3D 模型或文件降级卡）。
+ * 重型查看器严格按格式 `React.lazy` 独立分块，点击预览对应格式文件时才动态加载，零首屏开销。
  */
 export function MediaAssetRenderer({
   item,
@@ -27,6 +52,7 @@ export function MediaAssetRenderer({
   canvasTone = 'auto',
   compact = false,
   fillHeight = false,
+  hideHeader = false,
 }: MediaAssetRendererProps) {
   const kind = (asset.kind ?? 'file').toLowerCase()
   const url = resolveMediaAssetUrl(item.id, asset)
@@ -37,21 +63,21 @@ export function MediaAssetRenderer({
   const [loadingText, setLoadingText] = useState(false)
   const [textError, setTextError] = useState<string | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
-  const [htmlExpanded, setHtmlExpanded] = useState(false)
+  const [fullscreenOpen, setFullscreenOpen] = useState(false)
 
   useEffect(() => {
-    if (!htmlExpanded) {
+    if (!fullscreenOpen) {
       return
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        setHtmlExpanded(false)
+        setFullscreenOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [htmlExpanded])
+  }, [fullscreenOpen])
 
   const needsTextFetch = (kind === 'markdown' || kind === 'code') && asset.ref_type !== 'inline'
 
@@ -89,7 +115,16 @@ export function MediaAssetRenderer({
     }
   }, [asset.content, asset.ref_type, needsTextFetch, url])
 
-  const headerBar = (
+  const canFullscreen =
+    kind === 'html' ||
+    kind === 'url' ||
+    kind === 'pdf' ||
+    kind === 'table' ||
+    kind === 'office' ||
+    kind === 'code' ||
+    kind === 'markdown'
+
+  const headerBar = hideHeader ? null : (
     <div
       className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
       style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
@@ -108,22 +143,22 @@ export function MediaAssetRenderer({
         >
           {mediaKindBadgeLabel(kind)}
         </span>
-        {url &&
-          (kind === 'image' ? (
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(true)}
-              className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
-              style={{ color: 'var(--ab-accent)' }}
-            >
-              <Maximize2 className="h-3 w-3" />
-              放大预览
-            </button>
-          ) : kind === 'html' || kind === 'url' ? (
-            <>
+        {kind === 'image' && url ? (
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
+            style={{ color: 'var(--ab-accent)' }}
+          >
+            <Maximize2 className="h-3 w-3" />
+            放大预览
+          </button>
+        ) : (
+          <>
+            {canFullscreen && (url || asset.ref_type === 'inline') && (
               <button
                 type="button"
-                onClick={() => setHtmlExpanded(true)}
+                onClick={() => setFullscreenOpen(true)}
                 className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.74rem] font-medium hover:opacity-85"
                 style={{
                   borderColor: 'var(--ab-accent)',
@@ -134,6 +169,8 @@ export function MediaAssetRenderer({
                 <Maximize2 className="h-3 w-3" />
                 大屏预览
               </button>
+            )}
+            {url && (
               <a
                 href={url}
                 target="_blank"
@@ -142,24 +179,88 @@ export function MediaAssetRenderer({
                 style={{ color: 'var(--ab-accent)' }}
               >
                 <ExternalLink className="h-3 w-3" />
-                新标签
+                {kind === 'html' || kind === 'url' ? '新标签' : '打开'}
               </a>
-            </>
-          ) : (
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
-              style={{ color: 'var(--ab-accent)' }}
-            >
-              <ExternalLink className="h-3 w-3" />
-              打开
-            </a>
-          ))}
+            )}
+          </>
+        )}
       </div>
     </div>
   )
+
+  const renderFullscreenDialog = (body: ReactNode) => {
+    if (!fullscreenOpen) {
+      return null
+    }
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+        style={{ background: 'rgba(0, 0, 0, 0.56)' }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setFullscreenOpen(false)
+          }
+        }}
+      >
+        <div
+          className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          <div
+            className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-semibold" style={{ color: 'var(--ab-text)' }}>
+                {label}
+              </span>
+              <span
+                className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-muted)',
+                }}
+              >
+                {mediaKindBadgeLabel(kind)}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              {url && (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:underline"
+                  style={{ color: 'var(--ab-accent)' }}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  新标签打开
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setFullscreenOpen(false)}
+                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
+                style={{
+                  borderColor: 'var(--ab-control)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-text)',
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+                关闭 (Esc)
+              </button>
+            </div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{body}</div>
+        </div>
+      </div>
+    )
+  }
 
   if (kind === 'image') {
     return (
@@ -242,137 +343,269 @@ export function MediaAssetRenderer({
             />
           </div>
         </div>
-        {htmlExpanded && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={label}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
-            style={{ background: 'rgba(0, 0, 0, 0.56)' }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setHtmlExpanded(false)
-              }
-            }}
-          >
-            <div
-              className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-            >
-              <div
-                className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-semibold" style={{ color: 'var(--ab-text)' }}>
-                    {label}
-                  </span>
-                  <span
-                    className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
-                    style={{
-                      borderColor: 'var(--ab-border)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-muted)',
-                    }}
-                  >
-                    {mediaKindBadgeLabel(kind)}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  {url && (
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 hover:underline"
-                      style={{ color: 'var(--ab-accent)' }}
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      新标签打开
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setHtmlExpanded(false)}
-                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
-                    style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    关闭 (Esc)
-                  </button>
-                </div>
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col">
-                <PrototypeFrame
-                  item={syntheticItem}
-                  candidate={syntheticCand}
-                  canvasTone={canvasTone}
-                  compact={false}
-                  showViewportBar={true}
-                />
-              </div>
-            </div>
-          </div>
+        {renderFullscreenDialog(
+          <PrototypeFrame
+            item={syntheticItem}
+            candidate={syntheticCand}
+            canvasTone={canvasTone}
+            compact={false}
+            showViewportBar={true}
+          />,
         )}
       </>
     )
   }
 
   if (kind === 'markdown') {
-    return (
-      <div
-        className="overflow-hidden rounded-xl border"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-      >
-        {headerBar}
-        <div className="p-4">
-          {loadingText ? (
-            <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-              正在加载 Markdown 内容…
-            </div>
-          ) : textError ? (
-            <div className="text-xs" style={{ color: 'var(--ab-negative)' }}>
-              {textError}
-            </div>
-          ) : (
-            <MarkdownView content={textContent} />
-          )}
-        </div>
+    const mdBody = loadingText ? (
+      <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+        正在加载 Markdown 内容…
       </div>
+    ) : textError ? (
+      <div className="text-xs" style={{ color: 'var(--ab-negative)' }}>
+        {textError}
+      </div>
+    ) : (
+      <MarkdownView content={textContent} />
+    )
+    return (
+      <>
+        <div
+          className={
+            fillHeight
+              ? 'flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+              : 'overflow-hidden rounded-xl border'
+          }
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          {headerBar}
+          <div className={fillHeight ? 'min-h-0 flex-1 overflow-auto p-4' : 'max-h-[540px] overflow-auto p-4'}>
+            {mdBody}
+          </div>
+        </div>
+        {renderFullscreenDialog(<div className="min-h-0 flex-1 overflow-auto p-6">{mdBody}</div>)}
+      </>
     )
   }
 
   if (kind === 'code') {
+    const filenameHint = asset.label || asset.ref
+    const renderCodeBody = (isFull: boolean) =>
+      loadingText ? (
+        <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+          正在加载代码片段…
+        </div>
+      ) : textError ? (
+        <div className="p-4 text-xs" style={{ color: 'var(--ab-negative)' }}>
+          {textError}
+        </div>
+      ) : (
+        <Suspense fallback={<ViewerLoadingFallback label="正在按需加载代码高亮引擎…" />}>
+          <LazyCodeViewer
+            content={textContent}
+            filename={filenameHint}
+            mime={asset.mime}
+            compact={isFull ? false : compact}
+            fillHeight={isFull || fillHeight}
+          />
+        </Suspense>
+      )
+
+    return (
+      <>
+        <div
+          className={
+            fillHeight
+              ? 'flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+              : 'overflow-hidden rounded-xl border'
+          }
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          {headerBar}
+          <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+            {renderCodeBody(false)}
+          </div>
+        </div>
+        {renderFullscreenDialog(renderCodeBody(true))}
+      </>
+    )
+  }
+
+  if (kind === 'pdf') {
+    const renderPdfBody = (isFull: boolean) =>
+      url ? (
+        <iframe
+          src={url}
+          title={label}
+          className={
+            isFull || fillHeight
+              ? 'h-full min-h-[420px] w-full flex-1 border-0'
+              : compact
+                ? 'h-[300px] w-full border-0'
+                : 'h-[560px] w-full border-0'
+          }
+          style={{ background: '#ffffff' }}
+        />
+      ) : (
+        <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+          PDF 地址不可用
+        </div>
+      )
+
+    return (
+      <>
+        <div
+          className={
+            fillHeight
+              ? 'flex min-h-[380px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+              : 'overflow-hidden rounded-xl border'
+          }
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          {headerBar}
+          <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+            {renderPdfBody(false)}
+          </div>
+        </div>
+        {renderFullscreenDialog(renderPdfBody(true))}
+      </>
+    )
+  }
+
+  if (kind === 'table') {
+    const filenameHint = asset.label || asset.ref
+    const inlineContent = asset.ref_type === 'inline' ? asset.content : undefined
+    const renderTableBody = (isFull: boolean) => (
+      <Suspense fallback={<ViewerLoadingFallback label="正在按需加载表格查看器…" />}>
+        <LazyTableViewer
+          url={url}
+          filename={filenameHint}
+          mime={asset.mime}
+          inlineContent={inlineContent}
+          compact={isFull ? false : compact}
+          fillHeight={isFull || fillHeight}
+        />
+      </Suspense>
+    )
+
+    return (
+      <>
+        <div
+          className={
+            fillHeight
+              ? 'flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+              : 'overflow-hidden rounded-xl border'
+          }
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          {headerBar}
+          <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+            {renderTableBody(false)}
+          </div>
+        </div>
+        {renderFullscreenDialog(renderTableBody(true))}
+      </>
+    )
+  }
+
+  if (kind === 'office') {
+    const filenameHint = asset.label || asset.ref
+    const subkind = detectOfficeSubkind(filenameHint, asset.mime)
+    if (subkind === 'docx' && url) {
+      const renderDocx = (isFull: boolean) => (
+        <Suspense fallback={<ViewerLoadingFallback label="正在按需加载 Word (.docx) 渲染引擎…" />}>
+          <LazyDocxViewer url={url} compact={isFull ? false : compact} fillHeight={isFull || fillHeight} />
+        </Suspense>
+      )
+      return (
+        <>
+          <div
+            className={
+              fillHeight
+                ? 'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+                : 'overflow-hidden rounded-xl border'
+            }
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          >
+            {headerBar}
+            <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+              {renderDocx(false)}
+            </div>
+          </div>
+          {renderFullscreenDialog(renderDocx(true))}
+        </>
+      )
+    }
+
+    if (subkind === 'pptx' && url) {
+      const renderPptx = (isFull: boolean) => (
+        <Suspense fallback={<ViewerLoadingFallback label="正在按需加载演示文稿 (.pptx) 解析引擎…" />}>
+          <LazyPptxViewer url={url} compact={isFull ? false : compact} fillHeight={isFull || fillHeight} />
+        </Suspense>
+      )
+      return (
+        <>
+          <div
+            className={
+              fillHeight
+                ? 'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+                : 'overflow-hidden rounded-xl border'
+            }
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          >
+            {headerBar}
+            <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+              {renderPptx(false)}
+            </div>
+          </div>
+          {renderFullscreenDialog(renderPptx(true))}
+        </>
+      )
+    }
+
     return (
       <div
         className="overflow-hidden rounded-xl border"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
       >
         {headerBar}
-        <div className="p-3">
-          {loadingText ? (
-            <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
-              正在加载代码片段…
-            </div>
-          ) : textError ? (
-            <div className="text-xs" style={{ color: 'var(--ab-negative)' }}>
-              {textError}
-            </div>
-          ) : (
-            <pre
-              className="font-mono-tabular max-h-80 overflow-auto rounded-lg border p-3 text-xs leading-relaxed"
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border"
               style={{
                 borderColor: 'var(--ab-border)',
+                background: 'var(--ab-raised)',
+                color: 'var(--ab-accent)',
+              }}
+            >
+              <FileText className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium" style={{ color: 'var(--ab-text)' }}>
+                {label}
+              </div>
+              <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+                旧版二进制 Office 文档（.doc / .ppt）暂不支持纯浏览器直渲，建议下载或转为 .docx / .pptx / .pdf。
+              </div>
+            </div>
+          </div>
+          {url && (
+            <a
+              href={url}
+              download={label}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--ab-control)',
                 background: 'var(--ab-raised)',
                 color: 'var(--ab-text)',
               }}
             >
-              <code>{textContent}</code>
-            </pre>
+              <Download className="h-3.5 w-3.5" />
+              下载文件
+            </a>
           )}
         </div>
       </div>

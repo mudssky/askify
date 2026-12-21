@@ -187,6 +187,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PUT /api/preferences", s.handlePutPreferences)
 	s.mux.HandleFunc("PATCH /api/preferences", s.handlePatchPreferences)
 
+	// 统一产物管理中心（独立非阻塞直推 + 审阅/提问自动归集 + 按 blob_id 去重聚合与多维筛选）。
+	s.mux.HandleFunc("GET /api/artifacts", s.handleListArtifacts)
+	s.mux.HandleFunc("POST /api/artifacts", s.handleCreateArtifact)
+	s.mux.HandleFunc("GET /api/artifacts/{id}", s.handleGetArtifact)
+	s.mux.HandleFunc("PATCH /api/artifacts/{id}", s.handleUpdateArtifact)
+	s.mux.HandleFunc("DELETE /api/artifacts/{id}", s.handleDeleteArtifact)
+
 	// 上传资产通道（支持 S3/RustFS 预签名直传、服务端本地目录上传与受控读取）。
 	s.mux.HandleFunc("POST /api/blobs/presign", s.handleBlobPresign)
 	s.mux.HandleFunc("POST /api/blobs/complete", s.handleBlobComplete)

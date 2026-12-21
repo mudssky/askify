@@ -43,10 +43,28 @@ export function uploadedBlobToMediaAsset(meta: UploadedBlobMeta, fallbackName?: 
     kind = 'markdown'
   } else if (mime.includes('text/html') || /\.(html?|htm)$/i.test(lowerName)) {
     kind = 'html'
+  } else if (mime === 'application/pdf' || /\.pdf$/i.test(lowerName)) {
+    kind = 'pdf'
+  } else if (
+    mime === 'text/csv' ||
+    mime === 'text/tab-separated-values' ||
+    mime.includes('spreadsheetml') ||
+    mime.includes('ms-excel') ||
+    /\.(csv|tsv|xlsx|xls)$/i.test(lowerName)
+  ) {
+    kind = 'table'
+  } else if (
+    mime.includes('wordprocessingml') ||
+    mime.includes('msword') ||
+    mime.includes('presentationml') ||
+    mime.includes('ms-powerpoint') ||
+    /\.(docx|doc|pptx|ppt)$/i.test(lowerName)
+  ) {
+    kind = 'office'
   } else if (mime.startsWith('model/') || /\.(glb|gltf|obj|stl|usdz)$/i.test(lowerName)) {
     kind = 'model'
   } else if (
-    /\.(go|ts|tsx|js|jsx|py|rs|json|ya?ml|toml|css|sql|sh|txt|log)$/i.test(lowerName) ||
+    /\.(go|ts|tsx|js|jsx|py|rs|json|ya?ml|toml|css|sql|sh|diff|patch|txt|log)$/i.test(lowerName) ||
     mime.startsWith('text/')
   ) {
     kind = 'code'
@@ -525,6 +543,12 @@ export function mediaKindBadgeLabel(kind?: string): string {
       return 'Markdown'
     case 'code':
       return '代码'
+    case 'pdf':
+      return 'PDF'
+    case 'table':
+      return '表格'
+    case 'office':
+      return '文档'
     case 'video':
       return '视频'
     case 'audio':

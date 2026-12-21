@@ -66,6 +66,7 @@ interface AskCardProps {
   submitShortcut: SubmitShortcut
   isDesktopShell?: boolean
   canvasTone?: CanvasWellTone
+  initialQuestionId?: string | null
   onCanvasToneChange?: (tone: CanvasWellTone) => void
   onSubmit: (feedback: Feedback) => Promise<void>
   onComposingChange?: (composing: boolean) => void
@@ -77,6 +78,7 @@ export function AskCard({
   submitShortcut,
   isDesktopShell = false,
   canvasTone = 'auto',
+  initialQuestionId = null,
   onCanvasToneChange,
   onSubmit,
   onComposingChange,
@@ -117,14 +119,17 @@ export function AskCard({
     }
     const next = initAskSessionState(item)
     setAnswers(next.answers)
-    setQIndex(next.currentIndex)
+    const targetQIdx = initialQuestionId
+      ? next.questions.findIndex((q) => q.id === initialQuestionId)
+      : -1
+    setQIndex(targetQIdx >= 0 ? targetQIdx : next.currentIndex)
     setFocusedOptIndex(0)
     setCompareOpen(false)
     setPreviewImage(null)
     setRightPaneTab('media')
     setTimeoutPaused(Boolean(item.ask?.timeout_paused))
     pauseSentRef.current = null
-  }, [item.id, item.status, item.draft?.updated_at])
+  }, [item.id, item.status, item.draft?.updated_at, initialQuestionId])
 
   // 服务端通过 SSE 更新 timeout_paused 时同步前端状态
   useEffect(() => {

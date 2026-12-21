@@ -91,6 +91,9 @@ export type MediaKind =
   | 'html'
   | 'markdown'
   | 'code'
+  | 'pdf'
+  | 'table'
+  | 'office'
   | 'video'
   | 'audio'
   | 'model'
@@ -868,6 +871,135 @@ export interface UserPreferencesRecord {
   updated_at?: string
 }
 
+export type ArtifactSourceGroup = 'standalone' | 'review' | 'note'
+
+export type ArtifactAdoptionStatus = 'adopted' | 'rejected' | 'pending' | 'standalone'
+
+export type ArtifactSortOrder = 'newest' | 'oldest' | 'size_desc' | 'refs_desc'
+
+export interface StandaloneArtifact {
+  id: string
+  title: string
+  description?: string
+  kind: MediaKind | string
+  ref_type: RefType
+  ref?: string
+  content?: string
+  filename?: string
+  mime?: string
+  size?: number
+  project?: string
+  host?: string
+  source?: string
+  tags?: string[]
+  pinned?: boolean
+  meta?: Record<string, string>
+  created_at: string
+  updated_at: string
+  preview_url?: string
+  workbench_url?: string
+}
+
+export interface CreateArtifactPayload {
+  title: string
+  description?: string
+  kind?: MediaKind | string
+  ref_type?: RefType
+  ref?: string
+  content?: string
+  filename?: string
+  mime?: string
+  size?: number
+  project?: string
+  host?: string
+  source?: string
+  tags?: string[]
+  pinned?: boolean
+  meta?: Record<string, string>
+}
+
+export interface UpdateArtifactPayload {
+  title?: string
+  description?: string
+  tags?: string[]
+  pinned?: boolean
+  project?: string
+}
+
+export interface ArtifactReference {
+  occurrence_id: string
+  source_group: ArtifactSourceGroup | string
+  source_role: string
+  standalone_id?: string
+  item_id?: string
+  item_title?: string
+  item_kind?: ItemKind
+  item_status?: ItemStatus
+  question_id?: string
+  option_key?: string
+  decision?: ItemStatus
+  adopted: ArtifactAdoptionStatus | string
+  project?: string
+  host?: string
+  created_at: string
+}
+
+export interface ArtifactEntry {
+  id: string
+  dedup_key: string
+  standalone_id?: string
+  kind: MediaKind | string
+  title: string
+  description?: string
+  ref_type: RefType
+  ref?: string
+  asset_id?: string
+  blob_id?: string
+  content?: string
+  filename?: string
+  mime?: string
+  size?: number
+  preview_url?: string
+  project?: string
+  host?: string
+  source?: string
+  source_group: ArtifactSourceGroup | string
+  source_role: string
+  adopted: ArtifactAdoptionStatus | string
+  tags?: string[]
+  pinned?: boolean
+  primary_item_id?: string
+  primary_item_title?: string
+  question_id?: string
+  option_key?: string
+  reference_count: number
+  references: ArtifactReference[]
+  created_at: string
+  updated_at: string
+}
+
+export interface ArtifactFacetCount {
+  name: string
+  count: number
+}
+
+export interface ArtifactFacets {
+  total_all: number
+  total_bytes: number
+  by_kind: Record<string, number>
+  by_source_group: Record<string, number>
+  by_adopted: Record<string, number>
+  projects: ArtifactFacetCount[]
+  tags: ArtifactFacetCount[]
+}
+
+export interface ArtifactListResult {
+  artifacts: ArtifactEntry[]
+  total: number
+  dedup: boolean
+  facets: ArtifactFacets
+}
+
 export interface ServerEvent {
   type:
     | 'item.created'
@@ -877,11 +1009,16 @@ export interface ServerEvent {
     | 'workspace.updated'
     | 'notice.created'
     | 'task_source.sync_progress'
+    | 'artifact.created'
+    | 'artifact.updated'
+    | 'artifact.deleted'
   item?: Item
   mode?: ModeConfig
   preferences?: UserPreferencesRecord
   workspace?: WorkspaceUpdatePayload
   notice?: Notice
   sync_progress?: SyncProgressEvent
+  artifact?: StandaloneArtifact
+  artifact_id?: string
   timestamp: string
 }

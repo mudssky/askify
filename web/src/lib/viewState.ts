@@ -1,6 +1,6 @@
 import type { DesktopClientEvent } from './types'
 
-export type MainViewTab = 'workbench' | 'history' | 'workspaces' | 'settings'
+export type MainViewTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'settings'
 
 export const VIEW_STATE_STORAGE_KEY = 'agent-bench:view-state'
 
@@ -15,7 +15,13 @@ export interface SoftNavResolution {
 }
 
 function isMainViewTab(v: unknown): v is MainViewTab {
-  return v === 'workbench' || v === 'history' || v === 'workspaces' || v === 'settings'
+  return (
+    v === 'workbench' ||
+    v === 'history' ||
+    v === 'artifacts' ||
+    v === 'workspaces' ||
+    v === 'settings'
+  )
 }
 
 /**

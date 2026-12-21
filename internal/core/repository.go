@@ -24,6 +24,12 @@ type Repository interface {
 	// UpsertUserPreferences 按 user_id 写入用户偏好（merge=true 时在顶层 JSON 对象做合并更新），
 	// 递增 version 并返回落盘后的最新记录。
 	UpsertUserPreferences(userID string, payload json.RawMessage, merge bool, now time.Time) (*UserPreferencesRecord, error)
+	// LoadAllArtifacts 加载全部独立直推产物记录。
+	LoadAllArtifacts() ([]*StandaloneArtifact, error)
+	// UpsertArtifact 原子写入或更新单条独立直推产物记录。
+	UpsertArtifact(artifact *StandaloneArtifact) error
+	// DeleteArtifact 删除单条独立直推产物记录（不存在返回 ErrNotFound）。
+	DeleteArtifact(id string) error
 	// Close 释放底层数据库连接资源。
 	Close() error
 }

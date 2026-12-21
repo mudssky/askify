@@ -4,6 +4,7 @@ import {
   Clock,
   FolderTree,
   Inbox,
+  Layers,
   Search,
   Settings,
   Sparkles,
@@ -117,6 +118,9 @@ import {
 } from './components/CelebrationFX'
 import { DecisionBar } from './components/DecisionBar'
 
+const LazyArtifactLibraryView = lazy(() =>
+  import('./components/ArtifactLibraryView').then((m) => ({ default: m.ArtifactLibraryView })),
+)
 const LazyCompareStage = lazy(() =>
   import('./components/CompareStage').then((m) => ({ default: m.CompareStage })),
 )
@@ -204,7 +208,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const initialMainTab = useMemo<MainTab>(
     () =>
       resolveInitialMainTab(
-        runtimeEnv.initialTab ?? (initialUrlRoute.wsId ? 'workspaces' : null),
+        runtimeEnv.initialTab ??
+          (initialUrlRoute.wsId
+            ? 'workspaces'
+            : initialUrlRoute.artifactId
+              ? 'artifacts'
+              : null),
         runtimeEnv.initialItemId,
         loadPersistedViewState(),
       ),
@@ -229,12 +238,29 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     subTab: initialUrlRoute.wsSub,
     seq: initialUrlRoute.wsId || initialUrlRoute.wsSub ? 1 : 0,
   })
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(
+    initialUrlRoute.artifactId ?? null,
+  )
+  const [artifactNavTarget, setArtifactNavTarget] = useState<{
+    artifactId: string | null
+    seq: number
+  }>({
+    artifactId: initialUrlRoute.artifactId ?? null,
+    seq: initialUrlRoute.artifactId ? 1 : 0,
+  })
+  const [artifactSyncTick, setArtifactSyncTick] = useState(0)
+  const [artifactTotal, setArtifactTotal] = useState(0)
+  const [askFocusTarget, setAskFocusTarget] = useState<{
+    itemId: string
+    questionId: string
+  } | null>(null)
   const [navHistory, setNavHistory] = useState<NavHistoryState>(() =>
     createNavHistory({
       tab: initialMainTab,
       itemId: initialMainTab === 'workbench' ? runtimeEnv.initialItemId : null,
       wsId: initialMainTab === 'workspaces' ? initialUrlRoute.wsId : undefined,
       wsSub: initialMainTab === 'workspaces' ? initialUrlRoute.wsSub : undefined,
+      artifactId: initialMainTab === 'artifacts' ? (initialUrlRoute.artifactId ?? null) : null,
     }),
   )
   const [backgroundSuspended, setBackgroundSuspended] = useState(false)
@@ -355,6 +381,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         subTab: route.wsSub,
         seq: prev.seq + 1,
       }))
+    } else if (route.tab === 'artifacts') {
+      const nextArtifactId = route.artifactId ?? null
+      setSelectedArtifactId(nextArtifactId)
+      setArtifactNavTarget((prev) => ({
+        artifactId: nextArtifactId,
+        seq: prev.seq + 1,
+      }))
     }
   }, [])
 
@@ -407,6 +440,32 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       const curHist = navHistoryRef.current
       const curEntry = curHist.entries[curHist.index]
       if (curEntry?.tab === 'workspaces' && !curEntry.wsId) {
+        setNavHistory((prev) => replaceNavHistory(prev, nextRoute))
+        syncBrowserUrl(nextRoute, true)
+      } else {
+        setNavHistory((prev) => pushNavHistory(prev, nextRoute))
+        syncBrowserUrl(nextRoute, false)
+      }
+    },
+    [syncBrowserUrl],
+  )
+
+  const handleArtifactRouteChange = useCallback(
+    (artifactId: string | null) => {
+      setSelectedArtifactId((prev) => (prev === artifactId ? prev : artifactId))
+      if (activeTabRef.current !== 'artifacts') {
+        return
+      }
+      const nextRoute: AppRoute = {
+        tab: 'artifacts',
+        artifactId,
+      }
+      const curHist = navHistoryRef.current
+      const curEntry = curHist.entries[curHist.index]
+      if (curEntry?.tab === 'artifacts' && (curEntry.artifactId ?? null) === artifactId) {
+        return
+      }
+      if (curEntry?.tab === 'artifacts' && !curEntry.artifactId && artifactId) {
         setNavHistory((prev) => replaceNavHistory(prev, nextRoute))
         syncBrowserUrl(nextRoute, true)
       } else {
@@ -1022,9 +1081,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           applyServerPreferencesRecord(ev.preferences)
           return
         }
+        if (
+          ev.type === 'artifact.created' ||
+          ev.type === 'artifact.updated' ||
+          ev.type === 'artifact.deleted'
+        ) {
+          setArtifactSyncTick((v) => v + 1)
+          return
+        }
         if ((ev.type === 'item.created' || ev.type === 'item.updated') && ev.item) {
           const incoming = ev.item
           setItems((prev) => upsertItem(prev, incoming, modeRef.current.queue))
+          setArtifactSyncTick((v) => v + 1)
 
           if (ev.type === 'item.updated' && incoming.status !== 'pending') {
             setIncomingToast((cur) => (cur?.id === incoming.id ? null : cur))
@@ -1185,8 +1253,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         wsSub: wsRoute.subTab,
       }
     }
+    if (activeTab === 'artifacts') {
+      return {
+        tab: 'artifacts',
+        artifactId: selectedArtifactId,
+      }
+    }
     return { tab: activeTab }
-  }, [activeTab, selectedId, wsRoute.wsId, wsRoute.subTab])
+  }, [activeTab, selectedId, wsRoute.wsId, wsRoute.subTab, selectedArtifactId])
 
   const resolvedWebLink = useMemo(
     () =>
@@ -1232,6 +1306,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       .then(() => {
         if (activeTabRef.current === 'workspaces') {
           setWorkspaceSyncTick((prev) => ({ version: prev.version + 1, workspaceIds: undefined }))
+        } else if (activeTabRef.current === 'artifacts') {
+          setArtifactSyncTick((v) => v + 1)
         }
         emitToast('已刷新最新数据', 'info')
       })
@@ -1302,6 +1378,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       }
       return segs
     }
+    if (activeTab === 'artifacts') {
+      const segs: BreadcrumbSegment[] = [
+        {
+          label: '产物库',
+          onClick: () => navigateToRoute({ tab: 'artifacts', artifactId: null }),
+        },
+      ]
+      if (selectedArtifactId) {
+        segs.push({ label: selectedArtifactId, mono: true })
+      }
+      return segs
+    }
     if (activeTab === 'workspaces') {
       const subLabel: Record<WorkspaceSubTab, string> = {
         tasks: '任务看板',
@@ -1327,7 +1415,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return segs
     }
     return [{ label: '路由与设置' }]
-  }, [activeTab, selectedItem, hostFilter, wsRoute, navigateToRoute])
+  }, [activeTab, selectedItem, hostFilter, wsRoute, selectedArtifactId, navigateToRoute])
 
   // 全局快捷键：Ctrl/Cmd+K 命令面板，Ctrl/Cmd+L 复制 Web 链接，Alt+←/→ 通用历史导航，
   // ? 快捷键面板，Q 队列抽屉，F 漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注框
@@ -1681,6 +1769,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <AskCard
           item={selectedItem}
+          initialQuestionId={
+            askFocusTarget?.itemId === selectedItem.id ? askFocusTarget.questionId : null
+          }
           submitting={submitting}
           submitShortcut={submitShortcut}
           isDesktopShell={isDesktopShell}
@@ -1823,6 +1914,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     })
   }
 
+  const handleJumpToArtifactItem = useCallback(
+    (itemId: string, questionId?: string) => {
+      setAskFocusTarget(questionId ? { itemId, questionId } : null)
+      navigateToRoute({ tab: 'workbench', itemId })
+      if (!itemsRef.current.some((it) => it.id === itemId)) {
+        void syncAll(false)
+      }
+    },
+    [navigateToRoute, syncAll],
+  )
+
   const handleToggleSound = () => {
     const nextEnabled = !soundSettings.enabled
     const next = { ...soundSettings, enabled: nextEnabled }
@@ -1896,6 +1998,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               [
                 ['workbench', '审阅比选', Inbox, pendingItems.length] as const,
                 ['history', '历史检索', Clock, items.length] as const,
+                ['artifacts', '产物库', Layers, artifactTotal] as const,
                 ...(workspaces.length > 0
                   ? ([['workspaces', '工作区观测', FolderTree, workspaces.length]] as const)
                   : []),
@@ -1914,6 +2017,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       itemId: tabKey === 'workbench' ? selectedId : null,
                       wsId: tabKey === 'workspaces' ? wsRoute.wsId : undefined,
                       wsSub: tabKey === 'workspaces' ? wsRoute.subTab : undefined,
+                      artifactId: tabKey === 'artifacts' ? selectedArtifactId : null,
                     })
                   }
                   className={`relative flex h-8.5 items-center rounded-md text-[0.93rem] transition-colors ${
@@ -2059,6 +2163,23 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 立即加载新版
               </button>
             </div>
+          )}
+
+          {activeTab === 'artifacts' && (
+            <Suspense fallback={<StageChunkFallback label="正在加载产物库…" />}>
+              <LazyArtifactLibraryView
+                externalArtifactId={artifactNavTarget.artifactId}
+                externalNavSeq={artifactNavTarget.seq}
+                syncVersion={artifactSyncTick}
+                isDesktopShell={isDesktopShell}
+                desktopStatus={desktopStatus}
+                canvasTone={canvasTone}
+                onCanvasToneChange={setCanvasTone}
+                onSelectArtifactRoute={handleArtifactRouteChange}
+                onJumpToItem={handleJumpToArtifactItem}
+                onTotalChange={setArtifactTotal}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'workspaces' && (

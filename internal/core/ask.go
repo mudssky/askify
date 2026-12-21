@@ -216,7 +216,7 @@ func (a *AskSpec) EffectiveQuestions(fallbackTitle string) []AskQuestion {
 func InferMediaKind(explicitKind, mime, refOrName string, refType RefType) string {
 	k := strings.ToLower(strings.TrimSpace(explicitKind))
 	switch k {
-	case "image", "html", "markdown", "code", "video", "audio", "model", "url", "file":
+	case "image", "html", "markdown", "code", "pdf", "table", "office", "video", "audio", "model", "url", "file":
 		return k
 	case "md":
 		return "markdown"
@@ -224,6 +224,10 @@ func InferMediaKind(explicitKind, mime, refOrName string, refType RefType) strin
 		return "image"
 	case "3d", "glb", "gltf":
 		return "model"
+	case "csv", "tsv", "excel", "xlsx", "xls", "spreadsheet":
+		return "table"
+	case "word", "docx", "doc", "ppt", "pptx", "slides", "document":
+		return "office"
 	}
 	m := strings.ToLower(strings.TrimSpace(mime))
 	switch {
@@ -237,6 +241,14 @@ func InferMediaKind(explicitKind, mime, refOrName string, refType RefType) strin
 		return "html"
 	case strings.Contains(m, "markdown"):
 		return "markdown"
+	case strings.Contains(m, "application/pdf"):
+		return "pdf"
+	case strings.Contains(m, "text/csv") || strings.Contains(m, "text/tab-separated-values") ||
+		strings.Contains(m, "spreadsheetml") || strings.Contains(m, "ms-excel"):
+		return "table"
+	case strings.Contains(m, "wordprocessingml") || strings.Contains(m, "msword") ||
+		strings.Contains(m, "presentationml") || strings.Contains(m, "ms-powerpoint"):
+		return "office"
 	case strings.HasPrefix(m, "model/"):
 		return "model"
 	}
@@ -248,13 +260,19 @@ func InferMediaKind(explicitKind, mime, refOrName string, refType RefType) strin
 		return "html"
 	case ".md", ".markdown", ".mdx":
 		return "markdown"
+	case ".pdf":
+		return "pdf"
+	case ".csv", ".tsv", ".xlsx", ".xls":
+		return "table"
+	case ".docx", ".doc", ".pptx", ".ppt":
+		return "office"
 	case ".mp4", ".webm", ".mov", ".m4v", ".ogv":
 		return "video"
 	case ".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac":
 		return "audio"
 	case ".glb", ".gltf", ".obj", ".stl", ".usdz":
 		return "model"
-	case ".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs", ".json", ".yaml", ".yml", ".toml", ".css", ".sql", ".sh":
+	case ".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs", ".json", ".yaml", ".yml", ".toml", ".css", ".sql", ".sh", ".diff", ".patch":
 		return "code"
 	}
 	if refType == RefURL {
