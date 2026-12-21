@@ -3,7 +3,7 @@
   "name": "image-annotation-boxes",
   "title": "图片与截图画框批注：拖拽框选、序号标注与结构化坐标回传 Agent",
   "description": "在审阅台图片预览、灯箱与 1v1 对比视图中支持直接拖拽画框标序号（1/2/3）并为每个区域填写修改意见，提交回执时将结构化坐标列表及可选合成标注图一并回传给 Agent",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

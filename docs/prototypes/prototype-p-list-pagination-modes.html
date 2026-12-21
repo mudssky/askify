@@ -1,0 +1,1333 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sheet">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prototype P · Askify 长列表分页与桌面滚动加载方案对比</title>
+  <style>
+    :root, [data-theme="sheet"] {
+      --bg-ground: #f3f5f4;
+      --bg-surface: #ffffff;
+      --bg-raised: #f8faf9;
+      --bg-well: #eef2f0;
+      --text: #18221e;
+      --muted: #5c6c65;
+      --border: #dde4e0;
+      --rule: #e9eeeb;
+      --control: #cdd7d2;
+      --accent: #1d6b57;
+      --accent-soft: #e6f3ef;
+      --accent-fg: #ffffff;
+      --warn: #b77213;
+      --warn-soft: #fdf4e3;
+      --danger: #d64545;
+      --danger-soft: #fdecec;
+      --shadow: 0 10px 28px rgba(17, 29, 24, 0.08);
+    }
+    [data-theme="sepia"] {
+      --bg-ground: #efe9dc;
+      --bg-surface: #fbf8f1;
+      --bg-raised: #f4efe3;
+      --bg-well: #e9e1d1;
+      --text: #2a241b;
+      --muted: #6c6151;
+      --border: #dfd5c3;
+      --rule: #eae2d3;
+      --control: #cfc2ac;
+      --accent: #246a57;
+      --accent-soft: #e4f0ea;
+      --accent-fg: #ffffff;
+      --warn: #b57214;
+      --warn-soft: #f9efd9;
+      --danger: #c7413b;
+      --danger-soft: #fae9e7;
+      --shadow: 0 10px 28px rgba(42, 36, 27, 0.10);
+    }
+    [data-theme="darkroom"] {
+      --bg-ground: #0e1114;
+      --bg-surface: #151a1f;
+      --bg-raised: #1c2229;
+      --bg-well: #0b0e11;
+      --text: #e7eeea;
+      --muted: #93a39b;
+      --border: #28313a;
+      --rule: #202830;
+      --control: #36424d;
+      --accent: #38a88a;
+      --accent-soft: rgba(56, 168, 138, 0.16);
+      --accent-fg: #0b1411;
+      --warn: #e9a93b;
+      --warn-soft: rgba(233, 169, 59, 0.16);
+      --danger: #f06565;
+      --danger-soft: rgba(240, 101, 101, 0.16);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: "IBM Plex Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-ground);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    .mono { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* 顶部原型控制条 */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .topbar-left, .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      margin-right: 4px;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      background: var(--accent);
+    }
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, color 0.14s;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+    }
+    .seg-btn.subtle.active {
+      background: var(--bg-surface);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    /* 方案说明条 */
+    .scheme-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--bg-raised);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .scheme-banner-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .badge-muted {
+      background: var(--bg-surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      font-weight: 500;
+    }
+    .badge-warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .badge-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    /* 工具筛选栏 */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .toolbar-left, .toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .search-input {
+      height: 30px;
+      width: 240px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--control);
+      background: var(--bg-raised);
+      font-size: 12px;
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--accent);
+      background: var(--bg-surface);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--control);
+      background: var(--bg-surface);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .btn-accent {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+    }
+    .btn-accent:hover:not(:disabled) {
+      color: var(--accent-fg);
+      opacity: 0.92;
+    }
+    .select {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* 主工作区双栏 */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .list-pane {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg-well);
+      overflow: hidden;
+    }
+    .compare-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--accent-soft);
+      border-bottom: 1px solid var(--accent);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .compare-bar.show { display: flex; }
+    .compare-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-size: 11px;
+    }
+    .chip button {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .scroll-viewport {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      position: relative;
+    }
+
+    /* 画廊卡片网格 */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.14s, transform 0.14s, box-shadow 0.14s;
+      display: flex;
+      flex-direction: column;
+    }
+    .card:hover {
+      border-color: var(--control);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+    .card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .card-thumb {
+      height: 116px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      border-bottom: 1px solid var(--rule);
+      overflow: hidden;
+    }
+    .thumb-art {
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border: 1px solid rgba(0,0,0,0.06);
+    }
+    .thumb-bars {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .thumb-bars span {
+      height: 6px;
+      border-radius: 3px;
+      background: currentColor;
+      opacity: 0.25;
+    }
+    .card-check {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      border: 1px solid var(--control);
+      background: var(--bg-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 2;
+    }
+    .card-check.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+    .card-body {
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .card-title {
+      font-weight: 600;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* 明细表格 & 日志表格 */
+    .table-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12px;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg-raised);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11.5px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody tr {
+      border-bottom: 1px solid var(--rule);
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg-raised); }
+    tbody tr.selected { background: var(--accent-soft); }
+    tbody td {
+      padding: 8px 10px;
+      white-space: nowrap;
+    }
+    td.title-col {
+      white-space: normal;
+      max-width: 300px;
+    }
+    .row-check {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid var(--control);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      vertical-align: middle;
+    }
+    .row-check.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+    .kind-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    /* 自动续载哨兵提示 */
+    .sentinel-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    /* 底部固定状态/分页栏 */
+    .footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .footer-left, .footer-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .perf-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text);
+    }
+    .perf-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--accent);
+    }
+    .page-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .pg-btn {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pg-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .pg-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .pg-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .jump-input {
+      width: 48px;
+      height: 28px;
+      padding: 0 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      text-align: center;
+      font-size: 12px;
+      outline: none;
+    }
+    .jump-input:focus { border-color: var(--accent); }
+
+    /* 右侧预览检查器 */
+    .inspector {
+      width: 310px;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 14px;
+      gap: 12px;
+    }
+    @media (max-width: 920px) {
+      .inspector { display: none; }
+    }
+    .ins-preview {
+      height: 150px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+    .ins-kv {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 6px 8px;
+      font-size: 12px;
+    }
+    .ins-k { color: var(--muted); }
+    .ins-v { font-weight: 500; word-break: break-all; }
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg-raised);
+      font-size: 11px;
+      font-family: ui-monospace, monospace;
+    }
+    .pro-con {
+      border-top: 1px solid var(--rule);
+      padding-top: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pro-con strong { color: var(--text); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- 顶部切换：三套方案 + 主题 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand"><span class="brand-dot"></span>Prototype P · 长列表加载与分页方案对比</div>
+      <div class="seg" role="tablist" aria-label="方案切换">
+        <button class="seg-btn active" data-scheme="A">方案 A · 自动续载桌面流</button>
+        <button class="seg-btn" data-scheme="B">方案 B · 底部固定分页器</button>
+        <button class="seg-btn" data-scheme="C">方案 C · 画廊续载 + 表格分页（推荐）</button>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="seg" aria-label="模拟数据规模">
+        <button class="seg-btn subtle active" data-scale="186">常规 186 条</button>
+        <button class="seg-btn subtle" data-scale="2400">压测 2,400 条</button>
+      </div>
+      <div class="seg" aria-label="主题切换">
+        <button class="seg-btn subtle active" data-theme-btn="sheet">纸面</button>
+        <button class="seg-btn subtle" data-theme-btn="sepia">暖纸</button>
+        <button class="seg-btn subtle" data-theme-btn="darkroom">暗房</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 当前方案说明条 -->
+  <div class="scheme-banner">
+    <div class="scheme-banner-main">
+      <span class="badge" id="scheme-active-tag">当前生效：自动续载 + 虚拟视口</span>
+      <span id="scheme-desc">滚轮一路向下自动续载下一批，键盘 ↑ / ↓ 连续预览不撞页墙；压测 2,400 条时启用虚拟窗口，DOM 节点始终恒定。</span>
+    </div>
+    <span class="badge badge-muted">试试：滚轮翻看 / 切换画廊与表格 / 切 2,400 条看 DOM 数 / 键盘 ↑↓</span>
+  </div>
+
+  <!-- 视图与筛选条 -->
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <div class="seg" aria-label="模拟视图">
+        <button class="seg-btn subtle active" data-view="gallery">产物画廊</button>
+        <button class="seg-btn subtle" data-view="table">产物明细表</button>
+        <button class="seg-btn subtle" data-view="telemetry">Telemetry 日志表</button>
+      </div>
+      <input id="search-input" class="search-input" type="search" placeholder="筛选名称、项目、类型或事件…" />
+    </div>
+    <div class="toolbar-right">
+      <span class="mono" style="color:var(--muted); font-size:11.5px;" id="match-summary">共 186 条匹配</span>
+    </div>
+  </div>
+
+  <!-- 跨条目对比提示条 -->
+  <div class="compare-bar" id="compare-bar">
+    <div class="compare-chips" id="compare-chips"></div>
+    <button class="btn" id="clear-compare-btn" style="height:24px; font-size:11px;">清空勾选</button>
+  </div>
+
+  <!-- 主工作区 -->
+  <div class="workspace">
+    <section class="list-pane">
+      <div class="scroll-viewport" id="scroll-viewport"></div>
+      <footer class="footer-bar" id="footer-bar"></footer>
+    </section>
+
+    <aside class="inspector" id="inspector"></aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const KINDS = [
+    { id: 'image', label: '图片', bg: 'linear-gradient(135deg, #e3f2ed, #cde7df)', fg: '#155746' },
+    { id: 'html', label: '原型', bg: 'linear-gradient(135deg, #e7effb, #d2e2fa)', fg: '#1d4c8c' },
+    { id: 'markdown', label: '文档', bg: 'linear-gradient(135deg, #f5efe4, #eadec8)', fg: '#78541c' },
+    { id: 'table', label: '表格', bg: 'linear-gradient(135deg, #efe8fa, #dfd2f6)', fg: '#53308a' },
+  ];
+  const PROJECTS = ['askify', 'lifeops', 'sitehub', 'demo-atlas', 'cli-telemetry'];
+  const ACTIONS = ['mcp.ask', 'mcp.review', 'artifact.push', 'workspace.sync', 'builtin.task_update'];
+  const ADOPTS = [
+    { id: 'adopted', label: '已采纳', cls: 'badge' },
+    { id: 'final', label: '定稿', cls: 'badge' },
+    { id: 'pending', label: '待审', cls: 'badge badge-warn' },
+    { id: 'standalone', label: '直推', cls: 'badge badge-muted' },
+  ];
+  const TITLES = [
+    '图片画框批注 · 方案 A 侧栏原型',
+    '顶栏 40px 无边框合一与导航栈截图',
+    '产物中心跨条目卷帘对比视图',
+    'v0.3 路线图里程碑大纲与进度矩阵',
+    '内置工作区任务详情多文档抽屉',
+    '桌面弹窗紧凑宽度与键盘焦点测试',
+    '暗房主题对比度与色板 Token 体检',
+    'SQLite FTS5 全文搜索延迟压测表',
+  ];
+
+  function generateDataset(count) {
+    const items = [];
+    const baseTs = new Date('2026-12-22T02:00:00Z').getTime();
+    for (let i = 0; i < count; i++) {
+      const k = KINDS[i % KINDS.length];
+      const proj = PROJECTS[i % PROJECTS.length];
+      const adopt = ADOPTS[i % ADOPTS.length];
+      const action = ACTIONS[i % ACTIONS.length];
+      const titleBase = TITLES[i % TITLES.length];
+      const ok = i % 11 !== 0;
+      const ms = 18 + ((i * 37) % 420);
+      const kb = 24 + ((i * 173) % 2400);
+      const dt = new Date(baseTs - i * 19 * 60 * 1000);
+      const timeStr = `${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+      items.push({
+        id: `art-${String(count - i).padStart(4, '0')}`,
+        seq: i + 1,
+        title: `#${count - i} ${titleBase}`,
+        filename: `${k.id}_${String(count - i).padStart(4, '0')}.${k.id === 'image' ? 'png' : k.id === 'html' ? 'html' : k.id === 'markdown' ? 'md' : 'csv'}`,
+        kind: k,
+        project: proj,
+        adopt,
+        action,
+        ok,
+        durationMs: ms,
+        sizeLabel: kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`,
+        timeStr,
+      });
+    }
+    return items;
+  }
+
+  const state = {
+    scheme: 'A',          // A | B | C
+    view: 'gallery',      // gallery | table | telemetry
+    scale: 186,           // 186 | 2400
+    query: '',
+    dataset: generateDataset(186),
+    filtered: [],
+    selectedId: null,
+    compareIds: [],
+    // 分页器状态 (方案 B / C-table)
+    page: 1,
+    pageSize: 24,
+    // 自动续载状态 (方案 A / C-gallery)
+    batchSize: 24,
+    loadedCount: 36,
+    virtualEnabled: true,
+    renderedDomCount: 0,
+  };
+
+  const $viewport = document.getElementById('scroll-viewport');
+  const $footer = document.getElementById('footer-bar');
+  const $inspector = document.getElementById('inspector');
+  const $search = document.getElementById('search-input');
+  const $matchSummary = document.getElementById('match-summary');
+  const $schemeTag = document.getElementById('scheme-active-tag');
+  const $schemeDesc = document.getElementById('scheme-desc');
+  const $compareBar = document.getElementById('compare-bar');
+  const $compareChips = document.getElementById('compare-chips');
+
+  function effectiveMode() {
+    if (state.scheme === 'A') return 'infinite';
+    if (state.scheme === 'B') return 'pagination';
+    return state.view === 'gallery' ? 'infinite' : 'pagination';
+  }
+
+  function applyFilter() {
+    const q = state.query.trim().toLowerCase();
+    state.filtered = q
+      ? state.dataset.filter(it =>
+          it.title.toLowerCase().includes(q) ||
+          it.project.toLowerCase().includes(q) ||
+          it.kind.label.toLowerCase().includes(q) ||
+          it.action.toLowerCase().includes(q) ||
+          it.id.toLowerCase().includes(q)
+        )
+      : state.dataset;
+
+    state.page = 1;
+    state.loadedCount = Math.min(state.filtered.length, Math.max(state.batchSize, 36));
+    if (!state.selectedId || !state.filtered.some(it => it.id === state.selectedId)) {
+      state.selectedId = state.filtered[0]?.id ?? null;
+    }
+    $matchSummary.textContent = `共 ${state.filtered.length.toLocaleString()} 条匹配`;
+  }
+
+  function buildPaginationTokens(current, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const out = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    if (start > 2) out.push('…');
+    for (let p = start; p <= end; p++) out.push(p);
+    if (end < total - 1) out.push('…');
+    out.push(total);
+    return out;
+  }
+
+  function updateBanner() {
+    const mode = effectiveMode();
+    if (state.scheme === 'A') {
+      $schemeTag.textContent = '方案 A 生效 · 自动续载 + 虚拟视口';
+      $schemeDesc.textContent = '所有视图统一走「滚到底自动续载」：零翻页打断、键盘 ↑ / ↓ 连续预览到底；大列表开启虚拟窗口保持 DOM 轻盈。';
+    } else if (state.scheme === 'B') {
+      $schemeTag.textContent = '方案 B 生效 · 底部固定经典分页器';
+      $schemeDesc.textContent = '所有视图统一走「底部固定页码分页」：每页 DOM 恒定可控、支持 12/24/48/100 档位与直跳页码，位置锚点清晰。';
+    } else {
+      if (mode === 'infinite') {
+        $schemeTag.textContent = '方案 C（当前画廊）· 自动续载桌面流';
+        $schemeDesc.textContent = '画廊偏视觉浏览，采用无感自动续载（像 Eagle/Finder 一路滚着挑图）；切到「产物明细表」或「Telemetry 日志表」会自动切换为固定分页器！';
+      } else {
+        $schemeTag.textContent = '方案 C（当前表格/日志）· 底部固定分页器';
+        $schemeDesc.textContent = '明细表与调用日志偏结构化核对，自动采用底部固定分页器（像 TablePlus）；切回「产物画廊」则恢复无感自动续载！';
+      }
+    }
+  }
+
+  function renderCompareBar() {
+    if (state.compareIds.length === 0) {
+      $compareBar.classList.remove('show');
+      return;
+    }
+    $compareBar.classList.add('show');
+    const items = state.compareIds.map(id => state.dataset.find(x => x.id === id)).filter(Boolean);
+    $compareChips.innerHTML =
+      `<strong style="color:var(--accent)">跨条目已勾选 (${items.length}/4)：</strong>` +
+      items.map(it => `<span class="chip"><span>${it.id}</span><button data-remove-compare="${it.id}">×</button></span>`).join('') +
+      `<span style="color:var(--muted);font-size:11px;">（翻页或继续滚动勾选均会保留）</span>`;
+  }
+
+  function renderGalleryCards(items, prependSpacer = 0, appendSpacer = 0) {
+    let html = '';
+    if (prependSpacer > 0) html += `<div style="height:${prependSpacer}px"></div>`;
+    html += '<div class="gallery-grid">';
+    for (const it of items) {
+      const sel = it.id === state.selectedId ? ' selected' : '';
+      const chk = state.compareIds.includes(it.id);
+      html += `
+        <div class="card${sel}" data-select-id="${it.id}">
+          <div class="card-thumb" style="background:var(--bg-raised)">
+            <button type="button" class="card-check${chk ? ' checked' : ''}" data-toggle-compare="${it.id}" title="勾选对比">${chk ? '✓' : ''}</button>
+            <div class="thumb-art" style="background:${it.kind.bg};color:${it.kind.fg}">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;">
+                <span>${it.kind.label}</span>
+                <span class="mono" style="opacity:0.8">${it.id}</span>
+              </div>
+              <div class="thumb-bars">
+                <span style="width:45%"></span><span style="width:28%"></span><span style="width:18%"></span>
+              </div>
+              <div style="font-size:10.5px;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.filename}</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="card-title" title="${it.title}">${it.title}</div>
+            <div class="card-meta">
+              <span>${it.project} · ${it.sizeLabel}</span>
+              <span class="mono">${it.timeStr}</span>
+            </div>
+          </div>
+        </div>`;
+    }
+    html += '</div>';
+    if (appendSpacer > 0) html += `<div style="height:${appendSpacer}px"></div>`;
+    return html;
+  }
+
+  function renderArtifactTable(items, prependSpacer = 0, appendSpacer = 0) {
+    let rows = '';
+    if (prependSpacer > 0) rows += `<tr style="height:${prependSpacer}px"><td colspan="6" style="padding:0;border:0"></td></tr>`;
+    for (const it of items) {
+      const sel = it.id === state.selectedId ? ' selected' : '';
+      const chk = state.compareIds.includes(it.id);
+      rows += `
+        <tr class="${sel}" data-select-id="${it.id}">
+          <td style="width:40px;text-align:center;" data-toggle-compare="${it.id}">
+            <span class="row-check${chk ? ' checked' : ''}">${chk ? '✓' : ''}</span>
+          </td>
+          <td class="title-col">
+            <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:290px;">${it.title}</div>
+            <div class="mono" style="font-size:11px;color:var(--muted)">${it.filename}</div>
+          </td>
+          <td><span class="kind-pill">${it.kind.label}</span></td>
+          <td><span class="${it.adopt.cls}">${it.adopt.label}</span></td>
+          <td class="mono" style="color:var(--muted)">${it.project} · ${it.sizeLabel}</td>
+          <td class="mono" style="text-align:right;color:var(--muted)">${it.timeStr}</td>
+        </tr>`;
+    }
+    if (appendSpacer > 0) rows += `<tr style="height:${appendSpacer}px"><td colspan="6" style="padding:0;border:0"></td></tr>`;
+    return `
+      <div class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:40px;text-align:center;" aria-label="对比选择"></th>
+              <th>产物名称</th>
+              <th>类型</th>
+              <th>状态</th>
+              <th>项目 / 体积</th>
+              <th style="text-align:right;">时间</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderTelemetryTable(items, prependSpacer = 0, appendSpacer = 0) {
+    let rows = '';
+    if (prependSpacer > 0) rows += `<tr style="height:${prependSpacer}px"><td colspan="6" style="padding:0;border:0"></td></tr>`;
+    for (const it of items) {
+      const sel = it.id === state.selectedId ? ' selected' : '';
+      rows += `
+        <tr class="${sel}" data-select-id="${it.id}">
+          <td class="mono" style="color:var(--muted)">${it.timeStr}</td>
+          <td class="mono" style="font-weight:600;">${it.action}</td>
+          <td><span class="${it.ok ? 'badge' : 'badge badge-danger'}">${it.ok ? 'OK' : 'ERR'}</span></td>
+          <td class="mono" style="color:var(--muted)">${it.project}</td>
+          <td class="mono" style="color:var(--muted)">${it.durationMs} ms</td>
+          <td style="color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;">${it.title}</td>
+        </tr>`;
+    }
+    if (appendSpacer > 0) rows += `<tr style="height:${appendSpacer}px"><td colspan="6" style="padding:0;border:0"></td></tr>`;
+    return `
+      <div class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>调用动作</th>
+              <th>结果</th>
+              <th>工作区</th>
+              <th>耗时</th>
+              <th>关联摘要</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderMainList() {
+    updateBanner();
+    const mode = effectiveMode();
+    const total = state.filtered.length;
+
+    if (total === 0) {
+      state.renderedDomCount = 0;
+      $viewport.innerHTML = `<div style="padding:48px;text-align:center;color:var(--muted)">没有匹配当前筛选条件的记录</div>`;
+      renderFooter();
+      renderInspector();
+      return;
+    }
+
+    if (mode === 'pagination') {
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+      const start = (state.page - 1) * state.pageSize;
+      const slice = state.filtered.slice(start, start + state.pageSize);
+      state.renderedDomCount = slice.length;
+      if (state.view === 'gallery') {
+        $viewport.innerHTML = renderGalleryCards(slice);
+      } else if (state.view === 'table') {
+        $viewport.innerHTML = renderArtifactTable(slice);
+      } else {
+        $viewport.innerHTML = renderTelemetryTable(slice);
+      }
+    } else {
+      // 自动续载 + 可选虚拟视口窗口（当已加载数超过 80 条时启用轻量窗口，模拟虚拟列表效果）
+      const loadedSlice = state.filtered.slice(0, state.loadedCount);
+      let renderSlice = loadedSlice;
+      let topPad = 0;
+      let bottomPad = 0;
+
+      if (state.virtualEnabled && loadedSlice.length > 80) {
+        const scrollTop = $viewport.scrollTop;
+        const viewH = $viewport.clientHeight || 540;
+        if (state.view === 'gallery') {
+          const cols = Math.max(1, Math.floor(($viewport.clientWidth - 28) / 232));
+          const rowH = 186;
+          const totalRows = Math.ceil(loadedSlice.length / cols);
+          const startRow = Math.max(0, Math.floor(scrollTop / rowH) - 2);
+          const endRow = Math.min(totalRows, Math.ceil((scrollTop + viewH) / rowH) + 3);
+          renderSlice = loadedSlice.slice(startRow * cols, endRow * cols);
+          topPad = startRow * rowH;
+          bottomPad = Math.max(0, (totalRows - endRow) * rowH);
+        } else {
+          const rowH = state.view === 'table' ? 48 : 35;
+          const startIdx = Math.max(0, Math.floor(scrollTop / rowH) - 8);
+          const endIdx = Math.min(loadedSlice.length, Math.ceil((scrollTop + viewH) / rowH) + 10);
+          renderSlice = loadedSlice.slice(startIdx, endIdx);
+          topPad = startIdx * rowH;
+          bottomPad = Math.max(0, (loadedSlice.length - endIdx) * rowH);
+        }
+      }
+
+      state.renderedDomCount = renderSlice.length;
+      const contentHtml =
+        state.view === 'gallery'
+          ? renderGalleryCards(renderSlice, topPad, bottomPad)
+          : state.view === 'table'
+            ? renderArtifactTable(renderSlice, topPad, bottomPad)
+            : renderTelemetryTable(renderSlice, topPad, bottomPad);
+
+      const hasMore = state.loadedCount < total;
+      const sentinelHtml = hasMore
+        ? `<div class="sentinel-box" id="scroll-sentinel">
+            <span>滚到底自动续载下一批（每次 +${state.batchSize} 条）</span>
+            <button type="button" class="btn" id="manual-load-more" style="height:26px;font-size:11.5px;">立即加载下一批</button>
+          </div>`
+        : `<div class="sentinel-box">已到底部 · 全部 ${total.toLocaleString()} 条均已就绪</div>`;
+
+      $viewport.innerHTML = contentHtml + sentinelHtml;
+    }
+
+    renderFooter();
+    renderInspector();
+  }
+
+  function renderFooter() {
+    const mode = effectiveMode();
+    const total = state.filtered.length;
+    const perfHtml = `<span class="perf-pill mono" title="当前浏览器实际挂载的卡片/表格行 DOM 节点数"><span class="perf-dot"></span>DOM 节点：${state.renderedDomCount} / ${total.toLocaleString()}</span>`;
+
+    if (mode === 'pagination') {
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      const start = total === 0 ? 0 : (state.page - 1) * state.pageSize + 1;
+      const end = Math.min(total, state.page * state.pageSize);
+      const tokens = buildPaginationTokens(state.page, totalPages);
+
+      $footer.innerHTML = `
+        <div class="footer-left">
+          <span class="mono">第 ${start}–${end} 条，共 ${total.toLocaleString()} 条</span>
+          ${perfHtml}
+        </div>
+        <div class="footer-right">
+          <select class="select" id="page-size-select" aria-label="每页条数">
+            ${[12, 24, 48, 100].map(sz => `<option value="${sz}" ${sz === state.pageSize ? 'selected' : ''}>${sz} 条/页</option>`).join('')}
+          </select>
+          <div class="page-btns">
+            <button class="pg-btn" data-go-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>‹</button>
+            ${tokens.map(tk => typeof tk === 'number'
+              ? `<button class="pg-btn mono ${tk === state.page ? 'active' : ''}" data-go-page="${tk}">${tk}</button>`
+              : `<span style="padding:0 3px;">…</span>`
+            ).join('')}
+            <button class="pg-btn" data-go-page="${state.page + 1}" ${state.page >= totalPages ? 'disabled' : ''}>›</button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:4px;">
+            <span>跳至</span>
+            <input class="jump-input mono" id="jump-page-input" type="number" min="1" max="${totalPages}" value="${state.page}" />
+            <span>页</span>
+          </label>
+        </div>`;
+    } else {
+      const hasMore = state.loadedCount < total;
+      $footer.innerHTML = `
+        <div class="footer-left">
+          <span class="mono">已加载 ${Math.min(state.loadedCount, total).toLocaleString()} / ${total.toLocaleString()} 条</span>
+          ${perfHtml}
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="virtual-toggle" ${state.virtualEnabled ? 'checked' : ''} />
+            <span>大列表虚拟窗口</span>
+          </label>
+        </div>
+        <div class="footer-right">
+          <select class="select" id="batch-size-select" aria-label="每次续载条数">
+            ${[24, 48, 100].map(sz => `<option value="${sz}" ${sz === state.batchSize ? 'selected' : ''}>每次 +${sz} 条</option>`).join('')}
+          </select>
+          ${hasMore ? `<button class="btn" id="footer-load-more" style="height:28px;">续载下一批</button>` : ''}
+          <button class="btn" id="scroll-top-btn" style="height:28px;">↑ 回顶部</button>
+        </div>`;
+    }
+  }
+
+  function renderInspector() {
+    const it = state.filtered.find(x => x.id === state.selectedId);
+    const mode = effectiveMode();
+    const notes = {
+      A: [
+        '<strong>优势：</strong>滚轮与 <span class="kbd">↑</span> <span class="kbd">↓</span> 一路丝滑到底、零页墙打断，最接近 Linear / Eagle / Finder 的桌面手感；配合虚拟窗口，2,400 条也仅渲染 ~20 个 DOM。',
+        '<strong>注意点：</strong>定位到很久以前的记录主要依赖搜索 / 时间筛选，而不是记“第几页”。',
+      ],
+      B: [
+        '<strong>优势：</strong>每页 DOM 严格恒定，无需复杂虚拟滚动高度计算；排查 Telemetry 日志或逐页审计产物时，页码与总数锚点非常踏实。',
+        '<strong>注意点：</strong>画廊模式下翻页会有轻微断层感。',
+      ],
+      C: [
+        '<strong>优势：</strong>画廊按「看图选片」心智走无感自动续载，表格和日志按「核对检索」心智走底部固定分页器，两头都顺手。',
+        '<strong>注意点：</strong>前端维护两套底栏状态（但我们后端接口都是同一套 <span class="mono">limit/offset</span>，成本极低）。',
+      ],
+    }[state.scheme];
+
+    if (!it) {
+      $inspector.innerHTML = `<div style="color:var(--muted)">暂无选中项</div>`;
+      return;
+    }
+
+    $inspector.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="font-weight:700;font-size:13px;">右侧检查器</span>
+        <span class="badge badge-muted">${mode === 'infinite' ? '连续滚动流' : '页码分页模式'}</span>
+      </div>
+      <div class="ins-preview" style="background:${it.kind.bg};color:${it.kind.fg}">
+        <div style="display:flex;justify-content:space-between;font-weight:700;font-size:12px;">
+          <span>${it.kind.label}预览</span>
+          <span class="mono">${it.id}</span>
+        </div>
+        <div style="font-size:13px;font-weight:700;line-height:1.4">${it.title}</div>
+        <div class="mono" style="font-size:11px;opacity:0.85">${it.filename} · ${it.sizeLabel}</div>
+      </div>
+      <div class="ins-kv">
+        <span class="ins-k">所属项目</span><span class="ins-v mono">${it.project}</span>
+        <span class="ins-k">状态</span><span class="ins-v"><span class="${it.adopt.cls}">${it.adopt.label}</span></span>
+        <span class="ins-k">调用动作</span><span class="ins-v mono">${it.action} (${it.durationMs}ms)</span>
+        <span class="ins-k">创建时间</span><span class="ins-v mono">${it.timeStr}</span>
+        <span class="ins-k">键盘体验</span><span class="ins-v">按 <span class="kbd">↑</span> / <span class="kbd">↓</span> 快速切下一条</span>
+      </div>
+      <div class="pro-con">
+        <div style="font-weight:600;color:var(--text);">当前方案体感小结</div>
+        ${notes.map(n => `<div>${n}</div>`).join('')}
+      </div>`;
+  }
+
+  function loadMoreBatch() {
+    if (state.loadedCount >= state.filtered.length) return;
+    state.loadedCount = Math.min(state.filtered.length, state.loadedCount + state.batchSize);
+    renderMainList();
+  }
+
+  // 事件委托
+  document.querySelectorAll('[data-scheme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-scheme]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.scheme = btn.dataset.scheme;
+      $viewport.scrollTop = 0;
+      renderMainList();
+    });
+  });
+
+  document.querySelectorAll('[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.view = btn.dataset.view;
+      $viewport.scrollTop = 0;
+      renderMainList();
+    });
+  });
+
+  document.querySelectorAll('[data-scale]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-scale]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.scale = Number(btn.dataset.scale);
+      state.dataset = generateDataset(state.scale);
+      state.compareIds = [];
+      applyFilter();
+      $viewport.scrollTop = 0;
+      renderCompareBar();
+      renderMainList();
+    });
+  });
+
+  document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.documentElement.setAttribute('data-theme', btn.dataset.themeBtn);
+    });
+  });
+
+  $search.addEventListener('input', () => {
+    state.query = $search.value;
+    applyFilter();
+    $viewport.scrollTop = 0;
+    renderMainList();
+  });
+
+  document.getElementById('clear-compare-btn').addEventListener('click', () => {
+    state.compareIds = [];
+    renderCompareBar();
+    renderMainList();
+  });
+
+  $compareChips.addEventListener('click', e => {
+    const rm = e.target.closest('[data-remove-compare]');
+    if (!rm) return;
+    state.compareIds = state.compareIds.filter(id => id !== rm.dataset.removeCompare);
+    renderCompareBar();
+    renderMainList();
+  });
+
+  $viewport.addEventListener('click', e => {
+    if (e.target.closest('#manual-load-more')) {
+      loadMoreBatch();
+      return;
+    }
+    const cmp = e.target.closest('[data-toggle-compare]');
+    if (cmp) {
+      e.stopPropagation();
+      const id = cmp.dataset.toggleCompare;
+      if (state.compareIds.includes(id)) {
+        state.compareIds = state.compareIds.filter(x => x !== id);
+      } else if (state.compareIds.length < 4) {
+        state.compareIds = [...state.compareIds, id];
+      }
+      renderCompareBar();
+      renderMainList();
+      return;
+    }
+    const sel = e.target.closest('[data-select-id]');
+    if (sel) {
+      state.selectedId = sel.dataset.selectId;
+      renderMainList();
+    }
+  });
+
+  let scrollRaf = 0;
+  $viewport.addEventListener('scroll', () => {
+    if (effectiveMode() !== 'infinite') return;
+    const nearBottom = $viewport.scrollTop + $viewport.clientHeight >= $viewport.scrollHeight - 140;
+    if (nearBottom && state.loadedCount < state.filtered.length) {
+      loadMoreBatch();
+      return;
+    }
+    if (state.virtualEnabled && state.loadedCount > 80) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = requestAnimationFrame(() => renderMainList());
+    }
+  });
+
+  $footer.addEventListener('click', e => {
+    const pg = e.target.closest('[data-go-page]');
+    if (pg && !pg.disabled) {
+      state.page = Number(pg.dataset.goPage);
+      $viewport.scrollTop = 0;
+      renderMainList();
+      return;
+    }
+    if (e.target.closest('#footer-load-more')) {
+      loadMoreBatch();
+      return;
+    }
+    if (e.target.closest('#scroll-top-btn')) {
+      $viewport.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  $footer.addEventListener('change', e => {
+    if (e.target.id === 'page-size-select') {
+      state.pageSize = Number(e.target.value);
+      state.page = 1;
+      $viewport.scrollTop = 0;
+      renderMainList();
+    } else if (e.target.id === 'batch-size-select') {
+      state.batchSize = Number(e.target.value);
+      renderMainList();
+    } else if (e.target.id === 'virtual-toggle') {
+      state.virtualEnabled = e.target.checked;
+      renderMainList();
+    } else if (e.target.id === 'jump-page-input') {
+      const totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
+      const v = Math.min(totalPages, Math.max(1, Number(e.target.value) || 1));
+      state.page = v;
+      $viewport.scrollTop = 0;
+      renderMainList();
+    }
+  });
+
+  // 键盘 ↑ / ↓ 连续预览体验对比
+  window.addEventListener('keydown', e => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (state.filtered.length === 0) return;
+    e.preventDefault();
+    const mode = effectiveMode();
+    const delta = e.key === 'ArrowDown' ? 1 : -1;
+
+    if (mode === 'pagination') {
+      const start = (state.page - 1) * state.pageSize;
+      const pageSlice = state.filtered.slice(start, start + state.pageSize);
+      const idx = pageSlice.findIndex(x => x.id === state.selectedId);
+      const nextIdx = Math.min(pageSlice.length - 1, Math.max(0, (idx < 0 ? 0 : idx) + delta));
+      state.selectedId = pageSlice[nextIdx].id;
+    } else {
+      const idx = state.filtered.findIndex(x => x.id === state.selectedId);
+      const nextIdx = Math.min(state.filtered.length - 1, Math.max(0, (idx < 0 ? 0 : idx) + delta));
+      if (nextIdx >= state.loadedCount - 4 && state.loadedCount < state.filtered.length) {
+        state.loadedCount = Math.min(state.filtered.length, nextIdx + state.batchSize);
+      }
+      state.selectedId = state.filtered[nextIdx].id;
+    }
+    renderMainList();
+    const el = $viewport.querySelector(`[data-select-id="${state.selectedId}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  });
+
+  applyFilter();
+  renderMainList();
+})();
+</script>
+</body>
+</html>
