@@ -33,7 +33,7 @@
 - [x] 子任务 `12-20-task-board-model-and-filters` 独立验收通过。
 - [x] 子任务 `12-20-task-source-gitlab` 独立验收通过。
 - [x] 跨子项集成核验：本地 FernFlow/Trellis 任务与 GitLab Issue 同屏全局展示，时间筛选、多维多选筛选与自定义看板列映射端到端无误。
-- [ ] 后置子任务 `12-20-task-source-gitea-github` 按需验收交付。
+- [x] 后置子任务 `12-20-task-source-gitea-github` 按需验收交付。
 
 ## Integration Progress (2026-12-20)
 
@@ -43,3 +43,11 @@
   - 自托管服务端（`agent-bench:local-8982fbe-233913`）、边缘采集节点（守护服务 `active`）与 macOS 桌面端（`0.2.0-dev-8982fbe-2341`）实机联调完成，本地 14 工作区（`__local__`）与外部 2 规则（`__external__`）分区展示、跨规则去重、仓库多选、GitLab 抽屉折叠块/表格排版与桌面外链唤起均已确认可用。
 - **待按需推进**：后置子任务 `12-20-task-source-gitea-github` 保持 `planning`，待需要接入 Gitea / GitHub Issues 时再展开实施与父任务最终归档。
 - **规范**：建议按需沉淀 — 工作区尚未初始化 `.fernflow/spec/`，本次无存量规范冲突，可复用约束已分别记录于上述两项子任务交付记录中。
+
+## Final Integration & Closure (2026-12-21)
+
+- **全部子任务已交付并归档（3/3）**：`12-20-task-board-model-and-filters`、`12-20-task-source-gitlab`、`12-20-task-source-gitea-github`。
+- **三源跨子项集成验收**：
+  - `agents/agent-bench` 本地提交 `5616410`、`9344379`、`6b0e6b5` 全量 Go（`-race`，9/9 包）、Vitest（40/40）、Vite 构建、Windows 桌面端交叉编译与开源卫生扫描全部通过；
+  - 自托管服务端实机完成 GitLab + Gitea + GitHub 三源接入与本地工作区同屏聚合验证，来源筛选、仓库多选、失败进度条一键重试及正文/评论抽屉端到端无误。
+- **规范复核**：`agents/agent-bench/.fernflow/spec` 未初始化（`updateSpec: ask`），无存量规范冲突；本次收尾不单方面新建规范目录，相关架构约定已沉淀在各子任务交付记录中。
