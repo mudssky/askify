@@ -319,5 +319,132 @@
       "label": "Agent Templates",
       "keywords": "template prompt askify agent claude codex copy instruction"
     }
+  },
+  "viewers": {
+    "docx": {
+      "loadFailed": "Failed to load Word document (HTTP {{status}})",
+      "parseFailed": "Failed to parse Word document",
+      "loading": "Parsing Word document and embedded images…"
+    },
+    "code": {
+      "copiedToast": "Copied code content",
+      "lines_one": "{{count}} line",
+      "lines_other": "{{count}} lines",
+      "jsonPretty": "Pretty JSON",
+      "jsonRaw": "Raw JSON",
+      "toggleWrap": "Toggle word wrap",
+      "wrap": "Wrap"
+    },
+    "pptx": {
+      "slideTitle": "Slide {{index}}",
+      "loadFailed": "Failed to load presentation (HTTP {{status}})",
+      "parseFailed": "Failed to parse PPTX",
+      "loading": "Parsing PPTX slides and images…",
+      "empty": "No displayable slides found in this presentation",
+      "prevSlide": "Previous slide",
+      "nextSlide": "Next slide",
+      "outlineHint": "Lightweight outline & image preview",
+      "singleView": "Single slide",
+      "expandAll": "Expand all {{count}} slides"
+    },
+    "table": {
+      "urlUnavailable": "Table URL unavailable",
+      "loadFailed": "Failed to load table (HTTP {{status}})",
+      "parseFailed": "Failed to parse table",
+      "xlsUnsupportedTitle": "Legacy binary .xls format cannot be parsed directly in the browser",
+      "xlsUnsupportedDesc": "Convert to .xlsx or .csv for in-page filtering and sorting, or download to view.",
+      "downloadFile": "Download file",
+      "loadingXlsx": "Parsing Excel workbook…",
+      "loadingData": "Parsing table data…",
+      "empty": "Table is empty or contains no valid data rows",
+      "dimensions": "{{rows}} rows × {{cols}} cols",
+      "matchedRows": "Matched {{matched}} / {{total}} rows",
+      "filterPlaceholder": "Filter cells…",
+      "tableView": "Table View",
+      "rawText": "Raw",
+      "sortColumnTitle": "Click to sort by this column",
+      "noMatchingRows": "No matching rows",
+      "loadMore": "Load more rows ({{shown}} / {{total}})"
+    }
+  },
+  "select": {
+    "placeholder": "Select…",
+    "searchPlaceholder": "Type to search…",
+    "emptyText": "No matching items",
+    "clearSearchAria": "Clear search query",
+    "clearSearchBtn": "Clear search",
+    "multiSearchPlaceholder": "Type to filter…",
+    "multiEmptyText": "No options available",
+    "multiFilterAria": "Multi-select filter by {{label}}",
+    "selectedCount": "Selected {{selected}} / {{total}}",
+    "selectAll": "Select all"
+  },
+  "sessionContext": {
+    "matchedBy": "Matched by: {{source}}",
+    "source": "Session source: {{source}}",
+    "you": "You",
+    "title": "Agent Session Context",
+    "turns_one": "{{count}} turn",
+    "turns_other": "{{count}} turns",
+    "expandView": "Expand"
+  },
+  "celebration": {
+    "cheers": {
+      "0": "All items cleared! Agents have received your decisions and resumed work.",
+      "1": "Inbox zero achieved! Time to stretch and grab a sip of water.",
+      "2": "Nice work — every review receipt has been delivered in real time.",
+      "3": "Queue cleared with zero backlog. Keep up the smooth rhythm!",
+      "4": "All decisions made. Waiting for the next batch of results."
+    },
+    "labels": {
+      "confetti": "Confetti",
+      "firework": "Starburst",
+      "ripples": "Aurora Ripples",
+      "meteors": "Meteor Shower"
+    }
+  },
+  "decisionBar": {
+    "copiedDirectiveToast": "Copied structured receipt directive to clipboard",
+    "winner": "Winner: {{winner}}",
+    "copiedReceipt": "Receipt copied",
+    "copyDirective": "Copy directive",
+    "placeholderEmbed": "Write a comment or make a decision…",
+    "placeholderEnter": "Write a review note (Enter approve · Shift+Enter newline · Ctrl+Shift+Enter request changes)…",
+    "placeholderCtrlEnter": "Write a review note (Enter newline · Ctrl/⌘+Enter approve · Ctrl/⌘+Shift+Enter request changes)…",
+    "eliminatedCount": "Eliminated {{count}}",
+    "requestChangesTitle": "Request changes (press Ctrl/⌘ + Shift + Enter in input)",
+    "requestChanges": "Request changes",
+    "approveTitle": "Approve / Adopt (shortcut {{hint}}, press A outside inputs)",
+    "adoptAndContinue": "Adopt & continue",
+    "approve": "Approve"
+  },
+  "shortcuts": {
+    "title": "Keyboard Shortcuts",
+    "closeAria": "Close shortcuts modal",
+    "submitHabit": "Input Submit Shortcut",
+    "ctrlEnterOption": "Ctrl/⌘ + ↵ (Safer)",
+    "enterOption": "↵ Submit directly",
+    "or": "or",
+    "sections": {
+      "reviewSubmit": "Review & Submit (when input focused)",
+      "quickApprove": "Approve / submit reply",
+      "newline": "Insert newline in note input",
+      "rejectWithNote": "Request changes with note",
+      "navGlobal": "Navigation & Global Commands",
+      "openPalette": "Open quick jump & command palette",
+      "copyWebLink": "Copy current page Web link",
+      "historyBackForward": "Global history back / forward (supports mouse side buttons)",
+      "toggleShortcuts": "Open / close this shortcuts panel",
+      "quickReview": "Quick Review (outside inputs)",
+      "askQuickOption": "Quickly select / toggle Ask option",
+      "approveOneKey": "Approve current item with one key",
+      "focusComment": "Focus comment input immediately",
+      "toggleQueue": "Expand / collapse left queue",
+      "multiCompare": "Multi-Candidate Canvas & Immersive Mode",
+      "toggleImmersive": "Toggle immersive fullscreen mode",
+      "exitImmersiveOrModal": "Exit immersive mode or close modal",
+      "switchCompareView": "Switch Grid / Flip / Vertical / Horizontal / Wipe PK",
+      "flipPrevNext": "Previous / next item in Flip mode"
+    }
   }
 }

@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, MessageSquareText, Terminal } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { SessionContext } from '../lib/types'
 import { MarkdownView } from './MarkdownView'
 
@@ -38,6 +39,7 @@ export function SessionContextPanel({
   defaultOpen = false,
   embedded = false,
 }: SessionContextPanelProps) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(defaultOpen)
 
   if (!session || !session.turns || session.turns.length === 0) {
@@ -57,7 +59,11 @@ export function SessionContextPanel({
         <div
           className="font-mono-tabular flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem]"
           style={{ color: 'var(--askify-muted)' }}
-          title={session.matched_by ? `匹配来源：${session.matched_by}` : undefined}
+          title={
+            session.matched_by
+              ? t('sessionContext.matchedBy', { source: session.matched_by })
+              : undefined
+          }
         >
           {session.session_id && (
             <span className="inline-flex shrink-0 items-center gap-1">
@@ -93,7 +99,7 @@ export function SessionContextPanel({
                   className="inline-flex items-center gap-1.5 font-semibold"
                   style={{ color: isUser ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
                 >
-                  <span>{isUser ? '你' : session.agent || turn.role}</span>
+                  <span>{isUser ? t('sessionContext.you') : session.agent || turn.role}</span>
                   {!isUser && (
                     <span className="font-mono-tabular font-normal opacity-75">{turn.role}</span>
                   )}
@@ -153,7 +159,11 @@ export function SessionContextPanel({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={session.matched_by ? `会话来源：${session.matched_by}` : undefined}
+        title={
+          session.matched_by
+            ? t('sessionContext.source', { source: session.matched_by })
+            : undefined
+        }
         className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:opacity-90"
         style={{ color: 'var(--askify-text)' }}
       >
@@ -167,7 +177,7 @@ export function SessionContextPanel({
             className="h-3.5 w-3.5 shrink-0"
             style={{ color: 'var(--askify-accent)' }}
           />
-          <span className="truncate">Agent 会话上下文</span>
+          <span className="truncate">{t('sessionContext.title')}</span>
           <span
             className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.74rem]"
             style={{
@@ -176,11 +186,11 @@ export function SessionContextPanel({
               border: '1px solid var(--askify-border)',
             }}
           >
-            {session.agent} · {session.turns.length} 轮
+            {session.agent} · {t('sessionContext.turns', { count: session.turns.length })}
           </span>
         </span>
         <span className="shrink-0 text-[0.74rem]" style={{ color: 'var(--askify-muted)' }}>
-          {open ? '收起' : '展开查看'}
+          {open ? t('common.collapse') : t('sessionContext.expandView')}
         </span>
       </button>
 

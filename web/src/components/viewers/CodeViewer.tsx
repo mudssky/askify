@@ -18,6 +18,7 @@ import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { Check, Copy, WrapText } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { extractFileExtension } from '../../lib/artifacts'
 import { copyToClipboard } from '../../lib/clipboard'
 
@@ -145,6 +146,7 @@ export function CodeViewer({
   compact = false,
   fillHeight = false,
 }: CodeViewerProps) {
+  const { t } = useTranslation()
   ensureLanguagesRegistered()
 
   const lang = useMemo(() => inferHighlightLang(filename, mime), [filename, mime])
@@ -189,7 +191,7 @@ export function CodeViewer({
   }, [displayContent, lang])
 
   const handleCopy = () => {
-    void copyToClipboard(displayContent, '已复制代码内容').then((ok) => {
+    void copyToClipboard(displayContent, t('viewers.code.copiedToast')).then((ok) => {
       if (!ok) {
         return
       }
@@ -210,7 +212,7 @@ export function CodeViewer({
         >
           <span>{lang ? lang.toUpperCase() : 'TEXT'}</span>
           <span>·</span>
-          <span>{lineCount} 行</span>
+          <span>{t('viewers.code.lines', { count: lineCount })}</span>
         </div>
         <div className="flex items-center gap-1.5">
           {isJson && (
@@ -224,7 +226,7 @@ export function CodeViewer({
                 color: prettyJson ? 'var(--askify-accent)' : 'var(--askify-muted)',
               }}
             >
-              {prettyJson ? 'JSON 已美化' : '原始 JSON'}
+              {prettyJson ? t('viewers.code.jsonPretty') : t('viewers.code.jsonRaw')}
             </button>
           )}
           <button
@@ -236,10 +238,10 @@ export function CodeViewer({
               background: wrapLines ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
               color: wrapLines ? 'var(--askify-accent)' : 'var(--askify-muted)',
             }}
-            title="切换自动换行"
+            title={t('viewers.code.toggleWrap')}
           >
             <WrapText className="h-3 w-3" />
-            换行
+            {t('viewers.code.wrap')}
           </button>
           <button
             type="button"
@@ -252,7 +254,7 @@ export function CodeViewer({
             }}
           >
             {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            {copied ? '已复制' : '复制'}
+            {copied ? t('common.copied') : t('common.copy')}
           </button>
         </div>
       </div>

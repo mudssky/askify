@@ -1,5 +1,6 @@
 import { Keyboard, X } from 'lucide-react'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { SubmitShortcut } from '../lib/types'
 
 interface ShortcutModalProps {
@@ -20,6 +21,8 @@ export function ShortcutModal({
   onClose,
   onSubmitShortcutChange,
 }: ShortcutModalProps) {
+  const { t } = useTranslation()
+
   useEffect(() => {
     if (!open) {
       return
@@ -39,47 +42,54 @@ export function ShortcutModal({
     return null
   }
 
+  const orToken = t('shortcuts.or')
   const sections: { title: string; items: ShortcutItem[] }[] = [
     {
-      title: '审阅与提交（输入框聚焦时）',
+      title: t('shortcuts.sections.reviewSubmit'),
       items:
         submitShortcut === 'enter'
           ? [
-              { keys: ['Enter'], label: '快速通过 / 提交答复' },
-              { keys: ['Shift', 'Enter'], label: '批注输入框换行' },
-              { keys: ['Ctrl / ⌘', 'Shift', 'Enter'], label: '打回修改并附带批注' },
+              { keys: ['Enter'], label: t('shortcuts.sections.quickApprove') },
+              { keys: ['Shift', 'Enter'], label: t('shortcuts.sections.newline') },
+              {
+                keys: ['Ctrl / ⌘', 'Shift', 'Enter'],
+                label: t('shortcuts.sections.rejectWithNote'),
+              },
             ]
           : [
-              { keys: ['Ctrl / ⌘', 'Enter'], label: '快速通过 / 提交答复' },
-              { keys: ['Enter'], label: '批注输入框换行' },
-              { keys: ['Ctrl / ⌘', 'Shift', 'Enter'], label: '打回修改并附带批注' },
+              { keys: ['Ctrl / ⌘', 'Enter'], label: t('shortcuts.sections.quickApprove') },
+              { keys: ['Enter'], label: t('shortcuts.sections.newline') },
+              {
+                keys: ['Ctrl / ⌘', 'Shift', 'Enter'],
+                label: t('shortcuts.sections.rejectWithNote'),
+              },
             ],
     },
     {
-      title: '导航与全局命令',
+      title: t('shortcuts.sections.navGlobal'),
       items: [
-        { keys: ['Ctrl / ⌘', 'K'], label: '打开快捷跳转与命令面板' },
-        { keys: ['Ctrl / ⌘', 'L'], label: '复制当前页面 Web 链接' },
-        { keys: ['Alt', '← / →'], label: '全局历史后退 / 前进（支持鼠标侧键）' },
-        { keys: ['?'], label: '打开 / 关闭此快捷键面板' },
+        { keys: ['Ctrl / ⌘', 'K'], label: t('shortcuts.sections.openPalette') },
+        { keys: ['Ctrl / ⌘', 'L'], label: t('shortcuts.sections.copyWebLink') },
+        { keys: ['Alt', '← / →'], label: t('shortcuts.sections.historyBackForward') },
+        { keys: ['?'], label: t('shortcuts.sections.toggleShortcuts') },
       ],
     },
     {
-      title: '快捷审阅（非输入状态）',
+      title: t('shortcuts.sections.quickReview'),
       items: [
-        { keys: ['1', '–', '9'], label: '提问卡快速选中 / 切换对应选项' },
-        { keys: ['A'], label: '一键通过当前条目' },
-        { keys: ['C', '或', 'R'], label: '立刻聚焦底部批注框' },
-        { keys: ['Q'], label: '展开 / 收起左侧推送队列' },
+        { keys: ['1', '–', '9'], label: t('shortcuts.sections.askQuickOption') },
+        { keys: ['A'], label: t('shortcuts.sections.approveOneKey') },
+        { keys: ['C', orToken, 'R'], label: t('shortcuts.sections.focusComment') },
+        { keys: ['Q'], label: t('shortcuts.sections.toggleQueue') },
       ],
     },
     {
-      title: '多方案画布与漫画沉浸',
+      title: t('shortcuts.sections.multiCompare'),
       items: [
-        { keys: ['F'], label: '切换漫画沉浸全屏模式' },
-        { keys: ['Esc'], label: '退出沉浸模式或关闭弹窗' },
-        { keys: ['1', '–', '5'], label: '切换网格 / 翻页 / 一滚一屏 / 横滚 / 卷帘 PK' },
-        { keys: ['←', '→'], label: '翻页模式切换上一项 / 下一项' },
+        { keys: ['F'], label: t('shortcuts.sections.toggleImmersive') },
+        { keys: ['Esc'], label: t('shortcuts.sections.exitImmersiveOrModal') },
+        { keys: ['1', '–', '5'], label: t('shortcuts.sections.switchCompareView') },
+        { keys: ['←', '→'], label: t('shortcuts.sections.flipPrevNext') },
       ],
     },
   ]
@@ -104,12 +114,12 @@ export function ShortcutModal({
             style={{ color: 'var(--askify-text)' }}
           >
             <Keyboard className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-            <span>快捷键速查</span>
+            <span>{t('shortcuts.title')}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭快捷键面板"
+            aria-label={t('shortcuts.closeAria')}
             className="flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
             style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
           >
@@ -122,15 +132,15 @@ export function ShortcutModal({
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
           >
-            <span style={{ color: 'var(--askify-muted)' }}>输入框提交习惯</span>
+            <span style={{ color: 'var(--askify-muted)' }}>{t('shortcuts.submitHabit')}</span>
             <div
               className="inline-flex rounded-md border p-0.5"
               style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             >
               {(
                 [
-                  ['ctrl_enter', 'Ctrl/⌘ + ↵（防误触）'],
-                  ['enter', '↵ 直接提交'],
+                  ['ctrl_enter', t('shortcuts.ctrlEnterOption')],
+                  ['enter', t('shortcuts.enterOption')],
                 ] as const
               ).map(([key, label]) => {
                 const active = submitShortcut === key
@@ -174,7 +184,7 @@ export function ShortcutModal({
                     <span style={{ color: 'var(--askify-text)' }}>{item.label}</span>
                     <span className="flex shrink-0 items-center gap-1">
                       {item.keys.map((k, idx) =>
-                        k === '或' || k === '–' ? (
+                        k === orToken || k === '–' ? (
                           <span
                             key={`${k}-${idx}`}
                             className="text-[0.79rem]"

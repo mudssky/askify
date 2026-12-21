@@ -1,6 +1,8 @@
 import JSZip from 'jszip'
 import { ChevronLeft, ChevronRight, Presentation } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../../i18n'
 
 interface ParsedSlide {
   index: number
@@ -117,7 +119,7 @@ async function parsePptxArchive(buf: ArrayBuffer): Promise<ParsedSlide[]> {
       }
     }
 
-    const title = paragraphs[0] ?? `第 ${i + 1} 页`
+    const title = paragraphs[0] ?? i18nT('viewers.pptx.slideTitle', { index: i + 1 })
     const bodyParagraphs = paragraphs.length > 1 ? paragraphs.slice(1) : []
 
     // 3. 解析该页 rels 中的内嵌图片
@@ -171,6 +173,7 @@ async function parsePptxArchive(buf: ArrayBuffer): Promise<ParsedSlide[]> {
  * 以幻灯片卡片流呈现（不依赖服务端 LibreOffice，零重型依赖）。
  */
 export function PptxViewer({ url, compact = false, fillHeight = false }: PptxViewerProps) {
+  const { t } = useTranslation()
   const [slides, setSlides] = useState<ParsedSlide[]>([])
   const [activeIdx, setActiveIdx] = useState(0)
   const [showAll, setShowAll] = useState(false)
@@ -189,7 +192,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
     const load = async () => {
       const resp = await fetch(url, { credentials: 'same-origin' })
       if (!resp.ok) {
-        throw new Error(`加载演示文稿失败（HTTP ${resp.status}）`)
+        throw new Error(i18nT('viewers.pptx.loadFailed', { status: resp.status }))
       }
       const buf = await resp.arrayBuffer()
       const parsed = await parsePptxArchive(buf)
@@ -201,7 +204,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
     void load()
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'PPTX 解析失败')
+          setError(err instanceof Error ? err.message : i18nT('viewers.pptx.parseFailed'))
         }
       })
       .finally(() => {
@@ -219,7 +222,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
     return (
       <div className="flex items-center gap-2 p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
         <Presentation className="h-4 w-4 animate-pulse" />
-        <span>正在解析 PPTX 幻灯片与配图…</span>
+        <span>{t('viewers.pptx.loading')}</span>
       </div>
     )
   }
@@ -235,7 +238,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
   if (slides.length === 0) {
     return (
       <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
-        未在演示文稿中解析到可展示的幻灯片内容
+        {t('viewers.pptx.empty')}
       </div>
     )
   }
@@ -346,7 +349,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
                 onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
                 className="inline-flex h-6 w-6 items-center justify-center rounded border disabled:opacity-35"
                 style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-text)' }}
-                aria-label="上一页"
+                aria-label={t('viewers.pptx.prevSlide')}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -362,14 +365,14 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
                 onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))}
                 className="inline-flex h-6 w-6 items-center justify-center rounded border disabled:opacity-35"
                 style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-text)' }}
-                aria-label="下一页"
+                aria-label={t('viewers.pptx.nextSlide')}
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </>
           )}
           <span className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
-            轻量大纲与配图预览
+            {t('viewers.pptx.outlineHint')}
           </span>
         </div>
 
@@ -383,7 +386,9 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
             color: showAll ? 'var(--askify-accent)' : 'var(--askify-muted)',
           }}
         >
-          {showAll ? '单页翻阅' : `展开全部 ${slides.length} 页`}
+          {showAll
+            ? t('viewers.pptx.singleView')
+            : t('viewers.pptx.expandAll', { count: slides.length })}
         </button>
       </div>
 

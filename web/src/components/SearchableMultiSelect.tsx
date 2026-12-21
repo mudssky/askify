@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   filterSelectOptions,
   formatMultiSelectTriggerLabel,
@@ -44,8 +45,8 @@ export function SearchableMultiSelect({
   options,
   values,
   onChange,
-  searchPlaceholder = '输入关键字过滤…',
-  emptyText = '暂无可选项',
+  searchPlaceholder,
+  emptyText,
   ariaLabel,
   disabled = false,
   leadingIcon,
@@ -53,6 +54,9 @@ export function SearchableMultiSelect({
   popoverClassName = 'w-[min(92vw,280px)]',
   align = 'left',
 }: SearchableMultiSelectProps) {
+  const { t } = useTranslation()
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('select.multiSearchPlaceholder')
+  const resolvedEmptyText = emptyText ?? t('select.multiEmptyText')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [highlightIdx, setHighlightIdx] = useState(-1)
@@ -170,7 +174,7 @@ export function SearchableMultiSelect({
         ref={triggerRef}
         type="button"
         role="combobox"
-        aria-label={ariaLabel ?? `按${label}多选筛选`}
+        aria-label={ariaLabel ?? t('select.multiFilterAria', { label })}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={listboxId}
@@ -215,8 +219,8 @@ export function SearchableMultiSelect({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder}
-              aria-label={searchPlaceholder}
+              placeholder={resolvedSearchPlaceholder}
+              aria-label={resolvedSearchPlaceholder}
               className="min-w-0 flex-1 bg-transparent text-xs outline-none"
               style={{ color: 'var(--askify-text)' }}
             />
@@ -227,7 +231,7 @@ export function SearchableMultiSelect({
                   setQuery('')
                   searchInputRef.current?.focus()
                 }}
-                aria-label="清空搜索词"
+                aria-label={t('select.clearSearchAria')}
                 className="inline-flex h-4 w-4 items-center justify-center rounded hover:opacity-80"
                 style={{ color: 'var(--askify-muted)' }}
               >
@@ -242,7 +246,7 @@ export function SearchableMultiSelect({
             style={{ borderColor: 'var(--askify-rule)', color: 'var(--askify-muted)' }}
           >
             <span className="font-mono-tabular">
-              已选 {values.length} / {options.length}
+              {t('select.selectedCount', { selected: values.length, total: options.length })}
             </span>
             <div className="flex items-center gap-2">
               {filteredOptions.length > 0 && (
@@ -252,7 +256,7 @@ export function SearchableMultiSelect({
                   className="hover:underline"
                   style={{ color: 'var(--askify-accent)' }}
                 >
-                  全选
+                  {t('select.selectAll')}
                 </button>
               )}
               {values.length > 0 && (
@@ -262,7 +266,7 @@ export function SearchableMultiSelect({
                   className="hover:underline"
                   style={{ color: 'var(--askify-muted)' }}
                 >
-                  清空
+                  {t('common.clear')}
                 </button>
               )}
             </div>
@@ -279,7 +283,7 @@ export function SearchableMultiSelect({
                 className="px-4 py-5 text-center text-xs"
                 style={{ color: 'var(--askify-muted)' }}
               >
-                {emptyText}
+                {resolvedEmptyText}
               </div>
             ) : (
               filteredOptions.map((opt, idx) => {

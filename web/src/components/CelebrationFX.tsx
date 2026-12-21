@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { t } from '../i18n'
 
 export type CelebrationKind = 'confetti' | 'firework' | 'ripples' | 'meteors'
 
 const ALL_EFFECTS: readonly CelebrationKind[] = ['confetti', 'firework', 'ripples', 'meteors']
 
-const CHEER_MESSAGES: readonly string[] = [
-  '所有待办已清零，Agent 们已经拿到指令继续开工啦',
-  '队列清零达成！可以伸个懒腰喝口水了',
-  '干得漂亮，全部审阅回执已实时送达',
-  '清零完成，当前零积压，保持这份轻盈节奏',
-  '全部拍板完毕，等待下一批成果自动浮现',
-]
+const CHEER_KEYS = [
+  'celebration.cheers.0',
+  'celebration.cheers.1',
+  'celebration.cheers.2',
+  'celebration.cheers.3',
+  'celebration.cheers.4',
+] as const
 
 export function pickRandomCelebration(exclude?: CelebrationKind): CelebrationKind {
   const pool = exclude ? ALL_EFFECTS.filter((k) => k !== exclude) : ALL_EFFECTS
@@ -19,20 +20,11 @@ export function pickRandomCelebration(exclude?: CelebrationKind): CelebrationKin
 }
 
 export function pickRandomCheer(): string {
-  return CHEER_MESSAGES[Math.floor(Math.random() * CHEER_MESSAGES.length)]
+  return t(CHEER_KEYS[Math.floor(Math.random() * CHEER_KEYS.length)])
 }
 
 export function celebrationLabel(kind: CelebrationKind): string {
-  switch (kind) {
-    case 'confetti':
-      return '彩带礼花'
-    case 'firework':
-      return '星环礼炮'
-    case 'ripples':
-      return '极光水波'
-    case 'meteors':
-      return '流星划空'
-  }
+  return t(`celebration.labels.${kind}`)
 }
 
 interface CelebrationFXProps {

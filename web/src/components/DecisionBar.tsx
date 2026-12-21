@@ -1,5 +1,6 @@
 import { Check, CheckCircle2, Copy, RotateCcw, Star, XCircle } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { copyToClipboard } from '../lib/clipboard'
 import type { Feedback, Item, SubmitShortcut } from '../lib/types'
 import { buildCopyableDirective, matchSubmitShortcut } from '../lib/workbench'
@@ -33,6 +34,7 @@ export function DecisionBar({
   onCommentChange,
   onSubmit,
 }: DecisionBarProps) {
+  const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const localRef = useRef<HTMLTextAreaElement | null>(null)
   const textareaRef = inputRef ?? localRef
@@ -66,7 +68,7 @@ export function DecisionBar({
 
   const handleCopy = async () => {
     const text = buildCopyableDirective(item)
-    const ok = await copyToClipboard(text, '已复制结构化回执指令到剪贴板')
+    const ok = await copyToClipboard(text, t('decisionBar.copiedDirectiveToast'))
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
@@ -108,7 +110,7 @@ export function DecisionBar({
           )}
           {item.feedback.winner && (
             <span className="font-mono-tabular" style={{ color: 'var(--askify-accent)' }}>
-              胜出: {item.feedback.winner}
+              {t('decisionBar.winner', { winner: item.feedback.winner })}
             </span>
           )}
           {item.feedback.comment && (
@@ -129,7 +131,7 @@ export function DecisionBar({
           }}
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? '已复制回执' : '复制指令'}</span>
+          <span>{copied ? t('decisionBar.copiedReceipt') : t('decisionBar.copyDirective')}</span>
         </button>
       </footer>
     )
@@ -137,10 +139,10 @@ export function DecisionBar({
 
   const approveHint = submitShortcut === 'enter' ? '↵' : 'Ctrl+↵'
   const placeholderText = embed
-    ? '写下批注或直接拍板…'
+    ? t('decisionBar.placeholderEmbed')
     : submitShortcut === 'enter'
-      ? '写下审阅批注（Enter 通过 · Shift+Enter 换行 · Ctrl+Shift+Enter 打回）…'
-      : '写下审阅批注（Enter 换行 · Ctrl/⌘+Enter 通过 · Ctrl/⌘+Shift+Enter 打回）…'
+      ? t('decisionBar.placeholderEnter')
+      : t('decisionBar.placeholderCtrlEnter')
 
   return (
     <footer
@@ -181,7 +183,7 @@ export function DecisionBar({
               style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
             >
               <XCircle className="h-3 w-3" />
-              已排除 {eliminatedIds.length}
+              {t('decisionBar.eliminatedCount', { count: eliminatedIds.length })}
             </span>
           )}
         </div>
@@ -226,7 +228,7 @@ export function DecisionBar({
           type="button"
           disabled={submitting}
           onClick={() => void handleAction('changes_requested')}
-          title="打回修改（输入框内按 Ctrl/⌘ + Shift + Enter）"
+          title={t('decisionBar.requestChangesTitle')}
           className="inline-flex h-[34px] items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity disabled:opacity-50"
           style={{
             borderColor: 'var(--askify-negative-bg)',
@@ -235,14 +237,14 @@ export function DecisionBar({
           }}
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span>打回修改</span>
+          <span>{t('decisionBar.requestChanges')}</span>
         </button>
 
         <button
           type="button"
           disabled={submitting}
           onClick={() => void handleAction('approved')}
-          title={`通过 / 采纳（快捷键 ${approveHint}，非输入态按 A）`}
+          title={t('decisionBar.approveTitle', { hint: approveHint })}
           className="inline-flex h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-opacity disabled:opacity-50"
           style={{
             background: 'var(--askify-accent)',
@@ -250,7 +252,9 @@ export function DecisionBar({
           }}
         >
           <Check className="h-3.5 w-3.5" />
-          <span>{winnerCandidate ? '采纳并继续' : '通过'}</span>
+          <span>
+            {winnerCandidate ? t('decisionBar.adoptAndContinue') : t('decisionBar.approve')}
+          </span>
           <kbd
             className="font-mono-tabular hidden rounded px-1 py-0 text-[0.72rem] opacity-85 sm:inline"
             style={{ background: 'rgba(255,255,255,0.18)' }}

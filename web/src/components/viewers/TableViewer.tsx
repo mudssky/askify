@@ -1,5 +1,7 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search, Table as TableIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../../i18n'
 import {
   detectTableSubkind,
   filterAndSortTableRows,
@@ -53,6 +55,7 @@ export function TableViewer({
   const [rawText, setRawText] = useState<string>('')
   const [activeSheetIdx, setActiveSheetIdx] = useState(0)
   const [showRaw, setShowRaw] = useState(false)
+  const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [sortCol, setSortCol] = useState<number | null>(null)
   const [sortDir, setSortDir] = useState<TableSortDirection>(null)
@@ -86,7 +89,7 @@ export function TableViewer({
     }
 
     if (!url) {
-      setError('表格地址不可用')
+      setError(i18nT('viewers.table.urlUnavailable'))
       return
     }
 
@@ -97,7 +100,7 @@ export function TableViewer({
     const load = async () => {
       const resp = await fetch(url, { credentials: 'same-origin' })
       if (!resp.ok) {
-        throw new Error(`加载表格失败（HTTP ${resp.status}）`)
+        throw new Error(i18nT('viewers.table.loadFailed', { status: resp.status }))
       }
       if (subkind === 'csv' || subkind === 'tsv') {
         const text = await resp.text()
@@ -132,7 +135,9 @@ export function TableViewer({
           }
           return out
         }
-        const headers = padRow(nonEmpty[0]).map((h, i) => (h.trim() ? h.trim() : `列 ${i + 1}`))
+        const headers = padRow(nonEmpty[0]).map((h, i) =>
+          h.trim() ? h.trim() : i18nT('artifacts.columnIndex', { index: i + 1 }),
+        )
         const rows = nonEmpty.slice(1).map(padRow)
         return {
           name: s.sheet || `Sheet ${idx + 1}`,
@@ -147,7 +152,7 @@ export function TableViewer({
     void load()
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : '解析表格失败')
+          setError(err instanceof Error ? err.message : i18nT('viewers.table.parseFailed'))
         }
       })
       .finally(() => {
@@ -189,10 +194,10 @@ export function TableViewer({
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
         <div className="space-y-1">
           <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-            旧版二进制 `.xls` 格式暂不支持浏览器内直解
+            {t('viewers.table.xlsUnsupportedTitle')}
           </div>
           <div style={{ color: 'var(--askify-muted)' }}>
-            推荐转换为 `.xlsx` 或 `.csv` 获得页内表格筛选与排序，或直接下载查看。
+            {t('viewers.table.xlsUnsupportedDesc')}
           </div>
         </div>
         {url && (
@@ -209,7 +214,7 @@ export function TableViewer({
             }}
           >
             <Download className="h-3.5 w-3.5" />
-            下载文件
+            {t('viewers.table.downloadFile')}
           </a>
         )}
       </div>
@@ -220,7 +225,9 @@ export function TableViewer({
     return (
       <div className="flex items-center gap-2 p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
         <TableIcon className="h-4 w-4 animate-pulse" />
-        <span>正在解析{subkind === 'xlsx' ? ' Excel 工作簿' : '表格数据'}…</span>
+        <span>
+          {subkind === 'xlsx' ? t('viewers.table.loadingXlsx') : t('viewers.table.loadingData')}
+        </span>
       </div>
     )
   }
@@ -236,7 +243,7 @@ export function TableViewer({
   if (!activeSheet || activeSheet.headers.length === 0) {
     return (
       <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
-        表格为空或未检测到有效数据行
+        {t('viewers.table.empty')}
       </div>
     )
   }
@@ -284,8 +291,14 @@ export function TableViewer({
             style={{ color: 'var(--askify-muted)' }}
           >
             {processedRows.length === activeSheet.rows.length
-              ? `${activeSheet.rows.length} 行 × ${activeSheet.headers.length} 列`
-              : `命中 ${processedRows.length} / ${activeSheet.rows.length} 行`}
+              ? t('viewers.table.dimensions', {
+                  rows: activeSheet.rows.length,
+                  cols: activeSheet.headers.length,
+                })
+              : t('viewers.table.matchedRows', {
+                  matched: processedRows.length,
+                  total: activeSheet.rows.length,
+                })}
           </span>
         </div>
 
@@ -303,7 +316,7 @@ export function TableViewer({
                   setQuery(e.target.value)
                   setVisibleLimit(PAGE_STEP)
                 }}
-                placeholder="筛选单元格…"
+                placeholder={t('viewers.table.filterPlaceholder')}
                 className="w-28 bg-transparent text-[0.74rem] outline-none sm:w-36"
                 style={{ color: 'var(--askify-text)' }}
               />
@@ -320,7 +333,7 @@ export function TableViewer({
                 color: showRaw ? 'var(--askify-accent)' : 'var(--askify-muted)',
               }}
             >
-              {showRaw ? '表格视图' : '原文'}
+              {showRaw ? t('viewers.table.tableView') : t('viewers.table.rawText')}
             </button>
           )}
         </div>
@@ -370,7 +383,7 @@ export function TableViewer({
                         type="button"
                         onClick={() => handleSort(colIdx)}
                         className="flex w-full items-center justify-between gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-left hover:opacity-85"
-                        title="点击按此列排序"
+                        title={t('viewers.table.sortColumnTitle')}
                       >
                         <span className="truncate">{h}</span>
                         {isSorted ? (
@@ -396,7 +409,7 @@ export function TableViewer({
                     className="px-4 py-8 text-center text-xs"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    没有匹配的行数据
+                    {t('viewers.table.noMatchingRows')}
                   </td>
                 </tr>
               ) : (
@@ -450,7 +463,10 @@ export function TableViewer({
                   color: 'var(--askify-accent)',
                 }}
               >
-                继续加载更多行（当前 {visibleRows.length} / {processedRows.length}）
+                {t('viewers.table.loadMore', {
+                  shown: visibleRows.length,
+                  total: processedRows.length,
+                })}
               </button>
             </div>
           )}

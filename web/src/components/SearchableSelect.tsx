@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   filterSelectOptions,
   type SearchableSelectOption,
@@ -49,9 +50,9 @@ export function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = '请选择…',
-  searchPlaceholder = '输入关键字搜索…',
-  emptyText = '未找到匹配项',
+  placeholder,
+  searchPlaceholder,
+  emptyText,
   ariaLabel,
   disabled = false,
   leadingIcon,
@@ -61,6 +62,10 @@ export function SearchableSelect({
   align = 'left',
   footer,
 }: SearchableSelectProps) {
+  const { t } = useTranslation()
+  const resolvedPlaceholder = placeholder ?? t('select.placeholder')
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('select.searchPlaceholder')
+  const resolvedEmptyText = emptyText ?? t('select.emptyText')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [highlightIdx, setHighlightIdx] = useState(-1)
@@ -195,7 +200,7 @@ export function SearchableSelect({
       ? selectedOption.meta
         ? `${selectedOption.label} (${selectedOption.meta})`
         : selectedOption.label
-      : placeholder)
+      : resolvedPlaceholder)
 
   return (
     <div ref={containerRef} className="relative inline-flex max-w-full" onKeyDown={handleKeyDown}>
@@ -259,8 +264,8 @@ export function SearchableSelect({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchPlaceholder}
-              aria-label={searchPlaceholder}
+              placeholder={resolvedSearchPlaceholder}
+              aria-label={resolvedSearchPlaceholder}
               className="min-w-0 flex-1 bg-transparent text-xs outline-none"
               style={{ color: 'var(--askify-text)' }}
             />
@@ -271,7 +276,7 @@ export function SearchableSelect({
                   setQuery('')
                   searchInputRef.current?.focus()
                 }}
-                aria-label="清空搜索词"
+                aria-label={t('select.clearSearchAria')}
                 className="inline-flex h-4 w-4 items-center justify-center rounded transition-opacity hover:opacity-80"
                 style={{ color: 'var(--askify-muted)' }}
               >
@@ -284,7 +289,7 @@ export function SearchableSelect({
             >
               {query.trim()
                 ? `${filteredOptions.length}/${options.length}`
-                : `${options.length} 项`}
+                : t('common.items', { count: options.length })}
             </span>
           </div>
 
@@ -292,7 +297,7 @@ export function SearchableSelect({
           <div id={listboxId} role="listbox" className="max-h-72 overflow-y-auto py-1">
             {filteredOptions.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-6 text-center text-xs">
-                <span style={{ color: 'var(--askify-muted)' }}>{emptyText}</span>
+                <span style={{ color: 'var(--askify-muted)' }}>{resolvedEmptyText}</span>
                 {query.trim() && (
                   <button
                     type="button"
@@ -307,7 +312,7 @@ export function SearchableSelect({
                       color: 'var(--askify-accent)',
                     }}
                   >
-                    清空搜索
+                    {t('select.clearSearchBtn')}
                   </button>
                 )}
               </div>
