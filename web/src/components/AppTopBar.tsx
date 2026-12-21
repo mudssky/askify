@@ -26,6 +26,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesktopMainWindowAction } from '../lib/api'
 import type { AppLocale, DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
+import { AskifyMark } from './AskifyMark'
 
 export interface BreadcrumbSegment {
   label: string
@@ -185,12 +186,7 @@ export function AppTopBar({
       {/* 左侧集群：Brand + 侧栏切换 + 通用历史后退/前进 + 刷新 + 队列 */}
       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
         <div className="mr-0.5 flex items-center gap-1.5 pr-0.5">
-          <div
-            className="font-mono-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[0.76rem] font-semibold"
-            style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
-          >
-            ab
-          </div>
+          <AskifyMark className="h-6 w-6 shrink-0" />
           {navState === 'expanded' && !isMacFrameless && (
             <span
               className="hidden text-[0.88rem] font-semibold tracking-tight md:inline"

@@ -41,7 +41,7 @@ if command -v /usr/libexec/PlistBuddy >/dev/null 2>&1; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION}" "${CONTENTS_DIR}/Info.plist" || true
 fi
 
-# Generate AppIcon.icns from 512x512 appicon.png when macOS icon tools are available
+# Generate AppIcon.icns from 1024x1024 appicon.png when macOS icon tools are available
 ICON_SRC="${DESKTOP_DIR}/assets/appicon.png"
 if [[ -f "${ICON_SRC}" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
   TMP_ICONSET="$(mktemp -d)/AppIcon.iconset"
@@ -49,7 +49,7 @@ if [[ -f "${ICON_SRC}" ]] && command -v sips >/dev/null 2>&1 && command -v iconu
   for size in 16 32 64 128 256 512; do
     sips -z "${size}" "${size}" "${ICON_SRC}" --out "${TMP_ICONSET}/icon_${size}x${size}.png" >/dev/null
     double=$((size * 2))
-    if [[ "${double}" -le 512 ]]; then
+    if [[ "${double}" -le 1024 ]]; then
       sips -z "${double}" "${double}" "${ICON_SRC}" --out "${TMP_ICONSET}/icon_${size}x${size}@2x.png" >/dev/null
     fi
   done

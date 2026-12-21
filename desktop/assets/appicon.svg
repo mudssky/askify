@@ -1,0 +1,32 @@
+<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="app-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#278767"/>
+      <stop offset="55%" stop-color="#1c654d"/>
+      <stop offset="100%" stop-color="#114232"/>
+    </linearGradient>
+    <linearGradient id="app-hi" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+      <stop offset="46%" stop-color="rgba(255,255,255,0)"/>
+    </linearGradient>
+    <linearGradient id="app-gold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+    <filter id="app-card-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3.2" flood-color="#061a13" flood-opacity="0.30"/>
+    </filter>
+    <filter id="app-glyph-shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#072219" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <g filter="url(#app-card-shadow)">
+    <rect x="10" y="10" width="108" height="108" rx="24.5" fill="url(#app-bg)"/>
+  </g>
+  <rect x="10.75" y="10.75" width="106.5" height="106.5" rx="23.75" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+  <rect x="10" y="10" width="108" height="108" rx="24.5" fill="url(#app-hi)"/>
+  <g filter="url(#app-glyph-shadow)" transform="translate(64 64) scale(0.90) translate(-64 -64)">
+    <path d="M29 96 L54.5 31.5 C56.2 27.2 61.8 27.2 63.5 31.5 L87 96" fill="none" stroke="#fdfbf6" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 74 L58 87.5 L100 45.5" fill="none" stroke="url(#app-gold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
