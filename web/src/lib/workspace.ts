@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { storageKey } from './brand'
 import type {
   KanbanGroupMode,
@@ -142,50 +143,102 @@ export interface ActiveFilterChip {
 }
 
 export const TASK_SOURCE_LABEL: Record<string, string> = {
-  builtin: '内置项目',
+  get builtin() {
+    return t('workspace.source.builtin')
+  },
   fernflow: 'FernFlow',
   trellis: 'Trellis',
   hybrid: 'FernFlow + Trellis',
   gitlab: 'GitLab',
   gitea: 'Gitea',
   github: 'GitHub',
-  local: '本地工作区',
+  get local() {
+    return t('workspace.source.local')
+  },
 }
 
 export const TASK_STATUS_LABEL_MAP: Record<string, string> = {
-  in_progress: '进行中',
-  doing: '进行中',
-  planning: '规划中',
-  todo: '待办',
-  blocked: '阻塞',
-  review: '待审阅',
-  completed: '已完成',
-  done: '已完成',
-  cancelled: '已取消',
+  get in_progress() {
+    return t('workspace.status.in_progress')
+  },
+  get doing() {
+    return t('workspace.status.in_progress')
+  },
+  get planning() {
+    return t('workspace.status.planning')
+  },
+  get todo() {
+    return t('workspace.status.todo')
+  },
+  get blocked() {
+    return t('workspace.status.blocked')
+  },
+  get review() {
+    return t('workspace.status.review')
+  },
+  get completed() {
+    return t('workspace.status.completed')
+  },
+  get done() {
+    return t('workspace.status.completed')
+  },
+  get cancelled() {
+    return t('workspace.status.cancelled')
+  },
 }
 
 export const TASK_TIME_FIELD_LABEL: Record<TaskTimeField, string> = {
-  updated_at: '更新时间',
-  created_at: '创建时间',
-  completed_at: '完成时间',
+  get updated_at() {
+    return t('workspace.timeField.updated_at')
+  },
+  get created_at() {
+    return t('workspace.timeField.created_at')
+  },
+  get completed_at() {
+    return t('workspace.timeField.completed_at')
+  },
 }
 
 export const TASK_TIME_PRESET_LABEL: Record<TaskTimePreset, string> = {
-  all: '全部时间',
-  today: '今天',
-  '7d': '近 7 天',
-  '30d': '近 30 天',
-  month: '本月',
-  '90d': '近 90 天',
-  '1y': '近 1 年',
-  custom: '自定义日期',
+  get all() {
+    return t('workspace.timePreset.all')
+  },
+  get today() {
+    return t('workspace.timePreset.today')
+  },
+  get '7d'() {
+    return t('workspace.timePreset.7d')
+  },
+  get '30d'() {
+    return t('workspace.timePreset.30d')
+  },
+  get month() {
+    return t('workspace.timePreset.month')
+  },
+  get '90d'() {
+    return t('workspace.timePreset.90d')
+  },
+  get '1y'() {
+    return t('workspace.timePreset.1y')
+  },
+  get custom() {
+    return t('workspace.timePreset.custom')
+  },
 }
 
 export const TASK_SORT_LABEL: Record<TaskSortOrder, string> = {
-  default: '默认排序',
-  updated_desc: '最近更新',
-  created_desc: '最近创建',
-  priority: '优先级优先',
+  get default() {
+    return t('workspace.sort.default')
+  },
+  get updated_desc() {
+    return t('workspace.sort.updated_desc')
+  },
+  get created_desc() {
+    return t('workspace.sort.created_desc')
+  },
+  get priority() {
+    return t('workspace.sort.priority')
+  },
 }
 
 /**
@@ -370,7 +423,7 @@ export function getEffectiveTaskSource(task: Pick<WorkspaceTaskNode, 'source_kin
 export function getSourceDisplayLabel(sourceKind?: string): string {
   const key = (sourceKind ?? '').trim().toLowerCase()
   if (!key) {
-    return '本地'
+    return t('workspace.source.localShort')
   }
   return TASK_SOURCE_LABEL[key] ?? sourceKind ?? key
 }
@@ -767,10 +820,10 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
             ? filter.since
             : `${filter.since} ~ ${filter.until}`
           : filter.since
-            ? `${filter.since} 起`
+            ? t('workspace.dateFrom', { date: filter.since })
             : filter.until
-              ? `截至 ${filter.until}`
-              : '未选日期'
+              ? t('workspace.dateUntil', { date: filter.until })
+              : t('workspace.dateUnselected')
       chips.push({
         key: 'time',
         dimension: 'time',
@@ -792,7 +845,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `source:${s}`,
       dimension: 'source',
       value: s,
-      text: `来源: ${getSourceDisplayLabel(s)}`,
+      text: t('workspace.chip.source', { value: getSourceDisplayLabel(s) }),
     })
   }
   for (const r of filter.repos) {
@@ -800,7 +853,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `repo:${r}`,
       dimension: 'repo',
       value: r,
-      text: `仓库: ${r}`,
+      text: t('workspace.chip.repo', { value: r }),
     })
   }
   for (const st of filter.statuses) {
@@ -808,7 +861,9 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `status:${st}`,
       dimension: 'status',
       value: st,
-      text: `状态: ${TASK_STATUS_LABEL_MAP[st.toLowerCase()] ?? st}`,
+      text: t('workspace.chip.status', {
+        value: TASK_STATUS_LABEL_MAP[st.toLowerCase()] ?? st,
+      }),
     })
   }
   for (const p of filter.priorities) {
@@ -816,7 +871,9 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `priority:${p}`,
       dimension: 'priority',
       value: p,
-      text: `优先级: ${p === 'NONE' ? '无优先级' : p}`,
+      text: t('workspace.chip.priority', {
+        value: p === 'NONE' ? t('workspace.noPriority') : p,
+      }),
     })
   }
   for (const l of filter.labels) {
@@ -824,7 +881,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `label:${l}`,
       dimension: 'label',
       value: l,
-      text: `标签: ${l}`,
+      text: t('workspace.chip.label', { value: l }),
     })
   }
   for (const a of filter.assignees) {
@@ -832,7 +889,9 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `assignee:${a}`,
       dimension: 'assignee',
       value: a,
-      text: `负责人: ${a === UNASSIGNED_FILTER_VALUE ? '未指派' : a}`,
+      text: t('workspace.chip.assignee', {
+        value: a === UNASSIGNED_FILTER_VALUE ? t('workspace.unassigned') : a,
+      }),
     })
   }
   for (const m of filter.milestones) {
@@ -840,7 +899,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `milestone:${m}`,
       dimension: 'milestone',
       value: m,
-      text: `里程碑: ${m}`,
+      text: t('workspace.chip.milestone', { value: m }),
     })
   }
   if (filter.sort !== 'default') {
@@ -848,7 +907,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: `sort:${filter.sort}`,
       dimension: 'sort',
       value: filter.sort,
-      text: `排序: ${TASK_SORT_LABEL[filter.sort]}`,
+      text: t('workspace.chip.sort', { value: TASK_SORT_LABEL[filter.sort] }),
     })
   }
   if (filter.query.trim()) {
@@ -856,7 +915,7 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
       key: 'query',
       dimension: 'query',
       value: filter.query.trim(),
-      text: `关键词: "${filter.query.trim()}"`,
+      text: t('workspace.chip.query', { value: filter.query.trim() }),
     })
   }
   return chips
@@ -968,7 +1027,11 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
   const prioOrder = ['P0', 'P1', 'P2', 'P3', 'NONE']
   const priorities: TaskFacetItem[] = Array.from(priorityCounts.entries())
     .sort((a, b) => prioOrder.indexOf(a[0]) - prioOrder.indexOf(b[0]))
-    .map(([value, count]) => ({ value, label: value === 'NONE' ? '无优先级' : value, count }))
+    .map(([value, count]) => ({
+      value,
+      label: value === 'NONE' ? t('workspace.noPriority') : value,
+      count,
+    }))
 
   const labels: TaskFacetItem[] = Array.from(labelCounts.values())
     .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
@@ -979,7 +1042,11 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
     .map(({ display, count }) => ({ value: display, label: display, count }))
 
   if (unassignedCount > 0) {
-    assignees.push({ value: UNASSIGNED_FILTER_VALUE, label: '未指派', count: unassignedCount })
+    assignees.push({
+      value: UNASSIGNED_FILTER_VALUE,
+      label: t('workspace.unassigned'),
+      count: unassignedCount,
+    })
   }
 
   const milestones: TaskFacetItem[] = Array.from(milestoneCounts.values())
@@ -1068,10 +1135,10 @@ export function groupTasksIntoKanbanColumns(
   }
 
   return [
-    { key: 'todo', label: '待办 / 规划中', items: cols.todo },
-    { key: 'in_progress', label: '进行中', items: cols.in_progress },
-    { key: 'blocked', label: '阻塞 / 待审', items: cols.blocked },
-    { key: 'completed', label: '已完成', items: cols.completed },
+    { key: 'todo', label: t('workspace.kanban.todo'), items: cols.todo },
+    { key: 'in_progress', label: t('workspace.kanban.in_progress'), items: cols.in_progress },
+    { key: 'blocked', label: t('workspace.kanban.blocked'), items: cols.blocked },
+    { key: 'completed', label: t('workspace.kanban.completed'), items: cols.completed },
   ]
 }
 
@@ -1143,7 +1210,7 @@ export function groupTasksIntoLabelColumns(
   }))
   const otherBucket: LabelKanbanColumn = {
     key: 'other',
-    label: '其他',
+    label: t('workspace.otherColumn'),
     isOther: true,
     items: [],
   }
@@ -1563,21 +1630,41 @@ export function getRoadmapStatusMeta(status?: string): RoadmapStatusMeta {
   switch ((status ?? '').trim().toLowerCase()) {
     case 'completed':
     case 'done':
-      return { label: '已完成', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
+      return {
+        label: t('workspace.status.completed'),
+        bg: 'var(--askify-positive-bg)',
+        fg: 'var(--askify-positive)',
+      }
     case 'active':
     case 'in_progress':
     case 'doing':
-      return { label: '进行中', bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
+      return {
+        label: t('workspace.status.in_progress'),
+        bg: 'var(--askify-accent-soft)',
+        fg: 'var(--askify-accent)',
+      }
     case 'blocked':
-      return { label: '阻塞', bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
+      return {
+        label: t('workspace.status.blocked'),
+        bg: 'var(--askify-negative-bg)',
+        fg: 'var(--askify-negative)',
+      }
     case 'paused':
     case 'archived':
-      return { label: '已归档', bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
+      return {
+        label: t('workspace.status.archived'),
+        bg: 'var(--askify-raised)',
+        fg: 'var(--askify-muted)',
+      }
     case 'planned':
     case 'planning':
     case 'draft':
     default:
-      return { label: '规划中', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
+      return {
+        label: t('workspace.status.planning'),
+        bg: 'var(--askify-warning-bg)',
+        fg: 'var(--askify-warning)',
+      }
   }
 }
 

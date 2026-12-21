@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getAppLocale, setAppLocale } from '../i18n'
 import type {
   WorkspaceRoadmap,
   WorkspaceSpecReport,
@@ -407,10 +408,21 @@ describe('workspace observer helpers', () => {
     // Multi-repo filter matches external_id prefix case-insensitively
     const byRepo = filterTasksMulti(tasks, { ...DEFAULT_TASK_FILTER, repos: ['TEAM/APP'] }, now)
     expect(byRepo.map((t) => t.id)).toEqual(['42', '43'])
-    const repoChips = buildActiveFilterChips({ ...DEFAULT_TASK_FILTER, repos: ['team/app'] })
-    expect(repoChips).toEqual([
-      { key: 'repo:team/app', dimension: 'repo', value: 'team/app', text: '仓库: team/app' },
-    ])
+    const prevLocale = getAppLocale()
+    try {
+      setAppLocale('zh-CN', { persist: false })
+      const repoChips = buildActiveFilterChips({ ...DEFAULT_TASK_FILTER, repos: ['team/app'] })
+      expect(repoChips).toEqual([
+        { key: 'repo:team/app', dimension: 'repo', value: 'team/app', text: '仓库: team/app' },
+      ])
+      setAppLocale('en', { persist: false })
+      const repoChipsEn = buildActiveFilterChips({ ...DEFAULT_TASK_FILTER, repos: ['team/app'] })
+      expect(repoChipsEn).toEqual([
+        { key: 'repo:team/app', dimension: 'repo', value: 'team/app', text: 'Repo: team/app' },
+      ])
+    } finally {
+      setAppLocale(prevLocale, { persist: false })
+    }
 
     // Multi-dimensional AND/OR filter + time window + priority sort
     const filter = {
@@ -433,12 +445,25 @@ describe('workspace observer helpers', () => {
     expect(unassigned.map((t) => t.id)).toEqual(['43'])
 
     // Custom label column grouping (with scoped label suffix match + fallback to Other)
-    const labelCols = groupTasksIntoLabelColumns(tasks, parseCustomLabelList('bug, ops, BUG'))
-    expect(labelCols.map((c) => [c.label, c.items.map((i) => i.id)])).toEqual([
-      ['bug', ['42']],
-      ['ops', ['43']],
-      ['其他', ['12-10-api']],
-    ])
+    const prevLocaleCols = getAppLocale()
+    try {
+      setAppLocale('zh-CN', { persist: false })
+      const labelColsZh = groupTasksIntoLabelColumns(tasks, parseCustomLabelList('bug, ops, BUG'))
+      expect(labelColsZh.map((c) => [c.label, c.items.map((i) => i.id)])).toEqual([
+        ['bug', ['42']],
+        ['ops', ['43']],
+        ['其他', ['12-10-api']],
+      ])
+      setAppLocale('en', { persist: false })
+      const labelColsEn = groupTasksIntoLabelColumns(tasks, parseCustomLabelList('bug, ops, BUG'))
+      expect(labelColsEn.map((c) => [c.label, c.items.map((i) => i.id)])).toEqual([
+        ['bug', ['42']],
+        ['ops', ['43']],
+        ['Other', ['12-10-api']],
+      ])
+    } finally {
+      setAppLocale(prevLocaleCols, { persist: false })
+    }
 
     // Active chips generation & external URL safety check
     const chips = buildActiveFilterChips(filter)
@@ -716,12 +741,26 @@ describe('workspace observer helpers', () => {
     const matched = filterTasksMulti(tasks, filter)
     expect(matched.map((t) => t.id)).toEqual(['roadmap'])
 
-    const chips = buildActiveFilterChips(filter)
-    expect(
-      chips.some(
-        (c) => c.dimension === 'milestone' && c.text === '里程碑: v0-3-review-and-roadmap',
-      ),
-    ).toBe(true)
+    const prevLocale = getAppLocale()
+    try {
+      setAppLocale('zh-CN', { persist: false })
+      const chips = buildActiveFilterChips(filter)
+      expect(
+        chips.some(
+          (c) => c.dimension === 'milestone' && c.text === '里程碑: v0-3-review-and-roadmap',
+        ),
+      ).toBe(true)
+
+      setAppLocale('en', { persist: false })
+      const chipsEn = buildActiveFilterChips(filter)
+      expect(
+        chipsEn.some(
+          (c) => c.dimension === 'milestone' && c.text === 'Milestone: v0-3-review-and-roadmap',
+        ),
+      ).toBe(true)
+    } finally {
+      setAppLocale(prevLocale, { persist: false })
+    }
 
     const persisted = normalizePersistedWorkspaceFilters({
       activePartition: 'local',

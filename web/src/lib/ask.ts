@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type {
   AskCompare,
   AskDraft,
@@ -91,8 +92,12 @@ export function getEffectiveAskQuestions(item: Item | null | undefined): AskQues
   if (spec?.questions && spec.questions.length > 0) {
     return spec.questions.map((q, idx) => ({
       id: (q.id || `q${idx + 1}`).trim(),
-      header: (q.header || `问题 ${idx + 1}`).trim(),
-      question: (q.question || item.title || `问题 ${idx + 1}`).trim(),
+      header: (q.header || t('ask.defaultQuestionHeader', { index: idx + 1 })).trim(),
+      question: (
+        q.question ||
+        item.title ||
+        t('ask.defaultQuestionHeader', { index: idx + 1 })
+      ).trim(),
       options: q.options ?? [],
       multi_select: Boolean(q.multi_select),
       allow_free_text: q.allow_free_text ?? true,
@@ -103,8 +108,8 @@ export function getEffectiveAskQuestions(item: Item | null | undefined): AskQues
   return [
     {
       id: 'q1',
-      header: '确认',
-      question: item.title || '请确认',
+      header: t('ask.defaultConfirmHeader'),
+      question: item.title || t('ask.defaultConfirmQuestion'),
       options: spec?.options ?? [],
       multi_select: Boolean(spec?.multi_select),
       allow_free_text: spec?.allow_free_text ?? true,
@@ -218,10 +223,10 @@ export function buildBeforeAfterCandidates(
   }
   const out: Candidate[] = []
   if (compare.before) {
-    out.push(mediaAssetToCandidate(compare.before, 'before', '改前 Before'))
+    out.push(mediaAssetToCandidate(compare.before, 'before', t('ask.compareBefore')))
   }
   if (compare.after) {
-    out.push(mediaAssetToCandidate(compare.after, 'after', '改后 After'))
+    out.push(mediaAssetToCandidate(compare.after, 'after', t('ask.compareAfter')))
   }
   return out
 }
@@ -307,8 +312,9 @@ export function formatQuestionPillLabel(
   if (/^q\d+$/i.test(raw)) {
     return raw.toUpperCase()
   }
+  // 识别常见中英文题号前缀（1. / Q1 / 问题 1 / 第 1 题 / Question 1），避免重复拼接题号
   const alreadyNumbered = new RegExp(
-    `^(?:${n}\\s*[.、:：\\-]|Q\\s*${n}\\b|问题\\s*${n}(?:$|\\s|[·:：\\-])|第\\s*${n}\\s*题)`,
+    `^(?:${n}\\s*[.\\u3001:\\uFF1A\\-]|Q\\s*${n}\\b|Question\\s*${n}\\b|\\u95EE\\u9898\\s*${n}(?:$|\\s|[\\u00B7:\\uFF1A\\-])|\\u7B2C\\s*${n}\\s*\\u9898)`,
     'i',
   )
   if (alreadyNumbered.test(raw) || raw === String(n)) {
@@ -461,14 +467,14 @@ export function buildNotePlaceholder(q: AskQuestion, ans: AskAnswerDraft | undef
   if (selected.length > 0) {
     const labels = (q.options ?? []).filter((o) => selected.includes(o.key)).map((o) => o.label)
     if (labels.length > 0) {
-      return `给已选的「${labels.join(' + ')}」补充一句备注…（可选）`
+      return t('ask.notePlaceholderSelected', { labels: labels.join(' + ') })
     }
   }
-  return '补充本题限制条件、微调意见或自定义答复…（可选）'
+  return t('ask.notePlaceholderDefault')
 }
 
 /**
- * 返回统一的状态中文标签与视觉语义色（覆盖新增的 discuss 与 timeout_auto 终态）。
+ * 返回统一的状态标签与视觉语义色（覆盖新增的 discuss 与 timeout_auto 终态）。
  */
 export function itemStatusMeta(status: ItemStatus): {
   label: string
@@ -477,19 +483,47 @@ export function itemStatusMeta(status: ItemStatus): {
 } {
   switch (status) {
     case 'pending':
-      return { label: '待处理', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
+      return {
+        label: t('ask.status.pending'),
+        bg: 'var(--askify-warning-bg)',
+        fg: 'var(--askify-warning)',
+      }
     case 'approved':
-      return { label: '已通过', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
+      return {
+        label: t('ask.status.approved'),
+        bg: 'var(--askify-positive-bg)',
+        fg: 'var(--askify-positive)',
+      }
     case 'answered':
-      return { label: '已回复', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
+      return {
+        label: t('ask.status.answered'),
+        bg: 'var(--askify-positive-bg)',
+        fg: 'var(--askify-positive)',
+      }
     case 'changes_requested':
-      return { label: '打回修改', bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
+      return {
+        label: t('ask.status.changes_requested'),
+        bg: 'var(--askify-negative-bg)',
+        fg: 'var(--askify-negative)',
+      }
     case 'discuss':
-      return { label: '回对话聊聊', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
+      return {
+        label: t('ask.status.discuss'),
+        bg: 'var(--askify-warning-bg)',
+        fg: 'var(--askify-warning)',
+      }
     case 'timeout_auto':
-      return { label: '超时自动放行', bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
+      return {
+        label: t('ask.status.timeout_auto'),
+        bg: 'var(--askify-accent-soft)',
+        fg: 'var(--askify-accent)',
+      }
     case 'dismissed':
-      return { label: '已跳过', bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
+      return {
+        label: t('ask.status.dismissed'),
+        bg: 'var(--askify-raised)',
+        fg: 'var(--askify-muted)',
+      }
   }
 }
 
@@ -541,28 +575,28 @@ export function computePreferredPopupWidth(
 export function mediaKindBadgeLabel(kind?: string): string {
   switch ((kind ?? '').toLowerCase()) {
     case 'image':
-      return '图片'
+      return t('ask.mediaKind.image')
     case 'html':
-      return 'HTML 原型'
+      return t('ask.mediaKind.html')
     case 'markdown':
       return 'Markdown'
     case 'code':
-      return '代码'
+      return t('ask.mediaKind.code')
     case 'pdf':
       return 'PDF'
     case 'table':
-      return '表格'
+      return t('ask.mediaKind.table')
     case 'office':
-      return '文档'
+      return t('ask.mediaKind.office')
     case 'video':
-      return '视频'
+      return t('ask.mediaKind.video')
     case 'audio':
-      return '音频'
+      return t('ask.mediaKind.audio')
     case 'model':
-      return '3D 模型'
+      return t('ask.mediaKind.model')
     case 'url':
-      return '网页链接'
+      return t('ask.mediaKind.url')
     default:
-      return '附件'
+      return t('ask.mediaKind.file')
   }
 }

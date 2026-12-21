@@ -36,5 +36,288 @@
     "unknown": "Unknown",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items"
+  },
+  "clipboard": {
+    "blockedFallback": "Clipboard write was blocked by the browser. Please select and copy manually."
+  },
+  "api": {
+    "loadTextAssetFailed": "Failed to load text asset (HTTP {{status}})",
+    "uploadFailed": "Upload failed (HTTP {{status}})"
+  },
+  "sound": {
+    "presets": {
+      "chimeLabel": "Crisp Chime (Default)",
+      "chimeDesc": "Soft, bright chime and chord",
+      "woodLabel": "Warm Marimba",
+      "woodDesc": "Short, subtle wooden percussion",
+      "arcadeLabel": "Retro Arcade",
+      "arcadeDesc": "Playful 8-bit cue and clear fanfare",
+      "softLabel": "Gentle Ambient",
+      "softDesc": "Low-stimulation warm sine tones"
+    }
+  },
+  "workbench": {
+    "defaultAutoReply": "Continue autonomously according to the plan",
+    "pendingDirective": "[{{app}}] {{id}} ({{title}}) is still pending",
+    "receiptHeader": "[{{app}} Receipt] {{id}} · {{title}}",
+    "receiptDecision": "Decision: {{decision}}",
+    "receiptWinner": "Winner: {{label}} ({{id}})",
+    "receiptSelected": "Selected: {{options}}",
+    "receiptEliminated": "Eliminated: {{ids}}",
+    "receiptComment": "Comment: {{comment}}"
+  },
+  "syncLookback": {
+    "preset7d": "Last 7 days",
+    "preset30d": "Last 30 days",
+    "preset90d": "Last 90 days",
+    "preset1y": "Last 1 year",
+    "presetAllShort": "All",
+    "presetAll": "All history",
+    "fromDate": "Since {{date}}",
+    "lastDays_one": "Last {{count}} day",
+    "lastDays_other": "Last {{count}} days",
+    "hintAll": "Ignore cursor for full reconciliation; unchanged issues are skipped by hash",
+    "hintFromDateTime": "Look back from {{date}} 00:00; unchanged issues are skipped by hash",
+    "hintFromDate": "Look back from {{date}}; unchanged issues are skipped by hash"
+  },
+  "taskSources": {
+    "pollManualShort": "Manual only",
+    "poll1h": "1 hour",
+    "poll2h": "2 hours",
+    "poll4h": "4 hours",
+    "pollManual": "Manual sync only",
+    "pollEveryHours_one": "Every {{count}} hour",
+    "pollEveryHours_other": "Every {{count}} hours",
+    "pollEveryMinutes_one": "Every {{count}} min",
+    "pollEveryMinutes_other": "Every {{count}} mins",
+    "pollEverySeconds_one": "Every {{count}} sec",
+    "pollEverySeconds_other": "Every {{count}} secs",
+    "errNameRequired": "Please enter a task source name",
+    "errUrlRequired": "Please enter an instance URL (e.g. {{example}})",
+    "errUrlProtocol": "Instance URL must be a valid URL starting with http:// or https://",
+    "errUrlInvalid": "Invalid instance URL format",
+    "errTokenGitea": "Please enter an Access Token with read-only issue / user permissions",
+    "errTokenGithub": "Please enter a Personal Access Token with read-only Issues permissions",
+    "errTokenGitlab": "Please enter an Access Token with read_api permission",
+    "errScopeAllRequiresTarget": "When \"All issues in projects/groups\" is checked, specify at least one project or group path/ID"
+  },
+  "appearance": {
+    "fontScale": {
+      "90Label": "90% Compact",
+      "90Desc": "More info on smaller screens",
+      "100Label": "100% Standard",
+      "100Desc": "Recommended default scale",
+      "110Label": "110% Comfortable",
+      "110Desc": "Easy reading on HiDPI displays",
+      "120Label": "120% Large",
+      "120Desc": "Eye-friendly / viewing from afar",
+      "130Label": "130% Extra Large",
+      "130Desc": "Maximum clarity on large monitors"
+    },
+    "uiFont": {
+      "defaultLabel": "Default Crisp (IBM Plex + Sans)",
+      "defaultDesc": "Balanced default design stack",
+      "systemLabel": "System Native Sans (PingFang / Segoe UI)",
+      "readingLabel": "Serif Reading (Paper Feel)",
+      "kaitiLabel": "Calligraphic Kaiti (Warm & Gentle)",
+      "kaitiDesc": "Kaiti SC / STKaiti / LXGW WenKai",
+      "customLabel": "Custom Local Font",
+      "customDesc": "Enter an installed font name (e.g. LXGW WenKai, Inter)"
+    },
+    "monoFont": {
+      "defaultLabel": "Default (IBM Plex Mono)",
+      "sfmonoLabel": "SF Mono / Menlo (macOS Native)",
+      "systemLabel": "System Monospace (Courier / Consolas)",
+      "customLabel": "Custom Local Monospace Font"
+    },
+    "accent": {
+      "default": "Theme Default",
+      "moss": "Moss Green",
+      "cobalt": "Cobalt Blue",
+      "amber": "Warm Amber"
+    }
+  },
+  "artifacts": {
+    "category": {
+      "all": "All",
+      "html": "HTML Prototype",
+      "image": "Image",
+      "table": "Table",
+      "office": "Document",
+      "code": "Code",
+      "media": "Audio / Video",
+      "other": "3D / File"
+    },
+    "sourceGroup": {
+      "standalone": "Direct Push",
+      "review": "Review / Ask",
+      "note": "Note Attachment"
+    },
+    "sourceRole": {
+      "standalone": "Direct Artifact",
+      "push_candidate": "Candidate Draft",
+      "ask_attachment": "Ask Attachment",
+      "ask_compare_before": "Before Compare",
+      "ask_compare_after": "After Compare",
+      "ask_question_attachment": "Question Attachment",
+      "ask_option_preview": "Option Preview",
+      "note_attachment": "Note Attachment"
+    },
+    "adoption": {
+      "adopted": "Adopted",
+      "rejected": "Rejected",
+      "pending": "Pending",
+      "standalone": "Standalone"
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo_one": "{{count}} min ago",
+      "minutesAgo_other": "{{count}} mins ago",
+      "hoursAgo_one": "{{count}} hr ago",
+      "hoursAgo_other": "{{count}} hrs ago"
+    },
+    "columnIndex": "Col {{index}}",
+    "crossCompareTitle": "Cross-Artifact Compare ({{count}})"
+  },
+  "ask": {
+    "defaultQuestionHeader": "Question {{index}}",
+    "defaultConfirmHeader": "Confirm",
+    "defaultConfirmQuestion": "Please confirm",
+    "compareBefore": "Before",
+    "compareAfter": "After",
+    "notePlaceholderSelected": "Add a note for \"{{labels}}\"… (optional)",
+    "notePlaceholderDefault": "Add constraints, tweaks, or a custom reply… (optional)",
+    "status": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "answered": "Answered",
+      "changes_requested": "Changes Requested",
+      "discuss": "Back to Chat",
+      "timeout_auto": "Auto-Approved",
+      "dismissed": "Dismissed"
+    },
+    "mediaKind": {
+      "image": "Image",
+      "html": "HTML Prototype",
+      "code": "Code",
+      "table": "Table",
+      "office": "Document",
+      "video": "Video",
+      "audio": "Audio",
+      "model": "3D Model",
+      "url": "Web Link",
+      "file": "Attachment"
+    }
+  },
+  "workspace": {
+    "source": {
+      "builtin": "Built-in",
+      "local": "Local Workspace",
+      "localShort": "Local"
+    },
+    "status": {
+      "in_progress": "In Progress",
+      "planning": "Planning",
+      "todo": "To Do",
+      "blocked": "Blocked",
+      "review": "In Review",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "archived": "Archived"
+    },
+    "timeField": {
+      "updated_at": "Updated",
+      "created_at": "Created",
+      "completed_at": "Completed"
+    },
+    "timePreset": {
+      "all": "All time",
+      "today": "Today",
+      "7d": "Last 7d",
+      "30d": "Last 30d",
+      "month": "This month",
+      "90d": "Last 90d",
+      "1y": "Last 1y",
+      "custom": "Custom range"
+    },
+    "sort": {
+      "default": "Default order",
+      "updated_desc": "Recently updated",
+      "created_desc": "Recently created",
+      "priority": "Priority first"
+    },
+    "dateFrom": "From {{date}}",
+    "dateUntil": "Until {{date}}",
+    "dateUnselected": "No date selected",
+    "chip": {
+      "source": "Source: {{value}}",
+      "repo": "Repo: {{value}}",
+      "status": "Status: {{value}}",
+      "priority": "Priority: {{value}}",
+      "label": "Label: {{value}}",
+      "assignee": "Assignee: {{value}}",
+      "milestone": "Milestone: {{value}}",
+      "sort": "Sort: {{value}}",
+      "query": "Keyword: \"{{value}}\""
+    },
+    "noPriority": "No priority",
+    "unassigned": "Unassigned",
+    "otherColumn": "Other",
+    "kanban": {
+      "todo": "To Do / Planning",
+      "in_progress": "In Progress",
+      "blocked": "Blocked / Review",
+      "completed": "Completed"
+    }
+  },
+  "settingsSearch": {
+    "sec-overview": {
+      "label": "Service Overview",
+      "keywords": "service status health version database sqlite s3 rustfs auth workspace"
+    },
+    "sec-desktop-conn": {
+      "label": "Connection & Cache",
+      "keywords": "desktop connection remote local token cache lru disk update upgrade"
+    },
+    "sec-desktop-popup": {
+      "label": "Desktop Popups",
+      "keywords": "popup overlay alwaysontop tray notify notification position grid test close dnd quiet lockscreen multi-device device claim follow_active single_device mute"
+    },
+    "sec-desktop-memory": {
+      "label": "Memory Policy",
+      "keywords": "memory webview sleep release idle keep aggressive low-memory background white-screen"
+    },
+    "sec-theme": {
+      "label": "Appearance & Theme",
+      "keywords": "appearance skin theme dark light sheet sepia darkroom system accent color compact density motion animation sidebar canvas backdrop preview language locale i18n"
+    },
+    "sec-typography": {
+      "label": "Typography",
+      "keywords": "font typography size scale body mono custom markdown line-height width 76ch wrap reading preview"
+    },
+    "sec-shortcuts": {
+      "label": "Submit Shortcut",
+      "keywords": "shortcut keyboard enter ctrl cmd submit send"
+    },
+    "sec-sounds": {
+      "label": "Sound Cues",
+      "keywords": "sound audio cue chime mute volume mp3 wav upload custom"
+    },
+    "sec-task-sources": {
+      "label": "External Task Sources",
+      "keywords": "task source external gitlab gitea github issue sync token pat label mapping kanban column project group cleanup test poll"
+    },
+    "sec-routing": {
+      "label": "Decision Routing",
+      "keywords": "routing responder manual auto auto-reply supervisor project mode"
+    },
+    "sec-queue": {
+      "label": "Queue Scheduling",
+      "keywords": "queue sort fifo lifo priority auto_advance escalated"
+    },
+    "sec-prompt": {
+      "label": "Agent Templates",
+      "keywords": "template prompt askify agent claude codex copy instruction"
+    }
   }
 }

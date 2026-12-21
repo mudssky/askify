@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getAppLocale, setAppLocale } from '../i18n'
 import {
   buildCalendarMonthGrid,
   buildSyncLookbackParams,
@@ -60,12 +61,26 @@ describe('syncLookback helpers', () => {
     expect(dateParams.since).toBeDefined()
     expect(Number.isNaN(Date.parse(dateParams.since!))).toBe(false)
 
-    expect(formatSyncLookbackLabel({ mode: 'relative', preset: '7d' })).toBe('最近 7 天')
-    expect(formatSyncLookbackLabel({ mode: 'relative', preset: 'all' })).toBe('全部历史')
-    expect(formatSyncLookbackLabel({ mode: 'date', preset: '7d', date: '2026-12-10' })).toBe(
-      '2026-12-10 起',
-    )
-    expect(formatSyncLookbackLabel({ mode: 'days', preset: '7d', days: 14 })).toBe('最近 14 天')
+    const prevLocale = getAppLocale()
+    try {
+      setAppLocale('zh-CN', { persist: false })
+      expect(formatSyncLookbackLabel({ mode: 'relative', preset: '7d' })).toBe('最近 7 天')
+      expect(formatSyncLookbackLabel({ mode: 'relative', preset: 'all' })).toBe('全部历史')
+      expect(formatSyncLookbackLabel({ mode: 'date', preset: '7d', date: '2026-12-10' })).toBe(
+        '2026-12-10 起',
+      )
+      expect(formatSyncLookbackLabel({ mode: 'days', preset: '7d', days: 14 })).toBe('最近 14 天')
+
+      setAppLocale('en', { persist: false })
+      expect(formatSyncLookbackLabel({ mode: 'relative', preset: '7d' })).toBe('Last 7 days')
+      expect(formatSyncLookbackLabel({ mode: 'relative', preset: 'all' })).toBe('All history')
+      expect(formatSyncLookbackLabel({ mode: 'date', preset: '7d', date: '2026-12-10' })).toBe(
+        'Since 2026-12-10',
+      )
+      expect(formatSyncLookbackLabel({ mode: 'days', preset: '7d', days: 14 })).toBe('Last 14 days')
+    } finally {
+      setAppLocale(prevLocale, { persist: false })
+    }
 
     const hint = describeSyncLookbackHint(
       { mode: 'relative', preset: '7d' },

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { storageKey } from './brand'
 import type { BuiltinSoundPreset, SoundAsset } from './types'
 
@@ -18,10 +19,42 @@ export const BUILTIN_SOUND_PRESETS: readonly {
   label: string
   desc: string
 }[] = [
-  { key: 'chime', label: '清脆风铃（默认）', desc: '柔和通透的铃音与和弦' },
-  { key: 'wood', label: '温润木琴', desc: '短促克制的木质打击音' },
-  { key: 'arcade', label: '复古游戏机', desc: '轻快 8-bit 提示与通关音' },
-  { key: 'soft', label: '柔和氛围', desc: '低刺激温暖纯正弦音色' },
+  {
+    key: 'chime',
+    get label() {
+      return t('sound.presets.chimeLabel')
+    },
+    get desc() {
+      return t('sound.presets.chimeDesc')
+    },
+  },
+  {
+    key: 'wood',
+    get label() {
+      return t('sound.presets.woodLabel')
+    },
+    get desc() {
+      return t('sound.presets.woodDesc')
+    },
+  },
+  {
+    key: 'arcade',
+    get label() {
+      return t('sound.presets.arcadeLabel')
+    },
+    get desc() {
+      return t('sound.presets.arcadeDesc')
+    },
+  },
+  {
+    key: 'soft',
+    get label() {
+      return t('sound.presets.softLabel')
+    },
+    get desc() {
+      return t('sound.presets.softDesc')
+    },
+  },
 ]
 
 export const DEFAULT_SOUND_SETTINGS: SoundSettings = {

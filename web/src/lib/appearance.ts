@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { storageKey } from './brand'
 import type {
   AccentPreset,
@@ -28,11 +29,51 @@ export const DEFAULT_MONO_FONT_STACK =
 
 export const UI_FONT_SCALE_OPTIONS: readonly { value: UiFontScale; label: string; desc: string }[] =
   [
-    { value: 90, label: '90% 紧凑', desc: '小屏 / 同屏多看信息' },
-    { value: 100, label: '100% 标准', desc: '默认推荐比例' },
-    { value: 110, label: '110% 舒适', desc: '高分屏轻松阅读' },
-    { value: 120, label: '120% 大号', desc: '远距 / 护眼放大' },
-    { value: 130, label: '130% 超大', desc: '大屏 / 极致清晰' },
+    {
+      value: 90,
+      get label() {
+        return t('appearance.fontScale.90Label')
+      },
+      get desc() {
+        return t('appearance.fontScale.90Desc')
+      },
+    },
+    {
+      value: 100,
+      get label() {
+        return t('appearance.fontScale.100Label')
+      },
+      get desc() {
+        return t('appearance.fontScale.100Desc')
+      },
+    },
+    {
+      value: 110,
+      get label() {
+        return t('appearance.fontScale.110Label')
+      },
+      get desc() {
+        return t('appearance.fontScale.110Desc')
+      },
+    },
+    {
+      value: 120,
+      get label() {
+        return t('appearance.fontScale.120Label')
+      },
+      get desc() {
+        return t('appearance.fontScale.120Desc')
+      },
+    },
+    {
+      value: 130,
+      get label() {
+        return t('appearance.fontScale.130Label')
+      },
+      get desc() {
+        return t('appearance.fontScale.130Desc')
+      },
+    },
   ]
 
 export const MARKDOWN_FONT_SIZE_OPTIONS: readonly MarkdownFontSize[] = [13, 14, 15, 16, 18]
@@ -51,34 +92,50 @@ export const UI_FONT_PRESETS: readonly {
 }[] = [
   {
     value: 'default',
-    label: '默认清晰（IBM Plex + 黑体）',
-    desc: '均衡耐看，默认设计栈',
+    get label() {
+      return t('appearance.uiFont.defaultLabel')
+    },
+    get desc() {
+      return t('appearance.uiFont.defaultDesc')
+    },
     stack: DEFAULT_UI_FONT_STACK,
   },
   {
     value: 'system',
-    label: '系统原生无衬线（苹方 / 雅黑）',
+    get label() {
+      return t('appearance.uiFont.systemLabel')
+    },
     desc: '-apple-system / PingFang SC / Microsoft YaHei UI',
     stack:
       '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif',
   },
   {
     value: 'reading',
-    label: '宋体衬线（阅读纸感）',
+    get label() {
+      return t('appearance.uiFont.readingLabel')
+    },
     desc: 'Songti SC / Noto Serif SC / Georgia',
     stack:
       '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif',
   },
   {
     value: 'kaiti',
-    label: '楷体手写感（护眼温润）',
-    desc: 'Kaiti SC / STKaiti / 霞鹜文楷',
+    get label() {
+      return t('appearance.uiFont.kaitiLabel')
+    },
+    get desc() {
+      return t('appearance.uiFont.kaitiDesc')
+    },
     stack: '"LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "FangSong", serif',
   },
   {
     value: 'custom',
-    label: '自定义本机字体',
-    desc: '输入已安装字体名（如霞鹜文楷、HarmonyOS Sans）',
+    get label() {
+      return t('appearance.uiFont.customLabel')
+    },
+    get desc() {
+      return t('appearance.uiFont.customDesc')
+    },
     stack: DEFAULT_UI_FONT_STACK,
   },
 ]
@@ -99,12 +156,16 @@ export const MONO_FONT_PRESETS: readonly {
 }[] = [
   {
     value: 'default',
-    label: '默认（IBM Plex Mono）',
+    get label() {
+      return t('appearance.monoFont.defaultLabel')
+    },
     stack: DEFAULT_MONO_FONT_STACK,
   },
   {
     value: 'sfmono',
-    label: 'SF Mono / Menlo（macOS 原生）',
+    get label() {
+      return t('appearance.monoFont.sfmonoLabel')
+    },
     stack: '"SF Mono", Menlo, Monaco, ui-monospace, monospace',
   },
   {
@@ -124,12 +185,16 @@ export const MONO_FONT_PRESETS: readonly {
   },
   {
     value: 'system',
-    label: '系统等宽（Courier / Consolas）',
+    get label() {
+      return t('appearance.monoFont.systemLabel')
+    },
     stack: '"Courier New", Consolas, Menlo, monospace',
   },
   {
     value: 'custom',
-    label: '自定义本机等宽字体',
+    get label() {
+      return t('appearance.monoFont.customLabel')
+    },
     stack: DEFAULT_MONO_FONT_STACK,
   },
 ]
@@ -156,13 +221,17 @@ export const ACCENT_PRESETS: readonly {
 }[] = [
   {
     value: 'default',
-    label: '默认主题色',
+    get label() {
+      return t('appearance.accent.default')
+    },
     swatch: '#1b6c80',
     tokens: null,
   },
   {
     value: 'moss',
-    label: '苔绿',
+    get label() {
+      return t('appearance.accent.moss')
+    },
     swatch: '#236e53',
     tokens: {
       sheet: { accent: '#236e53', soft: '#e5f3ec', fg: '#ffffff' },
@@ -172,7 +241,9 @@ export const ACCENT_PRESETS: readonly {
   },
   {
     value: 'cobalt',
-    label: '钴蓝',
+    get label() {
+      return t('appearance.accent.cobalt')
+    },
     swatch: '#2a5ea8',
     tokens: {
       sheet: { accent: '#2a5ea8', soft: '#e8f0fb', fg: '#ffffff' },
@@ -182,7 +253,9 @@ export const ACCENT_PRESETS: readonly {
   },
   {
     value: 'amber',
-    label: '暖琥珀',
+    get label() {
+      return t('appearance.accent.amber')
+    },
     swatch: '#a15816',
     tokens: {
       sheet: { accent: '#a15816', soft: '#fdf2e6', fg: '#ffffff' },

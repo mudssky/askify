@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { ArtifactEntry, ArtifactFacets, Candidate, Item, MediaAsset } from './types'
 
 export interface ArtifactCategoryChip {
@@ -7,16 +8,64 @@ export interface ArtifactCategoryChip {
 }
 
 export const ARTIFACT_CATEGORY_CHIPS: readonly ArtifactCategoryChip[] = [
-  { id: 'all', label: '全部', kinds: [] },
-  { id: 'html', label: 'HTML 原型', kinds: ['html', 'url'] },
-  { id: 'image', label: '图片', kinds: ['image'] },
+  {
+    id: 'all',
+    get label() {
+      return t('artifacts.category.all')
+    },
+    kinds: [],
+  },
+  {
+    id: 'html',
+    get label() {
+      return t('artifacts.category.html')
+    },
+    kinds: ['html', 'url'],
+  },
+  {
+    id: 'image',
+    get label() {
+      return t('artifacts.category.image')
+    },
+    kinds: ['image'],
+  },
   { id: 'markdown', label: 'Markdown', kinds: ['markdown'] },
-  { id: 'table', label: '表格', kinds: ['table'] },
-  { id: 'office', label: '文档', kinds: ['office'] },
+  {
+    id: 'table',
+    get label() {
+      return t('artifacts.category.table')
+    },
+    kinds: ['table'],
+  },
+  {
+    id: 'office',
+    get label() {
+      return t('artifacts.category.office')
+    },
+    kinds: ['office'],
+  },
   { id: 'pdf', label: 'PDF', kinds: ['pdf'] },
-  { id: 'code', label: '代码', kinds: ['code'] },
-  { id: 'media', label: '音视频', kinds: ['video', 'audio'] },
-  { id: 'other', label: '3D / 附件', kinds: ['model', 'file'] },
+  {
+    id: 'code',
+    get label() {
+      return t('artifacts.category.code')
+    },
+    kinds: ['code'],
+  },
+  {
+    id: 'media',
+    get label() {
+      return t('artifacts.category.media')
+    },
+    kinds: ['video', 'audio'],
+  },
+  {
+    id: 'other',
+    get label() {
+      return t('artifacts.category.other')
+    },
+    kinds: ['model', 'file'],
+  },
 ]
 
 export function countCategoryChip(chip: ArtifactCategoryChip, facets: ArtifactFacets): number {
@@ -27,20 +76,42 @@ export function countCategoryChip(chip: ArtifactCategoryChip, facets: ArtifactFa
 }
 
 export const ARTIFACT_SOURCE_GROUP_LABEL: Record<string, string> = {
-  standalone: '独立直推',
-  review: '审阅/提问',
-  note: '批注附件',
+  get standalone() {
+    return t('artifacts.sourceGroup.standalone')
+  },
+  get review() {
+    return t('artifacts.sourceGroup.review')
+  },
+  get note() {
+    return t('artifacts.sourceGroup.note')
+  },
 }
 
 export const ARTIFACT_SOURCE_ROLE_LABEL: Record<string, string> = {
-  standalone: '独立直推产物',
-  push_candidate: '推送候选稿',
-  ask_attachment: '提问附带产物',
-  ask_compare_before: '改前对比 (Before)',
-  ask_compare_after: '改后对比 (After)',
-  ask_question_attachment: '分题附带产物',
-  ask_option_preview: '选项预览图/稿',
-  note_attachment: '批注附件',
+  get standalone() {
+    return t('artifacts.sourceRole.standalone')
+  },
+  get push_candidate() {
+    return t('artifacts.sourceRole.push_candidate')
+  },
+  get ask_attachment() {
+    return t('artifacts.sourceRole.ask_attachment')
+  },
+  get ask_compare_before() {
+    return t('artifacts.sourceRole.ask_compare_before')
+  },
+  get ask_compare_after() {
+    return t('artifacts.sourceRole.ask_compare_after')
+  },
+  get ask_question_attachment() {
+    return t('artifacts.sourceRole.ask_question_attachment')
+  },
+  get ask_option_preview() {
+    return t('artifacts.sourceRole.ask_option_preview')
+  },
+  get note_attachment() {
+    return t('artifacts.sourceRole.note_attachment')
+  },
 }
 
 export function artifactAdoptionMeta(adopted?: string): {
@@ -50,13 +121,29 @@ export function artifactAdoptionMeta(adopted?: string): {
 } {
   switch ((adopted ?? '').toLowerCase()) {
     case 'adopted':
-      return { label: '已采纳', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
+      return {
+        label: t('artifacts.adoption.adopted'),
+        bg: 'var(--askify-positive-bg)',
+        fg: 'var(--askify-positive)',
+      }
     case 'rejected':
-      return { label: '未采纳', bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
+      return {
+        label: t('artifacts.adoption.rejected'),
+        bg: 'var(--askify-negative-bg)',
+        fg: 'var(--askify-negative)',
+      }
     case 'pending':
-      return { label: '待审中', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
+      return {
+        label: t('artifacts.adoption.pending'),
+        bg: 'var(--askify-warning-bg)',
+        fg: 'var(--askify-warning)',
+      }
     default:
-      return { label: '独立产出', bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
+      return {
+        label: t('artifacts.adoption.standalone'),
+        bg: 'var(--askify-accent-soft)',
+        fg: 'var(--askify-accent)',
+      }
   }
 }
 
@@ -86,14 +173,14 @@ export function formatArtifactTime(iso?: string): string {
   const diffMs = now - d.getTime()
   const diffMin = Math.floor(diffMs / 60_000)
   if (diffMin >= 0 && diffMin < 1) {
-    return '刚刚'
+    return t('artifacts.time.justNow')
   }
   if (diffMin >= 1 && diffMin < 60) {
-    return `${diffMin} 分钟前`
+    return t('artifacts.time.minutesAgo', { count: diffMin })
   }
   const diffHr = Math.floor(diffMin / 60)
   if (diffHr >= 1 && diffHr < 24) {
-    return `${diffHr} 小时前`
+    return t('artifacts.time.hoursAgo', { count: diffHr })
   }
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -238,7 +325,9 @@ export function parseDelimitedText(rawInput: string, hintFilename?: string): Par
   }
 
   const rawHeaders = normalize(nonEmpty[0])
-  const headers = rawHeaders.map((h, idx) => (h.trim() ? h.trim() : `列 ${idx + 1}`))
+  const headers = rawHeaders.map((h, idx) =>
+    h.trim() ? h.trim() : t('artifacts.columnIndex', { index: idx + 1 }),
+  )
   const rows = nonEmpty.slice(1).map(normalize)
 
   return { delimiter, headers, rows }
@@ -347,7 +436,7 @@ export function buildCrossArtifactCompareItem(entries: ArtifactEntry[]): Item {
   return {
     id: `artifact-compare-${entries.map((e) => e.id).join('_')}`,
     kind: allHtml ? 'prototype' : allMd ? 'markdown' : 'visual',
-    title: `跨条目产物对比（${entries.length} 项）`,
+    title: t('artifacts.crossCompareTitle', { count: entries.length }),
     summary: entries.map((e) => e.title).join(' vs '),
     status: 'approved',
     candidates: entries.map(artifactEntryToCompareCandidate),

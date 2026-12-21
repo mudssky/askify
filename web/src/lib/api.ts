@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type {
   ArtifactEntry,
   ArtifactListResult,
@@ -1072,7 +1073,7 @@ export async function cleanTaskSource(
 export async function fetchAssetText(url: string): Promise<string> {
   const resp = await fetch(url, { credentials: 'same-origin' })
   if (!resp.ok) {
-    throw new Error(`无法加载文本资产（HTTP ${resp.status}）`)
+    throw new Error(t('api.loadTextAssetFailed', { status: resp.status }))
   }
   return resp.text()
 }
@@ -1094,7 +1095,7 @@ export async function uploadBlobFile(file: File): Promise<UploadedBlobMeta> {
     body: file,
   })
   if (!resp.ok) {
-    let message = `上传失败（HTTP ${resp.status}）`
+    let message = t('api.uploadFailed', { status: resp.status })
     try {
       const payload = (await resp.json()) as { error?: string }
       if (payload.error) {

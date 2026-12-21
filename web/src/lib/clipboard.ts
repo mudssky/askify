@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 export interface ToastMessage {
   id: number
   text: string
@@ -78,7 +80,7 @@ export async function copyToClipboard(text: string, toastSuccessText?: string): 
       emitToast(toastSuccessText, 'positive')
     }
   } else {
-    emitToast('当前浏览器拦截了剪贴板写入，请手动选中复制', 'negative')
+    emitToast(t('clipboard.blockedFallback'), 'negative')
   }
   return ok
 }

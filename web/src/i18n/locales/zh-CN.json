@@ -36,5 +36,288 @@
     "unknown": "未知",
     "items_one": "{{count}} 项",
     "items_other": "{{count}} 项"
+  },
+  "clipboard": {
+    "blockedFallback": "当前浏览器拦截了剪贴板写入，请手动选中复制"
+  },
+  "api": {
+    "loadTextAssetFailed": "无法加载文本资产（HTTP {{status}}）",
+    "uploadFailed": "上传失败（HTTP {{status}}）"
+  },
+  "sound": {
+    "presets": {
+      "chimeLabel": "清脆风铃（默认）",
+      "chimeDesc": "柔和通透的铃音与和弦",
+      "woodLabel": "温润木琴",
+      "woodDesc": "短促克制的木质打击音",
+      "arcadeLabel": "复古游戏机",
+      "arcadeDesc": "轻快 8-bit 提示与通关音",
+      "softLabel": "柔和氛围",
+      "softDesc": "低刺激温暖纯正弦音色"
+    }
+  },
+  "workbench": {
+    "defaultAutoReply": "继续，按计划全自主开发",
+    "pendingDirective": "[{{app}}] {{id}} ({{title}}) 当前仍待处理",
+    "receiptHeader": "[{{app}} 回执] {{id}} · {{title}}",
+    "receiptDecision": "结论: {{decision}}",
+    "receiptWinner": "胜出方案: {{label}} ({{id}})",
+    "receiptSelected": "已选选项: {{options}}",
+    "receiptEliminated": "已排除: {{ids}}",
+    "receiptComment": "意见: {{comment}}"
+  },
+  "syncLookback": {
+    "preset7d": "最近 7 天",
+    "preset30d": "最近 30 天",
+    "preset90d": "最近 90 天",
+    "preset1y": "最近 1 年",
+    "presetAllShort": "全部",
+    "presetAll": "全部历史",
+    "fromDate": "{{date}} 起",
+    "lastDays_one": "最近 {{count}} 天",
+    "lastDays_other": "最近 {{count}} 天",
+    "hintAll": "忽略游标做全量对账，未变动工单按哈希自动跳过",
+    "hintFromDateTime": "从 {{date}} 00:00 起回看，未变动工单按哈希自动跳过",
+    "hintFromDate": "从 {{date}} 起回看，未变动工单按哈希自动跳过"
+  },
+  "taskSources": {
+    "pollManualShort": "仅手动",
+    "poll1h": "1 小时",
+    "poll2h": "2 小时",
+    "poll4h": "4 小时",
+    "pollManual": "仅手动同步",
+    "pollEveryHours_one": "每 {{count}} 小时",
+    "pollEveryHours_other": "每 {{count}} 小时",
+    "pollEveryMinutes_one": "每 {{count}} 分钟",
+    "pollEveryMinutes_other": "每 {{count}} 分钟",
+    "pollEverySeconds_one": "每 {{count}} 秒",
+    "pollEverySeconds_other": "每 {{count}} 秒",
+    "errNameRequired": "请填写数据源名称",
+    "errUrlRequired": "请填写实例地址（如 {{example}}）",
+    "errUrlProtocol": "实例地址必须是以 http:// 或 https:// 开头的合法 URL",
+    "errUrlInvalid": "实例地址格式无效，请检查 URL",
+    "errTokenGitea": "请填写具有只读 issue / user 权限的 Access Token",
+    "errTokenGithub": "请填写具有只读 Issues 权限的 Personal Access Token",
+    "errTokenGitlab": "请填写具有 read_api 权限的 Access Token",
+    "errScopeAllRequiresTarget": "勾选「项目/群组内全部 Issue」时，请至少指定一个项目或群组路径/ID"
+  },
+  "appearance": {
+    "fontScale": {
+      "90Label": "90% 紧凑",
+      "90Desc": "小屏 / 同屏多看信息",
+      "100Label": "100% 标准",
+      "100Desc": "默认推荐比例",
+      "110Label": "110% 舒适",
+      "110Desc": "高分屏轻松阅读",
+      "120Label": "120% 大号",
+      "120Desc": "远距 / 护眼放大",
+      "130Label": "130% 超大",
+      "130Desc": "大屏 / 极致清晰"
+    },
+    "uiFont": {
+      "defaultLabel": "默认清晰（IBM Plex + 黑体）",
+      "defaultDesc": "均衡耐看，默认设计栈",
+      "systemLabel": "系统原生无衬线（苹方 / 雅黑）",
+      "readingLabel": "宋体衬线（阅读纸感）",
+      "kaitiLabel": "楷体手写感（护眼温润）",
+      "kaitiDesc": "Kaiti SC / STKaiti / 霞鹜文楷",
+      "customLabel": "自定义本机字体",
+      "customDesc": "输入已安装字体名（如霞鹜文楷、HarmonyOS Sans）"
+    },
+    "monoFont": {
+      "defaultLabel": "默认（IBM Plex Mono）",
+      "sfmonoLabel": "SF Mono / Menlo（macOS 原生）",
+      "systemLabel": "系统等宽（Courier / Consolas）",
+      "customLabel": "自定义本机等宽字体"
+    },
+    "accent": {
+      "default": "默认主题色",
+      "moss": "苔绿",
+      "cobalt": "钴蓝",
+      "amber": "暖琥珀"
+    }
+  },
+  "artifacts": {
+    "category": {
+      "all": "全部",
+      "html": "HTML 原型",
+      "image": "图片",
+      "table": "表格",
+      "office": "文档",
+      "code": "代码",
+      "media": "音视频",
+      "other": "3D / 附件"
+    },
+    "sourceGroup": {
+      "standalone": "独立直推",
+      "review": "审阅/提问",
+      "note": "批注附件"
+    },
+    "sourceRole": {
+      "standalone": "独立直推产物",
+      "push_candidate": "推送候选稿",
+      "ask_attachment": "提问附带产物",
+      "ask_compare_before": "改前对比 (Before)",
+      "ask_compare_after": "改后对比 (After)",
+      "ask_question_attachment": "分题附带产物",
+      "ask_option_preview": "选项预览图/稿",
+      "note_attachment": "批注附件"
+    },
+    "adoption": {
+      "adopted": "已采纳",
+      "rejected": "未采纳",
+      "pending": "待审中",
+      "standalone": "独立产出"
+    },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo_one": "{{count}} 分钟前",
+      "minutesAgo_other": "{{count}} 分钟前",
+      "hoursAgo_one": "{{count}} 小时前",
+      "hoursAgo_other": "{{count}} 小时前"
+    },
+    "columnIndex": "列 {{index}}",
+    "crossCompareTitle": "跨条目产物对比（{{count}} 项）"
+  },
+  "ask": {
+    "defaultQuestionHeader": "问题 {{index}}",
+    "defaultConfirmHeader": "确认",
+    "defaultConfirmQuestion": "请确认",
+    "compareBefore": "改前 Before",
+    "compareAfter": "改后 After",
+    "notePlaceholderSelected": "给已选的「{{labels}}」补充一句备注…（可选）",
+    "notePlaceholderDefault": "补充本题限制条件、微调意见或自定义答复…（可选）",
+    "status": {
+      "pending": "待处理",
+      "approved": "已通过",
+      "answered": "已回复",
+      "changes_requested": "打回修改",
+      "discuss": "回对话聊聊",
+      "timeout_auto": "超时自动放行",
+      "dismissed": "已跳过"
+    },
+    "mediaKind": {
+      "image": "图片",
+      "html": "HTML 原型",
+      "code": "代码",
+      "table": "表格",
+      "office": "文档",
+      "video": "视频",
+      "audio": "音频",
+      "model": "3D 模型",
+      "url": "网页链接",
+      "file": "附件"
+    }
+  },
+  "workspace": {
+    "source": {
+      "builtin": "内置项目",
+      "local": "本地工作区",
+      "localShort": "本地"
+    },
+    "status": {
+      "in_progress": "进行中",
+      "planning": "规划中",
+      "todo": "待办",
+      "blocked": "阻塞",
+      "review": "待审阅",
+      "completed": "已完成",
+      "cancelled": "已取消",
+      "archived": "已归档"
+    },
+    "timeField": {
+      "updated_at": "更新时间",
+      "created_at": "创建时间",
+      "completed_at": "完成时间"
+    },
+    "timePreset": {
+      "all": "全部时间",
+      "today": "今天",
+      "7d": "近 7 天",
+      "30d": "近 30 天",
+      "month": "本月",
+      "90d": "近 90 天",
+      "1y": "近 1 年",
+      "custom": "自定义日期"
+    },
+    "sort": {
+      "default": "默认排序",
+      "updated_desc": "最近更新",
+      "created_desc": "最近创建",
+      "priority": "优先级优先"
+    },
+    "dateFrom": "{{date}} 起",
+    "dateUntil": "截至 {{date}}",
+    "dateUnselected": "未选日期",
+    "chip": {
+      "source": "来源: {{value}}",
+      "repo": "仓库: {{value}}",
+      "status": "状态: {{value}}",
+      "priority": "优先级: {{value}}",
+      "label": "标签: {{value}}",
+      "assignee": "负责人: {{value}}",
+      "milestone": "里程碑: {{value}}",
+      "sort": "排序: {{value}}",
+      "query": "关键词: \"{{value}}\""
+    },
+    "noPriority": "无优先级",
+    "unassigned": "未指派",
+    "otherColumn": "其他",
+    "kanban": {
+      "todo": "待办 / 规划中",
+      "in_progress": "进行中",
+      "blocked": "阻塞 / 待审",
+      "completed": "已完成"
+    }
+  },
+  "settingsSearch": {
+    "sec-overview": {
+      "label": "服务概览",
+      "keywords": "服务 状态 健康 版本 数据库 鉴权 工作区"
+    },
+    "sec-desktop-conn": {
+      "label": "连接与缓存",
+      "keywords": "桌面 连接 远端 单机 缓存 磁盘 更新 升级"
+    },
+    "sec-desktop-popup": {
+      "label": "桌面弹窗",
+      "keywords": "弹窗 浮窗 置顶 托盘 通知 位置 九宫格 测试弹窗 关闭到托盘 勿扰 静默 锁屏 多设备 设备 接管 自动跟随"
+    },
+    "sec-desktop-memory": {
+      "label": "内存策略",
+      "keywords": "内存 休眠 释放 低内存 后台 白屏"
+    },
+    "sec-theme": {
+      "label": "外观皮肤",
+      "keywords": "外观 皮肤 主题 明暗 深色 暗色 浅色 跟随系统 强调色 主题色 紧凑 密度 动效 动画 侧栏 画布 底色 预览 语言 国际化 中文 英文"
+    },
+    "sec-typography": {
+      "label": "字体排版",
+      "keywords": "字体 排版 字号 缩放 正文 等宽 自定义字体 行高 列宽 代码换行 阅读 预览"
+    },
+    "sec-shortcuts": {
+      "label": "提交快捷键",
+      "keywords": "快捷键 键盘 提交 发送"
+    },
+    "sec-sounds": {
+      "label": "提示音效",
+      "keywords": "音效 声音 提示音 铃声 静音 音量 上传 自定义音效"
+    },
+    "sec-task-sources": {
+      "label": "外部任务源",
+      "keywords": "任务源 外部 同步 标签映射 看板列 项目 群组 清理 测试连接 轮询"
+    },
+    "sec-routing": {
+      "label": "决策路由",
+      "keywords": "路由 人工 自动 自动回复 托管 项目模式"
+    },
+    "sec-queue": {
+      "label": "队列调度",
+      "keywords": "队列 排序 优先级 自动下一条 提权"
+    },
+    "sec-prompt": {
+      "label": "Agent 模板",
+      "keywords": "模板 提示词 复制 指令"
+    }
   }
 }

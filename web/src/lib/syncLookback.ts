@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { storageKey } from './brand'
 
 export type RelativeLookbackPreset = '7d' | '30d' | '90d' | '1y' | 'all'
@@ -20,11 +21,48 @@ export interface RelativeLookbackOption {
 }
 
 export const RELATIVE_LOOKBACK_OPTIONS: RelativeLookbackOption[] = [
-  { value: '7d', shortLabel: '7d', label: '最近 7 天', days: 7 },
-  { value: '30d', shortLabel: '30d', label: '最近 30 天', days: 30 },
-  { value: '90d', shortLabel: '90d', label: '最近 90 天', days: 90 },
-  { value: '1y', shortLabel: '1y', label: '最近 1 年', days: 365 },
-  { value: 'all', shortLabel: '全部', label: '全部历史', days: 0 },
+  {
+    value: '7d',
+    shortLabel: '7d',
+    get label() {
+      return t('syncLookback.preset7d')
+    },
+    days: 7,
+  },
+  {
+    value: '30d',
+    shortLabel: '30d',
+    get label() {
+      return t('syncLookback.preset30d')
+    },
+    days: 30,
+  },
+  {
+    value: '90d',
+    shortLabel: '90d',
+    get label() {
+      return t('syncLookback.preset90d')
+    },
+    days: 90,
+  },
+  {
+    value: '1y',
+    shortLabel: '1y',
+    get label() {
+      return t('syncLookback.preset1y')
+    },
+    days: 365,
+  },
+  {
+    value: 'all',
+    get shortLabel() {
+      return t('syncLookback.presetAllShort')
+    },
+    get label() {
+      return t('syncLookback.presetAll')
+    },
+    days: 0,
+  },
 ]
 
 export const DEFAULT_SYNC_LOOKBACK: SyncLookbackSelection = {
@@ -117,28 +155,28 @@ export function normalizeSyncLookback(raw: unknown): SyncLookbackSelection {
 
 export function formatSyncLookbackLabel(sel: SyncLookbackSelection): string {
   if (sel.mode === 'date' && sel.date && isValidDateYMD(sel.date)) {
-    return `${sel.date} 起`
+    return t('syncLookback.fromDate', { date: sel.date })
   }
   if (sel.mode === 'days' && sel.days && sel.days > 0) {
-    return `最近 ${sel.days} 天`
+    return t('syncLookback.lastDays', { count: sel.days })
   }
   const opt = RELATIVE_LOOKBACK_OPTIONS.find((item) => item.value === sel.preset)
-  return opt?.label ?? '最近 7 天'
+  return opt?.label ?? t('syncLookback.preset7d')
 }
 
 export function describeSyncLookbackHint(sel: SyncLookbackSelection, now = new Date()): string {
   if (sel.mode === 'relative' && sel.preset === 'all') {
-    return '忽略游标做全量对账，未变动工单按哈希自动跳过'
+    return t('syncLookback.hintAll')
   }
   if (sel.mode === 'date' && sel.date && isValidDateYMD(sel.date)) {
-    return `从 ${sel.date} 00:00 起回看，未变动工单按哈希自动跳过`
+    return t('syncLookback.hintFromDateTime', { date: sel.date })
   }
   const days =
     sel.mode === 'days'
       ? Math.max(1, Math.min(3650, Math.round(sel.days ?? 7)))
       : (RELATIVE_LOOKBACK_OPTIONS.find((item) => item.value === sel.preset)?.days ?? 7)
   const start = new Date(now.getTime() - days * 86_400_000)
-  return `从 ${formatLocalDateYMD(start)} 起回看，未变动工单按哈希自动跳过`
+  return t('syncLookback.hintFromDate', { date: formatLocalDateYMD(start) })
 }
 
 export interface SyncLookbackAPIParams {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getAppLocale, setAppLocale } from '../i18n'
 import {
   applyDefaultMappingToDraft,
   buildTaskSourceUpsertPayload,
@@ -17,36 +18,45 @@ describe('task source form helpers', () => {
   })
 
   it('validates URL, name, and token presence cleanly', () => {
-    const empty = createDefaultTaskSourceDraft()
-    expect(validateTaskSourceDraft(empty)).toContain('名称')
+    const prevLocale = getAppLocale()
+    try {
+      setAppLocale('zh-CN', { persist: false })
+      const empty = createDefaultTaskSourceDraft()
+      expect(validateTaskSourceDraft(empty)).toContain('名称')
 
-    const badUrl = {
-      ...empty,
-      name: 'Example GitLab',
-      baseUrl: 'ftp://gitlab.example.com',
-      token: 'tok',
+      const badUrl = {
+        ...empty,
+        name: 'Example GitLab',
+        baseUrl: 'ftp://gitlab.example.com',
+        token: 'tok',
+      }
+      expect(validateTaskSourceDraft(badUrl)).toContain('http://')
+
+      const noToken = { ...empty, name: 'Example GitLab', baseUrl: 'https://gitlab.example.com' }
+      expect(validateTaskSourceDraft(noToken)).toContain('Token')
+
+      // Editing an existing source with saved token allows empty token input
+      const existing = { ...noToken, hasExistingToken: true }
+      expect(validateTaskSourceDraft(existing)).toBeNull()
+
+      // scopeAll requires at least one project or group
+      expect(validateTaskSourceDraft({ ...existing, scopeAll: true })).toContain('项目或群组')
+      expect(
+        validateTaskSourceDraft({ ...existing, scopeAll: true, projectIdsText: 'team/a, team/b' }),
+      ).toBeNull()
+      expect(
+        buildTaskSourceUpsertPayload({
+          ...existing,
+          scopeAll: true,
+          projectIdsText: 'team/a, team/b',
+        }).scopes,
+      ).toEqual(['all'])
+
+      setAppLocale('en', { persist: false })
+      expect(validateTaskSourceDraft(empty)).toContain('name')
+    } finally {
+      setAppLocale(prevLocale, { persist: false })
     }
-    expect(validateTaskSourceDraft(badUrl)).toContain('http://')
-
-    const noToken = { ...empty, name: 'Example GitLab', baseUrl: 'https://gitlab.example.com' }
-    expect(validateTaskSourceDraft(noToken)).toContain('Token')
-
-    // Editing an existing source with saved token allows empty token input
-    const existing = { ...noToken, hasExistingToken: true }
-    expect(validateTaskSourceDraft(existing)).toBeNull()
-
-    // scopeAll requires at least one project or group
-    expect(validateTaskSourceDraft({ ...existing, scopeAll: true })).toContain('项目或群组')
-    expect(
-      validateTaskSourceDraft({ ...existing, scopeAll: true, projectIdsText: 'team/a, team/b' }),
-    ).toBeNull()
-    expect(
-      buildTaskSourceUpsertPayload({
-        ...existing,
-        scopeAll: true,
-        projectIdsText: 'team/a, team/b',
-      }).scopes,
-    ).toEqual(['all'])
   })
 
   it('normalizes draft into API payload and round-trips summary cleanly', () => {
@@ -103,8 +113,18 @@ describe('task source form helpers', () => {
     // 0 explicitly preserves manual-only sync mode
     const manualPayload = buildTaskSourceUpsertPayload({ ...draft, pollIntervalSeconds: 0 })
     expect(manualPayload.poll_interval_seconds).toBe(0)
-    expect(formatPollIntervalLabel(0)).toBe('仅手动同步')
-    expect(formatPollIntervalLabel(7200)).toBe('每 2 小时')
+    const prevLocale = getAppLocale()
+    try {
+      setAppLocale('zh-CN', { persist: false })
+      expect(formatPollIntervalLabel(0)).toBe('仅手动同步')
+      expect(formatPollIntervalLabel(7200)).toBe('每 2 小时')
+
+      setAppLocale('en', { persist: false })
+      expect(formatPollIntervalLabel(0)).toBe('Manual sync only')
+      expect(formatPollIntervalLabel(7200)).toBe('Every 2 hours')
+    } finally {
+      setAppLocale(prevLocale, { persist: false })
+    }
   })
 
   it('supports Gitea and GitHub defaults and validation messages cleanly', () => {

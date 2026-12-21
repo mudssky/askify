@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type {
   TaskBoardMappingConfig,
   TaskSourceKind,
@@ -65,26 +66,46 @@ export const MIN_POLL_INTERVAL_SECONDS = 60
 export const MAX_POLL_INTERVAL_SECONDS = 86400
 
 export const POLL_INTERVAL_PRESETS: readonly { seconds: number; label: string }[] = [
-  { seconds: 0, label: '仅手动' },
-  { seconds: 3600, label: '1 小时' },
-  { seconds: 7200, label: '2 小时' },
-  { seconds: 14400, label: '4 小时' },
+  {
+    seconds: 0,
+    get label() {
+      return t('taskSources.pollManualShort')
+    },
+  },
+  {
+    seconds: 3600,
+    get label() {
+      return t('taskSources.poll1h')
+    },
+  },
+  {
+    seconds: 7200,
+    get label() {
+      return t('taskSources.poll2h')
+    },
+  },
+  {
+    seconds: 14400,
+    get label() {
+      return t('taskSources.poll4h')
+    },
+  },
 ]
 
 /**
- * 将轮询间隔秒数格式化为可读中文标签（0 表示仅手动同步）。
+ * 将轮询间隔秒数格式化为可读标签（0 表示仅手动同步）。
  */
 export function formatPollIntervalLabel(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) {
-    return '仅手动同步'
+    return t('taskSources.pollManual')
   }
   if (seconds % 3600 === 0) {
-    return `每 ${seconds / 3600} 小时`
+    return t('taskSources.pollEveryHours', { count: seconds / 3600 })
   }
   if (seconds % 60 === 0) {
-    return `每 ${seconds / 60} 分钟`
+    return t('taskSources.pollEveryMinutes', { count: seconds / 60 })
   }
-  return `每 ${seconds} 秒`
+  return t('taskSources.pollEverySeconds', { count: seconds })
 }
 
 /**
@@ -186,37 +207,37 @@ export function validateTaskSourceDraft(
   requireName = true,
 ): string | null {
   if (requireName && !draft.name.trim()) {
-    return '请填写数据源名称'
+    return t('taskSources.errNameRequired')
   }
   const urlStr = draft.baseUrl.trim() || (draft.kind === 'github' ? 'https://github.com' : '')
   if (!urlStr) {
     const exampleUrl =
       draft.kind === 'gitea' ? 'https://gitea.example.com' : 'https://gitlab.example.com'
-    return `请填写实例地址（如 ${exampleUrl}）`
+    return t('taskSources.errUrlRequired', { example: exampleUrl })
   }
   try {
     const parsed = new URL(urlStr)
     if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.host) {
-      return '实例地址必须是以 http:// 或 https:// 开头的合法 URL'
+      return t('taskSources.errUrlProtocol')
     }
   } catch {
-    return '实例地址格式无效，请检查 URL'
+    return t('taskSources.errUrlInvalid')
   }
   if (!draft.token.trim() && !draft.hasExistingToken) {
     if (draft.kind === 'gitea') {
-      return '请填写具有只读 issue / user 权限的 Access Token'
+      return t('taskSources.errTokenGitea')
     }
     if (draft.kind === 'github') {
-      return '请填写具有只读 Issues 权限的 Personal Access Token'
+      return t('taskSources.errTokenGithub')
     }
-    return '请填写具有 read_api 权限的 Access Token'
+    return t('taskSources.errTokenGitlab')
   }
   if (
     draft.scopeAll &&
     parseCommaTokens(draft.projectIdsText).length === 0 &&
     parseCommaTokens(draft.groupIdsText).length === 0
   ) {
-    return '勾选「项目/群组内全部 Issue」时，请至少指定一个项目或群组路径/ID'
+    return t('taskSources.errScopeAllRequiresTarget')
   }
   return null
 }

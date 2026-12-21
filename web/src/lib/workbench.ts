@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { APP_NAME } from './brand'
 import type {
   Candidate,
@@ -37,7 +38,9 @@ const PRIORITY_WEIGHT: Record<ItemPriority, number> = {
 export const DEFAULT_MODE_CONFIG: ModeConfig = {
   default_mode: 'manual',
   project_modes: {},
-  auto_reply: '继续，按计划全自主开发',
+  get auto_reply() {
+    return t('workbench.defaultAutoReply')
+  },
   auto_pick_recommended: true,
   queue: {
     order: 'priority_fifo',
@@ -383,24 +386,25 @@ export function filterQueueItems(
 export function buildCopyableDirective(item: Item): string {
   const fb = item.feedback
   if (!fb) {
-    return `[${APP_NAME}] ${item.id} (${item.title}) 当前仍待处理`
+    return t('workbench.pendingDirective', { app: APP_NAME, id: item.id, title: item.title })
   }
+  const decisionText = `${fb.decision}${fb.answered_by ? ` (by ${fb.answered_by})` : ''}`
   const parts = [
-    `[${APP_NAME} 回执] ${item.id} · ${item.title}`,
-    `结论: ${fb.decision}${fb.answered_by ? ` (by ${fb.answered_by})` : ''}`,
+    t('workbench.receiptHeader', { app: APP_NAME, id: item.id, title: item.title }),
+    t('workbench.receiptDecision', { decision: decisionText }),
   ]
   if (fb.winner) {
     const label = item.candidates?.find((c) => c.id === fb.winner)?.label ?? fb.winner
-    parts.push(`胜出方案: ${label} (${fb.winner})`)
+    parts.push(t('workbench.receiptWinner', { label, id: fb.winner }))
   }
   if (fb.selected_options && fb.selected_options.length > 0) {
-    parts.push(`已选选项: ${fb.selected_options.join(', ')}`)
+    parts.push(t('workbench.receiptSelected', { options: fb.selected_options.join(', ') }))
   }
   if (fb.eliminated && fb.eliminated.length > 0) {
-    parts.push(`已排除: ${fb.eliminated.join(', ')}`)
+    parts.push(t('workbench.receiptEliminated', { ids: fb.eliminated.join(', ') }))
   }
   if (fb.comment) {
-    parts.push(`意见: ${fb.comment}`)
+    parts.push(t('workbench.receiptComment', { comment: fb.comment }))
   }
   return parts.join('\n')
 }
