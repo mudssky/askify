@@ -44,8 +44,8 @@
 
 ## 验收标准
 
-- [ ] SQLite 持久化层支持 Builtin Workspace / Roadmap / Milestone / Task / TaskDoc 完整 CRUD、全局唯一 `tsk-YYYYMMDD-NNN` 发号、`depends_on` 与三层 `checkpoint` 计算、只读保护（非 builtin 工作区拒绝写操作；本地/外部同步不触碰 builtin 数据）与单元测试。
-- [ ] REST API 完整暴露 `/api/builtin/workspaces`、`/api/builtin/workspaces/{ws}/roadmaps`、`/api/builtin/workspaces/{ws}/roadmaps/{rm}/milestones`、`/api/builtin/tasks` 及 `/docs` 接口，并实时广播 `workspace.updated` SSE 事件。
-- [ ] CLI 新增 `abench workspace create/list/delete`、`abench roadmap create/list/show/update/delete`、`abench milestone create/list/update/delete`、`abench task create/list/show/update/archive/delete` 与 `abench task doc set/get/list/rm`，配套 `abench guide task` 与 MCP 工具组。
-- [ ] Web 工作区页新增「内置项目」分区（与本地仓库/外部 Issues 并列），支持创建内置项目、新建/编辑任务、快捷改状态与归档、多文档在线增删改、新建/编辑路线图与里程碑（含 `checkpoint_policy` / `checkpoint` 标识）。
-- [ ] `go test -race ./...`、`pnpm test`、`tsc --noEmit`、`pnpm build` 全部通过。
+- [x] SQLite 持久化层支持 Builtin Workspace / Roadmap / Milestone / Task / TaskDoc 完整 CRUD、全局唯一 `tsk-YYYYMMDD-NNN` 发号、`depends_on` 与三层 `checkpoint` 计算、只读保护（非 builtin 工作区拒绝写操作；本地/外部同步不触碰 builtin 数据）与单元测试。
+- [x] REST API 完整暴露 `/api/builtin/workspaces`、`/api/builtin/workspaces/{ws}/roadmaps`、`/api/builtin/workspaces/{ws}/roadmaps/{rm}/milestones`、`/api/builtin/tasks` 及 `/docs` 接口，并实时广播 `workspace.updated` SSE 事件。
+- [x] CLI 新增 `abench workspace create/list/delete`、`abench roadmap create/list/show/update/delete`、`abench milestone create/list/update/delete`、`abench task create/list/show/update/archive/delete` 与 `abench task doc set/get/list/rm`，配套 `abench guide task` 与 MCP 工具组。
+- [x] Web 工作区页新增「内置项目」分区（与本地仓库/外部 Issues 并列），支持创建内置项目、新建/编辑任务、快捷改状态与归档、多文档在线增删改、新建/编辑路线图与里程碑（含 `checkpoint_policy` / `checkpoint` 标识）。
+- [x] `go test -race ./...`、`pnpm test`、`tsc --noEmit`、`pnpm build` 全部通过。
