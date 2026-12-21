@@ -201,9 +201,38 @@ interface ToneSpec {
   type: OscillatorType
 }
 
+/**
+ * 将 [0, 1] 线性音量滑块映射为符合人耳听感层次的 Web Audio 合成增益。
+ * 旧实现采用 vol * 0.28 导致即使 100% 音量也偏轻且 55%→100% 听感差异微弱；
+ * 改为 1.6 幂次曲线并配合软限幅压缩器，保证低音量克制、高音量清晰且和弦不破音。
+ */
+export function computeSynthMasterGain(masterVolume: number): number {
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(masterVolume) ? masterVolume : 0))
+  if (clamped <= 0) {
+    return 0
+  }
+  return Math.max(0.02, Math.pow(clamped, 1.6) * 0.82)
+}
+
 function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: number): void {
+  const master = computeSynthMasterGain(masterVolume)
+  if (master <= 0) {
+    return
+  }
   const now = ctx.currentTime + 0.008
-  const master = Math.max(0.01, Math.min(1, masterVolume)) * 0.28
+
+  // 接入软限幅压缩器，确保高音量下的四音清零和弦清晰响亮且绝不削波破音
+  let outputNode: AudioNode = ctx.destination
+  if (typeof ctx.createDynamicsCompressor === 'function') {
+    const limiter = ctx.createDynamicsCompressor()
+    limiter.threshold.setValueAtTime(-6, now)
+    limiter.knee.setValueAtTime(12, now)
+    limiter.ratio.setValueAtTime(8, now)
+    limiter.attack.setValueAtTime(0.003, now)
+    limiter.release.setValueAtTime(0.12, now)
+    limiter.connect(ctx.destination)
+    outputNode = limiter
+  }
 
   for (const t of tones) {
     const osc = ctx.createOscillator()
@@ -214,13 +243,13 @@ function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: numbe
       osc.frequency.exponentialRampToValueAtTime(t.endFreq, now + t.delay + t.duration)
     }
 
-    const peak = Math.max(0.0005, master * t.gain)
+    const peak = Math.max(0.0005, Math.min(0.95, master * t.gain))
     amp.gain.setValueAtTime(0.0001, now + t.delay)
-    amp.gain.linearRampToValueAtTime(peak, now + t.delay + 0.012)
+    amp.gain.linearRampToValueAtTime(peak, now + t.delay + 0.01)
     amp.gain.exponentialRampToValueAtTime(0.0001, now + t.delay + t.duration)
 
     osc.connect(amp)
-    amp.connect(ctx.destination)
+    amp.connect(outputNode)
     osc.start(now + t.delay)
     osc.stop(now + t.delay + t.duration + 0.02)
   }
@@ -241,7 +270,7 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
           { freq: 783.99, delay: 0.16, duration: 0.14, gain: 0.95, type: 'triangle' },
         ]
       case 'step':
-        return [{ freq: 392, endFreq: 480, delay: 0, duration: 0.05, gain: 0.6, type: 'triangle' }]
+        return [{ freq: 392, endFreq: 480, delay: 0, duration: 0.085, gain: 0.78, type: 'triangle' }]
       case 'clear':
         return [
           { freq: 440, delay: 0, duration: 0.11, gain: 0.78, type: 'triangle' },
@@ -266,7 +295,7 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
           { freq: 1174.66, delay: 0.14, duration: 0.16, gain: 0.62, type: 'square' },
         ]
       case 'step':
-        return [{ freq: 660, endFreq: 990, delay: 0, duration: 0.06, gain: 0.45, type: 'square' }]
+        return [{ freq: 660, endFreq: 990, delay: 0, duration: 0.085, gain: 0.62, type: 'square' }]
       case 'clear':
         return [
           { freq: 523.25, delay: 0, duration: 0.09, gain: 0.55, type: 'square' },
@@ -291,7 +320,7 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
           { freq: 783.99, delay: 0.22, duration: 0.42, gain: 0.85, type: 'sine' },
         ]
       case 'step':
-        return [{ freq: 440, endFreq: 520, delay: 0, duration: 0.08, gain: 0.46, type: 'sine' }]
+        return [{ freq: 440, endFreq: 520, delay: 0, duration: 0.11, gain: 0.68, type: 'sine' }]
       case 'clear':
         return [
           { freq: 392.0, delay: 0, duration: 0.34, gain: 0.65, type: 'sine' },
@@ -316,7 +345,7 @@ function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
         { freq: 987.77, delay: 0.18, duration: 0.34, gain: 0.95, type: 'sine' },
       ]
     case 'step':
-      return [{ freq: 520, endFreq: 690, delay: 0, duration: 0.065, gain: 0.55, type: 'triangle' }]
+      return [{ freq: 520, endFreq: 690, delay: 0, duration: 0.095, gain: 0.74, type: 'triangle' }]
     case 'clear':
       return [
         { freq: 523.25, delay: 0, duration: 0.24, gain: 0.72, type: 'sine' },

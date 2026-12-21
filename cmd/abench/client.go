@@ -319,8 +319,11 @@ func (c *apiClient) getItem(ctx context.Context, id string) (*core.Item, error) 
 // - 用户一旦在工作台提交回执，服务端通过 EventBus 立刻唤醒并 200 返回（<10ms）；
 // - 单段 25s 超时收到 408 后无缝续接下一段，安全穿透各类 60s/120s 反向代理网关空闲超时；
 // - 遇到 502/503/504/429 或短暂断网/休眠恢复时按短退避自动重连，直到命中总 timeout 或取消；
-// - 遇到 400/401/403/404 等确定性客户端错误立即返回失败，不盲目重试。
+// - 遇到反代（如 Traefik/Caddy）在容器滚动重启瞬间返回的纯文本 404 page not found 时，允许有限次短退避重试；
+// - 遇到服务端 JSON 400/401/403/404 等确定性客户端错误立即返回失败，不盲目重试。
 func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Duration) (*core.Item, error) {
+	const maxTransient404Retries = 6
+
 	sliceDur := c.waitSlice
 	if sliceDur <= 0 {
 		sliceDur = 25 * time.Second
@@ -338,6 +341,7 @@ func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Durati
 	}
 
 	backoff := retryBase
+	transient404Count := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -354,16 +358,25 @@ func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Durati
 			}
 		}
 
-		item, retryable, timedOutSlice, err := c.waitItemOnce(ctx, id, reqSlice)
+		item, retryable, timedOutSlice, transient404, err := c.waitItemOnce(ctx, id, reqSlice)
 		if err == nil {
 			return item, nil
 		}
 		if timedOutSlice {
 			backoff = retryBase
+			transient404Count = 0
 			if hasDeadline && !time.Now().Before(deadline) {
 				return nil, fmt.Errorf("server error (408): wait timed out")
 			}
 			continue
+		}
+		if transient404 {
+			transient404Count++
+			if transient404Count > maxTransient404Retries {
+				return nil, err
+			}
+		} else {
+			transient404Count = 0
 		}
 		if !retryable || ctx.Err() != nil {
 			return nil, err
@@ -395,14 +408,14 @@ func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Durati
 	}
 }
 
-func (c *apiClient) waitItemOnce(ctx context.Context, id string, slice time.Duration) (*core.Item, bool, bool, error) {
+func (c *apiClient) waitItemOnce(ctx context.Context, id string, slice time.Duration) (*core.Item, bool, bool, bool, error) {
 	path := "/api/items/" + url.PathEscape(id) + "/wait?timeout=" + url.QueryEscape(slice.String())
 	reqCtx, cancel := context.WithTimeout(ctx, slice+10*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
-		return nil, false, false, fmt.Errorf("create request: %w", err)
+		return nil, false, false, false, fmt.Errorf("create request: %w", err)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -411,41 +424,46 @@ func (c *apiClient) waitItemOnce(ctx context.Context, id string, slice time.Dura
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, false, false, ctx.Err()
+			return nil, false, false, false, ctx.Err()
 		}
-		return nil, true, false, fmt.Errorf("request GET %s failed: %w", c.baseURL+path, err)
+		return nil, true, false, false, fmt.Errorf("request GET %s failed: %w", c.baseURL+path, err)
 	}
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
 	if err != nil {
-		return nil, true, false, fmt.Errorf("read response: %w", err)
+		return nil, true, false, false, fmt.Errorf("read response: %w", err)
 	}
 
 	if resp.StatusCode == http.StatusRequestTimeout {
-		return nil, true, true, fmt.Errorf("server error (408): wait timed out")
+		return nil, true, true, false, fmt.Errorf("server error (408): wait timed out")
 	}
 	if resp.StatusCode == http.StatusBadGateway ||
 		resp.StatusCode == http.StatusServiceUnavailable ||
 		resp.StatusCode == http.StatusGatewayTimeout ||
 		resp.StatusCode == http.StatusTooManyRequests {
-		return nil, true, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, true, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}
 	if resp.StatusCode >= 400 {
 		var errBody struct {
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(data, &errBody) == nil && errBody.Error != "" {
-			return nil, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, errBody.Error)
+			return nil, false, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, errBody.Error)
 		}
-		return nil, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		// 容器滚动重启瞬间，Traefik 等反代可能短时摘除路由并返回纯文本 "404 page not found"；
+		// 与服务端明确的 JSON 404（{"error":"item not found"}）区分开，允许外层做有限次退避重试。
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, true, false, true, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		}
+		return nil, false, false, false, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}
 
 	var out core.Item
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, false, false, fmt.Errorf("decode response: %w", err)
+		return nil, false, false, false, fmt.Errorf("decode response: %w", err)
 	}
-	return &out, false, false, nil
+	return &out, false, false, false, nil
 }
 
 func (c *apiClient) createNotice(ctx context.Context, req core.CreateNoticeRequest) (*core.Notice, error) {

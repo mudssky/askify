@@ -451,6 +451,24 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 			http.Error(w, `{"error":"item not found"}`, http.StatusNotFound)
 			return
 		}
+		if r.URL.Path == "/api/items/proxy-restarting/wait" {
+			n := attempts.Add(1)
+			if n <= 2 {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(core.Item{
+				ID:     "proxy-restarting",
+				Status: core.StatusApproved,
+			})
+			return
+		}
+		if r.URL.Path == "/api/items/proxy-gone/wait" {
+			attempts.Add(1)
+			http.NotFound(w, r)
+			return
+		}
 		n := attempts.Add(1)
 		switch n {
 		case 1:
@@ -487,13 +505,32 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 		t.Fatalf("unexpected chunked wait result: item=%+v attempts=%d", got, attempts.Load())
 	}
 
-	// 确定性 404 应立即失败，不重试
+	// 确定性 JSON 404 应立即失败，不重试
 	attempts.Store(0)
 	if _, err := client.waitItem(t.Context(), "missing", 2*time.Second); err == nil {
 		t.Fatal("expected 404 to fail immediately")
 	}
 	if attempts.Load() != 1 {
-		t.Fatalf("expected 1 attempt on 404 without retry, got %d", attempts.Load())
+		t.Fatalf("expected 1 attempt on JSON 404 without retry, got %d", attempts.Load())
+	}
+
+	// 反代重启瞬间的纯文本 "404 page not found" 应退避重试并在恢复后成功返回
+	attempts.Store(0)
+	recovered, err := client.waitItem(t.Context(), "proxy-restarting", 2*time.Second)
+	if err != nil {
+		t.Fatalf("expected transient proxy 404 to recover, got error: %v", err)
+	}
+	if recovered.ID != "proxy-restarting" || recovered.Status != core.StatusApproved || attempts.Load() != 3 {
+		t.Fatalf("unexpected recovered wait result: item=%+v attempts=%d", recovered, attempts.Load())
+	}
+
+	// 持续纯文本 404 应在有限次重试上限后终止，不无限死循环
+	attempts.Store(0)
+	if _, err := client.waitItem(t.Context(), "proxy-gone", 2*time.Second); err == nil {
+		t.Fatal("expected persistent proxy 404 to fail after retry cap")
+	}
+	if gotAttempts := attempts.Load(); gotAttempts != 7 {
+		t.Fatalf("expected 7 attempts (1 + 6 retries) on persistent proxy 404, got %d", gotAttempts)
 	}
 
 	// 2. 验证 abench notify 端到端推送且不增加 pending 计数

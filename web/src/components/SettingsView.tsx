@@ -2783,6 +2783,25 @@ export function SettingsView({
                           volume: Number(e.target.value) / 100,
                         })
                       }
+                      onPointerUp={(e) => {
+                        const vol = Number((e.currentTarget as HTMLInputElement).value) / 100
+                        if (vol > 0) {
+                          playSoundCue('step', { ...soundSettings, volume: vol }, draft.sounds, true)
+                        }
+                      }}
+                      onKeyUp={(e) => {
+                        if (
+                          e.key === 'ArrowLeft' ||
+                          e.key === 'ArrowRight' ||
+                          e.key === 'ArrowUp' ||
+                          e.key === 'ArrowDown'
+                        ) {
+                          const vol = Number((e.currentTarget as HTMLInputElement).value) / 100
+                          if (vol > 0) {
+                            playSoundCue('step', { ...soundSettings, volume: vol }, draft.sounds, true)
+                          }
+                        }
+                      }}
                       className="flex-1"
                     />
                     <span className="font-mono-tabular w-9 text-right" style={{ color: 'var(--ab-muted)' }}>
