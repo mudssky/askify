@@ -33,8 +33,14 @@ FernFlow 已落地语言无关的 `roadmap-v1` 契约（`.fernflow/roadmaps/<slu
 
 ## 4. 验收标准
 
-- [ ] 交互式原型 `docs/prototypes/prototype-l-roadmap-views.html` 评审定稿，选定最终布局（A / B / C 或融合项）。
-- [ ] `agent-bench` 自身的 `.fernflow/roadmaps/v0-workbench/` 能够在工作区「路线图」页签中完整渲染（含 `v0-2-baseline` 归档基线与 `v0-3 / v0-4 / v1-0` 规划里程碑）。
-- [ ] 外部 GitLab / Gitea / GitHub 任务若携带 `Milestone`，自动按里程碑聚合展示且无重复计数。
-- [ ] 点击路线图中的任务可打开现有任务详情抽屉，并支持一键跳往关联的外部 Issue 链接（只读，不反写外部平台）。
-- [ ] 保持对旧版 `.trellis` 与无 `roadmaps/` 目录项目的 100% 向后兼容，空态友好引导。
+- [x] 交互式原型 `docs/prototypes/prototype-l-roadmap-views.html` 评审定稿，选定最终布局（默认方案 C · 左栏大纲 + 右栏工作台，支持右上角切换方案 B · 横向多列看板）。
+- [x] `agent-bench` 自身的 `.fernflow/roadmaps/v0-workbench/` 能够在工作区「路线图」页签中完整渲染（含 `v0-2-baseline` 归档基线与 `v0-3 / v0-4 / v1-0` 规划里程碑）。
+- [x] 外部 GitLab / Gitea / GitHub 任务若携带 `Milestone`，自动按里程碑聚合展示且无重复计数（支持在「外部 Issues」分区独立切入「路线图」子页签）。
+- [x] 点击路线图中的任务可打开现有任务详情抽屉，并支持一键跳往关联的外部 Issue 链接（只读，不反写外部平台），以及一键跳转到「任务看板」并自动按该 Milestone 筛选（归档基线自动切入已归档视图）。
+- [x] 保持对旧版 `.trellis` 与无 `roadmaps/` 目录项目的 100% 向后兼容，空态友好引导。
+
+## 5. 验证记录
+
+- Go 后端单测与竞态检测：`go test -race ./...` 全包通过（新增 `internal/adapters/workspace/roadmap_test.go` 覆盖本地 FernFlow Roadmap 解析、历史归档基线挂载、增量防重复同步、`roadmap.md` 章节提取、外部源跨规则去重 Milestone 投影、任务按 `milestones` 过滤以及老 `.trellis` 兼容）。
+- Web 前端验证：`pnpm test`（12 files / 56 tests，含 `workspace.test.ts` 新增里程碑筛选、持久化与路线图过滤单测）、`pnpm exec tsc --noEmit`、`pnpm build` 全部通过。
+
