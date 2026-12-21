@@ -58,6 +58,7 @@ import type {
   ArtifactSortOrder,
   CanvasWellTone,
   DesktopStatus,
+  StandaloneArtifact,
   TaskTimePreset,
 } from '../lib/types'
 import { resolveTimeRangeBounds } from '../lib/workspace'
@@ -544,7 +545,7 @@ export function ArtifactLibraryView({
 
     setUploading(true)
     try {
-      let created: ArtifactRecord
+      let created: StandaloneArtifact
       if (uploadMode === 'file') {
         if (!uploadFile) {
           setUploadError('请先选择一个本地文件')
