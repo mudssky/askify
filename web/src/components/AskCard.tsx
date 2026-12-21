@@ -260,6 +260,17 @@ export function AskCard({
   const answeredCount = useMemo(() => countAnsweredQuestions(questions, answers), [questions, answers])
   const canSubmit = !isTerminal && !submitting && answeredCount > 0
 
+  // Note 输入框随文本内容自动撑高（84px ~ 320px），避免超过 3 行就出现局促滚动条
+  useEffect(() => {
+    const el = noteInputRef.current
+    if (!el) {
+      return
+    }
+    el.style.height = 'auto'
+    const nextHeight = Math.min(Math.max(el.scrollHeight, 84), 320)
+    el.style.height = `${nextHeight}px`
+  }, [activeAns.note, activeQ?.id])
+
   const handleSubmit = useCallback(
     async (overrideAnswers?: AskAnswersMap) => {
       if (isTerminal || submitting) {
@@ -596,7 +607,7 @@ export function AskCard({
       <div
         className={
           hasRightPane
-            ? 'mx-auto grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-[minmax(360px,460px)_1fr]'
+            ? 'mx-auto grid max-w-[1600px] grid-cols-1 gap-4 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]'
             : 'mx-auto flex max-w-2xl flex-col gap-4'
         }
       >
@@ -1020,8 +1031,10 @@ export function AskCard({
                     }
                   }}
                   placeholder={buildNotePlaceholder(activeQ, activeAns)}
-                  className="w-full resize-y rounded-lg border px-3 py-2 text-[0.94rem] outline-none transition-colors"
+                  className="w-full resize-y overflow-y-auto rounded-lg border px-3 py-2 text-[0.94rem] leading-relaxed outline-none transition-colors"
                   style={{
+                    minHeight: '84px',
+                    maxHeight: '320px',
                     background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',
                     borderColor: dragOverNote ? 'var(--ab-accent)' : 'var(--ab-control)',
                     color: 'var(--ab-text)',

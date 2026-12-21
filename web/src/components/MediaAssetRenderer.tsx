@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Box, Download, ExternalLink, FileCode2, FileText, Film, Maximize2, Music } from 'lucide-react'
+import { Box, Download, ExternalLink, FileCode2, FileText, Film, Maximize2, Music, X } from 'lucide-react'
 import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
 import type { CanvasWellTone, Item, MediaAsset } from '../lib/types'
@@ -34,6 +34,21 @@ export function MediaAssetRenderer({
   const [loadingText, setLoadingText] = useState(false)
   const [textError, setTextError] = useState<string | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [htmlExpanded, setHtmlExpanded] = useState(false)
+
+  useEffect(() => {
+    if (!htmlExpanded) {
+      return
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setHtmlExpanded(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [htmlExpanded])
 
   const needsTextFetch = (kind === 'markdown' || kind === 'code') && asset.ref_type !== 'inline'
 
@@ -101,6 +116,32 @@ export function MediaAssetRenderer({
               <Maximize2 className="h-3 w-3" />
               放大预览
             </button>
+          ) : kind === 'html' || kind === 'url' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setHtmlExpanded(true)}
+                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.74rem] font-medium hover:opacity-85"
+                style={{
+                  borderColor: 'var(--ab-accent)',
+                  background: 'var(--ab-accent-soft)',
+                  color: 'var(--ab-accent)',
+                }}
+              >
+                <Maximize2 className="h-3 w-3" />
+                大屏预览
+              </button>
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
+                style={{ color: 'var(--ab-accent)' }}
+              >
+                <ExternalLink className="h-3 w-3" />
+                新标签
+              </a>
+            </>
           ) : (
             <a
               href={url}
@@ -159,21 +200,102 @@ export function MediaAssetRenderer({
     const syntheticCand = mediaAssetToCandidate(asset, `media-${label}`, label)
     const syntheticItem: Item = { ...item, kind: 'prototype', candidates: [syntheticCand] }
     return (
-      <div
-        className="overflow-hidden rounded-xl border"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-      >
-        {headerBar}
-        <div style={{ height: compact ? '280px' : '460px' }} className="flex flex-col">
-          <PrototypeFrame
-            item={syntheticItem}
-            candidate={syntheticCand}
-            canvasTone={canvasTone}
-            compact={compact}
-            showViewportBar={!compact}
-          />
+      <>
+        <div
+          className="overflow-hidden rounded-xl border"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          {headerBar}
+          <div
+            style={compact ? { height: '280px' } : { height: 'min(72vh, 680px)', minHeight: '460px' }}
+            className="flex flex-col"
+          >
+            <PrototypeFrame
+              item={syntheticItem}
+              candidate={syntheticCand}
+              canvasTone={canvasTone}
+              compact={compact}
+              showViewportBar={!compact}
+            />
+          </div>
         </div>
-      </div>
+        {htmlExpanded && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={label}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+            style={{ background: 'rgba(0, 0, 0, 0.56)' }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setHtmlExpanded(false)
+              }
+            }}
+          >
+            <div
+              className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
+              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            >
+              <div
+                className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    {label}
+                  </span>
+                  <span
+                    className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
+                    style={{
+                      borderColor: 'var(--ab-border)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-muted)',
+                    }}
+                  >
+                    {mediaKindBadgeLabel(kind)}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  {url && (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 hover:underline"
+                      style={{ color: 'var(--ab-accent)' }}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      新标签打开
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setHtmlExpanded(false)}
+                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
+                    }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    关闭 (Esc)
+                  </button>
+                </div>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col">
+                <PrototypeFrame
+                  item={syntheticItem}
+                  candidate={syntheticCand}
+                  canvasTone={canvasTone}
+                  compact={false}
+                  showViewportBar={true}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </>
     )
   }
 

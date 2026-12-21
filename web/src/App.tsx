@@ -227,6 +227,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [submitting, setSubmitting] = useState(false)
   const [savingMode, setSavingMode] = useState(false)
   const [incomingToast, setIncomingToast] = useState<Item | null>(null)
+  const [incomingToastHovered, setIncomingToastHovered] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
   const [celebrationKind, setCelebrationKind] = useState<CelebrationKind>(() =>
@@ -258,6 +259,26 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const prefSaveTimerRef = useRef<number | null>(null)
   const composingRef = useRef(false)
   composingRef.current = comment.trim().length > 0 || askComposing
+  const isDesktopShellRef = useRef(isDesktopShell)
+  isDesktopShellRef.current = isDesktopShell
+
+  // 纯 WebUI 下的「新推送已入队」轻提示自动淡出（7 秒，悬停暂停），并在桌面端或已选中该条目时立刻清除
+  useEffect(() => {
+    if (!incomingToast) {
+      return
+    }
+    if (isDesktopShell || selectedId === incomingToast.id) {
+      setIncomingToast(null)
+      return
+    }
+    if (incomingToastHovered) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setIncomingToast((cur) => (cur?.id === incomingToast.id ? null : cur))
+    }, 7000)
+    return () => window.clearTimeout(timer)
+  }, [incomingToast, incomingToastHovered, isDesktopShell, selectedId])
 
   // 监听操作系统明暗与减弱动效偏好，支持「跟随系统」实时联动
   useEffect(() => {
@@ -796,6 +817,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           const incoming = ev.item
           setItems((prev) => upsertItem(prev, incoming, modeRef.current.queue))
 
+          if (ev.type === 'item.updated' && incoming.status !== 'pending') {
+            setIncomingToast((cur) => (cur?.id === incoming.id ? null : cur))
+          }
+
           if (ev.type === 'item.created' && incoming.status === 'pending') {
             const cue =
               incoming.escalated || incoming.priority === 'urgent'
@@ -808,7 +833,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             if (shouldAutoFocusIncoming(cur, composingRef.current)) {
               setSelectedId(incoming.id)
               setActiveTab('workbench')
-            } else {
+            } else if (!isDesktopShellRef.current) {
+              // 桌面端已由置顶弹窗 / 系统通知与托盘计数承接，仅纯 WebUI 展示页内轻提示胶囊
+              setIncomingToastHovered(false)
               setIncomingToast(incoming)
             }
           }
@@ -2052,9 +2079,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         </div>
       </main>
 
-      {/* 不打断当前审阅的新消息轻提示胶囊 */}
-      {incomingToast && (
+      {/* 不打断当前审阅的新消息轻提示胶囊（仅纯 WebUI 展示，7 秒自动淡出，悬停暂停） */}
+      {!isDesktopShell && incomingToast && (
         <div
+          onMouseEnter={() => setIncomingToastHovered(true)}
+          onMouseLeave={() => setIncomingToastHovered(false)}
           className="fixed bottom-16 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs shadow-sm"
           style={{
             background: 'var(--ab-surface)',
