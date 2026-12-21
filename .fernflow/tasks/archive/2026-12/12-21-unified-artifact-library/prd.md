@@ -85,6 +85,16 @@
 
 ---
 
-## 5. Status
+## 5. Status & Phase 1 落地记录
 
-- 当前阶段：`planning`（讨论优先级与交互细节中，尚未开工）。
+- 当前阶段：`completed`（Phase 1 已完成前后端 + CLI + MCP 全链路落地、线上部署与人工真机验收；Phase 2 统一短链统计与分享权限治理并入后续分享治理迭代）。
+- 已落地的核心能力：
+  - **后端核心与存储（`internal/core/artifact.go`、`sqlite_repo.go`、`store.go`）**：新增 `standalone_artifacts` SQLite 持久化表、`artifact.created / updated / deleted` SSE 事件，以及双源（独立直推 + Ask/Push/Note 自动细粒度投影）聚合索引、按 `blob_id` 默认去重与逐次展开切换、多维交叉分面统计（`facets`）、`pdf / table / office` 分类归一及静态目录（`d-*`）尾斜杠预览路径。
+  - **API 与 MCP（`internal/server/artifacts.go`、`mcp.go`）**：实现 `GET/POST /api/artifacts`、`GET/PATCH/DELETE /api/artifacts/{id}`（自动补全 Blobstore 元信息）以及 MCP 工具 `agent_bench_push_artifact`、`agent_bench_list_artifacts`。
+  - **CLI（`cmd/abench/artifact.go`、`guide.go`）**：新增 `abench artifact push|list|delete` 与 `abench share` 别名及 `abench guide artifact` 帮助卡片。
+  - **Web 前端（`ArtifactLibraryView.tsx`、`MediaAssetRenderer.tsx`、`viewers/*`）**：落地「方案 C 融合工作台」（顶栏分类 Chip、网格/明细双视图、右侧可折叠预览与溯源检查器、`SearchableMultiSelect` + `TaskTimeRangePicker`、跨条目 2–4 产物 `CompareStage` 对比、溯源跳转精确聚焦 `question_id`、独立直推/上传弹窗、深链 `/?tab=artifacts&artifact=...` 接入顶栏面包屑与前进/后退历史栈及 `Ctrl+K` 命令面板）。
+  - **按格式独立懒加载查看器（零首屏/弹窗开销）**：PDF 原生 iframe + 全屏预览；代码高亮 `CodeViewer`（`highlight.js/lib/core` + diff/JSON 美化）；CSV/TSV 零依赖 RFC-4180 解析与交互表格 `TableViewer`；Excel `.xlsx` 仅在打开 `.xlsx` 时动态加载 `read-excel-file/browser` 多 Sheet 表格；Word `.docx` 懒加载 `DocxViewer`（`docx-preview` 白纸画布）；PowerPoint `.pptx` 懒加载 `PptxViewer`（`jszip` 幻灯片卡片与嵌图解析）。
+- 自动化验证：
+  - `web`: `pnpm test`（14 文件 64 用例全绿）、`tsc --noEmit` 零错误、`vite build` 确认主包与弹窗包零侵入，所有重型格式查看器均拆为独立异步 chunk。
+  - `go`: `go test -race ./...` 全包通过；`desktop/` Windows `amd64` 交叉编译通过。
+  - Phase 2（统一短链访问统计、安全码/TTL 分享令牌与存储 GC）保留后续迭代。
