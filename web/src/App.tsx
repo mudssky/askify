@@ -971,7 +971,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     if (item.escalated) {
       return (
         <span
-          className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+          className="rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
           style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
         >
           转人工
@@ -981,7 +981,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     if (item.priority === 'urgent') {
       return (
         <span
-          className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+          className="rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
           style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
         >
           紧急
@@ -991,7 +991,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     if (item.priority === 'high') {
       return (
         <span
-          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+          className="rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
           style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
         >
           高优
@@ -1048,7 +1048,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   setCelebrationKey((k) => k + 1)
                   playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds, true, nextKind)
                 }}
-                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors hover:opacity-85"
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors hover:opacity-85"
                 style={{
                   borderColor: 'var(--ab-border)',
                   background: 'var(--ab-surface)',
@@ -1076,7 +1076,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   最近完成 · {recentDone.id}
                 </span>
                 <span
-                  className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                   style={{
                     background:
                       recentDone.status === 'changes_requested'
@@ -1221,7 +1221,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               popoverClassName="w-[min(90vw,320px)]"
             />
           </div>
-          <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+          <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
             待审 {pendingItems.length}
           </span>
         </div>
@@ -1277,13 +1277,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         } ${immersive || navState === 'hidden' ? 'hidden' : ''}`}
       >
         <div
-          className="font-mono-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold"
+          className="font-mono-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[0.79rem] font-semibold"
           style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
         >
           ab
         </div>
         {navState === 'expanded' && (
-          <span className="text-[13.5px] font-semibold tracking-tight" style={{ color: 'var(--ab-text)' }}>
+          <span className="text-[0.96rem] font-semibold tracking-tight" style={{ color: 'var(--ab-text)' }}>
             agent-bench
           </span>
         )}
@@ -1327,7 +1327,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               <ListFilter className="h-3.5 w-3.5" />
               <span>队列</span>
               <span
-                className="font-mono-tabular rounded-full px-1.5 py-0 text-[11px]"
+                className="font-mono-tabular rounded-full px-1.5 py-0 text-[0.79rem]"
                 style={{
                   background: pendingItems.length > 0 ? 'var(--ab-accent)' : 'var(--ab-raised)',
                   color: pendingItems.length > 0 ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
@@ -1335,13 +1335,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               >
                 {pendingItems.length}
               </span>
-              <kbd className="font-mono-tabular hidden text-[10px] opacity-55 sm:inline">Q</kbd>
+              <kbd className="font-mono-tabular hidden text-[0.72rem] opacity-55 sm:inline">Q</kbd>
             </button>
           )}
 
           {selectedItem?.host && activeTab === 'workbench' && (
             <span
-              className="font-mono-tabular hidden items-center gap-1 rounded px-2 py-0.5 text-[11px] md:inline-flex"
+              className="font-mono-tabular hidden items-center gap-1 rounded px-2 py-0.5 text-[0.79rem] md:inline-flex"
               style={{
                 background: 'var(--ab-surface)',
                 border: '1px solid var(--ab-border)',
@@ -1358,7 +1358,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         <div className="flex items-center gap-2">
           {/* 顶栏三态决策路由快捷切换 */}
           <div
-            className="hidden items-center rounded-md border p-0.5 text-[11.5px] sm:inline-flex"
+            className="hidden items-center rounded-md border p-0.5 text-[0.82rem] sm:inline-flex"
             style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
             title="切换决策路由模式"
           >
@@ -1420,7 +1420,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             type="button"
             onClick={() => setShortcutModalOpen(true)}
             title="快捷键速查（按 ? 键）"
-            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition-colors"
+            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[0.79rem] transition-colors"
             style={{
               borderColor: 'var(--ab-border)',
               background: 'var(--ab-surface)',
@@ -1433,7 +1433,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
           {/* SSE 连接状态灯 */}
           <span
-            className="font-mono-tabular inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px]"
+            className="font-mono-tabular inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[0.79rem]"
             style={{
               borderColor: 'var(--ab-border)',
               background: 'var(--ab-surface)',
@@ -1471,7 +1471,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 type="button"
                 title={label}
                 onClick={() => setActiveTab(tabKey)}
-                className={`relative flex h-8.5 items-center rounded-md text-[13px] transition-colors ${
+                className={`relative flex h-8.5 items-center rounded-md text-[0.93rem] transition-colors ${
                   navState === 'rail'
                     ? 'mx-auto w-9.5 justify-center px-0'
                     : 'w-full justify-between px-2.5'
@@ -1488,7 +1488,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 </span>
                 {navState === 'expanded' && badge > 0 && (
                   <span
-                    className="font-mono-tabular rounded-full px-1.5 text-[11px]"
+                    className="font-mono-tabular rounded-full px-1.5 text-[0.79rem]"
                     style={{
                       background: active ? 'var(--ab-accent)' : 'var(--ab-surface)',
                       color: active ? 'var(--ab-accent-fg)' : 'var(--ab-text)',
@@ -1724,7 +1724,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       }}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
                           <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
                             {it.id}
                           </span>
@@ -1759,7 +1759,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 truncate text-[13.5px] font-medium" style={{ color: 'var(--ab-text)' }}>
+                        <div className="mt-1 truncate text-[0.96rem] font-medium" style={{ color: 'var(--ab-text)' }}>
                           {it.title}
                         </div>
                         {it.feedback?.comment && (
@@ -1768,7 +1768,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                           </div>
                         )}
                       </div>
-                      <span className="font-mono-tabular shrink-0 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                      <span className="font-mono-tabular shrink-0 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                         {it.created_at.replace('T', ' ').slice(0, 16)}
                       </span>
                     </button>
@@ -1788,12 +1788,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   <div className="space-y-2 border-b p-3" style={{ borderColor: 'var(--ab-border)' }}>
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span>推送队列</span>
-                      <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                      <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                         {mode.queue.order}
                       </span>
                     </div>
                     <div
-                      className="grid grid-cols-3 rounded-md border p-0.5 text-[11px]"
+                      className="grid grid-cols-3 rounded-md border p-0.5 text-[0.79rem]"
                       style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
                     >
                       {(
@@ -1851,7 +1851,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                               background: active ? 'var(--ab-accent-soft)' : 'transparent',
                             }}
                           >
-                            <div className="mb-1 flex items-center justify-between gap-1 text-[11px]">
+                            <div className="mb-1 flex items-center justify-between gap-1 text-[0.79rem]">
                               <span className="font-mono-tabular truncate" style={{ color: 'var(--ab-muted)' }}>
                                 {it.kind} · {it.id.slice(-3)}
                               </span>
@@ -1859,7 +1859,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                                 {renderPriorityBadge(it)}
                                 {it.status !== 'pending' && (
                                   <span
-                                    className="rounded px-1 text-[10px]"
+                                    className="rounded px-1 text-[0.72rem]"
                                     style={{
                                       background: 'var(--ab-positive-bg)',
                                       color: 'var(--ab-positive)',
@@ -1871,14 +1871,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                               </div>
                             </div>
                             <div
-                              className="line-clamp-2 text-[13px] font-medium leading-snug"
+                              className="line-clamp-2 text-[0.93rem] font-medium leading-snug"
                               style={{ color: 'var(--ab-text)' }}
                             >
                               {it.title}
                             </div>
                             {(it.project || it.host) && (
                               <div
-                                className="font-mono-tabular mt-1 truncate text-[10.5px]"
+                                className="font-mono-tabular mt-1 truncate text-[0.75rem]"
                                 style={{ color: 'var(--ab-muted)' }}
                               >
                                 {[it.project, it.host ? `@${it.host}` : ''].filter(Boolean).join(' · ')}
@@ -1933,7 +1933,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           <button
             type="button"
             onClick={() => setIncomingToast(null)}
-            className="shrink-0 text-[11px]"
+            className="shrink-0 text-[0.79rem]"
             style={{ color: 'var(--ab-muted)' }}
           >
             稍后

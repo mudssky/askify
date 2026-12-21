@@ -57,7 +57,7 @@ export function InterfaceAppearancePreview({
     >
       <CelebrationFX kind={fxKind} triggerKey={fxKey} disabled={reducedMotion} />
 
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
         <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
           实时联动预览（点选上方任意配置即刻生效）
         </span>
@@ -83,14 +83,14 @@ export function InterfaceAppearancePreview({
             >
               <div className="space-y-1.5">
                 <div
-                  className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-semibold"
+                  className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[0.79rem] font-semibold"
                   style={{ background: 'var(--ab-active)', color: 'var(--ab-text)' }}
                 >
                   <Inbox className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
                   {appearance.defaultNavState === 'expanded' && <span className="truncate">审阅比选</span>}
                 </div>
                 <div
-                  className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px]"
+                  className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[0.79rem]"
                   style={{ color: 'var(--ab-muted)' }}
                 >
                   <Settings className="h-3.5 w-3.5 shrink-0" />
@@ -113,7 +113,7 @@ export function InterfaceAppearancePreview({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                  className="rounded-full px-2 py-0.5 text-[0.75rem] font-semibold"
                   style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
                 >
                   进行中 · 2
@@ -123,7 +123,7 @@ export function InterfaceAppearancePreview({
                 </span>
               </div>
               <span
-                className="rounded px-2 py-0.5 text-[10.5px] font-medium"
+                className="rounded px-2 py-0.5 text-[0.75rem] font-medium"
                 style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
               >
                 主操作按钮
@@ -143,13 +143,13 @@ export function InterfaceAppearancePreview({
                     选中态任务卡片
                   </span>
                   <span
-                    className="font-mono-tabular rounded border px-1 text-[10px]"
+                    className="font-mono-tabular rounded border px-1 text-[0.72rem]"
                     style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)', color: 'var(--ab-accent)' }}
                   >
                     P1
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                <div className="mt-1 flex items-center gap-1 text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
                   <FolderGit2 className="h-2.5 w-2.5" style={{ color: 'var(--ab-accent)' }} />
                   <span className="font-mono-tabular">agent-bench</span>
                 </div>
@@ -165,7 +165,7 @@ export function InterfaceAppearancePreview({
                 <div className="truncate text-xs font-medium" style={{ color: 'var(--ab-text)' }}>
                   常规态任务卡片
                 </div>
-                <div className="mt-1 truncate text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+                <div className="mt-1 truncate text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
                   切换紧凑/标准可观察卡片内边距变化
                 </div>
               </div>
@@ -181,7 +181,7 @@ export function InterfaceAppearancePreview({
             style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
           >
             <div
-              className="flex items-center justify-between border-b px-2.5 py-1 text-[10.5px]"
+              className="flex items-center justify-between border-b px-2.5 py-1 text-[0.75rem]"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
             >
               <span>截图对比画布底色</span>
@@ -192,10 +192,10 @@ export function InterfaceAppearancePreview({
             <div
               className={`canvas-bg-${appearance.defaultCanvasTone} flex flex-1 items-center justify-center gap-2 p-3`}
             >
-              <div className="rounded border border-black/15 bg-white px-2.5 py-1.5 text-[10.5px] font-medium text-[#131518] shadow-xs">
+              <div className="rounded border border-black/15 bg-white px-2.5 py-1.5 text-[0.75rem] font-medium text-[#131518] shadow-xs">
                 浅色截图边缘
               </div>
-              <div className="rounded border border-white/15 bg-[#15181d] px-2.5 py-1.5 text-[10.5px] font-medium text-[#eef1f5] shadow-xs">
+              <div className="rounded border border-white/15 bg-[#15181d] px-2.5 py-1.5 text-[0.75rem] font-medium text-[#eef1f5] shadow-xs">
                 深色截图边缘
               </div>
             </div>
@@ -217,7 +217,7 @@ export function InterfaceAppearancePreview({
                   style={{ background: 'var(--ab-accent)' }}
                 />
               </div>
-              <div className="text-[11px]">
+              <div className="text-[0.79rem]">
                 <span className="font-medium" style={{ color: 'var(--ab-text)' }}>
                   {reducedMotion ? '动效已减弱（静止）' : '动效正常开启'}
                 </span>
@@ -226,7 +226,7 @@ export function InterfaceAppearancePreview({
             <button
               type="button"
               onClick={handlePreviewCelebration}
-              className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] font-medium transition-colors hover:opacity-85"
+              className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[0.75rem] font-medium transition-colors hover:opacity-85"
               style={{
                 borderColor: 'var(--ab-control)',
                 background: 'var(--ab-raised)',
@@ -263,7 +263,7 @@ export function TypographyReadingPreview({ appearance }: TypographyReadingPrevie
     >
       {/* 预览状态栏 */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[11px]"
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[0.79rem]"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
       >
         <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>

@@ -213,7 +213,7 @@ export function CompareStage({
 
   const renderCanvasToneButtons = () => (
     <div
-      className="inline-flex items-center rounded-md border p-0.5 text-[11.5px]"
+      className="inline-flex items-center rounded-md border p-0.5 text-[0.82rem]"
       style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
       title="独立切换画布背景底色"
     >
@@ -287,18 +287,18 @@ export function CompareStage({
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-[15px] font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <h1 className="truncate text-[1.07rem] font-semibold" style={{ color: 'var(--ab-text)' }}>
                 {item.title}
               </h1>
               <span
-                className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px]"
+                className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.79rem]"
                 style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
               >
                 {item.id}
               </span>
               {item.project && (
                 <span
-                  className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px]"
+                  className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.79rem]"
                   style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
                 >
                   {item.project}
@@ -306,7 +306,7 @@ export function CompareStage({
               )}
               {item.escalated && (
                 <span
-                  className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                   style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
                 >
                   主 Agent 转人工
@@ -353,7 +353,7 @@ export function CompareStage({
                       <Icon className="h-3.5 w-3.5" />
                       {!embed && <span>{label}</span>}
                       {!embed && (
-                        <kbd className="font-mono-tabular hidden text-[10px] opacity-55 md:inline">
+                        <kbd className="font-mono-tabular hidden text-[0.72rem] opacity-55 md:inline">
                           {hotkey}
                         </kbd>
                       )}
@@ -572,15 +572,15 @@ export function CompareStage({
                     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono-tabular text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                          <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                             #{idx + 1}
                           </span>
-                          <span className="truncate text-[13px] font-medium" style={{ color: 'var(--ab-text)' }}>
+                          <span className="truncate text-[0.93rem] font-medium" style={{ color: 'var(--ab-text)' }}>
                             {cand.label}
                           </span>
                         </div>
                         {cand.note && (
-                          <p className="truncate text-[11.5px]" style={{ color: 'var(--ab-muted)' }}>
+                          <p className="truncate text-[0.82rem]" style={{ color: 'var(--ab-muted)' }}>
                             {cand.note}
                           </p>
                         )}
@@ -634,7 +634,7 @@ export function CompareStage({
                   >
                     {flipIndex + 1} / {candidates.length}
                   </span>
-                  <strong className="text-[13.5px]" style={{ color: 'var(--ab-text)' }}>
+                  <strong className="text-[0.96rem]" style={{ color: 'var(--ab-text)' }}>
                     {currentFlipCandidate.label}
                   </strong>
                   {currentFlipCandidate.note && (
@@ -846,7 +846,7 @@ export function CompareStage({
                       style={{ left: `${wipePercent}%`, background: 'var(--ab-accent)' }}
                     />
                     <div
-                      className="pointer-events-none absolute top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[11px] font-bold"
+                      className="pointer-events-none absolute top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-[0.79rem] font-bold"
                       style={{
                         left: `${wipePercent}%`,
                         background: 'var(--ab-accent)',

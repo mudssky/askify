@@ -42,7 +42,7 @@ export type MarkdownLineHeight = 'compact' | 'normal' | 'relaxed'
 
 export type MarkdownWidthMode = 'readable' | 'full'
 
-export type UiFontScale = 90 | 100 | 110 | 120
+export type UiFontScale = 90 | 100 | 110 | 120 | 130
 
 export type MarkdownFontSize = 13 | 14 | 15 | 16 | 18
 

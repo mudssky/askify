@@ -163,11 +163,11 @@ function MermaidLightbox({
             Mermaid 大图查看（Pele）
           </span>
           {naturalWidth > 0 && naturalHeight > 0 && (
-            <span className="font-mono-tabular hidden text-[11px] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+            <span className="font-mono-tabular hidden text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
               {Math.round(naturalWidth)} × {Math.round(naturalHeight)}
             </span>
           )}
-          <span className="hidden text-[11px] md:inline" style={{ color: 'var(--ab-muted)' }}>
+          <span className="hidden text-[0.79rem] md:inline" style={{ color: 'var(--ab-muted)' }}>
             滚轮缩放 · 拖拽平移 · 双击重置 · Esc 关闭
           </span>
         </div>
@@ -182,7 +182,7 @@ function MermaidLightbox({
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
-          <span className="font-mono-tabular min-w-[46px] text-center text-[11.5px]">
+          <span className="font-mono-tabular min-w-[46px] text-center text-[0.82rem]">
             {Math.round(scale * 100)}%
           </span>
           <button
@@ -197,7 +197,7 @@ function MermaidLightbox({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[11.5px]"
+            className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.82rem]"
             style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             title="重置视图 (0)"
           >
@@ -207,7 +207,7 @@ function MermaidLightbox({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[11.5px]"
+            className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.82rem]"
             style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
             title="关闭 (Esc)"
           >
@@ -315,7 +315,7 @@ function MermaidBlock({ code }: { code: string }) {
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
       >
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[0.79rem]"
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
         >
           <span className="font-mono-tabular uppercase tracking-wide" style={{ color: 'var(--ab-muted)' }}>
@@ -337,7 +337,7 @@ function MermaidBlock({ code }: { code: string }) {
                 <button
                   type="button"
                   onClick={() => setInlineScale(1)}
-                  className="font-mono-tabular rounded px-1 py-0.5 text-[10.5px] transition-colors hover:opacity-80"
+                  className="font-mono-tabular rounded px-1 py-0.5 text-[0.75rem] transition-colors hover:opacity-80"
                   style={{ color: 'var(--ab-muted)' }}
                   title="点击重置 100%"
                 >
@@ -462,7 +462,7 @@ function CodeBlock({
       style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
     >
       <div
-        className="flex items-center justify-between border-b px-3 py-1 text-[11px]"
+        className="flex items-center justify-between border-b px-3 py-1 text-[0.79rem]"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
       >
         <span className="font-mono-tabular uppercase tracking-wide" style={{ color: 'var(--ab-muted)' }}>

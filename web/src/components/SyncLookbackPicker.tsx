@@ -158,7 +158,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
         }}
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span className="hidden text-[11px] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+        <span className="hidden text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
           回看
         </span>
         <span className="font-mono-tabular whitespace-nowrap">{label}</span>
@@ -235,7 +235,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   )
                 })}
               </div>
-              <div className="px-0.5 text-[11px] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+              <div className="px-0.5 text-[0.79rem] leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
                 {hint}
               </div>
             </div>
@@ -264,7 +264,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       setViewMonth(today.getMonth())
                       handleSelectCalendarDate(todayStr)
                     }}
-                    className="rounded px-1.5 py-0.5 text-[10.5px] font-normal hover:underline"
+                    className="rounded px-1.5 py-0.5 text-[0.75rem] font-normal hover:underline"
                     style={{ color: 'var(--ab-accent)' }}
                   >
                     今天
@@ -282,7 +282,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                 </button>
               </div>
 
-              <div className="grid grid-cols-7 gap-0.5 text-center text-[10.5px]">
+              <div className="grid grid-cols-7 gap-0.5 text-center text-[0.75rem]">
                 {WEEKDAYS.map((w) => (
                   <div key={w} className="py-1 font-medium" style={{ color: 'var(--ab-muted)' }}>
                     {w}
@@ -296,7 +296,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       type="button"
                       disabled={cell.isFuture}
                       onClick={() => handleSelectCalendarDate(cell.dateStr)}
-                      className="font-mono-tabular h-7 rounded-md text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
+                      className="font-mono-tabular h-7 rounded-md text-[0.79rem] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
                       style={{
                         background: selected ? 'var(--ab-accent)' : 'transparent',
                         color: selected
@@ -316,7 +316,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   )
                 })}
               </div>
-              <div className="mt-2 px-0.5 text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+              <div className="mt-2 px-0.5 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                 点击某一天作为同步起始日期（向后拉取至当前）
               </div>
             </div>
@@ -325,7 +325,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
           {tab === 'custom' && (
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="space-y-1">
-                <label className="block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                   按最近天数回看
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -364,7 +364,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
               </div>
 
               <div className="border-t pt-2.5 space-y-1" style={{ borderColor: 'var(--ab-rule)' }}>
-                <label className="block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                   按精确起始日期
                 </label>
                 <div className="flex items-center gap-1.5">

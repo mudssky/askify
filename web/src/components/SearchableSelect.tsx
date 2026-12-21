@@ -215,7 +215,7 @@ export function SearchableSelect({
           {leadingIcon && <span className="shrink-0">{leadingIcon}</span>}
           {selectedOption?.badge && (
             <span
-              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+              className="shrink-0 rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
               style={{
                 background: 'var(--ab-accent-soft)',
                 color: 'var(--ab-accent)',
@@ -273,7 +273,7 @@ export function SearchableSelect({
                 <X className="h-3 w-3" />
               </button>
             )}
-            <span className="font-mono-tabular shrink-0 text-[10.5px]" style={{ color: 'var(--ab-muted)' }}>
+            <span className="font-mono-tabular shrink-0 text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
               {query.trim() ? `${filteredOptions.length}/${options.length}` : `${options.length} 项`}
             </span>
           </div>
@@ -294,7 +294,7 @@ export function SearchableSelect({
                       setQuery('')
                       searchInputRef.current?.focus()
                     }}
-                    className="rounded border px-2 py-0.5 text-[11px] transition-colors"
+                    className="rounded border px-2 py-0.5 text-[0.79rem] transition-colors"
                     style={{
                       borderColor: 'var(--ab-border)',
                       background: 'var(--ab-raised)',
@@ -343,7 +343,7 @@ export function SearchableSelect({
                           </span>
                           {opt.badge && (
                             <span
-                              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
                               style={{
                                 background: isSelected ? 'var(--ab-surface)' : 'var(--ab-raised)',
                                 color: isSelected ? 'var(--ab-accent)' : 'var(--ab-muted)',
@@ -355,7 +355,7 @@ export function SearchableSelect({
                         </div>
                         {opt.description && (
                           <div
-                            className="font-mono-tabular mt-0.5 truncate text-[11px]"
+                            className="font-mono-tabular mt-0.5 truncate text-[0.79rem]"
                             style={{ color: 'var(--ab-muted)' }}
                           >
                             {opt.description}
@@ -366,7 +366,7 @@ export function SearchableSelect({
                       <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
                         {opt.meta && (
                           <span
-                            className="font-mono-tabular text-[10.5px]"
+                            className="font-mono-tabular text-[0.75rem]"
                             style={{ color: isSelected ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
                           >
                             {opt.meta}
@@ -391,7 +391,7 @@ export function SearchableSelect({
 
           {footer && (
             <div
-              className="border-t px-3 py-1.5 text-[11px]"
+              className="border-t px-3 py-1.5 text-[0.79rem]"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
             >
               {footer}

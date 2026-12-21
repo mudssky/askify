@@ -114,6 +114,10 @@ describe('appearance preferences helpers', () => {
     )
     expect(customVars['--ab-font-scale']).toBe('1.2')
     expect(customVars['--ab-md-font-size']).toBe('18px')
+
+    const xlParsed = normalizeAppearanceSettings({ fontScale: 130 })
+    expect(xlParsed.fontScale).toBe(130)
+    expect(buildAppearanceCssVars(xlParsed, 'sheet')['--ab-font-scale']).toBe('1.3')
     expect(customVars['--ab-md-line-height']).toBe('1.9')
     expect(customVars['--ab-accent']).toBe('#60a5fa')
     expect(customVars['--ab-accent-fg']).toBe('#08182e')

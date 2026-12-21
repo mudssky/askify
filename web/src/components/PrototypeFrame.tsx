@@ -116,7 +116,7 @@ export function PrototypeFrame({
           <div className="flex shrink-0 items-center gap-2">
             {!compact && (
               <div
-                className="inline-flex items-center rounded border p-0.5 text-[11px]"
+                className="inline-flex items-center rounded border p-0.5 text-[0.79rem]"
                 style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
               >
                 <button
@@ -147,7 +147,7 @@ export function PrototypeFrame({
                 </button>
               </div>
             )}
-            <span className="font-mono-tabular hidden max-w-[200px] truncate text-[11px] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+            <span className="font-mono-tabular hidden max-w-[200px] truncate text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
               {candidate.ref_type === 'inline' ? 'inline markdown' : candidate.note || candidate.ref}
             </span>
           </div>
@@ -163,7 +163,7 @@ export function PrototypeFrame({
             </p>
           ) : showRawMarkdown ? (
             <pre
-              className="font-mono-tabular mx-auto max-w-3xl whitespace-pre-wrap break-words text-[12.5px] leading-relaxed"
+              className="font-mono-tabular mx-auto max-w-3xl whitespace-pre-wrap break-words text-[0.89rem] leading-relaxed"
               style={{ color: 'var(--ab-text)' }}
             >
               {textContent || '（空内容）'}
@@ -201,7 +201,7 @@ export function PrototypeFrame({
                   key={key}
                   type="button"
                   onClick={() => setViewport(key)}
-                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11.5px] transition-colors"
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[0.82rem] transition-colors"
                   style={{
                     background: active ? 'var(--ab-accent-soft)' : 'transparent',
                     color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
@@ -219,7 +219,7 @@ export function PrototypeFrame({
               href={assetUrl}
               target="_blank"
               rel="noreferrer"
-              className="font-mono-tabular inline-flex items-center gap-1 text-[11px] hover:underline"
+              className="font-mono-tabular inline-flex items-center gap-1 text-[0.79rem] hover:underline"
               style={{ color: 'var(--ab-muted)' }}
             >
               <span>新标签打开</span>

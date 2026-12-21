@@ -233,7 +233,7 @@ export function SearchableMultiSelect({
 
           {/* 快捷多选操作条 */}
           <div
-            className="flex items-center justify-between border-b px-2.5 py-1 text-[11px]"
+            className="flex items-center justify-between border-b px-2.5 py-1 text-[0.79rem]"
             style={{ borderColor: 'var(--ab-rule)', color: 'var(--ab-muted)' }}
           >
             <span className="font-mono-tabular">已选 {values.length} / {options.length}</span>
@@ -319,7 +319,7 @@ export function SearchableMultiSelect({
                     </span>
                     {opt.meta && (
                       <span
-                        className="font-mono-tabular shrink-0 text-[10.5px]"
+                        className="font-mono-tabular shrink-0 text-[0.75rem]"
                         style={{ color: isSelected ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
                       >
                         {opt.meta}

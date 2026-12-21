@@ -213,7 +213,7 @@ export function DecisionBar({
           }
         }}
         placeholder={placeholderText}
-        className="max-h-[120px] min-h-[34px] min-w-[160px] flex-1 resize-none overflow-y-auto rounded-md border px-2.5 py-1.5 text-[13px] leading-[1.45] outline-none"
+        className="max-h-[120px] min-h-[34px] min-w-[160px] flex-1 resize-none overflow-y-auto rounded-md border px-2.5 py-1.5 text-[0.93rem] leading-[1.45] outline-none"
         style={{
           borderColor: 'var(--ab-control)',
           background: 'var(--ab-surface)',
@@ -252,7 +252,7 @@ export function DecisionBar({
           <Check className="h-3.5 w-3.5" />
           <span>{winnerCandidate ? '采纳并继续' : '通过'}</span>
           <kbd
-            className="font-mono-tabular hidden rounded px-1 py-0 text-[10px] opacity-85 sm:inline"
+            className="font-mono-tabular hidden rounded px-1 py-0 text-[0.72rem] opacity-85 sm:inline"
             style={{ background: 'rgba(255,255,255,0.18)' }}
           >
             {approveHint}

@@ -30,6 +30,7 @@ export const UI_FONT_SCALE_OPTIONS: readonly { value: UiFontScale; label: string
   { value: 100, label: '100% 标准', desc: '默认推荐比例' },
   { value: 110, label: '110% 舒适', desc: '高分屏轻松阅读' },
   { value: 120, label: '120% 大号', desc: '远距 / 护眼放大' },
+  { value: 130, label: '130% 超大', desc: '大屏 / 极致清晰' },
 ]
 
 export const MARKDOWN_FONT_SIZE_OPTIONS: readonly MarkdownFontSize[] = [13, 14, 15, 16, 18]
@@ -264,7 +265,7 @@ function isMonoFontPreset(v: unknown): v is MonoFontPreset {
 }
 
 function isUiFontScale(v: unknown): v is UiFontScale {
-  return v === 90 || v === 100 || v === 110 || v === 120
+  return v === 90 || v === 100 || v === 110 || v === 120 || v === 130
 }
 
 function isMarkdownFontSize(v: unknown): v is MarkdownFontSize {

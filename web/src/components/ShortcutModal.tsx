@@ -128,7 +128,7 @@ export function ShortcutModal({
                     key={key}
                     type="button"
                     onClick={() => onSubmitShortcutChange(key)}
-                    className="rounded px-2 py-0.5 text-[11.5px] transition-colors"
+                    className="rounded px-2 py-0.5 text-[0.82rem] transition-colors"
                     style={{
                       background: active ? 'var(--ab-accent-soft)' : 'transparent',
                       color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
@@ -144,7 +144,7 @@ export function ShortcutModal({
 
           {sections.map((sec) => (
             <div key={sec.title} className="space-y-1.5">
-              <div className="text-[11.5px] font-semibold" style={{ color: 'var(--ab-muted)' }}>
+              <div className="text-[0.82rem] font-semibold" style={{ color: 'var(--ab-muted)' }}>
                 {sec.title}
               </div>
               <div
@@ -161,13 +161,13 @@ export function ShortcutModal({
                     <span className="flex shrink-0 items-center gap-1">
                       {item.keys.map((k, idx) =>
                         k === '或' || k === '–' ? (
-                          <span key={`${k}-${idx}`} className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                          <span key={`${k}-${idx}`} className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                             {k}
                           </span>
                         ) : (
                           <kbd
                             key={`${k}-${idx}`}
-                            className="font-mono-tabular rounded border px-1.5 py-0.5 text-[11px] font-medium"
+                            className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.79rem] font-medium"
                             style={{
                               borderColor: 'var(--ab-control)',
                               background: 'var(--ab-raised)',

@@ -238,11 +238,11 @@ export function TaskTimeRangePicker({
         >
           {/* 时间维度切换：更新时间 / 创建时间 / 完成时间 */}
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium" style={{ color: 'var(--ab-muted)' }}>
+            <span className="text-[0.79rem] font-medium" style={{ color: 'var(--ab-muted)' }}>
               筛选依据
             </span>
             <div
-              className="inline-flex rounded-md p-0.5 text-[11px]"
+              className="inline-flex rounded-md p-0.5 text-[0.79rem]"
               style={{ background: 'var(--ab-raised)' }}
             >
               {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => {
@@ -301,7 +301,7 @@ export function TaskTimeRangePicker({
           {tab === 'relative' && (
             <div className="mt-2.5 space-y-2">
               <div
-                className="grid grid-cols-7 rounded-lg border p-0.5 text-[11.5px]"
+                className="grid grid-cols-7 rounded-lg border p-0.5 text-[0.82rem]"
                 style={{
                   borderColor: 'var(--ab-border)',
                   background: 'var(--ab-raised)',
@@ -327,7 +327,7 @@ export function TaskTimeRangePicker({
                 })}
               </div>
               <div
-                className="font-mono-tabular px-0.5 text-[11px]"
+                className="font-mono-tabular px-0.5 text-[0.79rem]"
                 style={{ color: 'var(--ab-muted)' }}
               >
                 {activeBounds.sinceDate || activeBounds.untilDate
@@ -360,7 +360,7 @@ export function TaskTimeRangePicker({
                       setViewMonth(today.getMonth())
                       handleSelectPreset('today')
                     }}
-                    className="rounded px-1.5 py-0.5 text-[10.5px] font-normal hover:underline"
+                    className="rounded px-1.5 py-0.5 text-[0.75rem] font-normal hover:underline"
                     style={{ color: 'var(--ab-accent)' }}
                   >
                     今天
@@ -378,7 +378,7 @@ export function TaskTimeRangePicker({
                 </button>
               </div>
 
-              <div className="grid grid-cols-7 gap-0.5 text-center text-[10.5px]">
+              <div className="grid grid-cols-7 gap-0.5 text-center text-[0.75rem]">
                 {WEEKDAYS.map((w) => (
                   <div key={w} className="py-1 font-medium" style={{ color: 'var(--ab-muted)' }}>
                     {w}
@@ -398,7 +398,7 @@ export function TaskTimeRangePicker({
                       type="button"
                       disabled={cell.isFuture}
                       onClick={() => handleSelectCalendarCell(cell.dateStr)}
-                      className="font-mono-tabular h-7 rounded-md text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
+                      className="font-mono-tabular h-7 rounded-md text-[0.79rem] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
                       style={{
                         background: isEdge
                           ? 'var(--ab-accent)'
@@ -425,7 +425,7 @@ export function TaskTimeRangePicker({
                 })}
               </div>
 
-              <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[11px]">
+              <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[0.79rem]">
                 <span style={{ color: 'var(--ab-muted)' }}>
                   {draftStart
                     ? `已选起点 ${draftStart}，再点一天确定区间`
@@ -449,7 +449,7 @@ export function TaskTimeRangePicker({
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                     开始日期
                   </label>
                   <input
@@ -466,7 +466,7 @@ export function TaskTimeRangePicker({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
                     结束日期
                   </label>
                   <input
@@ -487,7 +487,7 @@ export function TaskTimeRangePicker({
                 <button
                   type="button"
                   onClick={() => handleSelectPreset('all')}
-                  className="text-[11px] hover:underline"
+                  className="text-[0.79rem] hover:underline"
                   style={{ color: 'var(--ab-muted)' }}
                 >
                   恢复全部时间

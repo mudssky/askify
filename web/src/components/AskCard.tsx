@@ -214,7 +214,7 @@ export function AskCard({
                     }}
                   >
                     <span
-                      className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px]"
+                      className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.72rem]"
                       style={{
                         borderRadius: multiSelect ? '4px' : '9999px',
                         borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
@@ -230,14 +230,14 @@ export function AskCard({
                           {opt.label}
                         </span>
                         <span
-                          className="font-mono-tabular text-[11px]"
+                          className="font-mono-tabular text-[0.79rem]"
                           style={{ color: 'var(--ab-muted)' }}
                         >
                           {opt.key}
                         </span>
                         {opt.recommended && (
                           <span
-                            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium"
+                            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.79rem] font-medium"
                             style={{
                               background: 'var(--ab-positive-bg)',
                               color: 'var(--ab-positive)',
@@ -256,7 +256,7 @@ export function AskCard({
                     </div>
                     {shortcutNum !== null && (
                       <kbd
-                        className="font-mono-tabular mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 text-[10.5px] font-medium"
+                        className="font-mono-tabular mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 text-[0.75rem] font-medium"
                         style={{
                           borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
                           background: picked ? 'var(--ab-surface)' : 'var(--ab-raised)',
@@ -309,7 +309,7 @@ export function AskCard({
                     ? '输入具体决策、限制条件或下一步指令（Enter 提交 · Shift+Enter 换行）…'
                     : '输入具体决策、限制条件或下一步指令（Enter 换行 · Ctrl/⌘ + Enter 提交）…'
                 }
-                className="w-full resize-y rounded-lg border px-3 py-2 text-[13.5px] outline-none"
+                className="w-full resize-y rounded-lg border px-3 py-2 text-[0.96rem] outline-none"
                 style={{
                   background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',
                   borderColor: 'var(--ab-control)',

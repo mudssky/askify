@@ -36,7 +36,7 @@ export function SessionContextPanel({
           <MessageSquareText className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
           <span>Agent 会话上下文</span>
           <span
-            className="font-mono-tabular rounded px-1.5 py-0.5 text-[11px]"
+            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.79rem]"
             style={{
               background: 'var(--ab-surface)',
               color: 'var(--ab-muted)',
@@ -47,7 +47,7 @@ export function SessionContextPanel({
           </span>
         </span>
         {session.matched_by && (
-          <span className="font-mono-tabular hidden text-[11px] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+          <span className="font-mono-tabular hidden text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
             {session.matched_by}
           </span>
         )}
@@ -60,7 +60,7 @@ export function SessionContextPanel({
         >
           {(session.cwd || session.session_id) && (
             <div
-              className="font-mono-tabular flex flex-wrap items-center gap-3 text-[11px]"
+              className="font-mono-tabular flex flex-wrap items-center gap-3 text-[0.79rem]"
               style={{ color: 'var(--ab-muted)' }}
             >
               {session.session_id && (
@@ -85,7 +85,7 @@ export function SessionContextPanel({
                     borderColor: 'var(--ab-border)',
                   }}
                 >
-                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <div className="mb-1 flex items-center justify-between text-[0.79rem]">
                     <span
                       className="font-mono-tabular font-medium"
                       style={{ color: isUser ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
@@ -99,7 +99,7 @@ export function SessionContextPanel({
                     )}
                   </div>
                   <p
-                    className="whitespace-pre-wrap break-words text-[12.5px] leading-relaxed"
+                    className="whitespace-pre-wrap break-words text-[0.89rem] leading-relaxed"
                     style={{ color: 'var(--ab-text)' }}
                   >
                     {turn.text}
