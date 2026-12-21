@@ -1,6 +1,6 @@
 import './i18n'
 import './popup.css'
-import { i18n, normalizeLocale, setAppLocale } from './i18n'
+import { i18n, normalizeLocale, setAppLocale, t } from './i18n'
 import {
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
@@ -149,7 +149,7 @@ function levelStyle(level: NoticeLevel | undefined): {
   switch (level) {
     case 'success':
       return {
-        label: '完成',
+        label: t('nativePopup.levelSuccess'),
         fg: 'var(--askify-positive)',
         bg: 'var(--askify-positive-bg)',
         stripe: 'var(--askify-positive)',
@@ -157,7 +157,7 @@ function levelStyle(level: NoticeLevel | undefined): {
       }
     case 'warn':
       return {
-        label: '提醒',
+        label: t('nativePopup.levelWarn'),
         fg: 'var(--askify-warning)',
         bg: 'var(--askify-warning-bg)',
         stripe: 'var(--askify-warning)',
@@ -165,7 +165,7 @@ function levelStyle(level: NoticeLevel | undefined): {
       }
     case 'error':
       return {
-        label: '告警',
+        label: t('nativePopup.levelError'),
         fg: 'var(--askify-negative)',
         bg: 'var(--askify-negative-bg)',
         stripe: 'var(--askify-negative)',
@@ -173,7 +173,7 @@ function levelStyle(level: NoticeLevel | undefined): {
       }
     default:
       return {
-        label: '通知',
+        label: t('nativePopup.levelInfo'),
         fg: 'var(--askify-accent)',
         bg: 'var(--askify-accent-soft)',
         stripe: 'var(--askify-accent)',
@@ -185,15 +185,15 @@ function levelStyle(level: NoticeLevel | undefined): {
 function itemKindLabel(kind: string | undefined): string {
   switch (kind) {
     case 'ask':
-      return 'ASK 提问'
+      return t('nativePopup.kindAsk')
     case 'prototype':
-      return '原型预览'
+      return t('nativePopup.kindPrototype')
     case 'markdown':
-      return '报告审阅'
+      return t('nativePopup.kindMarkdown')
     case 'visual':
-      return '视觉对比'
+      return t('nativePopup.kindVisual')
     default:
-      return '待审推送'
+      return t('nativePopup.kindDefault')
   }
 }
 
@@ -377,7 +377,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         ans.attachments = [...(ans.attachments ?? []), uploadedBlobToMediaAsset(meta, fallbackName)]
       }
     } catch (err: unknown) {
-      state.errorMsg = err instanceof Error ? err.message : '上传附件失败'
+      state.errorMsg = err instanceof Error ? err.message : t('nativePopup.errUploadAttachFailed')
     } finally {
       state.uploadingFiles = false
       render()
@@ -439,8 +439,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
     if (countdownHintEl) {
       countdownHintEl.textContent = state.hovered
-        ? '已暂停倒计时'
-        : `${Math.ceil(state.remainingMs / 1000)}s 后自动收起`
+        ? t('nativePopup.countdownPaused')
+        : t('nativePopup.autoDismissIn', { seconds: Math.ceil(state.remainingMs / 1000) })
     }
   }
 
@@ -464,7 +464,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       return
     }
     if (state.timeoutPaused) {
-      askTimeoutTextEl.textContent = '已由人工接管，倒计时已取消（绝不抢答）'
+      askTimeoutTextEl.textContent = t('nativePopup.timeoutTakenOver')
       askTimeoutFillEl.classList.add('askify-timeout-fill--paused')
       return
     }
@@ -475,7 +475,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     const total = Math.max(1000, state.timeoutTotalMs || leftMs || 1000)
     const pct = Math.max(0, Math.min(100, (leftMs / total) * 100))
     askTimeoutFillEl.style.width = `${pct}%`
-    askTimeoutTextEl.textContent = `异步等待 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`
+    askTimeoutTextEl.textContent = t('nativePopup.timeoutCountdown', {
+      clock: formatTimeoutClock(leftMs),
+    })
   }
 
   const syncAskTimeoutTimer = () => {
@@ -505,9 +507,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               state.item = latest
               state.doneMessage =
                 latest.status === 'timeout_auto'
-                  ? '已超时按推荐项自动放行'
-                  : `该条目已处理（${latest.status}）`
-              state.doneSub = 'Agent 已收到结构化回执并继续执行'
+                  ? t('nativePopup.doneTimeoutAuto')
+                  : t('nativePopup.itemHandledStatus', { status: latest.status })
+              state.doneSub = t('nativePopup.doneSubDefault')
               render()
               clearAutoClose()
               autoCloseTimer = window.setTimeout(handleDismiss, 2000)
@@ -620,7 +622,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       state.submitting = true
       playSoundCue('step', loadSoundSettings(), state.serverMode?.sounds)
       state.doneMessage = doneLabel
-      state.doneSub = '弹窗测试交互正常，约 2 秒后自动收起'
+      state.doneSub = t('nativePopup.testDoneSub')
       render()
       clearAutoClose()
       autoCloseTimer = window.setTimeout(handleDismiss, TEST_ASK_DONE_CLOSE_MS)
@@ -647,7 +649,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       state.remainingPendingCount = remaining.length
       state.doneMessage = doneLabel
       state.doneSub = nextItem
-        ? `还有 ${remaining.length} 条待办 · 按 Enter 或点击继续弹窗处理下一条`
+        ? t('nativePopup.morePendingHint', { count: remaining.length })
         : doneSub
       state.submitting = false
       state.submittingKey = null
@@ -657,7 +659,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         autoCloseTimer = window.setTimeout(handleDismiss, ITEM_ASK_DONE_CLOSE_MS)
       }
     } catch (err: unknown) {
-      state.errorMsg = err instanceof Error ? err.message : '提交回执失败'
+      state.errorMsg = err instanceof Error ? err.message : t('nativePopup.errSubmitReceipt')
       state.submitting = false
       state.submittingKey = null
       render()
@@ -704,8 +706,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       state.submittingKey = opt.key
       await submitAskPayload(
         'answered',
-        isTestAsk() ? `测试回执预览：已选择「${opt.label}」` : `已回复「${opt.label}」`,
-        '回执已送达，Agent 将继续执行',
+        isTestAsk()
+          ? t('nativePopup.testPreviewSelected', { label: opt.label })
+          : t('nativePopup.repliedOption', { label: opt.label }),
+        t('nativePopup.receiptDeliveredSub'),
       )
       return
     }
@@ -727,9 +731,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     const curNote = q ? ensureAnswer(q.id).note.trim() : ''
     await submitAskPayload(
       'discuss',
-      '已退回聊天讨论',
-      '已通知 Agent 暂停动工，回到对话窗口澄清',
-      curNote || '当前选项不太合适或理解有偏差，先暂停执行，回到聊天窗口讨论清楚',
+      t('nativePopup.discussDoneTitle'),
+      t('nativePopup.discussDoneSub'),
+      curNote || t('nativePopup.discussDefaultComment'),
     )
   }
 
@@ -781,7 +785,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         ? 'var(--askify-negative)'
         : 'var(--askify-accent)'
 
-    const title = state.item?.title || state.event?.title || 'askify 通知'
+    const title = state.item?.title || state.event?.title || t('nativePopup.defaultTitle')
     const body = state.item?.summary || state.event?.body || ''
     const project = state.item?.project || state.event?.project || ''
     const targetItemId =
@@ -826,7 +830,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
     // 顶部栏：类型标签 + 项目名 + 关闭按钮（按住空白区原生拖拽窗口位置）
     const header = el('div', 'askify-popup-header')
-    header.title = '按住拖动弹窗位置'
+    header.title = t('nativePopup.dragPopupTitle')
     header.addEventListener('mousedown', (e: MouseEvent) => {
       if (e.button !== 0) {
         return
@@ -846,7 +850,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       kindPill.style.color = levelInfo.fg
       kindPill.appendChild(createIcon(levelInfo.icon, 12))
       kindPill.appendChild(
-        el('span', undefined, state.event?.kind === 'test' ? '测试弹窗' : levelInfo.label),
+        el(
+          'span',
+          undefined,
+          state.event?.kind === 'test' ? t('nativePopup.testPopupBadge') : levelInfo.label,
+        ),
       )
     } else {
       kindPill.style.background = 'var(--askify-accent-soft)'
@@ -857,7 +865,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         el(
           'span',
           undefined,
-          testAsk ? '测试提问' : itemKindLabel(state.item?.kind ?? state.event?.item_kind),
+          testAsk
+            ? t('nativePopup.testAskBadge')
+            : itemKindLabel(state.item?.kind ?? state.event?.item_kind),
         ),
       )
     }
@@ -868,18 +878,18 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
 
     if (!noticeMode && state.item?.require_human) {
-      tags.appendChild(el('span', 'askify-pill-urgent', '需真人拍板'))
+      tags.appendChild(el('span', 'askify-pill-urgent', t('nativePopup.requireHumanBadge')))
     } else if (
       !noticeMode &&
       (state.item?.priority === 'urgent' || state.event?.priority === 'urgent')
     ) {
-      tags.appendChild(el('span', 'askify-pill-urgent', '紧急'))
+      tags.appendChild(el('span', 'askify-pill-urgent', t('nativePopup.urgentBadge')))
     }
 
     const closeBtn = el('button', 'askify-close-btn')
     closeBtn.type = 'button'
-    closeBtn.title = '关闭（Esc）'
-    closeBtn.setAttribute('aria-label', '关闭弹窗')
+    closeBtn.title = t('nativePopup.closeEscTitle')
+    closeBtn.setAttribute('aria-label', t('nativePopup.closePopupAria'))
     closeBtn.appendChild(createIcon('x', 14))
     closeBtn.addEventListener('click', handleDismiss)
 
@@ -891,7 +901,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     const bodyWrap = el('div', 'askify-popup-body')
 
     if (state.loading) {
-      bodyWrap.appendChild(el('div', 'askify-popup-loading', '正在载入通知…'))
+      bodyWrap.appendChild(el('div', 'askify-popup-loading', t('nativePopup.loadingNotice')))
     } else if (state.doneMessage) {
       const doneBox = el('div', 'askify-popup-done')
       const doneIcon = el('div', 'askify-popup-done-icon')
@@ -899,7 +909,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       doneBox.appendChild(doneIcon)
       doneBox.appendChild(el('div', 'askify-popup-done-title', state.doneMessage))
       doneBox.appendChild(
-        el('div', 'askify-popup-done-sub', state.doneSub || '回执已送达，Agent 将继续执行'),
+        el('div', 'askify-popup-done-sub', state.doneSub || t('nativePopup.receiptDeliveredSub')),
       )
       const doneActions = el('div', 'askify-footer-actions askify-popup-done-action')
       if (state.nextPendingItem) {
@@ -907,7 +917,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         const nextBtn = el(
           'button',
           'askify-btn askify-btn-primary',
-          `继续下一条 (${state.remainingPendingCount}) · Enter`,
+          t('nativePopup.continueNextBtn', { count: state.remainingPendingCount }),
         )
         nextBtn.type = 'button'
         nextBtn.addEventListener('click', () => {
@@ -915,7 +925,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         })
         doneActions.appendChild(nextBtn)
       }
-      const doneCloseBtn = el('button', 'askify-btn askify-btn-ghost', '立即关闭')
+      const doneCloseBtn = el('button', 'askify-btn askify-btn-ghost', t('nativePopup.closeNowBtn'))
       doneCloseBtn.type = 'button'
       doneCloseBtn.addEventListener('click', handleDismiss)
       doneActions.appendChild(doneCloseBtn)
@@ -986,18 +996,20 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             if (url) {
               const img = el('img', 'askify-media-thumb')
               img.src = url
-              img.alt = thumbAsset.label || '预览图'
+              img.alt = thumbAsset.label || t('nativePopup.previewImageAlt')
               left.appendChild(img)
             }
           }
-          const badgeKind = thumbAsset ? mediaKindBadgeLabel(thumbAsset.kind) : '富媒体'
+          const badgeKind = thumbAsset
+            ? mediaKindBadgeLabel(thumbAsset.kind)
+            : t('nativePopup.richMediaBadge')
           const labelText = thumbAsset?.label
             ? `${badgeKind} · ${thumbAsset.label}`
-            : '含对比图 / HTML 原型 / 混合产物'
+            : t('nativePopup.richMediaDefaultLabel')
           left.appendChild(el('span', 'askify-media-meta', labelText))
           strip.appendChild(left)
 
-          const expandBtn = el('button', 'askify-btn-link', '大图对比 ↗')
+          const expandBtn = el('button', 'askify-btn-link', t('nativePopup.expandCompareBtn'))
           expandBtn.type = 'button'
           expandBtn.addEventListener('click', () => handleOpenMain(targetItemId))
           strip.appendChild(expandBtn)
@@ -1043,11 +1055,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             if (opt.recommended) {
               const rec = el('span', 'askify-opt-rec')
               rec.appendChild(createIcon('sparkles', 10))
-              rec.appendChild(document.createTextNode('推荐'))
+              rec.appendChild(document.createTextNode(t('nativePopup.recommendedBadge')))
               topRow.appendChild(rec)
             }
             if (busy) {
-              topRow.appendChild(el('span', 'askify-opt-busy', '提交中…'))
+              topRow.appendChild(el('span', 'askify-opt-busy', t('nativePopup.submitting')))
             } else if (focused) {
               topRow.appendChild(
                 el('span', 'askify-opt-hint askify-mono', q.multi_select ? 'Space' : 'Enter'),
@@ -1074,7 +1086,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             atts.length > 0
           if (!showArea) {
             const toggleRow = el('div', 'askify-note-actions-row')
-            const toggleBtn = el('button', 'askify-note-toggle', '+ 给本题加 Note 备注 / 贴图（N）')
+            const toggleBtn = el('button', 'askify-note-toggle', t('nativePopup.addNoteToggle'))
             toggleBtn.type = 'button'
             toggleBtn.addEventListener('click', toggleNoteForCurrent)
             toggleRow.appendChild(toggleBtn)
@@ -1095,7 +1107,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               const attachBtn = el(
                 'button',
                 'askify-note-toggle',
-                state.uploadingFiles ? '正在上传…' : '+ 添加图片/文件（支持 Ctrl+V 贴图）',
+                state.uploadingFiles
+                  ? t('nativePopup.uploadingFiles')
+                  : t('nativePopup.addFilesBtn'),
               )
               attachBtn.type = 'button'
               attachBtn.disabled = state.uploadingFiles
@@ -1128,7 +1142,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
                 ev.preventDefault()
                 ev.stopPropagation()
-                void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+                void submitAskPayload(
+                  'answered',
+                  t('nativePopup.submittedReplyTitle'),
+                  t('nativePopup.receiptDeliveredSub'),
+                )
               }
             })
             noteWrap.appendChild(area)
@@ -1142,13 +1160,16 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
                 if (isImg && url) {
                   const thumbBtn = el('button', 'askify-note-att-preview-btn')
                   thumbBtn.type = 'button'
-                  thumbBtn.title = '点击放大预览图片'
+                  thumbBtn.title = t('nativePopup.clickZoomImageTitle')
                   const thumb = el('img', 'askify-note-att-thumb')
                   thumb.src = url
-                  thumb.alt = att.label || '附件图片'
+                  thumb.alt = att.label || t('nativePopup.attachmentImageAlt')
                   thumbBtn.appendChild(thumb)
                   thumbBtn.addEventListener('click', () => {
-                    state.lightbox = { url, label: att.label || '附件图片' }
+                    state.lightbox = {
+                      url,
+                      label: att.label || t('nativePopup.attachmentImageAlt'),
+                    }
                     render()
                   })
                   chip.appendChild(thumbBtn)
@@ -1156,20 +1177,23 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
                 const nameNode = el(
                   isImg && url ? 'button' : 'span',
                   'askify-note-att-name',
-                  att.label || att.ref || '附件',
+                  att.label || att.ref || t('nativePopup.attachmentFallback'),
                 )
                 if (isImg && url && nameNode instanceof HTMLButtonElement) {
                   nameNode.type = 'button'
-                  nameNode.title = '点击放大预览图片'
+                  nameNode.title = t('nativePopup.clickZoomImageTitle')
                   nameNode.addEventListener('click', () => {
-                    state.lightbox = { url, label: att.label || '附件图片' }
+                    state.lightbox = {
+                      url,
+                      label: att.label || t('nativePopup.attachmentImageAlt'),
+                    }
                     render()
                   })
                 }
                 chip.appendChild(nameNode)
                 const rmBtn = el('button', 'askify-note-att-rm', '×')
                 rmBtn.type = 'button'
-                rmBtn.title = '移除附件'
+                rmBtn.title = t('nativePopup.removeAttachmentTitle')
                 rmBtn.addEventListener('click', () => {
                   pauseAskTimeoutIfNeeded()
                   ensureAnswer(q.id).attachments = (ensureAnswer(q.id).attachments ?? []).filter(
@@ -1196,15 +1220,15 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             'span',
             undefined,
             state.timeoutPaused
-              ? '已由人工接管，倒计时已取消（绝不抢答）'
-              : `异步等待 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`,
+              ? t('nativePopup.timeoutTakenOver')
+              : t('nativePopup.timeoutCountdown', { clock: formatTimeoutClock(leftMs) }),
           )
           if (!measuring) {
             askTimeoutTextEl = text
           }
           row.appendChild(text)
           if (!state.timeoutPaused) {
-            const pauseBtn = el('button', 'askify-btn-link', '暂停 (P)')
+            const pauseBtn = el('button', 'askify-btn-link', t('nativePopup.pauseTimeoutBtn'))
             pauseBtn.type = 'button'
             pauseBtn.addEventListener('click', pauseAskTimeoutIfNeeded)
             row.appendChild(pauseBtn)
@@ -1229,7 +1253,13 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       }
 
       if (!noticeMode && state.item && state.item.status !== 'pending') {
-        content.appendChild(el('div', 'askify-banner-done', `该条目已处理（${state.item.status}）`))
+        content.appendChild(
+          el(
+            'div',
+            'askify-banner-done',
+            t('nativePopup.itemHandledStatus', { status: state.item.status }),
+          ),
+        )
       }
 
       if (state.errorMsg) {
@@ -1244,7 +1274,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         const hint = el(
           'span',
           'askify-footer-hint',
-          state.hovered ? '已暂停倒计时' : `${Math.ceil(state.remainingMs / 1000)}s 后自动收起`,
+          state.hovered
+            ? t('nativePopup.countdownPaused')
+            : t('nativePopup.autoDismissIn', { seconds: Math.ceil(state.remainingMs / 1000) }),
         )
         if (!measuring) {
           countdownHintEl = hint
@@ -1256,7 +1288,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           const linkBtn = el('button', 'askify-btn askify-btn-secondary')
           linkBtn.type = 'button'
           linkBtn.appendChild(createIcon('externalLink', 12))
-          linkBtn.appendChild(el('span', undefined, '查看链接'))
+          linkBtn.appendChild(el('span', undefined, t('nativePopup.openLinkBtn')))
           linkBtn.addEventListener('click', () => {
             void fetch('/_desktop/api/open-url', {
               method: 'POST',
@@ -1276,7 +1308,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           })
           actions.appendChild(linkBtn)
         }
-        const okBtn = el('button', 'askify-btn askify-btn-primary', '知道了')
+        const okBtn = el('button', 'askify-btn askify-btn-primary', t('nativePopup.gotItBtn'))
         okBtn.type = 'button'
         okBtn.addEventListener('click', handleDismiss)
         actions.appendChild(okBtn)
@@ -1284,23 +1316,25 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       } else if (askMode && q) {
         const leftActions = el('div', 'askify-footer-actions')
         if (!testAsk) {
-          const discussBtn = el('button', 'askify-btn askify-btn-ghost', '回对话聊聊 (C)')
+          const discussBtn = el(
+            'button',
+            'askify-btn askify-btn-ghost',
+            t('nativePopup.discussBtn'),
+          )
           discussBtn.type = 'button'
-          discussBtn.title = '选项都不满意或前提理解偏了？暂停动工，回聊天窗口讨论'
+          discussBtn.title = t('nativePopup.discussBtnTitle')
           discussBtn.addEventListener('click', () => void handleDiscuss())
           leftActions.appendChild(discussBtn)
         } else {
-          leftActions.appendChild(
-            el('span', 'askify-footer-hint', '↑/↓ 切换 · Enter 确认 · 1–4 直选'),
-          )
+          leftActions.appendChild(el('span', 'askify-footer-hint', t('nativePopup.testKbdHint')))
         }
         footer.appendChild(leftActions)
 
         const rightActions = el('div', 'askify-footer-actions')
         if (!testAsk) {
-          const openBtn = el('button', 'askify-btn-link', '主窗 ↗')
+          const openBtn = el('button', 'askify-btn-link', t('nativePopup.openMainShortBtn'))
           openBtn.type = 'button'
-          openBtn.title = '保留已答草稿并在主窗展开'
+          openBtn.title = t('nativePopup.openMainShortTitle')
           openBtn.addEventListener('click', () => handleOpenMain(targetItemId))
           rightActions.appendChild(openBtn)
         }
@@ -1323,20 +1357,27 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         if (needsExplicitSubmit) {
           const submitLabel =
             state.questions.length > 1
-              ? `提交全部 (${answeredCnt}/${state.questions.length})`
-              : '提交回复'
+              ? t('nativePopup.submitAllBtn', {
+                  answered: answeredCnt,
+                  total: state.questions.length,
+                })
+              : t('nativePopup.submitReplyBtn')
           const submitBtn = el('button', 'askify-btn askify-btn-primary', submitLabel)
           submitBtn.type = 'button'
           submitBtn.disabled = state.submitting || answeredCnt === 0
           submitBtn.addEventListener('click', () => {
-            void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+            void submitAskPayload(
+              'answered',
+              t('nativePopup.submittedReplyTitle'),
+              t('nativePopup.receiptDeliveredSub'),
+            )
           })
           rightActions.appendChild(submitBtn)
         } else {
           const laterBtn = el(
             'button',
             'askify-btn askify-btn-ghost',
-            testAsk ? '关闭预览' : '稍后',
+            testAsk ? t('nativePopup.closePreviewBtn') : t('nativePopup.laterBtn'),
           )
           laterBtn.type = 'button'
           laterBtn.addEventListener('click', handleDismiss)
@@ -1344,7 +1385,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         }
         footer.appendChild(rightActions)
       } else {
-        const laterBtn = el('button', 'askify-btn askify-btn-ghost', '稍后')
+        const laterBtn = el('button', 'askify-btn askify-btn-ghost', t('nativePopup.laterBtn'))
         laterBtn.type = 'button'
         laterBtn.addEventListener('click', handleDismiss)
         footer.appendChild(laterBtn)
@@ -1352,7 +1393,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         const openBtn = el('button', 'askify-btn askify-btn-primary')
         openBtn.type = 'button'
         openBtn.appendChild(createIcon('externalLink', 12))
-        openBtn.appendChild(el('span', undefined, '打开主窗审阅'))
+        openBtn.appendChild(el('span', undefined, t('nativePopup.openMainReviewBtn')))
         openBtn.addEventListener('click', () => handleOpenMain(targetItemId))
         footer.appendChild(openBtn)
       }
@@ -1388,22 +1429,22 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       const tools = el('div', 'askify-lightbox-tools')
       const zoomOutBtn = el('button', 'askify-lightbox-tool-btn', '−')
       zoomOutBtn.type = 'button'
-      zoomOutBtn.title = '缩小 (-)'
+      zoomOutBtn.title = t('nativePopup.zoomOutTitle')
       const zoomPctBtn = el('button', 'askify-lightbox-pct-btn', '100%')
       zoomPctBtn.type = 'button'
-      zoomPctBtn.title = '适应窗口 (0)'
+      zoomPctBtn.title = t('nativePopup.fitWindowTitle')
       const zoomInBtn = el('button', 'askify-lightbox-tool-btn', '+')
       zoomInBtn.type = 'button'
-      zoomInBtn.title = '放大 (+)'
+      zoomInBtn.title = t('nativePopup.zoomInTitle')
       const actualBtn = el('button', 'askify-lightbox-tool-btn', '1:1')
       actualBtn.type = 'button'
-      actualBtn.title = '1:1 原始像素 (1)'
+      actualBtn.title = t('nativePopup.actualSizeTitle')
       const rotateBtn = el('button', 'askify-lightbox-tool-btn', '↻')
       rotateBtn.type = 'button'
-      rotateBtn.title = '顺时针旋转 90° (R)'
+      rotateBtn.title = t('nativePopup.rotateCwTitle')
       const closeLb = el('button', 'askify-close-btn')
       closeLb.type = 'button'
-      closeLb.title = '关闭预览（Esc）'
+      closeLb.title = t('nativePopup.closeLightboxTitle')
       closeLb.appendChild(createIcon('x', 14))
       closeLb.addEventListener('click', () => {
         state.lightbox = null
@@ -1693,8 +1734,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       state.questions = [
         {
           id: 'q1',
-          header: '测试提问',
-          question: ev.title || '测试提问',
+          header: t('nativePopup.testAskBadge'),
+          question: ev.title || t('nativePopup.testAskBadge'),
           options: ev.options,
           allow_free_text: true,
         },
@@ -1769,7 +1810,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               kind: runtimeEnv.popupKind,
               id: runtimeEnv.popupId ?? '',
               item_id: runtimeEnv.popupKind === 'item' ? (runtimeEnv.popupId ?? '') : undefined,
-              title: 'askify 通知',
+              title: t('nativePopup.defaultTitle'),
               created_at: new Date().toISOString(),
             }
           : null)
@@ -1977,7 +2018,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         if (state.qIndex < state.questions.length - 1) {
           jumpQuestion(state.qIndex + 1)
         } else if (countAnsweredQuestions(state.questions, state.answers) > 0) {
-          void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+          void submitAskPayload(
+            'answered',
+            t('nativePopup.submittedReplyTitle'),
+            t('nativePopup.receiptDeliveredSub'),
+          )
         }
         return
       }
@@ -1990,12 +2035,20 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           state.qIndex === state.questions.length - 1 &&
           ans.selected.includes(targetOpt.key)
         ) {
-          void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+          void submitAskPayload(
+            'answered',
+            t('nativePopup.submittedReplyTitle'),
+            t('nativePopup.receiptDeliveredSub'),
+          )
         } else {
           void handleOptionActivate(targetOpt, state.focusedOptIndex)
         }
       } else if (countAnsweredQuestions(state.questions, state.answers) > 0) {
-        void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+        void submitAskPayload(
+          'answered',
+          t('nativePopup.submittedReplyTitle'),
+          t('nativePopup.receiptDeliveredSub'),
+        )
       }
       return
     }

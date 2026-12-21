@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AppTopBar, type BreadcrumbSegment } from './components/AppTopBar'
 import { AskCard } from './components/AskCard'
 import {
@@ -138,13 +139,14 @@ const LazyWorkspaceView = lazy(() =>
   import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView })),
 )
 
-function StageChunkFallback({ label = '正在加载模块…' }: { label?: string }) {
+function StageChunkFallback({ label }: { label?: string }) {
+  const { t } = useTranslation()
   return (
     <div
       className="flex min-h-0 flex-1 items-center justify-center text-xs"
       style={{ color: 'var(--askify-muted)' }}
     >
-      {label}
+      {label ?? t('app.loadingModule')}
     </div>
   )
 }
@@ -164,10 +166,11 @@ function loadSavedSubmitShortcut(): SubmitShortcut {
 }
 
 export function App() {
+  const { t } = useTranslation()
   const runtimeEnv = useMemo(() => parseRuntimeEnv(window.location.search), [])
   if (runtimeEnv.popup) {
     return (
-      <Suspense fallback={<StageChunkFallback label="正在载入通知…" />}>
+      <Suspense fallback={<StageChunkFallback label={t('app.loadingNotification')} />}>
         <LazyPopupView runtimeEnv={runtimeEnv} />
       </Suspense>
     )
@@ -176,6 +179,7 @@ export function App() {
 }
 
 function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
+  const { t } = useTranslation()
   const [appearance, setAppearance] = useState<AppearanceSettings>(() => loadAppearanceSettings())
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemPrefersDark())
   const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() =>
@@ -944,7 +948,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setErrorMsg(null)
       } catch (err: unknown) {
         if (isInitial) {
-          setErrorMsg(err instanceof Error ? err.message : '无法连接 askify 控制面')
+          setErrorMsg(err instanceof Error ? err.message : t('app.errConnectControlPlane'))
         }
       } finally {
         if (isInitial) {
@@ -952,7 +956,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
       }
     },
-    [applyServerPreferencesRecord, refreshWorkspaces],
+    [applyServerPreferencesRecord, refreshWorkspaces, t],
   )
 
   // 初始数据加载
@@ -1259,12 +1263,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           playSoundCue('step', soundSettingsRef.current, modeRef.current.sounds)
         }
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : '提交反馈失败')
+        setErrorMsg(err instanceof Error ? err.message : t('app.errSubmitFeedback'))
       } finally {
         setSubmitting(false)
       }
     },
-    [selectedItem, celebrationKind],
+    [selectedItem, celebrationKind, t],
   )
 
   const currentRoute = useMemo<AppRoute>(() => {
@@ -1299,10 +1303,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
   const handleCopyWebLink = useCallback(() => {
     const label = resolvedWebLink.mappedToRemote
-      ? '已复制远端可分享 Web 链接'
+      ? t('app.toastCopiedRemoteLink')
       : resolvedWebLink.isLocalOnly && isDesktopShell
-        ? '已复制本机 Web 链接（当前为本机模式）'
-        : '已复制当前页面链接'
+        ? t('app.toastCopiedLocalLink')
+        : t('app.toastCopiedPageLink')
     void copyToClipboard(resolvedWebLink.url, label).then((ok) => {
       if (!ok) {
         return
@@ -1315,7 +1319,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setCopiedLink(false)
       }, 1800)
     })
-  }, [resolvedWebLink, isDesktopShell])
+  }, [resolvedWebLink, isDesktopShell, t])
 
   const handleOpenInBrowser = useCallback(() => {
     void openDesktopExternalURL(resolvedWebLink.url).then((ok) => {
@@ -1334,12 +1338,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         } else if (activeTabRef.current === 'artifacts') {
           setArtifactSyncTick((v) => v + 1)
         }
-        emitToast('已刷新最新数据', 'info')
+        emitToast(t('app.toastRefreshed'), 'info')
       })
       .finally(() => {
         window.setTimeout(() => setManualRefreshing(false), 320)
       })
-  }, [syncAll])
+  }, [syncAll, t])
 
   const handleWindowAction = useCallback((action: DesktopMainWindowAction) => {
     void triggerDesktopMainWindowAction(action).then((ok) => {
@@ -1353,12 +1357,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     void releaseDesktopMemory('popup')
       .then((st) => {
         setDesktopStatus(st)
-        emitToast('已释放后台闲置窗口内存', 'positive')
+        emitToast(t('app.toastMemoryReleased'), 'positive')
       })
       .catch((err: unknown) => {
-        emitToast(err instanceof Error ? err.message : '释放内存失败', 'negative')
+        emitToast(err instanceof Error ? err.message : t('app.errReleaseMemory'), 'negative')
       })
-  }, [])
+  }, [t])
 
   const handleCheckDesktopUpdate = useCallback(() => {
     void checkDesktopUpdate()
@@ -1366,23 +1370,26 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setDesktopStatus(st)
         const upd = st.update
         if (upd?.status === 'available' && upd.latest_version) {
-          emitToast(`发现新版桌面端 ${upd.latest_version}，可前往设置页一键升级`, 'positive')
+          emitToast(
+            t('app.toastDesktopUpdateAvailable', { version: upd.latest_version }),
+            'positive',
+          )
         } else if (upd?.status === 'up_to_date') {
-          emitToast('当前桌面端已是最新版本', 'info')
+          emitToast(t('app.toastDesktopUpToDate'), 'info')
         } else {
-          emitToast('已触发桌面端版本检查', 'info')
+          emitToast(t('app.toastDesktopUpdateChecked'), 'info')
         }
       })
       .catch((err: unknown) => {
-        emitToast(err instanceof Error ? err.message : '检查桌面端更新失败', 'negative')
+        emitToast(err instanceof Error ? err.message : t('app.errCheckDesktopUpdate'), 'negative')
       })
-  }, [])
+  }, [t])
 
   const breadcrumbs = useMemo<BreadcrumbSegment[]>(() => {
     if (activeTab === 'workbench') {
       const segs: BreadcrumbSegment[] = [
         {
-          label: '审阅比选',
+          label: t('app.navWorkbench'),
           onClick: () => setQueueOpen(true),
         },
       ]
@@ -1392,12 +1399,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (selectedItem) {
         segs.push({ label: selectedItem.id, mono: true })
       } else {
-        segs.push({ label: '待审清零' })
+        segs.push({ label: t('app.inboxZeroBreadcrumb') })
       }
       return segs
     }
     if (activeTab === 'history') {
-      const segs: BreadcrumbSegment[] = [{ label: '历史检索' }]
+      const segs: BreadcrumbSegment[] = [{ label: t('app.navHistory') }]
       if (hostFilter) {
         segs.push({ label: `@${hostFilter}`, mono: true })
       }
@@ -1406,7 +1413,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     if (activeTab === 'artifacts') {
       const segs: BreadcrumbSegment[] = [
         {
-          label: '产物库',
+          label: t('app.navArtifacts'),
           onClick: () => navigateToRoute({ tab: 'artifacts', artifactId: null }),
         },
       ]
@@ -1417,14 +1424,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
     if (activeTab === 'workspaces') {
       const subLabel: Record<WorkspaceSubTab, string> = {
-        tasks: '任务看板',
-        roadmaps: '路线图',
-        specs: 'Spec 体检',
-        telemetry: '调用统计',
+        tasks: t('app.wsSubTasks'),
+        roadmaps: t('app.wsSubRoadmaps'),
+        specs: t('app.wsSubSpecs'),
+        telemetry: t('app.wsSubTelemetry'),
       }
       const segs: BreadcrumbSegment[] = [
         {
-          label: '工作区观测',
+          label: t('app.navWorkspaces'),
           onClick: () => navigateToRoute({ tab: 'workspaces', wsId: wsRoute.wsId, wsSub: 'tasks' }),
         },
       ]
@@ -1434,11 +1441,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           onClick: () => navigateToRoute({ tab: 'workspaces', wsId: wsRoute.wsId, wsSub: 'tasks' }),
         })
       }
-      segs.push({ label: subLabel[wsRoute.subTab] ?? '任务看板' })
+      segs.push({ label: subLabel[wsRoute.subTab] ?? t('app.wsSubTasks') })
       return segs
     }
-    return [{ label: '路由与设置' }]
-  }, [activeTab, selectedItem, hostFilter, wsRoute, selectedArtifactId, navigateToRoute])
+    return [{ label: t('app.navSettings') }]
+  }, [activeTab, selectedItem, hostFilter, wsRoute, selectedArtifactId, navigateToRoute, t])
 
   // 全局快捷键：Ctrl/Cmd+K 命令面板，Ctrl/Cmd+L 复制 Web 链接，Alt+←/→ 通用历史导航，
   // ? 快捷键面板，Q 队列抽屉，F 漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注框
@@ -1596,7 +1603,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       const updated = await updateMode({ ...mode, default_mode: nextRouting })
       setMode(updated)
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : '切换路由模式失败')
+      setErrorMsg(err instanceof Error ? err.message : t('app.errSwitchRouting'))
     } finally {
       setSavingMode(false)
     }
@@ -1609,7 +1616,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       setMode(updated)
       setItems((prev) => sortItemsByQueue(prev, updated.queue))
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : '保存配置失败')
+      setErrorMsg(err instanceof Error ? err.message : t('app.errSaveConfig'))
     } finally {
       setSavingMode(false)
     }
@@ -1634,7 +1641,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           className="rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
           style={{ background: 'var(--askify-warning-bg)', color: 'var(--askify-warning)' }}
         >
-          转人工
+          {t('app.badgeEscalated')}
         </span>
       )
     }
@@ -1644,7 +1651,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           className="rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
           style={{ background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }}
         >
-          紧急
+          {t('app.badgeUrgent')}
         </span>
       )
     }
@@ -1654,7 +1661,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           className="rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
           style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
         >
-          高优
+          {t('app.badgeHigh')}
         </span>
       )
     }
@@ -1668,7 +1675,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           className="flex flex-1 items-center justify-center text-xs"
           style={{ color: 'var(--askify-muted)' }}
         >
-          正在连接 askify 控制面…
+          {t('app.connectingControlPlane')}
         </div>
       )
     }
@@ -1695,16 +1702,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           </div>
           <div className="relative z-20 space-y-1">
             <h2 className="text-base font-semibold" style={{ color: 'var(--askify-text)' }}>
-              {lastDecidedItem ? '全部待办已处理完毕' : '待办队列已清零'}
+              {lastDecidedItem ? t('app.allItemsHandled') : t('app.queueCleared')}
             </h2>
             <p
               className="max-w-md text-xs leading-relaxed"
               style={{ color: 'var(--askify-muted)' }}
             >
-              {lastDecidedItem
-                ? celebrationCheer
-                : '当前待审 0 条，新推送将通过实时通道自动到达并聚焦，无需手动刷新。'}
-              {doneCount > 0 ? `（累计已处理 ${doneCount} 条）` : ''}
+              {lastDecidedItem ? celebrationCheer : t('app.inboxZeroDesc')}
+              {doneCount > 0 ? t('app.processedCountSuffix', { count: doneCount }) : ''}
             </p>
             <div className="pt-1">
               <button
@@ -1728,13 +1733,15 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   background: 'var(--askify-surface)',
                   color: 'var(--askify-muted)',
                 }}
-                title="随机切换一种清零特效播放"
+                title={t('app.replayCelebrationTitle')}
               >
                 <Sparkles className="h-3 w-3" style={{ color: 'var(--askify-accent)' }} />
                 <span>
                   {celebrationKey > 0
-                    ? `换个特效再放一次（刚播放：${celebrationLabel(celebrationKind)}）`
-                    : '放个清零特效 ✨'}
+                    ? t('app.replayCelebrationAgain', {
+                        label: celebrationLabel(celebrationKind),
+                      })
+                    : t('app.playCelebration')}
                 </span>
               </button>
             </div>
@@ -1747,7 +1754,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
-                  最近完成 · {recentDone.id}
+                  {t('app.recentDonePrefix', { id: recentDone.id })}
                 </span>
                 {(() => {
                   const meta = itemStatusMeta(recentDone.status)
@@ -1766,7 +1773,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               </div>
               {recentDone.feedback?.comment && (
                 <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
-                  批注：{recentDone.feedback.comment}
+                  {t('app.commentPrefix', { comment: recentDone.feedback.comment })}
                 </div>
               )}
               <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1780,7 +1787,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     color: 'var(--askify-text)',
                   }}
                 >
-                  回看此条回执
+                  {t('app.reviewReceipt')}
                 </button>
                 {!runtimeEnv.embed && (
                   <button
@@ -1792,7 +1799,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       color: 'var(--askify-accent)',
                     }}
                   >
-                    打开历史检索 ({doneCount})
+                    {t('app.openHistoryWithCount', { count: doneCount })}
                   </button>
                 )}
               </div>
@@ -1826,14 +1833,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           className="flex flex-1 items-center justify-center text-xs"
           style={{ color: 'var(--askify-muted)', background: 'var(--askify-canvas-well)' }}
         >
-          后台轻载已暂挂原型预览，切回前台后将自动恢复…
+          {t('app.backgroundSuspendedPrototype')}
         </div>
       )
     }
 
     return (
       <>
-        <Suspense fallback={<StageChunkFallback label="正在加载对比舞台…" />}>
+        <Suspense fallback={<StageChunkFallback label={t('app.loadingCompareStage')} />}>
           <LazyCompareStage
             item={selectedItem}
             winnerId={winnerId}
@@ -1897,12 +1904,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               askify
             </span>
             <SearchableSelect
-              ariaLabel="选择待审条目"
+              ariaLabel={t('app.embedSelectItemAria')}
               value={selectedId ?? ''}
               onChange={(v) => setSelectedId(v || null)}
-              placeholder="暂无待办"
-              searchPlaceholder="搜索条目标题、项目、ID…"
-              emptyText="未找到匹配条目"
+              placeholder={t('app.embedNoPending')}
+              searchPlaceholder={t('app.embedSearchPlaceholder')}
+              emptyText={t('app.embedEmptyText')}
               disabled={items.length === 0}
               options={items.map((it) => ({
                 value: it.id,
@@ -1920,7 +1927,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             className="font-mono-tabular text-[0.79rem]"
             style={{ color: 'var(--askify-muted)' }}
           >
-            待审 {pendingItems.length}
+            {t('app.embedPendingCount', { count: pendingItems.length })}
           </span>
         </div>
         {errorMsg && (
@@ -1968,10 +1975,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
     void openDesktopItemPopup(target).then((ok) => {
       if (!ok) {
-        emitToast(
-          '当前桌面端版本较旧，请先在系统托盘右键「检查桌面端更新」升级后再唤起弹窗',
-          'info',
-        )
+        emitToast(t('app.toastDesktopOutdatedPopup'), 'info')
       }
     })
   }
@@ -1982,9 +1986,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     setSoundSettings(next)
     if (nextEnabled) {
       playSoundCue('step', next, modeRef.current.sounds, true)
-      emitToast('已开启提示音效', 'info')
+      emitToast(t('app.toastSoundOn'), 'info')
     } else {
-      emitToast('已静音提示音效', 'info')
+      emitToast(t('app.toastSoundMuted'), 'info')
     }
   }
 
@@ -2046,13 +2050,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         >
           <nav className="flex w-full flex-col gap-1">
             {[
-              ['workbench', '审阅比选', Inbox, pendingItems.length] as const,
-              ['history', '历史检索', Clock, items.length] as const,
-              ['artifacts', '产物库', Layers, artifactTotal] as const,
+              ['workbench', t('app.navWorkbench'), Inbox, pendingItems.length] as const,
+              ['history', t('app.navHistory'), Clock, items.length] as const,
+              ['artifacts', t('app.navArtifacts'), Layers, artifactTotal] as const,
               ...(workspaces.length > 0
-                ? ([['workspaces', '工作区观测', FolderTree, workspaces.length]] as const)
+                ? ([['workspaces', t('app.navWorkspaces'), FolderTree, workspaces.length]] as const)
                 : []),
-              ['settings', '路由与设置', Settings, 0] as const,
+              ['settings', t('app.navSettings'), Settings, 0] as const,
             ].map(([tabKey, label, Icon, badge]) => {
               const active = activeTab === tabKey
               return (
@@ -2113,13 +2117,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               navState === 'rail' ? 'flex-col' : 'flex-row'
             }`}
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            title="切换工作台皮肤"
+            title={t('app.themeSwitcherTitle')}
           >
             {(
               [
-                ['sheet', '清爽工作纸', '#ffffff'],
-                ['sepia', '护眼暖米', '#f1ece2'],
-                ['darkroom', '暗房深灰', '#15181d'],
+                ['sheet', t('app.themeSheet'), '#ffffff'],
+                ['sepia', t('app.themeSepia'), '#f1ece2'],
+                ['darkroom', t('app.themeDarkroom'), '#15181d'],
               ] as const
             ).map(([tKey, label, swatch]) => {
               const active = appearance.themeMode === tKey
@@ -2143,8 +2147,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             })}
             <button
               type="button"
-              title="跟随系统明暗"
-              aria-label="跟随系统明暗"
+              title={t('app.themeFollowSystem')}
+              aria-label={t('app.themeFollowSystem')}
               onClick={() => {
                 setUrlThemeOverride(null)
                 setAppearance((prev) => ({ ...prev, themeMode: 'system' }))
@@ -2187,7 +2191,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               >
                 <span>{errorMsg}</span>
                 <button type="button" onClick={() => setErrorMsg(null)} className="underline">
-                  关闭
+                  {t('common.close')}
                 </button>
               </div>
             )}
@@ -2201,19 +2205,19 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   color: 'var(--askify-accent)',
                 }}
               >
-                <span>检测到服务端已更新新版界面，提交完当前内容后可立即加载。</span>
+                <span>{t('app.uiUpdateNotice')}</span>
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
                   className="font-semibold underline"
                 >
-                  立即加载新版
+                  {t('app.reloadNewUi')}
                 </button>
               </div>
             )}
 
             {activeTab === 'artifacts' && (
-              <Suspense fallback={<StageChunkFallback label="正在加载产物库…" />}>
+              <Suspense fallback={<StageChunkFallback label={t('app.loadingArtifacts')} />}>
                 <LazyArtifactLibraryView
                   externalArtifactId={artifactNavTarget.artifactId}
                   externalNavSeq={artifactNavTarget.seq}
@@ -2230,7 +2234,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             )}
 
             {activeTab === 'workspaces' && (
-              <Suspense fallback={<StageChunkFallback label="正在加载工作区观测台…" />}>
+              <Suspense fallback={<StageChunkFallback label={t('app.loadingWorkspaces')} />}>
                 <LazyWorkspaceView
                   workspaces={workspaces}
                   onRefreshWorkspaces={refreshWorkspaces}
@@ -2251,7 +2255,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             )}
 
             {activeTab === 'settings' && (
-              <Suspense fallback={<StageChunkFallback label="正在加载设置页…" />}>
+              <Suspense fallback={<StageChunkFallback label={t('app.loadingSettings')} />}>
                 <LazySettingsView
                   mode={mode}
                   health={health}
@@ -2285,7 +2289,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="SQLite FTS5 全文检索（标题、批注、项目、机器名、会话上下文）…"
+                      placeholder={t('app.historySearchPlaceholder')}
                       className="h-8 w-full rounded-md border pl-8 pr-3 text-xs outline-none"
                       style={{
                         borderColor: 'var(--askify-control)',
@@ -2296,19 +2300,19 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   </div>
                   {knownHosts.length > 0 && (
                     <SearchableSelect
-                      ariaLabel="按来源机器筛选"
+                      ariaLabel={t('app.filterHostAria')}
                       value={hostFilter}
                       onChange={setHostFilter}
-                      placeholder="全部机器"
-                      searchPlaceholder="搜索来源机器名…"
-                      emptyText="未找到匹配机器"
+                      placeholder={t('app.allHosts')}
+                      searchPlaceholder={t('app.searchHostPlaceholder')}
+                      emptyText={t('app.noMatchingHost')}
                       options={[
                         {
                           value: '',
-                          label: '全部机器',
-                          badge: '全局',
+                          label: t('app.allHosts'),
+                          badge: t('app.globalBadge'),
                           pinned: true,
-                          keywords: ['all', '全部'],
+                          keywords: ['all', t('common.all')],
                         },
                         ...knownHosts.map((h) => ({
                           value: h,
@@ -2387,7 +2391,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                               className="mt-0.5 truncate text-xs"
                               style={{ color: 'var(--askify-muted)' }}
                             >
-                              回执：{it.feedback.comment}
+                              {t('app.receiptPrefix', { comment: it.feedback.comment })}
                             </div>
                           )}
                         </div>
@@ -2419,7 +2423,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       style={{ borderColor: 'var(--askify-border)' }}
                     >
                       <div className="flex items-center justify-between text-xs font-semibold">
-                        <span>推送队列</span>
+                        <span>{t('app.pushQueue')}</span>
                         <span
                           className="font-mono-tabular text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
@@ -2436,9 +2440,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       >
                         {(
                           [
-                            ['pending', `待审 (${pendingItems.length})`],
-                            ['done', '已完成'],
-                            ['all', '全部'],
+                            ['pending', t('app.queueTabPending', { count: pendingItems.length })],
+                            ['done', t('app.queueTabDone')],
+                            ['all', t('common.all')],
                           ] as const
                         ).map(([fKey, label]) => (
                           <button
@@ -2466,7 +2470,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="搜索标题 / 批注 / 项目…"
+                        placeholder={t('app.queueSearchPlaceholder')}
                         className="h-7 w-full rounded border px-2 text-xs outline-none"
                         style={{
                           borderColor: 'var(--askify-control)',
@@ -2482,7 +2486,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                           className="p-4 text-center text-xs"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          当前筛选下没有条目
+                          {t('app.queueEmptyFiltered')}
                         </div>
                       ) : (
                         displayedQueue.map((it) => {
@@ -2568,7 +2572,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         >
           <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
           <div className="min-w-0 flex-1">
-            <div className="font-semibold">新推送已入队</div>
+            <div className="font-semibold">{t('app.incomingPushedTitle')}</div>
             <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
               {incomingToast.title}
             </div>
@@ -2582,7 +2586,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             className="shrink-0 rounded px-2 py-1 font-semibold"
             style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
           >
-            查看
+            {t('app.incomingView')}
           </button>
           <button
             type="button"
@@ -2590,7 +2594,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             className="shrink-0 text-[0.79rem]"
             style={{ color: 'var(--askify-muted)' }}
           >
-            稍后
+            {t('app.incomingLater')}
           </button>
         </div>
       )}
