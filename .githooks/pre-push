@@ -1,7 +1,11 @@
 #!/usr/bin/env sh
 # Pre-push hook (~1-3s warm cache): incremental Go lint against origin/main.
 # Corresponding CI gate: .github/workflows/ci.yml (go-check job).
+# Legacy adoption baseline (per project-standards go-tooling.md):
+# once origin/main moves past BASELINE_REV, checks automatically track origin/main.
 set -eu
+
+BASELINE_REV="3ef9217"
 
 if ! command -v golangci-lint >/dev/null 2>&1; then
   echo "pre-push: golangci-lint is required on PATH" >&2
@@ -9,7 +13,13 @@ if ! command -v golangci-lint >/dev/null 2>&1; then
 fi
 
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
-  golangci-lint run --new-from-merge-base=origin/main ./...
+  MERGE_BASE=$(git merge-base origin/main HEAD)
+  if [ -n "$BASELINE_REV" ] && git rev-parse --verify "$BASELINE_REV^{commit}" >/dev/null 2>&1 \
+    && git merge-base --is-ancestor "$MERGE_BASE" "$BASELINE_REV" 2>/dev/null; then
+    golangci-lint run --new-from-rev="$BASELINE_REV" ./...
+  else
+    golangci-lint run --new-from-merge-base=origin/main ./...
+  fi
 else
   golangci-lint run --new-from-rev=HEAD~1 ./...
 fi
