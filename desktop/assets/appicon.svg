@@ -9,9 +9,9 @@
       <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
       <stop offset="46%" stop-color="rgba(255,255,255,0)"/>
     </linearGradient>
-    <linearGradient id="app-gold" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0%" stop-color="#f59e0b"/>
-      <stop offset="100%" stop-color="#fde68a"/>
+    <linearGradient id="app-check" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#cffafe"/>
     </linearGradient>
     <filter id="app-card-shadow" x="-15%" y="-15%" width="130%" height="135%">
       <feDropShadow dx="0" dy="3.5" stdDeviation="3.2" flood-color="#061c22" flood-opacity="0.30"/>
@@ -27,6 +27,6 @@
   <rect x="10" y="10" width="108" height="108" rx="24.5" fill="url(#app-hi)"/>
   <g filter="url(#app-glyph-shadow)" transform="translate(64 64) scale(0.90) translate(-64 -64)">
     <path d="M29 96 L54.5 31.5 C56.2 27.2 61.8 27.2 63.5 31.5 L87 96" fill="none" stroke="#ffffff" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M44 74 L58 87.5 L100 45.5" fill="none" stroke="url(#app-gold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 74 L58 87.5 L100 45.5" fill="none" stroke="url(#app-check)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

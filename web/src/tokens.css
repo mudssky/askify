@@ -33,6 +33,13 @@ html[data-theme="sheet"] {
   --askify-warning-bg: #fef6e4;
   --askify-negative: #c4242a;
   --askify-negative-bg: #fdecec;
+  --askify-mark-bg-start: #24839b;
+  --askify-mark-bg-mid: #1b6c80;
+  --askify-mark-bg-end: #104452;
+  --askify-mark-border: rgba(255, 255, 255, 0.22);
+  --askify-mark-letter: #ffffff;
+  --askify-mark-check-start: #5eead4;
+  --askify-mark-check-end: #cffafe;
 }
 
 html[data-theme="sepia"] {
@@ -56,6 +63,13 @@ html[data-theme="sepia"] {
   --askify-warning-bg: #fbf0e1;
   --askify-negative: #b42d2d;
   --askify-negative-bg: #fceaea;
+  --askify-mark-bg-start: #278767;
+  --askify-mark-bg-mid: #1c654d;
+  --askify-mark-bg-end: #114232;
+  --askify-mark-border: rgba(255, 255, 255, 0.2);
+  --askify-mark-letter: #fdfbf6;
+  --askify-mark-check-start: #f59e0b;
+  --askify-mark-check-end: #fde68a;
 }
 
 html[data-theme="darkroom"] {
@@ -79,4 +93,11 @@ html[data-theme="darkroom"] {
   --askify-warning-bg: rgba(245, 158, 11, 0.14);
   --askify-negative: #f87171;
   --askify-negative-bg: rgba(248, 113, 113, 0.15);
+  --askify-mark-bg-start: #243040;
+  --askify-mark-bg-mid: #18202c;
+  --askify-mark-bg-end: #0f151d;
+  --askify-mark-border: rgba(255, 255, 255, 0.14);
+  --askify-mark-letter: #eef1f5;
+  --askify-mark-check-start: #10b981;
+  --askify-mark-check-end: #6ee7b7;
 }

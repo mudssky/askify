@@ -31,16 +31,18 @@
 ## Round 2 & Round 3 Final Decision（2026-12-22 最终定稿）
 
 - **Round 2 骨架定稿**：**A2 · 破框飞勾动感版**（字母 `A` 骨架 + 右上破框折笔飞勾）
-- **Round 3 配色同屏比选定稿**：在 4 套配色（深森绿 / 工作纸青蓝 / Go 科技青 / 纯净白底）中最终拍板 **方案 2 · 工作纸青蓝（`#24839b → #1b6c80 → #104452` + 纯白 `#ffffff` A 骨架 + 琥珀金 `#f59e0b → #fde68a` 破框飞勾）**，与 Askify 默认 Sheet 主题主色 `#1b6c80` 保持 100% 视觉同源，避免亮青的廉价感。
+- **Round 3 配色同屏比选定稿**：在 4 套配色（深森绿 / 工作纸青蓝 / Go 科技青 / 纯净白底）中最终拍板 **方案 2 · 工作纸青蓝（`#24839b → #1b6c80 → #104452` + 纯白 `#ffffff` A 骨架 + 冰青薄荷 `#5eead4 → #cffafe` 破框飞勾）**，与 Askify 默认 Sheet 主题主色 `#1b6c80` 保持 100% 视觉同源，避免亮青的廉价感与暖橙黄在冷调工作纸界面里的跳色感。
+- **顶栏主题联动**：应用内顶栏 `<AskifyMark />` 由 `web/src/tokens.css` 的 `--askify-mark-*` 语义变量驱动，自动随 `Sheet`（青蓝 + 冰青薄荷）、`Sepia`（森绿 + 暖琥珀金）、`Darkroom`（深炭玻璃 + 翡翠绿）三套皮肤联动换色。
 - **落地策略**：全端替换（Web / 桌面端 / 托盘三态 / macOS `AppIcon.icns`）并重新构建发布上线。
 
 ## Deliverable Surface Checklist（已落地）
 
 - [x] `web/public/favicon.svg` / `favicon.ico`（16/32/48px）/ `apple-touch-icon.png`（180px）并接入 `web/index.html` 与 `web/popup.html`（`theme-color: #1b6c80`）
-- [x] `web/src/components/AskifyMark.tsx` 品牌 SVG 组件并替换 `web/src/components/AppTopBar.tsx` 残留的 `ab` 占位块
+- [x] `web/src/components/AskifyMark.tsx` 主题联动品牌 SVG 组件（消费 `web/src/tokens.css` 中 `--askify-mark-*` 变量）并替换 `web/src/components/AppTopBar.tsx` 残留的 `ab` 占位块
 - [x] `desktop/assets/appicon.svg` & `appicon.png`（1024×1024，含 macOS 原生 Squircle 安全边距）并更新 `desktop/scripts/build-macos-app.sh` 支持 `@2x` Retina `AppIcon.icns`
-- [x] 桌面端系统托盘三态图标：`desktop/assets/tray-mac-template.png`（44×44 单色 Template）、`tray-light.png`（64×64 深青蓝 `#155868` + 琥珀金 `#d97706`）、`tray-dark.png`（64×64 纯白 `#ffffff` + 亮金 `#fcd34d`）
-- [ ] 可选后续：Windows `.syso` PE 图标资源嵌入与 GitHub Social Preview 横幅（公开开源前再补）
+- [x] 桌面端系统托盘三态图标：`desktop/assets/tray-mac-template.png`（44×44 单色 Template）、`tray-light.png`（64×64 深青蓝 `#155868` + 青绿 `#0d9488`）、`tray-dark.png`（64×64 纯白 `#ffffff` + 薄荷 `#5eead4`）
+
+> 可选后续（公开开源前另建项补齐）：Windows `.syso` PE 图标资源嵌入与 GitHub Social Preview 横幅。
 
 ## Next Step（建议推进方式）
 
