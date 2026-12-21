@@ -5,7 +5,6 @@ import {
   Archive,
   BarChart3,
   BookOpen,
-  Calendar,
   CheckCircle2,
   ChevronDown,
   Columns3,
@@ -74,8 +73,6 @@ import {
   shouldRefreshWorkspace,
   TASK_SORT_LABEL,
   TASK_STATUS_LABEL_MAP,
-  TASK_TIME_FIELD_LABEL,
-  TASK_TIME_PRESET_LABEL,
   type ActiveFilterChip,
   type KanbanColumnKey,
   type PartitionViewState,
@@ -87,8 +84,6 @@ import {
 import type {
   SyncProgressEvent,
   TaskSortOrder,
-  TaskTimeField,
-  TaskTimePreset,
   WorkspaceArchiveMonthStat,
   WorkspaceDocResponse,
   WorkspaceOverview,
@@ -101,6 +96,7 @@ import { MarkdownView } from './MarkdownView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
 import { SyncLookbackPicker } from './SyncLookbackPicker'
+import { TaskTimeRangePicker } from './TaskTimeRangePicker'
 
 type ObserverSubTab = 'tasks' | 'specs' | 'telemetry'
 type TaskScopeTab = 'active' | 'archived'
@@ -2153,82 +2149,14 @@ export function WorkspaceView({
               className="ab-density-pad flex flex-wrap items-center gap-2 border-b px-4 py-2"
               style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
             >
-              {/* 时间维度 + 范围 */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-muted)' }} />
-                <select
-                  aria-label="时间筛选维度"
-                  value={taskFilter.timeField}
-                  onChange={(e) => updateTaskFilter({ timeField: e.target.value as TaskTimeField })}
-                  className="h-7 rounded-md border px-2 text-xs outline-none"
-                  style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
-                  }}
-                >
-                  {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => (
-                    <option key={k} value={k}>
-                      {TASK_TIME_FIELD_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="时间筛选范围"
-                  value={taskFilter.timePreset}
-                  onChange={(e) => {
-                    const preset = e.target.value as TaskTimePreset
-                    updateTaskFilter(
-                      preset === 'custom'
-                        ? { timePreset: preset }
-                        : { timePreset: preset, since: '', until: '' },
-                    )
-                  }}
-                  className="h-7 rounded-md border px-2 text-xs outline-none"
-                  style={{
-                    borderColor: taskFilter.timePreset !== 'all' ? 'var(--ab-accent)' : 'var(--ab-control)',
-                    background: taskFilter.timePreset !== 'all' ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                    color: taskFilter.timePreset !== 'all' ? 'var(--ab-accent)' : 'var(--ab-text)',
-                    fontWeight: taskFilter.timePreset !== 'all' ? 600 : 400,
-                  }}
-                >
-                  {(Object.keys(TASK_TIME_PRESET_LABEL) as TaskTimePreset[]).map((k) => (
-                    <option key={k} value={k}>
-                      {TASK_TIME_PRESET_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-
-                {taskFilter.timePreset === 'custom' && (
-                  <div className="flex items-center gap-1 text-xs">
-                    <input
-                      type="date"
-                      aria-label="开始日期"
-                      value={taskFilter.since}
-                      onChange={(e) => updateTaskFilter({ since: e.target.value })}
-                      className="font-mono-tabular h-7 rounded-md border px-1.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
-                      }}
-                    />
-                    <span style={{ color: 'var(--ab-muted)' }}>~</span>
-                    <input
-                      type="date"
-                      aria-label="结束日期"
-                      value={taskFilter.until}
-                      onChange={(e) => updateTaskFilter({ until: e.target.value })}
-                      className="font-mono-tabular h-7 rounded-md border px-1.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+              {/* 统一时间筛选器（与顶栏同步回看选择器一致的「相对 / 日历 / 自定义」弹窗） */}
+              <TaskTimeRangePicker
+                timeField={taskFilter.timeField}
+                timePreset={taskFilter.timePreset}
+                since={taskFilter.since}
+                until={taskFilter.until}
+                onChange={updateTaskFilter}
+              />
 
               {hasAnyDimensionFilter && (
                 <div className="h-4 w-px shrink-0" style={{ background: 'var(--ab-border)' }} />

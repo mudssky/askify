@@ -154,6 +154,8 @@ export const TASK_TIME_PRESET_LABEL: Record<TaskTimePreset, string> = {
   '7d': '近 7 天',
   '30d': '近 30 天',
   month: '本月',
+  '90d': '近 90 天',
+  '1y': '近 1 年',
   custom: '自定义日期',
 }
 
@@ -392,6 +394,14 @@ export function resolveTimeRangeBounds(
     }
     case 'month': {
       const start = new Date(now.getFullYear(), now.getMonth(), 1)
+      return { sinceDate: formatLocalDate(start), untilDate: today }
+    }
+    case '90d': {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 89)
+      return { sinceDate: formatLocalDate(start), untilDate: today }
+    }
+    case '1y': {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 364)
       return { sinceDate: formatLocalDate(start), untilDate: today }
     }
     case 'custom': {
@@ -704,7 +714,9 @@ export function buildActiveFilterChips(filter: TaskFilterState): ActiveFilterChi
     if (filter.timePreset === 'custom') {
       const range =
         filter.since && filter.until
-          ? `${filter.since} ~ ${filter.until}`
+          ? filter.since === filter.until
+            ? filter.since
+            : `${filter.since} ~ ${filter.until}`
           : filter.since
             ? `${filter.since} 起`
             : filter.until
@@ -1257,6 +1269,8 @@ function normalizeTaskFilterState(raw: unknown): TaskFilterState {
     tf.timePreset === '7d' ||
     tf.timePreset === '30d' ||
     tf.timePreset === 'month' ||
+    tf.timePreset === '90d' ||
+    tf.timePreset === '1y' ||
     tf.timePreset === 'custom'
       ? tf.timePreset
       : 'all'

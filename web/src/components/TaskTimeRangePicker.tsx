@@ -1,0 +1,513 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  buildCalendarMonthGrid,
+  formatLocalDateYMD,
+  isValidDateYMD,
+  type SyncLookbackTab,
+} from '../lib/syncLookback'
+import type { TaskTimeField, TaskTimePreset } from '../lib/types'
+import {
+  resolveTimeRangeBounds,
+  TASK_TIME_FIELD_LABEL,
+  TASK_TIME_PRESET_LABEL,
+} from '../lib/workspace'
+
+interface TaskTimeRangePickerProps {
+  timeField: TaskTimeField
+  timePreset: TaskTimePreset
+  since: string
+  until: string
+  onChange: (patch: {
+    timeField?: TaskTimeField
+    timePreset?: TaskTimePreset
+    since?: string
+    until?: string
+  }) => void
+}
+
+const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
+
+const RELATIVE_TIME_PRESETS: Array<{ value: TaskTimePreset; shortLabel: string }> = [
+  { value: 'today', shortLabel: '今天' },
+  { value: '7d', shortLabel: '7d' },
+  { value: '30d', shortLabel: '30d' },
+  { value: 'month', shortLabel: '本月' },
+  { value: '90d', shortLabel: '90d' },
+  { value: '1y', shortLabel: '1y' },
+  { value: 'all', shortLabel: '全部' },
+]
+
+function formatCompactTriggerRange(
+  preset: TaskTimePreset,
+  since: string,
+  until: string,
+): string {
+  if (preset !== 'custom') {
+    return TASK_TIME_PRESET_LABEL[preset] ?? '全部时间'
+  }
+  const short = (d: string) => (d.length === 10 ? d.slice(5) : d)
+  if (since && until) {
+    return since === until ? since : `${short(since)} ~ ${short(until)}`
+  }
+  if (since) {
+    return `${since} 起`
+  }
+  if (until) {
+    return `截至 ${until}`
+  }
+  return '自定义日期'
+}
+
+export function TaskTimeRangePicker({
+  timeField,
+  timePreset,
+  since,
+  until,
+  onChange,
+}: TaskTimeRangePickerProps) {
+  const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<SyncLookbackTab>(() =>
+    timePreset === 'custom' ? 'calendar' : 'relative',
+  )
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  const today = useMemo(() => new Date(), [])
+  const todayStr = useMemo(() => formatLocalDateYMD(today), [today])
+
+  const [viewYear, setViewYear] = useState(() => {
+    const anchor = isValidDateYMD(since) ? since : isValidDateYMD(until) ? until : todayStr
+    return Number(anchor.slice(0, 4))
+  })
+  const [viewMonth, setViewMonth] = useState(() => {
+    const anchor = isValidDateYMD(since) ? since : isValidDateYMD(until) ? until : todayStr
+    return Number(anchor.slice(5, 7)) - 1
+  })
+
+  // 日历交互草稿：点击第一天暂存 start，再点第二天确定闭区间 [min, max]
+  const [draftStart, setDraftStart] = useState<string>('')
+  const [customSinceInput, setCustomSinceInput] = useState(since)
+  const [customUntilInput, setCustomUntilInput] = useState(until)
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  const cells = useMemo(
+    () => buildCalendarMonthGrid(viewYear, viewMonth, today),
+    [viewYear, viewMonth, today],
+  )
+
+  const activeBounds = useMemo(
+    () => resolveTimeRangeBounds(timePreset, since, until, today),
+    [timePreset, since, until, today],
+  )
+
+  const handleToggleOpen = () => {
+    setOpen((prev) => {
+      const next = !prev
+      if (next) {
+        setTab(timePreset === 'custom' ? 'calendar' : 'relative')
+        setDraftStart('')
+        setCustomSinceInput(since)
+        setCustomUntilInput(until)
+        const anchor = isValidDateYMD(since)
+          ? since
+          : isValidDateYMD(until)
+            ? until
+            : todayStr
+        setViewYear(Number(anchor.slice(0, 4)))
+        setViewMonth(Number(anchor.slice(5, 7)) - 1)
+      }
+      return next
+    })
+  }
+
+  const handleSelectPreset = (preset: TaskTimePreset) => {
+    setDraftStart('')
+    onChange({ timePreset: preset, since: '', until: '' })
+    setOpen(false)
+  }
+
+  const handleSelectCalendarCell = (dateStr: string) => {
+    if (!isValidDateYMD(dateStr) || dateStr > todayStr) {
+      return
+    }
+    if (!draftStart) {
+      setDraftStart(dateStr)
+      setCustomSinceInput(dateStr)
+      setCustomUntilInput(dateStr)
+      return
+    }
+    const start = draftStart <= dateStr ? draftStart : dateStr
+    const end = draftStart <= dateStr ? dateStr : draftStart
+    setDraftStart('')
+    setCustomSinceInput(start)
+    setCustomUntilInput(end)
+    onChange({ timePreset: 'custom', since: start, until: end })
+    setOpen(false)
+  }
+
+  const handleApplyCustom = () => {
+    let s = isValidDateYMD(customSinceInput) ? customSinceInput : ''
+    let u = isValidDateYMD(customUntilInput) ? customUntilInput : ''
+    if (!s && !u) {
+      onChange({ timePreset: 'all', since: '', until: '' })
+      setOpen(false)
+      return
+    }
+    if (s && u && s > u) {
+      const tmp = s
+      s = u
+      u = tmp
+    }
+    onChange({ timePreset: 'custom', since: s, until: u })
+    setOpen(false)
+  }
+
+  const shiftMonth = (delta: number) => {
+    const next = new Date(viewYear, viewMonth + delta, 1)
+    setViewYear(next.getFullYear())
+    setViewMonth(next.getMonth())
+  }
+
+  const canGoNextMonth =
+    viewYear < today.getFullYear() ||
+    (viewYear === today.getFullYear() && viewMonth < today.getMonth())
+
+  const isFiltered = timePreset !== 'all'
+  const fieldLabel = TASK_TIME_FIELD_LABEL[timeField]
+  const rangeLabel = formatCompactTriggerRange(timePreset, since, until)
+
+  // 日历高亮区间：正在点选时显示 draftStart，否则显示当前生效的起止区间
+  const highlightStart = draftStart || (timePreset === 'custom' ? activeBounds.sinceDate : '')
+  const highlightEnd = draftStart || (timePreset === 'custom' ? activeBounds.untilDate : '')
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={handleToggleOpen}
+        aria-label="工单时间筛选"
+        title={`按${fieldLabel}筛选：${rangeLabel}`}
+        className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
+        style={{
+          borderColor: open || isFiltered ? 'var(--ab-accent)' : 'var(--ab-control)',
+          background: open || isFiltered ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+          color: open || isFiltered ? 'var(--ab-accent)' : 'var(--ab-text)',
+          fontWeight: isFiltered ? 600 : 400,
+        }}
+      >
+        <Calendar className="h-3.5 w-3.5 shrink-0 opacity-80" />
+        <span style={{ color: open || isFiltered ? 'var(--ab-accent)' : 'var(--ab-muted)' }}>
+          {fieldLabel}
+        </span>
+        <span className="opacity-45">·</span>
+        <span className="font-mono-tabular whitespace-nowrap">{rangeLabel}</span>
+        <ChevronDown
+          className={`h-3 w-3 shrink-0 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className="absolute left-0 top-[calc(100%+6px)] z-40 w-[324px] rounded-xl border p-2.5 shadow-lg"
+          style={{
+            borderColor: 'var(--ab-border)',
+            background: 'var(--ab-surface)',
+            color: 'var(--ab-text)',
+          }}
+        >
+          {/* 时间维度切换：更新时间 / 创建时间 / 完成时间 */}
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium" style={{ color: 'var(--ab-muted)' }}>
+              筛选依据
+            </span>
+            <div
+              className="inline-flex rounded-md p-0.5 text-[11px]"
+              style={{ background: 'var(--ab-raised)' }}
+            >
+              {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => {
+                const active = timeField === k
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => onChange({ timeField: k })}
+                    className="rounded px-2 py-0.5 transition-colors"
+                    style={{
+                      background: active ? 'var(--ab-surface)' : 'transparent',
+                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      fontWeight: active ? 600 : 400,
+                      boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+                    }}
+                  >
+                    {TASK_TIME_FIELD_LABEL[k]}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* 3-tab 分段控制：相对 / 日历 / 自定义 */}
+          <div
+            className="grid grid-cols-3 rounded-lg p-0.5 text-xs"
+            style={{ background: 'var(--ab-raised)' }}
+          >
+            {(
+              [
+                { id: 'relative', label: '相对' },
+                { id: 'calendar', label: '日历' },
+                { id: 'custom', label: '自定义' },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className="rounded-md py-1.5 font-medium transition-colors"
+                  style={{
+                    background: active ? 'var(--ab-surface)' : 'transparent',
+                    color: active ? 'var(--ab-text)' : 'var(--ab-muted)',
+                    boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
+                  }}
+                >
+                  {item.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {tab === 'relative' && (
+            <div className="mt-2.5 space-y-2">
+              <div
+                className="grid grid-cols-7 rounded-lg border p-0.5 text-[11.5px]"
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-raised)',
+                }}
+              >
+                {RELATIVE_TIME_PRESETS.map((opt) => {
+                  const active = timePreset === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleSelectPreset(opt.value)}
+                      className="font-mono-tabular rounded-md py-1.5 font-medium transition-colors"
+                      style={{
+                        background: active ? 'var(--ab-surface)' : 'transparent',
+                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
+                      }}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  )
+                })}
+              </div>
+              <div
+                className="font-mono-tabular px-0.5 text-[11px]"
+                style={{ color: 'var(--ab-muted)' }}
+              >
+                {activeBounds.sinceDate || activeBounds.untilDate
+                  ? `当前范围：${activeBounds.sinceDate || '不限'} ~ ${activeBounds.untilDate || '不限'}`
+                  : '展示全部时间范围内的任务'}
+              </div>
+            </div>
+          )}
+
+          {tab === 'calendar' && (
+            <div className="mt-2.5">
+              <div className="mb-2 flex items-center justify-between px-0.5">
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(-1)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80"
+                  style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                  title="上个月"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <span className="font-mono-tabular">
+                    {viewYear} 年 {viewMonth + 1} 月
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewYear(today.getFullYear())
+                      setViewMonth(today.getMonth())
+                      handleSelectPreset('today')
+                    }}
+                    className="rounded px-1.5 py-0.5 text-[10.5px] font-normal hover:underline"
+                    style={{ color: 'var(--ab-accent)' }}
+                  >
+                    今天
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canGoNextMonth}
+                  onClick={() => shiftMonth(1)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80 disabled:opacity-35"
+                  style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                  title="下个月"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-7 gap-0.5 text-center text-[10.5px]">
+                {WEEKDAYS.map((w) => (
+                  <div key={w} className="py-1 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                    {w}
+                  </div>
+                ))}
+                {cells.map((cell) => {
+                  const isEdge =
+                    (highlightStart && cell.dateStr === highlightStart) ||
+                    (highlightEnd && cell.dateStr === highlightEnd)
+                  const inBetween =
+                    Boolean(highlightStart && highlightEnd) &&
+                    cell.dateStr > highlightStart &&
+                    cell.dateStr < highlightEnd
+                  return (
+                    <button
+                      key={cell.dateStr}
+                      type="button"
+                      disabled={cell.isFuture}
+                      onClick={() => handleSelectCalendarCell(cell.dateStr)}
+                      className="font-mono-tabular h-7 rounded-md text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
+                      style={{
+                        background: isEdge
+                          ? 'var(--ab-accent)'
+                          : inBetween
+                            ? 'var(--ab-accent-soft)'
+                            : 'transparent',
+                        color: isEdge
+                          ? 'var(--ab-accent-fg)'
+                          : inBetween
+                            ? 'var(--ab-accent)'
+                            : cell.inCurrentMonth
+                              ? 'var(--ab-text)'
+                              : 'var(--ab-muted)',
+                        border:
+                          cell.isToday && !isEdge
+                            ? '1px solid var(--ab-accent)'
+                            : '1px solid transparent',
+                        opacity: cell.inCurrentMonth || isEdge || inBetween ? 1 : 0.45,
+                      }}
+                    >
+                      {cell.day}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[11px]">
+                <span style={{ color: 'var(--ab-muted)' }}>
+                  {draftStart
+                    ? `已选起点 ${draftStart}，再点一天确定区间`
+                    : '依次点选起止日期（双击同一天看单日）'}
+                </span>
+                {(draftStart || isFiltered) && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPreset('all')}
+                    className="shrink-0 hover:underline"
+                    style={{ color: 'var(--ab-accent)' }}
+                  >
+                    清空
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'custom' && (
+            <div className="mt-2.5 space-y-2.5 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                    开始日期
+                  </label>
+                  <input
+                    type="date"
+                    max={todayStr}
+                    value={customSinceInput}
+                    onChange={(e) => setCustomSinceInput(e.target.value)}
+                    className="font-mono-tabular h-7 w-full rounded-md border px-2 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-raised)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px]" style={{ color: 'var(--ab-muted)' }}>
+                    结束日期
+                  </label>
+                  <input
+                    type="date"
+                    max={todayStr}
+                    value={customUntilInput}
+                    onChange={(e) => setCustomUntilInput(e.target.value)}
+                    className="font-mono-tabular h-7 w-full rounded-md border px-2 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-raised)',
+                      color: 'var(--ab-text)',
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectPreset('all')}
+                  className="text-[11px] hover:underline"
+                  style={{ color: 'var(--ab-muted)' }}
+                >
+                  恢复全部时间
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyCustom}
+                  className="h-7 rounded-md px-3 text-xs font-medium"
+                  style={{
+                    background: 'var(--ab-accent)',
+                    color: 'var(--ab-accent-fg)',
+                  }}
+                >
+                  应用区间
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

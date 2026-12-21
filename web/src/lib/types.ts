@@ -204,7 +204,7 @@ export type WorkspaceFrameworkKind =
 
 export type TaskTimeField = 'updated_at' | 'created_at' | 'completed_at'
 
-export type TaskTimePreset = 'all' | 'today' | '7d' | '30d' | 'month' | 'custom'
+export type TaskTimePreset = 'all' | 'today' | '7d' | '30d' | 'month' | '90d' | '1y' | 'custom'
 
 export type TaskSortOrder = 'default' | 'updated_desc' | 'created_desc' | 'priority'
 

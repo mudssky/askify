@@ -302,6 +302,14 @@ describe('workspace observer helpers', () => {
       sinceDate: '2026-12-01',
       untilDate: '2026-12-20',
     })
+    expect(resolveTimeRangeBounds('90d', '', '', now)).toEqual({
+      sinceDate: '2026-09-22',
+      untilDate: '2026-12-20',
+    })
+    expect(resolveTimeRangeBounds('1y', '', '', now)).toEqual({
+      sinceDate: '2025-12-21',
+      untilDate: '2026-12-20',
+    })
     // Reversed custom dates are automatically normalized
     expect(resolveTimeRangeBounds('custom', '2026-12-20', '2026-12-10', now)).toEqual({
       sinceDate: '2026-12-10',

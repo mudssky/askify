@@ -158,6 +158,9 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
         }}
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 opacity-80" />
+        <span className="hidden text-[11px] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+          回看
+        </span>
         <span className="font-mono-tabular whitespace-nowrap">{label}</span>
         <ChevronDown
           className={`h-3 w-3 shrink-0 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`}
