@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -78,6 +79,9 @@ type Snapshot struct {
 	PopupIdleRelease     bool                             `json:"popup_idle_release"`
 	MainWindowState      WindowLifecycleState             `json:"main_window_state"`
 	PopupWindowState     WindowLifecycleState             `json:"popup_window_state"`
+	Platform             string                           `json:"platform,omitempty"`
+	FramelessMain        bool                             `json:"frameless_main,omitempty"`
+	MainWindowMaximised  bool                             `json:"main_window_maximised,omitempty"`
 	LocalListen          string                           `json:"local_listen"`
 	BlobDriver           string                           `json:"blob_driver,omitempty"`
 	DesktopVersion       string                           `json:"desktop_version"`
@@ -105,6 +109,7 @@ type DesktopClientEvent struct {
 	Type      string    `json:"type"`
 	ItemID    string    `json:"item_id,omitempty"`
 	Tab       string    `json:"tab,omitempty"`
+	Maximised *bool     `json:"maximised,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
 }
 
@@ -160,6 +165,7 @@ type Options struct {
 	OnDragPopup           func()
 	OnOpenMain            func(itemID string)
 	OnOpenURL             func(rawURL string) error
+	OnMainWindowAction    func(action string) error
 	OnDismissPopup        func()
 	OnReleaseMemory       func(target string)
 	OnMemoryPolicyChanged func()
@@ -206,6 +212,7 @@ type Controller struct {
 	onDragPopup           func()
 	onOpenMain            func(string)
 	onOpenURL             func(string) error
+	onMainWindowAction    func(string) error
 	onDismissPopup        func()
 	onReleaseMemory       func(string)
 	onMemoryPolicyChanged func()
@@ -231,9 +238,11 @@ type Controller struct {
 	lastErr          string
 	pendingCount     int
 	latestPopup      *PopupEvent
-	mainWindowState  WindowLifecycleState
-	popupWindowState WindowLifecycleState
-	embedded         *embeddedBackend
+	mainWindowState     WindowLifecycleState
+	popupWindowState    WindowLifecycleState
+	framelessMain       bool
+	mainWindowMaximised bool
+	embedded            *embeddedBackend
 	started         bool
 	closed          bool
 	selfExePath     string
@@ -279,6 +288,7 @@ func NewController(opts Options) *Controller {
 		onDragPopup:           opts.OnDragPopup,
 		onOpenMain:            opts.OnOpenMain,
 		onOpenURL:             opts.OnOpenURL,
+		onMainWindowAction:    opts.OnMainWindowAction,
 		onDismissPopup:        opts.OnDismissPopup,
 		onReleaseMemory:       opts.OnReleaseMemory,
 		onMemoryPolicyChanged: opts.OnMemoryPolicyChanged,
@@ -791,6 +801,42 @@ func (c *Controller) RequestDragPopup() {
 	}
 }
 
+// SetFramelessMain 记录当前桌面宿主是否以无边框融合顶栏模式运行主窗口。
+func (c *Controller) SetFramelessMain(frameless bool) {
+	c.mu.Lock()
+	c.framelessMain = frameless
+	c.mu.Unlock()
+}
+
+// SetMainWindowMaximised 更新主窗口最大化状态，并在状态变化时通过桌面 SSE 广播给前端同步按钮图标。
+func (c *Controller) SetMainWindowMaximised(maximised bool) {
+	c.mu.Lock()
+	changed := c.mainWindowMaximised != maximised
+	c.mainWindowMaximised = maximised
+	c.mu.Unlock()
+	if changed {
+		v := maximised
+		c.PublishDesktopEvent(DesktopClientEvent{
+			Type:      "desktop.window_state",
+			Maximised: &v,
+		})
+	}
+}
+
+// RequestMainWindowAction 执行前端顶栏发起的主窗口控制动作（minimise / toggle_maximise / close / drag / reload / rebuild）。
+func (c *Controller) RequestMainWindowAction(action string) error {
+	act := strings.ToLower(strings.TrimSpace(action))
+	switch act {
+	case "minimise", "toggle_maximise", "close", "drag", "reload", "rebuild":
+	default:
+		return fmt.Errorf("unsupported main window action: %s", action)
+	}
+	if c.onMainWindowAction == nil {
+		return nil
+	}
+	return c.onMainWindowAction(act)
+}
+
 // Snapshot 返回当前桌面运行时的只读状态快照。
 func (c *Controller) Snapshot() Snapshot {
 	now := time.Now().UTC()
@@ -861,6 +907,9 @@ func (c *Controller) Snapshot() Snapshot {
 		PopupIdleRelease:     c.cfg.Desktop.EffectivePopupIdleRelease(),
 		MainWindowState:      mainSt,
 		PopupWindowState:     popupSt,
+		Platform:             runtime.GOOS,
+		FramelessMain:        c.framelessMain,
+		MainWindowMaximised:  c.mainWindowMaximised,
 		LocalListen:          c.cfg.Desktop.EffectiveLocalListen(),
 		BlobDriver:           c.blobDriver,
 		DesktopVersion:       c.version,

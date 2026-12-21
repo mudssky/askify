@@ -56,13 +56,21 @@ export function ShortcutModal({
             ],
     },
     {
+      title: '导航与全局命令',
+      items: [
+        { keys: ['Ctrl / ⌘', 'K'], label: '打开快捷跳转与命令面板' },
+        { keys: ['Ctrl / ⌘', 'L'], label: '复制当前页面 Web 链接' },
+        { keys: ['Alt', '← / →'], label: '全局历史后退 / 前进（支持鼠标侧键）' },
+        { keys: ['?'], label: '打开 / 关闭此快捷键面板' },
+      ],
+    },
+    {
       title: '快捷审阅（非输入状态）',
       items: [
         { keys: ['1', '–', '9'], label: '提问卡快速选中 / 切换对应选项' },
         { keys: ['A'], label: '一键通过当前条目' },
         { keys: ['C', '或', 'R'], label: '立刻聚焦底部批注框' },
         { keys: ['Q'], label: '展开 / 收起左侧推送队列' },
-        { keys: ['?'], label: '打开 / 关闭此快捷键面板' },
       ],
     },
     {

@@ -127,12 +127,10 @@ export function SessionContextPanel({
   if (embedded) {
     return (
       <section
-        className="flex flex-col overflow-hidden rounded-xl border"
+        className="flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0"
         style={{
           background: 'var(--ab-raised)',
           borderColor: 'var(--ab-border)',
-          height: 'calc(100vh - 208px)',
-          minHeight: '520px',
         }}
       >
         {turnsBody}

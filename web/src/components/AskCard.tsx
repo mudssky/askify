@@ -29,6 +29,7 @@ import {
   buildOptionCompareCandidates,
   countAnsweredQuestions,
   countComparableOptionPreviews,
+  formatQuestionPillLabel,
   formatTimeoutClock,
   getEffectiveOptionPreviews,
   initAskSessionState,
@@ -603,71 +604,94 @@ export function AskCard({
   const leftMs = autoDecideAtMs ? Math.max(0, autoDecideAtMs - nowMs) : 0
   const totalTimeoutMs = Math.max(1000, (item.ask?.timeout_seconds ?? 0) * 1000 || leftMs || 1000)
 
+  const rightMediaBlockCount =
+    (focusedPreviews.length > 0 ? focusedPreviews.length : 0) +
+    (beforeAfterCandidates.length > 0 ? 1 : 0) +
+    mixedAttachments.length
+  const singlePrimaryRightMedia = rightMediaBlockCount === 1
+
   return (
     <div
-      className="flex-1 overflow-y-auto px-4 py-5 sm:px-6"
+      className={
+        hasRightPane
+          ? 'flex-1 overflow-y-auto px-3 py-3 sm:px-4 lg:overflow-hidden'
+          : 'flex-1 overflow-y-auto px-4 py-4 sm:px-6'
+      }
       style={{ background: 'var(--ab-canvas-well)' }}
     >
       <div
         className={
           hasRightPane
-            ? 'mx-auto grid max-w-[1600px] grid-cols-1 gap-4 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]'
+            ? 'mx-auto grid max-w-[1840px] grid-cols-1 gap-3.5 lg:h-full lg:grid-cols-[minmax(400px,464px)_minmax(0,1fr)]'
             : 'mx-auto flex max-w-2xl flex-col gap-4'
         }
       >
-        {/* 左侧主作答卡片 */}
-        <div className="flex flex-col gap-3">
+        {/* 左侧主作答卡片（桌面双栏时仅本栏超长时局部滚动，外层整页零滚动条） */}
+        <div
+          className={
+            hasRightPane
+              ? 'flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-0.5'
+              : 'flex flex-col gap-3'
+          }
+        >
           {/* 单栏模式时，会话上下文置于提问卡上方（折叠轻条），贴合 Harness 自上而下的对话阅读习惯 */}
           {!hasRightPane && hasSession && (
             <SessionContextPanel session={item.session} defaultOpen={false} />
           )}
           <div
-            className="rounded-xl border p-5"
+            className="rounded-xl border p-4"
             style={{
               background: 'var(--ab-surface)',
               borderColor: 'var(--ab-border)',
             }}
           >
-            {/* 顶栏元信息 */}
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className="font-mono-tabular rounded-full px-2 py-0.5 font-medium"
-                style={{
-                  background: 'var(--ab-accent-soft)',
-                  color: 'var(--ab-accent)',
-                }}
-              >
-                ASK · {item.id}
-              </span>
-              {item.project && (
+            {/* 顶栏元信息（单行防折行：左侧紧凑元信息截断 + 右侧固定连问计数与弹窗按钮） */}
+            <div className="mb-2.5 flex flex-nowrap items-center justify-between gap-2 text-xs">
+              <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
                 <span
-                  className="font-mono-tabular rounded px-1.5 py-0.5"
-                  style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
-                >
-                  {item.project}
-                </span>
-              )}
-              {item.source && (
-                <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                  via {item.source}
-                </span>
-              )}
-              {item.require_human && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+                  className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-medium"
                   style={{
-                    background: 'var(--ab-negative-bg)',
-                    color: 'var(--ab-negative)',
+                    background: 'var(--ab-accent-soft)',
+                    color: 'var(--ab-accent)',
                   }}
                 >
-                  <ShieldAlert className="h-3 w-3" />
-                  需真人拍板
+                  ASK · {item.id}
                 </span>
-              )}
-              <div className="ml-auto flex items-center gap-2">
+                {item.project && (
+                  <span
+                    className="font-mono-tabular max-w-[110px] truncate rounded px-1.5 py-0.5"
+                    style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                    title={item.project}
+                  >
+                    {item.project}
+                  </span>
+                )}
+                {item.source && (
+                  <span
+                    className="font-mono-tabular hidden shrink-0 whitespace-nowrap xl:inline"
+                    style={{ color: 'var(--ab-muted)' }}
+                  >
+                    via {item.source}
+                  </span>
+                )}
+                {item.require_human && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 font-medium"
+                    style={{
+                      background: 'var(--ab-negative-bg)',
+                      color: 'var(--ab-negative)',
+                    }}
+                    title="需真人拍板"
+                  >
+                    <ShieldAlert className="h-3 w-3" />
+                    <span className="hidden sm:inline">需拍板</span>
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
                 {questions.length > 1 && (
                   <span
-                    className="font-mono-tabular rounded-full px-2 py-0.5"
+                    className="font-mono-tabular whitespace-nowrap rounded-full px-2 py-0.5"
                     style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
                   >
                     连问 {answeredCount}/{questions.length}
@@ -678,7 +702,7 @@ export function AskCard({
                     type="button"
                     onClick={() => void handleReopenInPopup()}
                     title="保存当前草稿并切回桌面居中置顶弹窗继续作答"
-                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium transition-opacity hover:opacity-85"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
                     style={{
                       borderColor: 'var(--ab-accent)',
                       background: 'var(--ab-accent-soft)',
@@ -686,28 +710,29 @@ export function AskCard({
                     }}
                   >
                     <PictureInPicture2 className="h-3.5 w-3.5" />
-                    <span>在居中弹窗作答</span>
+                    <span>弹窗作答</span>
                   </button>
                 )}
               </div>
             </div>
 
-            <h1 className="text-lg font-semibold leading-snug" style={{ color: 'var(--ab-text)' }}>
+            <h1 className="text-[1.06rem] font-semibold leading-snug" style={{ color: 'var(--ab-text)' }}>
               {item.title}
             </h1>
 
             {item.summary && (
-              <div className="mt-2">
-                <MarkdownView content={item.summary} />
+              <div className="mt-1.5 text-[0.86rem]">
+                <MarkdownView content={item.summary} className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0" />
               </div>
             )}
 
-            {/* 多题连问顶部题签栏 */}
+            {/* 多题连问顶部题签栏（智能去重序号 + 单行横向排布，避免 4 题折成 2 行） */}
             {questions.length > 1 && (
-              <div className="mt-4 flex flex-wrap gap-1.5">
+              <div className="mt-2.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
                 {questions.map((q, idx) => {
                   const active = idx === qIndex
                   const done = isQuestionAnswered(answers[q.id])
+                  const pillLabel = formatQuestionPillLabel(q.header, q.id, idx)
                   return (
                     <button
                       key={q.id}
@@ -717,7 +742,8 @@ export function AskCard({
                         setQIndex(idx)
                         setFocusedOptIndex(0)
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors"
+                      title={q.question || pillLabel}
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[0.77rem] transition-colors"
                       style={{
                         borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
                         background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
@@ -725,10 +751,8 @@ export function AskCard({
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      {done && <Check className="h-3 w-3" style={{ color: 'var(--ab-positive)' }} />}
-                      <span>
-                        {idx + 1}. {q.header || q.id}
-                      </span>
+                      {done && <Check className="h-3 w-3 shrink-0" style={{ color: 'var(--ab-positive)' }} />}
+                      <span>{pillLabel}</span>
                     </button>
                   )
                 })}
@@ -796,14 +820,14 @@ export function AskCard({
 
             {/* 当前题目题干（连问时展示） */}
             {activeQ && questions.length > 1 && (
-              <div className="mt-4 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <div className="mt-3 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
                 {activeQ.question}
               </div>
             )}
 
             {/* 选项列表 */}
             {activeQ && options.length > 0 && (
-              <div className="mt-4 space-y-2">
+              <div className="mt-3 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--ab-muted)' }}>
                   <span>{multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}</span>
                   <div className="flex items-center gap-2">
@@ -844,7 +868,7 @@ export function AskCard({
                       disabled={isTerminal}
                       onClick={() => activateOption(opt, idx)}
                       title={shortcutNum && !isTerminal ? `快捷键 ${shortcutNum} 或 ↑/↓ + Enter` : undefined}
-                      className="flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:cursor-default"
+                      className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default"
                       style={{
                         background: picked ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
                         borderColor: picked || focused ? 'var(--ab-accent)' : 'var(--ab-border)',
@@ -925,7 +949,7 @@ export function AskCard({
             {/* 逐题 Note 备注框（支持 Ctrl+V 粘贴截图、拖拽或按钮上传图片/文件） */}
             {activeQ && allowFreeText && (
               <div
-                className="mt-4"
+                className="mt-3"
                 onDragOver={(e) => {
                   if (isTerminal) {
                     return
@@ -992,7 +1016,7 @@ export function AskCard({
                 <textarea
                   ref={noteInputRef}
                   id="ask-free-text"
-                  rows={3}
+                  rows={2}
                   disabled={isTerminal}
                   value={activeAns.note}
                   onPaste={(e) => {
@@ -1039,10 +1063,10 @@ export function AskCard({
                     }
                   }}
                   placeholder={buildNotePlaceholder(activeQ, activeAns)}
-                  className="w-full resize-y overflow-y-auto rounded-lg border px-3 py-2 text-[0.94rem] leading-relaxed outline-none transition-colors"
+                  className="w-full resize-y overflow-y-auto rounded-lg border px-3 py-2 text-[0.9rem] leading-relaxed outline-none transition-colors"
                   style={{
-                    minHeight: '84px',
-                    maxHeight: '320px',
+                    minHeight: '64px',
+                    maxHeight: '280px',
                     background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',
                     borderColor: dragOverNote ? 'var(--ab-accent)' : 'var(--ab-control)',
                     color: 'var(--ab-text)',
@@ -1054,57 +1078,69 @@ export function AskCard({
                   </div>
                 )}
                 {(activeAns.attachments?.length ?? 0) > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
                     {activeAns.attachments.map((att, idx) => {
                       const url = resolveMediaAssetUrl(item.id, att)
                       const isImg = (att.kind ?? '').toLowerCase() === 'image'
+                      const label = att.label || att.ref || '附件'
+                      if (isImg && url) {
+                        return (
+                          <div
+                            key={`${att.ref ?? att.label ?? idx}-${idx}`}
+                            className="group relative h-[38px] w-[56px] shrink-0 overflow-hidden rounded-md border"
+                            style={{
+                              borderColor: 'var(--ab-border)',
+                              background: 'var(--ab-raised)',
+                            }}
+                            title={`${label}（点击放大预览）`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage({ url, label })}
+                              className="block h-full w-full cursor-zoom-in"
+                            >
+                              <img
+                                src={url}
+                                alt={label}
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                            {!isTerminal && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleRemoveAttachment(idx)
+                                }}
+                                aria-label={`移除附件 ${label}`}
+                                title="移除图片"
+                                className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/65 text-white opacity-0 transition-opacity hover:bg-black/85 group-hover:opacity-100"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                          </div>
+                        )
+                      }
                       return (
                         <div
                           key={`${att.ref ?? att.label ?? idx}-${idx}`}
-                          className="flex max-w-[240px] items-center gap-2 rounded-lg border px-2 py-1.5 text-xs"
+                          className="flex h-[38px] max-w-[168px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs"
                           style={{
                             borderColor: 'var(--ab-border)',
                             background: 'var(--ab-raised)',
                           }}
                         >
-                          {isImg && url ? (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewImage({ url, label: att.label || '附件图片' })}
-                              title="点击在当前窗口内放大预览图片"
-                              className="shrink-0 cursor-zoom-in"
-                            >
-                              <img
-                                src={url}
-                                alt={att.label || '附件图片'}
-                                className="h-9 w-11 rounded border object-cover"
-                                style={{ borderColor: 'var(--ab-border)' }}
-                              />
-                            </button>
-                          ) : (
-                            <FileText className="h-4 w-4 shrink-0" style={{ color: 'var(--ab-accent)' }} />
-                          )}
-                          {isImg && url ? (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewImage({ url, label: att.label || '附件图片' })}
-                              className="min-w-0 flex-1 truncate text-left hover:underline"
-                              style={{ color: 'var(--ab-text)' }}
-                              title="点击放大预览图片"
-                            >
-                              {att.label || att.ref}
-                            </button>
-                          ) : (
-                            <a
-                              href={url || undefined}
-                              download={att.label || 'attachment'}
-                              className="min-w-0 flex-1 truncate hover:underline"
-                              style={{ color: 'var(--ab-text)' }}
-                              title={`点击下载：${att.label || att.ref}`}
-                            >
-                              {att.label || att.ref}
-                            </a>
-                          )}
+                          <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+                          <a
+                            href={url || undefined}
+                            download={att.label || 'attachment'}
+                            className="min-w-0 flex-1 truncate hover:underline"
+                            style={{ color: 'var(--ab-text)' }}
+                            title={`点击下载：${label}`}
+                          >
+                            {label}
+                          </a>
                           {!isTerminal && (
                             <button
                               type="button"
@@ -1113,7 +1149,7 @@ export function AskCard({
                               className="shrink-0 rounded p-0.5 hover:opacity-75"
                               style={{ color: 'var(--ab-muted)' }}
                             >
-                              <X className="h-3.5 w-3.5" />
+                              <X className="h-3 w-3" />
                             </button>
                           )}
                         </div>
@@ -1206,9 +1242,9 @@ export function AskCard({
 
         {/* 右侧异构富媒体预览 / 改前改后对比画布 / 会话上下文双 Tab */}
         {hasRightPane && (
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-2.5 lg:h-full lg:min-h-0">
             {hasSession && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                 <div
                   className="inline-flex items-center gap-1 rounded-lg border p-0.5 text-xs"
                   style={{
@@ -1259,11 +1295,23 @@ export function AskCard({
             {rightPaneTab === 'session' && hasSession ? (
               <SessionContextPanel session={item.session} embedded />
             ) : (
-              <>
+              <div
+                className={
+                  singlePrimaryRightMedia
+                    ? 'flex min-h-0 flex-1 flex-col gap-2.5'
+                    : 'flex min-h-0 flex-1 flex-col gap-3 lg:overflow-y-auto lg:pr-0.5'
+                }
+              >
                 {/* 1. 聚焦选项的实时预览 */}
                 {focusedPreviews.length > 0 && (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div
+                    className={
+                      singlePrimaryRightMedia
+                        ? 'flex min-h-0 flex-1 flex-col gap-2'
+                        : 'flex flex-col gap-2.5'
+                    }
+                  >
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
                         选项实时预览 · {focusedOpt?.label}
                       </span>
@@ -1288,6 +1336,7 @@ export function AskCard({
                         item={item}
                         asset={asset}
                         canvasTone={effectiveTone}
+                        fillHeight={singlePrimaryRightMedia}
                       />
                     ))}
                   </div>
@@ -1296,18 +1345,28 @@ export function AskCard({
                 {/* 2. 改前 / 改后双图对照（直接复用 CompareStage 并排 + 卷帘 Wipe） */}
                 {beforeAfterCandidates.length > 0 && (
                   <div
-                    className="overflow-hidden rounded-xl border"
+                    className={
+                      singlePrimaryRightMedia
+                        ? 'flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+                        : 'overflow-hidden rounded-xl border'
+                    }
                     style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
                   >
                     <div
-                      className="flex items-center justify-between border-b px-3 py-2 text-xs"
+                      className="flex shrink-0 items-center justify-between border-b px-3 py-2 text-xs"
                       style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
                     >
                       <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
                         改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）
                       </span>
                     </div>
-                    <div className="flex h-[calc(100vh-220px)] min-h-[480px] flex-col">
+                    <div
+                      className={
+                        singlePrimaryRightMedia
+                          ? 'flex min-h-0 flex-1 flex-col'
+                          : 'flex h-[calc(100vh-220px)] min-h-[480px] flex-col'
+                      }
+                    >
                       <Suspense
                         fallback={
                           <div className="flex flex-1 items-center justify-center py-10 text-xs" style={{ color: 'var(--ab-muted)' }}>
@@ -1336,9 +1395,15 @@ export function AskCard({
 
                 {/* 3. 异构混合附件流（Markdown / 截图 / HTML 原型 / 视频 / 音频 / 3D 模型） */}
                 {mixedAttachments.length > 0 && (
-                  <div className="flex flex-col gap-3">
+                  <div
+                    className={
+                      singlePrimaryRightMedia
+                        ? 'flex min-h-0 flex-1 flex-col gap-2'
+                        : 'flex flex-col gap-3'
+                    }
+                  >
                     {!hasSession && (
-                      <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                      <div className="shrink-0 text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
                         附带产物（{mixedAttachments.length} 份异构资源）
                       </div>
                     )}
@@ -1348,11 +1413,12 @@ export function AskCard({
                         item={item}
                         asset={asset}
                         canvasTone={effectiveTone}
+                        fillHeight={singlePrimaryRightMedia}
                       />
                     ))}
                   </div>
                 )}
-              </>
+              </div>
             )}
           </div>
         )}

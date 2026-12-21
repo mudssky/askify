@@ -12,6 +12,8 @@ interface MediaAssetRendererProps {
   asset: MediaAsset
   canvasTone?: CanvasWellTone
   compact?: boolean
+  /** 在桌面全屏双栏单主预览态下自动撑满父容器剩余高度，避免外层产生滚动条 */
+  fillHeight?: boolean
 }
 
 /**
@@ -24,6 +26,7 @@ export function MediaAssetRenderer({
   asset,
   canvasTone = 'auto',
   compact = false,
+  fillHeight = false,
 }: MediaAssetRendererProps) {
   const kind = (asset.kind ?? 'file').toLowerCase()
   const url = resolveMediaAssetUrl(item.id, asset)
@@ -162,12 +165,20 @@ export function MediaAssetRenderer({
     return (
       <>
         <div
-          className="overflow-hidden rounded-xl border"
+          className={
+            fillHeight
+              ? 'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+              : 'overflow-hidden rounded-xl border'
+          }
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
         >
           {headerBar}
           <div
-            className="flex items-center justify-center p-3"
+            className={
+              fillHeight
+                ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3'
+                : 'flex items-center justify-center p-3'
+            }
             style={{ background: 'var(--ab-canvas-well)' }}
           >
             {url ? (
@@ -179,7 +190,9 @@ export function MediaAssetRenderer({
                 className={
                   compact
                     ? 'max-h-60 cursor-zoom-in rounded object-contain'
-                    : 'max-h-[460px] cursor-zoom-in rounded object-contain'
+                    : fillHeight
+                      ? 'max-h-full max-w-full cursor-zoom-in rounded object-contain'
+                      : 'max-h-[460px] cursor-zoom-in rounded object-contain'
                 }
               />
             ) : (
@@ -202,13 +215,23 @@ export function MediaAssetRenderer({
     return (
       <>
         <div
-          className="overflow-hidden rounded-xl border"
+          className={
+            fillHeight
+              ? 'flex min-h-[440px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
+              : 'overflow-hidden rounded-xl border'
+          }
           style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
         >
           {headerBar}
           <div
-            style={compact ? { height: '280px' } : { height: 'calc(100vh - 208px)', minHeight: '540px' }}
-            className="flex flex-col"
+            style={
+              fillHeight
+                ? undefined
+                : compact
+                  ? { height: '280px' }
+                  : { height: 'calc(100vh - 208px)', minHeight: '540px' }
+            }
+            className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}
           >
             <PrototypeFrame
               item={syntheticItem}

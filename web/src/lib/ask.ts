@@ -267,6 +267,36 @@ export function initAskSessionState(item: Item): {
   return { questions, answers, currentIndex }
 }
 
+/**
+ * 格式化多题连问顶部题签文字，避免出现「1. 问题 1」「2. Q2 布局」这类重复序号导致题签过长换行：
+ * - 若 header 本身已带序号前缀（如 `问题 1`、`Q1`、`1. 布局`、`第1题`），直接返回原样；
+ * - 若仅剩裸 ID（如 `q1`），规范化为 `Q1`；
+ * - 否则拼接 `${index + 1}. ${raw}`。
+ */
+export function formatQuestionPillLabel(
+  header: string | undefined,
+  id: string,
+  index: number,
+): string {
+  const n = index + 1
+  const raw = (header ?? '').trim() || id.trim()
+  if (!raw) {
+    return `Q${n}`
+  }
+  if (/^q\d+$/i.test(raw)) {
+    return raw.toUpperCase()
+  }
+  const alreadyNumbered = new RegExp(
+    `^(?:${n}\\s*[.、:：\\-]|Q\\s*${n}\\b|问题\\s*${n}(?:$|\\s|[·:：\\-])|第\\s*${n}\\s*题)`,
+    'i',
+  )
+  if (alreadyNumbered.test(raw) || raw === String(n)) {
+    return raw
+  }
+  return `${n}. ${raw}`
+}
+
+
 export function isQuestionAnswered(ans: AskAnswerDraft | undefined): boolean {
   if (!ans) {
     return false

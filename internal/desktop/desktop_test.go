@@ -610,3 +610,123 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 		t.Fatalf("notice should not affect pending_count, got %d", snapAfter.PendingCount)
 	}
 }
+
+func TestMainWindowActionAndWindowStateSSE(t *testing.T) {
+	actionCh := make(chan string, 8)
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+
+	ctrl := NewController(Options{
+		ConfigPath: cfgPath,
+		DataDir:    t.TempDir(),
+		OnMainWindowAction: func(action string) error {
+			actionCh <- action
+			return nil
+		},
+	})
+	ctrl.SetFramelessMain(true)
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = ctrl.Shutdown(context.Background()) })
+
+	gw := ctrl.GatewayURL()
+	snap := ctrl.Snapshot()
+	if !snap.FramelessMain || snap.Platform == "" || snap.MainWindowMaximised {
+		t.Fatalf("unexpected initial frameless snapshot: %+v", snap)
+	}
+
+	// 1. 订阅 /_desktop/api/events 验证 desktop.window_state 广播。
+	sseCtx, sseCancel := context.WithCancel(context.Background())
+	defer sseCancel()
+	sseReq, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, gw+"/_desktop/api/events", nil)
+	sseResp, err := http.DefaultClient.Do(sseReq)
+	if err != nil {
+		t.Fatalf("GET /_desktop/api/events: %v", err)
+	}
+	defer func() { _ = sseResp.Body.Close() }()
+
+	sseCh := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(sseResp.Body)
+		for sc.Scan() {
+			sseCh <- sc.Text()
+		}
+	}()
+
+	// 等待初始 event: ready，确保订阅完成。
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case line := <-sseCh:
+			if strings.HasPrefix(line, "event: ready") {
+				goto subscribed
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for desktop SSE subscription")
+		}
+	}
+subscribed:
+	ctrl.SetMainWindowMaximised(true)
+	if !ctrl.Snapshot().MainWindowMaximised {
+		t.Fatal("expected MainWindowMaximised=true in snapshot")
+	}
+
+	foundWindowState := false
+	deadline2 := time.After(2 * time.Second)
+	for !foundWindowState {
+		select {
+		case line := <-sseCh:
+			if strings.Contains(line, `"type":"desktop.window_state"`) && strings.Contains(line, `"maximised":true`) {
+				foundWindowState = true
+			}
+		case <-deadline2:
+			t.Fatal("timed out waiting for desktop.window_state SSE event")
+		}
+	}
+
+	// 2. 合法窗口动作触发 OnMainWindowAction 回调。
+	postWindow := func(body string, origin string) *http.Response {
+		req, err := http.NewRequest(http.MethodPost, gw+"/_desktop/api/main/window", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("POST /_desktop/api/main/window: %v", err)
+		}
+		return resp
+	}
+
+	for _, act := range []string{"minimise", "toggle_maximise", "drag", "reload", "rebuild", "close"} {
+		resp := postWindow(`{"action":"`+act+`"}`, gw)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("action %q status = %d, want 200", act, resp.StatusCode)
+		}
+		select {
+		case got := <-actionCh:
+			if got != act {
+				t.Fatalf("got action %q, want %q", got, act)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for action %q", act)
+		}
+	}
+
+	// 3. 非法动作返回 400，跨源 Origin 返回 403。
+	badResp := postWindow(`{"action":"explode"}`, gw)
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid action status = %d, want 400", badResp.StatusCode)
+	}
+	csrfResp := postWindow(`{"action":"close"}`, "https://evil.example")
+	_ = csrfResp.Body.Close()
+	if csrfResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-origin status = %d, want 403", csrfResp.StatusCode)
+	}
+}
+

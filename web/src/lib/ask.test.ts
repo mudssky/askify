@@ -7,6 +7,7 @@ import {
   buildOptionCompareCandidates,
   computePreferredPopupWidth,
   countAnsweredQuestions,
+  formatQuestionPillLabel,
   formatTimeoutClock,
   getEffectiveAskQuestions,
   hasRealPointerMove,
@@ -160,6 +161,12 @@ describe('rich ask shared helpers', () => {
     expect(formatTimeoutClock(180000)).toBe('03:00')
     expect(formatTimeoutClock(5200)).toBe('00:06')
     expect(formatTimeoutClock(0)).toBe('00:00')
+
+    expect(formatQuestionPillLabel('问题 1', 'q1', 0)).toBe('问题 1')
+    expect(formatQuestionPillLabel('Q2 顶栏按钮', 'q2', 1)).toBe('Q2 顶栏按钮')
+    expect(formatQuestionPillLabel('3. 全屏高度', 'q3', 2)).toBe('3. 全屏高度')
+    expect(formatQuestionPillLabel('顶栏形态', 'q1', 0)).toBe('1. 顶栏形态')
+    expect(formatQuestionPillLabel(undefined, 'q4', 3)).toBe('Q4')
 
     const ph = buildNotePlaceholder(
       { id: 'q1', question: 'Q1', options: [{ key: 'a', label: '方案 A' }] },

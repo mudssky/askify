@@ -63,6 +63,77 @@ func renderSetupPage(initial Snapshot) string {
       margin: 0 auto;
       padding: 32px 20px 56px;
     }
+    .winbar {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 38px;
+      background: var(--ab-surface);
+      border-bottom: 1px solid var(--ab-border);
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .winbar.show {
+      display: flex;
+    }
+    .winbar.mac {
+      padding-left: 78px;
+    }
+    .winbar-drag {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ab-muted);
+      cursor: default;
+    }
+    .winbar-logo {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: var(--ab-accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .winbar-controls {
+      display: inline-flex;
+      align-items: stretch;
+      height: 100%;
+    }
+    .winbar-btn {
+      width: 44px;
+      height: 100%;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: var(--ab-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .winbar-btn:hover {
+      border-color: transparent;
+      background: var(--ab-surface-2);
+      color: var(--ab-ink);
+    }
+    .winbar-btn.close:hover {
+      background: #e81123;
+      color: #fff;
+    }
     .header {
       display: flex;
       align-items: center;
@@ -270,6 +341,29 @@ func renderSetupPage(initial Snapshot) string {
   </style>
 </head>
 <body>
+  <div id="winbar" class="winbar">
+    <div id="winbarDrag" class="winbar-drag">
+      <span class="winbar-logo">ab</span>
+      <span>agent-bench 桌面端 · 连接与缓存设置</span>
+    </div>
+    <div id="winbarControls" class="winbar-controls">
+      <button id="winMinBtn" class="winbar-btn" type="button" title="最小化" aria-label="最小化">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <path d="M1 5.5H9" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" />
+        </svg>
+      </button>
+      <button id="winMaxBtn" class="winbar-btn" type="button" title="最大化 / 还原" aria-label="最大化 / 还原">
+        <svg id="winMaxIcon" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="7" height="7" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" />
+        </svg>
+      </button>
+      <button id="winCloseBtn" class="winbar-btn close" type="button" title="关闭窗口" aria-label="关闭窗口">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" stroke="currentColor" stroke-width="1.15" stroke-linecap="square" />
+        </svg>
+      </button>
+    </div>
+  </div>
   <div class="wrap">
     <div class="header">
       <div class="brand">
@@ -493,7 +587,71 @@ func renderSetupPage(initial Snapshot) string {
       document.getElementById('popupModeSelect').value = snap.popup_mode || 'background';
       document.getElementById('askPopupPosSelect').value = snap.ask_popup_position || 'center';
       document.getElementById('notifyPopupPosSelect').value = snap.notify_popup_position || snap.popup_position || 'top-right';
+      syncWindowBar(snap);
     }
+
+    function updateMaxIcon(maximised) {
+      const icon = document.getElementById('winMaxIcon');
+      const btn = document.getElementById('winMaxBtn');
+      if (!icon || !btn) return;
+      if (maximised) {
+        btn.title = '还原窗口';
+        icon.innerHTML = '<path d="M3 1.5H8.5V7M1.5 3.5H7V8.5H1.5V3.5Z" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" />';
+      } else {
+        btn.title = '最大化';
+        icon.innerHTML = '<rect x="1.5" y="1.5" width="7" height="7" stroke="currentColor" stroke-width="1" shape-rendering="crispEdges" />';
+      }
+    }
+
+    function syncWindowBar(snap) {
+      const bar = document.getElementById('winbar');
+      const controls = document.getElementById('winbarControls');
+      if (!bar || !controls) return;
+      if (!snap.frameless_main) {
+        bar.classList.remove('show', 'mac');
+        return;
+      }
+      bar.classList.add('show');
+      if (snap.platform === 'darwin') {
+        bar.classList.add('mac');
+        controls.style.display = 'none';
+      } else {
+        bar.classList.remove('mac');
+        controls.style.display = 'inline-flex';
+      }
+      updateMaxIcon(!!snap.main_window_maximised);
+    }
+
+    function sendWindowAction(action) {
+      fetch('/_desktop/api/main/window', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      }).catch(() => {});
+    }
+
+    document.getElementById('winbarDrag').addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.detail > 1) return;
+      sendWindowAction('drag');
+    });
+    document.getElementById('winbarDrag').addEventListener('dblclick', () => {
+      sendWindowAction('toggle_maximise');
+    });
+    document.getElementById('winMinBtn').addEventListener('click', () => sendWindowAction('minimise'));
+    document.getElementById('winMaxBtn').addEventListener('click', () => sendWindowAction('toggle_maximise'));
+    document.getElementById('winCloseBtn').addEventListener('click', () => sendWindowAction('close'));
+
+    try {
+      const desktopES = new EventSource('/_desktop/api/events');
+      desktopES.addEventListener('desktop', (e) => {
+        try {
+          const ev = JSON.parse(e.data);
+          if (ev && ev.type === 'desktop.window_state' && typeof ev.maximised === 'boolean') {
+            updateMaxIcon(ev.maximised);
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
 
     async function postJSON(url, body) {
       const resp = await fetch(url, {

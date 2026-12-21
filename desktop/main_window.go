@@ -85,7 +85,8 @@ func (mc *mainWindowController) InitStartup(minimized bool) {
 
 func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealOnReady bool) {
 	r, g, b := core.ThemeGroundRGB(mc.ctrl.Theme())
-	win := mc.app.Window.NewWithOptions(application.WebviewWindowOptions{
+	isMac := runtime.GOOS == "darwin"
+	opts := application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            "agent-bench",
 		Width:            1320,
@@ -93,10 +94,24 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 		MinWidth:         420,
 		MinHeight:        540,
 		Hidden:           true,
+		Frameless:        !isMac,
 		BackgroundColour: application.NewRGB(r, g, b),
 		URL:              targetURL,
-	})
+		Windows: application.WindowsWindow{
+			DisableMenu:                       true,
+			DisableFramelessWindowDecorations: false,
+		},
+		Mac: application.MacWindow{
+			TitleBar: application.MacTitleBar{
+				AppearsTransparent: true,
+				HideTitle:          true,
+				FullSizeContent:    true,
+			},
+		},
+	}
+	win := mc.app.Window.NewWithOptions(opts)
 
+	mc.ctrl.SetFramelessMain(true)
 	mc.attachClosingHook(win)
 
 	mc.mu.Lock()
@@ -112,6 +127,7 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 	if mc.mainWinPtr != nil {
 		mc.mainWinPtr.Store(win)
 	}
+	mc.ctrl.SetMainWindowMaximised(win.IsMaximised())
 	if revealOnReady {
 		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
 		time.AfterFunc(mainRevealFallback, func() {
@@ -124,6 +140,22 @@ func (mc *mainWindowController) attachClosingHook(win *application.WebviewWindow
 	win.RegisterHook(events.Common.WindowFocus, func(_ *application.WindowEvent) {
 		if mc.ctrl != nil {
 			mc.ctrl.MarkActive()
+			mc.ctrl.SetMainWindowMaximised(win.IsMaximised())
+		}
+	})
+	win.RegisterHook(events.Common.WindowMaximise, func(_ *application.WindowEvent) {
+		if mc.ctrl != nil {
+			mc.ctrl.SetMainWindowMaximised(true)
+		}
+	})
+	win.RegisterHook(events.Common.WindowUnMaximise, func(_ *application.WindowEvent) {
+		if mc.ctrl != nil {
+			mc.ctrl.SetMainWindowMaximised(false)
+		}
+	})
+	win.RegisterHook(events.Common.WindowRestore, func(_ *application.WindowEvent) {
+		if mc.ctrl != nil {
+			mc.ctrl.SetMainWindowMaximised(win.IsMaximised())
 		}
 	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
@@ -494,4 +526,63 @@ func (mc *mainWindowController) Stop() {
 	if mc != nil && mc.idleSched != nil {
 		mc.idleSched.Stop()
 	}
+}
+
+// HandleWindowAction 响应前端融合顶栏通过 /_desktop/api/main/window 发出的原生窗口控制指令。
+func (mc *mainWindowController) HandleWindowAction(action string) error {
+	if mc == nil {
+		return nil
+	}
+	mc.mu.Lock()
+	win := mc.win
+	mc.mu.Unlock()
+	if win == nil {
+		return nil
+	}
+
+	switch action {
+	case "drag":
+		// HandleMessage("wails:drag") 内部会调用 InvokeSync 切回主线程，必须在独立 goroutine 中执行避免重入死锁。
+		go win.HandleMessage("wails:drag")
+	case "minimise":
+		application.InvokeAsync(func() {
+			win.Minimise()
+		})
+	case "toggle_maximise":
+		application.InvokeAsync(func() {
+			win.ToggleMaximise()
+			if mc.ctrl != nil {
+				mc.ctrl.SetMainWindowMaximised(win.IsMaximised())
+			}
+		})
+	case "close":
+		application.InvokeAsync(func() {
+			// 若开启关闭驻留托盘，按与原生 × 一致的逻辑隐藏并按策略调度内存释放。
+			if mc.quitting == nil || !mc.quitting.Load() {
+				if mc.ctrl != nil && mc.ctrl.CloseToTray() {
+					mc.mu.Lock()
+					mc.pendingShow = false
+					mc.hidden = true
+					mc.mu.Unlock()
+					win.Hide()
+					mc.ctrl.SetMainWindowState(desktop.WindowStateHidden)
+					mc.scheduleReleaseIfNeeded()
+					return
+				}
+			}
+			win.Close()
+		})
+	case "reload":
+		application.InvokeAsync(func() {
+			win.Reload()
+		})
+	case "rebuild":
+		snap := mc.ctrl.Snapshot()
+		if snap.State == desktop.StateConnected {
+			mc.Rebuild(mc.ctrl.GatewayURL() + "/")
+		} else {
+			mc.Rebuild(mc.ctrl.SetupURL())
+		}
+	}
+	return nil
 }

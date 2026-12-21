@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync/atomic"
@@ -209,6 +210,12 @@ func main() {
 			}
 			return fmt.Errorf("desktop application is not ready")
 		},
+		OnMainWindowAction: func(action string) error {
+			if mc := mainWinCtrl.Load(); mc != nil {
+				return mc.HandleWindowAction(action)
+			}
+			return nil
+		},
 	})
 
 	ctrl.SetScreenLockChecker(isOSScreenLocked)
@@ -379,7 +386,40 @@ func main() {
 	tc := newTrayController(app, ctrl, openMain, reloadMain, openSetup, rebuildMain, restartApp, quitApp)
 	trayCtrl.Store(tc)
 
+	if runtime.GOOS == "darwin" {
+		installMacApplicationMenu(app, openMain, reloadMain, openSetup, rebuildMain)
+	}
+
 	if err := app.Run(); err != nil {
 		log.Fatalf("agent-bench desktop run failed: %v", err)
 	}
+}
+
+// installMacApplicationMenu 为 macOS 补齐标准系统菜单栏（应用 / 编辑 / 视图 / 窗口），
+// 保障 Cmd+C/V/A、Cmd+R 与设置入口符合原生直觉；Windows 端保持 40px 融合顶栏不叠加 Win32 菜单栏。
+func installMacApplicationMenu(
+	app *application.App,
+	openMain func(),
+	reloadMain func(),
+	openSetup func(),
+	rebuildMain func(),
+) {
+	menu := app.NewMenu()
+	menu.AddRole(application.AppMenu)
+	menu.AddRole(application.EditMenu)
+
+	viewMenu := menu.AddSubmenu("视图")
+	viewMenu.Add("打开工作台").OnClick(func(_ *application.Context) { openMain() })
+	viewMenu.Add("路由与设置").SetAccelerator("CmdOrCtrl+,").OnClick(func(_ *application.Context) { openSetup() })
+	viewMenu.AddSeparator()
+	viewMenu.Add("重新加载页面").SetAccelerator("CmdOrCtrl+R").OnClick(func(_ *application.Context) { reloadMain() })
+	viewMenu.Add("强制重建窗口").OnClick(func(_ *application.Context) { rebuildMain() })
+	viewMenu.AddSeparator()
+	viewMenu.AddRole(application.ResetZoom)
+	viewMenu.AddRole(application.ZoomIn)
+	viewMenu.AddRole(application.ZoomOut)
+	viewMenu.AddRole(application.ToggleFullscreen)
+
+	menu.AddRole(application.WindowMenu)
+	app.Menu.Set(menu)
 }

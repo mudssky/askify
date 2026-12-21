@@ -724,9 +724,10 @@ export interface DesktopPopupRoutingSnapshot {
 }
 
 export interface DesktopClientEvent {
-  type: 'desktop.focus_item' | 'desktop.navigate_tab' | string
+  type: 'desktop.focus_item' | 'desktop.navigate_tab' | 'desktop.window_state' | string
   item_id?: string
   tab?: string
+  maximised?: boolean
   timestamp?: string
 }
 
@@ -801,6 +802,9 @@ export interface DesktopStatus {
   blob_driver?: string
   desktop_version?: string
   desktop_sha256?: string
+  platform?: string
+  frameless_main?: boolean
+  main_window_maximised?: boolean
   update?: DesktopUpdateState
 }
 

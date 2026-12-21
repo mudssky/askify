@@ -116,6 +116,10 @@ interface WorkspaceViewProps {
   changedWorkspaceIds?: string[]
   syncProgressItems?: SyncProgressEvent[]
   onDismissSyncProgress?: (sourceId?: string) => void
+  externalWorkspaceId?: string
+  externalSubTab?: ObserverSubTab
+  externalNavSeq?: number
+  onRouteChange?: (info: { wsId: string; wsName: string; subTab: ObserverSubTab }) => void
 }
 
 interface DrawerContext {
@@ -211,6 +215,10 @@ export function WorkspaceView({
   changedWorkspaceIds,
   syncProgressItems = [],
   onDismissSyncProgress,
+  externalWorkspaceId,
+  externalSubTab,
+  externalNavSeq = 0,
+  onRouteChange,
 }: WorkspaceViewProps) {
   const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
 
@@ -267,7 +275,9 @@ export function WorkspaceView({
   const taskFilter = currentPartitionState.taskFilter
   const archiveMonth = currentPartitionState.archiveMonth
 
-  const [subTab, setSubTab] = useState<ObserverSubTab>(initialPersisted.subTab)
+  const [subTab, setSubTab] = useState<ObserverSubTab>(
+    externalSubTab ?? initialPersisted.subTab,
+  )
   const [roadmapLayout, setRoadmapLayout] = useState<RoadmapLayoutMode>(
     initialPersisted.roadmapLayout,
   )
@@ -278,6 +288,51 @@ export function WorkspaceView({
         ? 'roadmaps'
         : 'tasks'
       : subTab
+
+  // 响应顶栏历史栈（后退/前进）、Ctrl+K 跳转或 URL 深链传入的工作区与子页签
+  const appliedNavSeqRef = useRef<number>(-1)
+  useEffect(() => {
+    if (appliedNavSeqRef.current === externalNavSeq && appliedNavSeqRef.current !== -1) {
+      return
+    }
+    appliedNavSeqRef.current = externalNavSeq
+    if (externalSubTab) {
+      setSubTab(externalSubTab)
+    }
+    if (externalWorkspaceId) {
+      const targetPartition: WorkspacePartition =
+        externalWorkspaceId === EXTERNAL_WORKSPACES_ID ||
+        externalWorkspaces.some((w) => w.id === externalWorkspaceId)
+          ? 'external'
+          : 'local'
+      setActivePartition(targetPartition)
+      setPartitionStates((prev) => ({
+        ...prev,
+        [targetPartition]: {
+          ...prev[targetPartition],
+          selectedWorkspaceId: externalWorkspaceId,
+        },
+      }))
+    }
+  }, [externalNavSeq, externalWorkspaceId, externalSubTab, externalWorkspaces])
+
+  // 向上层 App 回报当前实际激活的工作区与子页签，供顶栏面包屑、历史栈与复制 Web 链接保持同步
+  useEffect(() => {
+    if (!onRouteChange || !selectedWsId) {
+      return
+    }
+    const wsName =
+      selectedWsId === LOCAL_WORKSPACES_ID
+        ? '全部本地项目'
+        : selectedWsId === EXTERNAL_WORKSPACES_ID
+          ? '全部外部项目'
+          : (workspaces.find((w) => w.id === selectedWsId)?.name || selectedWsId)
+    onRouteChange({
+      wsId: selectedWsId,
+      wsName,
+      subTab: effectiveSubTab,
+    })
+  }, [onRouteChange, selectedWsId, effectiveSubTab, workspaces])
   const [days, setDays] = useState<number>(90)
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)

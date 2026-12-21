@@ -413,6 +413,38 @@ export async function startDesktopPopupDrag(): Promise<void> {
   }
 }
 
+export type DesktopMainWindowAction =
+  | 'minimise'
+  | 'toggle_maximise'
+  | 'close'
+  | 'drag'
+  | 'reload'
+  | 'rebuild'
+
+/**
+ * 触发桌面主窗原生动作（最小化/最大化切换/关闭/无边框拖动/刷新/强制重建），
+ * 非桌面壳或旧版桌面壳静默返回 false。
+ */
+export async function triggerDesktopMainWindowAction(
+  action: DesktopMainWindowAction,
+): Promise<boolean> {
+  try {
+    const resp = await fetch('/_desktop/api/main/window', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    })
+    if (!resp.ok) {
+      return false
+    }
+    const ct = (resp.headers.get('content-type') ?? '').toLowerCase()
+    return ct.includes('application/json')
+  } catch {
+    return false
+  }
+}
+
 export async function checkDesktopUpdate(): Promise<DesktopStatus> {
   return requestJSON<DesktopStatus>('/_desktop/api/update/check', {
     method: 'POST',

@@ -100,6 +100,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/open-url", gw.handleOpenURL)
 	mux.HandleFunc("POST /_desktop/api/dismiss-popup", gw.handleDismissPopup)
 	mux.HandleFunc("POST /_desktop/api/main/ready", gw.handleMainReady)
+	mux.HandleFunc("POST /_desktop/api/main/window", gw.handleMainWindowAction)
 	mux.HandleFunc("POST /_desktop/api/popup/ready", gw.handlePopupReady)
 	mux.HandleFunc("POST /_desktop/api/popup/drag", gw.handlePopupDrag)
 	mux.HandleFunc("POST /_desktop/api/memory/release", gw.handleReleaseMemory)
@@ -458,6 +459,28 @@ func (g *gatewayServer) handlePopupDrag(w http.ResponseWriter, r *http.Request) 
 	}
 	g.ctrl.RequestDragPopup()
 	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (g *gatewayServer) handleMainWindowAction(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid window action payload"})
+		return
+	}
+	if err := g.ctrl.RequestMainWindowAction(payload.Action); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	snap := g.ctrl.Snapshot()
+	writeDesktopJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"maximised": snap.MainWindowMaximised,
+	})
 }
 
 func (g *gatewayServer) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
