@@ -44,7 +44,7 @@ export function DocxViewer({ url, compact = false, fillHeight = false }: DocxVie
         return
       }
       await renderAsync(buf, containerRef.current, styleEl, {
-        className: 'ab-docx',
+        className: 'askify-docx',
         inWrapper: true,
         ignoreWidth: true,
         ignoreHeight: true,
@@ -77,23 +77,26 @@ export function DocxViewer({ url, compact = false, fillHeight = false }: DocxVie
       className={`relative overflow-auto ${
         fillHeight ? 'min-h-0 flex-1' : compact ? 'max-h-80' : 'max-h-[540px]'
       }`}
-      style={{ background: 'var(--ab-canvas-well)' }}
+      style={{ background: 'var(--askify-canvas-well)' }}
     >
       <div ref={styleRef} />
       {loading && (
-        <div className="flex items-center gap-2 p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+        <div
+          className="flex items-center gap-2 p-4 text-xs"
+          style={{ color: 'var(--askify-muted)' }}
+        >
           <FileText className="h-4 w-4 animate-pulse" />
           <span>正在解析 Word 文档与内嵌图片…</span>
         </div>
       )}
       {error && (
-        <div className="p-4 text-xs" style={{ color: 'var(--ab-negative)' }}>
+        <div className="p-4 text-xs" style={{ color: 'var(--askify-negative)' }}>
           {error}
         </div>
       )}
       <div
         ref={containerRef}
-        className="ab-docx-stage"
+        className="askify-docx-stage"
         style={{ display: loading || error ? 'none' : 'block' }}
       />
     </div>

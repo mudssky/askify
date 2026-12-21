@@ -576,18 +576,20 @@ export function AskCard({
     return (
       <div
         className="flex flex-1 flex-col overflow-hidden"
-        style={{ background: 'var(--ab-canvas-well)' }}
+        style={{ background: 'var(--askify-canvas-well)' }}
       >
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           <div className="flex items-center gap-2">
-            <Columns2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
-            <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+            <Columns2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
+            <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
               {activeQ.question}
             </span>
-            <span style={{ color: 'var(--ab-muted)' }}>（选定胜出方案将自动回填为本题答案）</span>
+            <span style={{ color: 'var(--askify-muted)' }}>
+              （选定胜出方案将自动回填为本题答案）
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -595,9 +597,9 @@ export function AskCard({
               onClick={() => setCompareOpen(false)}
               className="rounded-md border px-3 py-1 font-medium"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             >
               ← 返回连问表单
@@ -608,7 +610,7 @@ export function AskCard({
           fallback={
             <div
               className="flex flex-1 items-center justify-center text-xs"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               正在加载并排对比舞台…
             </div>
@@ -657,7 +659,7 @@ export function AskCard({
           ? 'flex-1 overflow-y-auto px-3 py-3 sm:px-4 lg:overflow-hidden'
           : 'flex-1 overflow-y-auto px-4 py-4 sm:px-6'
       }
-      style={{ background: 'var(--ab-canvas-well)' }}
+      style={{ background: 'var(--askify-canvas-well)' }}
     >
       <div
         className={
@@ -681,8 +683,8 @@ export function AskCard({
           <div
             className="rounded-xl border p-4"
             style={{
-              background: 'var(--ab-surface)',
-              borderColor: 'var(--ab-border)',
+              background: 'var(--askify-surface)',
+              borderColor: 'var(--askify-border)',
             }}
           >
             {/* 顶栏元信息（单行防折行：左侧紧凑元信息截断 + 右侧固定连问计数与弹窗按钮） */}
@@ -691,8 +693,8 @@ export function AskCard({
                 <span
                   className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-medium"
                   style={{
-                    background: 'var(--ab-accent-soft)',
-                    color: 'var(--ab-accent)',
+                    background: 'var(--askify-accent-soft)',
+                    color: 'var(--askify-accent)',
                   }}
                 >
                   ASK · {item.id}
@@ -700,7 +702,7 @@ export function AskCard({
                 {item.project && (
                   <span
                     className="font-mono-tabular max-w-[110px] truncate rounded px-1.5 py-0.5"
-                    style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                    style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
                     title={item.project}
                   >
                     {item.project}
@@ -709,7 +711,7 @@ export function AskCard({
                 {item.source && (
                   <span
                     className="font-mono-tabular hidden shrink-0 whitespace-nowrap xl:inline"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
                     via {item.source}
                   </span>
@@ -718,8 +720,8 @@ export function AskCard({
                   <span
                     className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 font-medium"
                     style={{
-                      background: 'var(--ab-negative-bg)',
-                      color: 'var(--ab-negative)',
+                      background: 'var(--askify-negative-bg)',
+                      color: 'var(--askify-negative)',
                     }}
                     title="需真人拍板"
                   >
@@ -732,7 +734,7 @@ export function AskCard({
                 {questions.length > 1 && (
                   <span
                     className="font-mono-tabular whitespace-nowrap rounded-full px-2 py-0.5"
-                    style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                    style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
                   >
                     连问 {answeredCount}/{questions.length}
                   </span>
@@ -744,9 +746,9 @@ export function AskCard({
                     title="保存当前草稿并切回桌面居中置顶弹窗继续作答"
                     className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
                     style={{
-                      borderColor: 'var(--ab-accent)',
-                      background: 'var(--ab-accent-soft)',
-                      color: 'var(--ab-accent)',
+                      borderColor: 'var(--askify-accent)',
+                      background: 'var(--askify-accent-soft)',
+                      color: 'var(--askify-accent)',
                     }}
                   >
                     <PictureInPicture2 className="h-3.5 w-3.5" />
@@ -758,7 +760,7 @@ export function AskCard({
 
             <h1
               className="text-[1.06rem] font-semibold leading-snug"
-              style={{ color: 'var(--ab-text)' }}
+              style={{ color: 'var(--askify-text)' }}
             >
               {item.title}
             </h1>
@@ -791,20 +793,20 @@ export function AskCard({
                       title={q.question || pillLabel}
                       className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[0.77rem] transition-colors"
                       style={{
-                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
                         color: active
-                          ? 'var(--ab-accent)'
+                          ? 'var(--askify-accent)'
                           : done
-                            ? 'var(--ab-text)'
-                            : 'var(--ab-muted)',
+                            ? 'var(--askify-text)'
+                            : 'var(--askify-muted)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
                       {done && (
                         <Check
                           className="h-3 w-3 shrink-0"
-                          style={{ color: 'var(--ab-positive)' }}
+                          style={{ color: 'var(--askify-positive)' }}
                         />
                       )}
                       <span>{pillLabel}</span>
@@ -818,9 +820,9 @@ export function AskCard({
               <div
                 className="mt-3 rounded-lg border px-3 py-2 text-xs"
                 style={{
-                  background: 'var(--ab-warning-bg)',
-                  borderColor: 'var(--ab-warning)',
-                  color: 'var(--ab-warning)',
+                  background: 'var(--askify-warning-bg)',
+                  borderColor: 'var(--askify-warning)',
+                  color: 'var(--askify-warning)',
                 }}
               >
                 <strong>主 Agent 已升级转人工</strong>
@@ -833,16 +835,16 @@ export function AskCard({
               <div
                 className="mt-3 rounded-lg border px-3 py-2 text-xs"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-raised)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-raised)',
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className="inline-flex items-center gap-1.5"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
-                    <Clock className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                    <Clock className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                     {timeoutPaused
                       ? '已由人工接管，超时倒计时已取消（绝不抢答）'
                       : `异步等待中 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`}
@@ -852,7 +854,7 @@ export function AskCard({
                       type="button"
                       onClick={pauseTimeoutOnInteract}
                       className="inline-flex items-center gap-1 font-medium hover:underline"
-                      style={{ color: 'var(--ab-accent)' }}
+                      style={{ color: 'var(--askify-accent)' }}
                     >
                       <Pause className="h-3 w-3" />
                       暂停 (P)
@@ -862,13 +864,13 @@ export function AskCard({
                 {!timeoutPaused && (
                   <div
                     className="mt-1.5 h-1 w-full overflow-hidden rounded-full"
-                    style={{ background: 'var(--ab-active)' }}
+                    style={{ background: 'var(--askify-active)' }}
                   >
                     <div
                       className="h-full transition-all"
                       style={{
                         width: `${Math.max(0, Math.min(100, (leftMs / totalTimeoutMs) * 100))}%`,
-                        background: 'var(--ab-accent)',
+                        background: 'var(--askify-accent)',
                       }}
                     />
                   </div>
@@ -878,7 +880,7 @@ export function AskCard({
 
             {/* 当前题目题干（连问时展示） */}
             {activeQ && questions.length > 1 && (
-              <div className="mt-3 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <div className="mt-3 text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
                 {activeQ.question}
               </div>
             )}
@@ -888,7 +890,7 @@ export function AskCard({
               <div className="mt-3 space-y-1.5">
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 text-xs"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   <span>
                     {multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}
@@ -903,9 +905,9 @@ export function AskCard({
                         }}
                         className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
                         style={{
-                          borderColor: 'var(--ab-accent)',
-                          background: 'var(--ab-accent-soft)',
-                          color: 'var(--ab-accent)',
+                          borderColor: 'var(--askify-accent)',
+                          background: 'var(--askify-accent-soft)',
+                          color: 'var(--askify-accent)',
                         }}
                       >
                         <Columns2 className="h-3 w-3" />
@@ -937,30 +939,31 @@ export function AskCard({
                       }
                       className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default"
                       style={{
-                        background: picked ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                        borderColor: picked || focused ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        boxShadow: focused ? 'inset 3px 0 0 var(--ab-accent)' : undefined,
+                        background: picked ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                        borderColor:
+                          picked || focused ? 'var(--askify-accent)' : 'var(--askify-border)',
+                        boxShadow: focused ? 'inset 3px 0 0 var(--askify-accent)' : undefined,
                       }}
                     >
                       <span
                         className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.72rem]"
                         style={{
                           borderRadius: multiSelect ? '4px' : '9999px',
-                          borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
-                          background: picked ? 'var(--ab-accent)' : 'transparent',
-                          color: 'var(--ab-accent-fg)',
+                          borderColor: picked ? 'var(--askify-accent)' : 'var(--askify-control)',
+                          background: picked ? 'var(--askify-accent)' : 'transparent',
+                          color: 'var(--askify-accent-fg)',
                         }}
                       >
                         {picked && <Check className="h-3 w-3" />}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                          <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
                             {opt.label}
                           </span>
                           <span
                             className="font-mono-tabular text-[0.76rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {opt.key}
                           </span>
@@ -968,9 +971,9 @@ export function AskCard({
                             <span
                               className="rounded border px-1.5 py-0.5 text-[0.7rem]"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                background: 'var(--ab-raised)',
-                                color: 'var(--ab-muted)',
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-muted)',
                               }}
                             >
                               {mediaKindBadgeLabel(previews[0].kind)}
@@ -980,8 +983,8 @@ export function AskCard({
                             <span
                               className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.75rem] font-medium"
                               style={{
-                                background: 'var(--ab-positive-bg)',
-                                color: 'var(--ab-positive)',
+                                background: 'var(--askify-positive-bg)',
+                                color: 'var(--askify-positive)',
                               }}
                             >
                               <Sparkles className="h-2.5 w-2.5" />
@@ -992,7 +995,7 @@ export function AskCard({
                         {opt.desc && (
                           <p
                             className="mt-0.5 text-xs leading-relaxed"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {opt.desc}
                           </p>
@@ -1002,9 +1005,12 @@ export function AskCard({
                         <kbd
                           className="font-mono-tabular mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 text-[0.75rem] font-medium"
                           style={{
-                            borderColor: picked || focused ? 'transparent' : 'var(--ab-control)',
-                            background: picked || focused ? 'var(--ab-accent)' : 'var(--ab-raised)',
-                            color: picked || focused ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                            borderColor:
+                              picked || focused ? 'transparent' : 'var(--askify-control)',
+                            background:
+                              picked || focused ? 'var(--askify-accent)' : 'var(--askify-raised)',
+                            color:
+                              picked || focused ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
                           }}
                         >
                           {shortcutNum}
@@ -1041,7 +1047,7 @@ export function AskCard({
               >
                 <div
                   className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   <label htmlFor="ask-free-text">
                     {questions.length > 1
@@ -1071,9 +1077,9 @@ export function AskCard({
                         title="上传图片或文件附带给 Agent（也可直接 Ctrl+V 粘贴截图或拖拽进输入框）"
                         className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[0.74rem] font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-raised)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         <Paperclip className="h-3 w-3" />
@@ -1139,13 +1145,13 @@ export function AskCard({
                   style={{
                     minHeight: '64px',
                     maxHeight: '280px',
-                    background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',
-                    borderColor: dragOverNote ? 'var(--ab-accent)' : 'var(--ab-control)',
-                    color: 'var(--ab-text)',
+                    background: isTerminal ? 'var(--askify-raised)' : 'var(--askify-surface)',
+                    borderColor: dragOverNote ? 'var(--askify-accent)' : 'var(--askify-control)',
+                    color: 'var(--askify-text)',
                   }}
                 />
                 {uploadError && (
-                  <div className="mt-1.5 text-xs" style={{ color: 'var(--ab-negative)' }}>
+                  <div className="mt-1.5 text-xs" style={{ color: 'var(--askify-negative)' }}>
                     {uploadError}
                   </div>
                 )}
@@ -1161,8 +1167,8 @@ export function AskCard({
                             key={`${att.ref ?? att.label ?? idx}-${idx}`}
                             className="group relative h-[38px] w-[56px] shrink-0 overflow-hidden rounded-md border"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-raised)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-raised)',
                             }}
                             title={`${label}（点击放大预览）`}
                           >
@@ -1216,19 +1222,19 @@ export function AskCard({
                           key={`${att.ref ?? att.label ?? idx}-${idx}`}
                           className="flex h-[38px] max-w-[168px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-raised)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-raised)',
                           }}
                         >
                           <FileText
                             className="h-3.5 w-3.5 shrink-0"
-                            style={{ color: 'var(--ab-accent)' }}
+                            style={{ color: 'var(--askify-accent)' }}
                           />
                           <a
                             href={url || undefined}
                             download={att.label || 'attachment'}
                             className="min-w-0 flex-1 truncate hover:underline"
-                            style={{ color: 'var(--ab-text)' }}
+                            style={{ color: 'var(--askify-text)' }}
                             title={`点击下载：${label}`}
                           >
                             {label}
@@ -1239,7 +1245,7 @@ export function AskCard({
                               onClick={() => handleRemoveAttachment(idx)}
                               aria-label="移除附件"
                               className="shrink-0 rounded p-0.5 hover:opacity-75"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -1258,7 +1264,7 @@ export function AskCard({
                 className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
                 style={{
                   background: statusMeta.bg,
-                  borderColor: 'var(--ab-border)',
+                  borderColor: 'var(--askify-border)',
                   color: statusMeta.fg,
                 }}
               >
@@ -1289,9 +1295,9 @@ export function AskCard({
                     title="选项不满意或理解有偏差？暂不动工，回到对话窗口澄清（快捷键 C）"
                     className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-85"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
@@ -1303,9 +1309,9 @@ export function AskCard({
                     onClick={() => void handleDismiss()}
                     className="rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors"
                     style={{
-                      borderColor: 'var(--ab-border)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-muted)',
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
                     }}
                   >
                     跳过
@@ -1317,8 +1323,8 @@ export function AskCard({
                   onClick={() => void handleSubmit()}
                   className="rounded-md px-4 py-1.5 text-xs font-semibold transition-opacity disabled:opacity-45"
                   style={{
-                    background: 'var(--ab-accent)',
-                    color: 'var(--ab-accent-fg)',
+                    background: 'var(--askify-accent)',
+                    color: 'var(--askify-accent-fg)',
                   }}
                 >
                   {submitting
@@ -1340,8 +1346,8 @@ export function AskCard({
                 <div
                   className="inline-flex items-center gap-1 rounded-lg border p-0.5 text-xs"
                   style={{
-                    borderColor: 'var(--ab-border)',
-                    background: 'var(--ab-surface)',
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
                   }}
                 >
                   <button
@@ -1350,8 +1356,8 @@ export function AskCard({
                     className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors"
                     style={
                       rightPaneTab === 'media'
-                        ? { background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }
-                        : { color: 'var(--ab-muted)' }
+                        ? { background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }
+                        : { color: 'var(--askify-muted)' }
                     }
                   >
                     <Paperclip className="h-3.5 w-3.5" />
@@ -1363,8 +1369,8 @@ export function AskCard({
                     className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors"
                     style={
                       rightPaneTab === 'session'
-                        ? { background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }
-                        : { color: 'var(--ab-muted)' }
+                        ? { background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }
+                        : { color: 'var(--askify-muted)' }
                     }
                   >
                     <MessageSquareText className="h-3.5 w-3.5" />
@@ -1373,8 +1379,11 @@ export function AskCard({
                       className="font-mono-tabular rounded-full px-1.5 py-0.2 text-[0.7rem]"
                       style={
                         rightPaneTab === 'session'
-                          ? { background: 'rgba(255,255,255,0.2)', color: 'var(--ab-accent-fg)' }
-                          : { background: 'var(--ab-raised)', color: 'var(--ab-muted)' }
+                          ? {
+                              background: 'rgba(255,255,255,0.2)',
+                              color: 'var(--askify-accent-fg)',
+                            }
+                          : { background: 'var(--askify-raised)', color: 'var(--askify-muted)' }
                       }
                     >
                       {item.session?.turns?.length ?? 0} 轮
@@ -1404,7 +1413,7 @@ export function AskCard({
                     }
                   >
                     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                      <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                         选项实时预览 · {focusedOpt?.label}
                       </span>
                       {comparableOptionCount >= 2 && (
@@ -1415,7 +1424,7 @@ export function AskCard({
                             setCompareOpen(true)
                           }}
                           className="inline-flex items-center gap-1 font-medium hover:underline"
-                          style={{ color: 'var(--ab-accent)' }}
+                          style={{ color: 'var(--askify-accent)' }}
                         >
                           <Columns2 className="h-3.5 w-3.5" />
                           一键并排/卷帘对比全部 {comparableOptionCount} 项
@@ -1458,13 +1467,19 @@ export function AskCard({
                         ? 'flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
                         : 'overflow-hidden rounded-xl border'
                     }
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                    }}
                   >
                     <div
                       className="flex shrink-0 items-center justify-between border-b px-3 py-2 text-xs"
-                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-raised)',
+                      }}
                     >
-                      <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                      <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                         改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）
                       </span>
                     </div>
@@ -1479,7 +1494,7 @@ export function AskCard({
                         fallback={
                           <div
                             className="flex flex-1 items-center justify-center py-10 text-xs"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             正在加载对比舞台…
                           </div>
@@ -1516,7 +1531,7 @@ export function AskCard({
                     {!hasSession && (
                       <div
                         className="shrink-0 text-xs font-semibold"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         附带产物（{mixedAttachments.length} 份异构资源）
                       </div>

@@ -202,11 +202,11 @@ export function CodeViewer({
     <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
       <div
         className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[0.75rem]"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         <div
           className="font-mono-tabular flex items-center gap-2"
-          style={{ color: 'var(--ab-muted)' }}
+          style={{ color: 'var(--askify-muted)' }}
         >
           <span>{lang ? lang.toUpperCase() : 'TEXT'}</span>
           <span>·</span>
@@ -219,9 +219,9 @@ export function CodeViewer({
               onClick={() => setPrettyJson((v) => !v)}
               className="rounded border px-2 py-0.5 text-[0.72rem] transition-colors"
               style={{
-                borderColor: prettyJson ? 'var(--ab-accent)' : 'var(--ab-border)',
-                background: prettyJson ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-                color: prettyJson ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                borderColor: prettyJson ? 'var(--askify-accent)' : 'var(--askify-border)',
+                background: prettyJson ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+                color: prettyJson ? 'var(--askify-accent)' : 'var(--askify-muted)',
               }}
             >
               {prettyJson ? 'JSON 已美化' : '原始 JSON'}
@@ -232,9 +232,9 @@ export function CodeViewer({
             onClick={() => setWrapLines((v) => !v)}
             className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[0.72rem] transition-colors"
             style={{
-              borderColor: wrapLines ? 'var(--ab-accent)' : 'var(--ab-border)',
-              background: wrapLines ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-              color: wrapLines ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              borderColor: wrapLines ? 'var(--askify-accent)' : 'var(--askify-border)',
+              background: wrapLines ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+              color: wrapLines ? 'var(--askify-accent)' : 'var(--askify-muted)',
             }}
             title="切换自动换行"
           >
@@ -246,9 +246,9 @@ export function CodeViewer({
             onClick={handleCopy}
             className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[0.72rem] transition-colors"
             style={{
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-raised)',
-              color: copied ? 'var(--ab-positive)' : 'var(--ab-text)',
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-raised)',
+              color: copied ? 'var(--askify-positive)' : 'var(--askify-text)',
             }}
           >
             {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
@@ -258,16 +258,16 @@ export function CodeViewer({
       </div>
 
       <div
-        className={`ab-code-hl overflow-auto p-3 ${
+        className={`askify-code-hl overflow-auto p-3 ${
           fillHeight ? 'min-h-0 flex-1' : compact ? 'max-h-72' : 'max-h-[520px]'
         }`}
-        style={{ background: 'var(--ab-raised)' }}
+        style={{ background: 'var(--askify-raised)' }}
       >
         <pre
           className={`font-mono-tabular m-0 text-xs leading-relaxed ${
             wrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
           }`}
-          style={{ color: 'var(--ab-text)' }}
+          style={{ color: 'var(--askify-text)' }}
         >
           {highlightedHTML !== null ? (
             <code

@@ -1,3 +1,5 @@
+import { storageKey } from './brand'
+
 export type RelativeLookbackPreset = '7d' | '30d' | '90d' | '1y' | 'all'
 export type SyncLookbackTab = 'relative' | 'calendar' | 'custom'
 
@@ -30,7 +32,7 @@ export const DEFAULT_SYNC_LOOKBACK: SyncLookbackSelection = {
   preset: '7d',
 }
 
-export const SYNC_LOOKBACK_STORAGE_KEY = 'ab.workspace.syncLookback.v1'
+export const SYNC_LOOKBACK_STORAGE_KEY = storageKey('workspace-sync-lookback-v1')
 
 export function loadPersistedSyncLookback(): SyncLookbackSelection {
   if (typeof window === 'undefined') {

@@ -117,7 +117,7 @@ function createIcon(name: IconName, size: number): SVGSVGElement {
   svg.setAttribute('stroke-width', '2')
   svg.setAttribute('stroke-linecap', 'round')
   svg.setAttribute('stroke-linejoin', 'round')
-  svg.classList.add('ab-icon')
+  svg.classList.add('askify-icon')
   svg.innerHTML = ICONS[name]
   return svg
 }
@@ -148,33 +148,33 @@ function levelStyle(level: NoticeLevel | undefined): {
     case 'success':
       return {
         label: '完成',
-        fg: 'var(--ab-positive)',
-        bg: 'var(--ab-positive-bg)',
-        stripe: 'var(--ab-positive)',
+        fg: 'var(--askify-positive)',
+        bg: 'var(--askify-positive-bg)',
+        stripe: 'var(--askify-positive)',
         icon: 'checkCircle',
       }
     case 'warn':
       return {
         label: '提醒',
-        fg: 'var(--ab-warning)',
-        bg: 'var(--ab-warning-bg)',
-        stripe: 'var(--ab-warning)',
+        fg: 'var(--askify-warning)',
+        bg: 'var(--askify-warning-bg)',
+        stripe: 'var(--askify-warning)',
         icon: 'alertTriangle',
       }
     case 'error':
       return {
         label: '告警',
-        fg: 'var(--ab-negative)',
-        bg: 'var(--ab-negative-bg)',
-        stripe: 'var(--ab-negative)',
+        fg: 'var(--askify-negative)',
+        bg: 'var(--askify-negative-bg)',
+        stripe: 'var(--askify-negative)',
         icon: 'xCircle',
       }
     default:
       return {
         label: '通知',
-        fg: 'var(--ab-accent)',
-        bg: 'var(--ab-accent-soft)',
-        stripe: 'var(--ab-accent)',
+        fg: 'var(--askify-accent)',
+        bg: 'var(--askify-accent-soft)',
+        stripe: 'var(--askify-accent)',
         icon: 'info',
       }
   }
@@ -463,7 +463,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
     if (state.timeoutPaused) {
       askTimeoutTextEl.textContent = '已由人工接管，倒计时已取消（绝不抢答）'
-      askTimeoutFillEl.classList.add('ab-timeout-fill--paused')
+      askTimeoutFillEl.classList.add('askify-timeout-fill--paused')
       return
     }
     if (!state.autoDecideAtMs) {
@@ -544,7 +544,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           state.qIndex = i
         }
         const sample = buildPopupShell(true)
-        sample.classList.add('ab-popup-shell--measure')
+        sample.classList.add('askify-popup-shell--measure')
         sample.style.width = `${targetW}px`
         host.replaceChildren(sample)
         const h = Math.ceil(sample.getBoundingClientRect().height)
@@ -752,7 +752,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     syncPopupSizeLive()
     if (state.noteOpen[q.id]) {
       window.setTimeout(() => {
-        const area = root.querySelector<HTMLTextAreaElement>('.ab-note-input')
+        const area = root.querySelector<HTMLTextAreaElement>('.askify-note-input')
         area?.scrollIntoView({ block: 'nearest' })
         area?.focus()
       }, 25)
@@ -776,10 +776,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     const topStripeColor = noticeMode
       ? levelInfo.stripe
       : state.item?.require_human || state.event?.priority === 'urgent'
-        ? 'var(--ab-negative)'
-        : 'var(--ab-accent)'
+        ? 'var(--askify-negative)'
+        : 'var(--askify-accent)'
 
-    const title = state.item?.title || state.event?.title || 'agent-bench 通知'
+    const title = state.item?.title || state.event?.title || 'askify 通知'
     const body = state.item?.summary || state.event?.body || ''
     const project = state.item?.project || state.event?.project || ''
     const targetItemId =
@@ -788,7 +788,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       ? (state.event?.url?.trim() ?? '')
       : ''
 
-    const shell = el('div', keyboardNavActive ? 'ab-popup-shell ab-kbd-nav' : 'ab-popup-shell')
+    const shell = el(
+      'div',
+      keyboardNavActive ? 'askify-popup-shell askify-kbd-nav' : 'askify-popup-shell',
+    )
     shell.addEventListener('mousemove', (ev: MouseEvent) => {
       const next: PointerCoord = { x: ev.clientX, y: ev.clientY }
       if (!lastPointerCoord) {
@@ -799,7 +802,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         lastPointerCoord = next
         if (keyboardNavActive) {
           keyboardNavActive = false
-          shell.classList.remove('ab-kbd-nav')
+          shell.classList.remove('askify-kbd-nav')
         }
       }
     })
@@ -815,12 +818,12 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     })
 
     // 顶部语义色条
-    const stripe = el('div', 'ab-popup-stripe')
+    const stripe = el('div', 'askify-popup-stripe')
     stripe.style.background = topStripeColor
     shell.appendChild(stripe)
 
     // 顶部栏：类型标签 + 项目名 + 关闭按钮（按住空白区原生拖拽窗口位置）
-    const header = el('div', 'ab-popup-header')
+    const header = el('div', 'askify-popup-header')
     header.title = '按住拖动弹窗位置'
     header.addEventListener('mousedown', (e: MouseEvent) => {
       if (e.button !== 0) {
@@ -833,9 +836,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       e.preventDefault()
       void startDesktopPopupDrag()
     })
-    const tags = el('div', 'ab-popup-tags')
+    const tags = el('div', 'askify-popup-tags')
 
-    const kindPill = el('span', 'ab-pill')
+    const kindPill = el('span', 'askify-pill')
     if (noticeMode) {
       kindPill.style.background = levelInfo.bg
       kindPill.style.color = levelInfo.fg
@@ -844,8 +847,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         el('span', undefined, state.event?.kind === 'test' ? '测试弹窗' : levelInfo.label),
       )
     } else {
-      kindPill.style.background = 'var(--ab-accent-soft)'
-      kindPill.style.color = 'var(--ab-accent)'
+      kindPill.style.background = 'var(--askify-accent-soft)'
+      kindPill.style.color = 'var(--askify-accent)'
       const isAsk = state.event?.item_kind === 'ask' || state.item?.kind === 'ask'
       kindPill.appendChild(createIcon(isAsk ? 'messageSquare' : 'bell', 12))
       kindPill.appendChild(
@@ -859,19 +862,19 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     tags.appendChild(kindPill)
 
     if (project) {
-      tags.appendChild(el('span', 'ab-project-badge ab-mono', project))
+      tags.appendChild(el('span', 'askify-project-badge askify-mono', project))
     }
 
     if (!noticeMode && state.item?.require_human) {
-      tags.appendChild(el('span', 'ab-pill-urgent', '需真人拍板'))
+      tags.appendChild(el('span', 'askify-pill-urgent', '需真人拍板'))
     } else if (
       !noticeMode &&
       (state.item?.priority === 'urgent' || state.event?.priority === 'urgent')
     ) {
-      tags.appendChild(el('span', 'ab-pill-urgent', '紧急'))
+      tags.appendChild(el('span', 'askify-pill-urgent', '紧急'))
     }
 
-    const closeBtn = el('button', 'ab-close-btn')
+    const closeBtn = el('button', 'askify-close-btn')
     closeBtn.type = 'button'
     closeBtn.title = '关闭（Esc）'
     closeBtn.setAttribute('aria-label', '关闭弹窗')
@@ -883,25 +886,25 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     shell.appendChild(header)
 
     // 主体内容区
-    const bodyWrap = el('div', 'ab-popup-body')
+    const bodyWrap = el('div', 'askify-popup-body')
 
     if (state.loading) {
-      bodyWrap.appendChild(el('div', 'ab-popup-loading', '正在载入通知…'))
+      bodyWrap.appendChild(el('div', 'askify-popup-loading', '正在载入通知…'))
     } else if (state.doneMessage) {
-      const doneBox = el('div', 'ab-popup-done')
-      const doneIcon = el('div', 'ab-popup-done-icon')
+      const doneBox = el('div', 'askify-popup-done')
+      const doneIcon = el('div', 'askify-popup-done-icon')
       doneIcon.appendChild(createIcon('checkCircle', 20))
       doneBox.appendChild(doneIcon)
-      doneBox.appendChild(el('div', 'ab-popup-done-title', state.doneMessage))
+      doneBox.appendChild(el('div', 'askify-popup-done-title', state.doneMessage))
       doneBox.appendChild(
-        el('div', 'ab-popup-done-sub', state.doneSub || '回执已送达，Agent 将继续执行'),
+        el('div', 'askify-popup-done-sub', state.doneSub || '回执已送达，Agent 将继续执行'),
       )
-      const doneActions = el('div', 'ab-footer-actions ab-popup-done-action')
+      const doneActions = el('div', 'askify-footer-actions askify-popup-done-action')
       if (state.nextPendingItem) {
         const nextTarget = state.nextPendingItem
         const nextBtn = el(
           'button',
-          'ab-btn ab-btn-primary',
+          'askify-btn askify-btn-primary',
           `继续下一条 (${state.remainingPendingCount}) · Enter`,
         )
         nextBtn.type = 'button'
@@ -910,31 +913,31 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         })
         doneActions.appendChild(nextBtn)
       }
-      const doneCloseBtn = el('button', 'ab-btn ab-btn-ghost', '立即关闭')
+      const doneCloseBtn = el('button', 'askify-btn askify-btn-ghost', '立即关闭')
       doneCloseBtn.type = 'button'
       doneCloseBtn.addEventListener('click', handleDismiss)
       doneActions.appendChild(doneCloseBtn)
       doneBox.appendChild(doneActions)
       bodyWrap.appendChild(doneBox)
     } else {
-      const content = el('div', 'ab-popup-content')
+      const content = el('div', 'askify-popup-content')
 
       // 多题连问顶部题签进度条
       if (askMode && state.questions.length > 1) {
-        const chips = el('div', 'ab-q-chips')
+        const chips = el('div', 'askify-q-chips')
         state.questions.forEach((itemQ, idx) => {
           const done = isQuestionAnswered(state.answers[itemQ.id])
           const cls = [
-            'ab-q-chip',
-            idx === state.qIndex ? 'ab-q-chip--active' : '',
-            done ? 'ab-q-chip--done' : '',
+            'askify-q-chip',
+            idx === state.qIndex ? 'askify-q-chip--active' : '',
+            done ? 'askify-q-chip--done' : '',
           ]
             .filter(Boolean)
             .join(' ')
           const chip = el('button', cls)
           chip.type = 'button'
           if (done) {
-            chip.appendChild(el('span', 'ab-q-chip-check', '✓'))
+            chip.appendChild(el('span', 'askify-q-chip-check', '✓'))
           }
           chip.appendChild(document.createTextNode(`${idx + 1}. ${itemQ.header || itemQ.id}`))
           chip.addEventListener('click', () => jumpQuestion(idx))
@@ -944,11 +947,15 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       }
 
       const displayTitle = askMode && q && state.questions.length > 1 ? q.question : title
-      content.appendChild(el('h2', 'ab-popup-title', displayTitle))
+      content.appendChild(el('h2', 'askify-popup-title', displayTitle))
 
       if (body && (!askMode || state.qIndex === 0)) {
         content.appendChild(
-          el('p', askMode ? 'ab-popup-desc' : 'ab-popup-desc ab-popup-desc--tall', body),
+          el(
+            'p',
+            askMode ? 'askify-popup-desc' : 'askify-popup-desc askify-popup-desc--tall',
+            body,
+          ),
         )
       }
 
@@ -962,8 +969,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           state.item.ask?.compare,
         )
         if (hasMedia) {
-          const strip = el('div', 'ab-media-strip')
-          const left = el('div', 'ab-media-strip-left')
+          const strip = el('div', 'askify-media-strip')
+          const left = el('div', 'askify-media-strip-left')
           const thumbAsset =
             focusedPreviews[0] ??
             q.compare?.after ??
@@ -975,7 +982,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           if (thumbAsset && thumbAsset.kind === 'image') {
             const url = resolveMediaAssetUrl(state.item.id, thumbAsset)
             if (url) {
-              const img = el('img', 'ab-media-thumb')
+              const img = el('img', 'askify-media-thumb')
               img.src = url
               img.alt = thumbAsset.label || '预览图'
               left.appendChild(img)
@@ -985,10 +992,10 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           const labelText = thumbAsset?.label
             ? `${badgeKind} · ${thumbAsset.label}`
             : '含对比图 / HTML 原型 / 混合产物'
-          left.appendChild(el('span', 'ab-media-meta', labelText))
+          left.appendChild(el('span', 'askify-media-meta', labelText))
           strip.appendChild(left)
 
-          const expandBtn = el('button', 'ab-btn-link', '大图对比 ↗')
+          const expandBtn = el('button', 'askify-btn-link', '大图对比 ↗')
           expandBtn.type = 'button'
           expandBtn.addEventListener('click', () => handleOpenMain(targetItemId))
           strip.appendChild(expandBtn)
@@ -999,16 +1006,16 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       if (askMode && q) {
         const ans = ensureAnswer(q.id)
         if (options.length > 0) {
-          const optList = el('div', 'ab-options')
+          const optList = el('div', 'askify-options')
           options.forEach((opt, idx) => {
             const busy = state.submittingKey === opt.key
             const picked = ans.selected.includes(opt.key)
             const focused = idx === state.focusedOptIndex
             const cls = [
-              'ab-opt-btn',
-              opt.recommended && !picked ? 'ab-opt-btn--recommended' : '',
-              picked ? 'ab-opt-btn--selected' : '',
-              focused ? 'ab-opt-btn--focused' : '',
+              'askify-opt-btn',
+              opt.recommended && !picked ? 'askify-opt-btn--recommended' : '',
+              picked ? 'askify-opt-btn--selected' : '',
+              focused ? 'askify-opt-btn--focused' : '',
             ]
               .filter(Boolean)
               .join(' ')
@@ -1020,31 +1027,33 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             })
 
             const kbdText = q.multi_select && picked ? '✓' : String(idx + 1)
-            btn.appendChild(el('kbd', 'ab-kbd ab-mono', kbdText))
+            btn.appendChild(el('kbd', 'askify-kbd askify-mono', kbdText))
 
-            const mainCol = el('div', 'ab-opt-main')
-            const topRow = el('div', 'ab-opt-top')
-            topRow.appendChild(el('span', 'ab-opt-label', opt.label))
+            const mainCol = el('div', 'askify-opt-main')
+            const topRow = el('div', 'askify-opt-top')
+            topRow.appendChild(el('span', 'askify-opt-label', opt.label))
             const previews = getEffectiveOptionPreviews(opt)
             if (previews.length > 0) {
-              topRow.appendChild(el('span', 'ab-opt-kind', mediaKindBadgeLabel(previews[0].kind)))
+              topRow.appendChild(
+                el('span', 'askify-opt-kind', mediaKindBadgeLabel(previews[0].kind)),
+              )
             }
             if (opt.recommended) {
-              const rec = el('span', 'ab-opt-rec')
+              const rec = el('span', 'askify-opt-rec')
               rec.appendChild(createIcon('sparkles', 10))
               rec.appendChild(document.createTextNode('推荐'))
               topRow.appendChild(rec)
             }
             if (busy) {
-              topRow.appendChild(el('span', 'ab-opt-busy', '提交中…'))
+              topRow.appendChild(el('span', 'askify-opt-busy', '提交中…'))
             } else if (focused) {
               topRow.appendChild(
-                el('span', 'ab-opt-hint ab-mono', q.multi_select ? 'Space' : 'Enter'),
+                el('span', 'askify-opt-hint askify-mono', q.multi_select ? 'Space' : 'Enter'),
               )
             }
             mainCol.appendChild(topRow)
             if (opt.desc) {
-              mainCol.appendChild(el('div', 'ab-opt-desc', opt.desc))
+              mainCol.appendChild(el('div', 'askify-opt-desc', opt.desc))
             }
             btn.appendChild(mainCol)
             optList.appendChild(btn)
@@ -1054,7 +1063,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
         // 逐题 Note 备注（默认折叠，按 N 或点击展开；支持 Ctrl+V 粘贴截图与上传图片/文件）
         if (q.allow_free_text !== false) {
-          const noteWrap = el('div', 'ab-note-wrap')
+          const noteWrap = el('div', 'askify-note-wrap')
           const atts = ans.attachments ?? []
           const showArea =
             options.length === 0 ||
@@ -1062,15 +1071,15 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             ans.note.trim().length > 0 ||
             atts.length > 0
           if (!showArea) {
-            const toggleRow = el('div', 'ab-note-actions-row')
-            const toggleBtn = el('button', 'ab-note-toggle', '+ 给本题加 Note 备注 / 贴图（N）')
+            const toggleRow = el('div', 'askify-note-actions-row')
+            const toggleBtn = el('button', 'askify-note-toggle', '+ 给本题加 Note 备注 / 贴图（N）')
             toggleBtn.type = 'button'
             toggleBtn.addEventListener('click', toggleNoteForCurrent)
             toggleRow.appendChild(toggleBtn)
             noteWrap.appendChild(toggleRow)
           } else {
             if (!testAsk) {
-              const tools = el('div', 'ab-note-actions-row')
+              const tools = el('div', 'askify-note-actions-row')
               const fileInput = el('input')
               fileInput.type = 'file'
               fileInput.multiple = true
@@ -1083,7 +1092,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               })
               const attachBtn = el(
                 'button',
-                'ab-note-toggle',
+                'askify-note-toggle',
                 state.uploadingFiles ? '正在上传…' : '+ 添加图片/文件（支持 Ctrl+V 贴图）',
               )
               attachBtn.type = 'button'
@@ -1093,7 +1102,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               tools.appendChild(attachBtn)
               noteWrap.appendChild(tools)
             }
-            const area = el('textarea', 'ab-note-input')
+            const area = el('textarea', 'askify-note-input')
             area.value = ans.note
             area.placeholder = buildNotePlaceholder(q, ans)
             area.addEventListener('input', () => {
@@ -1123,16 +1132,16 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             noteWrap.appendChild(area)
 
             if (atts.length > 0 && state.item) {
-              const attList = el('div', 'ab-note-atts')
+              const attList = el('div', 'askify-note-atts')
               atts.forEach((att, attIdx) => {
-                const chip = el('div', 'ab-note-att-chip')
+                const chip = el('div', 'askify-note-att-chip')
                 const url = resolveMediaAssetUrl(state.item!.id, att)
                 const isImg = (att.kind ?? '').toLowerCase() === 'image'
                 if (isImg && url) {
-                  const thumbBtn = el('button', 'ab-note-att-preview-btn')
+                  const thumbBtn = el('button', 'askify-note-att-preview-btn')
                   thumbBtn.type = 'button'
                   thumbBtn.title = '点击放大预览图片'
-                  const thumb = el('img', 'ab-note-att-thumb')
+                  const thumb = el('img', 'askify-note-att-thumb')
                   thumb.src = url
                   thumb.alt = att.label || '附件图片'
                   thumbBtn.appendChild(thumb)
@@ -1144,7 +1153,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
                 }
                 const nameNode = el(
                   isImg && url ? 'button' : 'span',
-                  'ab-note-att-name',
+                  'askify-note-att-name',
                   att.label || att.ref || '附件',
                 )
                 if (isImg && url && nameNode instanceof HTMLButtonElement) {
@@ -1156,7 +1165,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
                   })
                 }
                 chip.appendChild(nameNode)
-                const rmBtn = el('button', 'ab-note-att-rm', '×')
+                const rmBtn = el('button', 'askify-note-att-rm', '×')
                 rmBtn.type = 'button'
                 rmBtn.title = '移除附件'
                 rmBtn.addEventListener('click', () => {
@@ -1178,8 +1187,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
         // 服务端异步超时倒计时栏
         if (state.autoDecideAtMs && !state.item?.require_human) {
-          const bar = el('div', 'ab-timeout-bar')
-          const row = el('div', 'ab-timeout-row')
+          const bar = el('div', 'askify-timeout-bar')
+          const row = el('div', 'askify-timeout-row')
           const leftMs = Math.max(0, state.autoDecideAtMs - Date.now())
           const text = el(
             'span',
@@ -1193,16 +1202,18 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           }
           row.appendChild(text)
           if (!state.timeoutPaused) {
-            const pauseBtn = el('button', 'ab-btn-link', '暂停 (P)')
+            const pauseBtn = el('button', 'askify-btn-link', '暂停 (P)')
             pauseBtn.type = 'button'
             pauseBtn.addEventListener('click', pauseAskTimeoutIfNeeded)
             row.appendChild(pauseBtn)
           }
           bar.appendChild(row)
-          const track = el('div', 'ab-timeout-track')
+          const track = el('div', 'askify-timeout-track')
           const fill = el(
             'div',
-            state.timeoutPaused ? 'ab-timeout-fill ab-timeout-fill--paused' : 'ab-timeout-fill',
+            state.timeoutPaused
+              ? 'askify-timeout-fill askify-timeout-fill--paused'
+              : 'askify-timeout-fill',
           )
           const total = Math.max(1000, state.timeoutTotalMs || leftMs || 1000)
           fill.style.width = `${Math.max(0, Math.min(100, (leftMs / total) * 100))}%`
@@ -1216,21 +1227,21 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       }
 
       if (!noticeMode && state.item && state.item.status !== 'pending') {
-        content.appendChild(el('div', 'ab-banner-done', `该条目已处理（${state.item.status}）`))
+        content.appendChild(el('div', 'askify-banner-done', `该条目已处理（${state.item.status}）`))
       }
 
       if (state.errorMsg) {
-        content.appendChild(el('div', 'ab-banner-error', state.errorMsg))
+        content.appendChild(el('div', 'askify-banner-error', state.errorMsg))
       }
 
       bodyWrap.appendChild(content)
 
       // 底部动作条
-      const footer = el('div', 'ab-popup-footer')
+      const footer = el('div', 'askify-popup-footer')
       if (noticeMode) {
         const hint = el(
           'span',
-          'ab-footer-hint',
+          'askify-footer-hint',
           state.hovered ? '已暂停倒计时' : `${Math.ceil(state.remainingMs / 1000)}s 后自动收起`,
         )
         if (!measuring) {
@@ -1238,9 +1249,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         }
         footer.appendChild(hint)
 
-        const actions = el('div', 'ab-footer-actions')
+        const actions = el('div', 'askify-footer-actions')
         if (safeExternalUrl) {
-          const linkBtn = el('button', 'ab-btn ab-btn-secondary')
+          const linkBtn = el('button', 'askify-btn askify-btn-secondary')
           linkBtn.type = 'button'
           linkBtn.appendChild(createIcon('externalLink', 12))
           linkBtn.appendChild(el('span', undefined, '查看链接'))
@@ -1263,27 +1274,29 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           })
           actions.appendChild(linkBtn)
         }
-        const okBtn = el('button', 'ab-btn ab-btn-primary', '知道了')
+        const okBtn = el('button', 'askify-btn askify-btn-primary', '知道了')
         okBtn.type = 'button'
         okBtn.addEventListener('click', handleDismiss)
         actions.appendChild(okBtn)
         footer.appendChild(actions)
       } else if (askMode && q) {
-        const leftActions = el('div', 'ab-footer-actions')
+        const leftActions = el('div', 'askify-footer-actions')
         if (!testAsk) {
-          const discussBtn = el('button', 'ab-btn ab-btn-ghost', '回对话聊聊 (C)')
+          const discussBtn = el('button', 'askify-btn askify-btn-ghost', '回对话聊聊 (C)')
           discussBtn.type = 'button'
           discussBtn.title = '选项都不满意或前提理解偏了？暂停动工，回聊天窗口讨论'
           discussBtn.addEventListener('click', () => void handleDiscuss())
           leftActions.appendChild(discussBtn)
         } else {
-          leftActions.appendChild(el('span', 'ab-footer-hint', '↑/↓ 切换 · Enter 确认 · 1–4 直选'))
+          leftActions.appendChild(
+            el('span', 'askify-footer-hint', '↑/↓ 切换 · Enter 确认 · 1–4 直选'),
+          )
         }
         footer.appendChild(leftActions)
 
-        const rightActions = el('div', 'ab-footer-actions')
+        const rightActions = el('div', 'askify-footer-actions')
         if (!testAsk) {
-          const openBtn = el('button', 'ab-btn-link', '主窗 ↗')
+          const openBtn = el('button', 'askify-btn-link', '主窗 ↗')
           openBtn.type = 'button'
           openBtn.title = '保留已答草稿并在主窗展开'
           openBtn.addEventListener('click', () => handleOpenMain(targetItemId))
@@ -1310,7 +1323,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             state.questions.length > 1
               ? `提交全部 (${answeredCnt}/${state.questions.length})`
               : '提交回复'
-          const submitBtn = el('button', 'ab-btn ab-btn-primary', submitLabel)
+          const submitBtn = el('button', 'askify-btn askify-btn-primary', submitLabel)
           submitBtn.type = 'button'
           submitBtn.disabled = state.submitting || answeredCnt === 0
           submitBtn.addEventListener('click', () => {
@@ -1318,19 +1331,23 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           })
           rightActions.appendChild(submitBtn)
         } else {
-          const laterBtn = el('button', 'ab-btn ab-btn-ghost', testAsk ? '关闭预览' : '稍后')
+          const laterBtn = el(
+            'button',
+            'askify-btn askify-btn-ghost',
+            testAsk ? '关闭预览' : '稍后',
+          )
           laterBtn.type = 'button'
           laterBtn.addEventListener('click', handleDismiss)
           rightActions.appendChild(laterBtn)
         }
         footer.appendChild(rightActions)
       } else {
-        const laterBtn = el('button', 'ab-btn ab-btn-ghost', '稍后')
+        const laterBtn = el('button', 'askify-btn askify-btn-ghost', '稍后')
         laterBtn.type = 'button'
         laterBtn.addEventListener('click', handleDismiss)
         footer.appendChild(laterBtn)
 
-        const openBtn = el('button', 'ab-btn ab-btn-primary')
+        const openBtn = el('button', 'askify-btn askify-btn-primary')
         openBtn.type = 'button'
         openBtn.appendChild(createIcon('externalLink', 12))
         openBtn.appendChild(el('span', undefined, '打开主窗审阅'))
@@ -1345,8 +1362,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
     // 底部自动收起倒计时进度条（仅 notice / test）
     if (noticeMode && !state.loading) {
-      const track = el('div', 'ab-progress-track')
-      const fill = el('div', 'ab-progress-fill')
+      const track = el('div', 'askify-progress-track')
+      const fill = el('div', 'askify-progress-fill')
       const pct = Math.max(0, Math.min(100, (state.remainingMs / NOTICE_AUTO_DISMISS_MS) * 100))
       fill.style.width = `${pct}%`
       fill.style.background = topStripeColor
@@ -1362,27 +1379,27 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       lightboxActions = null
     }
     if (!measuring && state.lightbox) {
-      const overlay = el('div', 'ab-lightbox-overlay')
-      const head = el('div', 'ab-lightbox-head')
-      head.appendChild(el('span', 'ab-lightbox-title', state.lightbox.label))
+      const overlay = el('div', 'askify-lightbox-overlay')
+      const head = el('div', 'askify-lightbox-head')
+      head.appendChild(el('span', 'askify-lightbox-title', state.lightbox.label))
 
-      const tools = el('div', 'ab-lightbox-tools')
-      const zoomOutBtn = el('button', 'ab-lightbox-tool-btn', '−')
+      const tools = el('div', 'askify-lightbox-tools')
+      const zoomOutBtn = el('button', 'askify-lightbox-tool-btn', '−')
       zoomOutBtn.type = 'button'
       zoomOutBtn.title = '缩小 (-)'
-      const zoomPctBtn = el('button', 'ab-lightbox-pct-btn', '100%')
+      const zoomPctBtn = el('button', 'askify-lightbox-pct-btn', '100%')
       zoomPctBtn.type = 'button'
       zoomPctBtn.title = '适应窗口 (0)'
-      const zoomInBtn = el('button', 'ab-lightbox-tool-btn', '+')
+      const zoomInBtn = el('button', 'askify-lightbox-tool-btn', '+')
       zoomInBtn.type = 'button'
       zoomInBtn.title = '放大 (+)'
-      const actualBtn = el('button', 'ab-lightbox-tool-btn', '1:1')
+      const actualBtn = el('button', 'askify-lightbox-tool-btn', '1:1')
       actualBtn.type = 'button'
       actualBtn.title = '1:1 原始像素 (1)'
-      const rotateBtn = el('button', 'ab-lightbox-tool-btn', '↻')
+      const rotateBtn = el('button', 'askify-lightbox-tool-btn', '↻')
       rotateBtn.type = 'button'
       rotateBtn.title = '顺时针旋转 90° (R)'
-      const closeLb = el('button', 'ab-close-btn')
+      const closeLb = el('button', 'askify-close-btn')
       closeLb.type = 'button'
       closeLb.title = '关闭预览（Esc）'
       closeLb.appendChild(createIcon('x', 14))
@@ -1395,8 +1412,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       head.appendChild(tools)
       overlay.appendChild(head)
 
-      const imgWrap = el('div', 'ab-lightbox-body')
-      const fullImg = el('img', 'ab-lightbox-img')
+      const imgWrap = el('div', 'askify-lightbox-body')
+      const fullImg = el('img', 'askify-lightbox-img')
       fullImg.src = state.lightbox.url
       fullImg.alt = state.lightbox.label
       fullImg.draggable = false
@@ -1542,7 +1559,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           return
         }
         lbDragging = true
-        imgWrap.classList.add('ab-lightbox-body--dragging')
+        imgWrap.classList.add('askify-lightbox-body--dragging')
         imgWrap.setPointerCapture(e.pointerId)
         lbDragOrigin = { cx: e.clientX, cy: e.clientY, x: lbTransform.x, y: lbTransform.y }
       })
@@ -1572,7 +1589,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           return
         }
         lbDragging = false
-        imgWrap.classList.remove('ab-lightbox-body--dragging')
+        imgWrap.classList.remove('askify-lightbox-body--dragging')
         if (imgWrap.hasPointerCapture(e.pointerId)) {
           imgWrap.releasePointerCapture(e.pointerId)
         }
@@ -1635,7 +1652,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     const shell = buildPopupShell(false)
     root.replaceChildren(shell)
     if (keyboardNavActive) {
-      const focusedBtn = shell.querySelector<HTMLElement>('.ab-opt-btn--focused')
+      const focusedBtn = shell.querySelector<HTMLElement>('.askify-opt-btn--focused')
       focusedBtn?.scrollIntoView({ block: 'nearest' })
     }
     syncCountdown()
@@ -1746,7 +1763,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
               kind: runtimeEnv.popupKind,
               id: runtimeEnv.popupId ?? '',
               item_id: runtimeEnv.popupKind === 'item' ? (runtimeEnv.popupId ?? '') : undefined,
-              title: 'agent-bench 通知',
+              title: 'askify 通知',
               created_at: new Date().toISOString(),
             }
           : null)
@@ -1811,7 +1828,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   }
 
   // 兼容可能的自定义刷新事件：清空全部临时状态并重新拉取
-  window.addEventListener('agent-bench:popup-refresh', () => {
+  window.addEventListener('askify:popup-refresh', () => {
     openingMain = false
     keyboardNavActive = false
     lastPointerCoord = null

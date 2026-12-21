@@ -80,8 +80,8 @@ export function DecisionBar({
           immersive ? 'immersive-hud' : ''
         }`}
         style={{
-          borderColor: 'var(--ab-border)',
-          background: 'var(--ab-surface)',
+          borderColor: 'var(--askify-border)',
+          background: 'var(--askify-surface)',
         }}
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -90,29 +90,29 @@ export function DecisionBar({
             style={{
               background:
                 item.feedback.decision === 'changes_requested'
-                  ? 'var(--ab-negative-bg)'
-                  : 'var(--ab-positive-bg)',
+                  ? 'var(--askify-negative-bg)'
+                  : 'var(--askify-positive-bg)',
               color:
                 item.feedback.decision === 'changes_requested'
-                  ? 'var(--ab-negative)'
-                  : 'var(--ab-positive)',
+                  ? 'var(--askify-negative)'
+                  : 'var(--askify-positive)',
             }}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             {item.feedback.decision}
           </span>
           {item.feedback.answered_by && (
-            <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+            <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
               by {item.feedback.answered_by}
             </span>
           )}
           {item.feedback.winner && (
-            <span className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
+            <span className="font-mono-tabular" style={{ color: 'var(--askify-accent)' }}>
               胜出: {item.feedback.winner}
             </span>
           )}
           {item.feedback.comment && (
-            <span className="max-w-md truncate" style={{ color: 'var(--ab-text)' }}>
+            <span className="max-w-md truncate" style={{ color: 'var(--askify-text)' }}>
               “{item.feedback.comment}”
             </span>
           )}
@@ -123,9 +123,9 @@ export function DecisionBar({
           onClick={() => void handleCopy()}
           className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
           style={{
-            borderColor: copied ? 'var(--ab-positive)' : 'var(--ab-control)',
-            background: copied ? 'var(--ab-positive-bg)' : 'var(--ab-surface)',
-            color: copied ? 'var(--ab-positive)' : 'var(--ab-text)',
+            borderColor: copied ? 'var(--askify-positive)' : 'var(--askify-control)',
+            background: copied ? 'var(--askify-positive-bg)' : 'var(--askify-surface)',
+            color: copied ? 'var(--askify-positive)' : 'var(--askify-text)',
           }}
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -148,8 +148,8 @@ export function DecisionBar({
         immersive ? 'immersive-hud' : ''
       }`}
       style={{
-        borderColor: 'var(--ab-border)',
-        background: 'var(--ab-surface)',
+        borderColor: 'var(--askify-border)',
+        background: 'var(--askify-surface)',
       }}
     >
       {!embed && (winnerCandidate || starredIds.length > 0 || eliminatedIds.length > 0) && (
@@ -158,8 +158,8 @@ export function DecisionBar({
             <span
               className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
               style={{
-                background: 'var(--ab-accent-soft)',
-                color: 'var(--ab-accent)',
+                background: 'var(--askify-accent-soft)',
+                color: 'var(--askify-accent)',
               }}
             >
               <Check className="h-3 w-3" />
@@ -169,7 +169,7 @@ export function DecisionBar({
           {starredIds.length > 0 && (
             <span
               className="font-mono-tabular inline-flex items-center gap-0.5 rounded-full px-2 py-0.5"
-              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
             >
               <Star className="h-3 w-3" />
               {starredIds.length}
@@ -178,7 +178,7 @@ export function DecisionBar({
           {eliminatedIds.length > 0 && (
             <span
               className="font-mono-tabular inline-flex items-center gap-0.5 rounded-full px-2 py-0.5"
-              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
             >
               <XCircle className="h-3 w-3" />
               已排除 {eliminatedIds.length}
@@ -215,9 +215,9 @@ export function DecisionBar({
         placeholder={placeholderText}
         className="max-h-[120px] min-h-[34px] min-w-[160px] flex-1 resize-none overflow-y-auto rounded-md border px-2.5 py-1.5 text-[0.93rem] leading-[1.45] outline-none"
         style={{
-          borderColor: 'var(--ab-control)',
-          background: 'var(--ab-surface)',
-          color: 'var(--ab-text)',
+          borderColor: 'var(--askify-control)',
+          background: 'var(--askify-surface)',
+          color: 'var(--askify-text)',
         }}
       />
 
@@ -229,9 +229,9 @@ export function DecisionBar({
           title="打回修改（输入框内按 Ctrl/⌘ + Shift + Enter）"
           className="inline-flex h-[34px] items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity disabled:opacity-50"
           style={{
-            borderColor: 'var(--ab-negative-bg)',
-            background: 'var(--ab-negative-bg)',
-            color: 'var(--ab-negative)',
+            borderColor: 'var(--askify-negative-bg)',
+            background: 'var(--askify-negative-bg)',
+            color: 'var(--askify-negative)',
           }}
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -245,8 +245,8 @@ export function DecisionBar({
           title={`通过 / 采纳（快捷键 ${approveHint}，非输入态按 A）`}
           className="inline-flex h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-opacity disabled:opacity-50"
           style={{
-            background: 'var(--ab-accent)',
-            color: 'var(--ab-accent-fg)',
+            background: 'var(--askify-accent)',
+            color: 'var(--askify-accent-fg)',
           }}
         >
           <Check className="h-3.5 w-3.5" />

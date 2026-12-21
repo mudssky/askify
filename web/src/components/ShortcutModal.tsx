@@ -92,18 +92,18 @@ export function ShortcutModal({
     >
       <div
         className="w-full max-w-lg overflow-hidden rounded-2xl border shadow-lg"
-        style={{ background: 'var(--ab-surface)', borderColor: 'var(--ab-border)' }}
+        style={{ background: 'var(--askify-surface)', borderColor: 'var(--askify-border)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div
           className="flex items-center justify-between border-b px-5 py-3.5"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
           <div
             className="flex items-center gap-2 text-sm font-semibold"
-            style={{ color: 'var(--ab-text)' }}
+            style={{ color: 'var(--askify-text)' }}
           >
-            <Keyboard className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+            <Keyboard className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
             <span>快捷键速查</span>
           </div>
           <button
@@ -111,7 +111,7 @@ export function ShortcutModal({
             onClick={onClose}
             aria-label="关闭快捷键面板"
             className="flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
-            style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+            style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -120,12 +120,12 @@ export function ShortcutModal({
         <div className="space-y-4 px-5 py-4">
           <div
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
           >
-            <span style={{ color: 'var(--ab-muted)' }}>输入框提交习惯</span>
+            <span style={{ color: 'var(--askify-muted)' }}>输入框提交习惯</span>
             <div
               className="inline-flex rounded-md border p-0.5"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             >
               {(
                 [
@@ -141,8 +141,8 @@ export function ShortcutModal({
                     onClick={() => onSubmitShortcutChange(key)}
                     className="rounded px-2 py-0.5 text-[0.82rem] transition-colors"
                     style={{
-                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       fontWeight: active ? 600 : 400,
                     }}
                   >
@@ -155,27 +155,30 @@ export function ShortcutModal({
 
           {sections.map((sec) => (
             <div key={sec.title} className="space-y-1.5">
-              <div className="text-[0.82rem] font-semibold" style={{ color: 'var(--ab-muted)' }}>
+              <div
+                className="text-[0.82rem] font-semibold"
+                style={{ color: 'var(--askify-muted)' }}
+              >
                 {sec.title}
               </div>
               <div
                 className="divide-y rounded-lg border"
-                style={{ borderColor: 'var(--ab-border)' }}
+                style={{ borderColor: 'var(--askify-border)' }}
               >
                 {sec.items.map((item) => (
                   <div
                     key={item.label}
                     className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-                    style={{ borderColor: 'var(--ab-rule)' }}
+                    style={{ borderColor: 'var(--askify-rule)' }}
                   >
-                    <span style={{ color: 'var(--ab-text)' }}>{item.label}</span>
+                    <span style={{ color: 'var(--askify-text)' }}>{item.label}</span>
                     <span className="flex shrink-0 items-center gap-1">
                       {item.keys.map((k, idx) =>
                         k === '或' || k === '–' ? (
                           <span
                             key={`${k}-${idx}`}
                             className="text-[0.79rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {k}
                           </span>
@@ -184,9 +187,9 @@ export function ShortcutModal({
                             key={`${k}-${idx}`}
                             className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.79rem] font-medium"
                             style={{
-                              borderColor: 'var(--ab-control)',
-                              background: 'var(--ab-raised)',
-                              color: 'var(--ab-text)',
+                              borderColor: 'var(--askify-control)',
+                              background: 'var(--askify-raised)',
+                              color: 'var(--askify-text)',
                             }}
                           >
                             {k}

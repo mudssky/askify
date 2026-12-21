@@ -62,15 +62,15 @@ function renderIcon(kind: CommandPaletteAction['icon']) {
   const cls = 'h-3.5 w-3.5 shrink-0'
   switch (kind) {
     case 'item-pending':
-      return <Inbox className={cls} style={{ color: 'var(--ab-accent)' }} />
+      return <Inbox className={cls} style={{ color: 'var(--askify-accent)' }} />
     case 'item-done':
-      return <CheckCircle2 className={cls} style={{ color: 'var(--ab-positive)' }} />
+      return <CheckCircle2 className={cls} style={{ color: 'var(--askify-positive)' }} />
     case 'workspace':
-      return <FolderTree className={cls} style={{ color: 'var(--ab-accent)' }} />
+      return <FolderTree className={cls} style={{ color: 'var(--askify-accent)' }} />
     case 'roadmap':
-      return <GitBranch className={cls} style={{ color: 'var(--ab-accent)' }} />
+      return <GitBranch className={cls} style={{ color: 'var(--askify-accent)' }} />
     case 'artifacts':
-      return <Layers className={cls} style={{ color: 'var(--ab-accent)' }} />
+      return <Layers className={cls} style={{ color: 'var(--askify-accent)' }} />
     case 'copy':
       return <Copy className={cls} />
     case 'external':
@@ -343,8 +343,8 @@ export function CommandPaletteModal({
       <div
         className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-xl border shadow-2xl"
         style={{
-          background: 'var(--ab-surface)',
-          borderColor: 'var(--ab-border)',
+          background: 'var(--askify-surface)',
+          borderColor: 'var(--askify-border)',
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -367,9 +367,9 @@ export function CommandPaletteModal({
       >
         <div
           className="flex items-center gap-2.5 border-b px-3.5 py-2.5"
-          style={{ borderColor: 'var(--ab-border)' }}
+          style={{ borderColor: 'var(--askify-border)' }}
         >
-          <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--ab-muted)' }} />
+          <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-muted)' }} />
           <input
             ref={inputRef}
             type="text"
@@ -377,14 +377,14 @@ export function CommandPaletteModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索待审/历史条目、工作区、路线图或快捷命令…"
             className="w-full bg-transparent text-[0.9rem] outline-none"
-            style={{ color: 'var(--ab-text)' }}
+            style={{ color: 'var(--askify-text)' }}
           />
           <kbd
             className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem]"
             style={{
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-raised)',
-              color: 'var(--ab-muted)',
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-muted)',
             }}
           >
             ESC
@@ -393,7 +393,10 @@ export function CommandPaletteModal({
 
         <div ref={listRef} className="max-h-[380px] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <div className="px-4 py-10 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <div
+              className="px-4 py-10 text-center text-xs"
+              style={{ color: 'var(--askify-muted)' }}
+            >
               没有匹配的条目、工作区或命令
             </div>
           ) : (
@@ -406,7 +409,7 @@ export function CommandPaletteModal({
                   {showGroupHeader && (
                     <div
                       className="px-2.5 pb-1 pt-2 text-[0.72rem] font-semibold uppercase tracking-wide"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       {cmd.group}
                     </div>
@@ -418,8 +421,8 @@ export function CommandPaletteModal({
                     onClick={() => execute(cmd)}
                     className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors"
                     style={{
-                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                      color: 'var(--ab-text)',
+                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
@@ -431,7 +434,7 @@ export function CommandPaletteModal({
                         {cmd.subtitle && (
                           <span
                             className="font-mono-tabular block truncate text-[0.75rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {cmd.subtitle}
                           </span>
@@ -443,9 +446,9 @@ export function CommandPaletteModal({
                         <span
                           className="font-mono-tabular rounded-full border px-1.5 py-0 text-[0.72rem]"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-muted)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
                           }}
                         >
                           {cmd.badge}
@@ -455,9 +458,9 @@ export function CommandPaletteModal({
                         <kbd
                           className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-muted)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-muted)',
                           }}
                         >
                           {cmd.shortcut}
@@ -474,9 +477,9 @@ export function CommandPaletteModal({
         <div
           className="flex items-center justify-between border-t px-3.5 py-1.5 text-[0.74rem]"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-raised)',
-            color: 'var(--ab-muted)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-raised)',
+            color: 'var(--askify-muted)',
           }}
         >
           <span>↑/↓ 移动 · Enter 执行</span>

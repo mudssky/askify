@@ -1,3 +1,4 @@
+import { storageKey } from './brand'
 import type {
   AccentPreset,
   AppearanceSettings,
@@ -16,8 +17,8 @@ import type {
   UiFontScale,
 } from './types'
 
-export const APPEARANCE_STORAGE_KEY = 'agent-bench:appearance'
-export const LEGACY_THEME_STORAGE_KEY = 'agent-bench:theme'
+export const APPEARANCE_STORAGE_KEY = storageKey('appearance')
+export const LEGACY_THEME_STORAGE_KEY = storageKey('theme')
 
 export const DEFAULT_UI_FONT_STACK =
   '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
@@ -292,7 +293,7 @@ function isCanvasWellTone(v: unknown): v is CanvasWellTone {
 }
 
 /**
- * 归一化并补齐缺失/非法的外观偏好字段，兼容旧版 agent-bench:theme 存储迁移。
+ * 归一化并补齐缺失/非法的外观偏好字段，兼容旧版 askify:theme 存储迁移。
  */
 export function normalizeAppearanceSettings(
   raw: unknown,
@@ -408,14 +409,14 @@ export function buildAppearanceCssVars(
   const accentTokens = accentEntry?.tokens ? accentEntry.tokens[effectiveTheme] : null
 
   return {
-    '--ab-font-sans': resolveUiFontFamily(settings.uiFontPreset, settings.customUiFont),
-    '--ab-font-mono': resolveMonoFontFamily(settings.monoFontPreset, settings.customMonoFont),
-    '--ab-font-scale': String(settings.fontScale / 100),
-    '--ab-md-font-size': `${settings.markdownFontSize}px`,
-    '--ab-md-line-height': MARKDOWN_LINE_HEIGHT_MAP[settings.markdownLineHeight],
-    '--ab-accent': accentTokens ? accentTokens.accent : null,
-    '--ab-accent-soft': accentTokens ? accentTokens.soft : null,
-    '--ab-accent-fg': accentTokens ? accentTokens.fg : null,
+    '--askify-font-sans': resolveUiFontFamily(settings.uiFontPreset, settings.customUiFont),
+    '--askify-font-mono': resolveMonoFontFamily(settings.monoFontPreset, settings.customMonoFont),
+    '--askify-font-scale': String(settings.fontScale / 100),
+    '--askify-md-font-size': `${settings.markdownFontSize}px`,
+    '--askify-md-line-height': MARKDOWN_LINE_HEIGHT_MAP[settings.markdownLineHeight],
+    '--askify-accent': accentTokens ? accentTokens.accent : null,
+    '--askify-accent-soft': accentTokens ? accentTokens.soft : null,
+    '--askify-accent-fg': accentTokens ? accentTokens.fg : null,
   }
 }
 
@@ -434,7 +435,7 @@ export function getSystemPrefersReducedMotion(): boolean {
 }
 
 /**
- * 从本机 localStorage 加载外观偏好，并兼容迁移旧版 agent-bench:theme。
+ * 从本机 localStorage 加载外观偏好，并兼容迁移旧版 askify:theme。
  */
 export function loadAppearanceSettings(): AppearanceSettings {
   if (typeof window === 'undefined') {

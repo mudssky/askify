@@ -3,6 +3,7 @@ import {
   LEGACY_THEME_STORAGE_KEY,
   normalizeAppearanceSettings,
 } from './appearance'
+import { storageKey } from './brand'
 import { normalizeSoundSettings, type SoundSettings } from './sound'
 import type {
   AppearanceSettings,
@@ -11,8 +12,8 @@ import type {
   SyncedUserPreferences,
 } from './types'
 
-export const SHORTCUT_STORAGE_KEY = 'agent-bench:submit-shortcut'
-const SOUND_STORAGE_KEY = 'agent-bench:sound-settings'
+export const SHORTCUT_STORAGE_KEY = storageKey('submit-shortcut')
+const SOUND_STORAGE_KEY = storageKey('sound-settings')
 
 /**
  * 从完整音效设置中提取跨端同步的云端字段（刻意剥离本机静音开关 enabled，

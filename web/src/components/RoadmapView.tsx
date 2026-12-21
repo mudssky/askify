@@ -52,14 +52,14 @@ interface RoadmapViewProps {
 function sourcePillColors(sourceKind?: string): { bg: string; fg: string } {
   switch ((sourceKind ?? '').trim().toLowerCase()) {
     case 'gitlab':
-      return { bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     case 'gitea':
-      return { bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'github':
-      return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
     case 'fernflow':
     default:
-      return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
   }
 }
 
@@ -67,18 +67,18 @@ function taskStatusColors(status: string): { bg: string; fg: string } {
   switch (status.trim().toLowerCase()) {
     case 'in_progress':
     case 'doing':
-      return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
     case 'blocked':
-      return { bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+      return { bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
     case 'completed':
     case 'done':
-      return { bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'planning':
     case 'todo':
     case 'review':
-      return { bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     default:
-      return { bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
+      return { bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
   }
 }
 
@@ -286,9 +286,9 @@ export function RoadmapView({
         onClick={(e) => e.stopPropagation()}
         className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
         style={{
-          borderColor: 'var(--ab-control)',
-          background: 'var(--ab-surface)',
-          color: 'var(--ab-accent)',
+          borderColor: 'var(--askify-control)',
+          background: 'var(--askify-surface)',
+          color: 'var(--askify-accent)',
         }}
       >
         <ExternalLink className="h-3 w-3" />
@@ -300,13 +300,13 @@ export function RoadmapView({
   if (roadmaps.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
-        <MapIcon className="h-7 w-7" style={{ color: 'var(--ab-muted)' }} />
-        <div className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+        <MapIcon className="h-7 w-7" style={{ color: 'var(--askify-muted)' }} />
+        <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
           {isExternalPartition
             ? '当前外部任务源暂无 Milestone 里程碑'
             : '当前工作区暂无路线图（Roadmap）'}
         </div>
-        <p className="max-w-lg text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+        <p className="max-w-lg text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
           {isExternalPartition
             ? '当 GitLab / Gitea / GitHub 工单关联了 Milestone 里程碑并同步后，系统会自动按里程碑投影为只读路线图；点击任意里程碑还可一键回到任务看板筛选。'
             : '老版 .trellis 仓库或尚未创建路线图的 FernFlow 仓库默认不展示空架子。可在目标仓库通过 FernFlow 创建 .fernflow/roadmaps/<slug>/roadmap.json 后增量同步查看。'}
@@ -319,22 +319,22 @@ export function RoadmapView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* 顶部工具栏：来源筛选 + 基线开关 + 搜索 + 方案 C(大纲) / 方案 B(看板) 切换 */}
       <div
-        className="ab-density-pad flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+        className="askify-density-pad flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
         <div className="flex flex-wrap items-center gap-2">
           {availableSources.length > 1 && (
             <div
               className="inline-flex items-center rounded-md border p-0.5 text-xs"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             >
               <button
                 type="button"
                 onClick={() => setSourceFilter('all')}
                 className="rounded px-2 py-0.5 text-xs transition-colors"
                 style={{
-                  background: sourceFilter === 'all' ? 'var(--ab-accent-soft)' : 'transparent',
-                  color: sourceFilter === 'all' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                  background: sourceFilter === 'all' ? 'var(--askify-accent-soft)' : 'transparent',
+                  color: sourceFilter === 'all' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                   fontWeight: sourceFilter === 'all' ? 600 : 400,
                 }}
               >
@@ -349,8 +349,8 @@ export function RoadmapView({
                     onClick={() => setSourceFilter(src.value)}
                     className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors"
                     style={{
-                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       fontWeight: active ? 600 : 400,
                     }}
                   >
@@ -368,9 +368,9 @@ export function RoadmapView({
               onClick={() => setShowBaseline((prev) => !prev)}
               className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
               style={{
-                borderColor: showBaseline ? 'var(--ab-accent)' : 'var(--ab-border)',
-                background: showBaseline ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                color: showBaseline ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                borderColor: showBaseline ? 'var(--askify-accent)' : 'var(--askify-border)',
+                background: showBaseline ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                color: showBaseline ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 fontWeight: showBaseline ? 600 : 400,
               }}
               title="切换是否显示仅含已归档交付物的历史只读基线里程碑"
@@ -380,7 +380,10 @@ export function RoadmapView({
             </button>
           )}
 
-          <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+          <span
+            className="font-mono-tabular text-[0.79rem]"
+            style={{ color: 'var(--askify-muted)' }}
+          >
             {summaryStats.roadmaps} 条路线图 · {summaryStats.milestones} 个里程碑 · 进度{' '}
             {summaryStats.completedTasks}/{summaryStats.totalTasks}
           </span>
@@ -390,7 +393,7 @@ export function RoadmapView({
           <div className="relative w-56">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             />
             <input
               type="search"
@@ -399,16 +402,16 @@ export function RoadmapView({
               placeholder="过滤里程碑、版本、任务、#Issue…"
               className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             />
           </div>
 
           <div
             className="inline-flex items-center rounded-md border p-0.5 text-xs"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             role="group"
             aria-label="路线图布局切换"
           >
@@ -417,8 +420,8 @@ export function RoadmapView({
               onClick={() => onLayoutChange('split')}
               className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors"
               style={{
-                background: layout === 'split' ? 'var(--ab-accent-soft)' : 'transparent',
-                color: layout === 'split' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                background: layout === 'split' ? 'var(--askify-accent-soft)' : 'transparent',
+                color: layout === 'split' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 fontWeight: layout === 'split' ? 600 : 400,
               }}
               title="左栏大纲 + 右栏工作台（默认，适合阅读里程碑文档与任务详情）"
@@ -431,8 +434,8 @@ export function RoadmapView({
               onClick={() => onLayoutChange('board')}
               className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors"
               style={{
-                background: layout === 'board' ? 'var(--ab-accent-soft)' : 'transparent',
-                color: layout === 'board' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                background: layout === 'board' ? 'var(--askify-accent-soft)' : 'transparent',
+                color: layout === 'board' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 fontWeight: layout === 'board' ? 600 : 400,
               }}
               title="横向多列里程碑看板（适合跨版本一览全局分布）"
@@ -447,10 +450,10 @@ export function RoadmapView({
       {/* 无匹配结果兜底 */}
       {filteredRoadmaps.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
-          <div className="text-sm font-medium" style={{ color: 'var(--ab-text)' }}>
+          <div className="text-sm font-medium" style={{ color: 'var(--askify-text)' }}>
             没有匹配当前筛选条件的里程碑
           </div>
-          <p className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+          <p className="text-xs" style={{ color: 'var(--askify-muted)' }}>
             可尝试放宽关键词，或重新开启「含已交付基线」查看历史版本。
           </p>
           {hasFilters && (
@@ -463,9 +466,9 @@ export function RoadmapView({
               }}
               className="inline-flex items-center gap-1 rounded-md border px-3 py-1 text-xs transition-opacity hover:opacity-85"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-accent)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-accent)',
               }}
             >
               <X className="h-3 w-3" />
@@ -479,9 +482,9 @@ export function RoadmapView({
           {/* 左栏里程碑大纲 */}
           <aside
             className="max-h-64 shrink-0 overflow-y-auto border-b lg:max-h-none lg:w-[300px] lg:border-b-0 lg:border-r xl:w-[332px]"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
           >
-            <div className="divide-y" style={{ borderColor: 'var(--ab-border)' }}>
+            <div className="divide-y" style={{ borderColor: 'var(--askify-border)' }}>
               {filteredRoadmaps.map((rm) => {
                 const rmKey = getRoadmapUniqueKey(rm)
                 const rmPct = calcProgressPercent(rm.completed_tasks, rm.total_tasks)
@@ -494,9 +497,9 @@ export function RoadmapView({
                           <span
                             className="font-mono-tabular inline-flex max-w-[140px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.7rem]"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-muted)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-muted)',
                             }}
                           >
                             <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
@@ -507,7 +510,7 @@ export function RoadmapView({
                       <div className="mt-1.5 flex items-start justify-between gap-2">
                         <div
                           className="text-[0.86rem] font-semibold leading-snug"
-                          style={{ color: 'var(--ab-text)' }}
+                          style={{ color: 'var(--askify-text)' }}
                         >
                           {rm.title}
                         </div>
@@ -518,9 +521,9 @@ export function RoadmapView({
                             title="打开完整 roadmap.md"
                             className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-opacity hover:opacity-85"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-accent)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-accent)',
                             }}
                           >
                             <BookOpen className="h-3 w-3" />
@@ -530,19 +533,20 @@ export function RoadmapView({
                       <div className="mt-1.5 flex items-center gap-2">
                         <div
                           className="h-1 flex-1 overflow-hidden rounded-full"
-                          style={{ background: 'var(--ab-border)' }}
+                          style={{ background: 'var(--askify-border)' }}
                         >
                           <div
                             className="h-full rounded-full"
                             style={{
                               width: `${rmPct}%`,
-                              background: rmPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
+                              background:
+                                rmPct === 100 ? 'var(--askify-positive)' : 'var(--askify-accent)',
                             }}
                           />
                         </div>
                         <span
                           className="font-mono-tabular text-[0.72rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {rm.completed_tasks}/{rm.total_tasks} ({rmPct}%)
                         </span>
@@ -561,8 +565,8 @@ export function RoadmapView({
                             onClick={() => setSelectedRef({ rmKey, msId: ms.id })}
                             className="flex w-full flex-col gap-1 rounded-lg border px-2.5 py-2 text-left transition-colors"
                             style={{
-                              borderColor: active ? 'var(--ab-accent)' : 'transparent',
-                              background: active ? 'var(--ab-surface)' : 'transparent',
+                              borderColor: active ? 'var(--askify-accent)' : 'transparent',
+                              background: active ? 'var(--askify-surface)' : 'transparent',
                             }}
                           >
                             <div className="flex items-start justify-between gap-1.5">
@@ -573,9 +577,11 @@ export function RoadmapView({
                                       className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.7rem] font-semibold"
                                       style={{
                                         background: active
-                                          ? 'var(--ab-accent-soft)'
-                                          : 'var(--ab-surface)',
-                                        color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                                          ? 'var(--askify-accent-soft)'
+                                          : 'var(--askify-surface)',
+                                        color: active
+                                          ? 'var(--askify-accent)'
+                                          : 'var(--askify-text)',
                                       }}
                                     >
                                       {ms.target_version}
@@ -585,8 +591,8 @@ export function RoadmapView({
                                     <span
                                       className="rounded px-1 py-0.5 text-[0.68rem]"
                                       style={{
-                                        background: 'var(--ab-surface)',
-                                        color: 'var(--ab-muted)',
+                                        background: 'var(--askify-surface)',
+                                        color: 'var(--askify-muted)',
                                       }}
                                     >
                                       只读基线
@@ -597,7 +603,7 @@ export function RoadmapView({
                                     ms.checkpoint === 'required') && (
                                     <span
                                       title="含阶段验收门禁（checkpoint: review）"
-                                      style={{ color: 'var(--ab-warning)' }}
+                                      style={{ color: 'var(--askify-warning)' }}
                                     >
                                       <Flag className="h-3 w-3" />
                                     </span>
@@ -605,7 +611,7 @@ export function RoadmapView({
                                 </div>
                                 <div
                                   className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug"
-                                  style={{ color: 'var(--ab-text)' }}
+                                  style={{ color: 'var(--askify-text)' }}
                                 >
                                   {ms.title}
                                 </div>
@@ -622,20 +628,22 @@ export function RoadmapView({
                               <div className="flex items-center gap-1.5">
                                 <div
                                   className="h-1 w-14 overflow-hidden rounded-full"
-                                  style={{ background: 'var(--ab-border)' }}
+                                  style={{ background: 'var(--askify-border)' }}
                                 >
                                   <div
                                     className="h-full rounded-full"
                                     style={{
                                       width: `${msPct}%`,
                                       background:
-                                        msPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
+                                        msPct === 100
+                                          ? 'var(--askify-positive)'
+                                          : 'var(--askify-accent)',
                                     }}
                                   />
                                 </div>
                                 <span
                                   className="font-mono-tabular text-[0.72rem]"
-                                  style={{ color: 'var(--ab-muted)' }}
+                                  style={{ color: 'var(--askify-muted)' }}
                                 >
                                   {ms.completed_tasks}/{ms.total_tasks}
                                 </span>
@@ -669,22 +677,22 @@ export function RoadmapView({
                       <section
                         className="rounded-xl border p-4"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
                         }}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs">
                               {renderSourceChip(rm)}
-                              <span style={{ color: 'var(--ab-muted)' }}>{rm.title}</span>
+                              <span style={{ color: 'var(--askify-muted)' }}>{rm.title}</span>
                               {rm.naming && (
                                 <span
                                   className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
                                   style={{
-                                    borderColor: 'var(--ab-border)',
-                                    background: 'var(--ab-raised)',
-                                    color: 'var(--ab-muted)',
+                                    borderColor: 'var(--askify-border)',
+                                    background: 'var(--askify-raised)',
+                                    color: 'var(--askify-muted)',
                                   }}
                                 >
                                   naming: {rm.naming}
@@ -694,9 +702,9 @@ export function RoadmapView({
                                 <span
                                   className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.72rem]"
                                   style={{
-                                    borderColor: 'var(--ab-border)',
-                                    background: 'var(--ab-raised)',
-                                    color: 'var(--ab-accent)',
+                                    borderColor: 'var(--askify-border)',
+                                    background: 'var(--askify-raised)',
+                                    color: 'var(--askify-accent)',
                                   }}
                                 >
                                   <FolderGit2 className="h-2.5 w-2.5" />
@@ -710,8 +718,8 @@ export function RoadmapView({
                                 <span
                                   className="font-mono-tabular rounded-md px-2 py-0.5 text-xs font-semibold"
                                   style={{
-                                    background: 'var(--ab-accent-soft)',
-                                    color: 'var(--ab-accent)',
+                                    background: 'var(--askify-accent-soft)',
+                                    color: 'var(--askify-accent)',
                                   }}
                                 >
                                   {ms.target_version}
@@ -719,7 +727,7 @@ export function RoadmapView({
                               )}
                               <h2
                                 className="text-base font-semibold leading-snug"
-                                style={{ color: 'var(--ab-text)' }}
+                                style={{ color: 'var(--askify-text)' }}
                               >
                                 {ms.title}
                               </h2>
@@ -733,9 +741,9 @@ export function RoadmapView({
                                 <span
                                   className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.72rem]"
                                   style={{
-                                    borderColor: 'var(--ab-border)',
-                                    background: 'var(--ab-raised)',
-                                    color: 'var(--ab-muted)',
+                                    borderColor: 'var(--askify-border)',
+                                    background: 'var(--askify-raised)',
+                                    color: 'var(--askify-muted)',
                                   }}
                                 >
                                   <Archive className="h-2.5 w-2.5" />
@@ -748,8 +756,8 @@ export function RoadmapView({
                                 <span
                                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-medium"
                                   style={{
-                                    background: 'var(--ab-warning-bg)',
-                                    color: 'var(--ab-warning)',
+                                    background: 'var(--askify-warning-bg)',
+                                    color: 'var(--askify-warning)',
                                   }}
                                 >
                                   <Flag className="h-2.5 w-2.5" />
@@ -760,9 +768,9 @@ export function RoadmapView({
                                 <span
                                   className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.72rem]"
                                   style={{
-                                    borderColor: 'var(--ab-border)',
-                                    background: 'var(--ab-raised)',
-                                    color: 'var(--ab-muted)',
+                                    borderColor: 'var(--askify-border)',
+                                    background: 'var(--askify-raised)',
+                                    color: 'var(--askify-muted)',
                                   }}
                                 >
                                   <Calendar className="h-2.5 w-2.5" />
@@ -778,9 +786,9 @@ export function RoadmapView({
                               onClick={() => onJumpToMilestoneTasks(rm, ms)}
                               className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity hover:opacity-85"
                               style={{
-                                borderColor: 'var(--ab-accent)',
-                                background: 'var(--ab-accent-soft)',
-                                color: 'var(--ab-accent)',
+                                borderColor: 'var(--askify-accent)',
+                                background: 'var(--askify-accent-soft)',
+                                color: 'var(--askify-accent)',
                               }}
                               title="切换到任务看板并自动按此里程碑筛选"
                             >
@@ -793,9 +801,9 @@ export function RoadmapView({
                                 onClick={() => onOpenRoadmapDoc(rm)}
                                 className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                                 style={{
-                                  borderColor: 'var(--ab-control)',
-                                  background: 'var(--ab-surface)',
-                                  color: 'var(--ab-text)',
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-surface)',
+                                  color: 'var(--askify-text)',
                                 }}
                               >
                                 <BookOpen className="h-3.5 w-3.5" />
@@ -809,16 +817,19 @@ export function RoadmapView({
                         {/* 进度条与统计 */}
                         <div className="mt-3 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="font-mono-tabular" style={{ color: 'var(--ab-text)' }}>
+                            <span
+                              className="font-mono-tabular"
+                              style={{ color: 'var(--askify-text)' }}
+                            >
                               完成进度：<strong>{ms.completed_tasks}</strong> / {ms.total_tasks} (
                               {msPct}%)
                             </span>
                             <div
                               className="font-mono-tabular flex flex-wrap items-center gap-3 text-[0.79rem]"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {ms.in_progress_tasks > 0 && (
-                                <span style={{ color: 'var(--ab-accent)' }}>
+                                <span style={{ color: 'var(--askify-accent)' }}>
                                   进行中 {ms.in_progress_tasks}
                                 </span>
                               )}
@@ -828,14 +839,14 @@ export function RoadmapView({
                           </div>
                           <div
                             className="h-1.5 w-full overflow-hidden rounded-full"
-                            style={{ background: 'var(--ab-border)' }}
+                            style={{ background: 'var(--askify-border)' }}
                           >
                             <div
                               className="h-full rounded-full transition-[width] duration-200"
                               style={{
                                 width: `${msPct}%`,
                                 background:
-                                  msPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
+                                  msPct === 100 ? 'var(--askify-positive)' : 'var(--askify-accent)',
                               }}
                             />
                           </div>
@@ -845,16 +856,16 @@ export function RoadmapView({
                           <div
                             className="mt-3 rounded-lg border px-3 py-2 text-xs leading-relaxed"
                             style={{
-                              borderColor: 'var(--ab-rule)',
-                              background: 'var(--ab-raised)',
-                              color: 'var(--ab-text)',
+                              borderColor: 'var(--askify-rule)',
+                              background: 'var(--askify-raised)',
+                              color: 'var(--askify-text)',
                             }}
                           >
                             {ms.acceptance && (
                               <div>
                                 <span
                                   className="mr-1.5 font-semibold"
-                                  style={{ color: 'var(--ab-muted)' }}
+                                  style={{ color: 'var(--askify-muted)' }}
                                 >
                                   验收标准：
                                 </span>
@@ -873,9 +884,9 @@ export function RoadmapView({
                         <div
                           className="flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
                           style={{
-                            borderColor: 'var(--ab-warning)',
-                            background: 'var(--ab-warning-bg)',
-                            color: 'var(--ab-warning)',
+                            borderColor: 'var(--askify-warning)',
+                            background: 'var(--askify-warning-bg)',
+                            color: 'var(--askify-warning)',
                           }}
                         >
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -893,18 +904,18 @@ export function RoadmapView({
                         <section
                           className="rounded-xl border"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
                           }}
                         >
                           <div
                             className="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs"
                             style={{
-                              borderColor: 'var(--ab-rule)',
-                              background: 'var(--ab-raised)',
+                              borderColor: 'var(--askify-rule)',
+                              background: 'var(--askify-raised)',
                             }}
                           >
-                            <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                            <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                               里程碑说明（roadmap.md · ## {ms.id}）
                             </span>
                             {rm.doc_path && (
@@ -912,7 +923,7 @@ export function RoadmapView({
                                 type="button"
                                 onClick={() => onOpenRoadmapDoc(rm)}
                                 className="text-[0.78rem] transition-opacity hover:opacity-80"
-                                style={{ color: 'var(--ab-accent)' }}
+                                style={{ color: 'var(--askify-accent)' }}
                               >
                                 在抽屉展开全文 →
                               </button>
@@ -928,18 +939,18 @@ export function RoadmapView({
                       <section
                         className="rounded-xl border"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
                         }}
                       >
                         <div
                           className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs"
-                          style={{ borderColor: 'var(--ab-rule)' }}
+                          style={{ borderColor: 'var(--askify-rule)' }}
                         >
-                          <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                          <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                             关联任务（{tasks.length}）
                           </span>
-                          <span style={{ color: 'var(--ab-muted)' }}>
+                          <span style={{ color: 'var(--askify-muted)' }}>
                             点击任意任务或文档芯片在右侧抽屉查看全文
                           </span>
                         </div>
@@ -947,12 +958,12 @@ export function RoadmapView({
                         {tasks.length === 0 ? (
                           <div
                             className="py-10 text-center text-xs"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             该里程碑下暂无可展示的匹配任务
                           </div>
                         ) : (
-                          <div className="divide-y" style={{ borderColor: 'var(--ab-rule)' }}>
+                          <div className="divide-y" style={{ borderColor: 'var(--askify-rule)' }}>
                             {tasks.map((task) => {
                               const taskKey = getTaskUniqueKey(task)
                               const selected = Boolean(activeTaskKey && activeTaskKey === taskKey)
@@ -964,7 +975,9 @@ export function RoadmapView({
                                   onClick={() => onOpenTask(task)}
                                   className="cursor-pointer space-y-1.5 px-4 py-3 transition-colors hover:opacity-95"
                                   style={{
-                                    background: selected ? 'var(--ab-accent-soft)' : 'transparent',
+                                    background: selected
+                                      ? 'var(--askify-accent-soft)'
+                                      : 'transparent',
                                   }}
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -983,12 +996,12 @@ export function RoadmapView({
                                         <span
                                           className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem] font-semibold"
                                           style={{
-                                            borderColor: 'var(--ab-border)',
-                                            background: 'var(--ab-raised)',
+                                            borderColor: 'var(--askify-border)',
+                                            background: 'var(--askify-raised)',
                                             color:
                                               task.priority === 'P0'
-                                                ? 'var(--ab-negative)'
-                                                : 'var(--ab-text)',
+                                                ? 'var(--askify-negative)'
+                                                : 'var(--askify-text)',
                                           }}
                                         >
                                           {task.priority}
@@ -998,9 +1011,9 @@ export function RoadmapView({
                                         <span
                                           className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.72rem]"
                                           style={{
-                                            borderColor: 'var(--ab-border)',
-                                            background: 'var(--ab-raised)',
-                                            color: 'var(--ab-muted)',
+                                            borderColor: 'var(--askify-border)',
+                                            background: 'var(--askify-raised)',
+                                            color: 'var(--askify-muted)',
                                           }}
                                         >
                                           <Archive className="h-2.5 w-2.5" />
@@ -1014,8 +1027,8 @@ export function RoadmapView({
                                           title="任务级验收门禁（checkpoint: review）"
                                           className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[0.72rem]"
                                           style={{
-                                            background: 'var(--ab-warning-bg)',
-                                            color: 'var(--ab-warning)',
+                                            background: 'var(--askify-warning-bg)',
+                                            color: 'var(--askify-warning)',
                                           }}
                                         >
                                           <Flag className="h-2.5 w-2.5" />
@@ -1025,21 +1038,21 @@ export function RoadmapView({
                                       {task.external_id && (
                                         <span
                                           className="font-mono-tabular text-xs"
-                                          style={{ color: 'var(--ab-muted)' }}
+                                          style={{ color: 'var(--askify-muted)' }}
                                         >
                                           {task.external_id}
                                         </span>
                                       )}
                                       <span
                                         className="text-[0.94rem] font-medium"
-                                        style={{ color: 'var(--ab-text)' }}
+                                        style={{ color: 'var(--askify-text)' }}
                                       >
                                         {task.title}
                                       </span>
                                     </div>
                                     <span
                                       className="font-mono-tabular text-[0.76rem]"
-                                      style={{ color: 'var(--ab-muted)' }}
+                                      style={{ color: 'var(--askify-muted)' }}
                                     >
                                       {formatTaskTimestamp(
                                         task.completed_at || task.updated_at || task.created_at,
@@ -1050,7 +1063,7 @@ export function RoadmapView({
                                   {task.description && (
                                     <p
                                       className="line-clamp-2 text-xs leading-relaxed"
-                                      style={{ color: 'var(--ab-muted)' }}
+                                      style={{ color: 'var(--askify-muted)' }}
                                     >
                                       {task.description}
                                     </p>
@@ -1059,14 +1072,14 @@ export function RoadmapView({
                                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[0.75rem]">
                                     <span
                                       className="font-mono-tabular"
-                                      style={{ color: 'var(--ab-muted)' }}
+                                      style={{ color: 'var(--askify-muted)' }}
                                     >
                                       {task.external_id || task.dir_name}
                                     </span>
                                     {task.assignee && (
                                       <span
                                         className="font-mono-tabular"
-                                        style={{ color: 'var(--ab-muted)' }}
+                                        style={{ color: 'var(--askify-muted)' }}
                                       >
                                         @{task.assignee}
                                       </span>
@@ -1076,9 +1089,9 @@ export function RoadmapView({
                                         key={lb}
                                         className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[0.72rem]"
                                         style={{
-                                          borderColor: 'var(--ab-border)',
-                                          background: 'var(--ab-raised)',
-                                          color: 'var(--ab-text)',
+                                          borderColor: 'var(--askify-border)',
+                                          background: 'var(--askify-raised)',
+                                          color: 'var(--askify-text)',
                                         }}
                                       >
                                         <Tag className="h-2.5 w-2.5 opacity-70" />
@@ -1093,9 +1106,9 @@ export function RoadmapView({
                                         onClick={(e) => e.stopPropagation()}
                                         className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-opacity hover:opacity-85"
                                         style={{
-                                          borderColor: 'var(--ab-control)',
-                                          background: 'var(--ab-surface)',
-                                          color: 'var(--ab-accent)',
+                                          borderColor: 'var(--askify-control)',
+                                          background: 'var(--askify-surface)',
+                                          color: 'var(--askify-accent)',
                                         }}
                                       >
                                         <ExternalLink className="h-2.5 w-2.5" />
@@ -1112,9 +1125,9 @@ export function RoadmapView({
                                         }}
                                         className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-opacity hover:opacity-85"
                                         style={{
-                                          borderColor: 'var(--ab-control)',
-                                          background: 'var(--ab-surface)',
-                                          color: 'var(--ab-text)',
+                                          borderColor: 'var(--askify-control)',
+                                          background: 'var(--askify-surface)',
+                                          color: 'var(--askify-text)',
                                         }}
                                       >
                                         <FileText className="h-2.5 w-2.5" />
@@ -1137,7 +1150,7 @@ export function RoadmapView({
             ) : (
               <div
                 className="flex h-full items-center justify-center text-xs"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 请从左侧选择一个里程碑查看详情
               </div>
@@ -1150,9 +1163,9 @@ export function RoadmapView({
           {filteredRoadmaps.length > 1 && (
             <div
               className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2 text-xs"
-              style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-surface)' }}
+              style={{ borderColor: 'var(--askify-rule)', background: 'var(--askify-surface)' }}
             >
-              <span style={{ color: 'var(--ab-muted)' }}>切换路线图：</span>
+              <span style={{ color: 'var(--askify-muted)' }}>切换路线图：</span>
               {filteredRoadmaps.map((rm) => {
                 const rmKey = getRoadmapUniqueKey(rm)
                 const active = boardActiveRoadmap
@@ -1165,9 +1178,9 @@ export function RoadmapView({
                     onClick={() => setBoardRoadmapKey(rmKey)}
                     className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors"
                     style={{
-                      borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                      background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                      borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                      background: active ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+                      color: active ? 'var(--askify-accent)' : 'var(--askify-text)',
                       fontWeight: active ? 600 : 400,
                     }}
                   >
@@ -1187,8 +1200,8 @@ export function RoadmapView({
               <div
                 className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-surface)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
                 }}
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -1198,21 +1211,21 @@ export function RoadmapView({
                       <span
                         className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.72rem]"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-raised)',
-                          color: 'var(--ab-accent)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-accent)',
                         }}
                       >
                         <FolderGit2 className="h-2.5 w-2.5" />
                         <span>{boardActiveRoadmap.workspace_name}</span>
                       </span>
                     )}
-                    <h2 className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    <h2 className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
                       {boardActiveRoadmap.title}
                     </h2>
                     <span
                       className="font-mono-tabular text-xs"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       {boardActiveRoadmap.completed_tasks}/{boardActiveRoadmap.total_tasks} (
                       {calcProgressPercent(
@@ -1223,7 +1236,7 @@ export function RoadmapView({
                     </span>
                   </div>
                   {boardActiveRoadmap.description && (
-                    <p className="line-clamp-1 text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    <p className="line-clamp-1 text-xs" style={{ color: 'var(--askify-muted)' }}>
                       {boardActiveRoadmap.description}
                     </p>
                   )}
@@ -1236,9 +1249,9 @@ export function RoadmapView({
                       onClick={() => onOpenRoadmapDoc(boardActiveRoadmap)}
                       className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     >
                       <BookOpen className="h-3.5 w-3.5" />
@@ -1265,16 +1278,16 @@ export function RoadmapView({
                       key={ms.id}
                       className="flex max-h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-xl border xl:w-[348px]"
                       style={{
-                        borderColor: 'var(--ab-border)',
-                        background: 'var(--ab-raised)',
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-raised)',
                       }}
                     >
                       {/* 列头 */}
                       <div
                         className="shrink-0 space-y-2 border-b p-3"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
                         }}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -1283,8 +1296,8 @@ export function RoadmapView({
                               <span
                                 className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
                                 style={{
-                                  background: 'var(--ab-accent-soft)',
-                                  color: 'var(--ab-accent)',
+                                  background: 'var(--askify-accent-soft)',
+                                  color: 'var(--askify-accent)',
                                 }}
                               >
                                 {ms.target_version}
@@ -1300,8 +1313,8 @@ export function RoadmapView({
                               <span
                                 className="rounded px-1.5 py-0.5 text-[0.7rem]"
                                 style={{
-                                  background: 'var(--ab-raised)',
-                                  color: 'var(--ab-muted)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-muted)',
                                 }}
                               >
                                 只读基线
@@ -1310,7 +1323,7 @@ export function RoadmapView({
                             {(ms.effective_checkpoint === 'required' ||
                               ms.checkpoint === 'review' ||
                               ms.checkpoint === 'required') && (
-                              <span title="阶段验收门禁" style={{ color: 'var(--ab-warning)' }}>
+                              <span title="阶段验收门禁" style={{ color: 'var(--askify-warning)' }}>
                                 <Flag className="h-3 w-3" />
                               </span>
                             )}
@@ -1322,9 +1335,9 @@ export function RoadmapView({
                             title="在任务看板中按此里程碑筛选"
                             className="inline-flex shrink-0 items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.72rem] transition-opacity hover:opacity-85"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-raised)',
-                              color: 'var(--ab-accent)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-raised)',
+                              color: 'var(--askify-accent)',
                             }}
                           >
                             <span>看板</span>
@@ -1334,7 +1347,7 @@ export function RoadmapView({
 
                         <div
                           className="text-[0.9rem] font-semibold leading-snug"
-                          style={{ color: 'var(--ab-text)' }}
+                          style={{ color: 'var(--askify-text)' }}
                         >
                           {ms.title}
                         </div>
@@ -1342,20 +1355,20 @@ export function RoadmapView({
                         <div className="flex items-center gap-2">
                           <div
                             className="h-1 flex-1 overflow-hidden rounded-full"
-                            style={{ background: 'var(--ab-border)' }}
+                            style={{ background: 'var(--askify-border)' }}
                           >
                             <div
                               className="h-full rounded-full"
                               style={{
                                 width: `${msPct}%`,
                                 background:
-                                  msPct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)',
+                                  msPct === 100 ? 'var(--askify-positive)' : 'var(--askify-accent)',
                               }}
                             />
                           </div>
                           <span
                             className="font-mono-tabular text-[0.74rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {ms.completed_tasks}/{ms.total_tasks} ({msPct}%)
                           </span>
@@ -1372,7 +1385,7 @@ export function RoadmapView({
                                 }))
                               }
                               className="inline-flex items-center gap-1 text-[0.75rem] transition-opacity hover:opacity-80"
-                              style={{ color: 'var(--ab-accent)' }}
+                              style={{ color: 'var(--askify-accent)' }}
                             >
                               {noteExpanded ? (
                                 <ChevronDown className="h-3 w-3" />
@@ -1387,14 +1400,14 @@ export function RoadmapView({
                               <div
                                 className="mt-2 max-h-48 space-y-1.5 overflow-y-auto rounded-lg border p-2 text-xs leading-relaxed"
                                 style={{
-                                  borderColor: 'var(--ab-rule)',
-                                  background: 'var(--ab-raised)',
-                                  color: 'var(--ab-text)',
+                                  borderColor: 'var(--askify-rule)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
                                 }}
                               >
                                 {ms.acceptance && (
                                   <div>
-                                    <strong style={{ color: 'var(--ab-muted)' }}>验收：</strong>
+                                    <strong style={{ color: 'var(--askify-muted)' }}>验收：</strong>
                                     {ms.acceptance}
                                   </div>
                                 )}
@@ -1415,7 +1428,7 @@ export function RoadmapView({
                         {tasks.length === 0 ? (
                           <div
                             className="py-6 text-center text-xs"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             暂无关联任务
                           </div>
@@ -1430,10 +1443,12 @@ export function RoadmapView({
                                 onClick={() => onOpenTask(task)}
                                 className="cursor-pointer rounded-lg border p-2.5 transition-colors hover:opacity-95"
                                 style={{
-                                  borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  borderColor: selected
+                                    ? 'var(--askify-accent)'
+                                    : 'var(--askify-border)',
                                   background: selected
-                                    ? 'var(--ab-accent-soft)'
-                                    : 'var(--ab-surface)',
+                                    ? 'var(--askify-accent-soft)'
+                                    : 'var(--askify-surface)',
                                 }}
                               >
                                 <div className="flex items-start justify-between gap-2">
@@ -1441,14 +1456,14 @@ export function RoadmapView({
                                     {task.external_id && (
                                       <div
                                         className="font-mono-tabular mb-0.5 truncate text-[0.72rem]"
-                                        style={{ color: 'var(--ab-muted)' }}
+                                        style={{ color: 'var(--askify-muted)' }}
                                       >
                                         {task.external_id}
                                       </div>
                                     )}
                                     <div
                                       className="text-[0.86rem] font-medium leading-snug"
-                                      style={{ color: 'var(--ab-text)' }}
+                                      style={{ color: 'var(--askify-text)' }}
                                     >
                                       {task.title}
                                     </div>
@@ -1457,12 +1472,12 @@ export function RoadmapView({
                                     <span
                                       className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[0.7rem] font-semibold"
                                       style={{
-                                        borderColor: 'var(--ab-border)',
-                                        background: 'var(--ab-raised)',
+                                        borderColor: 'var(--askify-border)',
+                                        background: 'var(--askify-raised)',
                                         color:
                                           task.priority === 'P0'
-                                            ? 'var(--ab-negative)'
-                                            : 'var(--ab-text)',
+                                            ? 'var(--askify-negative)'
+                                            : 'var(--askify-text)',
                                       }}
                                     >
                                       {task.priority}
@@ -1482,8 +1497,8 @@ export function RoadmapView({
                                     <span
                                       className="rounded px-1.5 py-0.5"
                                       style={{
-                                        background: 'var(--ab-raised)',
-                                        color: 'var(--ab-muted)',
+                                        background: 'var(--askify-raised)',
+                                        color: 'var(--askify-muted)',
                                       }}
                                     >
                                       归档
@@ -1495,8 +1510,8 @@ export function RoadmapView({
                                     <span
                                       className="inline-flex items-center gap-0.5 rounded px-1 py-0.5"
                                       style={{
-                                        background: 'var(--ab-warning-bg)',
-                                        color: 'var(--ab-warning)',
+                                        background: 'var(--askify-warning-bg)',
+                                        color: 'var(--askify-warning)',
                                       }}
                                       title="任务级验收门禁"
                                     >
@@ -1508,9 +1523,9 @@ export function RoadmapView({
                                       key={lb}
                                       className="max-w-[110px] truncate rounded-full border px-1.5 py-0.5"
                                       style={{
-                                        borderColor: 'var(--ab-border)',
-                                        background: 'var(--ab-raised)',
-                                        color: 'var(--ab-muted)',
+                                        borderColor: 'var(--askify-border)',
+                                        background: 'var(--askify-raised)',
+                                        color: 'var(--askify-muted)',
                                       }}
                                     >
                                       {lb}
@@ -1526,9 +1541,9 @@ export function RoadmapView({
                           <div
                             className="rounded-lg border px-2.5 py-1.5 text-[0.72rem]"
                             style={{
-                              borderColor: 'var(--ab-warning)',
-                              background: 'var(--ab-warning-bg)',
-                              color: 'var(--ab-warning)',
+                              borderColor: 'var(--askify-warning)',
+                              background: 'var(--askify-warning-bg)',
+                              color: 'var(--askify-warning)',
                             }}
                           >
                             缺失引用：{missing.join(', ')}

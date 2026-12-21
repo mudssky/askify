@@ -206,14 +206,14 @@ export function BuiltinCreateModal({
     >
       <div
         className="w-full max-w-lg overflow-hidden rounded-xl border shadow-2xl"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div
           className="flex items-center justify-between border-b px-4 py-3"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
             {modalTitle}
           </h3>
           <button
@@ -222,9 +222,9 @@ export function BuiltinCreateModal({
             aria-label="关闭弹窗"
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-muted)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-muted)',
             }}
           >
             <X className="h-4 w-4" />
@@ -237,7 +237,7 @@ export function BuiltinCreateModal({
         >
           {mode !== 'workspace' && (
             <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                 所属内置项目
               </div>
               <select
@@ -250,9 +250,9 @@ export function BuiltinCreateModal({
                 required
                 className="w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               >
                 <option value="">请选择内置项目…</option>
@@ -267,7 +267,7 @@ export function BuiltinCreateModal({
 
           {(mode === 'workspace' || mode === 'roadmap' || mode === 'milestone') && (
             <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                 Slug ID（小写字母、数字、`-` / `_`）
               </div>
               <input
@@ -284,9 +284,9 @@ export function BuiltinCreateModal({
                 }
                 className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               />
             </div>
@@ -294,7 +294,7 @@ export function BuiltinCreateModal({
 
           {mode === 'milestone' && (
             <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                 所属路线图
               </div>
               <select
@@ -303,9 +303,9 @@ export function BuiltinCreateModal({
                 required
                 className="w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               >
                 <option value="">请选择路线图…</option>
@@ -319,7 +319,7 @@ export function BuiltinCreateModal({
           )}
 
           <div className="space-y-1">
-            <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+            <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
               {mode === 'workspace' ? '显示名称（可选，默认同 ID）' : '标题'}
             </div>
             <input
@@ -338,9 +338,9 @@ export function BuiltinCreateModal({
               }
               className="w-full rounded-md border px-2.5 py-1.5 text-xs"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             />
           </div>
@@ -348,7 +348,7 @@ export function BuiltinCreateModal({
           {mode === 'roadmap' && (
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                   默认检查点策略
                 </div>
                 <select
@@ -356,9 +356,9 @@ export function BuiltinCreateModal({
                   onChange={(e) => setPolicy(e.target.value)}
                   className="w-full rounded-md border px-2 py-1.5 text-xs"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   {CHECKPOINT_POLICY_OPTIONS.map((opt) => (
@@ -369,7 +369,7 @@ export function BuiltinCreateModal({
                 </select>
               </div>
               <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                   命名维度
                 </div>
                 <select
@@ -377,9 +377,9 @@ export function BuiltinCreateModal({
                   onChange={(e) => setNaming(e.target.value)}
                   className="w-full rounded-md border px-2 py-1.5 text-xs"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   <option value="version">版本号 (version)</option>
@@ -394,7 +394,7 @@ export function BuiltinCreateModal({
             <>
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                     目标版本
                   </div>
                   <input
@@ -404,14 +404,14 @@ export function BuiltinCreateModal({
                     placeholder="v0.1.0"
                     className="font-mono-tabular w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                     目标日期
                   </div>
                   <input
@@ -420,14 +420,14 @@ export function BuiltinCreateModal({
                     onChange={(e) => setDueDate(e.target.value)}
                     className="font-mono-tabular w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                     检查点覆盖
                   </div>
                   <select
@@ -435,9 +435,9 @@ export function BuiltinCreateModal({
                     onChange={(e) => setCheckpoint(e.target.value)}
                     className="w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
@@ -449,7 +449,7 @@ export function BuiltinCreateModal({
                 </div>
               </div>
               <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                   验收标准（可选）
                 </div>
                 <input
@@ -459,9 +459,9 @@ export function BuiltinCreateModal({
                   placeholder="例如：核心流程 E2E 通过且线上无 P0 告警"
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 />
               </div>
@@ -472,7 +472,7 @@ export function BuiltinCreateModal({
             <>
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                     状态
                   </div>
                   <select
@@ -480,9 +480,9 @@ export function BuiltinCreateModal({
                     onChange={(e) => setStatus(e.target.value)}
                     className="w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     {BUILTIN_STATUS_OPTIONS.map((opt) => (
@@ -493,7 +493,7 @@ export function BuiltinCreateModal({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                     优先级
                   </div>
                   <select
@@ -501,9 +501,9 @@ export function BuiltinCreateModal({
                     onChange={(e) => setPriority(e.target.value)}
                     className="w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     {PRIORITY_OPTIONS.map((p) => (
@@ -514,7 +514,7 @@ export function BuiltinCreateModal({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                     检查点
                   </div>
                   <select
@@ -522,9 +522,9 @@ export function BuiltinCreateModal({
                     onChange={(e) => setCheckpoint(e.target.value)}
                     className="w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
@@ -539,7 +539,7 @@ export function BuiltinCreateModal({
               {wsRoadmaps.length > 0 && (
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                    <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                       关联路线图（可选）
                     </div>
                     <select
@@ -550,9 +550,9 @@ export function BuiltinCreateModal({
                       }}
                       className="w-full rounded-md border px-2 py-1.5 text-xs"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     >
                       <option value="">不关联路线图</option>
@@ -564,7 +564,7 @@ export function BuiltinCreateModal({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                    <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                       关联里程碑（可选）
                     </div>
                     <select
@@ -573,9 +573,9 @@ export function BuiltinCreateModal({
                       disabled={!roadmapId}
                       className="w-full rounded-md border px-2 py-1.5 text-xs disabled:opacity-50"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     >
                       <option value="">不关联里程碑</option>
@@ -590,7 +590,7 @@ export function BuiltinCreateModal({
               )}
 
               <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                   标签（逗号分隔，可选）
                 </div>
                 <input
@@ -600,9 +600,9 @@ export function BuiltinCreateModal({
                   placeholder="backend, api, mvp"
                   className="w-full rounded-md border px-2.5 py-1.5 text-xs"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 />
               </div>
@@ -610,7 +610,7 @@ export function BuiltinCreateModal({
           )}
 
           <div className="space-y-1">
-            <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+            <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
               简介（可选）
             </div>
             <textarea
@@ -620,16 +620,16 @@ export function BuiltinCreateModal({
               placeholder="简要说明背景与目标…"
               className="w-full rounded-md border px-2.5 py-1.5 text-xs"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             />
           </div>
 
           {mode === 'task' && (
             <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--ab-text)' }}>
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
                 初始 PRD 文档（可选，保存为 prd.md；后续可继续增补 design.md 等多文档）
               </div>
               <textarea
@@ -639,9 +639,9 @@ export function BuiltinCreateModal({
                 placeholder={'# 需求目标\n\n- [ ] 验收项 1'}
                 className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               />
             </div>
@@ -651,9 +651,9 @@ export function BuiltinCreateModal({
             <div
               className="rounded-md border px-3 py-2 text-xs"
               style={{
-                borderColor: 'var(--ab-negative)',
-                background: 'var(--ab-negative-bg)',
-                color: 'var(--ab-negative)',
+                borderColor: 'var(--askify-negative)',
+                background: 'var(--askify-negative-bg)',
+                color: 'var(--askify-negative)',
               }}
             >
               {error}
@@ -666,9 +666,9 @@ export function BuiltinCreateModal({
               onClick={onClose}
               className="rounded-md border px-3 py-1.5 text-xs"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-muted)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
               }}
             >
               取消
@@ -677,7 +677,7 @@ export function BuiltinCreateModal({
               type="submit"
               disabled={submitting}
               className="rounded-md px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-              style={{ background: 'var(--ab-accent)' }}
+              style={{ background: 'var(--askify-accent)' }}
             >
               {submitting ? '保存中…' : '创建'}
             </button>
@@ -782,7 +782,7 @@ export function BuiltinTaskDrawerControls({
   return (
     <div
       className="shrink-0 space-y-2 border-b px-5 py-2.5 text-xs"
-      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+      style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -793,9 +793,9 @@ export function BuiltinTaskDrawerControls({
             onChange={(e) => void patchTask({ status: e.target.value })}
             className="h-7 rounded-md border px-2 text-xs"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
             }}
           >
             {BUILTIN_STATUS_OPTIONS.map((opt) => (
@@ -812,9 +812,9 @@ export function BuiltinTaskDrawerControls({
             onChange={(e) => void patchTask({ priority: e.target.value })}
             className="font-mono-tabular h-7 rounded-md border px-2 text-xs"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
             }}
           >
             {PRIORITY_OPTIONS.map((p) => (
@@ -831,9 +831,9 @@ export function BuiltinTaskDrawerControls({
             onChange={(e) => void patchTask({ checkpoint: e.target.value })}
             className="h-7 rounded-md border px-2 text-xs"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
             }}
           >
             {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
@@ -855,9 +855,9 @@ export function BuiltinTaskDrawerControls({
             }}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
             }}
           >
             <FilePlus2 className="h-3.5 w-3.5" />
@@ -875,9 +875,9 @@ export function BuiltinTaskDrawerControls({
               }}
               className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             >
               <Pencil className="h-3 w-3" />
@@ -893,9 +893,9 @@ export function BuiltinTaskDrawerControls({
               title={`删除文档 ${activeDocName}`}
               className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-muted)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
               }}
             >
               <Trash2 className="h-3 w-3" />
@@ -909,9 +909,9 @@ export function BuiltinTaskDrawerControls({
             onClick={() => void patchTask({ archived: !task.archived })}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-surface)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
             }}
           >
             {task.archived ? (
@@ -929,9 +929,9 @@ export function BuiltinTaskDrawerControls({
             title="删除此内置任务"
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-opacity hover:opacity-85"
             style={{
-              borderColor: 'var(--ab-negative)',
-              background: 'var(--ab-negative-bg)',
-              color: 'var(--ab-negative)',
+              borderColor: 'var(--askify-negative)',
+              background: 'var(--askify-negative-bg)',
+              color: 'var(--askify-negative)',
             }}
           >
             <Trash2 className="h-3 w-3" />
@@ -943,7 +943,7 @@ export function BuiltinTaskDrawerControls({
       {editingDocMode !== 'none' && (
         <div
           className="space-y-2 rounded-lg border p-2.5"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           <div className="flex items-center justify-between gap-2">
             {editingDocMode === 'new' ? (
@@ -954,15 +954,15 @@ export function BuiltinTaskDrawerControls({
                 placeholder="例如：design.md 或 research/notes.md"
                 className="font-mono-tabular flex-1 rounded border px-2 py-1 text-xs"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-raised)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-raised)',
+                  color: 'var(--askify-text)',
                 }}
               />
             ) : (
               <span
                 className="font-mono-tabular text-xs font-medium"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 编辑 {activeDocName}
               </span>
@@ -973,9 +973,9 @@ export function BuiltinTaskDrawerControls({
                 onClick={() => setEditingDocMode('none')}
                 className="rounded border px-2 py-1 text-xs"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-muted)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
                 }}
               >
                 取消
@@ -985,7 +985,7 @@ export function BuiltinTaskDrawerControls({
                 disabled={busy}
                 onClick={() => void handleSaveDoc()}
                 className="inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
-                style={{ background: 'var(--ab-accent)' }}
+                style={{ background: 'var(--askify-accent)' }}
               >
                 <Check className="h-3 w-3" />
                 <span>保存文档</span>
@@ -998,9 +998,9 @@ export function BuiltinTaskDrawerControls({
             onChange={(e) => setDocContentDraft(e.target.value)}
             className="font-mono-tabular w-full rounded border p-2 text-xs leading-relaxed"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-raised)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-text)',
             }}
           />
         </div>
@@ -1010,9 +1010,9 @@ export function BuiltinTaskDrawerControls({
         <div
           className="rounded border px-2.5 py-1.5 text-xs"
           style={{
-            borderColor: 'var(--ab-negative)',
-            background: 'var(--ab-negative-bg)',
-            color: 'var(--ab-negative)',
+            borderColor: 'var(--askify-negative)',
+            background: 'var(--askify-negative-bg)',
+            color: 'var(--askify-negative)',
           }}
         >
           {err}

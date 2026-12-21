@@ -142,25 +142,31 @@ function MermaidLightbox({
       <div
         className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
         style={{
-          background: 'var(--ab-surface)',
-          borderColor: 'var(--ab-border)',
-          color: 'var(--ab-text)',
+          background: 'var(--askify-surface)',
+          borderColor: 'var(--askify-border)',
+          color: 'var(--askify-text)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5">
-          <span className="font-mono-tabular font-semibold" style={{ color: 'var(--ab-accent)' }}>
+          <span
+            className="font-mono-tabular font-semibold"
+            style={{ color: 'var(--askify-accent)' }}
+          >
             Mermaid 大图查看（Pele）
           </span>
           {naturalWidth > 0 && naturalHeight > 0 && (
             <span
               className="font-mono-tabular hidden text-[0.79rem] sm:inline"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               {Math.round(naturalWidth)} × {Math.round(naturalHeight)}
             </span>
           )}
-          <span className="hidden text-[0.79rem] md:inline" style={{ color: 'var(--ab-muted)' }}>
+          <span
+            className="hidden text-[0.79rem] md:inline"
+            style={{ color: 'var(--askify-muted)' }}
+          >
             滚轮缩放 · 拖拽平移 · 双击重置 · Esc 关闭
           </span>
         </div>
@@ -170,7 +176,7 @@ function MermaidLightbox({
             type="button"
             onClick={() => setScale((s) => clampScale(s - 0.25))}
             className="inline-flex h-7 w-7 items-center justify-center rounded border"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             title="缩小 (-)"
           >
             <ZoomOut className="h-3.5 w-3.5" />
@@ -182,7 +188,7 @@ function MermaidLightbox({
             type="button"
             onClick={() => setScale((s) => clampScale(s + 0.25))}
             className="inline-flex h-7 w-7 items-center justify-center rounded border"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             title="放大 (+)"
           >
             <ZoomIn className="h-3.5 w-3.5" />
@@ -191,7 +197,7 @@ function MermaidLightbox({
             type="button"
             onClick={handleReset}
             className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.82rem]"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             title="重置视图 (0)"
           >
             <RotateCcw className="h-3 w-3" />
@@ -201,7 +207,7 @@ function MermaidLightbox({
             type="button"
             onClick={onClose}
             className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.82rem]"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             title="关闭 (Esc)"
           >
             <X className="h-3.5 w-3.5" />
@@ -213,7 +219,7 @@ function MermaidLightbox({
       <div
         className="relative flex flex-1 items-center justify-center overflow-hidden select-none"
         style={{
-          background: 'var(--ab-canvas-well)',
+          background: 'var(--askify-canvas-well)',
           cursor: dragging ? 'grabbing' : 'grab',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -224,10 +230,10 @@ function MermaidLightbox({
         onDoubleClick={handleReset}
       >
         <div
-          className="ab-pele-canvas pele rounded-xl border p-6"
+          className="askify-pele-canvas pele rounded-xl border p-6"
           style={{
-            background: 'var(--ab-surface)',
-            borderColor: 'var(--ab-border)',
+            background: 'var(--askify-surface)',
+            borderColor: 'var(--askify-border)',
             transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
             transformOrigin: 'center center',
             transition: dragging ? 'none' : 'transform 120ms ease-out',
@@ -255,10 +261,10 @@ function MermaidBlock({ code }: { code: string }) {
     const rootStyle =
       typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null
     const sansFont =
-      rootStyle?.getPropertyValue('--ab-font-sans').trim() ||
+      rootStyle?.getPropertyValue('--askify-font-sans').trim() ||
       '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
     const monoFont =
-      rootStyle?.getPropertyValue('--ab-font-mono').trim() ||
+      rootStyle?.getPropertyValue('--askify-font-mono').trim() ||
       '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
     renderAsync(code, {
       responsive: false,
@@ -306,15 +312,15 @@ function MermaidBlock({ code }: { code: string }) {
     <>
       <div
         className="my-3 overflow-hidden rounded-lg border"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[0.79rem]"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
           <span
             className="font-mono-tabular uppercase tracking-wide"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
           >
             mermaid · pele
           </span>
@@ -326,7 +332,7 @@ function MermaidBlock({ code }: { code: string }) {
                   type="button"
                   onClick={() => setInlineScale((s) => clampScale(s - 0.25))}
                   className="inline-flex h-5 w-5 items-center justify-center rounded transition-colors hover:opacity-80"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                   title="缩小图表"
                 >
                   <ZoomOut className="h-3 w-3" />
@@ -335,7 +341,7 @@ function MermaidBlock({ code }: { code: string }) {
                   type="button"
                   onClick={() => setInlineScale(1)}
                   className="font-mono-tabular rounded px-1 py-0.5 text-[0.75rem] transition-colors hover:opacity-80"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                   title="点击重置 100%"
                 >
                   {Math.round(inlineScale * 100)}%
@@ -344,7 +350,7 @@ function MermaidBlock({ code }: { code: string }) {
                   type="button"
                   onClick={() => setInlineScale((s) => clampScale(s + 0.25))}
                   className="inline-flex h-5 w-5 items-center justify-center rounded transition-colors hover:opacity-80"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                   title="放大图表"
                 >
                   <ZoomIn className="h-3 w-3" />
@@ -353,7 +359,7 @@ function MermaidBlock({ code }: { code: string }) {
                   type="button"
                   onClick={() => setLightboxOpen(true)}
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors hover:opacity-80"
-                  style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+                  style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
                   title="全屏灯箱放大（支持滚轮缩放与拖拽平移）"
                 >
                   <Maximize2 className="h-3 w-3" />
@@ -366,7 +372,7 @@ function MermaidBlock({ code }: { code: string }) {
               type="button"
               onClick={() => setShowSource((v) => !v)}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:opacity-80"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               {showSource ? <Eye className="h-3 w-3" /> : <Code2 className="h-3 w-3" />}
               <span>{showSource ? '图表' : '源码'}</span>
@@ -375,7 +381,7 @@ function MermaidBlock({ code }: { code: string }) {
               type="button"
               onClick={() => void handleCopy()}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:opacity-80"
-              style={{ color: copied ? 'var(--ab-positive)' : 'var(--ab-muted)' }}
+              style={{ color: copied ? 'var(--askify-positive)' : 'var(--askify-muted)' }}
             >
               {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
               <span>{copied ? '已复制' : '复制'}</span>
@@ -386,7 +392,7 @@ function MermaidBlock({ code }: { code: string }) {
         {showSource || errorMsg ? (
           <div className="p-3">
             {errorMsg && (
-              <p className="mb-2 text-xs" style={{ color: 'var(--ab-negative)' }}>
+              <p className="mb-2 text-xs" style={{ color: 'var(--askify-negative)' }}>
                 图表语法解析异常：{errorMsg}
               </p>
             )}
@@ -395,7 +401,7 @@ function MermaidBlock({ code }: { code: string }) {
             </pre>
           </div>
         ) : svg ? (
-          <div className="overflow-auto p-4" style={{ background: 'var(--ab-surface)' }}>
+          <div className="overflow-auto p-4" style={{ background: 'var(--askify-surface)' }}>
             <div
               role="button"
               tabIndex={0}
@@ -407,13 +413,13 @@ function MermaidBlock({ code }: { code: string }) {
                   setLightboxOpen(true)
                 }
               }}
-              className="ab-pele-canvas pele mx-auto cursor-zoom-in transition-[width] duration-150"
+              className="askify-pele-canvas pele mx-auto cursor-zoom-in transition-[width] duration-150"
               style={scaledStyle}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           </div>
         ) : (
-          <div className="p-4 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+          <div className="p-4 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
             正在加载 Pele 图表引擎…
           </div>
         )}
@@ -453,15 +459,15 @@ function CodeBlock({
   return (
     <div
       className="my-3 overflow-hidden rounded-lg border"
-      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+      style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
     >
       <div
         className="flex items-center justify-between border-b px-3 py-1 text-[0.79rem]"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         <span
           className="font-mono-tabular uppercase tracking-wide"
-          style={{ color: 'var(--ab-muted)' }}
+          style={{ color: 'var(--askify-muted)' }}
         >
           {language || 'code'}
         </span>
@@ -469,7 +475,7 @@ function CodeBlock({
           type="button"
           onClick={() => void handleCopy()}
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:opacity-80"
-          style={{ color: copied ? 'var(--ab-positive)' : 'var(--ab-muted)' }}
+          style={{ color: copied ? 'var(--askify-positive)' : 'var(--askify-muted)' }}
         >
           {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
           <span>{copied ? '已复制' : '复制'}</span>
@@ -482,7 +488,7 @@ function CodeBlock({
 
 /**
  * 统一 Markdown 渲染器（GFM 表格/任务列表 + KaTeX 数学公式 + Obsidian pele 懒加载图表含缩放/全屏灯箱 + rehype-highlight 代码高亮），
- * 100% 离线打包，样式跟随 --ab-* 三套皮肤语义变量。
+ * 100% 离线打包，样式跟随 --askify-* 三套皮肤语义变量。
  * 仅当 flavor="gitlab" 时启用 GitLab 注释清理与安全 HTML 折叠块（<details>/<summary>）渲染，默认完全保持原管道不变。
  */
 export function MarkdownView({ content, className = '', flavor = 'default' }: MarkdownViewProps) {
@@ -517,7 +523,7 @@ export function MarkdownView({ content, className = '', flavor = 'default' }: Ma
   )
 
   return (
-    <div className={`ab-markdown ${className}`}>
+    <div className={`askify-markdown ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={rehypePlugins}
@@ -528,7 +534,7 @@ export function MarkdownView({ content, className = '', flavor = 'default' }: Ma
             </a>
           ),
           table: ({ children }) => (
-            <div className="ab-md-table-wrap">
+            <div className="askify-md-table-wrap">
               <table>{children}</table>
             </div>
           ),

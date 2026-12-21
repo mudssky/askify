@@ -14,13 +14,13 @@ import type { DesktopStatus } from './types'
 describe('navigation route & history helpers', () => {
   it('parses and serializes deep-link routes cleanly', () => {
     expect(parseAppRouteFromSearch('')).toEqual({ tab: 'workbench', itemId: null })
-    expect(parseAppRouteFromSearch('?item=ab-20261221-013')).toEqual({
+    expect(parseAppRouteFromSearch('?item=ask-20261221-013')).toEqual({
       tab: 'workbench',
-      itemId: 'ab-20261221-013',
+      itemId: 'ask-20261221-013',
     })
-    expect(parseAppRouteFromSearch('?tab=workspaces&ws=agent-bench&sub=roadmaps')).toEqual({
+    expect(parseAppRouteFromSearch('?tab=workspaces&ws=askify&sub=roadmaps')).toEqual({
       tab: 'workspaces',
-      wsId: 'agent-bench',
+      wsId: 'askify',
       wsSub: 'roadmaps',
     })
     expect(parseAppRouteFromSearch('?ws=demo-repo')).toEqual({
@@ -38,17 +38,17 @@ describe('navigation route & history helpers', () => {
     })
 
     expect(buildAppRouteSearch({ tab: 'workbench', itemId: null })).toBe('')
-    expect(buildAppRouteSearch({ tab: 'workbench', itemId: 'ab-1' })).toBe('?item=ab-1')
+    expect(buildAppRouteSearch({ tab: 'workbench', itemId: 'ask-1' })).toBe('?item=ask-1')
     expect(buildAppRouteSearch({ tab: 'history' })).toBe('?tab=history')
     expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: null })).toBe('?tab=artifacts')
     expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: 'art-1' })).toBe(
       '?tab=artifacts&artifact=art-1',
     )
-    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'tasks' })).toBe(
-      '?tab=workspaces&ws=agent-bench',
+    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'askify', wsSub: 'tasks' })).toBe(
+      '?tab=workspaces&ws=askify',
     )
-    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'agent-bench', wsSub: 'roadmaps' })).toBe(
-      '?tab=workspaces&ws=agent-bench&sub=roadmaps',
+    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'askify', wsSub: 'roadmaps' })).toBe(
+      '?tab=workspaces&ws=askify&sub=roadmaps',
     )
     expect(buildAppRouteSearch({ tab: 'settings' }, '?embed=1&theme=sepia&item=old')).toBe(
       '?embed=1&theme=sepia&tab=settings',
@@ -56,9 +56,9 @@ describe('navigation route & history helpers', () => {
   })
 
   it('pushes, deduplicates, replaces, and steps back/forward in history stack', () => {
-    let hist = createNavHistory({ tab: 'workbench', itemId: 'ab-1' })
+    let hist = createNavHistory({ tab: 'workbench', itemId: 'ask-1' })
     // Duplicate push is ignored
-    hist = pushNavHistory(hist, { tab: 'workbench', itemId: 'ab-1' })
+    hist = pushNavHistory(hist, { tab: 'workbench', itemId: 'ask-1' })
     expect(hist.entries).toHaveLength(1)
 
     hist = pushNavHistory(hist, { tab: 'history' })
@@ -70,7 +70,7 @@ describe('navigation route & history helpers', () => {
     expect(back1?.state.index).toBe(1)
 
     const back2 = stepNavHistory(back1!.state, -1)
-    expect(back2?.route).toEqual({ tab: 'workbench', itemId: 'ab-1' })
+    expect(back2?.route).toEqual({ tab: 'workbench', itemId: 'ask-1' })
     expect(stepNavHistory(back2!.state, -1)).toBeNull()
 
     // Pushing from middle truncates forward entries
@@ -100,7 +100,7 @@ describe('navigation route & history helpers', () => {
     } as DesktopStatus
 
     const mapped = resolvePublicWebUrl(
-      { tab: 'workspaces', wsId: 'agent-bench', wsSub: 'roadmaps' },
+      { tab: 'workspaces', wsId: 'askify', wsSub: 'roadmaps' },
       {
         origin: 'http://127.0.0.1:54321',
         isDesktopShell: true,
@@ -108,7 +108,7 @@ describe('navigation route & history helpers', () => {
       },
     )
     expect(mapped).toEqual({
-      url: 'https://bench.example.com/?tab=workspaces&ws=agent-bench&sub=roadmaps',
+      url: 'https://bench.example.com/?tab=workspaces&ws=askify&sub=roadmaps',
       mappedToRemote: true,
       isLocalOnly: false,
     })
@@ -119,7 +119,7 @@ describe('navigation route & history helpers', () => {
       target_url: 'http://127.0.0.1:4173',
     } as DesktopStatus
     const localRes = resolvePublicWebUrl(
-      { tab: 'workbench', itemId: 'ab-42' },
+      { tab: 'workbench', itemId: 'ask-42' },
       {
         origin: 'http://127.0.0.1:54321',
         isDesktopShell: true,
@@ -127,7 +127,7 @@ describe('navigation route & history helpers', () => {
       },
     )
     expect(localRes).toEqual({
-      url: 'http://127.0.0.1:4173/?item=ab-42',
+      url: 'http://127.0.0.1:4173/?item=ask-42',
       mappedToRemote: false,
       isLocalOnly: true,
     })

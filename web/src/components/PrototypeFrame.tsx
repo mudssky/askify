@@ -117,9 +117,9 @@ export function PrototypeFrame({
                 title="打开大图查看器（支持缩放 / 拖拽 / 1:1 / 旋转）"
                 className="absolute right-2.5 top-2.5 inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs opacity-0 shadow-sm transition-opacity hover:opacity-100 group-hover:opacity-90"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -127,7 +127,7 @@ export function PrototypeFrame({
               </button>
             </>
           ) : (
-            <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <span className="text-xs" style={{ color: 'var(--askify-muted)' }}>
               无效图片引用：{candidate.ref}
             </span>
           )}
@@ -148,32 +148,32 @@ export function PrototypeFrame({
     return (
       <div
         className="flex h-full w-full flex-col overflow-hidden"
-        style={{ background: 'var(--ab-surface)' }}
+        style={{ background: 'var(--askify-surface)' }}
       >
         <div
           className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
           <span
             className="flex min-w-0 items-center gap-1.5 font-medium"
-            style={{ color: 'var(--ab-text)' }}
+            style={{ color: 'var(--askify-text)' }}
           >
-            <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+            <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--askify-accent)' }} />
             <span className="truncate">{candidate.label}</span>
           </span>
           <div className="flex shrink-0 items-center gap-2">
             {!compact && (
               <div
                 className="inline-flex items-center rounded border p-0.5 text-[0.79rem]"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
               >
                 <button
                   type="button"
                   onClick={() => setShowRawMarkdown(false)}
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors"
                   style={{
-                    background: !showRawMarkdown ? 'var(--ab-accent-soft)' : 'transparent',
-                    color: !showRawMarkdown ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    background: !showRawMarkdown ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: !showRawMarkdown ? 'var(--askify-accent)' : 'var(--askify-muted)',
                     fontWeight: !showRawMarkdown ? 600 : 400,
                   }}
                 >
@@ -185,8 +185,8 @@ export function PrototypeFrame({
                   onClick={() => setShowRawMarkdown(true)}
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors"
                   style={{
-                    background: showRawMarkdown ? 'var(--ab-accent-soft)' : 'transparent',
-                    color: showRawMarkdown ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    background: showRawMarkdown ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: showRawMarkdown ? 'var(--askify-accent)' : 'var(--askify-muted)',
                     fontWeight: showRawMarkdown ? 600 : 400,
                   }}
                 >
@@ -197,7 +197,7 @@ export function PrototypeFrame({
             )}
             <span
               className="font-mono-tabular hidden max-w-[200px] truncate text-[0.79rem] sm:inline"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               {candidate.ref_type === 'inline'
                 ? 'inline markdown'
@@ -207,17 +207,17 @@ export function PrototypeFrame({
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-8">
           {loadingText ? (
-            <p className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <p className="text-xs" style={{ color: 'var(--askify-muted)' }}>
               正在读取内容…
             </p>
           ) : loadError ? (
-            <p className="text-xs" style={{ color: 'var(--ab-negative)' }}>
+            <p className="text-xs" style={{ color: 'var(--askify-negative)' }}>
               {loadError}
             </p>
           ) : showRawMarkdown ? (
             <pre
               className="font-mono-tabular mx-auto max-w-3xl whitespace-pre-wrap break-words text-[0.89rem] leading-relaxed"
-              style={{ color: 'var(--ab-text)' }}
+              style={{ color: 'var(--askify-text)' }}
             >
               {textContent || '（空内容）'}
             </pre>
@@ -234,7 +234,7 @@ export function PrototypeFrame({
       {showViewportBar && !compact && (
         <div
           className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           <div className="inline-flex items-center gap-1">
             {(
@@ -253,8 +253,8 @@ export function PrototypeFrame({
                   onClick={() => setViewport(key)}
                   className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[0.82rem] transition-colors"
                   style={{
-                    background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                    color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                     fontWeight: active ? 600 : 400,
                   }}
                 >
@@ -270,7 +270,7 @@ export function PrototypeFrame({
               target="_blank"
               rel="noreferrer"
               className="font-mono-tabular inline-flex items-center gap-1 text-[0.79rem] hover:underline"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               <span>新标签打开</span>
               <ExternalLink className="h-3 w-3" />
@@ -294,7 +294,7 @@ export function PrototypeFrame({
         ) : (
           <div
             className="flex items-center justify-center p-4 text-xs"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
           >
             无效网页引用：{candidate.ref}
           </div>

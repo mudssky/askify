@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>agent-bench · 本地 AI 协作工作台</title>
+    <title>askify · 本地 AI 协作工作台</title>
     <script>
       !(() => {
         try {
           var bg = { sheet: '#f3f6f8', sepia: '#f1ece2', darkroom: '#0e1013' };
           var params = new URLSearchParams(location.search);
           var urlTheme = params.get('theme');
-          var raw = localStorage.getItem('agent-bench:appearance');
+          var raw = localStorage.getItem('askify:appearance');
           var cfg = raw ? JSON.parse(raw) : null;
-          var legacy = localStorage.getItem('agent-bench:theme');
+          var legacy = localStorage.getItem('askify:theme');
           var mode = (cfg && cfg.themeMode) || legacy || 'sheet';
           var light = (cfg && cfg.systemLightTheme === 'sepia') ? 'sepia' : 'sheet';
           var t = (urlTheme === 'sheet' || urlTheme === 'sepia' || urlTheme === 'darkroom')
@@ -25,7 +25,7 @@
           root.style.backgroundColor = bg[t] || bg.sheet;
           root.style.colorScheme = t === 'darkroom' ? 'dark' : 'light';
           if (cfg && (cfg.fontScale === 90 || cfg.fontScale === 100 || cfg.fontScale === 110 || cfg.fontScale === 120 || cfg.fontScale === 130)) {
-            root.style.setProperty('--ab-font-scale', String(cfg.fontScale / 100));
+            root.style.setProperty('--askify-font-scale', String(cfg.fontScale / 100));
           }
           if (cfg && cfg.density === 'compact') {
             root.setAttribute('data-density', 'compact');

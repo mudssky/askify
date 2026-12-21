@@ -741,11 +741,11 @@ describe('workspace observer helpers', () => {
   it('filters roadmaps by source, baseline toggle, and keyword query', () => {
     const roadmaps: WorkspaceRoadmap[] = [
       {
-        workspace_id: 'agent-bench',
-        workspace_name: 'agent-bench',
+        workspace_id: 'askify',
+        workspace_name: 'askify',
         source_kind: 'fernflow',
         id: 'v0-workbench',
-        title: 'agent-bench v0.x 演进路线',
+        title: 'askify v0.x 演进路线',
         milestone_count: 2,
         total_tasks: 2,
         completed_tasks: 1,

@@ -27,8 +27,8 @@ describe('searchable select helpers', () => {
     },
     {
       value: 'ws-bench',
-      label: 'agent-bench',
-      description: 'agents/agent-bench · @mac-mini',
+      label: 'askify',
+      description: 'agents/askify · @mac-mini',
       meta: '活跃 5 · 归档 13',
       keywords: ['hitl', 'go'],
     },

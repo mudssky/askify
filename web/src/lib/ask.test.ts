@@ -19,7 +19,7 @@ import type { Item } from './types'
 
 function makeAskItem(overrides: Partial<Item> = {}): Item {
   return {
-    id: 'ab-20261221-001',
+    id: 'ask-20261221-001',
     kind: 'ask',
     title: '登录方案确认',
     status: 'pending',

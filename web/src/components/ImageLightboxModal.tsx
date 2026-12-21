@@ -85,7 +85,7 @@ function getBackdropStyle(backdrop: ImageViewerBackdrop): CSSProperties {
       backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0',
     }
   }
-  return { backgroundColor: 'var(--ab-canvas-well, #0e1014)' }
+  return { backgroundColor: 'var(--askify-canvas-well, #0e1014)' }
 }
 
 /**
@@ -597,9 +597,9 @@ export function ImageLightboxModal({
   const toolIconBtnClass =
     'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-opacity hover:opacity-85'
   const toolBtnStyle: CSSProperties = {
-    borderColor: 'var(--ab-border, #e3e8ec)',
-    background: 'var(--ab-surface, #ffffff)',
-    color: 'var(--ab-text, #131518)',
+    borderColor: 'var(--askify-border, #e3e8ec)',
+    background: 'var(--askify-surface, #ffffff)',
+    color: 'var(--askify-text, #131518)',
   }
 
   const modalNode = (
@@ -611,16 +611,16 @@ export function ImageLightboxModal({
       style={{
         background: 'rgba(10, 12, 16, 0.82)',
         backdropFilter: 'blur(4px)',
-        color: 'var(--ab-text, #131518)',
+        color: 'var(--askify-text, #131518)',
       }}
     >
       {/* 顶部工具栏 */}
       <div
         className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2 text-xs sm:px-4"
         style={{
-          borderColor: 'var(--ab-border, #e3e8ec)',
-          background: 'var(--ab-raised, #f7f9fb)',
-          color: 'var(--ab-text, #131518)',
+          borderColor: 'var(--askify-border, #e3e8ec)',
+          background: 'var(--askify-raised, #f7f9fb)',
+          color: 'var(--askify-text, #131518)',
         }}
       >
         {/* 左侧标题 + 计数 + 分辨率 */}
@@ -632,10 +632,10 @@ export function ImageLightboxModal({
             <span
               className="shrink-0 rounded border px-1.5 py-0.5 text-[11px] tabular-nums"
               style={{
-                borderColor: 'var(--ab-border, #e3e8ec)',
-                background: 'var(--ab-surface, #ffffff)',
-                color: 'var(--ab-muted, #5a626b)',
-                fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)',
+                borderColor: 'var(--askify-border, #e3e8ec)',
+                background: 'var(--askify-surface, #ffffff)',
+                color: 'var(--askify-muted, #5a626b)',
+                fontFamily: 'var(--askify-font-mono, ui-monospace, monospace)',
               }}
             >
               {activeIndex + 1} / {gallery.length}
@@ -645,8 +645,8 @@ export function ImageLightboxModal({
             <span
               className="hidden shrink-0 text-[11px] tabular-nums md:inline"
               style={{
-                color: 'var(--ab-muted, #5a626b)',
-                fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)',
+                color: 'var(--askify-muted, #5a626b)',
+                fontFamily: 'var(--askify-font-mono, ui-monospace, monospace)',
               }}
             >
               {naturalSize.width} × {naturalSize.height}
@@ -675,7 +675,7 @@ export function ImageLightboxModal({
               className="inline-flex h-7 min-w-[52px] items-center justify-center rounded-md border px-1.5 text-[11px] font-medium tabular-nums transition-opacity hover:opacity-85"
               style={{
                 ...toolBtnStyle,
-                fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)',
+                fontFamily: 'var(--askify-font-mono, ui-monospace, monospace)',
               }}
             >
               {formatScalePercent(transform.scale)}
@@ -747,9 +747,11 @@ export function ImageLightboxModal({
               style={{
                 ...toolBtnStyle,
                 borderColor: transform.flipX
-                  ? 'var(--ab-accent, #1b6c80)'
-                  : 'var(--ab-border, #e3e8ec)',
-                color: transform.flipX ? 'var(--ab-accent, #1b6c80)' : 'var(--ab-text, #131518)',
+                  ? 'var(--askify-accent, #1b6c80)'
+                  : 'var(--askify-border, #e3e8ec)',
+                color: transform.flipX
+                  ? 'var(--askify-accent, #1b6c80)'
+                  : 'var(--askify-text, #131518)',
               }}
             >
               <FlipHorizontal2 className="h-3.5 w-3.5" />
@@ -760,8 +762,8 @@ export function ImageLightboxModal({
           <div
             className="hidden items-center overflow-hidden rounded-md border lg:flex"
             style={{
-              borderColor: 'var(--ab-border, #e3e8ec)',
-              background: 'var(--ab-surface, #ffffff)',
+              borderColor: 'var(--askify-border, #e3e8ec)',
+              background: 'var(--askify-surface, #ffffff)',
             }}
           >
             {BACKDROP_OPTIONS.map((opt) => {
@@ -775,9 +777,11 @@ export function ImageLightboxModal({
                   className="h-7 px-2 text-[11px] font-medium transition-colors"
                   style={{
                     background: active
-                      ? 'var(--ab-accent-soft, rgba(27, 108, 128, 0.12))'
+                      ? 'var(--askify-accent-soft, rgba(27, 108, 128, 0.12))'
                       : 'transparent',
-                    color: active ? 'var(--ab-accent, #1b6c80)' : 'var(--ab-muted, #5a626b)',
+                    color: active
+                      ? 'var(--askify-accent, #1b6c80)'
+                      : 'var(--askify-muted, #5a626b)',
                   }}
                 >
                   {opt.label}
@@ -796,10 +800,10 @@ export function ImageLightboxModal({
               ...toolBtnStyle,
               color:
                 copyFeedback === 'copied'
-                  ? 'var(--ab-positive, #1e7b4f)'
+                  ? 'var(--askify-positive, #1e7b4f)'
                   : copyFeedback === 'failed'
-                    ? 'var(--ab-negative, #c4242a)'
-                    : 'var(--ab-text, #131518)',
+                    ? 'var(--askify-negative, #c4242a)'
+                    : 'var(--askify-text, #131518)',
             }}
           >
             {copyFeedback === 'copied' ? (
@@ -834,9 +838,9 @@ export function ImageLightboxModal({
             title="关闭预览 (Esc)"
             className={toolIconBtnClass}
             style={{
-              borderColor: 'var(--ab-border, #e3e8ec)',
-              background: 'var(--ab-surface, #ffffff)',
-              color: 'var(--ab-muted, #5a626b)',
+              borderColor: 'var(--askify-border, #e3e8ec)',
+              background: 'var(--askify-surface, #ffffff)',
+              color: 'var(--askify-muted, #5a626b)',
             }}
           >
             <X className="h-4 w-4" />
@@ -863,9 +867,9 @@ export function ImageLightboxModal({
           <div
             className="pointer-events-none absolute rounded-md border px-3 py-1.5 text-xs"
             style={{
-              borderColor: 'var(--ab-border, #e3e8ec)',
-              background: 'var(--ab-surface, #ffffff)',
-              color: 'var(--ab-muted, #5a626b)',
+              borderColor: 'var(--askify-border, #e3e8ec)',
+              background: 'var(--askify-surface, #ffffff)',
+              color: 'var(--askify-muted, #5a626b)',
             }}
           >
             正在加载图片…
@@ -876,9 +880,9 @@ export function ImageLightboxModal({
           <div
             className="flex flex-col items-center gap-2 rounded-lg border px-5 py-4 text-xs"
             style={{
-              borderColor: 'var(--ab-border, #e3e8ec)',
-              background: 'var(--ab-surface, #ffffff)',
-              color: 'var(--ab-muted, #5a626b)',
+              borderColor: 'var(--askify-border, #e3e8ec)',
+              background: 'var(--askify-surface, #ffffff)',
+              color: 'var(--askify-muted, #5a626b)',
             }}
           >
             <span>图片加载失败：{currentLabel}</span>
@@ -886,7 +890,7 @@ export function ImageLightboxModal({
               href={currentUrl}
               download={currentDownloadName}
               className="underline"
-              style={{ color: 'var(--ab-accent, #1b6c80)' }}
+              style={{ color: 'var(--askify-accent, #1b6c80)' }}
             >
               尝试直接下载查看
             </a>
@@ -929,9 +933,9 @@ export function ImageLightboxModal({
               title="上一张 (←)"
               className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-opacity hover:opacity-100"
               style={{
-                borderColor: 'var(--ab-border, #e3e8ec)',
-                background: 'var(--ab-surface, #ffffff)',
-                color: 'var(--ab-text, #131518)',
+                borderColor: 'var(--askify-border, #e3e8ec)',
+                background: 'var(--askify-surface, #ffffff)',
+                color: 'var(--askify-text, #131518)',
                 opacity: 0.86,
               }}
             >
@@ -947,9 +951,9 @@ export function ImageLightboxModal({
               title="下一张 (→)"
               className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-opacity hover:opacity-100"
               style={{
-                borderColor: 'var(--ab-border, #e3e8ec)',
-                background: 'var(--ab-surface, #ffffff)',
-                color: 'var(--ab-text, #131518)',
+                borderColor: 'var(--askify-border, #e3e8ec)',
+                background: 'var(--askify-surface, #ffffff)',
+                color: 'var(--askify-text, #131518)',
                 opacity: 0.86,
               }}
             >
@@ -963,9 +967,9 @@ export function ImageLightboxModal({
       <div
         className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-1.5 text-[11px]"
         style={{
-          borderColor: 'var(--ab-border, #e3e8ec)',
-          background: 'var(--ab-raised, #f7f9fb)',
-          color: 'var(--ab-muted, #5a626b)',
+          borderColor: 'var(--askify-border, #e3e8ec)',
+          background: 'var(--askify-raised, #f7f9fb)',
+          color: 'var(--askify-muted, #5a626b)',
         }}
       >
         {hasMultiple ? (
@@ -980,8 +984,10 @@ export function ImageLightboxModal({
                   title={item.label || `第 ${idx + 1} 张`}
                   className="h-9 w-12 shrink-0 overflow-hidden rounded border transition-all"
                   style={{
-                    borderColor: active ? 'var(--ab-accent, #1b6c80)' : 'var(--ab-border, #e3e8ec)',
-                    boxShadow: active ? '0 0 0 1px var(--ab-accent, #1b6c80)' : 'none',
+                    borderColor: active
+                      ? 'var(--askify-accent, #1b6c80)'
+                      : 'var(--askify-border, #e3e8ec)',
+                    boxShadow: active ? '0 0 0 1px var(--askify-accent, #1b6c80)' : 'none',
                     opacity: active ? 1 : 0.65,
                   }}
                 >
@@ -1003,7 +1009,7 @@ export function ImageLightboxModal({
 
         <span
           className="hidden shrink-0 sm:inline"
-          style={{ fontFamily: 'var(--ab-font-mono, ui-monospace, monospace)' }}
+          style={{ fontFamily: 'var(--askify-font-mono, ui-monospace, monospace)' }}
         >
           {hasMultiple ? '←/→ 切图 · ' : ''}+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转
         </span>

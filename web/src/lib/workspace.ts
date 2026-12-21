@@ -1,3 +1,4 @@
+import { storageKey } from './brand'
 import type {
   KanbanGroupMode,
   RoadmapLayoutMode,
@@ -18,7 +19,7 @@ import type {
 export const ALL_WORKSPACES_ID = '__all__'
 
 /**
- * 仅聚合内置原生可写工作区（agent-bench builtin）的虚拟 ID。
+ * 仅聚合内置原生可写工作区（askify builtin）的虚拟 ID。
  */
 export const BUILTIN_WORKSPACES_ID = '__builtin__'
 
@@ -34,14 +35,14 @@ export const EXTERNAL_WORKSPACES_ID = '__external__'
 
 export type WorkspacePartition = 'builtin' | 'local' | 'external'
 
-export const WORKSPACE_FILTER_STORAGE_KEY = 'agent-bench:workspace-view-filters'
+export const WORKSPACE_FILTER_STORAGE_KEY = storageKey('workspace-view-filters')
 
 /**
  * 筛选「未指派负责人」任务的特殊哨兵值（与后端 workspace.UnassignedFilterValue 一致）。
  */
 export const UNASSIGNED_FILTER_VALUE = '__unassigned__'
 
-export const TASK_BOARD_PREFS_STORAGE_KEY = 'agent-bench:task-board-prefs'
+export const TASK_BOARD_PREFS_STORAGE_KEY = storageKey('task-board-prefs')
 
 export type SpecFilterTab = 'all' | 'issues' | 'legacy' | 'zombie' | 'fragile' | 'hot'
 
@@ -1562,21 +1563,21 @@ export function getRoadmapStatusMeta(status?: string): RoadmapStatusMeta {
   switch ((status ?? '').trim().toLowerCase()) {
     case 'completed':
     case 'done':
-      return { label: '已完成', bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { label: '已完成', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'active':
     case 'in_progress':
     case 'doing':
-      return { label: '进行中', bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { label: '进行中', bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
     case 'blocked':
-      return { label: '阻塞', bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+      return { label: '阻塞', bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
     case 'paused':
     case 'archived':
-      return { label: '已归档', bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
+      return { label: '已归档', bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
     case 'planned':
     case 'planning':
     case 'draft':
     default:
-      return { label: '规划中', bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { label: '规划中', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
   }
 }
 

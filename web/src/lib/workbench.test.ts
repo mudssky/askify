@@ -28,7 +28,7 @@ import {
 
 function makeItem(overrides: Partial<Item>): Item {
   return {
-    id: 'ab-20261219-001',
+    id: 'ask-20261219-001',
     kind: 'visual',
     title: '默认条目',
     status: 'pending',
@@ -40,12 +40,12 @@ function makeItem(overrides: Partial<Item>): Item {
 
 describe('workbench core logic', () => {
   it('parses ?embed=1, ?popup=1, ?item, ?tab, and ?theme query params accurately', () => {
-    expect(parseRuntimeEnv('?embed=1&item=ab-20261219-003&theme=darkroom')).toEqual({
+    expect(parseRuntimeEnv('?embed=1&item=ask-20261219-003&theme=darkroom')).toEqual({
       embed: true,
       popup: false,
       popupKind: null,
       popupId: null,
-      initialItemId: 'ab-20261219-003',
+      initialItemId: 'ask-20261219-003',
       initialTheme: 'darkroom',
       initialTab: null,
     })
@@ -161,7 +161,7 @@ describe('workbench core logic', () => {
   it('resolves blob, local path, and external URLs plus media kinds', () => {
     const protoItem = makeItem({ kind: 'prototype' })
     expect(
-      resolveCandidateUrl('ab-1', {
+      resolveCandidateUrl('ask-1', {
         id: 'c1',
         label: '原型目录',
         ref_type: 'blob',
@@ -169,7 +169,7 @@ describe('workbench core logic', () => {
       }),
     ).toBe('/api/blobs/d-abcdef/')
     expect(
-      resolveCandidateUrl('ab-1', {
+      resolveCandidateUrl('ask-1', {
         id: 'c2',
         label: '截图',
         ref_type: 'blob',
@@ -197,18 +197,18 @@ describe('workbench core logic', () => {
 
   it('sorts multi-agent queue consistently with backend priority_fifo & boost_escalated', () => {
     const items: Item[] = [
-      makeItem({ id: 'ab-1', priority: 'low', created_at: '2026-12-19T12:00:01Z' }),
-      makeItem({ id: 'ab-2', priority: 'high', created_at: '2026-12-19T12:00:02Z' }),
-      makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }),
+      makeItem({ id: 'ask-1', priority: 'low', created_at: '2026-12-19T12:00:01Z' }),
+      makeItem({ id: 'ask-2', priority: 'high', created_at: '2026-12-19T12:00:02Z' }),
+      makeItem({ id: 'ask-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }),
       makeItem({
-        id: 'ab-4',
+        id: 'ask-4',
         priority: 'normal',
         escalated: true,
         created_at: '2026-12-19T12:00:04Z',
       }),
-      makeItem({ id: 'ab-5', priority: 'high', created_at: '2026-12-19T12:00:05Z' }),
+      makeItem({ id: 'ask-5', priority: 'high', created_at: '2026-12-19T12:00:05Z' }),
       makeItem({
-        id: 'ab-6',
+        id: 'ask-6',
         status: 'approved',
         created_at: '2026-12-19T12:00:00Z',
         updated_at: '2026-12-19T12:05:00Z',
@@ -216,27 +216,34 @@ describe('workbench core logic', () => {
     ]
 
     const sorted = sortItemsByQueue(items, DEFAULT_MODE_CONFIG.queue)
-    expect(sorted.map((it) => it.id)).toEqual(['ab-4', 'ab-3', 'ab-2', 'ab-5', 'ab-1', 'ab-6'])
+    expect(sorted.map((it) => it.id)).toEqual([
+      'ask-4',
+      'ask-3',
+      'ask-2',
+      'ask-5',
+      'ask-1',
+      'ask-6',
+    ])
   })
 
   it('auto-advances to next pending item and protects active user focus on SSE arrival', () => {
     const q = DEFAULT_MODE_CONFIG.queue
     const list = sortItemsByQueue(
       [
-        makeItem({ id: 'ab-1', status: 'approved', created_at: '2026-12-19T12:00:01Z' }),
-        makeItem({ id: 'ab-2', status: 'pending', created_at: '2026-12-19T12:00:02Z' }),
+        makeItem({ id: 'ask-1', status: 'approved', created_at: '2026-12-19T12:00:01Z' }),
+        makeItem({ id: 'ask-2', status: 'pending', created_at: '2026-12-19T12:00:02Z' }),
       ],
       q,
     )
-    expect(selectNextItemAfterDecision(list, 'ab-1', true)).toBe('ab-2')
-    expect(selectNextItemAfterDecision(list, 'ab-1', false)).toBe('ab-1')
+    expect(selectNextItemAfterDecision(list, 'ask-1', true)).toBe('ask-2')
+    expect(selectNextItemAfterDecision(list, 'ask-1', false)).toBe('ask-1')
     // 当队列全部清零且开启 autoAdvance 时应返回 null，切入「全部已处理完毕」态
     const allDone = [
-      makeItem({ id: 'ab-1', status: 'approved' }),
-      makeItem({ id: 'ab-2', status: 'answered' }),
+      makeItem({ id: 'ask-1', status: 'approved' }),
+      makeItem({ id: 'ask-2', status: 'answered' }),
     ]
-    expect(selectNextItemAfterDecision(allDone, 'ab-2', true)).toBeNull()
-    expect(selectNextItemAfterDecision(allDone, 'ab-2', false)).toBe('ab-2')
+    expect(selectNextItemAfterDecision(allDone, 'ask-2', true)).toBeNull()
+    expect(selectNextItemAfterDecision(allDone, 'ask-2', false)).toBe('ask-2')
 
     expect(shouldAutoFocusIncoming(makeItem({ status: 'pending' }), false)).toBe(false)
     expect(shouldAutoFocusIncoming(makeItem({ status: 'approved' }), true)).toBe(false)
@@ -245,10 +252,10 @@ describe('workbench core logic', () => {
 
     const merged = upsertItem(
       list,
-      makeItem({ id: 'ab-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }),
+      makeItem({ id: 'ask-3', priority: 'urgent', created_at: '2026-12-19T12:00:03Z' }),
       q,
     )
-    expect(merged[0].id).toBe('ab-3')
+    expect(merged[0].id).toBe('ask-3')
   })
 
   it('matches configurable submit shortcuts and respects IME composing', () => {
@@ -274,7 +281,7 @@ describe('workbench core logic', () => {
   it('builds structured copyable feedback directive', () => {
     const directive = buildCopyableDirective(
       makeItem({
-        id: 'ab-20261219-009',
+        id: 'ask-20261219-009',
         title: '首页对比',
         status: 'approved',
         candidates: [{ id: 'opt-1', label: '清爽工作纸', ref_type: 'blob', ref: 'f-1' }],
@@ -286,7 +293,7 @@ describe('workbench core logic', () => {
         },
       }),
     )
-    expect(directive).toContain('ab-20261219-009')
+    expect(directive).toContain('ask-20261219-009')
     expect(directive).toContain('清爽工作纸 (opt-1)')
     expect(directive).toContain('底部留白再收 4px')
   })
@@ -335,10 +342,10 @@ describe('workbench core logic', () => {
       },
     })
     try {
-      expect(claimSoundEvent('item:ab-1', 5000, 1000)).toBe(true)
-      expect(claimSoundEvent('item:ab-1', 5000, 2500)).toBe(false)
-      expect(claimSoundEvent('item:ab-2', 5000, 2500)).toBe(true)
-      expect(claimSoundEvent('item:ab-1', 5000, 7000)).toBe(true)
+      expect(claimSoundEvent('item:ask-1', 5000, 1000)).toBe(true)
+      expect(claimSoundEvent('item:ask-1', 5000, 2500)).toBe(false)
+      expect(claimSoundEvent('item:ask-2', 5000, 2500)).toBe(true)
+      expect(claimSoundEvent('item:ask-1', 5000, 7000)).toBe(true)
     } finally {
       Object.defineProperty(globalThis, 'window', {
         configurable: true,

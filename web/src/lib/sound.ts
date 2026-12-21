@@ -1,3 +1,4 @@
+import { storageKey } from './brand'
 import type { BuiltinSoundPreset, SoundAsset } from './types'
 
 export interface SoundSettings {
@@ -31,8 +32,8 @@ export const DEFAULT_SOUND_SETTINGS: SoundSettings = {
   onAllClear: true,
 }
 
-const SOUND_STORAGE_KEY = 'agent-bench:sound-settings'
-const SOUND_DEDUP_STORAGE_KEY = 'agent-bench:last-sound-events'
+const SOUND_STORAGE_KEY = storageKey('sound-settings')
+const SOUND_DEDUP_STORAGE_KEY = storageKey('last-sound-events')
 
 /**
  * 跨窗口短时间窗口去重锁（基于同源 localStorage）：

@@ -20,8 +20,8 @@ export function MarkdownView({ content, className = '', flavor = 'default' }: Ma
     <Suspense
       fallback={
         <div
-          className={`ab-markdown whitespace-pre-wrap text-xs ${className}`}
-          style={{ color: 'var(--ab-muted)' }}
+          className={`askify-markdown whitespace-pre-wrap text-xs ${className}`}
+          style={{ color: 'var(--askify-muted)' }}
         >
           {content}
         </div>

@@ -107,7 +107,7 @@ export function parseAppRouteFromSearch(search: string): AppRoute {
 }
 
 /**
- * 将应用路由序列化为干净的 URL 查询串（如 ?item=ab-1、?tab=artifacts&artifact=art-1、?tab=workspaces&ws=demo&sub=roadmaps）。
+ * 将应用路由序列化为干净的 URL 查询串（如 ?item=ask-1、?tab=artifacts&artifact=art-1、?tab=workspaces&ws=demo&sub=roadmaps）。
  * 传入 preserveSearch 时会保留 embed/theme 等非路由环境参数；公开分享链接不传 preserveSearch。
  */
 export function buildAppRouteSearch(route: AppRoute, preserveSearch?: string): string {

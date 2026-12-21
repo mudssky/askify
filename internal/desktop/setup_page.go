@@ -19,40 +19,40 @@ func renderSetupPage(initial Snapshot) string {
   <title>连接与缓存设置 — askify</title>
   <style>
     :root {
-      --ab-bg: #f4f2ee;
-      --ab-surface: #fbfaf8;
-      --ab-surface-2: #edeae3;
-      --ab-border: #e3dfd7;
-      --ab-ink: #131518;
-      --ab-muted: #5c616a;
-      --ab-accent: #1b6c80;
-      --ab-accent-soft: rgba(27, 108, 128, 0.12);
-      --ab-ok: #1f7a4d;
-      --ab-warn: #b35c1e;
-      --ab-err: #b83227;
-      --ab-shadow: 0 1px 2px rgba(19, 21, 24, 0.05), 0 8px 24px rgba(19, 21, 24, 0.04);
+      --askify-bg: #f4f2ee;
+      --askify-surface: #fbfaf8;
+      --askify-surface-2: #edeae3;
+      --askify-border: #e3dfd7;
+      --askify-ink: #131518;
+      --askify-muted: #5c616a;
+      --askify-accent: #1b6c80;
+      --askify-accent-soft: rgba(27, 108, 128, 0.12);
+      --askify-ok: #1f7a4d;
+      --askify-warn: #b35c1e;
+      --askify-err: #b83227;
+      --askify-shadow: 0 1px 2px rgba(19, 21, 24, 0.05), 0 8px 24px rgba(19, 21, 24, 0.04);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --ab-bg: #111316;
-        --ab-surface: #181b20;
-        --ab-surface-2: #21252c;
-        --ab-border: #2b303a;
-        --ab-ink: #eef0f3;
-        --ab-muted: #98a0ad;
-        --ab-accent: #4fb3cc;
-        --ab-accent-soft: rgba(79, 179, 204, 0.14);
-        --ab-ok: #3dbb7a;
-        --ab-warn: #e59347;
-        --ab-err: #eb665b;
-        --ab-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.25);
+        --askify-bg: #111316;
+        --askify-surface: #181b20;
+        --askify-surface-2: #21252c;
+        --askify-border: #2b303a;
+        --askify-ink: #eef0f3;
+        --askify-muted: #98a0ad;
+        --askify-accent: #4fb3cc;
+        --askify-accent-soft: rgba(79, 179, 204, 0.14);
+        --askify-ok: #3dbb7a;
+        --askify-warn: #e59347;
+        --askify-err: #eb665b;
+        --askify-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.25);
       }
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: var(--ab-bg);
-      color: var(--ab-ink);
+      background: var(--askify-bg);
+      color: var(--askify-ink);
       font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 14px;
       line-height: 1.55;
@@ -69,8 +69,8 @@ func renderSetupPage(initial Snapshot) string {
       top: 0;
       z-index: 40;
       height: 38px;
-      background: var(--ab-surface);
-      border-bottom: 1px solid var(--ab-border);
+      background: var(--askify-surface);
+      border-bottom: 1px solid var(--askify-border);
       align-items: center;
       justify-content: space-between;
       user-select: none;
@@ -91,14 +91,14 @@ func renderSetupPage(initial Snapshot) string {
       padding: 0 12px;
       font-size: 12px;
       font-weight: 600;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
       cursor: default;
     }
     .winbar-logo {
       width: 20px;
       height: 20px;
       border-radius: 5px;
-      background: var(--ab-accent);
+      background: var(--askify-accent);
       color: #fff;
       display: grid;
       place-items: center;
@@ -118,7 +118,7 @@ func renderSetupPage(initial Snapshot) string {
       border: none;
       border-radius: 0;
       background: transparent;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -127,8 +127,8 @@ func renderSetupPage(initial Snapshot) string {
     }
     .winbar-btn:hover {
       border-color: transparent;
-      background: var(--ab-surface-2);
-      color: var(--ab-ink);
+      background: var(--askify-surface-2);
+      color: var(--askify-ink);
     }
     .winbar-btn.close:hover {
       background: #e81123;
@@ -150,7 +150,7 @@ func renderSetupPage(initial Snapshot) string {
       width: 36px;
       height: 36px;
       border-radius: 10px;
-      background: var(--ab-accent);
+      background: var(--askify-accent);
       color: #fff;
       display: grid;
       place-items: center;
@@ -167,7 +167,7 @@ func renderSetupPage(initial Snapshot) string {
     }
     .subtitle {
       margin: 2px 0 0;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
       font-size: 13px;
     }
     .pill {
@@ -178,13 +178,13 @@ func renderSetupPage(initial Snapshot) string {
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
-      background: var(--ab-surface-2);
-      color: var(--ab-muted);
-      border: 1px solid var(--ab-border);
+      background: var(--askify-surface-2);
+      color: var(--askify-muted);
+      border: 1px solid var(--askify-border);
     }
-    .pill.ok { color: var(--ab-ok); border-color: color-mix(in srgb, var(--ab-ok) 35%, transparent); }
-    .pill.warn { color: var(--ab-warn); border-color: color-mix(in srgb, var(--ab-warn) 35%, transparent); }
-    .pill.err { color: var(--ab-err); border-color: color-mix(in srgb, var(--ab-err) 35%, transparent); }
+    .pill.ok { color: var(--askify-ok); border-color: color-mix(in srgb, var(--askify-ok) 35%, transparent); }
+    .pill.warn { color: var(--askify-warn); border-color: color-mix(in srgb, var(--askify-warn) 35%, transparent); }
+    .pill.err { color: var(--askify-err); border-color: color-mix(in srgb, var(--askify-err) 35%, transparent); }
     .dot {
       width: 7px;
       height: 7px;
@@ -197,12 +197,12 @@ func renderSetupPage(initial Snapshot) string {
       padding: 12px 14px;
       border-radius: 10px;
       font-size: 13px;
-      border: 1px solid var(--ab-border);
-      background: var(--ab-surface);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-surface);
     }
     .alert.show { display: block; }
-    .alert.err { border-color: var(--ab-err); color: var(--ab-err); }
-    .alert.ok { border-color: var(--ab-ok); color: var(--ab-ok); }
+    .alert.err { border-color: var(--askify-err); color: var(--askify-err); }
+    .alert.ok { border-color: var(--askify-ok); color: var(--askify-ok); }
     .grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -212,11 +212,11 @@ func renderSetupPage(initial Snapshot) string {
       .grid { grid-template-columns: 1fr; }
     }
     .card {
-      background: var(--ab-surface);
-      border: 1px solid var(--ab-border);
+      background: var(--askify-surface);
+      border: 1px solid var(--askify-border);
       border-radius: 14px;
       padding: 18px 20px;
-      box-shadow: var(--ab-shadow);
+      box-shadow: var(--askify-shadow);
     }
     .card.full { grid-column: 1 / -1; }
     .card h2 {
@@ -227,30 +227,30 @@ func renderSetupPage(initial Snapshot) string {
     .desc {
       margin: 0 0 14px;
       font-size: 13px;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
     }
     .field { margin-bottom: 12px; }
     .field label {
       display: block;
       font-size: 12px;
       font-weight: 600;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
       margin-bottom: 5px;
     }
     .field input {
       width: 100%;
       padding: 9px 11px;
       border-radius: 8px;
-      border: 1px solid var(--ab-border);
-      background: var(--ab-bg);
-      color: var(--ab-ink);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-bg);
+      color: var(--askify-ink);
       font-size: 13px;
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       outline: none;
     }
     .field input:focus {
-      border-color: var(--ab-accent);
-      box-shadow: 0 0 0 3px var(--ab-accent-soft);
+      border-color: var(--askify-accent);
+      box-shadow: 0 0 0 3px var(--askify-accent-soft);
     }
     .btn-row {
       display: flex;
@@ -261,9 +261,9 @@ func renderSetupPage(initial Snapshot) string {
     }
     button, a.btn {
       appearance: none;
-      border: 1px solid var(--ab-border);
-      background: var(--ab-surface-2);
-      color: var(--ab-ink);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-surface-2);
+      color: var(--askify-ink);
       border-radius: 9px;
       padding: 8px 14px;
       font-size: 13px;
@@ -275,11 +275,11 @@ func renderSetupPage(initial Snapshot) string {
       gap: 6px;
       transition: opacity 0.15s ease, border-color 0.15s ease;
     }
-    button:hover:not(:disabled), a.btn:hover { border-color: var(--ab-accent); }
+    button:hover:not(:disabled), a.btn:hover { border-color: var(--askify-accent); }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     button.primary, a.btn.primary {
-      background: var(--ab-accent);
-      border-color: var(--ab-accent);
+      background: var(--askify-accent);
+      border-color: var(--askify-accent);
       color: #fff;
     }
     .meta-grid {
@@ -292,14 +292,14 @@ func renderSetupPage(initial Snapshot) string {
       .meta-grid { grid-template-columns: 1fr; }
     }
     .stat {
-      background: var(--ab-bg);
-      border: 1px solid var(--ab-border);
+      background: var(--askify-bg);
+      border: 1px solid var(--askify-border);
       border-radius: 10px;
       padding: 10px 12px;
     }
     .stat .k {
       font-size: 11px;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
       margin-bottom: 3px;
     }
     .stat .v {
@@ -311,7 +311,7 @@ func renderSetupPage(initial Snapshot) string {
     }
     .bar {
       height: 6px;
-      background: var(--ab-surface-2);
+      background: var(--askify-surface-2);
       border-radius: 999px;
       overflow: hidden;
       margin: 8px 0 4px;
@@ -319,14 +319,14 @@ func renderSetupPage(initial Snapshot) string {
     .bar > span {
       display: block;
       height: 100%;
-      background: var(--ab-accent);
+      background: var(--askify-accent);
       width: 0%;
       transition: width 0.25s ease;
     }
     .mono {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 12px;
-      color: var(--ab-muted);
+      color: var(--askify-muted);
       word-break: break-all;
     }
     .toggle-row {
@@ -335,7 +335,7 @@ func renderSetupPage(initial Snapshot) string {
       justify-content: space-between;
       gap: 12px;
       padding: 8px 0;
-      border-top: 1px solid var(--ab-border);
+      border-top: 1px solid var(--askify-border);
     }
     .toggle-row:first-of-type { border-top: none; padding-top: 2px; }
   </style>
@@ -436,8 +436,8 @@ func renderSetupPage(initial Snapshot) string {
         <div class="bar"><span id="cacheBar"></span></div>
         <div class="mono" id="cacheDirVal">缓存目录：—</div>
         <div class="btn-row">
-          <label for="cacheMaxInput" class="mono" style="color:var(--ab-ink);font-weight:600">容量上限 (MB)</label>
-          <input id="cacheMaxInput" type="number" min="64" max="65536" step="128" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px" />
+          <label for="cacheMaxInput" class="mono" style="color:var(--askify-ink);font-weight:600">容量上限 (MB)</label>
+          <input id="cacheMaxInput" type="number" min="64" max="65536" step="128" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px" />
           <button id="saveCacheMaxBtn" type="button">保存上限</button>
           <button id="clearCacheBtn" type="button">清空本地缓存</button>
           <button id="refreshBtn" type="button">刷新状态</button>
@@ -451,7 +451,7 @@ func renderSetupPage(initial Snapshot) string {
             <strong>桌面置顶自绘弹窗</strong>
             <div class="mono">新待审条目或 askify notify 到达时，弹出置顶浮窗（支持快捷回复与音效，不受系统勿扰静音影响）</div>
           </div>
-          <select id="popupModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
+          <select id="popupModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
             <option value="background">仅主窗后台/失焦时弹出（推荐）</option>
             <option value="always">始终弹出</option>
             <option value="off">关闭自绘弹窗</option>
@@ -462,7 +462,7 @@ func renderSetupPage(initial Snapshot) string {
             <strong>提问 / 待审弹窗位置</strong>
             <div class="mono">Ask 提问与审阅确认弹窗默认居中展示，可按需调整到屏幕任意九宫格区域</div>
           </div>
-          <select id="askPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
+          <select id="askPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
             <option value="top-left">左上角</option>
             <option value="top-center">顶部居中</option>
             <option value="top-right">右上角</option>
@@ -479,7 +479,7 @@ func renderSetupPage(initial Snapshot) string {
             <strong>单向通知弹窗位置</strong>
             <div class="mono">askify notify 轻提醒贴合系统通知习惯（Windows 默认右下角，macOS/Linux 默认右上角）</div>
           </div>
-          <select id="notifyPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--ab-border);background:var(--ab-bg);color:var(--ab-ink);font-size:13px">
+          <select id="notifyPopupPosSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
             <option value="top-left">左上角</option>
             <option value="top-center">顶部居中</option>
             <option value="top-right">右上角</option>

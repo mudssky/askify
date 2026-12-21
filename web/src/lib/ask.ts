@@ -477,19 +477,19 @@ export function itemStatusMeta(status: ItemStatus): {
 } {
   switch (status) {
     case 'pending':
-      return { label: '待处理', bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { label: '待处理', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     case 'approved':
-      return { label: '已通过', bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { label: '已通过', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'answered':
-      return { label: '已回复', bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { label: '已回复', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'changes_requested':
-      return { label: '打回修改', bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+      return { label: '打回修改', bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
     case 'discuss':
-      return { label: '回对话聊聊', bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { label: '回对话聊聊', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     case 'timeout_auto':
-      return { label: '超时自动放行', bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { label: '超时自动放行', bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
     case 'dismissed':
-      return { label: '已跳过', bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
+      return { label: '已跳过', bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
   }
 }
 

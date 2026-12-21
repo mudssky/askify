@@ -141,7 +141,7 @@ function StageChunkFallback({ label = '正在加载模块…' }: { label?: strin
   return (
     <div
       className="flex min-h-0 flex-1 items-center justify-center text-xs"
-      style={{ color: 'var(--ab-muted)' }}
+      style={{ color: 'var(--askify-muted)' }}
     >
       {label}
     </div>
@@ -803,19 +803,15 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (!data || typeof data !== 'object') {
         return
       }
-      if (data.type === 'agent-bench:theme') {
+      if (data.type === 'askify:theme') {
         const t = data.theme
         if (t === 'sheet' || t === 'sepia' || t === 'darkroom') {
           setUrlThemeOverride(t)
         }
-      } else if (
-        data.type === 'agent-bench:tokens' &&
-        data.tokens &&
-        typeof data.tokens === 'object'
-      ) {
+      } else if (data.type === 'askify:tokens' && data.tokens && typeof data.tokens === 'object') {
         const rootStyle = document.documentElement.style
         for (const [k, v] of Object.entries(data.tokens as Record<string, unknown>)) {
-          if (k.startsWith('--ab-') && typeof v === 'string') {
+          if (k.startsWith('--askify-') && typeof v === 'string') {
             rootStyle.setProperty(k, v)
           }
         }
@@ -925,7 +921,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setErrorMsg(null)
       } catch (err: unknown) {
         if (isInitial) {
-          setErrorMsg(err instanceof Error ? err.message : '无法连接 agent-bench 控制面')
+          setErrorMsg(err instanceof Error ? err.message : '无法连接 askify 控制面')
         }
       } finally {
         if (isInitial) {
@@ -1613,7 +1609,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <span
           className="rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
-          style={{ background: 'var(--ab-warning-bg)', color: 'var(--ab-warning)' }}
+          style={{ background: 'var(--askify-warning-bg)', color: 'var(--askify-warning)' }}
         >
           转人工
         </span>
@@ -1623,7 +1619,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <span
           className="rounded px-1.5 py-0.5 text-[0.72rem] font-semibold"
-          style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+          style={{ background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }}
         >
           紧急
         </span>
@@ -1633,7 +1629,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <span
           className="rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
-          style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+          style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
         >
           高优
         </span>
@@ -1647,9 +1643,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <div
           className="flex flex-1 items-center justify-center text-xs"
-          style={{ color: 'var(--ab-muted)' }}
+          style={{ color: 'var(--askify-muted)' }}
         >
-          正在连接 agent-bench 控制面…
+          正在连接 askify 控制面…
         </div>
       )
     }
@@ -1660,7 +1656,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <div
           className="relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 text-center"
-          style={{ background: 'var(--ab-canvas-well)' }}
+          style={{ background: 'var(--askify-canvas-well)' }}
         >
           <CelebrationFX
             kind={celebrationKind}
@@ -1670,15 +1666,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
           <div
             className="relative z-20 flex h-13 w-13 items-center justify-center rounded-full border"
-            style={{ background: 'var(--ab-positive-bg)', borderColor: 'var(--ab-border)' }}
+            style={{ background: 'var(--askify-positive-bg)', borderColor: 'var(--askify-border)' }}
           >
-            <CheckCircle2 className="h-6 w-6" style={{ color: 'var(--ab-positive)' }} />
+            <CheckCircle2 className="h-6 w-6" style={{ color: 'var(--askify-positive)' }} />
           </div>
           <div className="relative z-20 space-y-1">
-            <h2 className="text-base font-semibold" style={{ color: 'var(--ab-text)' }}>
+            <h2 className="text-base font-semibold" style={{ color: 'var(--askify-text)' }}>
               {lastDecidedItem ? '全部待办已处理完毕' : '待办队列已清零'}
             </h2>
-            <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+            <p
+              className="max-w-md text-xs leading-relaxed"
+              style={{ color: 'var(--askify-muted)' }}
+            >
               {lastDecidedItem
                 ? celebrationCheer
                 : '当前待审 0 条，新推送将通过实时通道自动到达并聚焦，无需手动刷新。'}
@@ -1702,13 +1701,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 }}
                 className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors hover:opacity-85"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-muted)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
                 }}
                 title="随机切换一种清零特效播放"
               >
-                <Sparkles className="h-3 w-3" style={{ color: 'var(--ab-accent)' }} />
+                <Sparkles className="h-3 w-3" style={{ color: 'var(--askify-accent)' }} />
                 <span>
                   {celebrationKey > 0
                     ? `换个特效再放一次（刚播放：${celebrationLabel(celebrationKind)}）`
@@ -1721,10 +1720,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           {recentDone && (
             <div
               className="relative z-20 flex w-full max-w-md flex-col gap-2 rounded-xl border p-3.5 text-left text-xs"
-              style={{ background: 'var(--ab-surface)', borderColor: 'var(--ab-border)' }}
+              style={{ background: 'var(--askify-surface)', borderColor: 'var(--askify-border)' }}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
                   最近完成 · {recentDone.id}
                 </span>
                 {(() => {
@@ -1739,11 +1738,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   )
                 })()}
               </div>
-              <div className="truncate font-medium" style={{ color: 'var(--ab-text)' }}>
+              <div className="truncate font-medium" style={{ color: 'var(--askify-text)' }}>
                 {recentDone.title}
               </div>
               {recentDone.feedback?.comment && (
-                <div className="truncate" style={{ color: 'var(--ab-muted)' }}>
+                <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
                   批注：{recentDone.feedback.comment}
                 </div>
               )}
@@ -1753,9 +1752,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   onClick={() => setSelectedId(recentDone.id)}
                   className="rounded-md border px-2.5 py-1 text-xs font-medium"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   回看此条回执
@@ -1766,8 +1765,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     onClick={() => setActiveTab('history')}
                     className="rounded-md px-2.5 py-1 text-xs font-medium"
                     style={{
-                      background: 'var(--ab-accent-soft)',
-                      color: 'var(--ab-accent)',
+                      background: 'var(--askify-accent-soft)',
+                      color: 'var(--askify-accent)',
                     }}
                   >
                     打开历史检索 ({doneCount})
@@ -1802,7 +1801,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return (
         <div
           className="flex flex-1 items-center justify-center text-xs"
-          style={{ color: 'var(--ab-muted)', background: 'var(--ab-canvas-well)' }}
+          style={{ color: 'var(--askify-muted)', background: 'var(--askify-canvas-well)' }}
         >
           后台轻载已暂挂原型预览，切回前台后将自动恢复…
         </div>
@@ -1861,15 +1860,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     return (
       <div
         className="flex h-full flex-col overflow-hidden"
-        style={{ background: 'var(--ab-surface)' }}
+        style={{ background: 'var(--askify-surface)' }}
       >
         <div
           className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <span className="font-mono-tabular font-semibold" style={{ color: 'var(--ab-accent)' }}>
-              agent-bench
+            <span
+              className="font-mono-tabular font-semibold"
+              style={{ color: 'var(--askify-accent)' }}
+            >
+              askify
             </span>
             <SearchableSelect
               ariaLabel="选择待审条目"
@@ -1891,14 +1893,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               popoverClassName="w-[min(90vw,320px)]"
             />
           </div>
-          <span className="font-mono-tabular text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+          <span
+            className="font-mono-tabular text-[0.79rem]"
+            style={{ color: 'var(--askify-muted)' }}
+          >
             待审 {pendingItems.length}
           </span>
         </div>
         {errorMsg && (
           <div
             className="border-b px-3 py-1.5 text-xs"
-            style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+            style={{ background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }}
           >
             {errorMsg}
           </div>
@@ -1910,9 +1915,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             className="fixed bottom-14 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-sm"
             style={{
               background:
-                toast.tone === 'negative' ? 'var(--ab-negative-bg)' : 'var(--ab-positive-bg)',
-              borderColor: toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
-              color: toast.tone === 'negative' ? 'var(--ab-negative)' : 'var(--ab-positive)',
+                toast.tone === 'negative'
+                  ? 'var(--askify-negative-bg)'
+                  : 'var(--askify-positive-bg)',
+              borderColor:
+                toast.tone === 'negative' ? 'var(--askify-negative)' : 'var(--askify-positive)',
+              color:
+                toast.tone === 'negative' ? 'var(--askify-negative)' : 'var(--askify-positive)',
             }}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1961,7 +1970,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       className={`flex h-screen flex-col overflow-hidden ${
         immersive && hudQuiet ? 'immersive-quiet' : ''
       }`}
-      style={{ background: 'var(--ab-ground)' }}
+      style={{ background: 'var(--askify-ground)' }}
     >
       {/* 方案 B · 40px 无边框合一顶栏（桌面壳无边框时支持整条空白拖动、双击最大化与 1px 矢量窗口按钮） */}
       {!immersive && (
@@ -2041,8 +2050,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       : 'w-full justify-between px-2.5'
                   }`}
                   style={{
-                    background: active ? 'var(--ab-active)' : 'transparent',
-                    color: active ? 'var(--ab-text)' : 'var(--ab-muted)',
+                    background: active ? 'var(--askify-active)' : 'transparent',
+                    color: active ? 'var(--askify-text)' : 'var(--askify-muted)',
                     fontWeight: active ? 600 : 400,
                   }}
                 >
@@ -2054,9 +2063,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     <span
                       className="font-mono-tabular rounded-full px-1.5 text-[0.79rem]"
                       style={{
-                        background: active ? 'var(--ab-accent)' : 'var(--ab-surface)',
-                        color: active ? 'var(--ab-accent-fg)' : 'var(--ab-text)',
-                        border: active ? 'none' : '1px solid var(--ab-border)',
+                        background: active ? 'var(--askify-accent)' : 'var(--askify-surface)',
+                        color: active ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
+                        border: active ? 'none' : '1px solid var(--askify-border)',
                       }}
                     >
                       {badge}
@@ -2065,7 +2074,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   {navState === 'rail' && tabKey === 'workbench' && pendingItems.length > 0 && (
                     <span
                       className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
-                      style={{ background: 'var(--ab-accent)' }}
+                      style={{ background: 'var(--askify-accent)' }}
                     />
                   )}
                 </button>
@@ -2078,7 +2087,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             className={`flex items-center justify-center gap-1.5 rounded-lg border p-1.5 ${
               navState === 'rail' ? 'flex-col' : 'flex-row'
             }`}
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             title="切换工作台皮肤"
           >
             {(
@@ -2102,7 +2111,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   className="h-4.5 w-4.5 rounded-full border-2 transition-transform hover:scale-105"
                   style={{
                     background: swatch,
-                    borderColor: active ? 'var(--ab-accent)' : 'var(--ab-control)',
+                    borderColor: active ? 'var(--askify-accent)' : 'var(--askify-control)',
                   }}
                 />
               )
@@ -2119,7 +2128,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               style={{
                 background: 'linear-gradient(135deg, #ffffff 50%, #15181d 50%)',
                 borderColor:
-                  appearance.themeMode === 'system' ? 'var(--ab-accent)' : 'var(--ab-control)',
+                  appearance.themeMode === 'system'
+                    ? 'var(--askify-accent)'
+                    : 'var(--askify-control)',
               }}
             />
           </div>
@@ -2136,17 +2147,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               immersive ? 'rounded-none border-0' : 'rounded-[14px] border'
             }`}
             style={{
-              background: 'var(--ab-surface)',
-              borderColor: 'var(--ab-border)',
+              background: 'var(--askify-surface)',
+              borderColor: 'var(--askify-border)',
             }}
           >
             {errorMsg && (
               <div
                 className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
                 style={{
-                  background: 'var(--ab-negative-bg)',
-                  borderColor: 'var(--ab-border)',
-                  color: 'var(--ab-negative)',
+                  background: 'var(--askify-negative-bg)',
+                  borderColor: 'var(--askify-border)',
+                  color: 'var(--askify-negative)',
                 }}
               >
                 <span>{errorMsg}</span>
@@ -2160,9 +2171,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               <div
                 className="flex items-center justify-between border-b px-4 py-1.5 text-xs"
                 style={{
-                  background: 'var(--ab-accent-soft)',
-                  borderColor: 'var(--ab-border)',
-                  color: 'var(--ab-accent)',
+                  background: 'var(--askify-accent-soft)',
+                  borderColor: 'var(--askify-border)',
+                  color: 'var(--askify-accent)',
                 }}
               >
                 <span>检测到服务端已更新新版界面，提交完当前内容后可立即加载。</span>
@@ -2238,12 +2249,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div
                   className="flex flex-wrap items-center gap-2 border-b px-4 py-3"
-                  style={{ borderColor: 'var(--ab-border)' }}
+                  style={{ borderColor: 'var(--askify-border)' }}
                 >
                   <div className="relative min-w-[220px] flex-1">
                     <Search
                       className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     />
                     <input
                       type="search"
@@ -2252,9 +2263,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       placeholder="SQLite FTS5 全文检索（标题、批注、项目、机器名、会话上下文）…"
                       className="h-8 w-full rounded-md border pl-8 pr-3 text-xs outline-none"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     />
                   </div>
@@ -2298,16 +2309,16 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                         }}
                         className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
                         style={{
-                          borderColor: 'var(--ab-rule)',
+                          borderColor: 'var(--askify-rule)',
                           background:
-                            it.id === selectedId ? 'var(--ab-accent-soft)' : 'transparent',
+                            it.id === selectedId ? 'var(--askify-accent-soft)' : 'transparent',
                         }}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
                             <span
                               className="font-mono-tabular"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {it.id}
                             </span>
@@ -2326,7 +2337,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                             {it.project && (
                               <span
                                 className="font-mono-tabular"
-                                style={{ color: 'var(--ab-accent)' }}
+                                style={{ color: 'var(--askify-accent)' }}
                               >
                                 {it.project}
                               </span>
@@ -2334,7 +2345,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                             {it.host && (
                               <span
                                 className="font-mono-tabular"
-                                style={{ color: 'var(--ab-muted)' }}
+                                style={{ color: 'var(--askify-muted)' }}
                               >
                                 @{it.host}
                               </span>
@@ -2342,14 +2353,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                           </div>
                           <div
                             className="mt-1 truncate text-[0.96rem] font-medium"
-                            style={{ color: 'var(--ab-text)' }}
+                            style={{ color: 'var(--askify-text)' }}
                           >
                             {it.title}
                           </div>
                           {it.feedback?.comment && (
                             <div
                               className="mt-0.5 truncate text-xs"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               回执：{it.feedback.comment}
                             </div>
@@ -2357,7 +2368,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                         </div>
                         <span
                           className="font-mono-tabular shrink-0 text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {it.created_at.replace('T', ' ').slice(0, 16)}
                         </span>
@@ -2373,24 +2384,30 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 {!immersive && queueOpen && (
                   <section
                     className="flex w-68 shrink-0 flex-col border-r"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                    }}
                   >
                     <div
                       className="space-y-2 border-b p-3"
-                      style={{ borderColor: 'var(--ab-border)' }}
+                      style={{ borderColor: 'var(--askify-border)' }}
                     >
                       <div className="flex items-center justify-between text-xs font-semibold">
                         <span>推送队列</span>
                         <span
                           className="font-mono-tabular text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {mode.queue.order}
                         </span>
                       </div>
                       <div
                         className="grid grid-cols-3 rounded-md border p-0.5 text-[0.79rem]"
-                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                        }}
                       >
                         {(
                           [
@@ -2406,9 +2423,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                             className="rounded py-1 transition-colors"
                             style={{
                               background:
-                                queueStatusFilter === fKey ? 'var(--ab-surface)' : 'transparent',
+                                queueStatusFilter === fKey
+                                  ? 'var(--askify-surface)'
+                                  : 'transparent',
                               color:
-                                queueStatusFilter === fKey ? 'var(--ab-text)' : 'var(--ab-muted)',
+                                queueStatusFilter === fKey
+                                  ? 'var(--askify-text)'
+                                  : 'var(--askify-muted)',
                               fontWeight: queueStatusFilter === fKey ? 600 : 400,
                             }}
                           >
@@ -2423,9 +2444,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                         placeholder="搜索标题 / 批注 / 项目…"
                         className="h-7 w-full rounded border px-2 text-xs outline-none"
                         style={{
-                          borderColor: 'var(--ab-control)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
                         }}
                       />
                     </div>
@@ -2434,7 +2455,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       {displayedQueue.length === 0 ? (
                         <div
                           className="p-4 text-center text-xs"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           当前筛选下没有条目
                         </div>
@@ -2448,14 +2469,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                               onClick={() => navigateToRoute({ tab: 'workbench', itemId: it.id })}
                               className="block w-full border-b px-3.5 py-2.5 text-left transition-colors"
                               style={{
-                                borderColor: 'var(--ab-rule)',
-                                background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                                borderColor: 'var(--askify-rule)',
+                                background: active ? 'var(--askify-accent-soft)' : 'transparent',
                               }}
                             >
                               <div className="mb-1 flex items-center justify-between gap-1 text-[0.79rem]">
                                 <span
                                   className="font-mono-tabular truncate"
-                                  style={{ color: 'var(--ab-muted)' }}
+                                  style={{ color: 'var(--askify-muted)' }}
                                 >
                                   {it.kind} · {it.id.slice(-3)}
                                 </span>
@@ -2465,8 +2486,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                                     <span
                                       className="rounded px-1 text-[0.72rem]"
                                       style={{
-                                        background: 'var(--ab-positive-bg)',
-                                        color: 'var(--ab-positive)',
+                                        background: 'var(--askify-positive-bg)',
+                                        color: 'var(--askify-positive)',
                                       }}
                                     >
                                       {it.status}
@@ -2476,14 +2497,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                               </div>
                               <div
                                 className="line-clamp-2 text-[0.93rem] font-medium leading-snug"
-                                style={{ color: 'var(--ab-text)' }}
+                                style={{ color: 'var(--askify-text)' }}
                               >
                                 {it.title}
                               </div>
                               {(it.project || it.host) && (
                                 <div
                                   className="font-mono-tabular mt-1 truncate text-[0.75rem]"
-                                  style={{ color: 'var(--ab-muted)' }}
+                                  style={{ color: 'var(--askify-muted)' }}
                                 >
                                   {[it.project, it.host ? `@${it.host}` : '']
                                     .filter(Boolean)
@@ -2515,15 +2536,15 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           onMouseLeave={() => setIncomingToastHovered(false)}
           className="fixed bottom-16 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs shadow-sm"
           style={{
-            background: 'var(--ab-surface)',
-            borderColor: 'var(--ab-accent)',
-            color: 'var(--ab-text)',
+            background: 'var(--askify-surface)',
+            borderColor: 'var(--askify-accent)',
+            color: 'var(--askify-text)',
           }}
         >
-          <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+          <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
           <div className="min-w-0 flex-1">
             <div className="font-semibold">新推送已入队</div>
-            <div className="truncate" style={{ color: 'var(--ab-muted)' }}>
+            <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
               {incomingToast.title}
             </div>
           </div>
@@ -2534,7 +2555,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               setIncomingToast(null)
             }}
             className="shrink-0 rounded px-2 py-1 font-semibold"
-            style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+            style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
           >
             查看
           </button>
@@ -2542,7 +2563,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             type="button"
             onClick={() => setIncomingToast(null)}
             className="shrink-0 text-[0.79rem]"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
           >
             稍后
           </button>
@@ -2556,22 +2577,22 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           style={{
             background:
               toast.tone === 'negative'
-                ? 'var(--ab-negative-bg)'
+                ? 'var(--askify-negative-bg)'
                 : toast.tone === 'positive'
-                  ? 'var(--ab-positive-bg)'
-                  : 'var(--ab-surface)',
+                  ? 'var(--askify-positive-bg)'
+                  : 'var(--askify-surface)',
             borderColor:
               toast.tone === 'negative'
-                ? 'var(--ab-negative)'
+                ? 'var(--askify-negative)'
                 : toast.tone === 'positive'
-                  ? 'var(--ab-positive)'
-                  : 'var(--ab-border)',
+                  ? 'var(--askify-positive)'
+                  : 'var(--askify-border)',
             color:
               toast.tone === 'negative'
-                ? 'var(--ab-negative)'
+                ? 'var(--askify-negative)'
                 : toast.tone === 'positive'
-                  ? 'var(--ab-positive)'
-                  : 'var(--ab-text)',
+                  ? 'var(--askify-positive)'
+                  : 'var(--askify-text)',
           }}
         >
           <CheckCircle2 className="h-3.5 w-3.5" />

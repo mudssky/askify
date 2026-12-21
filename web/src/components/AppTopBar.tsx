@@ -161,9 +161,9 @@ export function AppTopBar({
   }
 
   const iconBtnStyle = {
-    borderColor: 'var(--ab-border)',
-    background: 'var(--ab-surface)',
-    color: 'var(--ab-muted)',
+    borderColor: 'var(--askify-border)',
+    background: 'var(--askify-surface)',
+    color: 'var(--askify-muted)',
   }
 
   return (
@@ -173,23 +173,23 @@ export function AppTopBar({
       className={`relative z-30 flex h-[40px] shrink-0 select-none items-center justify-between gap-2 ${
         isMacFrameless ? 'pl-[76px] pr-2.5' : showWinCaptionButtons ? 'pl-2.5 pr-0' : 'px-2.5'
       }`}
-      style={{ background: 'var(--ab-ground)' }}
+      style={{ background: 'var(--askify-ground)' }}
     >
       {/* 左侧集群：Brand + 侧栏切换 + 通用历史后退/前进 + 刷新 + 队列 */}
       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
         <div className="mr-0.5 flex items-center gap-1.5 pr-0.5">
           <div
             className="font-mono-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[0.76rem] font-semibold"
-            style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+            style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
           >
             ab
           </div>
           {navState === 'expanded' && !isMacFrameless && (
             <span
               className="hidden text-[0.88rem] font-semibold tracking-tight md:inline"
-              style={{ color: 'var(--ab-text)' }}
+              style={{ color: 'var(--askify-text)' }}
             >
-              agent-bench
+              askify
             </span>
           )}
         </div>
@@ -209,7 +209,7 @@ export function AppTopBar({
         {/* 通用后退 / 前进导航组 */}
         <div
           className="inline-flex h-[26px] items-center overflow-hidden rounded-md border"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           <button
             type="button"
@@ -218,13 +218,13 @@ export function AppTopBar({
             title="后退（Alt+← 或鼠标侧键）"
             aria-label="后退"
             className="inline-flex h-full w-[26px] items-center justify-center transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-            style={{ color: canGoBack ? 'var(--ab-text)' : 'var(--ab-muted)' }}
+            style={{ color: canGoBack ? 'var(--askify-text)' : 'var(--askify-muted)' }}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </button>
           <span
             className="h-3.5 w-px shrink-0"
-            style={{ background: 'var(--ab-border)' }}
+            style={{ background: 'var(--askify-border)' }}
             aria-hidden="true"
           />
           <button
@@ -234,7 +234,7 @@ export function AppTopBar({
             title="前进（Alt+→ 或鼠标侧键）"
             aria-label="前进"
             className="inline-flex h-full w-[26px] items-center justify-center transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-            style={{ color: canGoForward ? 'var(--ab-text)' : 'var(--ab-muted)' }}
+            style={{ color: canGoForward ? 'var(--askify-text)' : 'var(--askify-muted)' }}
           >
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
@@ -258,9 +258,9 @@ export function AppTopBar({
             title="展开 / 收起推送队列（快捷键 Q）"
             className="inline-flex h-[26px] items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
             style={{
-              borderColor: queueOpen ? 'transparent' : 'var(--ab-border)',
-              background: queueOpen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-              color: queueOpen ? 'var(--ab-accent)' : 'var(--ab-text)',
+              borderColor: queueOpen ? 'transparent' : 'var(--askify-border)',
+              background: queueOpen ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+              color: queueOpen ? 'var(--askify-accent)' : 'var(--askify-text)',
               fontWeight: queueOpen ? 600 : 500,
             }}
           >
@@ -269,8 +269,8 @@ export function AppTopBar({
             <span
               className="font-mono-tabular rounded-full px-1.5 py-0 text-[0.74rem]"
               style={{
-                background: pendingCount > 0 ? 'var(--ab-accent)' : 'var(--ab-raised)',
-                color: pendingCount > 0 ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                background: pendingCount > 0 ? 'var(--askify-accent)' : 'var(--askify-raised)',
+                color: pendingCount > 0 ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
               }}
             >
               {pendingCount}
@@ -285,9 +285,9 @@ export function AppTopBar({
           data-no-drag="true"
           className="flex h-[26px] min-w-0 max-w-[540px] items-center gap-1 rounded-md border px-2 text-[0.79rem]"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-surface)',
-            color: 'var(--ab-muted)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-muted)',
           }}
         >
           <nav aria-label="当前位置" className="flex min-w-0 items-center gap-1 overflow-hidden">
@@ -303,7 +303,7 @@ export function AppTopBar({
                       className={`truncate rounded px-1 py-0.5 transition-colors hover:underline ${
                         seg.mono ? 'font-mono-tabular' : ''
                       }`}
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       {seg.label}
                     </button>
@@ -311,7 +311,7 @@ export function AppTopBar({
                     <span
                       className={`truncate ${seg.mono ? 'font-mono-tabular' : ''}`}
                       style={{
-                        color: isLast ? 'var(--ab-text)' : 'var(--ab-muted)',
+                        color: isLast ? 'var(--askify-text)' : 'var(--askify-muted)',
                         fontWeight: isLast ? 600 : 400,
                       }}
                       title={seg.label}
@@ -326,7 +326,7 @@ export function AppTopBar({
 
           <span
             className="mx-0.5 h-3.5 w-px shrink-0"
-            style={{ background: 'var(--ab-border)' }}
+            style={{ background: 'var(--askify-border)' }}
             aria-hidden="true"
           />
 
@@ -341,8 +341,8 @@ export function AppTopBar({
             aria-label="复制当前页面 Web 链接"
             className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[0.74rem] transition-colors hover:opacity-90"
             style={{
-              background: copiedRecently ? 'var(--ab-positive-bg)' : 'transparent',
-              color: copiedRecently ? 'var(--ab-positive)' : 'var(--ab-muted)',
+              background: copiedRecently ? 'var(--askify-positive-bg)' : 'transparent',
+              color: copiedRecently ? 'var(--askify-positive)' : 'var(--askify-muted)',
             }}
           >
             {copiedRecently ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
@@ -356,7 +356,7 @@ export function AppTopBar({
               title={`在系统默认浏览器中打开：${publicWebUrl}`}
               aria-label="在默认浏览器中打开"
               className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:opacity-90"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               <ExternalLink className="h-3 w-3" />
             </button>
@@ -386,9 +386,9 @@ export function AppTopBar({
             title="将当前待审项（优先提问）直接以桌面居中置顶弹窗打开"
             className="inline-flex h-[26px] items-center gap-1 rounded-md border px-2 text-[0.78rem] font-medium transition-opacity hover:opacity-85"
             style={{
-              borderColor: 'var(--ab-accent)',
-              background: 'var(--ab-accent-soft)',
-              color: 'var(--ab-accent)',
+              borderColor: 'var(--askify-accent)',
+              background: 'var(--askify-accent-soft)',
+              color: 'var(--askify-accent)',
             }}
           >
             <PictureInPicture2 className="h-3.5 w-3.5" />
@@ -398,7 +398,7 @@ export function AppTopBar({
 
         <div
           className="hidden h-[26px] items-center rounded-md border p-0.5 text-[0.78rem] sm:inline-flex"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           title="切换决策路由模式"
         >
           {(
@@ -417,8 +417,8 @@ export function AppTopBar({
                 onClick={() => onChangeRoutingMode(mKey)}
                 className="rounded px-1.5 py-0.5 leading-none transition-colors"
                 style={{
-                  background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                  color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                  background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                  color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                   fontWeight: active ? 600 : 400,
                 }}
               >
@@ -435,9 +435,9 @@ export function AppTopBar({
           aria-label={soundEnabled ? '静音提示音效' : '开启提示音效'}
           className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md border transition-colors"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: soundEnabled ? 'var(--ab-surface)' : 'var(--ab-raised)',
-            color: soundEnabled ? 'var(--ab-accent)' : 'var(--ab-muted)',
+            borderColor: 'var(--askify-border)',
+            background: soundEnabled ? 'var(--askify-surface)' : 'var(--askify-raised)',
+            color: soundEnabled ? 'var(--askify-accent)' : 'var(--askify-muted)',
           }}
         >
           {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -458,9 +458,9 @@ export function AppTopBar({
         <span
           className="font-mono-tabular inline-flex h-[26px] items-center gap-1 rounded-md border px-1.5 text-[0.75rem]"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-surface)',
-            color: sseConnected ? 'var(--ab-positive)' : 'var(--ab-muted)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: sseConnected ? 'var(--askify-positive)' : 'var(--askify-muted)',
           }}
           title={sseConnected ? 'SSE 实时通道已连接' : 'SSE 连接断开，正在重连'}
         >
@@ -478,9 +478,9 @@ export function AppTopBar({
             aria-expanded={menuOpen}
             className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md border transition-colors hover:opacity-90"
             style={{
-              borderColor: menuOpen ? 'var(--ab-accent)' : 'var(--ab-border)',
-              background: menuOpen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-              color: menuOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              borderColor: menuOpen ? 'var(--askify-accent)' : 'var(--askify-border)',
+              background: menuOpen ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+              color: menuOpen ? 'var(--askify-accent)' : 'var(--askify-muted)',
             }}
           >
             <MoreHorizontal className="h-3.5 w-3.5" />
@@ -490,8 +490,8 @@ export function AppTopBar({
             <div
               className="absolute right-0 top-[32px] z-50 w-[232px] rounded-xl border p-1.5 shadow-xl"
               style={{
-                background: 'var(--ab-surface)',
-                borderColor: 'var(--ab-border)',
+                background: 'var(--askify-surface)',
+                borderColor: 'var(--askify-border)',
               }}
             >
               <button
@@ -501,7 +501,7 @@ export function AppTopBar({
                   onCopyWebLink()
                 }}
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 <span className="flex items-center gap-2">
                   <Copy className="h-3.5 w-3.5 opacity-70" />
@@ -518,7 +518,7 @@ export function AppTopBar({
                     onOpenInBrowser()
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                  style={{ color: 'var(--ab-text)' }}
+                  style={{ color: 'var(--askify-text)' }}
                 >
                   <ExternalLink className="h-3.5 w-3.5 opacity-70" />
                   在默认浏览器中打开
@@ -532,7 +532,7 @@ export function AppTopBar({
                   onOpenCommandPalette()
                 }}
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 <span className="flex items-center gap-2">
                   <Search className="h-3.5 w-3.5 opacity-70" />
@@ -541,7 +541,7 @@ export function AppTopBar({
                 <kbd className="font-mono-tabular text-[0.7rem] opacity-55">Ctrl+K</kbd>
               </button>
 
-              <div className="my-1 h-px" style={{ background: 'var(--ab-border)' }} />
+              <div className="my-1 h-px" style={{ background: 'var(--askify-border)' }} />
 
               <button
                 type="button"
@@ -554,7 +554,7 @@ export function AppTopBar({
                   }
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 <RefreshCw className="h-3.5 w-3.5 opacity-70" />
                 重新加载界面
@@ -569,7 +569,7 @@ export function AppTopBar({
                       onWindowAction('rebuild')
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                    style={{ color: 'var(--ab-text)' }}
+                    style={{ color: 'var(--askify-text)' }}
                   >
                     <RotateCw className="h-3.5 w-3.5 opacity-70" />
                     强制重建主窗口
@@ -581,7 +581,7 @@ export function AppTopBar({
                       onReleaseMemory()
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                    style={{ color: 'var(--ab-text)' }}
+                    style={{ color: 'var(--askify-text)' }}
                   >
                     <Trash2 className="h-3.5 w-3.5 opacity-70" />
                     释放后台闲置内存
@@ -593,7 +593,7 @@ export function AppTopBar({
                       onCheckUpdate()
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                    style={{ color: 'var(--ab-text)' }}
+                    style={{ color: 'var(--askify-text)' }}
                   >
                     <Sparkles className="h-3.5 w-3.5 opacity-70" />
                     检查桌面端更新
@@ -601,7 +601,7 @@ export function AppTopBar({
                 </>
               )}
 
-              <div className="my-1 h-px" style={{ background: 'var(--ab-border)' }} />
+              <div className="my-1 h-px" style={{ background: 'var(--askify-border)' }} />
 
               <button
                 type="button"
@@ -610,7 +610,7 @@ export function AppTopBar({
                   onOpenSettings()
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-85"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 <Settings className="h-3.5 w-3.5 opacity-70" />
                 路由与桌面端设置
@@ -624,7 +624,7 @@ export function AppTopBar({
           <div
             data-no-drag="true"
             className="ml-1 inline-flex h-full items-stretch border-l"
-            style={{ borderColor: 'var(--ab-border)' }}
+            style={{ borderColor: 'var(--askify-border)' }}
           >
             <button
               type="button"
@@ -632,7 +632,7 @@ export function AppTopBar({
               title="最小化"
               aria-label="最小化"
               className="inline-flex h-full w-[42px] items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                 <path
@@ -649,7 +649,7 @@ export function AppTopBar({
               title={windowMaximised ? '还原窗口' : '最大化'}
               aria-label={windowMaximised ? '还原窗口' : '最大化'}
               className="inline-flex h-full w-[42px] items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               {windowMaximised ? (
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -680,7 +680,7 @@ export function AppTopBar({
               title="关闭窗口"
               aria-label="关闭窗口"
               className="inline-flex h-full w-[44px] items-center justify-center transition-colors hover:bg-[#e81123] hover:text-white"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                 <path

@@ -34,7 +34,7 @@ interface SearchableMultiSelectProps {
 }
 
 /**
- * 轻量可搜索多选下拉组件（与 SearchableSelect 共享 `--ab-*` 视觉体系）：
+ * 轻量可搜索多选下拉组件（与 SearchableSelect 共享 `--askify-*` 视觉体系）：
  * - 打开自动聚焦搜索框，支持空格分词多条件过滤；
  * - 支持键盘上下导航、Enter/Space 切换勾选与 Esc 收起；
  * - 顶部附带「全选匹配 / 清空」快捷操作，勾选状态不关闭弹层便于连续多选。
@@ -178,9 +178,9 @@ export function SearchableMultiSelect({
         onClick={() => !disabled && setOpen((v) => !v)}
         className={`font-mono-tabular inline-flex items-center justify-between gap-1.5 rounded-md border px-2 text-left text-xs transition-colors disabled:opacity-50 ${triggerClassName}`}
         style={{
-          borderColor: open || hasSelection ? 'var(--ab-accent)' : 'var(--ab-control)',
-          background: hasSelection ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-          color: hasSelection ? 'var(--ab-accent)' : 'var(--ab-text)',
+          borderColor: open || hasSelection ? 'var(--askify-accent)' : 'var(--askify-control)',
+          background: hasSelection ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+          color: hasSelection ? 'var(--askify-accent)' : 'var(--askify-text)',
           fontWeight: hasSelection ? 600 : 400,
         }}
       >
@@ -190,7 +190,7 @@ export function SearchableMultiSelect({
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
-          style={{ color: hasSelection ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
+          style={{ color: hasSelection ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
         />
       </button>
 
@@ -200,16 +200,16 @@ export function SearchableMultiSelect({
             align === 'right' ? 'right-0' : 'left-0'
           }`}
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-surface)',
-            color: 'var(--ab-text)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-text)',
           }}
         >
           <div
             className="flex items-center gap-1.5 border-b px-2.5 py-2"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
           >
-            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-muted)' }} />
+            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--askify-muted)' }} />
             <input
               ref={searchInputRef}
               type="text"
@@ -218,7 +218,7 @@ export function SearchableMultiSelect({
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
               className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-              style={{ color: 'var(--ab-text)' }}
+              style={{ color: 'var(--askify-text)' }}
             />
             {query && (
               <button
@@ -229,7 +229,7 @@ export function SearchableMultiSelect({
                 }}
                 aria-label="清空搜索词"
                 className="inline-flex h-4 w-4 items-center justify-center rounded hover:opacity-80"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -239,7 +239,7 @@ export function SearchableMultiSelect({
           {/* 快捷多选操作条 */}
           <div
             className="flex items-center justify-between border-b px-2.5 py-1 text-[0.79rem]"
-            style={{ borderColor: 'var(--ab-rule)', color: 'var(--ab-muted)' }}
+            style={{ borderColor: 'var(--askify-rule)', color: 'var(--askify-muted)' }}
           >
             <span className="font-mono-tabular">
               已选 {values.length} / {options.length}
@@ -250,7 +250,7 @@ export function SearchableMultiSelect({
                   type="button"
                   onClick={() => onChange(selectAllVisibleValues(values, filteredOptions))}
                   className="hover:underline"
-                  style={{ color: 'var(--ab-accent)' }}
+                  style={{ color: 'var(--askify-accent)' }}
                 >
                   全选
                 </button>
@@ -260,7 +260,7 @@ export function SearchableMultiSelect({
                   type="button"
                   onClick={() => onChange([])}
                   className="hover:underline"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   清空
                 </button>
@@ -275,7 +275,10 @@ export function SearchableMultiSelect({
             className="max-h-64 overflow-y-auto py-1"
           >
             {filteredOptions.length === 0 ? (
-              <div className="px-4 py-5 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+              <div
+                className="px-4 py-5 text-center text-xs"
+                style={{ color: 'var(--askify-muted)' }}
+              >
                 {emptyText}
               </div>
             ) : (
@@ -297,9 +300,9 @@ export function SearchableMultiSelect({
                     className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs transition-colors disabled:opacity-45"
                     style={{
                       background: isSelected
-                        ? 'var(--ab-accent-soft)'
+                        ? 'var(--askify-accent-soft)'
                         : isHighlighted
-                          ? 'var(--ab-raised)'
+                          ? 'var(--askify-raised)'
                           : 'transparent',
                     }}
                   >
@@ -307,9 +310,11 @@ export function SearchableMultiSelect({
                       <span
                         className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border"
                         style={{
-                          borderColor: isSelected ? 'var(--ab-accent)' : 'var(--ab-control)',
-                          background: isSelected ? 'var(--ab-accent)' : 'transparent',
-                          color: isSelected ? 'var(--ab-accent-fg)' : 'transparent',
+                          borderColor: isSelected
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-control)',
+                          background: isSelected ? 'var(--askify-accent)' : 'transparent',
+                          color: isSelected ? 'var(--askify-accent-fg)' : 'transparent',
                         }}
                       >
                         {isSelected && <Check className="h-2.5 w-2.5" />}
@@ -317,7 +322,7 @@ export function SearchableMultiSelect({
                       <span
                         className="truncate"
                         style={{
-                          color: isSelected ? 'var(--ab-accent)' : 'var(--ab-text)',
+                          color: isSelected ? 'var(--askify-accent)' : 'var(--askify-text)',
                           fontWeight: isSelected ? 500 : 400,
                         }}
                       >
@@ -327,7 +332,9 @@ export function SearchableMultiSelect({
                     {opt.meta && (
                       <span
                         className="font-mono-tabular shrink-0 text-[0.75rem]"
-                        style={{ color: isSelected ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
+                        style={{
+                          color: isSelected ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                        }}
                       >
                         {opt.meta}
                       </span>

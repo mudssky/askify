@@ -239,7 +239,7 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   {
     id: 'sec-prompt',
     label: 'Agent 模板',
-    keywords: ['模板', 'prompt', '提示词', 'abench', 'agent', 'claude', 'codex', '复制', '指令'],
+    keywords: ['模板', 'prompt', '提示词', 'askify', 'agent', 'claude', 'codex', '复制', '指令'],
   },
 ]
 

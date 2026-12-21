@@ -3,7 +3,7 @@
 # 已于 2026-12-19 锁定为「方案 I：可折叠清爽工作纸 + 漫画沉浸比选 + 三套皮肤切换」。
 # front matter 固定记录默认（清爽工作纸浅色）主题 token；多套换肤映射见正文 Colors 表格。
 version: alpha
-name: agent-bench
+name: askify
 description: 面向 AI 研发协作的轻量本地比选、审阅与工作区观测工作台（可折叠清爽工作纸 + 漫画沉浸画布）
 colors:
   primary: "#1b6c80"
@@ -44,13 +44,13 @@ components:
 
 ## Overview
 
-`agent-bench` 定稿采用 **方案 I（可折叠工作纸 + 漫画沉浸比选）**（参考原型：`docs/prototypes/prototype-i-unified-workbench.html` 与嵌入式/弹窗补充：`docs/prototypes/prototype-h-v2-embed-popup.html`；V1.0 完整实施规格见 `docs/v1-spec.md`）：
+`askify` 定稿采用 **方案 I（可折叠工作纸 + 漫画沉浸比选）**（参考原型：`docs/prototypes/prototype-i-unified-workbench.html` 与嵌入式/弹窗补充：`docs/prototypes/prototype-h-v2-embed-popup.html`；V1.0 完整实施规格见 `docs/v1-spec.md`）：
 
 - **长期工作舒适度优先**：以低饱和蓝灰 L 型外框 + `1px` 细边圆角工作纸承载全部综合模块（单展示与多方案比选 / Ask 提问卡 / 工作区观测 / Skills 扩展 / 外观与路由设置），零阴影、零视觉噪声；
 - **画布空间最大化**：常态侧栏默认折成 **54px 极窄图标轨**（支持 `图标轨 ↔ 完整文字侧栏 ↔ 彻底隐藏` 三态循环），多推送队列**默认收起**、管理多条推送时一键展开；
 - **漫画沉浸模式（`F` 键）**：一键隐去全部外框，作品铺满全屏，支持点击边缘翻页、一滚一屏、横向画廊滚与工具栏静默淡出，按 `Esc` 退回常态工作台；
 - **设计档位与路线**：标准档 · 路线 ①（轻原语 + 源码可控，内置三套皮肤切换、CSS 变量语义映射、克制扁平层级）；
-- **前端技术栈**：React + Vite + TypeScript + Tailwind CSS v4 + 轻量 shadcn/无样式原语（页面层一律使用 `--ab-*` 语义变量，不写死颜色字面量，不引入重型后台 UI 框架）。
+- **前端技术栈**：React + Vite + TypeScript + Tailwind CSS v4 + 轻量 shadcn/无样式原语（页面层一律使用 `--askify-*` 语义变量，不写死颜色字面量，不引入重型后台 UI 框架）。
 
 ## Colors & Themes
 
@@ -58,17 +58,17 @@ components:
 
 | CSS 变量 | 清爽工作纸 `sheet`（默认） | 护眼暖米 `sepia` | 暗房深灰 `darkroom` | 用途 |
 | --- | --- | --- | --- | --- |
-| `--ab-ground` | `#f3f6f8` | `#f1ece2` | `#0e1013` | 外层 L 型工作台底色 |
-| `--ab-surface` | `#ffffff` | `#fdfbf6` | `#15181d` | 工作纸与卡片表面 |
-| `--ab-raised` | `#f7f9fb` | `#f6f2e9` | `#1b1f26` | 次级抬升面板与控件底 |
-| `--ab-canvas-well` | `#f4f6f8` | `#f3eee3` | `#0a0c0f` | 对比画布背景槽 |
-| `--ab-border` | `#e3e8ec` | `#e2dacb` | `rgba(255,255,255,0.09)` | 1px 细边框 |
-| `--ab-text` | `#131518` | `#262018` | `#eef1f5` | 主文字 |
-| `--ab-muted` | `#5a626b` | `#706556` | `#8a94a3` | 次级说明文字 |
-| `--ab-accent` | `#1b6c80` | `#1f6f54` | `#34d399` | 主动作与选中态 |
-| `--ab-positive` | `#1e7b4f` | `#1f6f54` | `#34d399` | 验收通过 / 正向变化 |
-| `--ab-warning` | `#92400e` | `#9a5514` | `#f59e0b` | 待处理 / 预警提示 |
-| `--ab-negative` | `#c4242a` | `#b42d2d` | `#f87171` | 打回修改 / 错误 |
+| `--askify-ground` | `#f3f6f8` | `#f1ece2` | `#0e1013` | 外层 L 型工作台底色 |
+| `--askify-surface` | `#ffffff` | `#fdfbf6` | `#15181d` | 工作纸与卡片表面 |
+| `--askify-raised` | `#f7f9fb` | `#f6f2e9` | `#1b1f26` | 次级抬升面板与控件底 |
+| `--askify-canvas-well` | `#f4f6f8` | `#f3eee3` | `#0a0c0f` | 对比画布背景槽 |
+| `--askify-border` | `#e3e8ec` | `#e2dacb` | `rgba(255,255,255,0.09)` | 1px 细边框 |
+| `--askify-text` | `#131518` | `#262018` | `#eef1f5` | 主文字 |
+| `--askify-muted` | `#5a626b` | `#706556` | `#8a94a3` | 次级说明文字 |
+| `--askify-accent` | `#1b6c80` | `#1f6f54` | `#34d399` | 主动作与选中态 |
+| `--askify-positive` | `#1e7b4f` | `#1f6f54` | `#34d399` | 验收通过 / 正向变化 |
+| `--askify-warning` | `#92400e` | `#9a5514` | `#f59e0b` | 待处理 / 预警提示 |
+| `--askify-negative` | `#c4242a` | `#b42d2d` | `#f87171` | 打回修改 / 错误 |
 
 - **画布底色独立开关**：截图对比区支持独立切换深底 / 浅底 / 棋盘格，不随整站主题锁死，确保纯白或纯黑截图边缘清晰可见。
 
@@ -91,7 +91,7 @@ components:
   - 自动隐藏顶栏、左侧导航轨与外层工作纸边距，仅保留精简切换条、核心对比画布与底部反馈条，支持窄侧栏（`>= 340px`）自适应，直接以 iframe / WebView 嵌入 DSH 插件或 IDE 侧栏；
   - 支持通过 URL 参数（`?theme=sheet|sepia|darkroom|inherit`）或 `postMessage` 注入宿主主题变量，自然融入宿主明暗外观。
 - **桌面端弹出窗多风格可定制（V2）**：
-  - Web 主端、嵌入式插件与桌面弹出窗共享 100% 同一套 `--ab-*` 皮肤变量；
+  - Web 主端、嵌入式插件与桌面弹出窗共享 100% 同一套 `--askify-*` 皮肤变量；
   - 弹出窗支持多风格切换（`floating-deck` 悬浮选片窗 / `compact-capsule` 极简灵动胶囊 / `spotlight-center` 快捷键居中速选窗）。
 
 ## Typography

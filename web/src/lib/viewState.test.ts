@@ -3,7 +3,7 @@ import { resolveDesktopSoftEvent, resolveInitialMainTab } from './viewState'
 
 describe('desktop view state & soft navigation helpers', () => {
   it('prioritizes explicit URL item or tab over persisted view state', () => {
-    expect(resolveInitialMainTab(null, 'ab-123', { activeTab: 'workspaces' })).toBe('workbench')
+    expect(resolveInitialMainTab(null, 'ask-123', { activeTab: 'workspaces' })).toBe('workbench')
     expect(resolveInitialMainTab('settings', null, { activeTab: 'workspaces' })).toBe('settings')
     expect(resolveInitialMainTab('artifacts', null, { activeTab: 'workspaces' })).toBe('artifacts')
     expect(resolveInitialMainTab(null, null, { activeTab: 'workspaces' })).toBe('workspaces')
@@ -14,11 +14,11 @@ describe('desktop view state & soft navigation helpers', () => {
     expect(
       resolveDesktopSoftEvent({
         type: 'desktop.focus_item',
-        item_id: ' ab-999 ',
+        item_id: ' ask-999 ',
       }),
     ).toEqual({
       nextTab: 'workbench',
-      focusItemId: 'ab-999',
+      focusItemId: 'ask-999',
     })
 
     expect(

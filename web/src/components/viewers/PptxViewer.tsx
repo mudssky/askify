@@ -217,7 +217,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+      <div className="flex items-center gap-2 p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
         <Presentation className="h-4 w-4 animate-pulse" />
         <span>正在解析 PPTX 幻灯片与配图…</span>
       </div>
@@ -226,7 +226,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
 
   if (error) {
     return (
-      <div className="p-4 text-xs" style={{ color: 'var(--ab-negative)' }}>
+      <div className="p-4 text-xs" style={{ color: 'var(--askify-negative)' }}>
         {error}
       </div>
     )
@@ -234,7 +234,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
 
   if (slides.length === 0) {
     return (
-      <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+      <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
         未在演示文稿中解析到可展示的幻灯片内容
       </div>
     )
@@ -244,24 +244,24 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
     <div
       key={slide.index}
       className="rounded-xl border p-4 shadow-xs"
-      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+      style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <span
           className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
-          style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+          style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
         >
           Slide {slide.index} / {slides.length}
         </span>
       </div>
-      <h4 className="text-sm font-semibold leading-snug" style={{ color: 'var(--ab-text)' }}>
+      <h4 className="text-sm font-semibold leading-snug" style={{ color: 'var(--askify-text)' }}>
         {slide.title}
       </h4>
 
       {slide.paragraphs.length > 0 && (
         <ul
           className="mt-2.5 space-y-1.5 pl-4 text-xs leading-relaxed"
-          style={{ color: 'var(--ab-text)' }}
+          style={{ color: 'var(--askify-text)' }}
         >
           {slide.paragraphs.map((p, idx) => (
             <li key={idx} className="list-disc">
@@ -275,7 +275,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
         <div
           key={tIdx}
           className="mt-3 overflow-x-auto rounded-lg border"
-          style={{ borderColor: 'var(--ab-border)' }}
+          style={{ borderColor: 'var(--askify-border)' }}
         >
           <table className="w-full border-collapse text-left text-xs">
             <tbody>
@@ -284,8 +284,8 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
                   key={rIdx}
                   className="border-b last:border-b-0"
                   style={{
-                    borderColor: 'var(--ab-rule)',
-                    background: rIdx === 0 ? 'var(--ab-raised)' : 'transparent',
+                    borderColor: 'var(--askify-rule)',
+                    background: rIdx === 0 ? 'var(--askify-raised)' : 'transparent',
                   }}
                 >
                   {row.map((cell, cIdx) => (
@@ -294,7 +294,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
                       className={`border-r px-2.5 py-1.5 last:border-r-0 ${
                         rIdx === 0 ? 'font-semibold' : ''
                       }`}
-                      style={{ borderColor: 'var(--ab-rule)', color: 'var(--ab-text)' }}
+                      style={{ borderColor: 'var(--askify-rule)', color: 'var(--askify-text)' }}
                     >
                       {cell}
                     </td>
@@ -312,7 +312,10 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
             <div
               key={`${img.name}-${iIdx}`}
               className="overflow-hidden rounded-lg border p-2"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-canvas-well)' }}
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-canvas-well)',
+              }}
             >
               <img
                 src={img.dataUrl}
@@ -332,7 +335,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
     <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
       <div
         className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         <div className="flex items-center gap-1.5">
           {!showAll && (
@@ -342,14 +345,14 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
                 disabled={activeIdx <= 0}
                 onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
                 className="inline-flex h-6 w-6 items-center justify-center rounded border disabled:opacity-35"
-                style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-text)' }}
+                style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-text)' }}
                 aria-label="上一页"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
               <span
                 className="font-mono-tabular px-1 text-[0.75rem]"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 {activeIdx + 1} / {slides.length}
               </span>
@@ -358,14 +361,14 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
                 disabled={activeIdx >= slides.length - 1}
                 onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))}
                 className="inline-flex h-6 w-6 items-center justify-center rounded border disabled:opacity-35"
-                style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-text)' }}
+                style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-text)' }}
                 aria-label="下一页"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </>
           )}
-          <span className="text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
+          <span className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
             轻量大纲与配图预览
           </span>
         </div>
@@ -375,9 +378,9 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
           onClick={() => setShowAll((v) => !v)}
           className="rounded border px-2 py-0.5 text-[0.72rem] transition-colors"
           style={{
-            borderColor: showAll ? 'var(--ab-accent)' : 'var(--ab-border)',
-            background: showAll ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-            color: showAll ? 'var(--ab-accent)' : 'var(--ab-muted)',
+            borderColor: showAll ? 'var(--askify-accent)' : 'var(--askify-border)',
+            background: showAll ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+            color: showAll ? 'var(--askify-accent)' : 'var(--askify-muted)',
           }}
         >
           {showAll ? '单页翻阅' : `展开全部 ${slides.length} 页`}
@@ -388,7 +391,7 @@ export function PptxViewer({ url, compact = false, fillHeight = false }: PptxVie
         className={`space-y-3 overflow-auto p-3 ${
           fillHeight ? 'min-h-0 flex-1' : compact ? 'max-h-80' : 'max-h-[520px]'
         }`}
-        style={{ background: 'var(--ab-canvas-well)' }}
+        style={{ background: 'var(--askify-canvas-well)' }}
       >
         {showAll ? slides.map(renderSlideCard) : renderSlideCard(currentSlide)}
       </div>

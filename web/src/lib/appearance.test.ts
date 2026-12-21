@@ -98,9 +98,9 @@ describe('appearance preferences helpers', () => {
     )
 
     const defaultVars = buildAppearanceCssVars(DEFAULT_APPEARANCE_SETTINGS, 'sheet')
-    expect(defaultVars['--ab-font-scale']).toBe('1')
-    expect(defaultVars['--ab-md-font-size']).toBe('14px')
-    expect(defaultVars['--ab-accent']).toBeNull()
+    expect(defaultVars['--askify-font-scale']).toBe('1')
+    expect(defaultVars['--askify-md-font-size']).toBe('14px')
+    expect(defaultVars['--askify-accent']).toBeNull()
 
     const customVars = buildAppearanceCssVars(
       {
@@ -112,14 +112,14 @@ describe('appearance preferences helpers', () => {
       },
       'darkroom',
     )
-    expect(customVars['--ab-font-scale']).toBe('1.2')
-    expect(customVars['--ab-md-font-size']).toBe('18px')
+    expect(customVars['--askify-font-scale']).toBe('1.2')
+    expect(customVars['--askify-md-font-size']).toBe('18px')
 
     const xlParsed = normalizeAppearanceSettings({ fontScale: 130 })
     expect(xlParsed.fontScale).toBe(130)
-    expect(buildAppearanceCssVars(xlParsed, 'sheet')['--ab-font-scale']).toBe('1.3')
-    expect(customVars['--ab-md-line-height']).toBe('1.9')
-    expect(customVars['--ab-accent']).toBe('#60a5fa')
-    expect(customVars['--ab-accent-fg']).toBe('#08182e')
+    expect(buildAppearanceCssVars(xlParsed, 'sheet')['--askify-font-scale']).toBe('1.3')
+    expect(customVars['--askify-md-line-height']).toBe('1.9')
+    expect(customVars['--askify-accent']).toBe('#60a5fa')
+    expect(customVars['--askify-accent-fg']).toBe('#08182e')
   })
 })

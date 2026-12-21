@@ -159,28 +159,28 @@ const SPEC_ISSUE_LABEL: Record<string, string> = {
 }
 
 const KANBAN_COLUMN_ACCENT: Record<KanbanColumnKey, string> = {
-  todo: 'var(--ab-warning)',
-  in_progress: 'var(--ab-accent)',
-  blocked: 'var(--ab-negative)',
-  completed: 'var(--ab-positive)',
+  todo: 'var(--askify-warning)',
+  in_progress: 'var(--askify-accent)',
+  blocked: 'var(--askify-negative)',
+  completed: 'var(--askify-positive)',
 }
 
 function statusBadgeColors(status: string): { bg: string; fg: string } {
   switch (status.toLowerCase()) {
     case 'in_progress':
     case 'doing':
-      return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
     case 'blocked':
-      return { bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+      return { bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
     case 'completed':
     case 'done':
-      return { bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'planning':
     case 'todo':
     case 'review':
-      return { bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     default:
-      return { bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
+      return { bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
   }
 }
 
@@ -191,13 +191,13 @@ function frameworkBadgeLabel(kind: WorkspaceSummary['kind']): string {
 function sourceBadgeStyle(sourceKind?: string): { bg: string; fg: string } {
   switch ((sourceKind ?? '').trim().toLowerCase()) {
     case 'gitlab':
-      return { bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     case 'gitea':
-      return { bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'github':
-      return { bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
     default:
-      return { bg: 'var(--ab-raised)', fg: 'var(--ab-muted)' }
+      return { bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
   }
 }
 
@@ -1376,18 +1376,18 @@ export function WorkspaceView({
   if (workspaces.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <Layers className="h-8 w-8" style={{ color: 'var(--ab-accent)' }} />
+        <Layers className="h-8 w-8" style={{ color: 'var(--askify-accent)' }} />
         <div className="text-sm font-semibold">尚未创建内置项目或同步工作区</div>
-        <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+        <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
           你可以直接在这里创建原生可写的内置项目（任务 / 路线图 / 里程碑 / 多文档），也可以执行{' '}
-          <code className="font-mono-tabular">abench workspace sync</code> 同步本地 FernFlow/Trellis
+          <code className="font-mono-tabular">askify workspace sync</code> 同步本地 FernFlow/Trellis
           仓库。
         </p>
         <button
           type="button"
           onClick={() => setBuiltinModalMode('workspace')}
           className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-          style={{ background: 'var(--ab-accent)' }}
+          style={{ background: 'var(--askify-accent)' }}
         >
           <Plus className="h-3.5 w-3.5" />
           <span>创建第一个内置项目</span>
@@ -1457,9 +1457,9 @@ export function WorkspaceView({
         title={`点击仅查看工作区「${wsName}」`}
         className="font-mono-tabular inline-flex max-w-[180px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
         style={{
-          borderColor: 'var(--ab-border)',
-          background: 'var(--ab-raised)',
-          color: 'var(--ab-accent)',
+          borderColor: 'var(--askify-border)',
+          background: 'var(--askify-raised)',
+          color: 'var(--askify-accent)',
         }}
       >
         <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
@@ -1496,9 +1496,9 @@ export function WorkspaceView({
           compact ? 'px-1.5 py-0.5 text-[0.75rem]' : 'h-7 px-2.5 text-xs'
         }`}
         style={{
-          borderColor: 'var(--ab-control)',
-          background: 'var(--ab-surface)',
-          color: 'var(--ab-accent)',
+          borderColor: 'var(--askify-control)',
+          background: 'var(--askify-surface)',
+          color: 'var(--askify-accent)',
         }}
       >
         <ExternalLink className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
@@ -1521,10 +1521,10 @@ export function WorkspaceView({
       <article
         key={taskKey}
         onClick={() => openTaskDrawer(node)}
-        className="ab-density-card cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
+        className="askify-density-card cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
         style={{
-          borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
-          background: selected ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+          borderColor: selected ? 'var(--askify-accent)' : 'var(--askify-border)',
+          background: selected ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
         }}
       >
         <div className="flex items-start justify-between gap-2">
@@ -1532,14 +1532,14 @@ export function WorkspaceView({
             {node.external_id && (
               <div
                 className="font-mono-tabular mb-0.5 truncate text-[0.75rem]"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 {node.external_id}
               </div>
             )}
             <div
               className="text-[0.93rem] font-medium leading-snug"
-              style={{ color: 'var(--ab-text)' }}
+              style={{ color: 'var(--askify-text)' }}
             >
               {node.title}
             </div>
@@ -1548,9 +1548,9 @@ export function WorkspaceView({
             <span
               className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem] font-semibold"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-raised)',
-                color: node.priority === 'P0' ? 'var(--ab-negative)' : 'var(--ab-text)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+                color: node.priority === 'P0' ? 'var(--askify-negative)' : 'var(--askify-text)',
               }}
             >
               {node.priority}
@@ -1561,7 +1561,7 @@ export function WorkspaceView({
         {node.description && (
           <p
             className="mt-1.5 line-clamp-2 text-[0.82rem] leading-relaxed"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
           >
             {node.description}
           </p>
@@ -1582,9 +1582,9 @@ export function WorkspaceView({
             <span
               className="font-mono-tabular inline-flex max-w-[150px] items-center gap-0.5 truncate rounded border px-1.5 py-0.5 text-[0.72rem]"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-raised)',
-                color: 'var(--ab-accent)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-accent)',
               }}
               title={`里程碑: ${node.milestone}`}
             >
@@ -1595,7 +1595,7 @@ export function WorkspaceView({
           {node.scope && (
             <span
               className="font-mono-tabular rounded px-1.5 py-0.5"
-              style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
+              style={{ background: 'var(--askify-raised)', color: 'var(--askify-accent)' }}
             >
               {node.scope}
             </span>
@@ -1605,9 +1605,9 @@ export function WorkspaceView({
               key={lb}
               className="inline-flex max-w-[140px] items-center gap-0.5 truncate rounded-full border px-1.5 py-0.5 text-[0.72rem]"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-raised)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-text)',
               }}
               title={lb}
             >
@@ -1616,14 +1616,17 @@ export function WorkspaceView({
             </span>
           ))}
           {labels.length > 4 && (
-            <span className="font-mono-tabular text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
+            <span
+              className="font-mono-tabular text-[0.72rem]"
+              style={{ color: 'var(--askify-muted)' }}
+            >
               +{labels.length - 4}
             </span>
           )}
           {node.parent && (
             <span
               className="font-mono-tabular truncate rounded px-1.5 py-0.5"
-              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+              style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
               title={`父任务: ${node.parent}`}
             >
               ↳ {node.parent}
@@ -1636,7 +1639,7 @@ export function WorkspaceView({
               <span
                 key={repo}
                 className="font-mono-tabular truncate rounded px-1.5 py-0.5"
-                style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
               >
                 {repo}
               </span>
@@ -1645,11 +1648,11 @@ export function WorkspaceView({
 
         <div
           className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2 text-[0.75rem]"
-          style={{ borderColor: 'var(--ab-rule)' }}
+          style={{ borderColor: 'var(--askify-rule)' }}
         >
           <span
             className="font-mono-tabular truncate"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
             title={
               node.updated_at
                 ? `更新: ${node.updated_at}${node.created_at ? ` · 创建: ${node.created_at}` : ''}`
@@ -1671,9 +1674,9 @@ export function WorkspaceView({
                   }}
                   className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-raised)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   <FileText className="h-2.5 w-2.5" />
@@ -1681,7 +1684,7 @@ export function WorkspaceView({
                 </button>
               ))
             ) : !isSafeExternalUrl(node.external_url) ? (
-              <span style={{ color: 'var(--ab-muted)' }}>无文档</span>
+              <span style={{ color: 'var(--askify-muted)' }}>无文档</span>
             ) : null}
           </div>
         </div>
@@ -1692,17 +1695,17 @@ export function WorkspaceView({
   return (
     <div
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
-      style={{ background: 'var(--ab-surface)' }}
+      style={{ background: 'var(--askify-surface)' }}
     >
       {/* 顶栏：三分区切换（本地工作区 / 内置项目 / 外部 Issues）+ 分区内选择器 + 子模块切换 + 同步或内置创建 */}
       <div
-        className="ab-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+        className="askify-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div
             className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-xs"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
             {(
               [
@@ -1721,8 +1724,8 @@ export function WorkspaceView({
                   onClick={() => setActivePartition(key)}
                   className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
                   style={{
-                    background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                    color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                     fontWeight: active ? 600 : 400,
                   }}
                 >
@@ -1762,11 +1765,11 @@ export function WorkspaceView({
               }
               leadingIcon={
                 effectivePartition === 'builtin' ? (
-                  <Layers className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                  <Layers className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                 ) : inAggregateMode ? (
-                  <Globe className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                  <Globe className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                 ) : (
-                  <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                  <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                 )
               }
               triggerClassName="h-7 max-w-[340px]"
@@ -1787,9 +1790,9 @@ export function WorkspaceView({
             <span
               className="font-mono-tabular rounded-full border px-2 py-0.5 text-[0.79rem]"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-muted)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
               }}
             >
               {effectivePartition === 'external'
@@ -1806,9 +1809,9 @@ export function WorkspaceView({
                 <span
                   className="font-mono-tabular rounded-full border px-2 py-0.5 text-[0.79rem]"
                   style={{
-                    borderColor: 'var(--ab-border)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-muted)',
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-muted)',
                   }}
                 >
                   {frameworkBadgeLabel(wsSummary.kind)} · {wsSummary.data_dir_name}
@@ -1823,9 +1826,9 @@ export function WorkspaceView({
                   onClick={() => setSelectedWsId(partitionAggregateId)}
                   className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.79rem] transition-colors hover:opacity-85"
                   style={{
-                    borderColor: 'var(--ab-border)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-accent)',
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-accent)',
                   }}
                   title={
                     effectivePartition === 'external'
@@ -1845,7 +1848,7 @@ export function WorkspaceView({
           {effectivePartition === 'local' ? (
             <div
               className="inline-flex items-center rounded-md border p-0.5 text-xs"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             >
               {(
                 [
@@ -1863,8 +1866,8 @@ export function WorkspaceView({
                     onClick={() => setSubTab(key)}
                     className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
                     style={{
-                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       fontWeight: active ? 600 : 400,
                     }}
                   >
@@ -1878,7 +1881,7 @@ export function WorkspaceView({
           ) : (
             <div
               className="inline-flex items-center rounded-md border p-0.5 text-xs"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             >
               {(
                 [
@@ -1894,8 +1897,8 @@ export function WorkspaceView({
                     onClick={() => setSubTab(key)}
                     className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
                     style={{
-                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       fontWeight: active ? 600 : 400,
                     }}
                   >
@@ -1915,9 +1918,9 @@ export function WorkspaceView({
                 onClick={() => setBuiltinModalMode('workspace')}
                 className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1930,9 +1933,9 @@ export function WorkspaceView({
                     onClick={() => setBuiltinModalMode('roadmap')}
                     className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -1944,9 +1947,9 @@ export function WorkspaceView({
                       onClick={() => setBuiltinModalMode('milestone')}
                       className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -1957,7 +1960,7 @@ export function WorkspaceView({
                     type="button"
                     onClick={() => setBuiltinModalMode('task')}
                     className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
-                    style={{ background: 'var(--ab-accent)' }}
+                    style={{ background: 'var(--askify-accent)' }}
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>新建任务</span>
@@ -2019,9 +2022,11 @@ export function WorkspaceView({
                       title={primaryTitle}
                       className="inline-flex h-7 items-center gap-1 rounded-l-md border border-r-0 px-2.5 text-xs transition-colors disabled:opacity-50"
                       style={{
-                        borderColor: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: isSyncBusy ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                        color: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-text)',
+                        borderColor: isSyncBusy ? 'var(--askify-accent)' : 'var(--askify-border)',
+                        background: isSyncBusy
+                          ? 'var(--askify-accent-soft)'
+                          : 'var(--askify-surface)',
+                        color: isSyncBusy ? 'var(--askify-accent)' : 'var(--askify-text)',
                       }}
                     >
                       <RefreshCw
@@ -2038,12 +2043,17 @@ export function WorkspaceView({
                       className="inline-flex h-7 items-center justify-center rounded-r-md border px-1.5 text-xs transition-colors disabled:opacity-50"
                       style={{
                         borderColor:
-                          isSyncBusy || syncMenuOpen ? 'var(--ab-accent)' : 'var(--ab-border)',
+                          isSyncBusy || syncMenuOpen
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-border)',
                         background:
                           isSyncBusy || syncMenuOpen
-                            ? 'var(--ab-accent-soft)'
-                            : 'var(--ab-surface)',
-                        color: isSyncBusy || syncMenuOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                            ? 'var(--askify-accent-soft)'
+                            : 'var(--askify-surface)',
+                        color:
+                          isSyncBusy || syncMenuOpen
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-muted)',
                       }}
                     >
                       <ChevronDown
@@ -2055,20 +2065,23 @@ export function WorkspaceView({
                       <div
                         className="absolute right-0 top-[calc(100%+6px)] z-40 max-h-[75vh] w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         {externalWorkspaces.length > 0 && (
                           <>
                             <div className="flex items-center justify-between px-2.5 pb-1 pt-1 text-[0.75rem]">
-                              <span className="font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                              <span
+                                className="font-semibold"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
                                 仅同步单个外部源
                               </span>
                               <span
                                 className="font-mono-tabular"
-                                style={{ color: 'var(--ab-muted)' }}
+                                style={{ color: 'var(--askify-muted)' }}
                               >
                                 窗口：{lookbackText}
                               </span>
@@ -2082,7 +2095,7 @@ export function WorkspaceView({
                                     className="flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors"
                                     style={{ background: 'transparent' }}
                                     onMouseEnter={(e) => {
-                                      e.currentTarget.style.background = 'var(--ab-raised)'
+                                      e.currentTarget.style.background = 'var(--askify-raised)'
                                     }}
                                     onMouseLeave={(e) => {
                                       e.currentTarget.style.background = 'transparent'
@@ -2103,9 +2116,9 @@ export function WorkspaceView({
                                       <span
                                         className="shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem] font-medium"
                                         style={{
-                                          borderColor: 'var(--ab-border)',
-                                          background: 'var(--ab-raised)',
-                                          color: 'var(--ab-muted)',
+                                          borderColor: 'var(--askify-border)',
+                                          background: 'var(--askify-raised)',
+                                          color: 'var(--askify-muted)',
                                         }}
                                       >
                                         {getSourceDisplayLabel(ws.kind)}
@@ -2116,7 +2129,7 @@ export function WorkspaceView({
                                       {ws.source_mode === 'remote' && ws.source_host && (
                                         <span
                                           className="font-mono-tabular shrink-0 text-[0.72rem]"
-                                          style={{ color: 'var(--ab-muted)' }}
+                                          style={{ color: 'var(--askify-muted)' }}
                                         >
                                           @{ws.source_host}
                                         </span>
@@ -2125,8 +2138,8 @@ export function WorkspaceView({
                                         <span
                                           className="shrink-0 rounded px-1 py-0.5 text-[0.68rem] font-medium"
                                           style={{
-                                            background: 'var(--ab-accent-soft)',
-                                            color: 'var(--ab-accent)',
+                                            background: 'var(--askify-accent-soft)',
+                                            color: 'var(--askify-accent)',
                                           }}
                                         >
                                           当前
@@ -2147,9 +2160,9 @@ export function WorkspaceView({
                                       title={`仅对「${ws.name}」执行全量校准（修复历史工单状态）`}
                                       className="shrink-0 rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
                                       style={{
-                                        borderColor: 'var(--ab-border)',
-                                        background: 'var(--ab-surface)',
-                                        color: 'var(--ab-muted)',
+                                        borderColor: 'var(--askify-border)',
+                                        background: 'var(--askify-surface)',
+                                        color: 'var(--askify-muted)',
                                       }}
                                     >
                                       全量
@@ -2160,7 +2173,7 @@ export function WorkspaceView({
                             </div>
                             <div
                               className="my-1.5 border-t"
-                              style={{ borderColor: 'var(--ab-rule)' }}
+                              style={{ borderColor: 'var(--askify-rule)' }}
                             />
                           </>
                         )}
@@ -2171,14 +2184,14 @@ export function WorkspaceView({
                           className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-90"
                           style={{ background: 'transparent' }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'var(--ab-raised)'
+                            e.currentTarget.style.background = 'var(--askify-raised)'
                           }}
                           onMouseLeave={(e) => {
                             e.currentTarget.style.background = 'transparent'
                           }}
                         >
                           <span className="font-medium">仅同步本地工作区</span>
-                          <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                          <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                             毫秒级目录哈希扫描，不触碰外部源
                           </span>
                         </button>
@@ -2190,14 +2203,17 @@ export function WorkspaceView({
                             className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                             style={{ background: 'transparent' }}
                             onMouseEnter={(e) => {
-                              e.currentTarget.style.background = 'var(--ab-raised)'
+                              e.currentTarget.style.background = 'var(--askify-raised)'
                             }}
                             onMouseLeave={(e) => {
                               e.currentTarget.style.background = 'transparent'
                             }}
                           >
                             <span className="font-medium">同步全部外部源</span>
-                            <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                            <span
+                              className="text-[0.79rem]"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
                               回看窗口：{lookbackText} · 含边缘采集节点
                             </span>
                           </button>
@@ -2209,14 +2225,14 @@ export function WorkspaceView({
                           className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                           style={{ background: 'transparent' }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'var(--ab-raised)'
+                            e.currentTarget.style.background = 'var(--askify-raised)'
                           }}
                           onMouseLeave={(e) => {
                             e.currentTarget.style.background = 'transparent'
                           }}
                         >
                           <span className="font-medium">同步全部（本地 + 外部）</span>
-                          <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                          <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                             外部源按当前窗口（{lookbackText}）回看
                           </span>
                         </button>
@@ -2225,7 +2241,7 @@ export function WorkspaceView({
                           <>
                             <div
                               className="my-1 border-t"
-                              style={{ borderColor: 'var(--ab-rule)' }}
+                              style={{ borderColor: 'var(--askify-rule)' }}
                             />
                             <button
                               type="button"
@@ -2240,18 +2256,24 @@ export function WorkspaceView({
                               className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                               style={{ background: 'transparent' }}
                               onMouseEnter={(e) => {
-                                e.currentTarget.style.background = 'var(--ab-raised)'
+                                e.currentTarget.style.background = 'var(--askify-raised)'
                               }}
                               onMouseLeave={(e) => {
                                 e.currentTarget.style.background = 'transparent'
                               }}
                             >
-                              <span className="font-medium" style={{ color: 'var(--ab-accent)' }}>
+                              <span
+                                className="font-medium"
+                                style={{ color: 'var(--askify-accent)' }}
+                              >
                                 {singleExternalWs
                                   ? `全量校准「${singleExternalWs.name}」`
                                   : '全量校准全部外部源'}
                               </span>
-                              <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                              <span
+                                className="text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
                                 忽略增量游标，用于修复较早历史工单状态
                               </span>
                             </button>
@@ -2271,7 +2293,7 @@ export function WorkspaceView({
       {syncProgressItems.length > 0 && (
         <div
           className="space-y-1.5 border-b px-4 py-2 text-xs"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
           {syncProgressItems.map((prog) => {
             const running = isSyncProgressRunning(prog)
@@ -2287,10 +2309,10 @@ export function WorkspaceView({
                 ? 100
                 : 35
             const barColor = isError
-              ? 'var(--ab-negative)'
+              ? 'var(--askify-negative)'
               : isDone
-                ? 'var(--ab-positive)'
-                : 'var(--ab-accent)'
+                ? 'var(--askify-positive)'
+                : 'var(--askify-accent)'
 
             return (
               <div key={prog.source_id} className="flex flex-col gap-1">
@@ -2299,29 +2321,29 @@ export function WorkspaceView({
                     {running ? (
                       <RefreshCw
                         className="h-3.5 w-3.5 shrink-0 animate-spin"
-                        style={{ color: 'var(--ab-accent)' }}
+                        style={{ color: 'var(--askify-accent)' }}
                       />
                     ) : isError ? (
                       <AlertTriangle
                         className="h-3.5 w-3.5 shrink-0"
-                        style={{ color: 'var(--ab-negative)' }}
+                        style={{ color: 'var(--askify-negative)' }}
                       />
                     ) : (
                       <CheckCircle2
                         className="h-3.5 w-3.5 shrink-0"
-                        style={{ color: 'var(--ab-positive)' }}
+                        style={{ color: 'var(--askify-positive)' }}
                       />
                     )}
-                    <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                       {prog.source_name || prog.source_id}
                     </span>
                     {prog.host && (
                       <span
                         className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-muted)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-muted)',
                         }}
                       >
                         @{prog.host}
@@ -2329,7 +2351,7 @@ export function WorkspaceView({
                     )}
                     <span
                       className="truncate text-[0.82rem]"
-                      style={{ color: isError ? 'var(--ab-negative)' : 'var(--ab-muted)' }}
+                      style={{ color: isError ? 'var(--askify-negative)' : 'var(--askify-muted)' }}
                     >
                       {isError && prog.error
                         ? `${prog.message || '同步失败'}: ${prog.error}`
@@ -2341,7 +2363,7 @@ export function WorkspaceView({
                     {hasPct && (
                       <span
                         className="font-mono-tabular text-[0.79rem]"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         {prog.current}/{prog.total} ({pct}%)
                       </span>
@@ -2353,9 +2375,9 @@ export function WorkspaceView({
                         onClick={() => void handleRetrySyncProgress(prog)}
                         className="inline-flex h-5 items-center gap-1 rounded border px-2 text-[0.79rem] font-medium transition-colors hover:opacity-90 disabled:opacity-50"
                         style={{
-                          borderColor: 'var(--ab-negative)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-negative)',
+                          borderColor: 'var(--askify-negative)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-negative)',
                         }}
                       >
                         <RefreshCw
@@ -2370,7 +2392,7 @@ export function WorkspaceView({
                         onClick={() => onDismissSyncProgress(prog.source_id)}
                         aria-label="关闭同步进度提示"
                         className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-80"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -2380,7 +2402,7 @@ export function WorkspaceView({
 
                 <div
                   className="h-1 w-full overflow-hidden rounded-full"
-                  style={{ background: 'var(--ab-border)' }}
+                  style={{ background: 'var(--askify-border)' }}
                 >
                   <div
                     className={`h-full rounded-full transition-[width] duration-200 ${
@@ -2402,9 +2424,9 @@ export function WorkspaceView({
         <div
           className="border-b px-4 py-2 text-xs"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-negative-bg)',
-            color: 'var(--ab-negative)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-negative-bg)',
+            color: 'var(--askify-negative)',
           }}
         >
           {errorMsg}
@@ -2415,18 +2437,21 @@ export function WorkspaceView({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {effectivePartition === 'builtin' && builtinWorkspaces.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-            <Layers className="h-8 w-8" style={{ color: 'var(--ab-accent)' }} />
+            <Layers className="h-8 w-8" style={{ color: 'var(--askify-accent)' }} />
             <div className="text-sm font-semibold">还没有内置项目</div>
-            <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-              内置项目是 agent-bench 原生可写的任务、路线图与多文档工作区，完全独立于本地
+            <p
+              className="max-w-md text-xs leading-relaxed"
+              style={{ color: 'var(--askify-muted)' }}
+            >
+              内置项目是 askify 原生可写的任务、路线图与多文档工作区，完全独立于本地
               FernFlow/Trellis 与外部 Issue 只读同步源。也可直接让 Agent 运行{' '}
-              <code className="font-mono-tabular">abench workspace create &lt;id&gt;</code> 创建。
+              <code className="font-mono-tabular">askify workspace create &lt;id&gt;</code> 创建。
             </p>
             <button
               type="button"
               onClick={() => setBuiltinModalMode('workspace')}
               className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-              style={{ background: 'var(--ab-accent)' }}
+              style={{ background: 'var(--askify-accent)' }}
             >
               <Plus className="h-3.5 w-3.5" />
               <span>创建第一个内置项目</span>
@@ -2435,7 +2460,7 @@ export function WorkspaceView({
         ) : loading && !overview ? (
           <div
             className="flex flex-1 items-center justify-center text-xs"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
           >
             正在加载工作区 SQLite 投影…
           </div>
@@ -2443,22 +2468,26 @@ export function WorkspaceView({
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* 任务工具栏主行：活跃/归档切换 + 看板/列表与分组模式 + 排序 + 搜索 */}
             <div
-              className="ab-density-pad flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-              style={{ borderColor: 'var(--ab-border)' }}
+              className="askify-density-pad flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
+              style={{ borderColor: 'var(--askify-border)' }}
             >
               <div className="flex flex-wrap items-center gap-2">
                 {/* 活跃 / 归档单选切换（计数始终显示服务端真实总数） */}
                 <div
                   className="inline-flex items-center rounded-md border p-0.5 text-xs"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                  }}
                 >
                   <button
                     type="button"
                     onClick={() => setTaskScope('active')}
                     className="font-mono-tabular inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
                     style={{
-                      background: taskScope === 'active' ? 'var(--ab-surface)' : 'transparent',
-                      color: taskScope === 'active' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      background: taskScope === 'active' ? 'var(--askify-surface)' : 'transparent',
+                      color:
+                        taskScope === 'active' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       fontWeight: taskScope === 'active' ? 600 : 400,
                     }}
                   >
@@ -2470,8 +2499,10 @@ export function WorkspaceView({
                     onClick={() => setTaskScope('archived')}
                     className="font-mono-tabular inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
                     style={{
-                      background: taskScope === 'archived' ? 'var(--ab-surface)' : 'transparent',
-                      color: taskScope === 'archived' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      background:
+                        taskScope === 'archived' ? 'var(--askify-surface)' : 'transparent',
+                      color:
+                        taskScope === 'archived' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       fontWeight: taskScope === 'archived' ? 600 : 400,
                     }}
                   >
@@ -2485,15 +2516,20 @@ export function WorkspaceView({
                 {taskScope === 'active' && (
                   <div
                     className="inline-flex items-center rounded-md border p-0.5 text-xs"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                    }}
                   >
                     <button
                       type="button"
                       onClick={() => setTaskLayout('kanban')}
                       className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors"
                       style={{
-                        background: taskLayout === 'kanban' ? 'var(--ab-surface)' : 'transparent',
-                        color: taskLayout === 'kanban' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        background:
+                          taskLayout === 'kanban' ? 'var(--askify-surface)' : 'transparent',
+                        color:
+                          taskLayout === 'kanban' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         fontWeight: taskLayout === 'kanban' ? 600 : 400,
                       }}
                     >
@@ -2505,8 +2541,9 @@ export function WorkspaceView({
                       onClick={() => setTaskLayout('list')}
                       className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors"
                       style={{
-                        background: taskLayout === 'list' ? 'var(--ab-surface)' : 'transparent',
-                        color: taskLayout === 'list' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        background: taskLayout === 'list' ? 'var(--askify-surface)' : 'transparent',
+                        color:
+                          taskLayout === 'list' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         fontWeight: taskLayout === 'list' ? 600 : 400,
                       }}
                     >
@@ -2521,7 +2558,10 @@ export function WorkspaceView({
                   <div className="relative flex items-center gap-1.5">
                     <div
                       className="inline-flex items-center rounded-md border p-0.5 text-xs"
-                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-raised)',
+                      }}
                     >
                       <button
                         type="button"
@@ -2529,11 +2569,13 @@ export function WorkspaceView({
                         className="rounded px-2 py-1 text-xs transition-colors"
                         style={{
                           background:
-                            boardPrefs.groupMode === 'status' ? 'var(--ab-surface)' : 'transparent',
+                            boardPrefs.groupMode === 'status'
+                              ? 'var(--askify-surface)'
+                              : 'transparent',
                           color:
                             boardPrefs.groupMode === 'status'
-                              ? 'var(--ab-accent)'
-                              : 'var(--ab-muted)',
+                              ? 'var(--askify-accent)'
+                              : 'var(--askify-muted)',
                           fontWeight: boardPrefs.groupMode === 'status' ? 600 : 400,
                         }}
                       >
@@ -2545,11 +2587,13 @@ export function WorkspaceView({
                         className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors"
                         style={{
                           background:
-                            boardPrefs.groupMode === 'label' ? 'var(--ab-surface)' : 'transparent',
+                            boardPrefs.groupMode === 'label'
+                              ? 'var(--askify-surface)'
+                              : 'transparent',
                           color:
                             boardPrefs.groupMode === 'label'
-                              ? 'var(--ab-accent)'
-                              : 'var(--ab-muted)',
+                              ? 'var(--askify-accent)'
+                              : 'var(--askify-muted)',
                           fontWeight: boardPrefs.groupMode === 'label' ? 600 : 400,
                         }}
                       >
@@ -2567,11 +2611,13 @@ export function WorkspaceView({
                         }}
                         className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors hover:opacity-85"
                         style={{
-                          borderColor: labelConfigOpen ? 'var(--ab-accent)' : 'var(--ab-control)',
+                          borderColor: labelConfigOpen
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-control)',
                           background: labelConfigOpen
-                            ? 'var(--ab-accent-soft)'
-                            : 'var(--ab-surface)',
-                          color: labelConfigOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                            ? 'var(--askify-accent-soft)'
+                            : 'var(--askify-surface)',
+                          color: labelConfigOpen ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         }}
                       >
                         <SlidersHorizontal className="h-3 w-3" />
@@ -2583,9 +2629,9 @@ export function WorkspaceView({
                       <div
                         className="absolute left-0 top-full z-40 mt-1.5 w-[min(92vw,360px)] rounded-lg border p-3 shadow-lg"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
@@ -2593,14 +2639,14 @@ export function WorkspaceView({
                           <button
                             type="button"
                             onClick={() => setLabelConfigOpen(false)}
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
                         </div>
                         <p
                           className="mb-2 text-[0.79rem] leading-relaxed"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           逗号分隔要横向展开的标签名，未命中任务自动归入「其他」列（支持 GitLab
                           scoped label 后缀匹配）。
@@ -2612,16 +2658,16 @@ export function WorkspaceView({
                           placeholder="例如：bug, feat, ops"
                           className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                         {taskFacets.labels.length > 0 && (
                           <div className="mt-2">
                             <div
                               className="mb-1 text-[0.75rem]"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               点击快速加入当前视图标签：
                             </div>
@@ -2646,12 +2692,14 @@ export function WorkspaceView({
                                     className="rounded-full border px-2 py-0.5 text-[0.75rem] transition-colors"
                                     style={{
                                       borderColor: included
-                                        ? 'var(--ab-accent)'
-                                        : 'var(--ab-border)',
+                                        ? 'var(--askify-accent)'
+                                        : 'var(--askify-border)',
                                       background: included
-                                        ? 'var(--ab-accent-soft)'
-                                        : 'var(--ab-raised)',
-                                      color: included ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                        ? 'var(--askify-accent-soft)'
+                                        : 'var(--askify-raised)',
+                                      color: included
+                                        ? 'var(--askify-accent)'
+                                        : 'var(--askify-muted)',
                                     }}
                                   >
                                     {item.label} ({item.count})
@@ -2666,7 +2714,10 @@ export function WorkspaceView({
                             type="button"
                             onClick={() => setLabelConfigOpen(false)}
                             className="rounded-md border px-2.5 py-1 text-xs"
-                            style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                            style={{
+                              borderColor: 'var(--askify-border)',
+                              color: 'var(--askify-muted)',
+                            }}
                           >
                             取消
                           </button>
@@ -2682,7 +2733,10 @@ export function WorkspaceView({
                               setLabelConfigOpen(false)
                             }}
                             className="rounded-md px-3 py-1 text-xs font-medium"
-                            style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+                            style={{
+                              background: 'var(--askify-accent)',
+                              color: 'var(--askify-accent-fg)',
+                            }}
                           >
                             应用列配置
                           </button>
@@ -2702,9 +2756,11 @@ export function WorkspaceView({
                   className="h-7 rounded-md border px-2 text-xs outline-none"
                   style={{
                     borderColor:
-                      taskFilter.sort !== 'default' ? 'var(--ab-accent)' : 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                      taskFilter.sort !== 'default'
+                        ? 'var(--askify-accent)'
+                        : 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   {(Object.keys(TASK_SORT_LABEL) as TaskSortOrder[]).map((k) => (
@@ -2717,7 +2773,7 @@ export function WorkspaceView({
                 <div className="relative w-60">
                   <Search
                     className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   />
                   <input
                     type="search"
@@ -2730,9 +2786,9 @@ export function WorkspaceView({
                     }
                     className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -2741,8 +2797,8 @@ export function WorkspaceView({
 
             {/* 主筛选行：时间筛选（维度 + 快捷/自定义范围）+ 多维多选下拉（来源 / 状态 / 优先级 / 标签 / 负责人） */}
             <div
-              className="ab-density-pad flex flex-wrap items-center gap-2 border-b px-4 py-2"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              className="askify-density-pad flex flex-wrap items-center gap-2 border-b px-4 py-2"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             >
               {/* 统一时间筛选器（与顶栏同步回看选择器一致的「相对 / 日历 / 自定义」弹窗） */}
               <TaskTimeRangePicker
@@ -2754,7 +2810,7 @@ export function WorkspaceView({
               />
 
               {hasAnyDimensionFilter && (
-                <div className="h-4 w-px shrink-0" style={{ background: 'var(--ab-border)' }} />
+                <div className="h-4 w-px shrink-0" style={{ background: 'var(--askify-border)' }} />
               )}
 
               {/* 多维多选下拉控件：仅展示当前视图存在有效选项（或已选中值）的维度 */}
@@ -2835,10 +2891,13 @@ export function WorkspaceView({
             {filtersActive && (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-1.5 text-[0.79rem]"
-                style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-surface)' }}
+                style={{ borderColor: 'var(--askify-rule)', background: 'var(--askify-surface)' }}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono-tabular shrink-0" style={{ color: 'var(--ab-muted)' }}>
+                  <span
+                    className="font-mono-tabular shrink-0"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     {taskScope === 'archived'
                       ? `命中 ${archiveTotal} / ${archivedTaskCount} 条`
                       : `命中 ${filteredActiveTasks.length} / ${activeTaskCount} 条`}
@@ -2851,9 +2910,9 @@ export function WorkspaceView({
                       title="点击移除该筛选条件"
                       className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.79rem] transition-opacity hover:opacity-80"
                       style={{
-                        borderColor: 'var(--ab-accent)',
-                        background: 'var(--ab-accent-soft)',
-                        color: 'var(--ab-accent)',
+                        borderColor: 'var(--askify-accent)',
+                        background: 'var(--askify-accent-soft)',
+                        color: 'var(--askify-accent)',
                       }}
                     >
                       <span>{chip.text}</span>
@@ -2867,9 +2926,9 @@ export function WorkspaceView({
                   onClick={resetTaskFilters}
                   className="shrink-0 rounded border px-2 py-0.5 text-[0.79rem] transition-colors hover:opacity-85"
                   style={{
-                    borderColor: 'var(--ab-border)',
-                    background: 'var(--ab-raised)',
-                    color: 'var(--ab-muted)',
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-muted)',
                   }}
                 >
                   清空筛选
@@ -2881,7 +2940,7 @@ export function WorkspaceView({
             {taskScope === 'archived' && availableArchiveMonths.length > 0 && (
               <div
                 className="flex items-center gap-1.5 overflow-x-auto border-b px-4 py-2"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
               >
                 <button
                   type="button"
@@ -2891,10 +2950,13 @@ export function WorkspaceView({
                   }}
                   className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
                   style={{
-                    borderColor: archiveMonth === 'all' ? 'var(--ab-accent)' : 'var(--ab-border)',
+                    borderColor:
+                      archiveMonth === 'all' ? 'var(--askify-accent)' : 'var(--askify-border)',
                     background:
-                      archiveMonth === 'all' ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                    color: archiveMonth === 'all' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      archiveMonth === 'all'
+                        ? 'var(--askify-accent-soft)'
+                        : 'var(--askify-surface)',
+                    color: archiveMonth === 'all' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                     fontWeight: archiveMonth === 'all' ? 600 : 400,
                   }}
                 >
@@ -2912,9 +2974,9 @@ export function WorkspaceView({
                       }}
                       className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
                       style={{
-                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
@@ -2927,18 +2989,21 @@ export function WorkspaceView({
 
             {/* 任务主体：活跃看板（状态列 / 自定义标签列） / 活跃列表树 / 归档任务列表 */}
             {taskScope === 'active' && taskLayout === 'kanban' ? (
-              <div className="ab-density-board flex-1 overflow-x-auto overflow-y-hidden p-4">
+              <div className="askify-density-board flex-1 overflow-x-auto overflow-y-hidden p-4">
                 {boardPrefs.groupMode === 'status' ? (
                   <div className="grid h-full min-w-[820px] grid-cols-4 gap-3.5">
                     {kanbanColumns.map((col) => (
                       <section
                         key={col.key}
                         className="flex min-h-0 flex-col overflow-hidden rounded-xl border"
-                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                        }}
                       >
                         <header
                           className="flex shrink-0 items-center justify-between border-b px-3 py-2.5"
-                          style={{ borderColor: 'var(--ab-border)' }}
+                          style={{ borderColor: 'var(--askify-border)' }}
                         >
                           <div className="flex items-center gap-2 text-xs font-semibold">
                             <span
@@ -2950,9 +3015,9 @@ export function WorkspaceView({
                           <span
                             className="font-mono-tabular rounded-full border px-2 py-0.5 text-[0.79rem]"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-muted)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-muted)',
                             }}
                           >
                             {col.items.length}
@@ -2963,7 +3028,10 @@ export function WorkspaceView({
                           {col.items.length === 0 ? (
                             <div
                               className="rounded-lg border border-dashed py-8 text-center text-[0.82rem]"
-                              style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                color: 'var(--askify-muted)',
+                              }}
                             >
                               暂无任务
                             </div>
@@ -2980,17 +3048,20 @@ export function WorkspaceView({
                       <section
                         key={col.key}
                         className="flex min-h-0 w-[300px] shrink-0 flex-col overflow-hidden rounded-xl border"
-                        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                        }}
                       >
                         <header
                           className="flex shrink-0 items-center justify-between border-b px-3 py-2.5"
-                          style={{ borderColor: 'var(--ab-border)' }}
+                          style={{ borderColor: 'var(--askify-border)' }}
                         >
                           <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
                             <Tag
                               className="h-3.5 w-3.5 shrink-0"
                               style={{
-                                color: col.isOther ? 'var(--ab-muted)' : 'var(--ab-accent)',
+                                color: col.isOther ? 'var(--askify-muted)' : 'var(--askify-accent)',
                               }}
                             />
                             <span className="truncate">{col.label}</span>
@@ -2998,9 +3069,9 @@ export function WorkspaceView({
                           <span
                             className="font-mono-tabular rounded-full border px-2 py-0.5 text-[0.79rem]"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-muted)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-muted)',
                             }}
                           >
                             {col.items.length}
@@ -3011,7 +3082,10 @@ export function WorkspaceView({
                           {col.items.length === 0 ? (
                             <div
                               className="rounded-lg border border-dashed py-8 text-center text-[0.82rem]"
-                              style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                color: 'var(--askify-muted)',
+                              }}
                             >
                               暂无匹配任务
                             </div>
@@ -3030,7 +3104,7 @@ export function WorkspaceView({
                 {flattenedActiveTasks.length === 0 ? (
                   <div
                     className="flex h-48 items-center justify-center text-xs"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
                     当前筛选条件下暂无活跃任务
                   </div>
@@ -3046,11 +3120,11 @@ export function WorkspaceView({
                       <div
                         key={taskKey}
                         onClick={() => openTaskDrawer(node)}
-                        className="ab-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
+                        className="askify-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                         style={{
-                          borderColor: 'var(--ab-rule)',
+                          borderColor: 'var(--askify-rule)',
                           paddingLeft: `${16 + depth * 22}px`,
-                          background: selected ? 'var(--ab-accent-soft)' : 'transparent',
+                          background: selected ? 'var(--askify-accent-soft)' : 'transparent',
                         }}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3058,7 +3132,7 @@ export function WorkspaceView({
                             {depth > 0 && (
                               <span
                                 className="font-mono-tabular text-xs"
-                                style={{ color: 'var(--ab-muted)' }}
+                                style={{ color: 'var(--askify-muted)' }}
                               >
                                 ↳
                               </span>
@@ -3075,12 +3149,12 @@ export function WorkspaceView({
                               <span
                                 className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem] font-semibold"
                                 style={{
-                                  borderColor: 'var(--ab-border)',
-                                  background: 'var(--ab-raised)',
+                                  borderColor: 'var(--askify-border)',
+                                  background: 'var(--askify-raised)',
                                   color:
                                     node.priority === 'P0'
-                                      ? 'var(--ab-negative)'
-                                      : 'var(--ab-text)',
+                                      ? 'var(--askify-negative)'
+                                      : 'var(--askify-text)',
                                 }}
                               >
                                 {node.priority}
@@ -3089,21 +3163,21 @@ export function WorkspaceView({
                             {node.external_id && (
                               <span
                                 className="font-mono-tabular text-[0.79rem]"
-                                style={{ color: 'var(--ab-muted)' }}
+                                style={{ color: 'var(--askify-muted)' }}
                               >
                                 {node.external_id}
                               </span>
                             )}
                             <span
                               className="text-[0.96rem] font-medium"
-                              style={{ color: 'var(--ab-text)' }}
+                              style={{ color: 'var(--askify-text)' }}
                             >
                               {node.title}
                             </span>
                           </div>
                           <span
                             className="font-mono-tabular text-[0.79rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {formatTaskTimestamp(node.updated_at || node.created_at) ||
                               node.dir_name}
@@ -3113,20 +3187,23 @@ export function WorkspaceView({
                         {node.description && (
                           <p
                             className="line-clamp-2 text-xs leading-relaxed"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {node.description}
                           </p>
                         )}
 
                         <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[0.79rem]">
-                          <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                          <span
+                            className="font-mono-tabular"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
                             {node.external_id || node.dir_name}
                           </span>
                           {node.assignee && (
                             <span
                               className="font-mono-tabular"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               @{node.assignee}
                             </span>
@@ -3135,9 +3212,9 @@ export function WorkspaceView({
                             <span
                               className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.75rem]"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                background: 'var(--ab-raised)',
-                                color: 'var(--ab-accent)',
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-accent)',
                               }}
                               title={`里程碑: ${node.milestone}`}
                             >
@@ -3148,7 +3225,10 @@ export function WorkspaceView({
                           {node.scope && (
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5"
-                              style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
+                              style={{
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-accent)',
+                              }}
                             >
                               scope:{node.scope}
                             </span>
@@ -3158,9 +3238,9 @@ export function WorkspaceView({
                               key={lb}
                               className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[0.75rem]"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                background: 'var(--ab-raised)',
-                                color: 'var(--ab-text)',
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-text)',
                               }}
                             >
                               <Tag className="h-2.5 w-2.5 opacity-70" />
@@ -3171,7 +3251,10 @@ export function WorkspaceView({
                             <span
                               key={repo}
                               className="font-mono-tabular rounded px-1.5 py-0.5"
-                              style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                              style={{
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-muted)',
+                              }}
                             >
                               {repo}
                             </span>
@@ -3187,9 +3270,9 @@ export function WorkspaceView({
                               }}
                               className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
                               style={{
-                                borderColor: 'var(--ab-control)',
-                                background: 'var(--ab-surface)',
-                                color: 'var(--ab-text)',
+                                borderColor: 'var(--askify-control)',
+                                background: 'var(--askify-surface)',
+                                color: 'var(--askify-text)',
                               }}
                             >
                               <FileText className="h-3 w-3" />
@@ -3207,7 +3290,7 @@ export function WorkspaceView({
               <div className="flex-1 overflow-y-auto">
                 <div
                   className="flex items-center justify-between border-b px-4 py-1.5 text-[0.79rem]"
-                  style={{ borderColor: 'var(--ab-rule)', color: 'var(--ab-muted)' }}
+                  style={{ borderColor: 'var(--askify-rule)', color: 'var(--askify-muted)' }}
                 >
                   <span className="font-mono-tabular">
                     匹配归档任务 {archiveTotal} 条（当前展示 {archiveTasks.length} 条）
@@ -3218,14 +3301,14 @@ export function WorkspaceView({
                 {archiveLoading && archiveTasks.length === 0 ? (
                   <div
                     className="flex h-48 items-center justify-center text-xs"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
                     正在检索归档任务…
                   </div>
                 ) : archiveTasks.length === 0 ? (
                   <div
                     className="flex h-48 items-center justify-center text-xs"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
                     当前月份或搜索词下暂无已归档任务
                   </div>
@@ -3242,10 +3325,10 @@ export function WorkspaceView({
                         <div
                           key={key}
                           onClick={() => openTaskDrawer(node)}
-                          className="ab-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
+                          className="askify-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                           style={{
-                            borderColor: 'var(--ab-rule)',
-                            background: selected ? 'var(--ab-accent-soft)' : 'transparent',
+                            borderColor: 'var(--askify-rule)',
+                            background: selected ? 'var(--askify-accent-soft)' : 'transparent',
                           }}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3256,9 +3339,9 @@ export function WorkspaceView({
                                 <span
                                   className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
                                   style={{
-                                    borderColor: 'var(--ab-border)',
-                                    background: 'var(--ab-raised)',
-                                    color: 'var(--ab-muted)',
+                                    borderColor: 'var(--askify-border)',
+                                    background: 'var(--askify-raised)',
+                                    color: 'var(--askify-muted)',
                                   }}
                                 >
                                   {node.archive_month}
@@ -3274,9 +3357,9 @@ export function WorkspaceView({
                                 <span
                                   className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
                                   style={{
-                                    borderColor: 'var(--ab-border)',
-                                    background: 'var(--ab-raised)',
-                                    color: 'var(--ab-muted)',
+                                    borderColor: 'var(--askify-border)',
+                                    background: 'var(--askify-raised)',
+                                    color: 'var(--askify-muted)',
                                   }}
                                 >
                                   {node.priority}
@@ -3285,21 +3368,21 @@ export function WorkspaceView({
                               {node.external_id && (
                                 <span
                                   className="font-mono-tabular text-[0.79rem]"
-                                  style={{ color: 'var(--ab-muted)' }}
+                                  style={{ color: 'var(--askify-muted)' }}
                                 >
                                   {node.external_id}
                                 </span>
                               )}
                               <span
                                 className="text-[0.96rem] font-medium"
-                                style={{ color: 'var(--ab-text)' }}
+                                style={{ color: 'var(--askify-text)' }}
                               >
                                 {node.title}
                               </span>
                             </div>
                             <span
                               className="font-mono-tabular text-[0.79rem]"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {formatTaskTimestamp(
                                 node.completed_at || node.updated_at || node.created_at,
@@ -3310,7 +3393,7 @@ export function WorkspaceView({
                           {node.description && (
                             <p
                               className="line-clamp-2 text-xs leading-relaxed"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {node.description}
                             </p>
@@ -3319,7 +3402,7 @@ export function WorkspaceView({
                           <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[0.79rem]">
                             <span
                               className="font-mono-tabular"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {node.external_id || node.dir_name}
                             </span>
@@ -3327,9 +3410,9 @@ export function WorkspaceView({
                               <span
                                 className="font-mono-tabular inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.75rem]"
                                 style={{
-                                  borderColor: 'var(--ab-border)',
-                                  background: 'var(--ab-raised)',
-                                  color: 'var(--ab-accent)',
+                                  borderColor: 'var(--askify-border)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-accent)',
                                 }}
                                 title={`里程碑: ${node.milestone}`}
                               >
@@ -3342,9 +3425,9 @@ export function WorkspaceView({
                                 key={lb}
                                 className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[0.75rem]"
                                 style={{
-                                  borderColor: 'var(--ab-border)',
-                                  background: 'var(--ab-raised)',
-                                  color: 'var(--ab-text)',
+                                  borderColor: 'var(--askify-border)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
                                 }}
                               >
                                 <Tag className="h-2.5 w-2.5 opacity-70" />
@@ -3362,9 +3445,9 @@ export function WorkspaceView({
                                 }}
                                 className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 transition-colors hover:opacity-85"
                                 style={{
-                                  borderColor: 'var(--ab-control)',
-                                  background: 'var(--ab-surface)',
-                                  color: 'var(--ab-text)',
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-surface)',
+                                  color: 'var(--askify-text)',
                                 }}
                               >
                                 <FileText className="h-3 w-3" />
@@ -3384,9 +3467,9 @@ export function WorkspaceView({
                           onClick={() => setArchiveLimit((cur) => Math.min(500, cur + 100))}
                           className="rounded-md border px-4 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         >
                           {archiveLoading
@@ -3421,7 +3504,7 @@ export function WorkspaceView({
             {/* Spec 健康概览 KPI 条 */}
             <div
               className="grid grid-cols-3 gap-px border-b sm:grid-cols-6"
-              style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
+              style={{ background: 'var(--askify-border)', borderColor: 'var(--askify-border)' }}
             >
               {[
                 [
@@ -3451,19 +3534,23 @@ export function WorkspaceView({
                 ],
                 ['易碎榜', `${overview.specs.summary.fragile_count}`, '历史断链/过期路径'],
               ].map(([label, val, sub]) => (
-                <div key={label} className="px-3 py-2.5" style={{ background: 'var(--ab-raised)' }}>
-                  <div className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                <div
+                  key={label}
+                  className="px-3 py-2.5"
+                  style={{ background: 'var(--askify-raised)' }}
+                >
+                  <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                     {label}
                   </div>
                   <div
                     className="font-mono-tabular mt-0.5 text-sm font-semibold"
-                    style={{ color: 'var(--ab-text)' }}
+                    style={{ color: 'var(--askify-text)' }}
                   >
                     {val}
                   </div>
                   <div
                     className="font-mono-tabular text-[0.75rem]"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
                     {sub}
                   </div>
@@ -3474,7 +3561,7 @@ export function WorkspaceView({
             {/* Spec 榜单单选切换 + 搜索 */}
             <div
               className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-              style={{ borderColor: 'var(--ab-border)' }}
+              style={{ borderColor: 'var(--askify-border)' }}
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
@@ -3498,9 +3585,9 @@ export function WorkspaceView({
                       onClick={() => setSpecTab(tabKey)}
                       className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[0.82rem] transition-colors"
                       style={{
-                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
@@ -3513,7 +3600,7 @@ export function WorkspaceView({
               <div className="relative w-56">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 />
                 <input
                   type="search"
@@ -3522,9 +3609,9 @@ export function WorkspaceView({
                   placeholder="过滤 Spec 路径、标题、问题…"
                   className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 />
               </div>
@@ -3534,9 +3621,9 @@ export function WorkspaceView({
               {filteredSpecs.length === 0 ? (
                 <div
                   className="flex h-48 flex-col items-center justify-center gap-1.5 text-xs"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
-                  <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--ab-positive)' }} />
+                  <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--askify-positive)' }} />
                   <span>当前分榜下没有命中记录</span>
                 </div>
               ) : (
@@ -3551,10 +3638,10 @@ export function WorkspaceView({
                       key={specKey}
                       type="button"
                       onClick={() => openSpecDrawer(doc)}
-                      className="ab-density-row flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
+                      className="askify-density-row flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
                       style={{
-                        borderColor: 'var(--ab-rule)',
-                        background: isSelected ? 'var(--ab-accent-soft)' : 'transparent',
+                        borderColor: 'var(--askify-rule)',
+                        background: isSelected ? 'var(--askify-accent-soft)' : 'transparent',
                       }}
                     >
                       <div className="min-w-0 flex-1">
@@ -3563,9 +3650,9 @@ export function WorkspaceView({
                             <span
                               className="font-mono-tabular inline-flex max-w-[160px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.72rem]"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                background: 'var(--ab-raised)',
-                                color: 'var(--ab-accent)',
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-accent)',
                               }}
                             >
                               <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
@@ -3574,7 +3661,7 @@ export function WorkspaceView({
                           )}
                           <span
                             className="truncate text-[0.93rem] font-medium"
-                            style={{ color: 'var(--ab-text)' }}
+                            style={{ color: 'var(--askify-text)' }}
                           >
                             {doc.title}
                           </span>
@@ -3583,10 +3670,12 @@ export function WorkspaceView({
                             style={{
                               background:
                                 doc.status === 'active'
-                                  ? 'var(--ab-positive-bg)'
-                                  : 'var(--ab-raised)',
+                                  ? 'var(--askify-positive-bg)'
+                                  : 'var(--askify-raised)',
                               color:
-                                doc.status === 'active' ? 'var(--ab-positive)' : 'var(--ab-muted)',
+                                doc.status === 'active'
+                                  ? 'var(--askify-positive)'
+                                  : 'var(--askify-muted)',
                             }}
                           >
                             {doc.status}
@@ -3595,9 +3684,9 @@ export function WorkspaceView({
                             <span
                               className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                background: 'var(--ab-raised)',
-                                color: 'var(--ab-muted)',
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-muted)',
                               }}
                               title="老 Trellis 规范（无 YAML Frontmatter）"
                             >
@@ -3611,12 +3700,12 @@ export function WorkspaceView({
                               style={{
                                 background:
                                   issue === 'oversized' || issue === 'stale_verified'
-                                    ? 'var(--ab-negative-bg)'
-                                    : 'var(--ab-warning-bg)',
+                                    ? 'var(--askify-negative-bg)'
+                                    : 'var(--askify-warning-bg)',
                                 color:
                                   issue === 'oversized' || issue === 'stale_verified'
-                                    ? 'var(--ab-negative)'
-                                    : 'var(--ab-warning)',
+                                    ? 'var(--askify-negative)'
+                                    : 'var(--askify-warning)',
                               }}
                             >
                               {SPEC_ISSUE_LABEL[issue] ?? issue}
@@ -3625,7 +3714,7 @@ export function WorkspaceView({
                         </div>
                         <div
                           className="font-mono-tabular mt-0.5 truncate text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {doc.rel_path}
                           {doc.last_verified ? ` · 已验证 ${doc.last_verified}` : ''}
@@ -3634,7 +3723,7 @@ export function WorkspaceView({
 
                       <div
                         className="font-mono-tabular shrink-0 text-right text-[0.79rem]"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         <div>
                           {doc.line_count} 行 · {formatBytesCompact(doc.size_bytes)}
@@ -3657,12 +3746,15 @@ export function WorkspaceView({
               {/* 时间窗切换 */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold">
-                  <Activity className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                  <Activity className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                   <span>FernFlow 运行期调用统计（SQLite 增量汇聚）</span>
                 </div>
                 <div
                   className="inline-flex items-center rounded-md border p-0.5 text-[0.82rem]"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                  }}
                 >
                   {(
                     [
@@ -3680,8 +3772,8 @@ export function WorkspaceView({
                         onClick={() => setDays(d)}
                         className="rounded px-2 py-0.5 transition-colors"
                         style={{
-                          background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                          color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                          background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                          color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                           fontWeight: active ? 600 : 400,
                         }}
                       >
@@ -3695,7 +3787,7 @@ export function WorkspaceView({
               {/* 核心指标卡片 */}
               <div
                 className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-5"
-                style={{ background: 'var(--ab-border)', borderColor: 'var(--ab-border)' }}
+                style={{ background: 'var(--askify-border)', borderColor: 'var(--askify-border)' }}
               >
                 {[
                   ['调用总数', `${tel?.total_events ?? 0}`, `${tel?.success_events ?? 0} 成功`],
@@ -3712,14 +3804,14 @@ export function WorkspaceView({
                   ['上下文截断', `${tel?.truncated_count ?? 0}`, 'context 截断信号'],
                   ['Spec 零命中', `${tel?.zero_hit_count ?? 0}`, 'spec match 零命中'],
                 ].map(([label, val, sub]) => (
-                  <div key={label} className="p-3" style={{ background: 'var(--ab-raised)' }}>
-                    <div className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <div key={label} className="p-3" style={{ background: 'var(--askify-raised)' }}>
+                    <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                       {label}
                     </div>
                     <div className="font-mono-tabular mt-1 text-base font-semibold">{val}</div>
                     <div
                       className="font-mono-tabular text-[0.79rem]"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       {sub}
                     </div>
@@ -3731,13 +3823,16 @@ export function WorkspaceView({
               {dailyTrend.length > 0 && (
                 <section
                   className="rounded-xl border p-4"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                  }}
                 >
                   <div className="mb-3 flex items-center justify-between text-xs font-semibold">
                     <span>按日调用趋势</span>
                     <span
                       className="font-mono-tabular font-normal"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       共 {dailyTrend.length} 个活跃日
                     </span>
@@ -3759,13 +3854,15 @@ export function WorkspaceView({
                                 style={{
                                   height: `${pct}%`,
                                   background:
-                                    pt.errors > 0 ? 'var(--ab-warning)' : 'var(--ab-accent)',
+                                    pt.errors > 0
+                                      ? 'var(--askify-warning)'
+                                      : 'var(--askify-accent)',
                                 }}
                               />
                             </div>
                             <span
                               className="font-mono-tabular text-[0.72rem]"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {pt.date.slice(5)}
                             </span>
@@ -3781,11 +3878,17 @@ export function WorkspaceView({
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <section
                   className="rounded-xl border p-4"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                  }}
                 >
                   <div className="mb-2.5 text-xs font-semibold">命令调用分布</div>
                   {byAction.length === 0 ? (
-                    <div className="py-6 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    <div
+                      className="py-6 text-center text-xs"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
                       暂无调用事件
                     </div>
                   ) : (
@@ -3800,17 +3903,19 @@ export function WorkspaceView({
                           className="flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors"
                           style={{
                             borderColor:
-                              eventActionFilter === act.key ? 'var(--ab-accent)' : 'var(--ab-rule)',
+                              eventActionFilter === act.key
+                                ? 'var(--askify-accent)'
+                                : 'var(--askify-rule)',
                             background:
                               eventActionFilter === act.key
-                                ? 'var(--ab-accent-soft)'
-                                : 'var(--ab-raised)',
+                                ? 'var(--askify-accent-soft)'
+                                : 'var(--askify-raised)',
                           }}
                         >
                           <span className="font-mono-tabular font-medium">{act.key}</span>
                           <span
                             className="font-mono-tabular text-[0.79rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {act.count} 次 · 均值 {act.avg_ms}ms
                             {act.errors > 0 ? ` · 失败 ${act.errors}` : ''}
@@ -3823,13 +3928,16 @@ export function WorkspaceView({
 
                 <section
                   className="space-y-4 rounded-xl border p-4"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                  }}
                 >
                   <div>
                     <div className="mb-2 text-xs font-semibold">宿主分布</div>
                     <div className="flex flex-wrap gap-1.5">
                       {byHost.length === 0 ? (
-                        <span className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+                        <span className="text-xs" style={{ color: 'var(--askify-muted)' }}>
                           暂无数据
                         </span>
                       ) : (
@@ -3838,8 +3946,8 @@ export function WorkspaceView({
                             key={h.name}
                             className="font-mono-tabular rounded-md border px-2 py-1 text-[0.82rem]"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-raised)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-raised)',
                             }}
                           >
                             {h.name}: {h.count}
@@ -3855,7 +3963,7 @@ export function WorkspaceView({
                       <div className="mb-2 flex items-center gap-1 text-xs font-semibold">
                         <AlertTriangle
                           className="h-3.5 w-3.5"
-                          style={{ color: 'var(--ab-negative)' }}
+                          style={{ color: 'var(--askify-negative)' }}
                         />
                         <span>高频错误码</span>
                       </div>
@@ -3865,8 +3973,8 @@ export function WorkspaceView({
                             key={er.name}
                             className="font-mono-tabular rounded-md px-2 py-1 text-[0.82rem]"
                             style={{
-                              background: 'var(--ab-negative-bg)',
-                              color: 'var(--ab-negative)',
+                              background: 'var(--askify-negative-bg)',
+                              color: 'var(--askify-negative)',
                             }}
                           >
                             {er.name} × {er.count}
@@ -3887,8 +3995,8 @@ export function WorkspaceView({
                             key={dir.name}
                             className="font-mono-tabular rounded-md px-2 py-1 text-[0.82rem]"
                             style={{
-                              background: 'var(--ab-warning-bg)',
-                              color: 'var(--ab-warning)',
+                              background: 'var(--askify-warning-bg)',
+                              color: 'var(--askify-warning)',
                             }}
                           >
                             {dir.name} × {dir.count}
@@ -3903,17 +4011,17 @@ export function WorkspaceView({
               {/* 脱敏原始事件下钻表 */}
               <section
                 className="rounded-xl border"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
               >
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-                  style={{ borderColor: 'var(--ab-border)' }}
+                  style={{ borderColor: 'var(--askify-border)' }}
                 >
                   <div className="text-xs font-semibold">
                     脱敏调用事件下钻{' '}
                     <span
                       className="font-mono-tabular font-normal"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       (展示 {events.length} / 匹配 {eventsTotal})
                     </span>
@@ -3925,7 +4033,10 @@ export function WorkspaceView({
                         type="button"
                         onClick={() => setEventActionFilter('')}
                         className="font-mono-tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.79rem]"
-                        style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+                        style={{
+                          background: 'var(--askify-accent-soft)',
+                          color: 'var(--askify-accent)',
+                        }}
                       >
                         <span>action: {eventActionFilter}</span>
                         <X className="h-3 w-3" />
@@ -3946,9 +4057,9 @@ export function WorkspaceView({
                       placeholder="搜索任务/宿主/错误码…"
                       className="h-7 w-44 rounded-md border px-2 text-xs outline-none"
                       style={{
-                        borderColor: 'var(--ab-control)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     />
                   </div>
@@ -3956,11 +4067,17 @@ export function WorkspaceView({
 
                 <div className="max-h-96 overflow-y-auto">
                   {eventsLoading ? (
-                    <div className="py-8 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    <div
+                      className="py-8 text-center text-xs"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
                       加载事件流…
                     </div>
                   ) : events.length === 0 ? (
-                    <div className="py-8 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                    <div
+                      className="py-8 text-center text-xs"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
                       暂无匹配的调用事件
                     </div>
                   ) : (
@@ -3968,13 +4085,15 @@ export function WorkspaceView({
                       <div
                         key={`${ev.workspace_id ?? ''}:${ev.event_id || `${ev.ts}-${ev.action}`}`}
                         className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-                        style={{ borderColor: 'var(--ab-rule)' }}
+                        style={{ borderColor: 'var(--askify-rule)' }}
                       >
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{
-                              background: ev.ok ? 'var(--ab-positive)' : 'var(--ab-negative)',
+                              background: ev.ok
+                                ? 'var(--askify-positive)'
+                                : 'var(--askify-negative)',
                             }}
                           />
                           {renderWorkspaceOriginChip(ev.workspace_id, ev.workspace_name)}
@@ -3984,7 +4103,7 @@ export function WorkspaceView({
                           {ev.host && (
                             <span
                               className="font-mono-tabular text-[0.79rem]"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               @{ev.host}
                             </span>
@@ -3992,7 +4111,10 @@ export function WorkspaceView({
                           {ev.task_id && (
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                              style={{ background: 'var(--ab-raised)', color: 'var(--ab-accent)' }}
+                              style={{
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-accent)',
+                              }}
                             >
                               {ev.task_id}
                             </span>
@@ -4001,8 +4123,8 @@ export function WorkspaceView({
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
                               style={{
-                                background: 'var(--ab-negative-bg)',
-                                color: 'var(--ab-negative)',
+                                background: 'var(--askify-negative-bg)',
+                                color: 'var(--askify-negative)',
                               }}
                             >
                               {ev.error_code || ev.error_type}
@@ -4011,7 +4133,7 @@ export function WorkspaceView({
                         </div>
                         <div
                           className="font-mono-tabular flex items-center gap-3 text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           <span>{Math.round(ev.duration_ms)}ms</span>
                           <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
@@ -4047,8 +4169,8 @@ export function WorkspaceView({
               width: drawerFullscreen ? '100vw' : 'min(94vw, max(50vw, 520px))',
               maxWidth: drawerFullscreen ? '100vw' : '94vw',
               height: '100vh',
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-surface)',
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-surface)',
             }}
           >
             {/* 抽屉头：标题 + 任务元信息 + 全屏铺满切换 + 关闭 */}
@@ -4056,7 +4178,7 @@ export function WorkspaceView({
               className={`flex shrink-0 items-start justify-between gap-3 border-b py-3.5 ${
                 drawerFullscreen ? 'px-6 lg:px-10' : 'px-5'
               }`}
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -4065,9 +4187,9 @@ export function WorkspaceView({
                     <span
                       className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.75rem]"
                       style={{
-                        borderColor: 'var(--ab-border)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-accent)',
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-accent)',
                       }}
                     >
                       <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
@@ -4088,7 +4210,7 @@ export function WorkspaceView({
                   {drawerCtx.task?.external_id && (
                     <span
                       className="font-mono-tabular text-xs"
-                      style={{ color: 'var(--ab-muted)' }}
+                      style={{ color: 'var(--askify-muted)' }}
                     >
                       {drawerCtx.task.external_id}
                     </span>
@@ -4097,9 +4219,9 @@ export function WorkspaceView({
                     <span
                       className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
                       style={{
-                        borderColor: 'var(--ab-border)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-muted)',
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-muted)',
                       }}
                     >
                       已归档 {drawerCtx.task.archive_month || ''}
@@ -4107,7 +4229,7 @@ export function WorkspaceView({
                   )}
                   <h2
                     className="truncate text-sm font-semibold"
-                    style={{ color: 'var(--ab-text)' }}
+                    style={{ color: 'var(--askify-text)' }}
                   >
                     {drawerCtx.task
                       ? drawerCtx.task.title
@@ -4119,7 +4241,7 @@ export function WorkspaceView({
 
                 <div
                   className="font-mono-tabular flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.79rem]"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   {drawerCtx.activePath && (
                     <span>
@@ -4148,9 +4270,9 @@ export function WorkspaceView({
                         key={lb}
                         className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[0.75rem]"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         <Tag className="h-2.5 w-2.5 opacity-70" />
@@ -4174,11 +4296,13 @@ export function WorkspaceView({
                     }
                     className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors hover:opacity-90 disabled:opacity-50"
                     style={{
-                      borderColor: refreshingDrawerTask ? 'var(--ab-accent)' : 'var(--ab-control)',
+                      borderColor: refreshingDrawerTask
+                        ? 'var(--askify-accent)'
+                        : 'var(--askify-control)',
                       background: refreshingDrawerTask
-                        ? 'var(--ab-accent-soft)'
-                        : 'var(--ab-surface)',
-                      color: refreshingDrawerTask ? 'var(--ab-accent)' : 'var(--ab-text)',
+                        ? 'var(--askify-accent-soft)'
+                        : 'var(--askify-surface)',
+                      color: refreshingDrawerTask ? 'var(--askify-accent)' : 'var(--askify-text)',
                     }}
                   >
                     <RefreshCw
@@ -4200,9 +4324,13 @@ export function WorkspaceView({
                   title={drawerFullscreen ? '退出全屏，恢复半屏抽屉 (Esc)' : '铺满整个屏幕阅读'}
                   className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors"
                   style={{
-                    borderColor: drawerFullscreen ? 'var(--ab-accent)' : 'var(--ab-control)',
-                    background: drawerFullscreen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                    color: drawerFullscreen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    borderColor: drawerFullscreen
+                      ? 'var(--askify-accent)'
+                      : 'var(--askify-control)',
+                    background: drawerFullscreen
+                      ? 'var(--askify-accent-soft)'
+                      : 'var(--askify-surface)',
+                    color: drawerFullscreen ? 'var(--askify-accent)' : 'var(--askify-muted)',
                     fontWeight: drawerFullscreen ? 600 : 400,
                   }}
                 >
@@ -4220,9 +4348,9 @@ export function WorkspaceView({
                   aria-label="关闭文档抽屉"
                   className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-muted)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-muted)',
                   }}
                 >
                   <X className="h-4 w-4" />
@@ -4324,7 +4452,7 @@ export function WorkspaceView({
                 className={`flex shrink-0 items-center gap-1.5 overflow-x-auto border-b py-2 ${
                   drawerFullscreen ? 'px-6 lg:px-10' : 'px-5'
                 }`}
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
               >
                 {drawerCtx.docPaths.map((docPath) => {
                   const active = docPath === drawerCtx.activePath
@@ -4336,9 +4464,9 @@ export function WorkspaceView({
                       onClick={() => switchDrawerDoc(docPath)}
                       className="font-mono-tabular inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 text-[0.82rem] transition-colors"
                       style={{
-                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
@@ -4358,17 +4486,17 @@ export function WorkspaceView({
             >
               {drawerCtx.task?.description && drawerCtx.docPaths.length === 0 ? (
                 <div className="space-y-3">
-                  <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                  <div className="text-xs font-semibold" style={{ color: 'var(--askify-muted)' }}>
                     任务说明（该任务目录下暂无 Markdown 文档）
                   </div>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--ab-text)' }}>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--askify-text)' }}>
                     {drawerCtx.task.description}
                   </p>
                 </div>
               ) : docLoading ? (
                 <div
                   className="flex h-40 items-center justify-center text-xs"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   正在从 SQLite 加载文档正文…
                 </div>
@@ -4376,9 +4504,9 @@ export function WorkspaceView({
                 <div
                   className="rounded-lg border p-4 text-xs"
                   style={{
-                    borderColor: 'var(--ab-negative)',
-                    background: 'var(--ab-negative-bg)',
-                    color: 'var(--ab-negative)',
+                    borderColor: 'var(--askify-negative)',
+                    background: 'var(--askify-negative-bg)',
+                    color: 'var(--askify-negative)',
                   }}
                 >
                   {docError}
@@ -4391,7 +4519,7 @@ export function WorkspaceView({
                   }
                 />
               ) : (
-                <div className="py-12 text-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+                <div className="py-12 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
                   该任务暂未同步可预览的 Markdown 文档
                 </div>
               )}

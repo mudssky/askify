@@ -321,11 +321,11 @@ export function TaskSourcesSection({
     <section
       id="sec-task-sources"
       className={`scroll-mt-4 rounded-xl border p-4 ${hidden ? 'hidden' : ''}`}
-      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+      style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <GitBranch className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+          <GitBranch className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
           <span>外部任务源（GitLab / Gitea / GitHub）</span>
         </div>
 
@@ -336,9 +336,9 @@ export function TaskSourcesSection({
             onClick={() => void loadSources()}
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors hover:opacity-85 disabled:opacity-50"
             style={{
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-raised)',
-              color: 'var(--ab-muted)',
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-muted)',
             }}
           >
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
@@ -349,7 +349,7 @@ export function TaskSourcesSection({
               type="button"
               onClick={openCreateForm}
               className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-opacity hover:opacity-90"
-              style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+              style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
             >
               <Plus className="h-3.5 w-3.5" />
               <span>新增任务源</span>
@@ -358,7 +358,7 @@ export function TaskSourcesSection({
         </div>
       </div>
 
-      <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+      <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
         将外部只读 Issue 同步进全局任务看板与抽屉（默认合并拉取「指派给我 +
         我创建的」并去重，支持自定义标签→看板列映射与原链接跳转）。 Access Token
         仅保存在服务端配置文件中，状态接口绝不回传明文凭据。
@@ -368,13 +368,13 @@ export function TaskSourcesSection({
         <div
           className="rounded-lg border p-3 text-xs"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-raised)',
-            color: 'var(--ab-muted)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-raised)',
+            color: 'var(--askify-muted)',
           }}
         >
           当前服务端未启用外部任务源管理器（请确认使用新版{' '}
-          <code className="font-mono-tabular">abench serve</code>）。
+          <code className="font-mono-tabular">askify serve</code>）。
         </div>
       ) : (
         <>
@@ -382,7 +382,7 @@ export function TaskSourcesSection({
           {sources.length === 0 && !editing ? (
             <div
               className="rounded-lg border border-dashed px-4 py-6 text-center text-xs"
-              style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+              style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
             >
               <div>尚未配置任何外部任务源</div>
               <div className="mt-1 text-[0.79rem]">
@@ -399,7 +399,10 @@ export function TaskSourcesSection({
                   <div
                     key={item.id}
                     className="rounded-lg border p-3 text-xs"
-                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                    }}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
@@ -407,22 +410,24 @@ export function TaskSourcesSection({
                           <span
                             className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem] font-semibold"
                             style={{
-                              background: 'var(--ab-accent-soft)',
-                              color: 'var(--ab-accent)',
+                              background: 'var(--askify-accent-soft)',
+                              color: 'var(--askify-accent)',
                             }}
                           >
                             {getSourceDisplayLabel(item.kind)}
                           </span>
-                          <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                          <span className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                             {item.name}
                           </span>
                           <span
                             className="rounded-full px-2 py-0.5 text-[0.75rem]"
                             style={{
                               background: item.enabled
-                                ? 'var(--ab-positive-bg)'
-                                : 'var(--ab-surface)',
-                              color: item.enabled ? 'var(--ab-positive)' : 'var(--ab-muted)',
+                                ? 'var(--askify-positive-bg)'
+                                : 'var(--askify-surface)',
+                              color: item.enabled
+                                ? 'var(--askify-positive)'
+                                : 'var(--askify-muted)',
                             }}
                           >
                             {item.enabled ? '已启用' : '已暂停'}
@@ -430,7 +435,10 @@ export function TaskSourcesSection({
                           {item.has_token && (
                             <span
                               className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
-                              style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                color: 'var(--askify-muted)',
+                              }}
                             >
                               Token 已保存
                             </span>
@@ -439,7 +447,7 @@ export function TaskSourcesSection({
 
                         <div
                           className="font-mono-tabular flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           <span className="truncate">{item.base_url}</span>
                           <span>
@@ -467,8 +475,8 @@ export function TaskSourcesSection({
                           <div
                             className="mt-1 flex items-center gap-1.5 rounded px-2 py-1 text-[0.79rem]"
                             style={{
-                              background: 'var(--ab-negative-bg)',
-                              color: 'var(--ab-negative)',
+                              background: 'var(--askify-negative-bg)',
+                              color: 'var(--askify-negative)',
                             }}
                           >
                             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -484,9 +492,9 @@ export function TaskSourcesSection({
                           onClick={() => void handleSyncOne(item.id, false)}
                           className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
                           }}
                         >
                           <RefreshCw className={`h-3 w-3 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -498,9 +506,9 @@ export function TaskSourcesSection({
                           onClick={() => void handleToggleEnabled(item)}
                           className="h-7 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-muted)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
                           }}
                         >
                           {item.enabled ? '暂停' : '启用'}
@@ -512,9 +520,9 @@ export function TaskSourcesSection({
                           title="清理该数据源在本地 SQLite 中已关闭/归档的历史 Issue（不影响远端平台）"
                           className="h-7 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-muted)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
                           }}
                         >
                           清理已关闭
@@ -526,9 +534,9 @@ export function TaskSourcesSection({
                           title="清空该源本地缓存并按最新配置全量重同步"
                           className="h-7 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-muted)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
                           }}
                         >
                           清空重同步
@@ -540,9 +548,9 @@ export function TaskSourcesSection({
                           title="编辑数据源与标签映射"
                           className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
                           }}
                         >
                           <Pencil className="h-3 w-3" />
@@ -555,9 +563,9 @@ export function TaskSourcesSection({
                           title="删除数据源"
                           className="inline-flex h-7 items-center justify-center rounded-md border px-2 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
                           style={{
-                            borderColor: 'var(--ab-negative)',
-                            background: 'var(--ab-negative-bg)',
-                            color: 'var(--ab-negative)',
+                            borderColor: 'var(--askify-negative)',
+                            background: 'var(--askify-negative-bg)',
+                            color: 'var(--askify-negative)',
                           }}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -574,10 +582,10 @@ export function TaskSourcesSection({
           {editing && (
             <div
               className="mt-3 space-y-3 rounded-lg border p-3.5 text-xs"
-              style={{ borderColor: 'var(--ab-accent)', background: 'var(--ab-raised)' }}
+              style={{ borderColor: 'var(--askify-accent)', background: 'var(--askify-raised)' }}
             >
               <div className="flex items-center justify-between">
-                <div className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                <div className="font-semibold" style={{ color: 'var(--askify-text)' }}>
                   {draft.id ? '编辑外部任务源' : '新增外部任务源'}
                 </div>
                 <button
@@ -585,7 +593,7 @@ export function TaskSourcesSection({
                   onClick={closeForm}
                   aria-label="关闭表单"
                   className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-80"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -593,7 +601,10 @@ export function TaskSourcesSection({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <label
+                    className="mb-1 block text-[0.79rem]"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     平台类型
                   </label>
                   <select
@@ -614,9 +625,9 @@ export function TaskSourcesSection({
                     }}
                     className="h-8 w-full rounded-md border px-2 text-xs outline-none disabled:opacity-60"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   >
                     {PLATFORM_OPTIONS.map((opt) => (
@@ -629,13 +640,16 @@ export function TaskSourcesSection({
                       </option>
                     ))}
                   </select>
-                  <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
                     {currentPlatform.hint}
                   </div>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <label
+                    className="mb-1 block text-[0.79rem]"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     显示名称
                   </label>
                   <input
@@ -645,15 +659,18 @@ export function TaskSourcesSection({
                     placeholder={currentPlatform.namePlaceholder}
                     className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <label
+                    className="mb-1 block text-[0.79rem]"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     实例地址（Base URL）
                   </label>
                   <input
@@ -663,15 +680,18 @@ export function TaskSourcesSection({
                     placeholder={currentPlatform.baseUrlPlaceholder}
                     className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <label
+                    className="mb-1 block text-[0.79rem]"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     {currentPlatform.tokenLabel}
                   </label>
                   <input
@@ -686,9 +706,9 @@ export function TaskSourcesSection({
                     }
                     className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -697,7 +717,7 @@ export function TaskSourcesSection({
               {/* 拉取范围 */}
               <div className="space-y-1.5 pt-1">
                 <div className="flex flex-wrap items-center gap-4">
-                  <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                     拉取范围：
                   </span>
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
@@ -719,7 +739,7 @@ export function TaskSourcesSection({
                     />
                     <span
                       style={{
-                        color: draft.scopeAll ? 'var(--ab-accent)' : 'var(--ab-text)',
+                        color: draft.scopeAll ? 'var(--askify-accent)' : 'var(--askify-text)',
                         fontWeight: draft.scopeAll ? 600 : 400,
                       }}
                     >
@@ -762,7 +782,7 @@ export function TaskSourcesSection({
                   </label>
                 </div>
                 {draft.scopeAll && (
-                  <div className="text-[0.79rem]" style={{ color: 'var(--ab-accent)' }}>
+                  <div className="text-[0.79rem]" style={{ color: 'var(--askify-accent)' }}>
                     已启用全项目拉取模式：请在下方「限定项目」或「限定群组」中填写一个或多个目标（逗号分隔，例如{' '}
                     <code className="font-mono-tabular">team/app-a, team/app-b</code>）。
                   </div>
@@ -772,7 +792,7 @@ export function TaskSourcesSection({
               {/* 可折叠：高级范围与同步参数 */}
               <div
                 className="rounded-md border"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
               >
                 <button
                   type="button"
@@ -789,12 +809,12 @@ export function TaskSourcesSection({
                 {showAdvanced && (
                   <div
                     className="grid grid-cols-1 gap-3 border-t p-3 sm:grid-cols-2"
-                    style={{ borderColor: 'var(--ab-rule)' }}
+                    style={{ borderColor: 'var(--askify-rule)' }}
                   >
                     <div>
                       <label
                         className="mb-1 block text-[0.79rem]"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         限定项目 / 仓库（可选，逗号分隔）
                       </label>
@@ -807,16 +827,16 @@ export function TaskSourcesSection({
                         placeholder={currentPlatform.projectPlaceholder}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
-                          borderColor: 'var(--ab-control)',
-                          background: 'var(--ab-raised)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-text)',
                         }}
                       />
                     </div>
                     <div>
                       <label
                         className="mb-1 block text-[0.79rem]"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         {currentPlatform.groupLabel}
                       </label>
@@ -827,16 +847,16 @@ export function TaskSourcesSection({
                         placeholder={currentPlatform.groupPlaceholder}
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
-                          borderColor: 'var(--ab-control)',
-                          background: 'var(--ab-raised)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-text)',
                         }}
                       />
                     </div>
                     <div>
                       <label
                         className="mb-1 block text-[0.79rem]"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         限定标签过滤（可选，逗号分隔）
                       </label>
@@ -849,9 +869,9 @@ export function TaskSourcesSection({
                         placeholder="例如：bug, feat"
                         className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                         style={{
-                          borderColor: 'var(--ab-control)',
-                          background: 'var(--ab-raised)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-text)',
                         }}
                       />
                     </div>
@@ -859,7 +879,7 @@ export function TaskSourcesSection({
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           同步已关闭天数（0=仅打开）
                         </label>
@@ -876,16 +896,16 @@ export function TaskSourcesSection({
                           }
                           className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           后台轮询间隔（秒，0=仅手动，默认 7200）
                         </label>
@@ -903,9 +923,9 @@ export function TaskSourcesSection({
                           }}
                           className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                         <div className="mt-1 flex flex-wrap gap-1">
@@ -920,11 +940,13 @@ export function TaskSourcesSection({
                                 }
                                 className="rounded border px-1.5 py-0.5 text-[0.72rem] transition-colors"
                                 style={{
-                                  borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                                  borderColor: active
+                                    ? 'var(--askify-accent)'
+                                    : 'var(--askify-border)',
                                   background: active
-                                    ? 'var(--ab-accent-soft)'
-                                    : 'var(--ab-surface)',
-                                  color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                                    ? 'var(--askify-accent-soft)'
+                                    : 'var(--askify-surface)',
+                                  color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                                 }}
                               >
                                 {preset.label}
@@ -953,7 +975,7 @@ export function TaskSourcesSection({
               {/* 可折叠：标签 → 看板状态/优先级映射规则 */}
               <div
                 className="rounded-md border"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
               >
                 <button
                   type="button"
@@ -961,7 +983,7 @@ export function TaskSourcesSection({
                   className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    <Tag className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                    <Tag className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                     <span>标签 → 看板状态与优先级映射规则（留空使用系统默认）</span>
                   </span>
                   {showMapping ? (
@@ -971,9 +993,12 @@ export function TaskSourcesSection({
                   )}
                 </button>
                 {showMapping && (
-                  <div className="space-y-3 border-t p-3" style={{ borderColor: 'var(--ab-rule)' }}>
+                  <div
+                    className="space-y-3 border-t p-3"
+                    style={{ borderColor: 'var(--askify-rule)' }}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
-                      <span style={{ color: 'var(--ab-muted)' }}>
+                      <span style={{ color: 'var(--askify-muted)' }}>
                         逗号分隔标签名（大小写不敏感，自动兼容{' '}
                         <code className="font-mono-tabular">status::doing</code> 等 scoped label）。
                       </span>
@@ -984,9 +1009,9 @@ export function TaskSourcesSection({
                         }
                         className="rounded border px-2 py-0.5 text-[0.79rem] hover:opacity-85"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-raised)',
-                          color: 'var(--ab-accent)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-accent)',
                         }}
                       >
                         填入默认规则参考
@@ -997,7 +1022,7 @@ export function TaskSourcesSection({
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           待办 / 规划中（todo）
                         </label>
@@ -1010,16 +1035,16 @@ export function TaskSourcesSection({
                           placeholder="留空默认：todo, backlog, planned"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           进行中（in_progress）
                         </label>
@@ -1032,16 +1057,16 @@ export function TaskSourcesSection({
                           placeholder="留空默认：doing, in progress, wip"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           阻塞 / 待审（blocked）
                         </label>
@@ -1054,16 +1079,16 @@ export function TaskSourcesSection({
                           placeholder="留空默认：blocked, review, waiting"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           已完成（completed）
                         </label>
@@ -1076,9 +1101,9 @@ export function TaskSourcesSection({
                           placeholder="留空默认：done, completed, resolved"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
@@ -1088,7 +1113,7 @@ export function TaskSourcesSection({
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           P0 紧急
                         </label>
@@ -1101,16 +1126,16 @@ export function TaskSourcesSection({
                           placeholder="p0, urgent"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           P1 高
                         </label>
@@ -1123,16 +1148,16 @@ export function TaskSourcesSection({
                           placeholder="p1, high"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           P2 中
                         </label>
@@ -1145,16 +1170,16 @@ export function TaskSourcesSection({
                           placeholder="p2, medium"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
                       <div>
                         <label
                           className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           P3 低
                         </label>
@@ -1167,9 +1192,9 @@ export function TaskSourcesSection({
                           placeholder="p3, low"
                           className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         />
                       </div>
@@ -1183,8 +1208,10 @@ export function TaskSourcesSection({
                 <div
                   className="flex items-center gap-2 rounded-md px-3 py-2 text-xs"
                   style={{
-                    background: testResult.ok ? 'var(--ab-positive-bg)' : 'var(--ab-negative-bg)',
-                    color: testResult.ok ? 'var(--ab-positive)' : 'var(--ab-negative)',
+                    background: testResult.ok
+                      ? 'var(--askify-positive-bg)'
+                      : 'var(--askify-negative-bg)',
+                    color: testResult.ok ? 'var(--askify-positive)' : 'var(--askify-negative)',
                   }}
                 >
                   {testResult.ok ? (
@@ -1203,12 +1230,12 @@ export function TaskSourcesSection({
                   onClick={() => void handleTestConnection()}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:opacity-85 disabled:opacity-50"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
-                  <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                  <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                   <span>{testing ? '测试中…' : '测试连接'}</span>
                 </button>
 
@@ -1219,9 +1246,9 @@ export function TaskSourcesSection({
                     onClick={closeForm}
                     className="h-8 rounded-md border px-3 text-xs"
                     style={{
-                      borderColor: 'var(--ab-border)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-muted)',
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
                     }}
                   >
                     取消
@@ -1231,7 +1258,7 @@ export function TaskSourcesSection({
                     disabled={saving || testing}
                     onClick={() => void handleSave()}
                     className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity disabled:opacity-50"
-                    style={{ background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }}
+                    style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
                   >
                     {saving ? '保存中…' : '保存数据源'}
                   </button>

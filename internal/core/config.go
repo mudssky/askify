@@ -46,7 +46,7 @@ func (t DesktopTheme) IsValid() bool {
 	}
 }
 
-// ThemeGroundRGB 返回对应皮肤的主窗口外框底色 RGB（与 tokens.css --ab-ground 对齐）。
+// ThemeGroundRGB 返回对应皮肤的主窗口外框底色 RGB（与 tokens.css --askify-ground 对齐）。
 func ThemeGroundRGB(theme DesktopTheme) (uint8, uint8, uint8) {
 	switch theme {
 	case DesktopThemeSepia:
@@ -58,7 +58,7 @@ func ThemeGroundRGB(theme DesktopTheme) (uint8, uint8, uint8) {
 	}
 }
 
-// ThemePopupRGB 返回对应皮肤的置顶弹窗表面底色 RGB（与 tokens.css --ab-surface 对齐）。
+// ThemePopupRGB 返回对应皮肤的置顶弹窗表面底色 RGB（与 tokens.css --askify-surface 对齐）。
 func ThemePopupRGB(theme DesktopTheme) (uint8, uint8, uint8) {
 	switch theme {
 	case DesktopThemeSepia:

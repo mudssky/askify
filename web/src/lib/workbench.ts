@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand'
 import type {
   Candidate,
   CompareViewMode,
@@ -382,10 +383,10 @@ export function filterQueueItems(
 export function buildCopyableDirective(item: Item): string {
   const fb = item.feedback
   if (!fb) {
-    return `[agent-bench] ${item.id} (${item.title}) 当前仍待处理`
+    return `[${APP_NAME}] ${item.id} (${item.title}) 当前仍待处理`
   }
   const parts = [
-    `[agent-bench 回执] ${item.id} · ${item.title}`,
+    `[${APP_NAME} 回执] ${item.id} · ${item.title}`,
     `结论: ${fb.decision}${fb.answered_by ? ` (by ${fb.answered_by})` : ''}`,
   ]
   if (fb.winner) {

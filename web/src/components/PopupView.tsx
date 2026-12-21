@@ -55,33 +55,33 @@ function levelStyle(level: NoticeLevel | undefined): {
     case 'success':
       return {
         label: '完成',
-        fg: 'var(--ab-positive)',
-        bg: 'var(--ab-positive-bg)',
-        stripe: 'var(--ab-positive)',
+        fg: 'var(--askify-positive)',
+        bg: 'var(--askify-positive-bg)',
+        stripe: 'var(--askify-positive)',
         Icon: CheckCircle2,
       }
     case 'warn':
       return {
         label: '提醒',
-        fg: 'var(--ab-warning)',
-        bg: 'var(--ab-warning-bg)',
-        stripe: 'var(--ab-warning)',
+        fg: 'var(--askify-warning)',
+        bg: 'var(--askify-warning-bg)',
+        stripe: 'var(--askify-warning)',
         Icon: AlertTriangle,
       }
     case 'error':
       return {
         label: '告警',
-        fg: 'var(--ab-negative)',
-        bg: 'var(--ab-negative-bg)',
-        stripe: 'var(--ab-negative)',
+        fg: 'var(--askify-negative)',
+        bg: 'var(--askify-negative-bg)',
+        stripe: 'var(--askify-negative)',
         Icon: XCircle,
       }
     default:
       return {
         label: '通知',
-        fg: 'var(--ab-accent)',
-        bg: 'var(--ab-accent-soft)',
-        stripe: 'var(--ab-accent)',
+        fg: 'var(--askify-accent)',
+        bg: 'var(--askify-accent-soft)',
+        stripe: 'var(--askify-accent)',
         Icon: Info,
       }
   }
@@ -140,9 +140,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       setRemainingMs(NOTICE_AUTO_DISMISS_MS)
       setRefreshNonce((n) => n + 1)
     }
-    window.addEventListener('agent-bench:popup-refresh', onRefresh)
+    window.addEventListener('askify:popup-refresh', onRefresh)
     return () => {
-      window.removeEventListener('agent-bench:popup-refresh', onRefresh)
+      window.removeEventListener('askify:popup-refresh', onRefresh)
     }
   }, [])
 
@@ -188,7 +188,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                 kind: runtimeEnv.popupKind,
                 id: runtimeEnv.popupId ?? '',
                 item_id: runtimeEnv.popupKind === 'item' ? (runtimeEnv.popupId ?? '') : undefined,
-                title: 'agent-bench 通知',
+                title: 'askify 通知',
                 created_at: new Date().toISOString(),
               }
             : null)
@@ -366,11 +366,11 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
   const topStripeColor = isNoticeStyle
     ? levelInfo.stripe
     : event?.priority === 'urgent'
-      ? 'var(--ab-negative)'
-      : 'var(--ab-accent)'
+      ? 'var(--askify-negative)'
+      : 'var(--askify-accent)'
   const progressPct = Math.max(0, Math.min(100, (remainingMs / NOTICE_AUTO_DISMISS_MS) * 100))
 
-  const title = item?.title || event?.title || 'agent-bench 通知'
+  const title = item?.title || event?.title || 'askify 通知'
   const body = item?.summary || event?.body || ''
   const project = item?.project || event?.project || ''
   const targetItemId = item?.id || event?.item_id || (event?.kind === 'item' ? event.id : '')
@@ -382,9 +382,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
       onMouseLeave={() => setHovered(false)}
       className="relative flex h-screen w-screen flex-col overflow-hidden border select-none"
       style={{
-        background: 'var(--ab-surface)',
-        borderColor: 'var(--ab-border)',
-        color: 'var(--ab-text)',
+        background: 'var(--askify-surface)',
+        borderColor: 'var(--askify-border)',
+        color: 'var(--askify-text)',
       }}
     >
       {/* 顶部语义色条 */}
@@ -405,7 +405,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           void startDesktopPopupDrag()
         }}
         className="flex shrink-0 cursor-grab items-center justify-between gap-2 border-b px-3.5 py-2 active:cursor-grabbing"
-        style={{ borderColor: 'var(--ab-rule)', background: 'var(--ab-raised)' }}
+        style={{ borderColor: 'var(--askify-rule)', background: 'var(--askify-raised)' }}
       >
         <div className="flex min-w-0 items-center gap-1.5 text-[0.82rem]">
           {isNoticeStyle ? (
@@ -419,7 +419,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           ) : (
             <span
               className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium"
-              style={{ background: 'var(--ab-accent-soft)', color: 'var(--ab-accent)' }}
+              style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
             >
               {event?.item_kind === 'ask' || item?.kind === 'ask' ? (
                 <MessageSquare className="h-3 w-3" />
@@ -432,7 +432,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           {project && (
             <span
               className="font-mono-tabular truncate rounded px-1.5 py-0.5 text-[0.79rem]"
-              style={{ background: 'var(--ab-surface)', color: 'var(--ab-muted)' }}
+              style={{ background: 'var(--askify-surface)', color: 'var(--askify-muted)' }}
             >
               {project}
             </span>
@@ -440,7 +440,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           {!isNoticeStyle && (item?.priority === 'urgent' || event?.priority === 'urgent') && (
             <span
               className="shrink-0 rounded-full px-1.5 py-0.5 text-[0.75rem] font-semibold"
-              style={{ background: 'var(--ab-negative-bg)', color: 'var(--ab-negative)' }}
+              style={{ background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }}
             >
               紧急
             </span>
@@ -453,7 +453,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           title="关闭（Esc）"
           aria-label="关闭弹窗"
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors hover:opacity-80"
-          style={{ color: 'var(--ab-muted)' }}
+          style={{ color: 'var(--askify-muted)' }}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -464,7 +464,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
         {loading ? (
           <div
             className="flex flex-1 items-center justify-center text-xs"
-            style={{ color: 'var(--ab-muted)' }}
+            style={{ color: 'var(--askify-muted)' }}
           >
             正在载入通知…
           </div>
@@ -472,14 +472,14 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
           <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
             <div
               className="flex h-9 w-9 items-center justify-center rounded-full"
-              style={{ background: 'var(--ab-positive-bg)', color: 'var(--ab-positive)' }}
+              style={{ background: 'var(--askify-positive-bg)', color: 'var(--askify-positive)' }}
             >
               <CheckCircle2 className="h-5 w-5" />
             </div>
-            <div className="text-sm font-semibold" style={{ color: 'var(--ab-positive)' }}>
+            <div className="text-sm font-semibold" style={{ color: 'var(--askify-positive)' }}>
               {doneMessage}
             </div>
-            <div className="text-[0.82rem]" style={{ color: 'var(--ab-muted)' }}>
+            <div className="text-[0.82rem]" style={{ color: 'var(--askify-muted)' }}>
               {isTestAsk
                 ? '测试预览不写入队列，浮窗即将自动收起'
                 : '已唤醒对应 Agent，浮窗即将自动收起'}
@@ -490,7 +490,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
             <div className="min-h-0 space-y-1.5 overflow-y-auto pr-0.5">
               <h1
                 className="line-clamp-2 text-[0.96rem] font-semibold leading-snug"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
                 {title}
               </h1>
@@ -501,7 +501,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       ? 'line-clamp-2 text-xs leading-relaxed'
                       : 'line-clamp-3 text-xs leading-relaxed'
                   }
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   {body}
                 </p>
@@ -520,19 +520,21 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                         onClick={() => void handleQuickAnswer(opt.key, opt.label)}
                         className="flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-95 disabled:opacity-55"
                         style={{
-                          borderColor: opt.recommended ? 'var(--ab-accent)' : 'var(--ab-border)',
+                          borderColor: opt.recommended
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-border)',
                           background: opt.recommended
-                            ? 'var(--ab-accent-soft)'
-                            : 'var(--ab-raised)',
-                          color: 'var(--ab-text)',
+                            ? 'var(--askify-accent-soft)'
+                            : 'var(--askify-raised)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         <kbd
                           className="font-mono-tabular flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[0.79rem] font-semibold"
                           style={{
-                            borderColor: 'var(--ab-control)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
                           }}
                         >
                           {idx + 1}
@@ -542,8 +544,8 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                           <span
                             className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.72rem] font-medium"
                             style={{
-                              background: 'var(--ab-positive-bg)',
-                              color: 'var(--ab-positive)',
+                              background: 'var(--askify-positive-bg)',
+                              color: 'var(--askify-positive)',
                             }}
                           >
                             <Sparkles className="h-2.5 w-2.5" />
@@ -551,7 +553,10 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                           </span>
                         )}
                         {busy && (
-                          <span className="text-[0.79rem]" style={{ color: 'var(--ab-accent)' }}>
+                          <span
+                            className="text-[0.79rem]"
+                            style={{ color: 'var(--askify-accent)' }}
+                          >
                             提交中…
                           </span>
                         )}
@@ -565,9 +570,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                 <div
                   className="mt-1 rounded-md border px-2.5 py-1.5 text-[0.82rem]"
                   style={{
-                    background: 'var(--ab-positive-bg)',
-                    borderColor: 'var(--ab-border)',
-                    color: 'var(--ab-positive)',
+                    background: 'var(--askify-positive-bg)',
+                    borderColor: 'var(--askify-border)',
+                    color: 'var(--askify-positive)',
                   }}
                 >
                   该条目已处理（{item.status}）
@@ -578,9 +583,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                 <div
                   className="mt-1 rounded-md border px-2.5 py-1 text-[0.82rem]"
                   style={{
-                    background: 'var(--ab-negative-bg)',
-                    borderColor: 'var(--ab-negative)',
-                    color: 'var(--ab-negative)',
+                    background: 'var(--askify-negative-bg)',
+                    borderColor: 'var(--askify-negative)',
+                    color: 'var(--askify-negative)',
                   }}
                 >
                   {errorMsg}
@@ -591,11 +596,11 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
             {/* 底部动作条 */}
             <div
               className="mt-2 flex shrink-0 items-center justify-between gap-2 border-t pt-2"
-              style={{ borderColor: 'var(--ab-rule)' }}
+              style={{ borderColor: 'var(--askify-rule)' }}
             >
               {isNoticeStyle ? (
                 <>
-                  <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                     {hovered ? '已暂停倒计时' : `${Math.ceil(remainingMs / 1000)}s 后自动收起`}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -608,9 +613,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                         }}
                         className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[0.82rem] font-medium"
                         style={{
-                          borderColor: 'var(--ab-control)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         <ExternalLink className="h-3 w-3" />
@@ -622,8 +627,8 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       onClick={handleDismiss}
                       className="rounded-md px-2.5 py-1 text-[0.82rem] font-medium"
                       style={{
-                        background: 'var(--ab-accent)',
-                        color: 'var(--ab-accent-fg)',
+                        background: 'var(--askify-accent)',
+                        color: 'var(--askify-accent-fg)',
                       }}
                     >
                       知道了
@@ -633,7 +638,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
               ) : quickReply ? (
                 <>
                   {isTestAsk ? (
-                    <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                    <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                       点击选项或按数字键 1–{options.length} 预览快答
                     </span>
                   ) : (
@@ -641,7 +646,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                       type="button"
                       onClick={() => handleOpenMain(targetItemId)}
                       className="inline-flex items-center gap-1 text-[0.82rem] font-medium hover:underline"
-                      style={{ color: 'var(--ab-accent)' }}
+                      style={{ color: 'var(--askify-accent)' }}
                     >
                       <ExternalLink className="h-3 w-3" />
                       <span>主窗展开（可写批注）</span>
@@ -652,9 +657,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                     onClick={handleDismiss}
                     className="rounded-md border px-2.5 py-1 text-[0.82rem]"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-muted)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
                     }}
                   >
                     {isTestAsk ? '关闭预览' : '稍后'}
@@ -667,9 +672,9 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                     onClick={handleDismiss}
                     className="rounded-md border px-2.5 py-1 text-[0.82rem]"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-muted)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
                     }}
                   >
                     稍后
@@ -679,8 +684,8 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
                     onClick={() => handleOpenMain(targetItemId)}
                     className="inline-flex items-center gap-1 rounded-md px-3 py-1 text-[0.82rem] font-semibold"
                     style={{
-                      background: 'var(--ab-accent)',
-                      color: 'var(--ab-accent-fg)',
+                      background: 'var(--askify-accent)',
+                      color: 'var(--askify-accent-fg)',
                     }}
                   >
                     <ExternalLink className="h-3 w-3" />
@@ -695,7 +700,7 @@ export function PopupView({ runtimeEnv }: PopupViewProps) {
 
       {/* 底部自动收起倒计时进度条（仅 notice / test） */}
       {isNoticeStyle && !loading && (
-        <div className="h-[2.5px] w-full shrink-0" style={{ background: 'var(--ab-rule)' }}>
+        <div className="h-[2.5px] w-full shrink-0" style={{ background: 'var(--askify-rule)' }}>
           <div
             className="h-full transition-[width] duration-75 ease-linear"
             style={{

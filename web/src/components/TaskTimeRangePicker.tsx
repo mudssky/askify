@@ -210,14 +210,16 @@ export function TaskTimeRangePicker({
         title={`按${fieldLabel}筛选：${rangeLabel}`}
         className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
         style={{
-          borderColor: open || isFiltered ? 'var(--ab-accent)' : 'var(--ab-control)',
-          background: open || isFiltered ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-          color: open || isFiltered ? 'var(--ab-accent)' : 'var(--ab-text)',
+          borderColor: open || isFiltered ? 'var(--askify-accent)' : 'var(--askify-control)',
+          background: open || isFiltered ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+          color: open || isFiltered ? 'var(--askify-accent)' : 'var(--askify-text)',
           fontWeight: isFiltered ? 600 : 400,
         }}
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span style={{ color: open || isFiltered ? 'var(--ab-accent)' : 'var(--ab-muted)' }}>
+        <span
+          style={{ color: open || isFiltered ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
+        >
           {fieldLabel}
         </span>
         <span className="opacity-45">·</span>
@@ -231,20 +233,20 @@ export function TaskTimeRangePicker({
         <div
           className="absolute left-0 top-[calc(100%+6px)] z-40 w-[324px] rounded-xl border p-2.5 shadow-lg"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-surface)',
-            color: 'var(--ab-text)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-text)',
           }}
         >
           {/* 时间维度切换：更新时间 / 创建时间 / 完成时间 */}
           {!hideFieldSelector && (
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-[0.79rem] font-medium" style={{ color: 'var(--ab-muted)' }}>
+              <span className="text-[0.79rem] font-medium" style={{ color: 'var(--askify-muted)' }}>
                 筛选依据
               </span>
               <div
                 className="inline-flex rounded-md p-0.5 text-[0.79rem]"
-                style={{ background: 'var(--ab-raised)' }}
+                style={{ background: 'var(--askify-raised)' }}
               >
                 {(Object.keys(TASK_TIME_FIELD_LABEL) as TaskTimeField[]).map((k) => {
                   const active = timeField === k
@@ -255,8 +257,8 @@ export function TaskTimeRangePicker({
                       onClick={() => onChange({ timeField: k })}
                       className="rounded px-2 py-0.5 transition-colors"
                       style={{
-                        background: active ? 'var(--ab-surface)' : 'transparent',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        background: active ? 'var(--askify-surface)' : 'transparent',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         fontWeight: active ? 600 : 400,
                         boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
                       }}
@@ -272,7 +274,7 @@ export function TaskTimeRangePicker({
           {/* 3-tab 分段控制：相对 / 日历 / 自定义 */}
           <div
             className="grid grid-cols-3 rounded-lg p-0.5 text-xs"
-            style={{ background: 'var(--ab-raised)' }}
+            style={{ background: 'var(--askify-raised)' }}
           >
             {(
               [
@@ -289,8 +291,8 @@ export function TaskTimeRangePicker({
                   onClick={() => setTab(item.id)}
                   className="rounded-md py-1.5 font-medium transition-colors"
                   style={{
-                    background: active ? 'var(--ab-surface)' : 'transparent',
-                    color: active ? 'var(--ab-text)' : 'var(--ab-muted)',
+                    background: active ? 'var(--askify-surface)' : 'transparent',
+                    color: active ? 'var(--askify-text)' : 'var(--askify-muted)',
                     boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
                   }}
                 >
@@ -305,8 +307,8 @@ export function TaskTimeRangePicker({
               <div
                 className="grid grid-cols-7 rounded-lg border p-0.5 text-[0.82rem]"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-raised)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-raised)',
                 }}
               >
                 {RELATIVE_TIME_PRESETS.map((opt) => {
@@ -318,8 +320,8 @@ export function TaskTimeRangePicker({
                       onClick={() => handleSelectPreset(opt.value)}
                       className="font-mono-tabular rounded-md py-1.5 font-medium transition-colors"
                       style={{
-                        background: active ? 'var(--ab-surface)' : 'transparent',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        background: active ? 'var(--askify-surface)' : 'transparent',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
                       }}
                     >
@@ -330,7 +332,7 @@ export function TaskTimeRangePicker({
               </div>
               <div
                 className="font-mono-tabular px-0.5 text-[0.79rem]"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 {activeBounds.sinceDate || activeBounds.untilDate
                   ? `当前范围：${activeBounds.sinceDate || '不限'} ~ ${activeBounds.untilDate || '不限'}`
@@ -346,7 +348,7 @@ export function TaskTimeRangePicker({
                   type="button"
                   onClick={() => shiftMonth(-1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80"
-                  style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                  style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
                   title="上个月"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -363,7 +365,7 @@ export function TaskTimeRangePicker({
                       handleSelectPreset('today')
                     }}
                     className="rounded px-1.5 py-0.5 text-[0.75rem] font-normal hover:underline"
-                    style={{ color: 'var(--ab-accent)' }}
+                    style={{ color: 'var(--askify-accent)' }}
                   >
                     今天
                   </button>
@@ -373,7 +375,7 @@ export function TaskTimeRangePicker({
                   disabled={!canGoNextMonth}
                   onClick={() => shiftMonth(1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80 disabled:opacity-35"
-                  style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                  style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
                   title="下个月"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -382,7 +384,11 @@ export function TaskTimeRangePicker({
 
               <div className="grid grid-cols-7 gap-0.5 text-center text-[0.75rem]">
                 {WEEKDAYS.map((w) => (
-                  <div key={w} className="py-1 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <div
+                    key={w}
+                    className="py-1 font-medium"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     {w}
                   </div>
                 ))}
@@ -403,20 +409,20 @@ export function TaskTimeRangePicker({
                       className="font-mono-tabular h-7 rounded-md text-[0.79rem] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
                       style={{
                         background: isEdge
-                          ? 'var(--ab-accent)'
+                          ? 'var(--askify-accent)'
                           : inBetween
-                            ? 'var(--ab-accent-soft)'
+                            ? 'var(--askify-accent-soft)'
                             : 'transparent',
                         color: isEdge
-                          ? 'var(--ab-accent-fg)'
+                          ? 'var(--askify-accent-fg)'
                           : inBetween
-                            ? 'var(--ab-accent)'
+                            ? 'var(--askify-accent)'
                             : cell.inCurrentMonth
-                              ? 'var(--ab-text)'
-                              : 'var(--ab-muted)',
+                              ? 'var(--askify-text)'
+                              : 'var(--askify-muted)',
                         border:
                           cell.isToday && !isEdge
-                            ? '1px solid var(--ab-accent)'
+                            ? '1px solid var(--askify-accent)'
                             : '1px solid transparent',
                         opacity: cell.inCurrentMonth || isEdge || inBetween ? 1 : 0.45,
                       }}
@@ -428,7 +434,7 @@ export function TaskTimeRangePicker({
               </div>
 
               <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[0.79rem]">
-                <span style={{ color: 'var(--ab-muted)' }}>
+                <span style={{ color: 'var(--askify-muted)' }}>
                   {draftStart
                     ? `已选起点 ${draftStart}，再点一天确定区间`
                     : '依次点选起止日期（双击同一天看单日）'}
@@ -438,7 +444,7 @@ export function TaskTimeRangePicker({
                     type="button"
                     onClick={() => handleSelectPreset('all')}
                     className="shrink-0 hover:underline"
-                    style={{ color: 'var(--ab-accent)' }}
+                    style={{ color: 'var(--askify-accent)' }}
                   >
                     清空
                   </button>
@@ -451,7 +457,7 @@ export function TaskTimeRangePicker({
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                     开始日期
                   </label>
                   <input
@@ -461,14 +467,14 @@ export function TaskTimeRangePicker({
                     onChange={(e) => setCustomSinceInput(e.target.value)}
                     className="font-mono-tabular h-7 w-full rounded-md border px-2 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                     结束日期
                   </label>
                   <input
@@ -478,9 +484,9 @@ export function TaskTimeRangePicker({
                     onChange={(e) => setCustomUntilInput(e.target.value)}
                     className="font-mono-tabular h-7 w-full rounded-md border px-2 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -490,7 +496,7 @@ export function TaskTimeRangePicker({
                   type="button"
                   onClick={() => handleSelectPreset('all')}
                   className="text-[0.79rem] hover:underline"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   恢复全部时间
                 </button>
@@ -499,8 +505,8 @@ export function TaskTimeRangePicker({
                   onClick={handleApplyCustom}
                   className="h-7 rounded-md px-3 text-xs font-medium"
                   style={{
-                    background: 'var(--ab-accent)',
-                    color: 'var(--ab-accent-fg)',
+                    background: 'var(--askify-accent)',
+                    color: 'var(--askify-accent-fg)',
                   }}
                 >
                   应用区间

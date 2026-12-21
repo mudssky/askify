@@ -50,13 +50,13 @@ export function artifactAdoptionMeta(adopted?: string): {
 } {
   switch ((adopted ?? '').toLowerCase()) {
     case 'adopted':
-      return { label: '已采纳', bg: 'var(--ab-positive-bg)', fg: 'var(--ab-positive)' }
+      return { label: '已采纳', bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'rejected':
-      return { label: '未采纳', bg: 'var(--ab-negative-bg)', fg: 'var(--ab-negative)' }
+      return { label: '未采纳', bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
     case 'pending':
-      return { label: '待审中', bg: 'var(--ab-warning-bg)', fg: 'var(--ab-warning)' }
+      return { label: '待审中', bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
     default:
-      return { label: '独立产出', bg: 'var(--ab-accent-soft)', fg: 'var(--ab-accent)' }
+      return { label: '独立产出', bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
   }
 }
 

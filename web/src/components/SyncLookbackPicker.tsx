@@ -152,13 +152,13 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
         title={`同步回看窗口：${label}（${hint}）`}
         className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors disabled:opacity-50"
         style={{
-          borderColor: open ? 'var(--ab-accent)' : 'var(--ab-border)',
-          background: open ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-          color: open ? 'var(--ab-accent)' : 'var(--ab-text)',
+          borderColor: open ? 'var(--askify-accent)' : 'var(--askify-border)',
+          background: open ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+          color: open ? 'var(--askify-accent)' : 'var(--askify-text)',
         }}
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span className="hidden text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
+        <span className="hidden text-[0.79rem] sm:inline" style={{ color: 'var(--askify-muted)' }}>
           回看
         </span>
         <span className="font-mono-tabular whitespace-nowrap">{label}</span>
@@ -171,15 +171,15 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
         <div
           className="absolute right-0 top-[calc(100%+6px)] z-40 w-[308px] rounded-xl border p-2.5 shadow-lg"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-surface)',
-            color: 'var(--ab-text)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-text)',
           }}
         >
           {/* 顶部分段 Tab：相对 / 日历 / 自定义 */}
           <div
             className="grid grid-cols-3 rounded-lg p-0.5 text-xs"
-            style={{ background: 'var(--ab-raised)' }}
+            style={{ background: 'var(--askify-raised)' }}
           >
             {(
               [
@@ -196,8 +196,8 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   onClick={() => setTab(item.id)}
                   className="rounded-md py-1.5 font-medium transition-colors"
                   style={{
-                    background: active ? 'var(--ab-surface)' : 'transparent',
-                    color: active ? 'var(--ab-text)' : 'var(--ab-muted)',
+                    background: active ? 'var(--askify-surface)' : 'transparent',
+                    color: active ? 'var(--askify-text)' : 'var(--askify-muted)',
                     boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
                   }}
                 >
@@ -212,8 +212,8 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
               <div
                 className="grid grid-cols-5 rounded-lg border p-0.5 text-xs"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-raised)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-raised)',
                 }}
               >
                 {RELATIVE_LOOKBACK_OPTIONS.map((opt) => {
@@ -225,8 +225,8 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       onClick={() => handleSelectRelative(opt.value)}
                       className="font-mono-tabular rounded-md py-1.5 font-medium transition-colors"
                       style={{
-                        background: active ? 'var(--ab-surface)' : 'transparent',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        background: active ? 'var(--askify-surface)' : 'transparent',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         boxShadow: active ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
                       }}
                     >
@@ -237,7 +237,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
               </div>
               <div
                 className="px-0.5 text-[0.79rem] leading-relaxed"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 {hint}
               </div>
@@ -251,7 +251,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   type="button"
                   onClick={() => shiftMonth(-1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80"
-                  style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                  style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
                   title="上个月"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -268,7 +268,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       handleSelectCalendarDate(todayStr)
                     }}
                     className="rounded px-1.5 py-0.5 text-[0.75rem] font-normal hover:underline"
-                    style={{ color: 'var(--ab-accent)' }}
+                    style={{ color: 'var(--askify-accent)' }}
                   >
                     今天
                   </button>
@@ -278,7 +278,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   disabled={!canGoNextMonth}
                   onClick={() => shiftMonth(1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80 disabled:opacity-35"
-                  style={{ borderColor: 'var(--ab-border)', color: 'var(--ab-muted)' }}
+                  style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
                   title="下个月"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -287,7 +287,11 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
 
               <div className="grid grid-cols-7 gap-0.5 text-center text-[0.75rem]">
                 {WEEKDAYS.map((w) => (
-                  <div key={w} className="py-1 font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <div
+                    key={w}
+                    className="py-1 font-medium"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     {w}
                   </div>
                 ))}
@@ -301,15 +305,15 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       onClick={() => handleSelectCalendarDate(cell.dateStr)}
                       className="font-mono-tabular h-7 rounded-md text-[0.79rem] transition-colors disabled:cursor-not-allowed disabled:opacity-30"
                       style={{
-                        background: selected ? 'var(--ab-accent)' : 'transparent',
+                        background: selected ? 'var(--askify-accent)' : 'transparent',
                         color: selected
-                          ? 'var(--ab-accent-fg)'
+                          ? 'var(--askify-accent-fg)'
                           : cell.inCurrentMonth
-                            ? 'var(--ab-text)'
-                            : 'var(--ab-muted)',
+                            ? 'var(--askify-text)'
+                            : 'var(--askify-muted)',
                         border:
                           cell.isToday && !selected
-                            ? '1px solid var(--ab-accent)'
+                            ? '1px solid var(--askify-accent)'
                             : '1px solid transparent',
                         opacity: cell.inCurrentMonth || selected ? 1 : 0.45,
                       }}
@@ -319,7 +323,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   )
                 })}
               </div>
-              <div className="mt-2 px-0.5 text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+              <div className="mt-2 px-0.5 text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                 点击某一天作为同步起始日期（向后拉取至当前）
               </div>
             </div>
@@ -328,11 +332,11 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
           {tab === 'custom' && (
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="space-y-1">
-                <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                   按最近天数回看
                 </label>
                 <div className="flex items-center gap-1.5">
-                  <span style={{ color: 'var(--ab-muted)' }}>最近</span>
+                  <span style={{ color: 'var(--askify-muted)' }}>最近</span>
                   <input
                     type="number"
                     min={1}
@@ -346,19 +350,19 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                     }}
                     className="font-mono-tabular h-7 w-20 rounded-md border px-2 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
                     }}
                   />
-                  <span style={{ color: 'var(--ab-muted)' }}>天</span>
+                  <span style={{ color: 'var(--askify-muted)' }}>天</span>
                   <button
                     type="button"
                     onClick={handleApplyCustomDays}
                     className="ml-auto h-7 rounded-md px-2.5 text-xs font-medium"
                     style={{
-                      background: 'var(--ab-accent)',
-                      color: 'var(--ab-accent-fg)',
+                      background: 'var(--askify-accent)',
+                      color: 'var(--askify-accent-fg)',
                     }}
                   >
                     应用
@@ -366,8 +370,11 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                 </div>
               </div>
 
-              <div className="border-t pt-2.5 space-y-1" style={{ borderColor: 'var(--ab-rule)' }}>
-                <label className="block text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+              <div
+                className="border-t pt-2.5 space-y-1"
+                style={{ borderColor: 'var(--askify-rule)' }}
+              >
+                <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                   按精确起始日期
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -378,9 +385,9 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                     onChange={(e) => setCustomDateInput(e.target.value)}
                     className="font-mono-tabular h-7 flex-1 rounded-md border px-2 text-xs outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                   <button
@@ -389,8 +396,8 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                     onClick={handleApplyCustomDate}
                     className="h-7 rounded-md px-2.5 text-xs font-medium disabled:opacity-40"
                     style={{
-                      background: 'var(--ab-accent)',
-                      color: 'var(--ab-accent-fg)',
+                      background: 'var(--askify-accent)',
+                      color: 'var(--askify-accent-fg)',
                     }}
                   >
                     应用

@@ -1,8 +1,9 @@
+import { storageKey } from './brand'
 import type { DesktopClientEvent } from './types'
 
 export type MainViewTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'settings'
 
-export const VIEW_STATE_STORAGE_KEY = 'agent-bench:view-state'
+export const VIEW_STATE_STORAGE_KEY = storageKey('view-state')
 
 export interface PersistedViewState {
   activeTab: MainViewTab

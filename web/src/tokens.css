@@ -1,82 +1,82 @@
 /*
- * DESIGN.md 方案 I：三套内置皮肤共享同一套 --ab-* 语义变量。
+ * DESIGN.md 方案 I：三套内置皮肤共享同一套 --askify-* 语义变量。
  * Web 主端、?embed=1 嵌入态与独立超轻量桌面弹窗 popup.html 100% 共用此 Token 契约。
  */
 :root {
-  --ab-font-sans:
+  --askify-font-sans:
     "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --ab-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --ab-font-scale: 1;
-  --ab-md-font-size: 14px;
-  --ab-md-line-height: 1.7;
+  --askify-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --askify-font-scale: 1;
+  --askify-md-font-size: 14px;
+  --askify-md-line-height: 1.7;
 }
 
 :root,
 html[data-theme="sheet"] {
-  --ab-ground: #f3f6f8;
-  --ab-surface: #ffffff;
-  --ab-raised: #f7f9fb;
-  --ab-active: #e8eef2;
-  --ab-canvas-well: #f4f6f8;
-  --ab-border: #e3e8ec;
-  --ab-rule: #eef1f4;
-  --ab-control: #cdd4db;
-  --ab-text: #131518;
-  --ab-muted: #5a626b;
-  --ab-accent: #1b6c80;
-  --ab-accent-fg: #ffffff;
-  --ab-accent-soft: #e6f2f5;
-  --ab-secondary: #2f70bb;
-  --ab-positive: #1e7b4f;
-  --ab-positive-bg: #e3f7ec;
-  --ab-warning: #92400e;
-  --ab-warning-bg: #fef6e4;
-  --ab-negative: #c4242a;
-  --ab-negative-bg: #fdecec;
+  --askify-ground: #f3f6f8;
+  --askify-surface: #ffffff;
+  --askify-raised: #f7f9fb;
+  --askify-active: #e8eef2;
+  --askify-canvas-well: #f4f6f8;
+  --askify-border: #e3e8ec;
+  --askify-rule: #eef1f4;
+  --askify-control: #cdd4db;
+  --askify-text: #131518;
+  --askify-muted: #5a626b;
+  --askify-accent: #1b6c80;
+  --askify-accent-fg: #ffffff;
+  --askify-accent-soft: #e6f2f5;
+  --askify-secondary: #2f70bb;
+  --askify-positive: #1e7b4f;
+  --askify-positive-bg: #e3f7ec;
+  --askify-warning: #92400e;
+  --askify-warning-bg: #fef6e4;
+  --askify-negative: #c4242a;
+  --askify-negative-bg: #fdecec;
 }
 
 html[data-theme="sepia"] {
-  --ab-ground: #f1ece2;
-  --ab-surface: #fdfbf6;
-  --ab-raised: #f6f2e9;
-  --ab-active: #e9e2d3;
-  --ab-canvas-well: #f3eee3;
-  --ab-border: #e2dacb;
-  --ab-rule: #ede6d9;
-  --ab-control: #cfc5b4;
-  --ab-text: #262018;
-  --ab-muted: #706556;
-  --ab-accent: #1f6f54;
-  --ab-accent-fg: #fdfbf6;
-  --ab-accent-soft: #e3f1eb;
-  --ab-secondary: #2f70bb;
-  --ab-positive: #1f6f54;
-  --ab-positive-bg: #e3f1eb;
-  --ab-warning: #9a5514;
-  --ab-warning-bg: #fbf0e1;
-  --ab-negative: #b42d2d;
-  --ab-negative-bg: #fceaea;
+  --askify-ground: #f1ece2;
+  --askify-surface: #fdfbf6;
+  --askify-raised: #f6f2e9;
+  --askify-active: #e9e2d3;
+  --askify-canvas-well: #f3eee3;
+  --askify-border: #e2dacb;
+  --askify-rule: #ede6d9;
+  --askify-control: #cfc5b4;
+  --askify-text: #262018;
+  --askify-muted: #706556;
+  --askify-accent: #1f6f54;
+  --askify-accent-fg: #fdfbf6;
+  --askify-accent-soft: #e3f1eb;
+  --askify-secondary: #2f70bb;
+  --askify-positive: #1f6f54;
+  --askify-positive-bg: #e3f1eb;
+  --askify-warning: #9a5514;
+  --askify-warning-bg: #fbf0e1;
+  --askify-negative: #b42d2d;
+  --askify-negative-bg: #fceaea;
 }
 
 html[data-theme="darkroom"] {
-  --ab-ground: #0e1013;
-  --ab-surface: #15181d;
-  --ab-raised: #1b1f26;
-  --ab-active: #242a33;
-  --ab-canvas-well: #0a0c0f;
-  --ab-border: rgba(255, 255, 255, 0.09);
-  --ab-rule: rgba(255, 255, 255, 0.06);
-  --ab-control: rgba(255, 255, 255, 0.16);
-  --ab-text: #eef1f5;
-  --ab-muted: #8a94a3;
-  --ab-accent: #34d399;
-  --ab-accent-fg: #062117;
-  --ab-accent-soft: rgba(52, 211, 153, 0.14);
-  --ab-secondary: #60a5fa;
-  --ab-positive: #34d399;
-  --ab-positive-bg: rgba(52, 211, 153, 0.14);
-  --ab-warning: #f59e0b;
-  --ab-warning-bg: rgba(245, 158, 11, 0.14);
-  --ab-negative: #f87171;
-  --ab-negative-bg: rgba(248, 113, 113, 0.15);
+  --askify-ground: #0e1013;
+  --askify-surface: #15181d;
+  --askify-raised: #1b1f26;
+  --askify-active: #242a33;
+  --askify-canvas-well: #0a0c0f;
+  --askify-border: rgba(255, 255, 255, 0.09);
+  --askify-rule: rgba(255, 255, 255, 0.06);
+  --askify-control: rgba(255, 255, 255, 0.16);
+  --askify-text: #eef1f5;
+  --askify-muted: #8a94a3;
+  --askify-accent: #34d399;
+  --askify-accent-fg: #062117;
+  --askify-accent-soft: rgba(52, 211, 153, 0.14);
+  --askify-secondary: #60a5fa;
+  --askify-positive: #34d399;
+  --askify-positive-bg: rgba(52, 211, 153, 0.14);
+  --askify-warning: #f59e0b;
+  --askify-warning-bg: rgba(245, 158, 11, 0.14);
+  --askify-negative: #f87171;
+  --askify-negative-bg: rgba(248, 113, 113, 0.15);
 }

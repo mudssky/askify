@@ -34,7 +34,7 @@ const LazyPptxViewer = lazy(() =>
 
 function ViewerLoadingFallback({ label }: { label: string }) {
   return (
-    <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+    <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
       {label}
     </div>
   )
@@ -144,18 +144,18 @@ export function MediaAssetRenderer({
   const headerBar = hideHeader ? null : (
     <div
       className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
-      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+      style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
     >
-      <span className="min-w-0 truncate font-medium" style={{ color: 'var(--ab-text)' }}>
+      <span className="min-w-0 truncate font-medium" style={{ color: 'var(--askify-text)' }}>
         {label}
       </span>
       <div className="flex items-center gap-2">
         <span
           className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
           style={{
-            borderColor: 'var(--ab-border)',
-            background: 'var(--ab-surface)',
-            color: 'var(--ab-muted)',
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-muted)',
           }}
         >
           {mediaKindBadgeLabel(kind)}
@@ -165,7 +165,7 @@ export function MediaAssetRenderer({
             type="button"
             onClick={() => setLightboxOpen(true)}
             className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
-            style={{ color: 'var(--ab-accent)' }}
+            style={{ color: 'var(--askify-accent)' }}
           >
             <Maximize2 className="h-3 w-3" />
             放大预览
@@ -178,9 +178,9 @@ export function MediaAssetRenderer({
                 onClick={() => setFullscreenOpen(true)}
                 className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.74rem] font-medium hover:opacity-85"
                 style={{
-                  borderColor: 'var(--ab-accent)',
-                  background: 'var(--ab-accent-soft)',
-                  color: 'var(--ab-accent)',
+                  borderColor: 'var(--askify-accent)',
+                  background: 'var(--askify-accent-soft)',
+                  color: 'var(--askify-accent)',
                 }}
               >
                 <Maximize2 className="h-3 w-3" />
@@ -193,7 +193,7 @@ export function MediaAssetRenderer({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
-                style={{ color: 'var(--ab-accent)' }}
+                style={{ color: 'var(--askify-accent)' }}
               >
                 <ExternalLink className="h-3 w-3" />
                 {kind === 'html' || kind === 'url' ? '新标签' : '打开'}
@@ -224,22 +224,22 @@ export function MediaAssetRenderer({
       >
         <div
           className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           <div
             className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
           >
             <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-semibold" style={{ color: 'var(--ab-text)' }}>
+              <span className="truncate font-semibold" style={{ color: 'var(--askify-text)' }}>
                 {label}
               </span>
               <span
                 className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-muted)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
                 }}
               >
                 {mediaKindBadgeLabel(kind)}
@@ -252,7 +252,7 @@ export function MediaAssetRenderer({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:underline"
-                  style={{ color: 'var(--ab-accent)' }}
+                  style={{ color: 'var(--askify-accent)' }}
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   新标签打开
@@ -263,9 +263,9 @@ export function MediaAssetRenderer({
                 onClick={() => setFullscreenOpen(false)}
                 className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               >
                 <X className="h-3.5 w-3.5" />
@@ -288,7 +288,7 @@ export function MediaAssetRenderer({
               ? 'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
               : 'overflow-hidden rounded-xl border'
           }
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
           <div
@@ -297,7 +297,7 @@ export function MediaAssetRenderer({
                 ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3'
                 : 'flex items-center justify-center p-3'
             }
-            style={{ background: 'var(--ab-canvas-well)' }}
+            style={{ background: 'var(--askify-canvas-well)' }}
           >
             {url ? (
               <img
@@ -314,7 +314,7 @@ export function MediaAssetRenderer({
                 }
               />
             ) : (
-              <div className="py-6 text-xs" style={{ color: 'var(--ab-muted)' }}>
+              <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
                 图片地址不可用
               </div>
             )}
@@ -345,7 +345,7 @@ export function MediaAssetRenderer({
               ? 'flex min-h-[440px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
               : 'overflow-hidden rounded-xl border'
           }
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
           <div
@@ -382,11 +382,11 @@ export function MediaAssetRenderer({
 
   if (kind === 'markdown') {
     const mdBody = loadingText ? (
-      <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+      <div className="text-xs" style={{ color: 'var(--askify-muted)' }}>
         正在加载 Markdown 内容…
       </div>
     ) : textError ? (
-      <div className="text-xs" style={{ color: 'var(--ab-negative)' }}>
+      <div className="text-xs" style={{ color: 'var(--askify-negative)' }}>
         {textError}
       </div>
     ) : (
@@ -400,7 +400,7 @@ export function MediaAssetRenderer({
               ? 'flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
               : 'overflow-hidden rounded-xl border'
           }
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
           <div
@@ -420,11 +420,11 @@ export function MediaAssetRenderer({
     const filenameHint = asset.label || asset.ref
     const renderCodeBody = (isFull: boolean) =>
       loadingText ? (
-        <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+        <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
           正在加载代码片段…
         </div>
       ) : textError ? (
-        <div className="p-4 text-xs" style={{ color: 'var(--ab-negative)' }}>
+        <div className="p-4 text-xs" style={{ color: 'var(--askify-negative)' }}>
           {textError}
         </div>
       ) : (
@@ -447,7 +447,7 @@ export function MediaAssetRenderer({
               ? 'flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
               : 'overflow-hidden rounded-xl border'
           }
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
           <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
@@ -475,7 +475,7 @@ export function MediaAssetRenderer({
           style={{ background: '#ffffff' }}
         />
       ) : (
-        <div className="p-4 text-xs" style={{ color: 'var(--ab-muted)' }}>
+        <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
           PDF 地址不可用
         </div>
       )
@@ -488,7 +488,7 @@ export function MediaAssetRenderer({
               ? 'flex min-h-[380px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
               : 'overflow-hidden rounded-xl border'
           }
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
           <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
@@ -524,7 +524,7 @@ export function MediaAssetRenderer({
               ? 'flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
               : 'overflow-hidden rounded-xl border'
           }
-          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
           <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
@@ -557,7 +557,7 @@ export function MediaAssetRenderer({
                 ? 'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
                 : 'overflow-hidden rounded-xl border'
             }
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
             {headerBar}
             <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
@@ -589,7 +589,7 @@ export function MediaAssetRenderer({
                 ? 'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-xl border lg:min-h-0'
                 : 'overflow-hidden rounded-xl border'
             }
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
             {headerBar}
             <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
@@ -604,7 +604,7 @@ export function MediaAssetRenderer({
     return (
       <div
         className="overflow-hidden rounded-xl border"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         {headerBar}
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -612,18 +612,18 @@ export function MediaAssetRenderer({
             <div
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-raised)',
-                color: 'var(--ab-accent)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-accent)',
               }}
             >
               <FileText className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-medium" style={{ color: 'var(--ab-text)' }}>
+              <div className="truncate text-sm font-medium" style={{ color: 'var(--askify-text)' }}>
                 {label}
               </div>
-              <div className="text-xs" style={{ color: 'var(--ab-muted)' }}>
+              <div className="text-xs" style={{ color: 'var(--askify-muted)' }}>
                 旧版二进制 Office 文档（.doc / .ppt）暂不支持纯浏览器直渲，建议下载或转为 .docx /
                 .pptx / .pdf。
               </div>
@@ -637,9 +637,9 @@ export function MediaAssetRenderer({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-raised)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-text)',
               }}
             >
               <Download className="h-3.5 w-3.5" />
@@ -655,10 +655,10 @@ export function MediaAssetRenderer({
     return (
       <div
         className="overflow-hidden rounded-xl border"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         {headerBar}
-        <div className="p-3" style={{ background: 'var(--ab-canvas-well)' }}>
+        <div className="p-3" style={{ background: 'var(--askify-canvas-well)' }}>
           {url ? (
             <video
               controls
@@ -669,7 +669,7 @@ export function MediaAssetRenderer({
           ) : (
             <div
               className="flex items-center gap-2 py-4 text-xs"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               <Film className="h-4 w-4" />
               视频地址不可用
@@ -684,14 +684,17 @@ export function MediaAssetRenderer({
     return (
       <div
         className="overflow-hidden rounded-xl border"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         {headerBar}
         <div className="p-4">
           {url ? (
             <audio controls preload="metadata" src={url} className="w-full" />
           ) : (
-            <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <div
+              className="flex items-center gap-2 text-xs"
+              style={{ color: 'var(--askify-muted)' }}
+            >
               <Music className="h-4 w-4" />
               音频地址不可用
             </div>
@@ -706,7 +709,7 @@ export function MediaAssetRenderer({
   return (
     <div
       className="overflow-hidden rounded-xl border"
-      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+      style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
     >
       {headerBar}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -714,18 +717,18 @@ export function MediaAssetRenderer({
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border"
             style={{
-              borderColor: 'var(--ab-border)',
-              background: 'var(--ab-raised)',
-              color: 'var(--ab-accent)',
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-accent)',
             }}
           >
             <FallbackIcon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-sm font-medium" style={{ color: 'var(--ab-text)' }}>
+            <div className="truncate text-sm font-medium" style={{ color: 'var(--askify-text)' }}>
               {label}
             </div>
-            <div className="font-mono-tabular text-xs" style={{ color: 'var(--ab-muted)' }}>
+            <div className="font-mono-tabular text-xs" style={{ color: 'var(--askify-muted)' }}>
               {asset.mime ||
                 (kind === 'model' ? '3D 模型资产（已支持本地 Range 缓存）' : '二进制 / 外部附件')}
             </div>
@@ -739,9 +742,9 @@ export function MediaAssetRenderer({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85"
             style={{
-              borderColor: 'var(--ab-control)',
-              background: 'var(--ab-raised)',
-              color: 'var(--ab-text)',
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-text)',
             }}
           >
             <Download className="h-3.5 w-3.5" />

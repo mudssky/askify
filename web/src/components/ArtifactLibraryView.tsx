@@ -660,7 +660,7 @@ export function ArtifactLibraryView({
       {/* 顶部融合工具区：高频分类 Chip + 多维筛选 + 视图切换 + 直推入口 */}
       <div
         className="shrink-0 space-y-2 border-b px-4 py-2.5"
-        style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >
         {/* Row 1：高频分类 Chip + 统计与直推按钮 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -686,9 +686,9 @@ export function ArtifactLibraryView({
                   onClick={() => setActiveCategoryId(chip.id)}
                   className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors"
                   style={{
-                    borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
-                    background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
-                    color: active ? 'var(--ab-accent)' : 'var(--ab-text)',
+                    borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                    background: active ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+                    color: active ? 'var(--askify-accent)' : 'var(--askify-text)',
                     fontWeight: active ? 600 : 400,
                   }}
                 >
@@ -696,8 +696,8 @@ export function ArtifactLibraryView({
                   <span
                     className="font-mono-tabular rounded-full px-1.5 text-[0.72rem]"
                     style={{
-                      background: active ? 'var(--ab-accent)' : 'var(--ab-surface)',
-                      color: active ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                      background: active ? 'var(--askify-accent)' : 'var(--askify-surface)',
+                      color: active ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
                     }}
                   >
                     {cnt}
@@ -710,7 +710,7 @@ export function ArtifactLibraryView({
           <div className="flex shrink-0 items-center gap-1.5">
             <span
               className="font-mono-tabular hidden text-[0.75rem] xl:inline"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
               title="按当前范围汇总的已登记产物总占用"
             >
               {total} 项 · {formatBytes(facets.total_bytes)}
@@ -722,9 +722,9 @@ export function ArtifactLibraryView({
               title="刷新产物库"
               className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors hover:opacity-85"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-muted)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
               }}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -738,8 +738,8 @@ export function ArtifactLibraryView({
               }}
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-opacity hover:opacity-90"
               style={{
-                background: 'var(--ab-accent)',
-                color: 'var(--ab-accent-fg)',
+                background: 'var(--askify-accent)',
+                color: 'var(--askify-accent-fg)',
               }}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -753,7 +753,7 @@ export function ArtifactLibraryView({
           <div className="relative min-w-[180px] max-w-[280px] flex-1">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             />
             <input
               type="search"
@@ -762,9 +762,9 @@ export function ArtifactLibraryView({
               placeholder="检索标题、文件名、提问 ID、标签…"
               className="h-7 w-full rounded-md border pl-7 pr-2.5 text-xs outline-none"
               style={{
-                borderColor: 'var(--ab-control)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             />
           </div>
@@ -827,9 +827,9 @@ export function ArtifactLibraryView({
             title="开启时按相同内容 SHA-256（blob_id）折叠去重并汇总引用次数；关闭后逐次展开每次出现"
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
             style={{
-              borderColor: dedup ? 'var(--ab-accent)' : 'var(--ab-border)',
-              background: dedup ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-              color: dedup ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              borderColor: dedup ? 'var(--askify-accent)' : 'var(--askify-border)',
+              background: dedup ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+              color: dedup ? 'var(--askify-accent)' : 'var(--askify-muted)',
               fontWeight: dedup ? 600 : 400,
             }}
           >
@@ -843,9 +843,9 @@ export function ArtifactLibraryView({
             title="仅看置顶/定稿产物"
             className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
             style={{
-              borderColor: pinnedOnly ? 'var(--ab-accent)' : 'var(--ab-border)',
-              background: pinnedOnly ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-              color: pinnedOnly ? 'var(--ab-accent)' : 'var(--ab-muted)',
+              borderColor: pinnedOnly ? 'var(--askify-accent)' : 'var(--askify-border)',
+              background: pinnedOnly ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+              color: pinnedOnly ? 'var(--askify-accent)' : 'var(--askify-muted)',
               fontWeight: pinnedOnly ? 600 : 400,
             }}
           >
@@ -858,7 +858,7 @@ export function ArtifactLibraryView({
               type="button"
               onClick={resetFilters}
               className="h-7 rounded-md px-2 text-xs hover:underline"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               重置筛选
             </button>
@@ -871,9 +871,9 @@ export function ArtifactLibraryView({
               onChange={(e) => setSortOrder(e.target.value as ArtifactSortOrder)}
               className="h-7 rounded-md border px-2 text-xs outline-none"
               style={{
-                borderColor: 'var(--ab-border)',
-                background: 'var(--ab-surface)',
-                color: 'var(--ab-text)',
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
               }}
             >
               <option value="newest">最新优先</option>
@@ -884,7 +884,7 @@ export function ArtifactLibraryView({
 
             <div
               className="inline-flex h-7 items-center rounded-md border p-0.5"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             >
               <button
                 type="button"
@@ -893,8 +893,8 @@ export function ArtifactLibraryView({
                 aria-label="画廊网格"
                 className="inline-flex h-5.5 w-6 items-center justify-center rounded transition-colors"
                 style={{
-                  background: viewMode === 'grid' ? 'var(--ab-surface)' : 'transparent',
-                  color: viewMode === 'grid' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                  background: viewMode === 'grid' ? 'var(--askify-surface)' : 'transparent',
+                  color: viewMode === 'grid' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 }}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -906,8 +906,8 @@ export function ArtifactLibraryView({
                 aria-label="紧凑明细"
                 className="inline-flex h-5.5 w-6 items-center justify-center rounded transition-colors"
                 style={{
-                  background: viewMode === 'list' ? 'var(--ab-surface)' : 'transparent',
-                  color: viewMode === 'list' ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                  background: viewMode === 'list' ? 'var(--askify-surface)' : 'transparent',
+                  color: viewMode === 'list' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                 }}
               >
                 <List className="h-3.5 w-3.5" />
@@ -920,9 +920,9 @@ export function ArtifactLibraryView({
               title={inspectorOpen ? '收起右侧预览检查器' : '展开右侧预览检查器'}
               className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
               style={{
-                borderColor: inspectorOpen ? 'var(--ab-accent)' : 'var(--ab-border)',
-                background: inspectorOpen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                color: inspectorOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                borderColor: inspectorOpen ? 'var(--askify-accent)' : 'var(--askify-border)',
+                background: inspectorOpen ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                color: inspectorOpen ? 'var(--askify-accent)' : 'var(--askify-muted)',
               }}
             >
               {inspectorOpen ? (
@@ -940,13 +940,16 @@ export function ArtifactLibraryView({
           <div
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
             style={{
-              borderColor: 'var(--ab-accent)',
-              background: 'var(--ab-accent-soft)',
+              borderColor: 'var(--askify-accent)',
+              background: 'var(--askify-accent-soft)',
             }}
           >
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <Columns2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
-              <span className="font-semibold" style={{ color: 'var(--ab-accent)' }}>
+              <Columns2
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: 'var(--askify-accent)' }}
+              />
+              <span className="font-semibold" style={{ color: 'var(--askify-accent)' }}>
                 跨条目对比 ({compareEntries.length}/4)
               </span>
               {compareEntries.map((ce) => (
@@ -954,9 +957,9 @@ export function ArtifactLibraryView({
                   key={ce.id}
                   className="inline-flex max-w-[180px] items-center gap-1 rounded-full border px-2 py-0.5 text-[0.74rem]"
                   style={{
-                    borderColor: 'var(--ab-border)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   <span className="truncate">{ce.title}</span>
@@ -976,7 +979,7 @@ export function ArtifactLibraryView({
                 type="button"
                 onClick={() => setCompareIds([])}
                 className="text-xs hover:underline"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 清空
               </button>
@@ -989,8 +992,8 @@ export function ArtifactLibraryView({
                 }}
                 className="inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-opacity disabled:opacity-45"
                 style={{
-                  background: 'var(--ab-accent)',
-                  color: 'var(--ab-accent-fg)',
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
                 }}
               >
                 <Columns2 className="h-3.5 w-3.5" />
@@ -1008,15 +1011,15 @@ export function ArtifactLibraryView({
         {/* 左侧主列表区 */}
         <div
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3.5"
-          style={{ background: 'var(--ab-canvas-well)' }}
+          style={{ background: 'var(--askify-canvas-well)' }}
         >
           {errorMsg && (
             <div
               className="mb-3 rounded-lg border px-3 py-2 text-xs"
               style={{
-                borderColor: 'var(--ab-negative)',
-                background: 'var(--ab-negative-bg)',
-                color: 'var(--ab-negative)',
+                borderColor: 'var(--askify-negative)',
+                background: 'var(--askify-negative-bg)',
+                color: 'var(--askify-negative)',
               }}
             >
               {errorMsg}
@@ -1026,7 +1029,7 @@ export function ArtifactLibraryView({
           {loading && artifacts.length === 0 ? (
             <div
               className="flex flex-1 items-center justify-center text-xs"
-              style={{ color: 'var(--ab-muted)' }}
+              style={{ color: 'var(--askify-muted)' }}
             >
               正在加载统一产物库…
             </div>
@@ -1035,24 +1038,24 @@ export function ArtifactLibraryView({
               <div
                 className="flex h-12 w-12 items-center justify-center rounded-full border"
                 style={{
-                  borderColor: 'var(--ab-border)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-muted)',
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
                 }}
               >
                 <Layers className="h-5 w-5" />
               </div>
               <div className="space-y-1">
-                <div className="text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
                   {hasActiveFilters ? '当前筛选条件下暂无匹配产物' : '产物库还是空的'}
                 </div>
                 <p
                   className="max-w-md text-xs leading-relaxed"
-                  style={{ color: 'var(--ab-muted)' }}
+                  style={{ color: 'var(--askify-muted)' }}
                 >
                   {hasActiveFilters
                     ? '可以清空部分筛选条件，或切换「去重聚合 / 逐次展开」查看全部记录。'
-                    : 'Agent 发起 ask/push 附带的截图、HTML 原型、Markdown、表格与文档会自动沉淀于此；也可用 abench share 或右上角「直推产物」零阻塞上传。'}
+                    : 'Agent 发起 ask/push 附带的截图、HTML 原型、Markdown、表格与文档会自动沉淀于此；也可用 askify share 或右上角「直推产物」零阻塞上传。'}
                 </p>
               </div>
               {hasActiveFilters ? (
@@ -1061,9 +1064,9 @@ export function ArtifactLibraryView({
                   onClick={resetFilters}
                   className="rounded-md border px-3 py-1.5 text-xs font-medium"
                   style={{
-                    borderColor: 'var(--ab-control)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-text)',
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
                   }}
                 >
                   清空筛选条件
@@ -1077,8 +1080,8 @@ export function ArtifactLibraryView({
                   }}
                   className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
                   style={{
-                    background: 'var(--ab-accent)',
-                    color: 'var(--ab-accent-fg)',
+                    background: 'var(--askify-accent)',
+                    color: 'var(--askify-accent-fg)',
                   }}
                 >
                   <Upload className="h-3.5 w-3.5" />
@@ -1114,17 +1117,17 @@ export function ArtifactLibraryView({
                     }}
                     className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all"
                     style={{
-                      background: 'var(--ab-surface)',
-                      borderColor: selected ? 'var(--ab-accent)' : 'var(--ab-border)',
-                      boxShadow: selected ? '0 0 0 1px var(--ab-accent)' : undefined,
+                      background: 'var(--askify-surface)',
+                      borderColor: selected ? 'var(--askify-accent)' : 'var(--askify-border)',
+                      boxShadow: selected ? '0 0 0 1px var(--askify-accent)' : undefined,
                     }}
                   >
                     {/* 缩略图区：图片走原生 lazy <img>，其他重格式仅展示轻量视觉占位卡，点击进入检查器才按需加载查看器 */}
                     <div
                       className="relative flex h-32 items-center justify-center overflow-hidden border-b"
                       style={{
-                        borderColor: 'var(--ab-border)',
-                        background: 'var(--ab-raised)',
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-raised)',
                       }}
                     >
                       {isImgThumb ? (
@@ -1139,16 +1142,16 @@ export function ArtifactLibraryView({
                           <div
                             className="flex h-10 w-10 items-center justify-center rounded-xl border"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-accent)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-accent)',
                             }}
                           >
                             {renderKindIcon(entry.kind, 'h-5 w-5')}
                           </div>
                           <span
                             className="font-mono-tabular max-w-[180px] truncate text-[0.72rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {entry.filename || mediaKindBadgeLabel(entry.kind)}
                           </span>
@@ -1169,9 +1172,9 @@ export function ArtifactLibraryView({
                             checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                           }`}
                           style={{
-                            borderColor: checked ? 'var(--ab-accent)' : 'var(--ab-control)',
-                            background: checked ? 'var(--ab-accent)' : 'var(--ab-surface)',
-                            color: checked ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                            borderColor: checked ? 'var(--askify-accent)' : 'var(--askify-control)',
+                            background: checked ? 'var(--askify-accent)' : 'var(--askify-surface)',
+                            color: checked ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
                           }}
                         >
                           {checked && <Check className="h-3 w-3" />}
@@ -1191,9 +1194,13 @@ export function ArtifactLibraryView({
                           entry.pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                         }`}
                         style={{
-                          borderColor: entry.pinned ? 'var(--ab-accent)' : 'var(--ab-border)',
-                          background: entry.pinned ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                          color: entry.pinned ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                          borderColor: entry.pinned
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-border)',
+                          background: entry.pinned
+                            ? 'var(--askify-accent-soft)'
+                            : 'var(--askify-surface)',
+                          color: entry.pinned ? 'var(--askify-accent)' : 'var(--askify-muted)',
                         }}
                       >
                         <Pin className="h-2.5 w-2.5" />
@@ -1207,8 +1214,8 @@ export function ArtifactLibraryView({
                         <span
                           className="rounded px-1.5 py-0.5 font-medium"
                           style={{
-                            background: 'var(--ab-raised)',
-                            color: 'var(--ab-text)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
                           }}
                         >
                           {mediaKindBadgeLabel(entry.kind)}
@@ -1223,8 +1230,8 @@ export function ArtifactLibraryView({
                           <span
                             className="font-mono-tabular rounded px-1.5 py-0.5"
                             style={{
-                              background: 'var(--ab-accent-soft)',
-                              color: 'var(--ab-accent)',
+                              background: 'var(--askify-accent-soft)',
+                              color: 'var(--askify-accent)',
                             }}
                             title={`被 ${entry.reference_count} 条记录共同引用`}
                           >
@@ -1235,7 +1242,7 @@ export function ArtifactLibraryView({
 
                       <div
                         className="line-clamp-2 text-[0.88rem] font-semibold leading-snug"
-                        style={{ color: 'var(--ab-text)' }}
+                        style={{ color: 'var(--askify-text)' }}
                         title={entry.title}
                       >
                         {entry.title}
@@ -1243,7 +1250,7 @@ export function ArtifactLibraryView({
 
                       <div
                         className="font-mono-tabular mt-auto flex items-center justify-between gap-2 pt-1 text-[0.72rem]"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         <span className="truncate">
                           {[entry.project, formatBytes(entry.size)].filter(Boolean).join(' · ')}
@@ -1259,16 +1266,16 @@ export function ArtifactLibraryView({
             /* 紧凑明细表格视图 */
             <div
               className="overflow-hidden rounded-xl border"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
             >
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr
                     className="border-b text-[0.74rem]"
                     style={{
-                      borderColor: 'var(--ab-border)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-muted)',
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-muted)',
                     }}
                   >
                     <th className="w-8 px-2.5 py-2 text-center">对比</th>
@@ -1292,8 +1299,8 @@ export function ArtifactLibraryView({
                         onClick={() => selectArtifact(entry)}
                         className="cursor-pointer border-b transition-colors last:border-b-0"
                         style={{
-                          borderColor: 'var(--ab-rule)',
-                          background: selected ? 'var(--ab-accent-soft)' : 'transparent',
+                          borderColor: 'var(--askify-rule)',
+                          background: selected ? 'var(--askify-accent-soft)' : 'transparent',
                         }}
                       >
                         <td
@@ -1309,9 +1316,11 @@ export function ArtifactLibraryView({
                             <span
                               className="inline-flex h-4 w-4 items-center justify-center rounded border align-middle"
                               style={{
-                                borderColor: checked ? 'var(--ab-accent)' : 'var(--ab-control)',
-                                background: checked ? 'var(--ab-accent)' : 'transparent',
-                                color: 'var(--ab-accent-fg)',
+                                borderColor: checked
+                                  ? 'var(--askify-accent)'
+                                  : 'var(--askify-control)',
+                                background: checked ? 'var(--askify-accent)' : 'transparent',
+                                color: 'var(--askify-accent-fg)',
                               }}
                             >
                               {checked && <Check className="h-2.5 w-2.5" />}
@@ -1322,12 +1331,12 @@ export function ArtifactLibraryView({
                         </td>
                         <td className="max-w-[280px] px-2.5 py-2">
                           <div className="flex items-center gap-2">
-                            <span style={{ color: 'var(--ab-accent)' }}>
+                            <span style={{ color: 'var(--askify-accent)' }}>
                               {renderKindIcon(entry.kind, 'h-3.5 w-3.5 shrink-0')}
                             </span>
                             <span
                               className="truncate font-medium"
-                              style={{ color: 'var(--ab-text)' }}
+                              style={{ color: 'var(--askify-text)' }}
                               title={entry.title}
                             >
                               {entry.title}
@@ -1335,15 +1344,15 @@ export function ArtifactLibraryView({
                             {entry.pinned && (
                               <Pin
                                 className="h-3 w-3 shrink-0"
-                                style={{ color: 'var(--ab-accent)' }}
+                                style={{ color: 'var(--askify-accent)' }}
                               />
                             )}
                             {entry.reference_count > 1 && (
                               <span
                                 className="font-mono-tabular shrink-0 rounded px-1 text-[0.7rem]"
                                 style={{
-                                  background: 'var(--ab-accent-soft)',
-                                  color: 'var(--ab-accent)',
+                                  background: 'var(--askify-accent-soft)',
+                                  color: 'var(--askify-accent)',
                                 }}
                               >
                                 ×{entry.reference_count}
@@ -1353,7 +1362,7 @@ export function ArtifactLibraryView({
                           {entry.filename && entry.filename !== entry.title && (
                             <div
                               className="font-mono-tabular truncate pl-5.5 text-[0.72rem]"
-                              style={{ color: 'var(--ab-muted)' }}
+                              style={{ color: 'var(--askify-muted)' }}
                             >
                               {entry.filename}
                             </div>
@@ -1363,9 +1372,9 @@ export function ArtifactLibraryView({
                           <span
                             className="rounded border px-1.5 py-0.5 text-[0.72rem]"
                             style={{
-                              borderColor: 'var(--ab-border)',
-                              background: 'var(--ab-raised)',
-                              color: 'var(--ab-muted)',
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-raised)',
+                              color: 'var(--askify-muted)',
                             }}
                           >
                             {mediaKindBadgeLabel(entry.kind)}
@@ -1379,7 +1388,10 @@ export function ArtifactLibraryView({
                             >
                               {adopt.label}
                             </span>
-                            <span className="text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
+                            <span
+                              className="text-[0.72rem]"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
                               {ARTIFACT_SOURCE_GROUP_LABEL[entry.source_group] ??
                                 entry.source_group}
                             </span>
@@ -1387,19 +1399,19 @@ export function ArtifactLibraryView({
                         </td>
                         <td
                           className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 md:table-cell"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {entry.project || '—'}
                         </td>
                         <td
                           className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 sm:table-cell"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {formatBytes(entry.size)}
                         </td>
                         <td
                           className="font-mono-tabular whitespace-nowrap px-2.5 py-2 text-right"
-                          style={{ color: 'var(--ab-muted)' }}
+                          style={{ color: 'var(--askify-muted)' }}
                         >
                           {formatArtifactTime(entry.created_at)}
                         </td>
@@ -1416,12 +1428,12 @@ export function ArtifactLibraryView({
         {inspectorOpen && (
           <aside
             className="flex w-full shrink-0 flex-col overflow-hidden border-l lg:w-[460px] xl:w-[540px]"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
             {!selectedEntry ? (
               <div
                 className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 <Sparkles className="h-5 w-5 opacity-60" />
                 <span>点击左侧任意产物，按需加载实时预览、分享链接与提问溯源</span>
@@ -1431,7 +1443,10 @@ export function ArtifactLibraryView({
                 {/* 检查器头部：标题 + 快捷动作 */}
                 <div
                   className="shrink-0 space-y-2 border-b p-3.5"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                  }}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -1439,9 +1454,9 @@ export function ArtifactLibraryView({
                         <span
                           className="font-mono-tabular rounded border px-1.5 py-0.5"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-text)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
                           }}
                         >
                           {mediaKindBadgeLabel(selectedEntry.kind)}
@@ -1457,7 +1472,10 @@ export function ArtifactLibraryView({
                             </span>
                           )
                         })()}
-                        <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                        <span
+                          className="font-mono-tabular"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
                           {ARTIFACT_SOURCE_ROLE_LABEL[selectedEntry.source_role] ??
                             selectedEntry.source_role}
                         </span>
@@ -1471,9 +1489,9 @@ export function ArtifactLibraryView({
                             onChange={(e) => setEditTitleDraft(e.target.value)}
                             className="h-7 w-full rounded border px-2 text-xs outline-none"
                             style={{
-                              borderColor: 'var(--ab-accent)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-text)',
+                              borderColor: 'var(--askify-accent)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-text)',
                             }}
                             placeholder="产物标题"
                           />
@@ -1483,9 +1501,9 @@ export function ArtifactLibraryView({
                             onChange={(e) => setEditTagsDraft(e.target.value)}
                             className="h-7 w-full rounded border px-2 text-xs outline-none"
                             style={{
-                              borderColor: 'var(--ab-control)',
-                              background: 'var(--ab-surface)',
-                              color: 'var(--ab-text)',
+                              borderColor: 'var(--askify-control)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-text)',
                             }}
                             placeholder="标签（逗号分隔，如 prototype, v0.3）"
                           />
@@ -1496,8 +1514,8 @@ export function ArtifactLibraryView({
                               onClick={() => void handleSaveMetaEdit(selectedEntry)}
                               className="rounded px-2.5 py-1 text-xs font-medium"
                               style={{
-                                background: 'var(--ab-accent)',
-                                color: 'var(--ab-accent-fg)',
+                                background: 'var(--askify-accent)',
+                                color: 'var(--askify-accent-fg)',
                               }}
                             >
                               保存
@@ -1507,8 +1525,8 @@ export function ArtifactLibraryView({
                               onClick={() => setEditingMeta(false)}
                               className="rounded border px-2 py-1 text-xs"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                color: 'var(--ab-muted)',
+                                borderColor: 'var(--askify-border)',
+                                color: 'var(--askify-muted)',
                               }}
                             >
                               取消
@@ -1518,7 +1536,7 @@ export function ArtifactLibraryView({
                       ) : (
                         <h3
                           className="break-words text-sm font-semibold leading-snug"
-                          style={{ color: 'var(--ab-text)' }}
+                          style={{ color: 'var(--askify-text)' }}
                         >
                           {selectedEntry.title}
                         </h3>
@@ -1532,9 +1550,9 @@ export function ArtifactLibraryView({
                       aria-label="收起检查器"
                       className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border hover:opacity-80"
                       style={{
-                        borderColor: 'var(--ab-border)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-muted)',
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-muted)',
                       }}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -1542,7 +1560,7 @@ export function ArtifactLibraryView({
                   </div>
 
                   {selectedEntry.description && !editingMeta && (
-                    <p className="text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
                       {selectedEntry.description}
                     </p>
                   )}
@@ -1555,9 +1573,9 @@ export function ArtifactLibraryView({
                         onClick={() => handleCopyArtifactLink(selectedEntry, 'raw')}
                         className="inline-flex h-7 items-center gap-1 rounded-md border px-2 font-medium transition-opacity hover:opacity-85"
                         style={{
-                          borderColor: 'var(--ab-accent)',
-                          background: 'var(--ab-accent-soft)',
-                          color: 'var(--ab-accent)',
+                          borderColor: 'var(--askify-accent)',
+                          background: 'var(--askify-accent-soft)',
+                          color: 'var(--askify-accent)',
                         }}
                       >
                         <Copy className="h-3 w-3" />
@@ -1570,9 +1588,9 @@ export function ArtifactLibraryView({
                       onClick={() => handleCopyArtifactLink(selectedEntry, 'workbench')}
                       className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
                       style={{
-                        borderColor: 'var(--ab-border)',
-                        background: 'var(--ab-surface)',
-                        color: 'var(--ab-text)',
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     >
                       <Link2 className="h-3 w-3" />
@@ -1585,9 +1603,9 @@ export function ArtifactLibraryView({
                         onClick={() => handleOpenRawInBrowser(selectedEntry)}
                         className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
                         style={{
-                          borderColor: 'var(--ab-border)',
-                          background: 'var(--ab-surface)',
-                          color: 'var(--ab-text)',
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
                         }}
                       >
                         <ExternalLink className="h-3 w-3" />
@@ -1602,14 +1620,14 @@ export function ArtifactLibraryView({
                         className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
                         style={{
                           borderColor: compareIds.includes(selectedEntry.id)
-                            ? 'var(--ab-accent)'
-                            : 'var(--ab-border)',
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-border)',
                           background: compareIds.includes(selectedEntry.id)
-                            ? 'var(--ab-accent-soft)'
-                            : 'var(--ab-surface)',
+                            ? 'var(--askify-accent-soft)'
+                            : 'var(--askify-surface)',
                           color: compareIds.includes(selectedEntry.id)
-                            ? 'var(--ab-accent)'
-                            : 'var(--ab-text)',
+                            ? 'var(--askify-accent)'
+                            : 'var(--askify-text)',
                         }}
                       >
                         <Columns2 className="h-3 w-3" />
@@ -1625,11 +1643,15 @@ export function ArtifactLibraryView({
                       onClick={() => void handleTogglePin(selectedEntry)}
                       className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
                       style={{
-                        borderColor: selectedEntry.pinned ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        borderColor: selectedEntry.pinned
+                          ? 'var(--askify-accent)'
+                          : 'var(--askify-border)',
                         background: selectedEntry.pinned
-                          ? 'var(--ab-accent-soft)'
-                          : 'var(--ab-surface)',
-                        color: selectedEntry.pinned ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                          ? 'var(--askify-accent-soft)'
+                          : 'var(--askify-surface)',
+                        color: selectedEntry.pinned
+                          ? 'var(--askify-accent)'
+                          : 'var(--askify-muted)',
                       }}
                     >
                       <Pin className="h-3 w-3" />
@@ -1647,9 +1669,9 @@ export function ArtifactLibraryView({
                           }}
                           className="inline-flex h-7 items-center rounded-md border px-2 transition-opacity hover:opacity-85"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-muted)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
                           }}
                         >
                           编辑
@@ -1661,9 +1683,9 @@ export function ArtifactLibraryView({
                           title="删除此独立产物记录（不影响历史提问记录）"
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-opacity hover:opacity-85"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-surface)',
-                            color: 'var(--ab-negative)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-negative)',
                           }}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1685,16 +1707,16 @@ export function ArtifactLibraryView({
                 </div>
 
                 {/* 溯源上下文列表（支持跨轮次引用与一键跳回原提问） */}
-                <div className="border-t p-3.5" style={{ borderColor: 'var(--ab-border)' }}>
+                <div className="border-t p-3.5" style={{ borderColor: 'var(--askify-border)' }}>
                   <div
                     className="mb-2 flex items-center justify-between text-xs font-semibold"
-                    style={{ color: 'var(--ab-text)' }}
+                    style={{ color: 'var(--askify-text)' }}
                   >
                     <span>引用与溯源上下文 ({selectedEntry.references.length})</span>
                     {selectedEntry.blob_id && (
                       <span
                         className="font-mono-tabular text-[0.72rem] font-normal"
-                        style={{ color: 'var(--ab-muted)' }}
+                        style={{ color: 'var(--askify-muted)' }}
                       >
                         {selectedEntry.blob_id.slice(0, 14)}
                       </span>
@@ -1708,8 +1730,8 @@ export function ArtifactLibraryView({
                           key={ref.occurrence_id}
                           className="rounded-lg border p-2.5 text-xs"
                           style={{
-                            borderColor: 'var(--ab-border)',
-                            background: 'var(--ab-raised)',
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-raised)',
                           }}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1720,13 +1742,13 @@ export function ArtifactLibraryView({
                               >
                                 {refAdopt.label}
                               </span>
-                              <span style={{ color: 'var(--ab-muted)' }}>
+                              <span style={{ color: 'var(--askify-muted)' }}>
                                 {ARTIFACT_SOURCE_ROLE_LABEL[ref.source_role] ?? ref.source_role}
                               </span>
                               {ref.item_id && (
                                 <span
                                   className="font-mono-tabular text-[0.72rem]"
-                                  style={{ color: 'var(--ab-muted)' }}
+                                  style={{ color: 'var(--askify-muted)' }}
                                 >
                                   {ref.item_id}
                                 </span>
@@ -1738,9 +1760,9 @@ export function ArtifactLibraryView({
                                 onClick={() => onJumpToItem(ref.item_id!, ref.question_id)}
                                 className="inline-flex shrink-0 items-center gap-0.5 rounded border px-2 py-0.5 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
                                 style={{
-                                  borderColor: 'var(--ab-accent)',
-                                  background: 'var(--ab-accent-soft)',
-                                  color: 'var(--ab-accent)',
+                                  borderColor: 'var(--askify-accent)',
+                                  background: 'var(--askify-accent-soft)',
+                                  color: 'var(--askify-accent)',
                                 }}
                               >
                                 <span>跳回原提问</span>
@@ -1751,7 +1773,7 @@ export function ArtifactLibraryView({
                           {ref.item_title && (
                             <div
                               className="mt-1 truncate font-medium"
-                              style={{ color: 'var(--ab-text)' }}
+                              style={{ color: 'var(--askify-text)' }}
                               title={ref.item_title}
                             >
                               {ref.item_title}
@@ -1759,7 +1781,7 @@ export function ArtifactLibraryView({
                           )}
                           <div
                             className="font-mono-tabular mt-1 flex flex-wrap items-center gap-x-2 text-[0.72rem]"
-                            style={{ color: 'var(--ab-muted)' }}
+                            style={{ color: 'var(--askify-muted)' }}
                           >
                             {ref.question_id && <span>题目: {ref.question_id}</span>}
                             {ref.option_key && <span>选项: {ref.option_key}</span>}
@@ -1773,58 +1795,64 @@ export function ArtifactLibraryView({
                 </div>
 
                 {/* 元数据区 */}
-                <div className="border-t p-3.5 text-xs" style={{ borderColor: 'var(--ab-border)' }}>
-                  <div className="mb-2 font-semibold" style={{ color: 'var(--ab-text)' }}>
+                <div
+                  className="border-t p-3.5 text-xs"
+                  style={{ borderColor: 'var(--askify-border)' }}
+                >
+                  <div className="mb-2 font-semibold" style={{ color: 'var(--askify-text)' }}>
                     产物元数据
                   </div>
                   <dl className="grid grid-cols-[72px_1fr] gap-y-1.5 text-[0.76rem]">
-                    <dt style={{ color: 'var(--ab-muted)' }}>标识 ID</dt>
-                    <dd className="font-mono-tabular break-all" style={{ color: 'var(--ab-text)' }}>
+                    <dt style={{ color: 'var(--askify-muted)' }}>标识 ID</dt>
+                    <dd
+                      className="font-mono-tabular break-all"
+                      style={{ color: 'var(--askify-text)' }}
+                    >
                       {selectedEntry.id}
                     </dd>
                     {selectedEntry.filename && (
                       <>
-                        <dt style={{ color: 'var(--ab-muted)' }}>文件名</dt>
+                        <dt style={{ color: 'var(--askify-muted)' }}>文件名</dt>
                         <dd
                           className="font-mono-tabular break-all"
-                          style={{ color: 'var(--ab-text)' }}
+                          style={{ color: 'var(--askify-text)' }}
                         >
                           {selectedEntry.filename}
                         </dd>
                       </>
                     )}
-                    <dt style={{ color: 'var(--ab-muted)' }}>MIME / 大小</dt>
-                    <dd className="font-mono-tabular" style={{ color: 'var(--ab-text)' }}>
+                    <dt style={{ color: 'var(--askify-muted)' }}>MIME / 大小</dt>
+                    <dd className="font-mono-tabular" style={{ color: 'var(--askify-text)' }}>
                       {[selectedEntry.mime || '—', formatBytes(selectedEntry.size)].join(' · ')}
                     </dd>
                     {selectedEntry.project && (
                       <>
-                        <dt style={{ color: 'var(--ab-muted)' }}>所属项目</dt>
-                        <dd className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
+                        <dt style={{ color: 'var(--askify-muted)' }}>所属项目</dt>
+                        <dd className="font-mono-tabular" style={{ color: 'var(--askify-accent)' }}>
                           {selectedEntry.project}
                         </dd>
                       </>
                     )}
                     {selectedEntry.host && (
                       <>
-                        <dt style={{ color: 'var(--ab-muted)' }}>来源主机</dt>
-                        <dd className="font-mono-tabular" style={{ color: 'var(--ab-text)' }}>
+                        <dt style={{ color: 'var(--askify-muted)' }}>来源主机</dt>
+                        <dd className="font-mono-tabular" style={{ color: 'var(--askify-text)' }}>
                           @{selectedEntry.host}
                         </dd>
                       </>
                     )}
                     {(selectedEntry.tags?.length ?? 0) > 0 && (
                       <>
-                        <dt style={{ color: 'var(--ab-muted)' }}>标签</dt>
+                        <dt style={{ color: 'var(--askify-muted)' }}>标签</dt>
                         <dd className="flex flex-wrap gap-1">
                           {selectedEntry.tags!.map((t) => (
                             <span
                               key={t}
                               className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
                               style={{
-                                borderColor: 'var(--ab-border)',
-                                background: 'var(--ab-raised)',
-                                color: 'var(--ab-muted)',
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-muted)',
                               }}
                             >
                               #{t}
@@ -1857,17 +1885,17 @@ export function ArtifactLibraryView({
         >
           <div
             className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
             <div
               className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             >
               <div
                 className="flex items-center gap-2 font-semibold"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
-                <Columns2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                <Columns2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>{compareItem.title}</span>
               </div>
               <button
@@ -1875,9 +1903,9 @@ export function ArtifactLibraryView({
                 onClick={() => setCompareOpen(false)}
                 className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
                 style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-text)',
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
                 }}
               >
                 <X className="h-3.5 w-3.5" />
@@ -1889,7 +1917,7 @@ export function ArtifactLibraryView({
                 fallback={
                   <div
                     className="flex flex-1 items-center justify-center text-xs"
-                    style={{ color: 'var(--ab-muted)' }}
+                    style={{ color: 'var(--askify-muted)' }}
                   >
                     正在加载对比舞台…
                   </div>
@@ -1933,17 +1961,17 @@ export function ArtifactLibraryView({
         >
           <div
             className="w-full max-w-[520px] overflow-hidden rounded-xl border shadow-2xl"
-            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
             <div
               className="flex items-center justify-between border-b px-4 py-3"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
             >
               <div
                 className="flex items-center gap-2 text-sm font-semibold"
-                style={{ color: 'var(--ab-text)' }}
+                style={{ color: 'var(--askify-text)' }}
               >
-                <Upload className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+                <Upload className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>直推独立产物（不占待审红点）</span>
               </div>
               <button
@@ -1951,7 +1979,7 @@ export function ArtifactLibraryView({
                 disabled={uploading}
                 onClick={() => setUploadOpen(false)}
                 className="rounded p-1 hover:opacity-80"
-                style={{ color: 'var(--ab-muted)' }}
+                style={{ color: 'var(--askify-muted)' }}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1961,7 +1989,7 @@ export function ArtifactLibraryView({
               {/* 来源形态切换 */}
               <div
                 className="grid grid-cols-3 rounded-lg p-0.5"
-                style={{ background: 'var(--ab-raised)' }}
+                style={{ background: 'var(--askify-raised)' }}
               >
                 {(
                   [
@@ -1978,8 +2006,8 @@ export function ArtifactLibraryView({
                       onClick={() => setUploadMode(mKey)}
                       className="rounded-md py-1.5 font-medium transition-colors"
                       style={{
-                        background: active ? 'var(--ab-surface)' : 'transparent',
-                        color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                        background: active ? 'var(--askify-surface)' : 'transparent',
+                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       }}
                     >
                       {mLabel}
@@ -2007,19 +2035,19 @@ export function ArtifactLibraryView({
                     onClick={() => fileInputRef.current?.click()}
                     className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors hover:opacity-90"
                     style={{
-                      borderColor: uploadFile ? 'var(--ab-accent)' : 'var(--ab-control)',
-                      background: 'var(--ab-raised)',
-                      color: 'var(--ab-text)',
+                      borderColor: uploadFile ? 'var(--askify-accent)' : 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
                     }}
                   >
-                    <Upload className="h-5 w-5" style={{ color: 'var(--ab-accent)' }} />
+                    <Upload className="h-5 w-5" style={{ color: 'var(--askify-accent)' }} />
                     <span className="font-medium">
                       {uploadFile
                         ? `${uploadFile.name}（${formatBytes(uploadFile.size)}）`
                         : '点击选择文件（支持图片 / HTML / PDF / CSV / Excel / Word / PPTX / 代码 / 音视频）'}
                     </span>
-                    <span className="text-[0.72rem]" style={{ color: 'var(--ab-muted)' }}>
-                      多文件静态 HTML 目录可用 CLI：abench share ./dist-preview
+                    <span className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
+                      多文件静态 HTML 目录可用 CLI：askify share ./dist-preview
                     </span>
                   </button>
                 </div>
@@ -2027,7 +2055,7 @@ export function ArtifactLibraryView({
 
               {uploadMode === 'url' && (
                 <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
                     预览链接 URL
                   </label>
                   <input
@@ -2037,9 +2065,9 @@ export function ArtifactLibraryView({
                     placeholder="https://example.com/demo"
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -2047,7 +2075,7 @@ export function ArtifactLibraryView({
 
               {uploadMode === 'inline' && (
                 <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
                     Markdown 正文
                   </label>
                   <textarea
@@ -2057,9 +2085,9 @@ export function ArtifactLibraryView({
                     placeholder="# 设计结论\n\n支持 GFM 表格、代码高亮与公式…"
                     className="w-full rounded-md border p-2.5 font-mono outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -2067,7 +2095,7 @@ export function ArtifactLibraryView({
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
                     标题
                   </label>
                   <input
@@ -2077,26 +2105,26 @@ export function ArtifactLibraryView({
                     placeholder="留空自动使用文件名"
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
                     所属项目（可选）
                   </label>
                   <input
                     type="text"
                     value={uploadProject}
                     onChange={(e) => setUploadProject(e.target.value)}
-                    placeholder="例如 agent-bench"
+                    placeholder="例如 askify"
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -2104,7 +2132,7 @@ export function ArtifactLibraryView({
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
                     标签（逗号分隔，可选）
                   </label>
                   <input
@@ -2114,14 +2142,14 @@ export function ArtifactLibraryView({
                     placeholder="prototype, v0.3, final"
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--ab-muted)' }}>
+                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
                     简要说明（可选）
                   </label>
                   <input
@@ -2131,9 +2159,9 @@ export function ArtifactLibraryView({
                     placeholder="补充用途或版本说明"
                     className="h-8 w-full rounded-md border px-2.5 outline-none"
                     style={{
-                      borderColor: 'var(--ab-control)',
-                      background: 'var(--ab-surface)',
-                      color: 'var(--ab-text)',
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
                     }}
                   />
                 </div>
@@ -2145,16 +2173,16 @@ export function ArtifactLibraryView({
                   checked={uploadPinned}
                   onChange={(e) => setUploadPinned(e.target.checked)}
                 />
-                <span style={{ color: 'var(--ab-text)' }}>立即置顶为定稿 / 常用产物</span>
+                <span style={{ color: 'var(--askify-text)' }}>立即置顶为定稿 / 常用产物</span>
               </label>
 
               {uploadError && (
                 <div
                   className="rounded-md border px-2.5 py-1.5"
                   style={{
-                    borderColor: 'var(--ab-negative)',
-                    background: 'var(--ab-negative-bg)',
-                    color: 'var(--ab-negative)',
+                    borderColor: 'var(--askify-negative)',
+                    background: 'var(--askify-negative-bg)',
+                    color: 'var(--askify-negative)',
                   }}
                 >
                   {uploadError}
@@ -2168,9 +2196,9 @@ export function ArtifactLibraryView({
                   onClick={() => setUploadOpen(false)}
                   className="h-8 rounded-md border px-3 font-medium"
                   style={{
-                    borderColor: 'var(--ab-border)',
-                    background: 'var(--ab-surface)',
-                    color: 'var(--ab-muted)',
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-muted)',
                   }}
                 >
                   取消
@@ -2181,8 +2209,8 @@ export function ArtifactLibraryView({
                   onClick={() => void handleSubmitUpload()}
                   className="h-8 rounded-md px-4 font-semibold disabled:opacity-50"
                   style={{
-                    background: 'var(--ab-accent)',
-                    color: 'var(--ab-accent-fg)',
+                    background: 'var(--askify-accent)',
+                    color: 'var(--askify-accent-fg)',
                   }}
                 >
                   {uploading ? '上传中…' : '推送到产物库'}
