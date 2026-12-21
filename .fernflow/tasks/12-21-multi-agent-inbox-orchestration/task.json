@@ -1,0 +1,34 @@
+{
+  "id": "multi-agent-inbox-orchestration",
+  "name": "multi-agent-inbox-orchestration",
+  "title": "多 Agent 协作编排与基于 Inbox 的身份化消息总线（类 Orca 编排）",
+  "description": "将 agent-bench 的 Inbox 队列/审阅回传机制演化为类似 Orca 的多 Agent 编排底座；待用户系统落地后为每个 Agent 自动绑定身份，支持 Agent 间点对点/群组互发消息、任务接力与人工介入仲裁。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-21-multi-user-team-mode"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v1-0-team-collab"
+    }
+  }
+}

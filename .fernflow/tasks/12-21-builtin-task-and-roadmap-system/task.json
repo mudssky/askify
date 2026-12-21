@@ -1,0 +1,31 @@
+{
+  "id": "builtin-task-and-roadmap-system",
+  "name": "builtin-task-and-roadmap-system",
+  "title": "内置原生任务、路线图与里程碑系统（开放给 Agent 自主创建与多 Agent 协作）",
+  "description": "提供脱离本地 FernFlow 采集与外部 GitLab/GitHub/Gitea 只读同步的内置原生 Task/Roadmap/Milestone 存储与 API，允许人与 Agent 直接在 agent-bench 平台创建、流转、关联产物并支撑多 Agent 协作编排。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v1-0-team-collab"
+    }
+  }
+}

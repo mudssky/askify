@@ -1,6 +1,6 @@
 # 顶部菜单栏、通用导航历史栈与页面 Web 链接（复制/浏览器打开）
 
-> 本任务当前处于 **方案讨论阶段（planning）**，用于先对齐桌面端 / Web 端顶栏职责、页面 Deep Link 规范与原生菜单栏取舍，确认后再拆解实施。
+> 本任务已完成原型评审（`ab-20261221-013` / `docs/prototypes/prototype-n-topbar-and-fullscreen.html`）并落地实现，待上线与桌面端构建验收后归档。
 
 ## 1. 问题与背景
 
@@ -48,9 +48,19 @@
 2. **顶栏常驻哪些高频动作**：除了 `← / →` 导航、面包屑、「复制 Web 链接」「在浏览器打开」，是否希望在顶栏放全局快捷搜索 / `Ctrl+K` 命令面板，或者快速切换工作区/皮肤？
 3. **桌面端复制链接的目标地址**：当桌面端连着远端 Server（配置了域名或局域网 IP）时，默认复制该 Server 基地址拼出的 Web 链接；若未来配置了公网反代域名，是否需要一个独立的「对外展示基地址（Public Web URL）」配置项？
 
-## 4. 验收标准（实施阶段前将按讨论结果收敛）
+## 4. 验收标准与落地记录
 
-- [ ] 应用内顶栏提供通用 `← 后退` / `→ 前进` 导航栈，覆盖主 Tab、历史进详情、工作区子 Tab 与抽屉场景，支持 `Alt+←` / `Alt+→` 与鼠标侧键。
-- [ ] 核心视图状态与 URL Query 双向同步，浏览器刷新或直接打开链接可准确还原目标页面/条目。
-- [ ] 顶栏提供「复制当前页 Web 链接」与（桌面端）「在外部浏览器打开」，桌面端自动将本地网关 Origin 映射为真实 Server 基地址并给出 Toast 提示。
-- [ ] 明确并落地桌面端菜单栏策略（macOS 原生菜单栏 / Windows 选定方案），补齐快捷键与常用动作入口。
+- [x] 应用内顶栏提供通用 `← 后退` / `→ 前进` 导航栈，覆盖主 Tab、历史进详情、队列切换与工作区/子页签切换，支持 `Alt+←` / `Alt+→` 与鼠标侧键（`web/src/lib/navigation.ts`、`web/src/components/AppTopBar.tsx`、`web/src/App.tsx`）。
+- [x] 核心视图状态与 URL Query（`?item=`、`?tab=`、`?ws=`、`?sub=`）双向同步，浏览器刷新或直接打开深链可准确还原目标页面/条目/工作区子页签。
+- [x] 顶栏提供「复制当前页 Web 链接（`Ctrl+L`）」与桌面端「在默认浏览器打开」，桌面端自动将本地回环网关 Origin 映射为真实配置的服务端基地址（`target_url`/`remote_url`）并给出 Toast 提示。
+- [x] 落地 **方案 B · 40px 无边框合一顶栏**（Windows/Linux 启用 `Frameless: true` + `DisableFramelessWindowDecorations: false`，新增 `/_desktop/api/main/window` 支持原生拖动/双击最大化/最小化/最大化还原/关闭/重载/重建，前端与 `/_desktop/setup` 均采用 1px 像素对齐矢量 SVG 窗口按钮；macOS 启用透明标题栏 + 原生系统菜单栏 `installMacApplicationMenu`）。
+- [x] 顶栏接入 `Ctrl+K` 快捷跳转与命令面板（`web/src/components/CommandPaletteModal.tsx`）及桌面 `⋯` 应用菜单（重载、强制重建窗口、释放后台内存、检查更新、设置）。
+- [x] 一并落地全屏零滚动条与 `AskCard` 4 项高度优化（桌面双栏锁定视口高度 `lg:h-full lg:overflow-hidden` 与右侧 `fillHeight` 撑满、元信息单行防折行、多题题签 `formatQuestionPillLabel` 智能去重单行化、Note 图片附件单行 `56×38px` 缩略图）。
+
+## 5. 验证结果
+
+- 前端单测：`pnpm test` — 13/13 文件、59/59 用例通过（新增 `navigation.test.ts` 与 `ask.test.ts` 题签去重测试）。
+- 类型与生产构建：`pnpm exec tsc --noEmit` & `pnpm build` — 零错误通过。
+- Go 全量竞态测试：`go test -race ./...` — 全部通过（新增 `TestMainWindowActionAndWindowStateSSE`）。
+- Windows 桌面端编译：`GOOS=windows GOARCH=amd64 go build -o /dev/null .`（`desktop/`）— 编译通过。
+

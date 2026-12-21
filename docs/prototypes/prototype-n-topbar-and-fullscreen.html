@@ -1,0 +1,1663 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>agent-bench · 原型 N：顶部菜单栏、导航栈、Web 链接与全屏零滚动条</title>
+<style>
+  :root, [data-theme="light"] {
+    --ab-ground: #f5f7fa;
+    --ab-canvas-well: #f2f5f8;
+    --ab-surface: #ffffff;
+    --ab-raised: #f3f6f9;
+    --ab-border: #e2e8f0;
+    --ab-border-strong: #cbd5e1;
+    --ab-text: #0f172a;
+    --ab-muted: #64748b;
+    --ab-accent: #0f766e;
+    --ab-accent-soft: #e6f4f1;
+    --ab-accent-fg: #ffffff;
+    --ab-positive: #15803d;
+    --ab-positive-bg: #dcfce7;
+    --ab-warn: #b45309;
+    --ab-warn-bg: #fef3c7;
+    --ab-danger: #dc2626;
+    --ab-titlebar: #eef2f6;
+    --ab-menubar: #f8fafc;
+    --ab-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    --ab-dock-bg: rgba(17, 24, 39, 0.92);
+    --ab-dock-border: rgba(255, 255, 255, 0.14);
+  }
+  [data-theme="warm"] {
+    --ab-ground: #f6f1e7;
+    --ab-canvas-well: #f2ece0;
+    --ab-surface: #fcfaf5;
+    --ab-raised: #efe8da;
+    --ab-border: #dfd6c5;
+    --ab-border-strong: #c9bca6;
+    --ab-text: #27221b;
+    --ab-muted: #766a58;
+    --ab-accent: #1f6f5b;
+    --ab-accent-soft: #e1efe9;
+    --ab-accent-fg: #ffffff;
+    --ab-positive: #1f7a4c;
+    --ab-positive-bg: #e1f3e8;
+    --ab-warn: #9a5b13;
+    --ab-warn-bg: #f8ebd2;
+    --ab-danger: #b91c1c;
+    --ab-titlebar: #ebe3d3;
+    --ab-menubar: #f4eee1;
+    --ab-shadow: 0 8px 28px rgba(39, 34, 27, 0.09);
+    --ab-dock-bg: rgba(34, 29, 23, 0.92);
+    --ab-dock-border: rgba(255, 245, 230, 0.16);
+  }
+  [data-theme="dark"] {
+    --ab-ground: #0f1216;
+    --ab-canvas-well: #11151b;
+    --ab-surface: #171c23;
+    --ab-raised: #1e252f;
+    --ab-border: #28313e;
+    --ab-border-strong: #374354;
+    --ab-text: #edf2f7;
+    --ab-muted: #94a3b8;
+    --ab-accent: #2dd4bf;
+    --ab-accent-soft: rgba(45, 212, 191, 0.14);
+    --ab-accent-fg: #082f2c;
+    --ab-positive: #4ade80;
+    --ab-positive-bg: rgba(74, 222, 128, 0.14);
+    --ab-warn: #fbbf24;
+    --ab-warn-bg: rgba(251, 191, 36, 0.14);
+    --ab-danger: #f87171;
+    --ab-titlebar: #12161c;
+    --ab-menubar: #151a21;
+    --ab-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --ab-dock-bg: rgba(15, 19, 25, 0.94);
+    --ab-dock-border: rgba(148, 163, 184, 0.22);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    background: var(--ab-ground);
+    color: var(--ab-text);
+    overflow: hidden;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+  .mono { font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  /* App Root Shell */
+  .window-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    background: var(--ab-ground);
+  }
+
+  /* Layer 1: Native OS Titlebar (Scheme A & C) */
+  .os-titlebar {
+    height: 32px;
+    background: var(--ab-titlebar);
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 0 10px;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .os-titlebar.hidden { display: none; }
+  .os-title-left { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ab-muted); }
+  .brand-badge {
+    width: 20px; height: 20px; border-radius: 5px;
+    background: var(--ab-accent); color: var(--ab-accent-fg);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; flex-shrink: 0;
+  }
+  .brand-badge.sm { width: 17px; height: 17px; font-size: 9px; border-radius: 4px; }
+
+  /* Native Window Controls */
+  .win-controls { display: flex; align-items: stretch; height: 100%; }
+  .win-btn {
+    width: 42px; height: 100%;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ab-muted); font-size: 12px; transition: background 0.12s, color 0.12s;
+  }
+  .win-btn:hover { background: rgba(128, 128, 128, 0.14); color: var(--ab-text); }
+  .win-btn.close:hover { background: #e81123; color: #fff; }
+
+  /* Layer 2: Traditional Win32 Menu Bar (Scheme C only) */
+  .win32-menubar {
+    height: 26px;
+    background: var(--ab-menubar);
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 2px;
+    flex-shrink: 0;
+    user-select: none;
+    position: relative;
+    z-index: 40;
+  }
+  .win32-menubar.hidden { display: none; }
+  .w32-item {
+    position: relative;
+  }
+  .w32-trigger {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--ab-text);
+  }
+  .w32-trigger:hover, .w32-item.open .w32-trigger {
+    background: var(--ab-raised);
+  }
+
+  /* Layer 3: Unified App Topbar (Scheme A/B/C) */
+  .app-topbar {
+    height: 40px;
+    background: var(--ab-surface);
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 10px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 30;
+  }
+  .app-topbar.merged {
+    padding-right: 0;
+    background: var(--ab-surface);
+  }
+  .tb-left, .tb-center, .tb-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .tb-left { flex-shrink: 0; }
+  .tb-center { flex: 1; justify-content: center; overflow: hidden; padding: 0 6px; }
+  .tb-right { flex-shrink: 0; }
+
+  .tb-btn {
+    height: 27px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--ab-border);
+    background: var(--ab-surface);
+    color: var(--ab-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+    transition: all 0.12s;
+  }
+  .tb-btn:hover:not(:disabled) {
+    background: var(--ab-raised);
+    color: var(--ab-text);
+    border-color: var(--ab-border-strong);
+  }
+  .tb-btn:disabled { opacity: 0.36; cursor: not-allowed; }
+  .tb-btn.icon-only { width: 27px; padding: 0; justify-content: center; }
+  .tb-btn.ghost { border-color: transparent; background: transparent; }
+  .tb-btn.ghost:hover:not(:disabled) { background: var(--ab-raised); border-color: transparent; }
+  .tb-btn.accent-soft {
+    border-color: transparent;
+    background: var(--ab-accent-soft);
+    color: var(--ab-accent);
+    font-weight: 500;
+  }
+  .tb-btn.accent-soft:hover { filter: brightness(0.96); }
+
+  .nav-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--ab-raised);
+    border: 1px solid var(--ab-border);
+    border-radius: 7px;
+    padding: 1px;
+    gap: 1px;
+  }
+  .nav-group .tb-btn {
+    height: 23px; width: 25px; border: 0; background: transparent; border-radius: 5px;
+  }
+  .nav-group .tb-btn:hover:not(:disabled) { background: var(--ab-surface); }
+
+  /* Center Context Capsule: Breadcrumb + Web Link + Cmd+K */
+  .context-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    max-width: 640px;
+    min-width: 0;
+    background: var(--ab-raised);
+    border: 1px solid var(--ab-border);
+    border-radius: 8px;
+    padding: 0 4px 0 10px;
+  }
+  .crumb-list {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  .crumb-btn {
+    color: var(--ab-muted);
+    padding: 2px 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crumb-btn:hover { background: var(--ab-surface); color: var(--ab-text); }
+  .crumb-btn.current { color: var(--ab-text); font-weight: 600; max-width: 220px; }
+  .crumb-sep { color: var(--ab-muted); opacity: 0.45; font-size: 11px; flex-shrink: 0; }
+
+  .pill-divider { width: 1px; height: 14px; background: var(--ab-border-strong); margin: 0 3px; flex-shrink: 0; }
+  .pill-action {
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    color: var(--ab-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .pill-action:hover { background: var(--ab-surface); color: var(--ab-accent); }
+  .pill-action.copied { background: var(--ab-positive-bg); color: var(--ab-positive); font-weight: 500; }
+
+  .cmdk-btn {
+    height: 27px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--ab-border);
+    background: var(--ab-raised);
+    color: var(--ab-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
+  .cmdk-btn:hover { border-color: var(--ab-border-strong); color: var(--ab-text); background: var(--ab-surface); }
+  kbd {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    border: 1px solid var(--ab-border-strong);
+    background: var(--ab-surface);
+    color: var(--ab-muted);
+  }
+
+  .drag-hint {
+    font-size: 10.5px;
+    color: var(--ab-muted);
+    opacity: 0.5;
+    padding: 0 6px;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+    display: none;
+  }
+  .app-topbar.merged .drag-hint { display: inline-flex; align-items: center; gap: 4px; }
+
+  .mode-seg {
+    display: inline-flex;
+    background: var(--ab-raised);
+    border: 1px solid var(--ab-border);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 1px;
+  }
+  .mode-seg button {
+    height: 22px; padding: 0 7px; border-radius: 5px; font-size: 11.5px; color: var(--ab-muted);
+  }
+  .mode-seg button.active {
+    background: var(--ab-surface); color: var(--ab-text); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+  }
+  .live-dot {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; color: var(--ab-muted); padding: 0 6px;
+  }
+  .live-dot::before {
+    content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--ab-positive);
+  }
+
+  /* Dropdown Menus */
+  .menu-wrap { position: relative; }
+  .dropdown-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 210px;
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border-strong);
+    border-radius: 9px;
+    box-shadow: var(--ab-shadow);
+    padding: 5px;
+    display: none;
+    z-index: 100;
+  }
+  .dropdown-menu.left { right: auto; left: 0; }
+  .menu-wrap.open .dropdown-menu, .w32-item.open .dropdown-menu { display: block; }
+  .dd-item {
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--ab-text);
+    text-align: left;
+  }
+  .dd-item:hover { background: var(--ab-raised); }
+  .dd-item .dd-sub { font-size: 11px; color: var(--ab-muted); }
+  .dd-sep { height: 1px; background: var(--ab-border); margin: 4px 6px; }
+  .dd-label { font-size: 10.5px; color: var(--ab-muted); padding: 4px 9px 2px; }
+
+  /* Main Body = Sidebar + Content */
+  .app-body {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    width: 52px;
+    background: var(--ab-surface);
+    border-right: 1px solid var(--ab-border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 6px;
+    gap: 4px;
+    flex-shrink: 0;
+    transition: width 0.15s ease;
+  }
+  .sidebar.expanded { width: 176px; align-items: stretch; padding: 8px; }
+  .sidebar.hidden { display: none; }
+  .nav-tab {
+    height: 34px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: var(--ab-muted);
+    padding: 0 9px;
+    position: relative;
+    transition: background 0.12s, color 0.12s;
+  }
+  .sidebar.expanded .nav-tab { justify-content: flex-start; }
+  .nav-tab:hover { background: var(--ab-raised); color: var(--ab-text); }
+  .nav-tab.active { background: var(--ab-accent-soft); color: var(--ab-accent); font-weight: 600; }
+  .nav-tab .lbl { display: none; font-size: 12.5px; white-space: nowrap; }
+  .sidebar.expanded .nav-tab .lbl { display: inline; }
+  .nav-tab .cnt {
+    display: none; margin-left: auto; font-size: 10.5px; padding: 1px 6px;
+    border-radius: 99px; background: var(--ab-raised); color: var(--ab-muted);
+  }
+  .sidebar.expanded .nav-tab .cnt { display: inline; }
+
+  /* Content Stage */
+  .stage {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--ab-canvas-well);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ================= WORKBENCH / ASK VIEW ================= */
+  /* Mode AFTER (Zero outer scrollbar in fullscreen!) */
+  .ask-outer {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 16px;
+    overflow: hidden; /* zero outer scrollbar in fullscreen */
+    display: flex;
+    justify-content: center;
+  }
+  .ask-grid {
+    width: 100%;
+    max-width: 1840px;
+    height: 100%;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(420px, 468px) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ask-left-col {
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    padding-right: 2px;
+  }
+  .ask-card {
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Mode BEFORE (Reproduces current live issues from Image #15-#18) */
+  .ask-outer.mode-before {
+    overflow-y: scroll; /* reproduces visible outer scrollbar */
+    padding: 20px 24px;
+    display: block;
+  }
+  .ask-outer.mode-before .ask-grid {
+    max-width: 1380px;
+    margin: 0 auto;
+    height: auto;
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .ask-outer.mode-before .ask-left-col { overflow: visible; }
+  .ask-outer.mode-before .ask-card { padding: 20px; gap: 14px; }
+
+  /* Ask Card Meta Row */
+  .ask-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+    min-width: 0;
+  }
+  .ask-meta-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .tag-id {
+    background: var(--ab-accent-soft); color: var(--ab-accent);
+    padding: 2px 7px; border-radius: 99px; font-weight: 600; white-space: nowrap;
+  }
+  .tag-proj {
+    background: var(--ab-raised); color: var(--ab-muted);
+    padding: 2px 6px; border-radius: 5px; white-space: nowrap;
+  }
+  .tag-src { color: var(--ab-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag-step {
+    background: var(--ab-raised); color: var(--ab-muted);
+    padding: 2px 7px; border-radius: 99px; white-space: nowrap; flex-shrink: 0;
+  }
+  /* BEFORE wraps 连问 4/4 onto line 2 */
+  .ask-outer.mode-before .ask-meta-row { flex-wrap: wrap; }
+  .ask-outer.mode-before .tag-step { margin-left: auto; margin-top: 2px; }
+  .ask-outer.mode-before .ask-meta-left { overflow: visible; flex-wrap: wrap; width: 100%; }
+
+  .ask-title { font-size: 16px; font-weight: 700; line-height: 1.35; }
+  .ask-summary {
+    font-size: 12.5px; line-height: 1.55; color: var(--ab-muted);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .ask-outer.mode-before .ask-summary { display: block; -webkit-line-clamp: unset; }
+
+  /* Question Pills */
+  .q-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .q-pills::-webkit-scrollbar { display: none; }
+  .q-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: 99px;
+    border: 1px solid var(--ab-border);
+    background: var(--ab-raised);
+    color: var(--ab-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .q-pill.active {
+    border-color: var(--ab-accent);
+    background: var(--ab-accent-soft);
+    color: var(--ab-accent);
+    font-weight: 600;
+  }
+  .q-pill .chk { color: var(--ab-positive); font-weight: 700; }
+  .ask-outer.mode-before .q-pills { flex-wrap: wrap; gap: 6px; }
+  .ask-outer.mode-before .q-pill { padding: 5px 11px; }
+
+  .q-heading { font-size: 13px; font-weight: 600; }
+
+  /* Options */
+  .opt-list { display: flex; flex-direction: column; gap: 7px; }
+  .opt-card {
+    border: 1px solid var(--ab-border);
+    border-radius: 9px;
+    padding: 9px 11px;
+    background: var(--ab-surface);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    text-align: left;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .opt-card:hover { border-color: var(--ab-border-strong); }
+  .opt-card.selected {
+    border-color: var(--ab-accent);
+    background: var(--ab-accent-soft);
+  }
+  .opt-radio {
+    width: 14px; height: 14px; border-radius: 99px;
+    border: 1.5px solid var(--ab-border-strong);
+    margin-top: 2px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .opt-card.selected .opt-radio { border-color: var(--ab-accent); background: var(--ab-accent); }
+  .opt-card.selected .opt-radio::after { content: ""; width: 5px; height: 5px; border-radius: 99px; background: var(--ab-accent-fg); }
+  .opt-body { flex: 1; min-width: 0; }
+  .opt-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .opt-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+  .opt-desc { font-size: 11.5px; color: var(--ab-muted); line-height: 1.45; margin-top: 2px; }
+  .opt-key {
+    width: 19px; height: 19px; border-radius: 4px;
+    border: 1px solid var(--ab-border-strong); background: var(--ab-raised);
+    font-size: 10.5px; color: var(--ab-muted);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .opt-card.selected .opt-key { background: var(--ab-accent); color: var(--ab-accent-fg); border-color: var(--ab-accent); }
+
+  /* Note + Compact Attachments */
+  .note-box {
+    border-top: 1px solid var(--ab-border);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .note-lbl { font-size: 11.5px; color: var(--ab-muted); display: flex; justify-content: space-between; }
+  .note-text {
+    background: var(--ab-raised);
+    border: 1px solid var(--ab-border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ab-text);
+    max-height: 76px;
+    overflow-y: auto;
+  }
+  .ask-outer.mode-before .note-text { max-height: 118px; }
+
+  /* Compact Single-Row Image Attachments (AFTER) */
+  .att-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .att-strip::-webkit-scrollbar { display: none; }
+  .att-thumb {
+    position: relative;
+    height: 36px;
+    width: 56px;
+    border-radius: 6px;
+    border: 1px solid var(--ab-border-strong);
+    background: var(--ab-raised);
+    overflow: hidden;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s, border-color 0.12s;
+  }
+  .att-thumb:hover { border-color: var(--ab-accent); transform: translateY(-1px); }
+  .att-thumb .mini-ui { width: 46px; height: 26px; border-radius: 3px; background: var(--ab-surface); border: 1px solid var(--ab-border); display: grid; grid-template-columns: 12px 1fr; gap: 2px; padding: 2px; }
+  .att-thumb .mini-ui i { display: block; border-radius: 2px; background: var(--ab-accent-soft); }
+  .att-thumb .att-name-before { display: none; }
+  .att-hint { font-size: 11px; color: var(--ab-muted); white-space: nowrap; }
+
+  /* BEFORE bulky attachment pills wrapping to 2 rows */
+  .ask-outer.mode-before .att-strip { flex-wrap: wrap; gap: 8px; }
+  .ask-outer.mode-before .att-thumb {
+    width: auto; height: auto; padding: 6px 10px; gap: 8px; border-radius: 8px;
+  }
+  .ask-outer.mode-before .att-thumb .att-name-before { display: inline; font-size: 12px; color: var(--ab-text); padding-right: 4px; }
+  .ask-outer.mode-before .att-hint { display: none; }
+
+  .status-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--ab-positive-bg); color: var(--ab-positive);
+    border-radius: 8px; padding: 6px 10px; font-size: 11.5px; font-weight: 500;
+  }
+
+  /* Right Pane (Dual-Tab Preview + Session) */
+  .right-col {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .right-tabs {
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .tab-pill-group {
+    display: inline-flex; gap: 4px; background: var(--ab-surface);
+    border: 1px solid var(--ab-border); border-radius: 8px; padding: 3px;
+  }
+  .r-tab {
+    padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--ab-muted);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .r-tab.active { background: var(--ab-accent); color: var(--ab-accent-fg); font-weight: 600; }
+
+  .preview-frame-card {
+    flex: 1;
+    min-height: 0;
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .ask-outer.mode-before .preview-frame-card { min-height: 680px; }
+  .pf-bar {
+    height: 36px;
+    border-bottom: 1px solid var(--ab-border);
+    padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; flex-shrink: 0;
+  }
+  .pf-body {
+    flex: 1;
+    min-height: 0;
+    background: var(--ab-ground);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  /* Mock Artifact Preview inside Right Pane */
+  .mock-banner {
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .mock-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .mock-card {
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mock-thumb {
+    height: 92px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, var(--ab-accent-soft), var(--ab-raised));
+    border: 1px solid var(--ab-border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: var(--ab-accent); font-weight: 600;
+  }
+
+  /* Height Comparison Visual Callout */
+  .height-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ab-muted);
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    padding: 3px 10px;
+    border-radius: 99px;
+  }
+  .height-meter strong { color: var(--ab-accent); }
+
+  /* ================= OTHER PAGES (History / Workspaces / Settings) ================= */
+  .page-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 24px 80px;
+  }
+  .page-inner { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .page-card {
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .list-row {
+    width: 100%;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ab-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+  }
+  .list-row:last-child { border-bottom: 0; }
+  .list-row:hover { background: var(--ab-raised); }
+
+  .ws-subtabs { display: flex; gap: 6px; }
+  .ws-subtab {
+    padding: 5px 12px; border-radius: 7px; border: 1px solid var(--ab-border);
+    background: var(--ab-surface); font-size: 12px; color: var(--ab-muted);
+  }
+  .ws-subtab.active { background: var(--ab-accent-soft); border-color: var(--ab-accent); color: var(--ab-accent); font-weight: 600; }
+
+  /* Command Palette Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(2px);
+    display: none; align-items: flex-start; justify-content: center;
+    padding-top: 11vh; z-index: 200;
+  }
+  .modal-backdrop.open { display: flex; }
+  .cmdk-dialog {
+    width: min(560px, 92vw);
+    background: var(--ab-surface);
+    border: 1px solid var(--ab-border-strong);
+    border-radius: 12px;
+    box-shadow: var(--ab-shadow);
+    overflow: hidden;
+  }
+  .cmdk-input {
+    width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--ab-border);
+    background: transparent; color: var(--ab-text); font-size: 13.5px; outline: none;
+  }
+  .cmdk-list { max-height: 300px; overflow-y: auto; padding: 6px; }
+  .cmdk-item {
+    width: 100%; padding: 8px 10px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 12.5px; text-align: left;
+  }
+  .cmdk-item:hover { background: var(--ab-accent-soft); color: var(--ab-accent); }
+
+  /* Lightbox */
+  .lightbox-box {
+    background: var(--ab-surface); border: 1px solid var(--ab-border-strong);
+    border-radius: 12px; padding: 16px; width: min(540px, 90vw); box-shadow: var(--ab-shadow);
+  }
+
+  /* Toast */
+  .toast-box {
+    position: fixed;
+    top: 52px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--ab-dock-bg);
+    color: #f8fafc;
+    border: 1px solid var(--ab-dock-border);
+    border-radius: 9px;
+    padding: 8px 14px;
+    font-size: 12px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s, transform 0.16s;
+    z-index: 300;
+    max-width: 90vw;
+  }
+  .toast-box.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Floating Bottom Prototype Control Dock (keeps top edge 100% authentic!) */
+  .proto-dock {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ab-dock-bg);
+    color: #e2e8f0;
+    border: 1px solid var(--ab-dock-border);
+    border-radius: 99px;
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(10px);
+    z-index: 150;
+    max-width: 96vw;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .dock-seg {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255,255,255,0.07);
+    border-radius: 99px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .dock-btn {
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    transition: background 0.12s, color 0.12s;
+  }
+  .dock-btn:hover { color: #fff; }
+  .dock-btn.active { background: #ffffff; color: #0f172a; font-weight: 600; }
+  .dock-btn.warn-active { background: #f59e0b; color: #111827; font-weight: 600; }
+  .dock-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.14); }
+  .dock-badge { font-size: 10.5px; color: #94a3b8; padding: 0 6px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="window-shell">
+
+  <!-- Layer 1: Windows Native Titlebar (Visible in Scheme A & C, Hidden in Scheme B / Web mode) -->
+  <div id="os-titlebar" class="os-titlebar hidden">
+    <div class="os-title-left">
+      <span class="brand-badge sm mono">ab</span>
+      <span>agent-bench</span>
+      <span id="os-title-note" style="opacity:0.65;font-size:11px;">· Windows 原生标题栏 (32px)</span>
+    </div>
+    <div class="win-controls">
+      <button class="win-btn" title="最小化" onclick="toast('窗口最小化')">&#8212;</button>
+      <button class="win-btn" title="还原 / 最大化" onclick="toast('切换最大化')">&#9633;</button>
+      <button class="win-btn close" title="关闭到系统托盘" onclick="toast('隐藏到系统托盘（后台继续待命）')">&#10005;</button>
+    </div>
+  </div>
+
+  <!-- Layer 2: Traditional Win32 Menu Bar (Visible in Scheme C only) -->
+  <div id="win32-menubar" class="win32-menubar hidden">
+    <div class="w32-item">
+      <button class="w32-trigger" onclick="toggleMenu(this.parentElement, event)">文件(F)</button>
+      <div class="dropdown-menu left">
+        <button class="dd-item" onclick="copyWebLink()"><span>复制当前页 Web 链接</span><kbd>Ctrl+L</kbd></button>
+        <button class="dd-item" onclick="openInBrowser()"><span>在外部浏览器打开</span><kbd>Ctrl+Shift+O</kbd></button>
+        <div class="dd-sep"></div>
+        <button class="dd-item" onclick="navigateTo({tab:'settings'})"><span>路由与设置</span><kbd>Ctrl+,</kbd></button>
+        <button class="dd-item" onclick="toast('已关闭到系统托盘')"><span>隐藏到托盘</span><kbd>Ctrl+W</kbd></button>
+      </div>
+    </div>
+    <div class="w32-item">
+      <button class="w32-trigger" onclick="toggleMenu(this.parentElement, event)">导航(N)</button>
+      <div class="dropdown-menu left">
+        <button class="dd-item" onclick="goBack()"><span>后退</span><kbd>Alt+←</kbd></button>
+        <button class="dd-item" onclick="goForward()"><span>前进</span><kbd>Alt+→</kbd></button>
+        <div class="dd-sep"></div>
+        <button class="dd-item" onclick="navigateTo({tab:'workbench', itemId:'ab-20261221-012'})"><span>审阅比选</span><kbd>G 1</kbd></button>
+        <button class="dd-item" onclick="navigateTo({tab:'history'})"><span>历史检索</span><kbd>G 2</kbd></button>
+        <button class="dd-item" onclick="navigateTo({tab:'workspaces', ws:'agent-bench', sub:'roadmaps'})"><span>工作区路线图</span><kbd>G 3</kbd></button>
+      </div>
+    </div>
+    <div class="w32-item">
+      <button class="w32-trigger" onclick="toggleMenu(this.parentElement, event)">视图(V)</button>
+      <div class="dropdown-menu left">
+        <button class="dd-item" onclick="cycleSidebar()"><span>切换左侧边栏</span><kbd>Ctrl+B</kbd></button>
+        <button class="dd-item" onclick="openCmdK()"><span>快速跳转命令面板</span><kbd>Ctrl+K</kbd></button>
+        <div class="dd-sep"></div>
+        <button class="dd-item" onclick="toast('重新加载当前视图')"><span>重新加载</span><kbd>Ctrl+R</kbd></button>
+        <button class="dd-item" onclick="toast('已触发后台内存释放')"><span>释放后台 WebView 内存</span></button>
+      </div>
+    </div>
+    <div class="w32-item">
+      <button class="w32-trigger" onclick="toggleMenu(this.parentElement, event)">帮助(H)</button>
+      <div class="dropdown-menu left">
+        <button class="dd-item" onclick="toast('当前已是最新桌面端版本')"><span>检查桌面端更新</span></button>
+        <button class="dd-item" onclick="toast('已打开本地日志目录')"><span>打开诊断日志目录</span></button>
+      </div>
+    </div>
+    <span style="margin-left:auto;font-size:11px;color:var(--ab-muted);padding-right:6px;">传统文本菜单栏 (26px)</span>
+  </div>
+
+  <!-- Layer 3: Unified App Topbar (Shared across Web & Desktop; Merged with OS controls in Scheme B) -->
+  <header id="app-topbar" class="app-topbar merged">
+    <div class="tb-left">
+      <span id="merged-brand" class="brand-badge mono" title="agent-bench">ab</span>
+      <button class="tb-btn icon-only" title="切换侧栏（图标轨 ↔ 展开 ↔ 隐藏）" onclick="cycleSidebar()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+      </button>
+
+      <!-- Universal History Stack Navigation -->
+      <div class="nav-group" title="通用导航历史栈（支持 Alt+← / Alt+→ 与鼠标侧键）">
+        <button id="btn-back" class="tb-btn" onclick="goBack()" title="后退 (Alt+←)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button id="btn-fwd" class="tb-btn" onclick="goForward()" title="前进 (Alt+→)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <button class="tb-btn icon-only ghost" title="刷新当前数据 (Ctrl+R)" onclick="toast('已静默刷新当前视图数据')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+      </button>
+
+      <button id="btn-queue" class="tb-btn" onclick="toast('展开 / 收起左侧待审队列（快捷键 Q）')">
+        <span>队列</span>
+        <span class="mono" style="background:var(--ab-raised);padding:0 5px;border-radius:99px;font-size:11px;">0</span>
+        <kbd>Q</kbd>
+      </button>
+    </div>
+
+    <!-- Center: Breadcrumb + Web Deep Link Copy + Open in Browser + Cmd+K -->
+    <div class="tb-center">
+      <span class="drag-hint" title="在无边框模式下，顶栏空白处直接拖拽移动窗口 / 双击最大化">⋮⋮ 可拖拽</span>
+      <div class="context-pill">
+        <nav id="crumb-list" class="crumb-list"></nav>
+        <span class="pill-divider"></span>
+        <button id="btn-copy-link" class="pill-action" onclick="copyWebLink()" title="复制当前页真实 Server Web 链接 (Ctrl+L)">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span id="copy-link-lbl">复制链接</span>
+        </button>
+        <button id="btn-open-browser" class="pill-action" onclick="openInBrowser()" title="用系统默认浏览器打开当前 Web 链接">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>浏览器</span>
+        </button>
+      </div>
+      <button class="cmdk-btn" onclick="openCmdK()" title="快速跳转任意条目、工作区或执行动作">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>跳转</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+    </div>
+
+    <!-- Right: Mode + Status + Desktop App Menu + (Scheme B Window Controls) -->
+    <div class="tb-right">
+      <div class="mode-seg">
+        <button class="active" onclick="setMode(this)">人工</button>
+        <button onclick="setMode(this)">自动</button>
+        <button onclick="setMode(this)">托管</button>
+      </div>
+      <button class="tb-btn icon-only ghost" title="提示音已开启" onclick="toast('已切换提示音开关')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+      </button>
+      <span class="live-dot">实时</span>
+
+      <!-- Compact Desktop App Menu (Replaces hunting in system tray!) -->
+      <div id="app-more-menu" class="menu-wrap">
+        <button class="tb-btn icon-only ghost" title="应用菜单（原托盘高频操作）" onclick="toggleMenu(this.parentElement, event)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>
+        </button>
+        <div class="dropdown-menu">
+          <div class="dd-label">桌面端常用动作</div>
+          <button class="dd-item" onclick="copyWebLink()"><span>复制当前页 Web 链接</span><kbd>Ctrl+L</kbd></button>
+          <button class="dd-item" onclick="openInBrowser()"><span>在外部浏览器打开</span><span class="dd-sub">↗</span></button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" onclick="toast('已重新加载主窗页面')"><span>重载当前页面</span><kbd>Ctrl+R</kbd></button>
+          <button class="dd-item" onclick="toast('已强制重建 WebView 窗口')"><span>强制重建窗口（防异常）</span></button>
+          <button class="dd-item" onclick="toast('已释放后台隐藏窗口内存')"><span>立即释放后台内存</span></button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" onclick="navigateTo({tab:'settings'})"><span>路由与外观设置</span><kbd>Ctrl+,</kbd></button>
+          <button class="dd-item" onclick="toast('当前已是最新版本')"><span>检查桌面端更新</span></button>
+        </div>
+      </div>
+
+      <!-- Integrated Window Controls (Visible in Scheme B + Desktop mode) -->
+      <div id="merged-win-controls" class="win-controls" style="height:40px;margin-left:2px;">
+        <button class="win-btn" title="最小化" onclick="toast('窗口最小化')">&#8212;</button>
+        <button class="win-btn" title="还原 / 最大化" onclick="toast('切换最大化')">&#9633;</button>
+        <button class="win-btn close" title="关闭到系统托盘" onclick="toast('隐藏到系统托盘（后台继续待命）')">&#10005;</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Shell Body -->
+  <div class="app-body">
+    <aside id="sidebar" class="sidebar">
+      <button class="nav-tab active" data-tab="workbench" title="审阅比选" onclick="navigateTo({tab:'workbench', itemId: state.currentItemId})">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        <span class="lbl">审阅比选</span>
+        <span class="cnt mono">0</span>
+      </button>
+      <button class="nav-tab" data-tab="history" title="历史检索" onclick="navigateTo({tab:'history'})">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span class="lbl">历史检索</span>
+        <span class="cnt mono">46</span>
+      </button>
+      <button class="nav-tab" data-tab="workspaces" title="工作区观测" onclick="navigateTo({tab:'workspaces', ws: state.ws, sub: state.wsSub})">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span class="lbl">工作区观测</span>
+        <span class="cnt mono">19</span>
+      </button>
+      <button class="nav-tab" data-tab="settings" title="路由与设置" onclick="navigateTo({tab:'settings'})">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="lbl">路由与设置</span>
+      </button>
+    </aside>
+
+    <!-- Dynamic Stage -->
+    <main id="stage" class="stage"></main>
+  </div>
+</div>
+
+<!-- Command Palette Modal (Ctrl+K) -->
+<div id="cmdk-modal" class="modal-backdrop" onclick="if(event.target===this) closeCmdK()">
+  <div class="cmdk-dialog">
+    <input id="cmdk-input" class="cmdk-input" placeholder="输入关键词跳转条目、工作区路线图，或执行复制链接 / 切皮肤..." oninput="renderCmdKList()" />
+    <div id="cmdk-list" class="cmdk-list"></div>
+  </div>
+</div>
+
+<!-- Image Lightbox Modal -->
+<div id="lightbox-modal" class="modal-backdrop" onclick="if(event.target===this) this.classList.remove('open')">
+  <div class="lightbox-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong id="lb-title" class="mono" style="font-size:12.5px;">image-1.png</strong>
+      <button class="tb-btn" onclick="document.getElementById('lightbox-modal').classList.remove('open')">关闭</button>
+    </div>
+    <div style="height:240px;border-radius:8px;background:var(--ab-raised);border:1px solid var(--ab-border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--ab-muted);">
+      <div style="font-size:13px;font-weight:600;color:var(--ab-text);">紧凑缩略图点击直出高清灯箱</div>
+      <div style="font-size:12px;">列表区只占 1 行 36px 高度，需要细看时一点即放大</div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast-box"></div>
+
+<!-- Bottom Floating Prototype Control Dock -->
+<div class="proto-dock" role="toolbar" aria-label="原型对比控制器">
+  <span class="dock-badge">原型 N · 顶栏与零滚动条</span>
+  <div class="dock-seg">
+    <button class="dock-btn active" id="dock-B" onclick="setTopbarScheme('B')">1 · 方案 B 无边框合一 (40px · 推荐)</button>
+    <button class="dock-btn" id="dock-A" onclick="setTopbarScheme('A')">2 · 方案 A 强化顶栏 (72px)</button>
+    <button class="dock-btn" id="dock-C" onclick="setTopbarScheme('C')">3 · 方案 C 三层菜单栏 (98px)</button>
+  </div>
+  <span class="dock-sep"></span>
+  <div class="dock-seg">
+    <button class="dock-btn active" id="dock-after" onclick="setCompactMode(true)">零滚动条改后</button>
+    <button class="dock-btn" id="dock-before" onclick="setCompactMode(false)">线上现状改前</button>
+  </div>
+  <span class="dock-sep"></span>
+  <div class="dock-seg">
+    <button class="dock-btn active" id="dock-desktop" onclick="setShellMode('desktop')">桌面 GUI</button>
+    <button class="dock-btn" id="dock-web" onclick="setShellMode('web')">Web 浏览器</button>
+  </div>
+  <span class="dock-sep"></span>
+  <div class="dock-seg">
+    <button class="dock-btn active" id="theme-light" onclick="setTheme('light')">工作纸</button>
+    <button class="dock-btn" id="theme-warm" onclick="setTheme('warm')">暖纸</button>
+    <button class="dock-btn" id="theme-dark" onclick="setTheme('dark')">暗房</button>
+  </div>
+</div>
+
+<script>
+  const ITEMS = {
+    'ab-20261221-012': {
+      id: 'ab-20261221-012',
+      project: 'agent-bench',
+      source: 'claude',
+      title: '统一 Artifact 产物管理中心（原型 M）三方案交互评审',
+      summary: '已制作可交互原型 M（支持按 1/2/3 切换 A/B/C 三套布局、切换三套皮肤、测试按 blob_id 去重聚合 vs 逐次展开、跨条目并排/卷帘对比，以及统一短链统计弹层）。请确认布局与 Phase 1 边界。',
+      questions: [
+        { id: 'q1', header: '问题 1', short: '布局方案', question: 'Q1：产物中心的主布局优先定哪套方案？' },
+        { id: 'q2', header: '问题 2', short: '入口层级', question: 'Q2：产物中心放在哪一级导航最顺手？' },
+        { id: 'q3', header: '问题 3', short: '去重策略', question: 'Q3：重复引用的同一文件默认怎么展示？' },
+        { id: 'q4', header: '问题 4', short: '一期范围', question: 'Q4：Phase 1 首批上线包含哪些能力？' },
+      ],
+      note: '1 右侧下面空间希望吃满；2 会话展示支持 Markdown + 简洁日期；3 全屏状态下尽量不要出现外层滚动条，题签和图片附件别白白折成两行。',
+      attachments: ['screenshot-layout.png', 'screenshot-pills.png', 'screenshot-note.png'],
+    },
+    'ab-20261221-011': {
+      id: 'ab-20261221-011',
+      project: 'agent-bench',
+      source: 'claude',
+      title: '工作区路线图（Roadmap）三方案交互原型评审',
+      summary: '验证纵向时间线、横向多列看板、左栏大纲 + 右栏工作台三种视图，并实测本地 FernFlow Roadmap 与外部 Milestone 自动投影效果。',
+      questions: [
+        { id: 'q1', header: '问题 1', short: '视图方案', question: 'Q1：路线图主视图选择哪种结构？' },
+      ],
+      note: '方案 C 左栏大纲 + 右栏工作台最清晰，已落地并上线。',
+      attachments: ['roadmap-proto.png'],
+    },
+  };
+
+  const state = {
+    topbarScheme: 'B', // 'B' | 'A' | 'C'
+    shellMode: 'desktop', // 'desktop' | 'web'
+    compactAfter: true,
+    sidebarState: 'rail', // 'rail' | 'expanded' | 'hidden'
+    tab: 'workbench',
+    currentItemId: 'ab-20261221-012',
+    ws: 'agent-bench',
+    wsSub: 'roadmaps',
+    qIndex: 0,
+    rightTab: 'preview', // 'preview' | 'session'
+    selectedOpt: 0,
+    history: [
+      { tab: 'history' },
+      { tab: 'workbench', itemId: 'ab-20261221-012' },
+    ],
+    historyIdx: 1,
+  };
+
+  function currentDeepLinkPath() {
+    if (state.tab === 'workbench') return `/?tab=workbench&item=${encodeURIComponent(state.currentItemId)}`;
+    if (state.tab === 'history') return `/?tab=history`;
+    if (state.tab === 'workspaces') return `/?tab=workspaces&ws=${encodeURIComponent(state.ws)}&sub=${encodeURIComponent(state.wsSub)}`;
+    return `/?tab=settings`;
+  }
+
+  function currentMappedWebUrl() {
+    return `https://bench.example.com${currentDeepLinkPath()}`;
+  }
+
+  function topChromeHeight() {
+    if (state.shellMode === 'web') return 40;
+    if (state.topbarScheme === 'B') return 40;
+    if (state.topbarScheme === 'A') return 72;
+    return 98;
+  }
+
+  function navigateTo(target, push = true) {
+    const next = {
+      tab: target.tab,
+      itemId: target.itemId || state.currentItemId,
+      ws: target.ws || state.ws,
+      wsSub: target.wsSub || target.sub || state.wsSub,
+    };
+    if (push) {
+      const cur = state.history[state.historyIdx];
+      const same = cur && cur.tab === next.tab && cur.itemId === next.itemId && cur.ws === next.ws && cur.wsSub === next.wsSub;
+      if (!same) {
+        state.history = state.history.slice(0, state.historyIdx + 1);
+        state.history.push(next);
+        state.historyIdx = state.history.length - 1;
+      }
+    }
+    state.tab = next.tab;
+    if (next.itemId) state.currentItemId = next.itemId;
+    if (next.ws) state.ws = next.ws;
+    if (next.wsSub) state.wsSub = next.wsSub;
+    state.qIndex = 0;
+    closeAllMenus();
+    renderAll();
+  }
+
+  function goBack() {
+    if (state.historyIdx <= 0) return;
+    state.historyIdx--;
+    navigateTo(state.history[state.historyIdx], false);
+    toast('← 已后退到上一页');
+  }
+
+  function goForward() {
+    if (state.historyIdx >= state.history.length - 1) return;
+    state.historyIdx++;
+    navigateTo(state.history[state.historyIdx], false);
+    toast('→ 已前进到下一页');
+  }
+
+  function setTopbarScheme(scheme) {
+    state.topbarScheme = scheme;
+    ['A', 'B', 'C'].forEach(s => document.getElementById('dock-' + s).classList.toggle('active', s === scheme));
+    renderChrome();
+    renderStage();
+    const label = scheme === 'B' ? '方案 B · 无边框合一顶栏（总高 40px，最省空间）' : scheme === 'A' ? '方案 A · 强化应用顶栏（总高 72px，免重装热更）' : '方案 C · 传统三层菜单栏（总高 98px）';
+    toast(label);
+  }
+
+  function setShellMode(mode) {
+    state.shellMode = mode;
+    document.getElementById('dock-desktop').classList.toggle('active', mode === 'desktop');
+    document.getElementById('dock-web').classList.toggle('active', mode === 'web');
+    renderChrome();
+    toast(mode === 'desktop' ? '已切换为桌面 GUI 视角（含窗口按钮、浏览器外开、本地网关 URL 自动映射）' : '已切换为 Web 浏览器视角（自动隐藏桌面窗口按钮）');
+  }
+
+  function setCompactMode(isAfter) {
+    state.compactAfter = isAfter;
+    document.getElementById('dock-after').classList.toggle('active', isAfter);
+    document.getElementById('dock-before').classList.toggle('warn-active', !isAfter);
+    renderStage();
+    toast(isAfter ? '全屏零滚动条（改后）：省出 ~150px 高度，消灭外层滚动条' : '线上现状对照（改前）：还原连问换行、题签 2 行、附件 2 行与外层滚动条');
+  }
+
+  function setTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    ['light', 'warm', 'dark'].forEach(k => document.getElementById('theme-' + k).classList.toggle('active', k === t));
+  }
+
+  function cycleSidebar() {
+    const order = ['rail', 'expanded', 'hidden'];
+    state.sidebarState = order[(order.indexOf(state.sidebarState) + 1) % order.length];
+    const el = document.getElementById('sidebar');
+    el.className = 'sidebar' + (state.sidebarState === 'expanded' ? ' expanded' : state.sidebarState === 'hidden' ? ' hidden' : '');
+  }
+
+  function setMode(btn) {
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    toast('审阅模式已切换为：' + btn.textContent);
+  }
+
+  function copyWebLink() {
+    const url = currentMappedWebUrl();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+    const btn = document.getElementById('btn-copy-link');
+    const lbl = document.getElementById('copy-link-lbl');
+    btn.classList.add('copied');
+    lbl.textContent = '已复制';
+    setTimeout(() => { btn.classList.remove('copied'); lbl.textContent = '复制链接'; }, 1400);
+    const prefix = state.shellMode === 'desktop' ? '已将本地网关 127.0.0.1 映射为 Server 链接：' : '已复制当前页面链接：';
+    toast(prefix + url);
+  }
+
+  function openInBrowser() {
+    toast('调用系统浏览器打开：' + currentMappedWebUrl());
+  }
+
+  function toggleMenu(wrap, ev) {
+    ev.stopPropagation();
+    const wasOpen = wrap.classList.contains('open');
+    closeAllMenus();
+    if (!wasOpen) wrap.classList.add('open');
+  }
+
+  function closeAllMenus() {
+    document.querySelectorAll('.menu-wrap.open, .w32-item.open').forEach(el => el.classList.remove('open'));
+  }
+  document.addEventListener('click', closeAllMenus);
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function renderChrome() {
+    const isDesktop = state.shellMode === 'desktop';
+    const isB = state.topbarScheme === 'B' && isDesktop;
+    const isA = state.topbarScheme === 'A' && isDesktop;
+    const isC = state.topbarScheme === 'C' && isDesktop;
+
+    document.getElementById('os-titlebar').classList.toggle('hidden', !(isA || isC));
+    document.getElementById('win32-menubar').classList.toggle('hidden', !isC);
+    const topbar = document.getElementById('app-topbar');
+    topbar.classList.toggle('merged', isB);
+    document.getElementById('merged-brand').style.display = (isB || !isDesktop) ? 'inline-flex' : 'none';
+    document.getElementById('merged-win-controls').style.display = isB ? 'flex' : 'none';
+    document.getElementById('btn-open-browser').style.display = isDesktop ? 'inline-flex' : 'none';
+    document.getElementById('app-more-menu').style.display = isDesktop ? 'block' : 'none';
+    document.getElementById('btn-queue').style.display = state.tab === 'workbench' ? 'inline-flex' : 'none';
+
+    // Back / Forward state
+    document.getElementById('btn-back').disabled = state.historyIdx <= 0;
+    document.getElementById('btn-fwd').disabled = state.historyIdx >= state.history.length - 1;
+
+    // Breadcrumbs
+    const crumbs = [];
+    if (state.tab === 'workbench') {
+      crumbs.push({ label: '审阅比选', action: () => navigateTo({ tab: 'history' }) });
+      crumbs.push({ label: state.currentItemId, current: true });
+    } else if (state.tab === 'history') {
+      crumbs.push({ label: '历史检索', current: true });
+    } else if (state.tab === 'workspaces') {
+      const subName = { tasks: '任务看板', roadmaps: '路线图', specs: '规范文档' }[state.wsSub] || state.wsSub;
+      crumbs.push({ label: '工作区', action: () => navigateTo({ tab: 'workspaces', ws: state.ws, sub: 'tasks' }) });
+      crumbs.push({ label: state.ws, action: () => navigateTo({ tab: 'workspaces', ws: state.ws, sub: 'tasks' }) });
+      crumbs.push({ label: subName, current: true });
+    } else {
+      crumbs.push({ label: '路由与设置', current: true });
+    }
+    const crumbEl = document.getElementById('crumb-list');
+    crumbEl.innerHTML = '';
+    crumbs.forEach((c, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'crumb-sep';
+        sep.textContent = '/';
+        crumbEl.appendChild(sep);
+      }
+      const b = document.createElement('button');
+      b.className = 'crumb-btn' + (c.current ? ' current mono' : '');
+      b.textContent = c.label;
+      if (c.action) b.onclick = c.action;
+      crumbEl.appendChild(b);
+    });
+
+    // Sidebar active state
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === state.tab);
+    });
+  }
+
+  function renderStage() {
+    const stage = document.getElementById('stage');
+    if (state.tab === 'workbench') {
+      const item = ITEMS[state.currentItemId] || ITEMS['ab-20261221-012'];
+      const q = item.questions[state.qIndex] || item.questions[0];
+      const beforeCls = state.compactAfter ? '' : ' mode-before';
+      const chromeH = topChromeHeight();
+
+      const pillsHtml = item.questions.map((qq, idx) => {
+        const label = state.compactAfter
+          ? (qq.short ? `Q${idx + 1} · ${qq.short}` : `问题 ${idx + 1}`)
+          : `${idx + 1}. ${qq.header}`;
+        return `<button class="q-pill ${idx === state.qIndex ? 'active' : ''}" onclick="state.qIndex=${idx};renderStage()">
+          <span class="chk">✓</span><span>${label}</span>
+        </button>`;
+      }).join('');
+
+      const opts = [
+        { title: '方案 C · 融合工作台（画廊/明细可切 + 右侧可折叠检查器，推荐）', desc: '顶栏高频分类 Chip，同时支持画廊扫图与紧凑明细表切换，右侧检查器常驻预览。' },
+        { title: '方案 A · 纯画廊网格 + 右侧滑出抽屉', desc: '主舞台 100% 留给大卡片画廊，点卡片从右侧滑出抽屉，风格与任务抽屉一致。' },
+        { title: '方案 B · 左分类树 + 中明细表 + 右常驻预览', desc: '经典三栏资产管理器风格，偏重高密度检索与空间统计。' },
+      ];
+
+      const optsHtml = opts.map((o, idx) => `
+        <button class="opt-card ${state.selectedOpt === idx ? 'selected' : ''}" onclick="state.selectedOpt=${idx};renderStage()">
+          <span class="opt-radio"></span>
+          <div class="opt-body">
+            <div class="opt-top">
+              <span class="opt-title">${o.title}</span>
+              <span class="opt-key mono">${idx + 1}</span>
+            </div>
+            <div class="opt-desc">${o.desc}</div>
+          </div>
+        </button>
+      `).join('');
+
+      const attHtml = item.attachments.map((name, i) => `
+        <button class="att-thumb" title="${name}（点击查看大图）" onclick="openLightbox('${name}')">
+          <span class="mini-ui"><i></i><i></i></span>
+          <span class="att-name-before">${name}</span>
+        </button>
+      `).join('');
+
+      const rightContent = state.rightTab === 'preview' ? `
+        <div class="pf-bar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong class="mono" style="font-size:12px;">prototype-m-artifact-library.html</strong>
+            <span class="tag-proj">HTML 原型</span>
+          </div>
+          <div class="height-meter">
+            顶部占用 <strong>${chromeH}px</strong> · <span>${state.compactAfter ? '外层 0 滚动条' : '现状外层已出滚动条'}</span>
+          </div>
+        </div>
+        <div class="pf-body">
+          <div class="mock-banner">
+            <div>
+              <div style="font-weight:700;font-size:13.5px;">右侧预览吃满剩余全部视口高度</div>
+              <div style="font-size:12px;color:var(--ab-muted);margin-top:2px;">
+                切换底部 <strong>1 / 2 / 3</strong> 观察顶栏总高变化（40px vs 72px vs 98px），切换 <strong>零滚动条改后 / 线上现状改前</strong> 对比左侧 4 处高度优化。
+              </div>
+            </div>
+            <button class="tb-btn accent-soft" onclick="navigateTo({tab:'workspaces', ws:'agent-bench', sub:'roadmaps'})">去路线图测后退 ←</button>
+          </div>
+          <div class="mock-cards">
+            <div class="mock-card">
+              <div class="mock-thumb">连问 4/4 单行不折行</div>
+              <div style="font-weight:600;font-size:12px;">Image #16 · 省 ~28px</div>
+              <div style="font-size:11.5px;color:var(--ab-muted);">元信息左截断、右固定，不再把「连问 4/4」挤到第二行。</div>
+            </div>
+            <div class="mock-card">
+              <div class="mock-thumb">题签去重 · 4 题稳落 1 行</div>
+              <div style="font-weight:600;font-size:12px;">Image #17 · 省 ~34px</div>
+              <div style="font-size:11.5px;color:var(--ab-muted);">去掉「1. 问题 1」重复前缀，4~6 题紧凑排在一行。</div>
+            </div>
+            <div class="mock-card">
+              <div class="mock-thumb">截图缩略图 · 单行横排</div>
+              <div style="font-weight:600;font-size:12px;">Image #18 · 省 ~48px</div>
+              <div style="font-size:11.5px;color:var(--ab-muted);">3~6 张截图浓缩为 56×36 缩略方片，点击直出高清灯箱。</div>
+            </div>
+          </div>
+          <div class="mock-banner" style="margin-top:auto;">
+            <div style="font-size:12px;color:var(--ab-muted);">
+              当前页面真实 Web 链接：<span class="mono" style="color:var(--ab-text);">${currentMappedWebUrl()}</span>
+            </div>
+            <button class="tb-btn" onclick="copyWebLink()">一键复制验证</button>
+          </div>
+        </div>
+      ` : `
+        <div class="pf-bar">
+          <strong>Agent 会话上下文 · 最近 6 轮</strong>
+          <span class="mono" style="font-size:11px;color:var(--ab-muted);">claude · 2b24ef76</span>
+        </div>
+        <div class="pf-body">
+          <div class="mock-card">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ab-muted);">
+              <strong style="color:var(--ab-accent);">assistant</strong><span class="mono">今天 16:35</span>
+            </div>
+            <div style="font-size:12.5px;line-height:1.6;">
+              已渲染为 <strong>Markdown</strong> 富文本视图，并放在右侧第二页签，不和左侧提问卡抢垂直高度。点击右上角「附带产物与预览」可随时切回。
+            </div>
+          </div>
+        </div>
+      `;
+
+      stage.innerHTML = `
+        <div class="ask-outer${beforeCls}">
+          <div class="ask-grid">
+            <div class="ask-left-col">
+              <div class="ask-card">
+                <div class="ask-meta-row">
+                  <div class="ask-meta-left">
+                    <span class="tag-id mono">${state.compactAfter ? item.id : 'ASK · ' + item.id}</span>
+                    <span class="tag-proj mono">${item.project}</span>
+                    <span class="tag-src mono">via ${item.source}</span>
+                  </div>
+                  ${item.questions.length > 1 ? `<span class="tag-step mono">连问 ${item.questions.length}/${item.questions.length}</span>` : ''}
+                </div>
+                <h1 class="ask-title">${item.title}</h1>
+                <p class="ask-summary">${item.summary}</p>
+                ${item.questions.length > 1 ? `<div class="q-pills">${pillsHtml}</div>` : ''}
+                <div class="q-heading">${q.question}</div>
+                <div class="opt-list">${optsHtml}</div>
+                <div class="note-box">
+                  <div class="note-lbl">
+                    <span>本题 Note 备注（${q.header}，快捷键 N）</span>
+                    <span class="mono">${item.attachments.length} 张截图</span>
+                  </div>
+                  <div class="note-text">${item.note}</div>
+                  <div class="att-strip">
+                    ${attHtml}
+                    <span class="att-hint">点击缩略图放大</span>
+                  </div>
+                </div>
+                <div class="status-footer">
+                  <span>✓ 已回复（human）</span>
+                  <span class="mono">12/21 16:28</span>
+                </div>
+              </div>
+            </div>
+            <div class="right-col">
+              <div class="right-tabs">
+                <div class="tab-pill-group">
+                  <button class="r-tab ${state.rightTab === 'preview' ? 'active' : ''}" onclick="state.rightTab='preview';renderStage()">附带产物与预览</button>
+                  <button class="r-tab ${state.rightTab === 'session' ? 'active' : ''}" onclick="state.rightTab='session';renderStage()">会话上下文 · 6 轮</button>
+                </div>
+                <span style="font-size:11.5px;color:var(--ab-muted);">可点击任意历史页或工作区测试顶栏 ← / → 后退前进</span>
+              </div>
+              <div class="preview-frame-card">${rightContent}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (state.tab === 'history') {
+      stage.innerHTML = `
+        <div class="page-wrap">
+          <div class="page-inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <h2 style="font-size:16px;">历史检索</h2>
+                <p style="font-size:12px;color:var(--ab-muted);margin-top:2px;">以前切到这页时顶栏一片空白；现在顶栏保留了 ← / → 导航、面包屑、复制 Web 链接与 Ctrl+K 快捷跳转。</p>
+              </div>
+              <span class="height-meter">顶部占用 <strong>${topChromeHeight()}px</strong></span>
+            </div>
+            <div class="page-card">
+              ${Object.values(ITEMS).map(it => `
+                <button class="list-row" onclick="navigateTo({tab:'workbench', itemId:'${it.id}'})">
+                  <div>
+                    <div style="font-weight:600;font-size:13px;">${it.title}</div>
+                    <div class="mono" style="font-size:11.5px;color:var(--ab-muted);margin-top:2px;">${it.id} · ${it.project} · 点击进入后可用顶栏 ← 退回本页</div>
+                  </div>
+                  <span class="tag-proj" style="color:var(--ab-positive);background:var(--ab-positive-bg);">已回复</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (state.tab === 'workspaces') {
+      stage.innerHTML = `
+        <div class="page-wrap">
+          <div class="page-inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <h2 style="font-size:16px;">工作区观测 · ${state.ws}</h2>
+                <p style="font-size:12px;color:var(--ab-muted);margin-top:2px;">切换子页签时，顶栏面包屑和可复制的 Web Deep Link 会同步更新，也能用 ← / → 回退。</p>
+              </div>
+              <div class="ws-subtabs">
+                <button class="ws-subtab ${state.wsSub==='tasks'?'active':''}" onclick="navigateTo({tab:'workspaces',ws:'agent-bench',sub:'tasks'})">任务看板</button>
+                <button class="ws-subtab ${state.wsSub==='roadmaps'?'active':''}" onclick="navigateTo({tab:'workspaces',ws:'agent-bench',sub:'roadmaps'})">路线图 (1/5)</button>
+                <button class="ws-subtab ${state.wsSub==='specs'?'active':''}" onclick="navigateTo({tab:'workspaces',ws:'agent-bench',sub:'specs'})">规范文档</button>
+              </div>
+            </div>
+            <div class="page-card">
+              <div class="list-row">
+                <div>
+                  <div style="font-weight:600;">12-21-desktop-menubar-navigation-and-web-links</div>
+                  <div style="font-size:12px;color:var(--ab-muted);margin-top:2px;">顶部菜单栏、通用导航历史栈与页面 Web 链接（当前 Deep Link: <span class="mono">${currentMappedWebUrl()}</span>）</div>
+                </div>
+                <button class="tb-btn accent-soft" onclick="copyWebLink()">复制此页链接</button>
+              </div>
+              <div class="list-row">
+                <div>
+                  <div style="font-weight:600;">12-21-unified-artifact-library</div>
+                  <div style="font-size:12px;color:var(--ab-muted);margin-top:2px;">统一 Artifact 产物管理中心（点击右侧可跳去审阅原型 M）</div>
+                </div>
+                <button class="tb-btn" onclick="navigateTo({tab:'workbench', itemId:'ab-20261221-012'})">打开对应 Ask →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      stage.innerHTML = `
+        <div class="page-wrap">
+          <div class="page-inner">
+            <h2 style="font-size:16px;">路由与设置 · 顶栏与链接配置预览</h2>
+            <div class="page-card">
+              <div class="list-row">
+                <div>
+                  <div style="font-weight:600;">对外 Web 链接基地址（桌面端复制链接映射目标）</div>
+                  <div style="font-size:12px;color:var(--ab-muted);margin-top:2px;">默认使用已连接的远端 Server 地址；若反代了公网域名，可在此覆盖。</div>
+                </div>
+                <span class="mono tag-proj">https://bench.example.com</span>
+              </div>
+              <div class="list-row">
+                <div>
+                  <div style="font-weight:600;">Windows 无边框合一顶栏（实验选项）</div>
+                  <div style="font-size:12px;color:var(--ab-muted);margin-top:2px;">开启后隐藏系统原生标题栏，与应用顶栏合二为一，额外释放 ~32px 纵向空间。</div>
+                </div>
+                <button class="tb-btn accent-soft" onclick="setTopbarScheme(state.topbarScheme==='B'?'A':'B')">当前：方案 ${state.topbarScheme}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  function openLightbox(name) {
+    document.getElementById('lb-title').textContent = name;
+    document.getElementById('lightbox-modal').classList.add('open');
+  }
+
+  const CMDK_ACTIONS = [
+    { label: '审阅 · ab-20261221-012 产物中心原型 M', kind: '条目', run: () => navigateTo({ tab: 'workbench', itemId: 'ab-20261221-012' }) },
+    { label: '审阅 · ab-20261221-011 路线图视图原型', kind: '条目', run: () => navigateTo({ tab: 'workbench', itemId: 'ab-20261221-011' }) },
+    { label: '历史检索', kind: '页面', run: () => navigateTo({ tab: 'history' }) },
+    { label: '工作区 · agent-bench / 路线图', kind: '工作区', run: () => navigateTo({ tab: 'workspaces', ws: 'agent-bench', sub: 'roadmaps' }) },
+    { label: '复制当前页 Web 链接', kind: '动作', run: () => copyWebLink() },
+    { label: '切换全屏零滚动条对比（改前 / 改后）', kind: '原型', run: () => setCompactMode(!state.compactAfter) },
+  ];
+
+  function openCmdK() {
+    document.getElementById('cmdk-modal').classList.add('open');
+    const input = document.getElementById('cmdk-input');
+    input.value = '';
+    renderCmdKList();
+    setTimeout(() => input.focus(), 20);
+  }
+  function closeCmdK() { document.getElementById('cmdk-modal').classList.remove('open'); }
+  function renderCmdKList() {
+    const q = document.getElementById('cmdk-input').value.trim().toLowerCase();
+    const list = document.getElementById('cmdk-list');
+    list.innerHTML = '';
+    CMDK_ACTIONS.filter(a => !q || a.label.toLowerCase().includes(q) || a.kind.includes(q)).forEach(a => {
+      const btn = document.createElement('button');
+      btn.className = 'cmdk-item';
+      btn.innerHTML = `<span>${a.label}</span><span class="tag-proj">${a.kind}</span>`;
+      btn.onclick = () => { closeCmdK(); a.run(); };
+      list.appendChild(btn);
+    });
+  }
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdK(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); copyWebLink(); return; }
+    if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); goBack(); return; }
+    if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); goForward(); return; }
+    if (e.key === 'Escape') { closeCmdK(); document.getElementById('lightbox-modal').classList.remove('open'); closeAllMenus(); return; }
+    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.key === '1') setTopbarScheme('B');
+    if (e.key === '2') setTopbarScheme('A');
+    if (e.key === '3') setTopbarScheme('C');
+  });
+
+  function renderAll() {
+    renderChrome();
+    renderStage();
+  }
+  renderAll();
+</script>
+</body>
+</html>
