@@ -337,15 +337,15 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 
 	case "askify_reply":
 		var args struct {
-			ID              string   `json:"id"`
-			Decision        string   `json:"decision"`
-			Winner          string   `json:"winner"`
-			SelectedOptions []string `json:"selected_options"`
-			Starred         []string `json:"starred"`
-			Eliminated      []string `json:"eliminated"`
-			Comment         string   `json:"comment"`
-			By              string   `json:"by"`
-			Escalate        bool     `json:"escalate"`
+			ID         string                         `json:"id"`
+			Decision   string                         `json:"decision"`
+			Winner     string                         `json:"winner"`
+			Answers    map[string]core.QuestionAnswer `json:"answers"`
+			Starred    []string                       `json:"starred"`
+			Eliminated []string                       `json:"eliminated"`
+			Comment    string                         `json:"comment"`
+			By         string                         `json:"by"`
+			Escalate   bool                           `json:"escalate"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
@@ -362,13 +362,13 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			by = "agent:mcp"
 		}
 		item, err := s.store.SubmitFeedback(args.ID, core.Feedback{
-			Decision:        core.ItemStatus(args.Decision),
-			AnsweredBy:      by,
-			Winner:          args.Winner,
-			SelectedOptions: args.SelectedOptions,
-			Starred:         args.Starred,
-			Eliminated:      args.Eliminated,
-			Comment:         args.Comment,
+			Decision:   core.ItemStatus(args.Decision),
+			AnsweredBy: by,
+			Winner:     args.Winner,
+			Answers:    args.Answers,
+			Starred:    args.Starred,
+			Eliminated: args.Eliminated,
+			Comment:    args.Comment,
 		})
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -787,15 +787,15 @@ func mcpToolDefinitions() []map[string]any {
 				"type":     "object",
 				"required": []string{"id"},
 				"properties": map[string]any{
-					"id":               map[string]any{"type": "string"},
-					"decision":         map[string]any{"type": "string", "enum": []string{"approved", "changes_requested", "answered", "dismissed"}},
-					"winner":           map[string]any{"type": "string"},
-					"selected_options": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"starred":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"eliminated":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"comment":          map[string]any{"type": "string"},
-					"by":               map[string]any{"type": "string"},
-					"escalate":         map[string]any{"type": "boolean"},
+					"id":         map[string]any{"type": "string"},
+					"decision":   map[string]any{"type": "string", "enum": []string{"approved", "changes_requested", "answered", "dismissed"}},
+					"winner":     map[string]any{"type": "string"},
+					"answers":    map[string]any{"type": "object", "description": "结构化题目回答映射：{ \"<q_id>\": { \"selected\": [...], \"note\": \"...\" } }"},
+					"starred":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"eliminated": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"comment":    map[string]any{"type": "string"},
+					"by":         map[string]any{"type": "string"},
+					"escalate":   map[string]any{"type": "boolean"},
 				},
 			},
 		},

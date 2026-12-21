@@ -59,7 +59,6 @@ import type {
   WorkspaceTaskNode,
   WorkspaceTelemetryEvent,
 } from '../lib/types'
-import { loadPersistedViewState, savePersistedViewState } from '../lib/viewState'
 import {
   type ActiveFilterChip,
   BUILTIN_WORKSPACES_ID,
@@ -250,10 +249,9 @@ export function WorkspaceView({
   const [partitionStates, setPartitionStates] = useState<
     Record<WorkspacePartition, PartitionViewState>
   >(() => {
-    const legacySelected = loadPersistedViewState().selectedWorkspaceId ?? ''
     const builtinSeed = initialPersisted.partitions.builtin.selectedWorkspaceId
-    const localSeed = initialPersisted.partitions.local.selectedWorkspaceId || legacySelected
-    const externalSeed = initialPersisted.partitions.external.selectedWorkspaceId || legacySelected
+    const localSeed = initialPersisted.partitions.local.selectedWorkspaceId
+    const externalSeed = initialPersisted.partitions.external.selectedWorkspaceId
     return {
       builtin: {
         ...initialPersisted.partitions.builtin,
@@ -495,12 +493,6 @@ export function WorkspaceView({
       }
     })
   }, [workspaces])
-
-  useEffect(() => {
-    if (selectedWsId) {
-      savePersistedViewState({ selectedWorkspaceId: selectedWsId })
-    }
-  }, [selectedWsId])
 
   const closeDrawer = useCallback(() => {
     setDrawerCtx(null)

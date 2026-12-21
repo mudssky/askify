@@ -548,7 +548,15 @@
     "shortcutsHint": "+/- Zoom · 0 Fit · 1 Actual · R Rotate · H Flip"
   },
   "datePicker": {
-    "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    "weekdays": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun"
+    ],
     "monthYear": "{{year}}-{{month}}",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
@@ -577,46 +585,6 @@
     "endDate": "End date",
     "resetAllTime": "Reset to all time",
     "applyRange": "Apply range"
-  },
-  "popupView": {
-    "level": {
-      "success": "Done",
-      "warn": "Alert",
-      "error": "Error",
-      "info": "Notice"
-    },
-    "kind": {
-      "ask": "Ask",
-      "prototype": "Prototype",
-      "markdown": "Report",
-      "visual": "Visual",
-      "default": "Review"
-    },
-    "defaultTitle": "askify Notification",
-    "testPreviewSelected": "Test receipt preview: selected \"{{label}}\"",
-    "repliedSelected": "Replied \"{{label}}\"",
-    "submitFailed": "Failed to submit receipt",
-    "dragTitle": "Hold to drag popup",
-    "testPopup": "Test Popup",
-    "testAsk": "Test Ask",
-    "urgent": "Urgent",
-    "closeTitle": "Close (Esc)",
-    "closeAria": "Close popup",
-    "loading": "Loading notification…",
-    "testPreviewAutoClose": "Test preview won't be queued; closing shortly",
-    "agentResumedAutoClose": "Agent resumed; closing shortly",
-    "recommended": "Recommended",
-    "submitting": "Sending…",
-    "alreadyHandled": "Item already handled ({{status}})",
-    "countdownPaused": "Auto-close paused",
-    "autoCloseIn": "Closes in {{seconds}}s",
-    "openLink": "Open link",
-    "gotIt": "Got it",
-    "quickReplyPreviewHint": "Click an option or press 1–{{count}} to test",
-    "openMainWithNote": "Open in main (add note)",
-    "closePreview": "Close preview",
-    "later": "Later",
-    "openMainReview": "Review in main"
   },
   "compare": {
     "starTitle": "Star candidate",
@@ -1189,8 +1157,6 @@
       "statusRemoteConnected": "Remote Connected",
       "statusDisconnected": "Disconnected",
       "refreshStatus": "Refresh",
-      "legacyTitle": "Older desktop shell detected (UI is served live from the remote control plane)",
-      "legacyDesc": "Per-scene 9-grid popup placement, live cache limit tuning, flicker-free popups, and one-click auto-update require replacing and restarting the desktop app once. After that, you can use \"Update & Restart\" below.",
       "updateTitle": "Desktop App Update",
       "latestBuild": "latest build",
       "updateFoundNew": "New {{version}}",
@@ -2030,7 +1996,6 @@
   },
   "app": {
     "loadingModule": "Loading module…",
-    "loadingNotification": "Loading notification…",
     "errConnectControlPlane": "Unable to connect to askify control plane",
     "errSubmitFeedback": "Failed to submit feedback",
     "toastCopiedRemoteLink": "Copied shareable remote Web link",

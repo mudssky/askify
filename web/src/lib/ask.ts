@@ -262,12 +262,6 @@ export function initAskSessionState(item: Item): {
           }
         }
       }
-    } else if (questions.length > 0) {
-      answers[questions[0].id] = {
-        selected: [...(fb.selected_options ?? [])],
-        note: fb.comment ?? '',
-        attachments: [...(fb.attachments ?? [])],
-      }
     }
   } else if (item.draft) {
     if (item.draft.answers) {
@@ -371,7 +365,7 @@ export function buildAskDraftPayload(
 }
 
 /**
- * 构造同时兼容旧版单题（selected_options + comment + attachments）与新版多题连问（answers）的结构化回执。
+ * 构造 Ask 卡片的结构化回执：逐题选项/备注/附件统一保存在 answers 中，不再冗余复制到顶层字段。
  */
 export function buildAskFeedbackPayload(
   questions: AskQuestion[],
@@ -380,8 +374,6 @@ export function buildAskFeedbackPayload(
   extraComment?: string,
 ): Feedback {
   const normalizedAnswers: Record<string, QuestionAnswer> = {}
-  const noteLines: string[] = []
-  const allAttachments: MediaAsset[] = []
 
   for (const q of questions) {
     const a = answers[q.id] ?? { selected: [], note: '', attachments: [] }
@@ -392,28 +384,41 @@ export function buildAskFeedbackPayload(
       ...(trimmedNote ? { note: trimmedNote } : {}),
       ...(atts.length > 0 ? { attachments: [...atts] } : {}),
     }
-    if (trimmedNote) {
-      noteLines.push(questions.length > 1 ? `[${q.header || q.id}] ${trimmedNote}` : trimmedNote)
-    }
-    if (atts.length > 0) {
-      allAttachments.push(...atts)
-    }
   }
 
-  const firstQ = questions[0]
-  const firstAns = firstQ ? answers[firstQ.id] : undefined
-  const mergedComment = [extraComment?.trim(), ...noteLines].filter(Boolean).join('\n')
+  const trimmedExtra = extraComment?.trim()
 
   return {
     decision,
     answered_by: 'human',
-    ...(firstAns && firstAns.selected.length > 0
-      ? { selected_options: [...firstAns.selected] }
-      : {}),
     ...(questions.length > 0 ? { answers: normalizedAnswers } : {}),
-    ...(allAttachments.length > 0 ? { attachments: allAttachments } : {}),
-    ...(mergedComment ? { comment: mergedComment } : {}),
+    ...(trimmedExtra ? { comment: trimmedExtra } : {}),
   }
+}
+
+/**
+ * 提取回执的单行摘要文本：整合顶层 comment（如产物评审批注或默认回执说明）与 Ask 逐题 note，
+ * 避免 Ask 回执把 note 重复写入 comment 后在历史列表或关联任务区显示为空。
+ */
+export function formatFeedbackSummary(fb: Feedback | undefined): string {
+  if (!fb) {
+    return ''
+  }
+  const parts: string[] = []
+  const topComment = fb.comment?.trim()
+  if (topComment) {
+    parts.push(topComment)
+  }
+  if (fb.answers) {
+    const entries = Object.entries(fb.answers)
+    for (const [qId, ans] of entries) {
+      const note = ans?.note?.trim()
+      if (note) {
+        parts.push(entries.length > 1 ? `[${qId}] ${note}` : note)
+      }
+    }
+  }
+  return parts.join(' · ')
 }
 
 /**

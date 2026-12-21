@@ -177,7 +177,6 @@ export interface Feedback {
   decision: Exclude<ItemStatus, 'pending'>
   answered_by?: string
   winner?: string
-  selected_options?: string[]
   answers?: Record<string, QuestionAnswer>
   attachments?: MediaAsset[]
   starred?: string[]
@@ -817,7 +816,6 @@ export interface DesktopStatus {
   notify_enabled: boolean
   close_to_tray: boolean
   popup_mode: DesktopPopupMode
-  popup_position: DesktopPopupPosition
   ask_popup_position?: DesktopPopupPosition
   notify_popup_position?: DesktopPopupPosition
   theme?: ThemeName

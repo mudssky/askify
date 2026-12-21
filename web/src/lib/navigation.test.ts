@@ -96,7 +96,8 @@ describe('navigation route & history helpers', () => {
       notify_enabled: true,
       close_to_tray: true,
       popup_mode: 'background',
-      popup_position: 'top-right',
+      ask_popup_position: 'center',
+      notify_popup_position: 'top-right',
     } as DesktopStatus
 
     const mapped = resolvePublicWebUrl(

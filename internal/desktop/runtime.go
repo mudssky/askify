@@ -70,7 +70,6 @@ type Snapshot struct {
 	NotifyEnabled        bool                              `json:"notify_enabled"`
 	CloseToTray          bool                              `json:"close_to_tray"`
 	PopupMode            core.DesktopPopupMode             `json:"popup_mode"`
-	PopupPosition        core.DesktopPopupPosition         `json:"popup_position"`
 	AskPopupPosition     core.DesktopPopupPosition         `json:"ask_popup_position"`
 	NotifyPopupPosition  core.DesktopPopupPosition         `json:"notify_popup_position"`
 	Theme                core.DesktopTheme                 `json:"theme"`
@@ -94,7 +93,6 @@ type PrefsPatch struct {
 	NotifyEnabled        *bool                             `json:"notify_enabled,omitempty"`
 	CloseToTray          *bool                             `json:"close_to_tray,omitempty"`
 	PopupMode            *core.DesktopPopupMode            `json:"popup_mode,omitempty"`
-	PopupPosition        *core.DesktopPopupPosition        `json:"popup_position,omitempty"`
 	AskPopupPosition     *core.DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
 	NotifyPopupPosition  *core.DesktopPopupPosition        `json:"notify_popup_position,omitempty"`
 	CacheMaxMB           *int                              `json:"cache_max_mb,omitempty"`
@@ -472,11 +470,6 @@ func (c *Controller) PopupMode() core.DesktopPopupMode {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.cfg.Desktop.EffectivePopupMode()
-}
-
-// PopupPosition 保留向后兼容，返回单向通知浮窗的停靠区域。
-func (c *Controller) PopupPosition() core.DesktopPopupPosition {
-	return c.NotifyPopupPosition()
 }
 
 // AskPopupPosition 返回提问与待审条目置顶浮窗的屏幕区域。
@@ -898,7 +891,6 @@ func (c *Controller) Snapshot() Snapshot {
 		NotifyEnabled:        c.cfg.Desktop.EffectiveNotifyEnabled(),
 		CloseToTray:          c.cfg.Desktop.EffectiveCloseToTray(),
 		PopupMode:            c.cfg.Desktop.EffectivePopupMode(),
-		PopupPosition:        c.cfg.Desktop.EffectiveNotifyPopupPosition(),
 		AskPopupPosition:     c.cfg.Desktop.EffectiveAskPopupPosition(),
 		NotifyPopupPosition:  c.cfg.Desktop.EffectiveNotifyPopupPosition(),
 		Theme:                c.cfg.Desktop.EffectiveTheme(),
@@ -983,13 +975,6 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 		}
 		patch.PopupMode = &m
 	}
-	if patch.PopupPosition != nil {
-		p := core.DesktopPopupPosition(strings.ToLower(strings.TrimSpace(string(*patch.PopupPosition))))
-		if !p.IsValid() {
-			return fmt.Errorf("无效的 popup_position: %q", *patch.PopupPosition)
-		}
-		patch.PopupPosition = &p
-	}
 	if patch.AskPopupPosition != nil {
 		p := core.DesktopPopupPosition(strings.ToLower(strings.TrimSpace(string(*patch.AskPopupPosition))))
 		if !p.IsValid() {
@@ -1047,18 +1032,11 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 	if patch.PopupMode != nil {
 		c.cfg.Desktop.PopupMode = *patch.PopupMode
 	}
-	if patch.PopupPosition != nil {
-		c.cfg.Desktop.PopupPosition = *patch.PopupPosition
-		if patch.NotifyPopupPosition == nil {
-			c.cfg.Desktop.NotifyPopupPosition = *patch.PopupPosition
-		}
-	}
 	if patch.AskPopupPosition != nil {
 		c.cfg.Desktop.AskPopupPosition = *patch.AskPopupPosition
 	}
 	if patch.NotifyPopupPosition != nil {
 		c.cfg.Desktop.NotifyPopupPosition = *patch.NotifyPopupPosition
-		c.cfg.Desktop.PopupPosition = *patch.NotifyPopupPosition
 	}
 	var nextCacheBytes int64
 	if patch.CacheMaxMB != nil {
@@ -1090,7 +1068,6 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 		fileCfg.Desktop.NotifyEnabled = cfgSnapshot.Desktop.NotifyEnabled
 		fileCfg.Desktop.CloseToTray = cfgSnapshot.Desktop.CloseToTray
 		fileCfg.Desktop.PopupMode = cfgSnapshot.Desktop.PopupMode
-		fileCfg.Desktop.PopupPosition = cfgSnapshot.Desktop.PopupPosition
 		fileCfg.Desktop.AskPopupPosition = cfgSnapshot.Desktop.AskPopupPosition
 		fileCfg.Desktop.NotifyPopupPosition = cfgSnapshot.Desktop.NotifyPopupPosition
 		fileCfg.Desktop.CacheMaxMB = cfgSnapshot.Desktop.CacheMaxMB

@@ -1493,12 +1493,19 @@ func runReply(args []string, ioSet cliIO) error {
 		}
 	}
 
+	var answers map[string]core.QuestionAnswer
+	if len(optionsFlag) > 0 {
+		answers = map[string]core.QuestionAnswer{
+			"q1": {Selected: optionsFlag},
+		}
+	}
+
 	updated, err := client.submitFeedback(ctx, id, core.Feedback{
-		Decision:        decision,
-		AnsweredBy:      byFlag,
-		Winner:          winnerFlag,
-		SelectedOptions: optionsFlag,
-		Comment:         commentFlag,
+		Decision:   decision,
+		AnsweredBy: byFlag,
+		Winner:     winnerFlag,
+		Answers:    answers,
+		Comment:    commentFlag,
 	})
 	if err != nil {
 		return err

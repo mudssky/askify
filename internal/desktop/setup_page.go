@@ -586,7 +586,7 @@ func renderSetupPage(initial Snapshot) string {
       document.getElementById('trayToggle').checked = !!snap.close_to_tray;
       document.getElementById('popupModeSelect').value = snap.popup_mode || 'background';
       document.getElementById('askPopupPosSelect').value = snap.ask_popup_position || 'center';
-      document.getElementById('notifyPopupPosSelect').value = snap.notify_popup_position || snap.popup_position || 'top-right';
+      document.getElementById('notifyPopupPosSelect').value = snap.notify_popup_position || 'top-right';
       syncWindowBar(snap);
     }
 

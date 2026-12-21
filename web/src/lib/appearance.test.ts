@@ -13,32 +13,27 @@ import {
 } from './appearance'
 
 describe('appearance preferences helpers', () => {
-  it('migrates legacy theme key and sanitizes invalid persisted values', () => {
-    const migrated = normalizeAppearanceSettings(null, 'darkroom')
-    expect(migrated.themeMode).toBe('darkroom')
-    expect(migrated.fontScale).toBe(100)
-    expect(migrated.density).toBe('comfortable')
+  it('normalizes appearance settings and sanitizes invalid persisted values', () => {
+    const empty = normalizeAppearanceSettings(null)
+    expect(empty).toEqual(DEFAULT_APPEARANCE_SETTINGS)
 
-    const parsed = normalizeAppearanceSettings(
-      {
-        themeMode: 'system',
-        systemLightTheme: 'sepia',
-        accentPreset: 'moss',
-        density: 'compact',
-        motion: 'reduced',
-        fontScale: 110,
-        uiFontPreset: 'custom',
-        customUiFont: '  LXGW WenKai; color:red "bad"  ',
-        monoFontPreset: 'jetbrains',
-        markdownFontSize: 16,
-        markdownLineHeight: 'relaxed',
-        markdownWidth: 'readable',
-        markdownCodeWrap: true,
-        defaultNavState: 'expanded',
-        defaultCanvasTone: 'checker',
-      },
-      'sheet',
-    )
+    const parsed = normalizeAppearanceSettings({
+      themeMode: 'system',
+      systemLightTheme: 'sepia',
+      accentPreset: 'moss',
+      density: 'compact',
+      motion: 'reduced',
+      fontScale: 110,
+      uiFontPreset: 'custom',
+      customUiFont: '  LXGW WenKai; color:red "bad"  ',
+      monoFontPreset: 'jetbrains',
+      markdownFontSize: 16,
+      markdownLineHeight: 'relaxed',
+      markdownWidth: 'readable',
+      markdownCodeWrap: true,
+      defaultNavState: 'expanded',
+      defaultCanvasTone: 'checker',
+    })
 
     expect(parsed.themeMode).toBe('system')
     expect(parsed.systemLightTheme).toBe('sepia')

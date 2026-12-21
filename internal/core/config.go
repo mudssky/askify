@@ -171,7 +171,6 @@ type DesktopConfig struct {
 	NotifyEnabled        *bool                       `json:"notify_enabled,omitempty"`
 	CloseToTray          *bool                       `json:"close_to_tray,omitempty"`
 	PopupMode            DesktopPopupMode            `json:"popup_mode,omitempty"`
-	PopupPosition        DesktopPopupPosition        `json:"popup_position,omitempty"`
 	AskPopupPosition     DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
 	NotifyPopupPosition  DesktopPopupPosition        `json:"notify_popup_position,omitempty"`
 	Theme                DesktopTheme                `json:"theme,omitempty"`
@@ -246,20 +245,12 @@ func (d DesktopConfig) EffectiveAskPopupPosition() DesktopPopupPosition {
 	return PopupPosCenter
 }
 
-// EffectiveNotifyPopupPosition 返回单向通知的弹窗位置（兼容旧字段 popup_position；未配置时贴合系统习惯）。
+// EffectiveNotifyPopupPosition 返回单向通知的弹窗位置（未配置时贴合系统习惯）。
 func (d DesktopConfig) EffectiveNotifyPopupPosition() DesktopPopupPosition {
 	if d.NotifyPopupPosition.IsValid() {
 		return d.NotifyPopupPosition
 	}
-	if d.PopupPosition.IsValid() {
-		return d.PopupPosition
-	}
 	return DefaultNotifyPopupPosition()
-}
-
-// EffectivePopupPosition 保留向后兼容，返回当前生效的单向通知弹窗位置。
-func (d DesktopConfig) EffectivePopupPosition() DesktopPopupPosition {
-	return d.EffectiveNotifyPopupPosition()
 }
 
 func (d DesktopConfig) EffectiveCacheMaxMB() int {
@@ -338,7 +329,6 @@ func DefaultDesktopConfig() DesktopConfig {
 		NotifyEnabled:        &notify,
 		CloseToTray:          &closeToTray,
 		PopupMode:            PopupModeBackground,
-		PopupPosition:        notifyPos,
 		AskPopupPosition:     PopupPosCenter,
 		NotifyPopupPosition:  notifyPos,
 		Theme:                DesktopThemeSheet,
@@ -652,9 +642,6 @@ func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
 	}
 	if src.PopupMode.IsValid() {
 		dst.PopupMode = src.PopupMode
-	}
-	if src.PopupPosition.IsValid() {
-		dst.PopupPosition = src.PopupPosition
 	}
 	if src.AskPopupPosition.IsValid() {
 		dst.AskPopupPosition = src.AskPopupPosition

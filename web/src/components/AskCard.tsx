@@ -428,7 +428,15 @@ export function AskCard({
         if (options.length > 0) {
           e.preventDefault()
           pauseTimeoutOnInteract()
-          setFocusedOptIndex((prev) => stepOptionFocusIndex(prev, 1, options.length))
+          const nextIdx = stepOptionFocusIndex(focusedOptIndex, 1, options.length)
+          setFocusedOptIndex(nextIdx)
+          if (!activeQ.multi_select && options[nextIdx]) {
+            const nextKey = options[nextIdx].key
+            setAnswers((prev) => {
+              const cur = prev[activeQ.id] ?? { selected: [], note: '', attachments: [] }
+              return { ...prev, [activeQ.id]: { ...cur, selected: [nextKey] } }
+            })
+          }
         }
         return
       }
@@ -437,7 +445,15 @@ export function AskCard({
         if (options.length > 0) {
           e.preventDefault()
           pauseTimeoutOnInteract()
-          setFocusedOptIndex((prev) => stepOptionFocusIndex(prev, -1, options.length))
+          const nextIdx = stepOptionFocusIndex(focusedOptIndex, -1, options.length)
+          setFocusedOptIndex(nextIdx)
+          if (!activeQ.multi_select && options[nextIdx]) {
+            const nextKey = options[nextIdx].key
+            setAnswers((prev) => {
+              const cur = prev[activeQ.id] ?? { selected: [], note: '', attachments: [] }
+              return { ...prev, [activeQ.id]: { ...cur, selected: [nextKey] } }
+            })
+          }
         }
         return
       }
@@ -985,11 +1001,14 @@ export function AskCard({
                           ? t('askCard.optionShortcutTitle', { num: shortcutNum })
                           : undefined
                       }
-                      className="flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default"
+                      className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default ${
+                        picked
+                          ? 'border-[var(--askify-accent)] bg-[var(--askify-accent-soft)]'
+                          : focused
+                            ? 'border-[var(--askify-accent)] bg-[var(--askify-surface)] hover:enabled:bg-[var(--askify-raised)]'
+                            : 'border-[var(--askify-border)] bg-[var(--askify-surface)] hover:enabled:border-[var(--askify-control)] hover:enabled:bg-[var(--askify-raised)]'
+                      }`}
                       style={{
-                        background: picked ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
-                        borderColor:
-                          picked || focused ? 'var(--askify-accent)' : 'var(--askify-border)',
                         boxShadow: focused ? 'inset 3px 0 0 var(--askify-accent)' : undefined,
                       }}
                     >

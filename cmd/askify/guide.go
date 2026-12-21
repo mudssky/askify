@@ -28,12 +28,12 @@ const guideOverview = `askify (askify) Agent 极简操作卡（统一以 askify 
 4. 异步并行 & 免输 ID 回收：
    发问加 --no-wait（可配 --auto-timeout 3m），立刻把 askify wait 挂进后台任务，主线程先做别的活；
    或用 askify collect 非阻塞一次性拉取本会话未消费回执。
-   （单向提醒 askify notify 与旧版 askify push 均保留兼容，按需使用）
+   （单向提醒使用 askify notify，静态审阅可用 askify push）
 
 回执 JSON 关键字段：
 - decision: answered | approved | changes_requested | discuss（回到对话聊聊，暂停动工！）| timeout_auto（超时按推荐项自动放行）| dismissed
-- answers: 多题结构化回执 { "<q_id>": { "selected": [...], "note": "..." } }
-- selected_options / comment / winner: 兼容单题与比选回执
+- answers: 结构化题目回执 { "<q_id>": { "selected": [...], "note": "..." } }
+- winner / comment: 比选胜出项与可选总评备注
 
 按主题细查：askify guide ask | push | artifact | notify | wait | snippet`
 
@@ -85,7 +85,7 @@ const guideAsk = `askify ask — 统一提问、连问与异构富媒体验收�
 
 4. 回执读取：
   - decision == "discuss"：用户点击了「回到对话聊聊」，说明选项都不合适或理解偏了，请暂停动工、回到聊天窗口澄清！
-  - decision == "timeout_auto"：超时无人响应，服务端已按推荐项自动填入 answers/selected_options，可直接按结论推进。`
+  - decision == "timeout_auto"：超时无人响应，服务端已按推荐项自动填入 answers，可直接按结论推进。`
 
 const guidePush = `askify push — 推送截图、HTML 原型目录、Markdown 报告或 URL 供用户审阅
 

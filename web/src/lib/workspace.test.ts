@@ -17,7 +17,7 @@ import {
   extractTaskRepos,
   filterRoadmaps,
   filterTasksMulti,
-  filterTaskTree,
+  filterTaskTreeMulti,
   flattenTaskTree,
   formatBytesCompact,
   getSpecUniqueKey,
@@ -80,7 +80,7 @@ describe('workspace observer helpers', () => {
       },
     ]
 
-    const filtered = filterTaskTree(tree, 'all', 'spec')
+    const filtered = filterTaskTreeMulti(tree, { ...DEFAULT_TASK_FILTER, query: 'spec' })
     expect(filtered).toHaveLength(1)
     expect(filtered[0].id).toBe('parent')
     expect(filtered[0].children?.map((c) => c.id)).toEqual(['child-a'])
@@ -473,40 +473,8 @@ describe('workspace observer helpers', () => {
     expect(isSafeExternalUrl(tasks[2].external_url)).toBe(false)
   })
 
-  it('normalizes persisted workspace filters per partition and migrates legacy flat format', () => {
-    // 1. Legacy flat v1 format migrates into partitions.local while keeping external clean
-    const migrated = normalizePersistedWorkspaceFilters({
-      subTab: 'tasks',
-      taskScope: 'archived',
-      taskLayout: 'list',
-      archiveMonth: '2026-12',
-      specTab: 'zombie',
-      specQuery: 'api',
-      taskFilter: {
-        query: 'workorder',
-        sources: ['gitlab', 'gitlab'],
-        statuses: ['in_progress'],
-        priorities: ['P0', 'P1'],
-        labels: ['bug'],
-        assignees: ['alice'],
-        timeField: 'created_at',
-        timePreset: '30d',
-        since: '',
-        until: '',
-        sort: 'priority',
-      },
-    })
-    expect(migrated.activePartition).toBe('local')
-    expect(migrated.partitions.local.taskScope).toBe('archived')
-    expect(migrated.partitions.local.taskLayout).toBe('list')
-    expect(migrated.partitions.local.archiveMonth).toBe('2026-12')
-    expect(migrated.partitions.local.taskFilter.sources).toEqual(['gitlab'])
-    expect(migrated.partitions.local.taskFilter.timePreset).toBe('30d')
-    expect(migrated.partitions.local.taskFilter.sort).toBe('priority')
-    expect(migrated.partitions.external.taskScope).toBe('active')
-    expect(migrated.partitions.external.taskFilter.query).toBe('')
-
-    // 2. V2 partitioned format preserves local & external independently
+  it('normalizes persisted workspace filters per partition and resets invalid payloads', () => {
+    // 1. Partitioned format preserves local & external independently
     const partitioned = normalizePersistedWorkspaceFilters({
       activePartition: 'external',
       subTab: 'specs',
@@ -539,7 +507,9 @@ describe('workspace observer helpers', () => {
     const fallback = normalizePersistedWorkspaceFilters({
       activePartition: 'bad',
       subTab: 'invalid',
-      taskFilter: { timeField: 'bad', timePreset: 'bad', sort: 'bad' },
+      partitions: {
+        local: { taskFilter: { timeField: 'bad', timePreset: 'bad', sort: 'bad' } },
+      },
     })
     expect(fallback.activePartition).toBe('local')
     expect(fallback.subTab).toBe('tasks')

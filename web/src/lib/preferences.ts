@@ -1,8 +1,4 @@
-import {
-  APPEARANCE_STORAGE_KEY,
-  LEGACY_THEME_STORAGE_KEY,
-  normalizeAppearanceSettings,
-} from './appearance'
+import { APPEARANCE_STORAGE_KEY, normalizeAppearanceSettings } from './appearance'
 import { storageKey } from './brand'
 import { normalizeSoundSettings, type SoundSettings } from './sound'
 import type {
@@ -151,7 +147,6 @@ export function hasLocalBootstrapPreferences(): boolean {
   try {
     return Boolean(
       window.localStorage.getItem(APPEARANCE_STORAGE_KEY) ||
-        window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY) ||
         window.localStorage.getItem(SOUND_STORAGE_KEY) ||
         window.localStorage.getItem(SHORTCUT_STORAGE_KEY) ||
         window.localStorage.getItem(LANGUAGE_KEY),

@@ -548,7 +548,15 @@
     "shortcutsHint": "+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转"
   },
   "datePicker": {
-    "weekdays": ["一", "二", "三", "四", "五", "六", "日"],
+    "weekdays": [
+      "一",
+      "二",
+      "三",
+      "四",
+      "五",
+      "六",
+      "日"
+    ],
     "monthYear": "{{year}} 年 {{month}} 月",
     "prevMonth": "上个月",
     "nextMonth": "下个月",
@@ -577,46 +585,6 @@
     "endDate": "结束日期",
     "resetAllTime": "恢复全部时间",
     "applyRange": "应用区间"
-  },
-  "popupView": {
-    "level": {
-      "success": "完成",
-      "warn": "提醒",
-      "error": "告警",
-      "info": "通知"
-    },
-    "kind": {
-      "ask": "ASK 提问",
-      "prototype": "原型预览",
-      "markdown": "报告审阅",
-      "visual": "视觉对比",
-      "default": "待审推送"
-    },
-    "defaultTitle": "askify 通知",
-    "testPreviewSelected": "测试回执预览：已选择「{{label}}」",
-    "repliedSelected": "已回复「{{label}}」",
-    "submitFailed": "提交回执失败",
-    "dragTitle": "按住拖动弹窗位置",
-    "testPopup": "测试弹窗",
-    "testAsk": "测试提问",
-    "urgent": "紧急",
-    "closeTitle": "关闭（Esc）",
-    "closeAria": "关闭弹窗",
-    "loading": "正在载入通知…",
-    "testPreviewAutoClose": "测试预览不写入队列，浮窗即将自动收起",
-    "agentResumedAutoClose": "已唤醒对应 Agent，浮窗即将自动收起",
-    "recommended": "推荐",
-    "submitting": "提交中…",
-    "alreadyHandled": "该条目已处理（{{status}}）",
-    "countdownPaused": "已暂停倒计时",
-    "autoCloseIn": "{{seconds}}s 后自动收起",
-    "openLink": "查看链接",
-    "gotIt": "知道了",
-    "quickReplyPreviewHint": "点击选项或按数字键 1–{{count}} 预览快答",
-    "openMainWithNote": "主窗展开（可写批注）",
-    "closePreview": "关闭预览",
-    "later": "稍后",
-    "openMainReview": "打开主窗审阅"
   },
   "compare": {
     "starTitle": "标星候选",
@@ -1189,8 +1157,6 @@
       "statusRemoteConnected": "远端已连接",
       "statusDisconnected": "未连接",
       "refreshStatus": "刷新状态",
-      "legacyTitle": "检测到本机运行的桌面端程序版本较旧（当前界面由远端控制面实时下发）",
-      "legacyDesc": "九宫格分场景定位、缓存上限热调整、无黑屏弹窗与一键自动更新需要替换并重启一次最新版桌面程序；替换这一次后，以后即可直接点击下方「一键更新并重启」。",
       "updateTitle": "桌面端程序更新",
       "latestBuild": "最新构建",
       "updateFoundNew": "发现新版 {{version}}",
@@ -2030,7 +1996,6 @@
   },
   "app": {
     "loadingModule": "正在加载模块…",
-    "loadingNotification": "正在载入通知…",
     "errConnectControlPlane": "无法连接 askify 控制面",
     "errSubmitFeedback": "提交反馈失败",
     "toastCopiedRemoteLink": "已复制远端可分享 Web 链接",

@@ -206,7 +206,7 @@ type AskOption struct {
 	Previews    []MediaAsset `json:"previews,omitempty"`
 }
 
-// AskSpec 描述提问确认卡的交互约束，同时兼容旧单题与结构化连问、异构富媒体及异步超时自动放行。
+// AskSpec 描述提问确认卡的结构化连问、异构富媒体及异步超时自动放行约束。
 type AskSpec struct {
 	Options        []AskOption   `json:"options,omitempty"`
 	MultiSelect    bool          `json:"multi_select,omitempty"`
@@ -237,16 +237,15 @@ type AskDraft struct {
 
 // Feedback 表示人、全自动规则、超时自动兜底或主 Agent 提交的结构化回执。
 type Feedback struct {
-	Decision        ItemStatus                `json:"decision"`
-	AnsweredBy      string                    `json:"answered_by"`
-	Winner          string                    `json:"winner,omitempty"`
-	SelectedOptions []string                  `json:"selected_options,omitempty"`
-	Answers         map[string]QuestionAnswer `json:"answers,omitempty"`
-	Attachments     []MediaAsset              `json:"attachments,omitempty"`
-	Starred         []string                  `json:"starred,omitempty"`
-	Eliminated      []string                  `json:"eliminated,omitempty"`
-	Comment         string                    `json:"comment,omitempty"`
-	DecidedAt       time.Time                 `json:"decided_at"`
+	Decision    ItemStatus                `json:"decision"`
+	AnsweredBy  string                    `json:"answered_by"`
+	Winner      string                    `json:"winner,omitempty"`
+	Answers     map[string]QuestionAnswer `json:"answers,omitempty"`
+	Attachments []MediaAsset              `json:"attachments,omitempty"`
+	Starred     []string                  `json:"starred,omitempty"`
+	Eliminated  []string                  `json:"eliminated,omitempty"`
+	Comment     string                    `json:"comment,omitempty"`
+	DecidedAt   time.Time                 `json:"decided_at"`
 }
 
 // SessionTurn 表示从编码 Agent 会话日志中摘取的单轮对话上下文。
@@ -323,9 +322,6 @@ func (it *Item) Clone() *Item {
 	}
 	if it.Feedback != nil {
 		fbCopy := *it.Feedback
-		if it.Feedback.SelectedOptions != nil {
-			fbCopy.SelectedOptions = append([]string(nil), it.Feedback.SelectedOptions...)
-		}
 		if it.Feedback.Answers != nil {
 			fbCopy.Answers = cloneQuestionAnswers(it.Feedback.Answers)
 		}

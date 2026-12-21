@@ -95,10 +95,9 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 
 		w, h := popupDimensions(ev)
 		x, y := pc.computePosition(ev, w, h)
-		// 优先加载零 React 的独立超轻量入口 /popup.html；若对接旧版远端（无该文件），
-		// 远端 SPA fallback 返回 index.html 时仍可借由 ?popup=1 优雅回退至旧版 PopupView。
+		// 加载零 React 的独立超轻量弹窗入口 /popup.html
 		targetURL := fmt.Sprintf(
-			"%s/popup.html?popup=1&kind=%s&id=%s&ts=%d",
+			"%s/popup.html?kind=%s&id=%s&ts=%d",
 			gw,
 			url.QueryEscape(string(ev.Kind)),
 			url.QueryEscape(ev.ID),

@@ -316,7 +316,7 @@ func TestSSERealtimeAndWaitEndpoint(t *testing.T) {
 	fbResp, err := http.Post(
 		ts.URL+"/api/items/"+created.ID+"/feedback",
 		"application/json",
-		strings.NewReader(`{"decision":"answered","selected_options":["a"],"comment":"就按方案 A"}`),
+		strings.NewReader(`{"decision":"answered","answers":{"q1":{"selected":["a"],"note":"就按方案 A"}},"comment":"就按方案 A"}`),
 	)
 	if err != nil || fbResp.StatusCode != http.StatusOK {
 		t.Fatalf("submit feedback failed: err=%v status=%v", err, fbResp)

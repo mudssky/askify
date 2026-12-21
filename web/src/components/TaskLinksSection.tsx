@@ -13,6 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { fetchTaskLinks, updateArtifact } from '../lib/api'
 import { buildCrossArtifactCompareItem } from '../lib/artifacts'
+import { formatFeedbackSummary } from '../lib/ask'
 import { emitToast } from '../lib/clipboard'
 import type { ArtifactEntry, TaskLinksResult, WorkspaceTaskNode } from '../lib/types'
 
@@ -216,14 +217,17 @@ export function TaskLinksSection({
                           {it.title}
                         </span>
                       </div>
-                      {it.feedback?.comment && (
-                        <p
-                          className="line-clamp-2 text-[0.75rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {it.feedback.comment}
-                        </p>
-                      )}
+                      {(() => {
+                        const summary = formatFeedbackSummary(it.feedback)
+                        return summary ? (
+                          <p
+                            className="line-clamp-2 text-[0.75rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {summary}
+                          </p>
+                        ) : null
+                      })()}
                     </div>
                     {onJumpToItem && (
                       <button

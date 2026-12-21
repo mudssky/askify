@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -157,22 +156,10 @@ func (s *Store) StoragePath() string {
 	return s.repo.Location()
 }
 
-func (s *Store) loadInitial(dataDir string) error {
+func (s *Store) loadInitial(_ string) error {
 	loaded, err := s.repo.LoadAll()
 	if err != nil {
 		return err
-	}
-	// 若数据库为空且存在早期版本的 items.jsonl，自动做一次平滑迁入。
-	if len(loaded) == 0 && dataDir != "" {
-		legacyPath := filepath.Join(dataDir, "items.jsonl")
-		if legacyItems, importErr := readLegacyJSONL(legacyPath); importErr == nil && len(legacyItems) > 0 {
-			for _, it := range legacyItems {
-				if err := s.repo.UpsertItem(it); err != nil {
-					return fmt.Errorf("migrate legacy item %s: %w", it.ID, err)
-				}
-				loaded = append(loaded, it)
-			}
-		}
 	}
 
 	for _, item := range loaded {
@@ -191,39 +178,6 @@ func (s *Store) loadInitial(dataDir string) error {
 		s.trackArtifactIDSequence(cp.ID)
 	}
 	return nil
-}
-
-func readLegacyJSONL(path string) ([]*Item, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
-	byID := make(map[string]*Item)
-	var order []string
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var item Item
-		if json.Unmarshal([]byte(line), &item) != nil || item.ID == "" {
-			continue
-		}
-		if _, exists := byID[item.ID]; !exists {
-			order = append(order, item.ID)
-		}
-		cp := item
-		byID[item.ID] = &cp
-	}
-	out := make([]*Item, 0, len(order))
-	for _, id := range order {
-		out = append(out, byID[id])
-	}
-	return out, scanner.Err()
 }
 
 func (s *Store) trackIDSequence(id string) {
@@ -437,9 +391,6 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 
 	next := item.Clone()
 	fbCopy := fb
-	if fbCopy.SelectedOptions != nil {
-		fbCopy.SelectedOptions = append([]string(nil), fbCopy.SelectedOptions...)
-	}
 	if fbCopy.Answers != nil {
 		fbCopy.Answers = cloneQuestionAnswers(fbCopy.Answers)
 	}

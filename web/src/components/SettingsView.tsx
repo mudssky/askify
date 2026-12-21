@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   ArrowUp,
   BellRing,
   Check,
@@ -261,11 +260,6 @@ export function SettingsView({
   const [applyingUpdate, setApplyingUpdate] = useState(false)
   const [settingsQuery, setSettingsQuery] = useState('')
   const [activeSection, setActiveSection] = useState<string>('sec-overview')
-
-  const isLegacyDesktopShell = Boolean(
-    desktopStatus &&
-      (desktopStatus.ask_popup_position === undefined || desktopStatus.update === undefined),
-  )
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const settingsSearchInputRef = useRef<HTMLInputElement | null>(null)
@@ -1056,26 +1050,6 @@ export function SettingsView({
                     </button>
                   </div>
 
-                  {/* 旧版桌面壳兼容提示：远端 WebUI 已更新，但本机运行的旧版桌面壳尚不支持新 API */}
-                  {isLegacyDesktopShell && (
-                    <div
-                      className="mb-3 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs leading-relaxed"
-                      style={{
-                        borderColor: 'var(--askify-warning)',
-                        background: 'var(--askify-warning-bg)',
-                        color: 'var(--askify-warning)',
-                      }}
-                    >
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <div>
-                        <div className="font-semibold">{t('settingsView.desktop.legacyTitle')}</div>
-                        <div className="mt-0.5 opacity-90">
-                          {t('settingsView.desktop.legacyDesc')}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
                   {/* 桌面客户端版本与一键自动更新 */}
                   {desktopStatus.update && (
                     <div
@@ -1718,11 +1692,7 @@ export function SettingsView({
                         </button>
                       </div>
                       <PopupPositionPicker
-                        value={
-                          desktopStatus.notify_popup_position ||
-                          desktopStatus.popup_position ||
-                          'bottom-right'
-                        }
+                        value={desktopStatus.notify_popup_position || 'bottom-right'}
                         disabled={desktopSaving}
                         onChange={(pos) =>
                           void handleDesktopPrefPatch(

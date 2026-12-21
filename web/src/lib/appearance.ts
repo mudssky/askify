@@ -19,7 +19,6 @@ import type {
 } from './types'
 
 export const APPEARANCE_STORAGE_KEY = storageKey('appearance')
-export const LEGACY_THEME_STORAGE_KEY = storageKey('theme')
 
 export const DEFAULT_UI_FONT_STACK =
   '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
@@ -366,16 +365,10 @@ function isCanvasWellTone(v: unknown): v is CanvasWellTone {
 }
 
 /**
- * 归一化并补齐缺失/非法的外观偏好字段，兼容旧版 askify:theme 存储迁移。
+ * 归一化并补齐缺失/非法的外观偏好字段。
  */
-export function normalizeAppearanceSettings(
-  raw: unknown,
-  legacyTheme?: string | null,
-): AppearanceSettings {
+export function normalizeAppearanceSettings(raw: unknown): AppearanceSettings {
   const base: AppearanceSettings = { ...DEFAULT_APPEARANCE_SETTINGS }
-  if (isThemeName(legacyTheme)) {
-    base.themeMode = legacyTheme
-  }
   if (!raw || typeof raw !== 'object') {
     return base
   }
@@ -508,7 +501,7 @@ export function getSystemPrefersReducedMotion(): boolean {
 }
 
 /**
- * 从本机 localStorage 加载外观偏好，并兼容迁移旧版 askify:theme。
+ * 从本机 localStorage 加载外观偏好。
  */
 export function loadAppearanceSettings(): AppearanceSettings {
   if (typeof window === 'undefined') {
@@ -516,29 +509,24 @@ export function loadAppearanceSettings(): AppearanceSettings {
   }
   try {
     const rawJson = window.localStorage.getItem(APPEARANCE_STORAGE_KEY)
-    const legacyTheme = window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY)
     if (rawJson) {
-      return normalizeAppearanceSettings(JSON.parse(rawJson), legacyTheme)
+      return normalizeAppearanceSettings(JSON.parse(rawJson))
     }
-    return normalizeAppearanceSettings(null, legacyTheme)
+    return { ...DEFAULT_APPEARANCE_SETTINGS }
   } catch {
     return { ...DEFAULT_APPEARANCE_SETTINGS }
   }
 }
 
 /**
- * 保存外观偏好到本机 localStorage，并同步更新旧版主题键以保证 popup 与旧脚本可读。
+ * 保存外观偏好到本机 localStorage。
  */
-export function saveAppearanceSettings(
-  settings: AppearanceSettings,
-  effectiveTheme: ThemeName,
-): void {
+export function saveAppearanceSettings(settings: AppearanceSettings): void {
   if (typeof window === 'undefined') {
     return
   }
   try {
     window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(settings))
-    window.localStorage.setItem(LEGACY_THEME_STORAGE_KEY, effectiveTheme)
   } catch {
     // ignore storage restriction
   }

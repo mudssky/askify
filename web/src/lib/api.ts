@@ -316,7 +316,6 @@ export async function updateDesktopPrefs(patch: {
   notify_enabled?: boolean
   close_to_tray?: boolean
   popup_mode?: DesktopPopupMode
-  popup_position?: DesktopPopupPosition
   ask_popup_position?: DesktopPopupPosition
   notify_popup_position?: DesktopPopupPosition
   cache_max_mb?: number

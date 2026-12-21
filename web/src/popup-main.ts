@@ -733,7 +733,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       'discuss',
       t('nativePopup.discussDoneTitle'),
       t('nativePopup.discussDoneSub'),
-      curNote || t('nativePopup.discussDefaultComment'),
+      curNote ? undefined : t('nativePopup.discussDefaultComment'),
     )
   }
 
@@ -1782,12 +1782,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             ...loadAppearanceSettings(),
             ...prefRec.preferences.appearance,
           })
-          const effTheme = resolveEffectiveTheme(
-            mergedAppearance,
-            getSystemPrefersDark(),
-            runtimeEnv.initialTheme,
-          )
-          saveAppearanceSettings(mergedAppearance, effTheme)
+          saveAppearanceSettings(mergedAppearance)
           syncTheme()
         }
         if (prefRec.preferences.sound) {
@@ -1968,7 +1963,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         e.preventDefault()
         pauseAskTimeoutIfNeeded()
         keyboardNavActive = true
-        state.focusedOptIndex = stepOptionFocusIndex(state.focusedOptIndex, 1, opts.length)
+        const nextIdx = stepOptionFocusIndex(state.focusedOptIndex, 1, opts.length)
+        state.focusedOptIndex = nextIdx
+        if (!q.multi_select && opts[nextIdx]) {
+          ensureAnswer(q.id).selected = [opts[nextIdx].key]
+        }
         render()
       }
       return
@@ -1979,7 +1978,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         e.preventDefault()
         pauseAskTimeoutIfNeeded()
         keyboardNavActive = true
-        state.focusedOptIndex = stepOptionFocusIndex(state.focusedOptIndex, -1, opts.length)
+        const nextIdx = stepOptionFocusIndex(state.focusedOptIndex, -1, opts.length)
+        state.focusedOptIndex = nextIdx
+        if (!q.multi_select && opts[nextIdx]) {
+          ensureAnswer(q.id).selected = [opts[nextIdx].key]
+        }
         render()
       }
       return
@@ -2029,17 +2032,17 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       const targetOpt = opts[state.focusedOptIndex] ?? opts[0]
       if (targetOpt) {
         const ans = ensureAnswer(q.id)
-        // 多题最后一题已选好后再次按 Enter，直接提交全部
-        if (
-          state.questions.length > 1 &&
-          state.qIndex === state.questions.length - 1 &&
-          ans.selected.includes(targetOpt.key)
-        ) {
-          void submitAskPayload(
-            'answered',
-            t('nativePopup.submittedReplyTitle'),
-            t('nativePopup.receiptDeliveredSub'),
-          )
+        const isLastOrSingle =
+          state.questions.length === 1 || state.qIndex === state.questions.length - 1
+        // 单题或多题最后一题已选好后按 Enter，直接提交回执
+        if (isLastOrSingle && ans.selected.includes(targetOpt.key)) {
+          const doneLabel =
+            state.questions.length === 1
+              ? isTestAsk()
+                ? t('nativePopup.testPreviewSelected', { label: targetOpt.label })
+                : t('nativePopup.repliedOption', { label: targetOpt.label })
+              : t('nativePopup.submittedReplyTitle')
+          void submitAskPayload('answered', doneLabel, t('nativePopup.receiptDeliveredSub'))
         } else {
           void handleOptionActivate(targetOpt, state.focusedOptIndex)
         }

@@ -20,7 +20,6 @@ export type InitialTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 
 
 export interface RuntimeEmbedEnv {
   embed: boolean
-  popup: boolean
   popupKind: DesktopPopupKind | null
   popupId: string | null
   initialItemId: string | null
@@ -52,14 +51,12 @@ export const DEFAULT_MODE_CONFIG: ModeConfig = {
 }
 
 /**
- * 解析 URL 查询参数中的嵌入模式（?embed=1）、桌面浮窗（?popup=1&kind=...&id=...）、直达条目（?item=...）与皮肤预设（?theme=...）。
+ * 解析 URL 查询参数中的嵌入模式（?embed=1）、桌面浮窗参数（?kind=...&id=...）、直达条目（?item=...）与皮肤预设（?theme=...）。
  */
 export function parseRuntimeEnv(search: string): RuntimeEmbedEnv {
   const params = new URLSearchParams(search)
   const embedRaw = (params.get('embed') ?? '').toLowerCase()
   const embed = embedRaw === '1' || embedRaw === 'true'
-  const popupRaw = (params.get('popup') ?? '').toLowerCase()
-  const popup = popupRaw === '1' || popupRaw === 'true'
   const kindRaw = (params.get('kind') ?? '').toLowerCase()
   let popupKind: DesktopPopupKind | null = null
   if (kindRaw === 'item' || kindRaw === 'notice' || kindRaw === 'test') {
@@ -83,22 +80,7 @@ export function parseRuntimeEnv(search: string): RuntimeEmbedEnv {
   ) {
     initialTab = tabRaw
   }
-  return { embed, popup, popupKind, popupId, initialItemId, initialTheme, initialTab }
-}
-
-/**
- * 判断一条待审条目是否满足桌面浮窗「直接单选快答」条件（方案 B）：
- * 仅对 pending 状态的单选 Ask（1..4 个预设选项）开启浮窗直答，其余复杂条目引导打开主窗。
- */
-export function canQuickReplyAskInPopup(item: Item | null | undefined): boolean {
-  if (!item || item.kind !== 'ask' || item.status !== 'pending') {
-    return false
-  }
-  if (item.ask?.multi_select) {
-    return false
-  }
-  const count = item.ask?.options?.length ?? 0
-  return count >= 1 && count <= 4
+  return { embed, popupKind, popupId, initialItemId, initialTheme, initialTab }
 }
 
 /**
@@ -397,8 +379,27 @@ export function buildCopyableDirective(item: Item): string {
     const label = item.candidates?.find((c) => c.id === fb.winner)?.label ?? fb.winner
     parts.push(t('workbench.receiptWinner', { label, id: fb.winner }))
   }
-  if (fb.selected_options && fb.selected_options.length > 0) {
-    parts.push(t('workbench.receiptSelected', { options: fb.selected_options.join(', ') }))
+  if (fb.answers) {
+    const entries = Object.entries(fb.answers)
+    const selectedParts: string[] = []
+    const noteParts: string[] = []
+    for (const [qId, ans] of entries) {
+      if (ans?.selected && ans.selected.length > 0) {
+        selectedParts.push(
+          entries.length > 1 ? `${qId}: ${ans.selected.join(', ')}` : ans.selected.join(', '),
+        )
+      }
+      const note = ans?.note?.trim()
+      if (note) {
+        noteParts.push(entries.length > 1 ? `[${qId}] ${note}` : note)
+      }
+    }
+    if (selectedParts.length > 0) {
+      parts.push(t('workbench.receiptSelected', { options: selectedParts.join('; ') }))
+    }
+    if (noteParts.length > 0) {
+      parts.push(t('workbench.receiptComment', { comment: noteParts.join(' | ') }))
+    }
   }
   if (fb.eliminated && fb.eliminated.length > 0) {
     parts.push(t('workbench.receiptEliminated', { ids: fb.eliminated.join(', ') }))

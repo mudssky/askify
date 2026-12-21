@@ -482,15 +482,6 @@ func normalizeAskSpec(in *AskSpec, itemTitle string, requireHuman bool, now time
 				q.AllowFreeText = true
 			}
 		}
-		// 单题连问同步镜像到顶层 Options，保证旧版客户端/弹窗零感知兼容
-		if len(cp.Questions) == 1 && len(cp.Options) == 0 {
-			cp.Options = make([]AskOption, len(cp.Questions[0].Options))
-			for i, o := range cp.Questions[0].Options {
-				cp.Options[i] = o.Clone()
-			}
-			cp.MultiSelect = cp.Questions[0].MultiSelect
-			cp.AllowFreeText = cp.Questions[0].AllowFreeText
-		}
 	} else {
 		for oi := range cp.Options {
 			if err := normOption(&cp.Options[oi], oi); err != nil {
@@ -551,9 +542,8 @@ func BuildTimeoutAutoFeedback(item *Item, now time.Time) *Feedback {
 	}
 	questions := item.Ask.EffectiveQuestions(item.Title)
 	answers := make(map[string]QuestionAnswer, len(questions))
-	var firstSelected []string
 
-	for i, q := range questions {
+	for _, q := range questions {
 		var picked []string
 		// 若用户已有草稿选中项，优先尊重草稿；否则按推荐项或首项兜底
 		if item.Draft != nil {
@@ -586,17 +576,13 @@ func BuildTimeoutAutoFeedback(item *Item, now time.Time) *Feedback {
 			Selected: picked,
 			Note:     note,
 		}
-		if i == 0 {
-			firstSelected = picked
-		}
 	}
 
 	return &Feedback{
-		Decision:        StatusTimeoutAuto,
-		AnsweredBy:      "timeout",
-		SelectedOptions: firstSelected,
-		Answers:         answers,
-		Comment:         "无人响应超时，服务端已按默认推荐策略自动放行",
-		DecidedAt:       now.UTC(),
+		Decision:   StatusTimeoutAuto,
+		AnsweredBy: "timeout",
+		Answers:    answers,
+		Comment:    "无人响应超时，服务端已按默认推荐策略自动放行",
+		DecidedAt:  now.UTC(),
 	}
 }

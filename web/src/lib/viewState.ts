@@ -7,7 +7,6 @@ export const VIEW_STATE_STORAGE_KEY = storageKey('view-state')
 
 export interface PersistedViewState {
   activeTab: MainViewTab
-  selectedWorkspaceId?: string
 }
 
 export interface SoftNavResolution {
@@ -40,10 +39,6 @@ export function loadPersistedViewState(): PersistedViewState {
     const parsed = JSON.parse(raw) as Record<string, unknown>
     return {
       activeTab: isMainViewTab(parsed.activeTab) ? parsed.activeTab : 'workbench',
-      selectedWorkspaceId:
-        typeof parsed.selectedWorkspaceId === 'string' && parsed.selectedWorkspaceId.trim()
-          ? parsed.selectedWorkspaceId.trim()
-          : undefined,
     }
   } catch {
     return { activeTab: 'workbench' }

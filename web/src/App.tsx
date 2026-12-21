@@ -55,7 +55,7 @@ import {
   resolveReducedMotion,
   saveAppearanceSettings,
 } from './lib/appearance'
-import { itemStatusMeta } from './lib/ask'
+import { formatFeedbackSummary, itemStatusMeta } from './lib/ask'
 import { copyToClipboard, emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
 import {
   type AppRoute,
@@ -126,9 +126,6 @@ const LazyArtifactLibraryView = lazy(() =>
 const LazyCompareStage = lazy(() =>
   import('./components/CompareStage').then((m) => ({ default: m.CompareStage })),
 )
-const LazyPopupView = lazy(() =>
-  import('./components/PopupView').then((m) => ({ default: m.PopupView })),
-)
 const LazySettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
 )
@@ -166,15 +163,7 @@ function loadSavedSubmitShortcut(): SubmitShortcut {
 }
 
 export function App() {
-  const { t } = useTranslation()
   const runtimeEnv = useMemo(() => parseRuntimeEnv(window.location.search), [])
-  if (runtimeEnv.popup) {
-    return (
-      <Suspense fallback={<StageChunkFallback label={t('app.loadingNotification')} />}>
-        <LazyPopupView runtimeEnv={runtimeEnv} />
-      </Suspense>
-    )
-  }
   return <WorkbenchApp runtimeEnv={runtimeEnv} />
 }
 
@@ -680,7 +669,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   // 应用完整外观与字体配置到 DOM，并持久化到本机 localStorage
   useEffect(() => {
     applyAppearanceToDocument(appearance, { effectiveTheme, reducedMotion })
-    saveAppearanceSettings(appearance, effectiveTheme)
+    saveAppearanceSettings(appearance)
   }, [appearance, effectiveTheme, reducedMotion])
 
   // 当运行于桌面壳环境时，将有效皮肤同步给回环网关（供桌面壳原生底色防白屏消费）
@@ -1774,11 +1763,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               <div className="truncate font-medium" style={{ color: 'var(--askify-text)' }}>
                 {recentDone.title}
               </div>
-              {recentDone.feedback?.comment && (
-                <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
-                  {t('app.commentPrefix', { comment: recentDone.feedback.comment })}
-                </div>
-              )}
+              {(() => {
+                const summary = formatFeedbackSummary(recentDone.feedback)
+                return summary ? (
+                  <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
+                    {t('app.commentPrefix', { comment: summary })}
+                  </div>
+                ) : null
+              })()}
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -2419,14 +2411,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                           >
                             {it.title}
                           </div>
-                          {it.feedback?.comment && (
-                            <div
-                              className="mt-0.5 truncate text-xs"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              {t('app.receiptPrefix', { comment: it.feedback.comment })}
-                            </div>
-                          )}
+                          {(() => {
+                            const summary = formatFeedbackSummary(it.feedback)
+                            return summary ? (
+                              <div
+                                className="mt-0.5 truncate text-xs"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('app.receiptPrefix', { comment: summary })}
+                              </div>
+                            ) : null
+                          })()}
                         </div>
                         <span
                           className="font-mono-tabular shrink-0 text-[0.79rem]"

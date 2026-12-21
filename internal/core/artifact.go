@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -470,22 +471,14 @@ func optionPreviewAdoption(item *Item, questionID, optionKey string) string {
 	if item.Status == StatusChangesRequested || item.Status == StatusDismissed {
 		return ArtifactAdoptionRejected
 	}
-	if item.Feedback != nil {
-		if questionID != "" && item.Feedback.Answers != nil {
-			if ans, ok := item.Feedback.Answers[questionID]; ok && len(ans.Selected) > 0 {
-				for _, sel := range ans.Selected {
-					if sel == optionKey {
-						return ArtifactAdoptionAdopted
-					}
-				}
-				return ArtifactAdoptionRejected
-			}
+	if item.Feedback != nil && item.Feedback.Answers != nil {
+		qID := questionID
+		if qID == "" {
+			qID = "q1"
 		}
-		if len(item.Feedback.SelectedOptions) > 0 {
-			for _, sel := range item.Feedback.SelectedOptions {
-				if sel == optionKey {
-					return ArtifactAdoptionAdopted
-				}
+		if ans, ok := item.Feedback.Answers[qID]; ok && len(ans.Selected) > 0 {
+			if slices.Contains(ans.Selected, optionKey) {
+				return ArtifactAdoptionAdopted
 			}
 			return ArtifactAdoptionRejected
 		}

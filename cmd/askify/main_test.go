@@ -104,7 +104,7 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 	if err := json.Unmarshal([]byte(askRes.out), &askItem); err != nil {
 		t.Fatalf("ask stdout must be pure JSON, got %q: %v", askRes.out, err)
 	}
-	if askItem.Status != core.StatusAnswered || len(askItem.Feedback.SelectedOptions) != 1 || askItem.Feedback.SelectedOptions[0] != "cookie" {
+	if askItem.Status != core.StatusAnswered || askItem.Feedback == nil || len(askItem.Feedback.Answers["q1"].Selected) != 1 || askItem.Feedback.Answers["q1"].Selected[0] != "cookie" {
 		t.Fatalf("unexpected ask result: %+v", askItem)
 	}
 
@@ -484,8 +484,10 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 				ID:     "ask-chunked-1",
 				Status: core.StatusAnswered,
 				Feedback: &core.Feedback{
-					Decision:        core.StatusAnswered,
-					SelectedOptions: []string{"opt-a"},
+					Decision: core.StatusAnswered,
+					Answers: map[string]core.QuestionAnswer{
+						"q1": {Selected: []string{"opt-a"}},
+					},
 				},
 			})
 		}

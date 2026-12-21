@@ -164,8 +164,8 @@ func TestResponderThreeStatesAndEscapeHatch(t *testing.T) {
 	if askAuto.Status != StatusAnswered || askAuto.Feedback == nil || askAuto.Feedback.AnsweredBy != "auto-rule" {
 		t.Fatalf("expected auto-rule answered, got %+v", askAuto)
 	}
-	if len(askAuto.Feedback.SelectedOptions) != 1 || askAuto.Feedback.SelectedOptions[0] != "cookie" {
-		t.Fatalf("expected recommended option cookie, got %+v", askAuto.Feedback.SelectedOptions)
+	if askAuto.Feedback == nil || len(askAuto.Feedback.Answers["q1"].Selected) != 1 || askAuto.Feedback.Answers["q1"].Selected[0] != "cookie" {
+		t.Fatalf("expected recommended option cookie, got %+v", askAuto.Feedback)
 	}
 
 	// 2. 安全逃生舱：require_human=true 即使在 auto 模式也必须停留 pending
@@ -601,12 +601,12 @@ func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
 
 	// DesktopConfig popup 默认值与合并
 	def := DefaultDesktopConfig()
-	if def.EffectivePopupMode() != PopupModeBackground || def.EffectivePopupPosition() != PopupPosTopRight {
+	if def.EffectivePopupMode() != PopupModeBackground || def.EffectiveNotifyPopupPosition() != DefaultNotifyPopupPosition() {
 		t.Fatalf("unexpected default popup config: %+v", def)
 	}
 	var merged DesktopConfig
-	mergeDesktop(&merged, DesktopConfig{PopupMode: PopupModeAlways, PopupPosition: PopupPosBottomRight})
-	if merged.EffectivePopupMode() != PopupModeAlways || merged.EffectivePopupPosition() != PopupPosBottomRight {
+	mergeDesktop(&merged, DesktopConfig{PopupMode: PopupModeAlways, NotifyPopupPosition: PopupPosBottomRight})
+	if merged.EffectivePopupMode() != PopupModeAlways || merged.EffectiveNotifyPopupPosition() != PopupPosBottomRight {
 		t.Fatalf("unexpected merged popup config: %+v", merged)
 	}
 }

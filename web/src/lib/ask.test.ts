@@ -7,6 +7,7 @@ import {
   buildOptionCompareCandidates,
   computePreferredPopupWidth,
   countAnsweredQuestions,
+  formatFeedbackSummary,
   formatQuestionPillLabel,
   formatTimeoutClock,
   getEffectiveAskQuestions,
@@ -123,7 +124,7 @@ describe('rich ask shared helpers', () => {
     expect(draftPayload.answers?.auth?.attachments).toHaveLength(1)
   })
 
-  it('builds backward-compatible feedback payload for answered and discuss decisions', () => {
+  it('builds deduplicated structured feedback payload for answered and discuss decisions', () => {
     const qs = getEffectiveAskQuestions(
       makeAskItem({
         ask: {
@@ -154,15 +155,17 @@ describe('rich ask shared helpers', () => {
 
     const fb = buildAskFeedbackPayload(qs, answers, 'answered')
     expect(fb.decision).toBe('answered')
-    expect(fb.selected_options).toEqual(['jwt'])
     expect(fb.answers?.auth).toEqual({ selected: ['jwt'], note: '短有效期', attachments: [imgAtt] })
     expect(fb.answers?.cache).toEqual({ selected: ['2g'] })
-    expect(fb.attachments).toEqual([imgAtt])
-    expect(fb.comment).toContain('[认证] 短有效期')
+    expect(fb.attachments).toBeUndefined()
+    expect(fb.comment).toBeUndefined()
+    expect(formatFeedbackSummary(fb)).toBe('[auth] 短有效期')
 
     const discussFb = buildAskFeedbackPayload(qs, answers, 'discuss', '先回聊天窗口确认前提')
     expect(discussFb.decision).toBe('discuss')
-    expect(discussFb.comment).toContain('先回聊天窗口确认前提')
+    expect(discussFb.comment).toBe('先回聊天窗口确认前提')
+    expect(formatFeedbackSummary(discussFb)).toContain('先回聊天窗口确认前提')
+    expect(formatFeedbackSummary(discussFb)).toContain('[auth] 短有效期')
   })
 
   it('maps before/after compare, keyboard focus cycling, note placeholder and clock formatting', () => {

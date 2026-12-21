@@ -1057,23 +1057,6 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
 }
 
 /**
- * 按状态与关键词递归筛选任务树：若子任务命中，自动保留父节点以维持层级上下文。
- * （保留向后兼容签名，内部委托多维筛选函数）
- */
-export function filterTaskTree(
-  nodes: WorkspaceTaskNode[],
-  statusFilter: string,
-  query: string,
-): WorkspaceTaskNode[] {
-  const normalizedStatus = statusFilter.trim().toLowerCase()
-  return filterTaskTreeMulti(nodes, {
-    ...DEFAULT_TASK_FILTER,
-    statuses: normalizedStatus && normalizedStatus !== 'all' ? [normalizedStatus] : [],
-    query,
-  })
-}
-
-/**
  * 将层级任务树展平为带深度标记的列表，便于渲染并保留父子缩进。
  */
 export function flattenTaskTree(nodes: WorkspaceTaskNode[], depth = 0): FlattenedTaskRow[] {
@@ -1467,23 +1450,23 @@ function normalizePartitionViewState(raw: unknown): PartitionViewState {
 
 /**
  * 规范化工作区观测台持久化筛选状态：
- * - 按「本地工作区 / 外部 Issues」分区独立持久化选中源与筛选条件，切分区或切主 Tab 均零丢失、互不串台；
- * - 向前兼容旧版平铺格式（自动迁移至 local 分区）。
+ * 按「内置 / 本地工作区 / 外部 Issues」分区独立持久化选中源与筛选条件，切分区或切主 Tab 均零丢失、互不串台。
  */
 export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorkspaceFilters {
+  const defaults: PersistedWorkspaceFilters = {
+    activePartition: 'local',
+    subTab: 'tasks',
+    roadmapLayout: 'split',
+    specTab: 'all',
+    specQuery: '',
+    partitions: {
+      builtin: createDefaultPartitionViewState(),
+      local: createDefaultPartitionViewState(),
+      external: createDefaultPartitionViewState(),
+    },
+  }
   if (!raw || typeof raw !== 'object') {
-    return {
-      activePartition: 'local',
-      subTab: 'tasks',
-      roadmapLayout: 'split',
-      specTab: 'all',
-      specQuery: '',
-      partitions: {
-        builtin: createDefaultPartitionViewState(),
-        local: createDefaultPartitionViewState(),
-        external: createDefaultPartitionViewState(),
-      },
-    }
+    return defaults
   }
   const obj = raw as Record<string, unknown>
   const activePartition: WorkspacePartition =
@@ -1512,34 +1495,19 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
       ? (obj.partitions as Record<string, unknown>)
       : null
 
-  if (rawPartitions) {
-    return {
-      activePartition,
-      subTab,
-      roadmapLayout,
-      specTab,
-      specQuery,
-      partitions: {
-        builtin: normalizePartitionViewState(rawPartitions.builtin),
-        local: normalizePartitionViewState(rawPartitions.local),
-        external: normalizePartitionViewState(rawPartitions.external),
-      },
-    }
-  }
-
-  // 向后兼容旧版平铺结构：迁移至 local 分区，builtin / external 分区保持全新默认状态
-  const legacyLocal = normalizePartitionViewState(obj)
   return {
-    activePartition: 'local',
+    activePartition,
     subTab,
     roadmapLayout,
     specTab,
     specQuery,
-    partitions: {
-      builtin: createDefaultPartitionViewState(),
-      local: legacyLocal,
-      external: createDefaultPartitionViewState(),
-    },
+    partitions: rawPartitions
+      ? {
+          builtin: normalizePartitionViewState(rawPartitions.builtin),
+          local: normalizePartitionViewState(rawPartitions.local),
+          external: normalizePartitionViewState(rawPartitions.external),
+        }
+      : defaults.partitions,
   }
 }
 
