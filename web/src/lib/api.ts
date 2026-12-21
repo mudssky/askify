@@ -3,6 +3,8 @@ import type {
   ArtifactListResult,
   ArtifactSortOrder,
   AskDraft,
+  BuiltinTaskDetail,
+  BuiltinTaskDoc,
   Candidate,
   CreateArtifactPayload,
   DesktopBackgroundMemoryMode,
@@ -808,6 +810,179 @@ export async function fetchWorkspaceDoc(
   const params = new URLSearchParams({ kind, path: relPath })
   return requestJSON<WorkspaceDocResponse>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/doc?${params.toString()}`,
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 内置原生可写任务 / 路线图 / 里程碑 / 多文档 API
+// ---------------------------------------------------------------------------
+
+export async function createBuiltinWorkspace(payload: {
+  id: string
+  name?: string
+  description?: string
+}): Promise<WorkspaceSummary> {
+  const data = await requestJSON<{ workspace: WorkspaceSummary }>('/api/builtin/workspaces', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return data.workspace
+}
+
+export async function updateBuiltinWorkspace(
+  workspaceId: string,
+  payload: { name?: string; description?: string },
+): Promise<WorkspaceSummary> {
+  const data = await requestJSON<{ workspace: WorkspaceSummary }>(
+    `/api/builtin/workspaces/${encodeURIComponent(workspaceId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  )
+  return data.workspace
+}
+
+export async function deleteBuiltinWorkspace(workspaceId: string): Promise<void> {
+  await requestJSON(`/api/builtin/workspaces/${encodeURIComponent(workspaceId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function createBuiltinRoadmap(
+  workspaceId: string,
+  payload: {
+    id: string
+    title: string
+    description?: string
+    naming?: string
+    checkpoint_policy?: string
+    doc_markdown?: string
+  },
+): Promise<WorkspaceRoadmap> {
+  const data = await requestJSON<{ roadmap: WorkspaceRoadmap }>(
+    `/api/builtin/workspaces/${encodeURIComponent(workspaceId)}/roadmaps`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return data.roadmap
+}
+
+export async function createBuiltinMilestone(
+  workspaceId: string,
+  roadmapId: string,
+  payload: {
+    id: string
+    title: string
+    target_version?: string
+    due_date?: string
+    description?: string
+    acceptance?: string
+    status?: string
+    checkpoint?: string
+    is_baseline?: boolean
+  },
+): Promise<WorkspaceRoadmap> {
+  const data = await requestJSON<{ roadmap: WorkspaceRoadmap }>(
+    `/api/builtin/workspaces/${encodeURIComponent(workspaceId)}/roadmaps/${encodeURIComponent(roadmapId)}/milestones`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+  return data.roadmap
+}
+
+export async function createBuiltinTask(
+  workspaceId: string,
+  payload: {
+    title: string
+    description?: string
+    status?: string
+    priority?: string
+    roadmap?: string
+    milestone?: string
+    parent?: string
+    depends_on?: string[]
+    checkpoint?: string
+    labels?: string[]
+    assignee?: string
+    auto_create_workspace?: boolean
+    docs?: Array<{ path: string; title?: string; content: string }>
+  },
+): Promise<BuiltinTaskDetail> {
+  return requestJSON<BuiltinTaskDetail>(
+    `/api/builtin/workspaces/${encodeURIComponent(workspaceId)}/tasks`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function updateBuiltinTask(
+  taskId: string,
+  payload: {
+    title?: string
+    description?: string
+    status?: string
+    priority?: string
+    roadmap?: string
+    milestone?: string
+    checkpoint?: string
+    labels?: string[]
+    assignee?: string
+    archived?: boolean
+  },
+): Promise<BuiltinTaskDetail> {
+  return requestJSON<BuiltinTaskDetail>(`/api/builtin/tasks/${encodeURIComponent(taskId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteBuiltinTask(taskId: string): Promise<void> {
+  await requestJSON(`/api/builtin/tasks/${encodeURIComponent(taskId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function listBuiltinTaskDocs(taskId: string): Promise<BuiltinTaskDoc[]> {
+  const data = await requestJSON<{ docs?: BuiltinTaskDoc[] }>(
+    `/api/builtin/tasks/${encodeURIComponent(taskId)}/docs`,
+  )
+  return data.docs ?? []
+}
+
+export async function putBuiltinTaskDoc(
+  taskId: string,
+  docPath: string,
+  payload: { title?: string; content: string },
+): Promise<BuiltinTaskDoc> {
+  const data = await requestJSON<{ doc: BuiltinTaskDoc }>(
+    `/api/builtin/tasks/${encodeURIComponent(taskId)}/docs/${docPath
+      .split('/')
+      .map((s) => encodeURIComponent(s))
+      .join('/')}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  )
+  return data.doc
+}
+
+export async function deleteBuiltinTaskDoc(taskId: string, docPath: string): Promise<void> {
+  await requestJSON(
+    `/api/builtin/tasks/${encodeURIComponent(taskId)}/docs/${docPath
+      .split('/')
+      .map((s) => encodeURIComponent(s))
+      .join('/')}`,
+    {
+      method: 'DELETE',
+    },
   )
 }
 

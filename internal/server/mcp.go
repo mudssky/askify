@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/core"
 )
 
@@ -424,6 +425,164 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}, s.artifactBlobResolver(ctx))
 		return res, false
 
+	case "agent_bench_workspace_create":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args workspace.CreateBuiltinWorkspaceRequest
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		ws, err := s.workspaces.CreateBuiltinWorkspace(args)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return map[string]any{"workspace": ws}, false
+
+	case "agent_bench_roadmap_create":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args struct {
+			WorkspaceID string `json:"workspace_id"`
+			workspace.CreateBuiltinRoadmapRequest
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		rm, err := s.workspaces.CreateBuiltinRoadmap(args.WorkspaceID, args.CreateBuiltinRoadmapRequest)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return map[string]any{"roadmap": rm}, false
+
+	case "agent_bench_milestone_create":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args struct {
+			WorkspaceID string `json:"workspace_id"`
+			RoadmapID   string `json:"roadmap_id"`
+			workspace.CreateBuiltinMilestoneRequest
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		rm, err := s.workspaces.CreateBuiltinMilestone(args.WorkspaceID, args.RoadmapID, args.CreateBuiltinMilestoneRequest)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return map[string]any{"roadmap": rm}, false
+
+	case "agent_bench_task_create":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args workspace.CreateBuiltinTaskRequest
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		detail, err := s.workspaces.CreateBuiltinTask(args.WorkspaceID, args)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return detail, false
+
+	case "agent_bench_task_update":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args struct {
+			TaskID string `json:"task_id"`
+			workspace.UpdateBuiltinTaskRequest
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		detail, err := s.workspaces.UpdateBuiltinTask(args.TaskID, args.UpdateBuiltinTaskRequest)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return detail, false
+
+	case "agent_bench_task_get":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args struct {
+			TaskID string `json:"task_id"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		detail, err := s.workspaces.GetTaskByID(args.TaskID)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return detail, false
+
+	case "agent_bench_task_list":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args struct {
+			WorkspaceID string `json:"workspace_id"`
+			Status      string `json:"status"`
+			Roadmap     string `json:"roadmap"`
+			Milestone   string `json:"milestone"`
+			Scope       string `json:"scope"`
+			Query       string `json:"query"`
+			Limit       int    `json:"limit"`
+		}
+		if len(rawArgs) > 0 && string(rawArgs) != "null" {
+			if err := json.Unmarshal(rawArgs, &args); err != nil {
+				return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+			}
+		}
+		wsID := strings.TrimSpace(args.WorkspaceID)
+		if wsID == "" {
+			wsID = workspace.BuiltinWorkspacesID
+		}
+		var archivedPtr *bool
+		switch strings.ToLower(strings.TrimSpace(args.Scope)) {
+		case "active":
+			v := false
+			archivedPtr = &v
+		case "archive", "archived":
+			v := true
+			archivedPtr = &v
+		}
+		res, err := s.workspaces.ListTasks(wsID, workspace.TaskFilter{
+			Archived:   archivedPtr,
+			Status:     strings.TrimSpace(args.Status),
+			Milestones: splitCSVQuery([]string{args.Milestone}),
+			Query:      strings.TrimSpace(args.Query),
+			Limit:      args.Limit,
+		})
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return res, false
+
+	case "agent_bench_task_doc_set":
+		if s.workspaces == nil {
+			return map[string]string{"error": "workspace registry unavailable"}, true
+		}
+		var args struct {
+			TaskID  string `json:"task_id"`
+			Path    string `json:"path"`
+			Title   string `json:"title"`
+			Content string `json:"content"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		doc, err := s.workspaces.PutBuiltinTaskDoc(args.TaskID, args.Path, args.Title, args.Content)
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return map[string]any{"doc": doc}, false
+
 	default:
 		return map[string]string{"error": fmt.Sprintf("unknown tool %q", name)}, true
 	}
@@ -625,6 +784,138 @@ func mcpToolDefinitions() []map[string]any {
 					"query":        map[string]any{"type": "string"},
 					"dedup":        map[string]any{"type": "boolean"},
 					"limit":        map[string]any{"type": "integer"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_workspace_create",
+			"description": "Create a writable builtin workspace inside agent-bench for native roadmaps, milestones, and tasks.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id"},
+				"properties": map[string]any{
+					"id":          map[string]any{"type": "string", "description": "Slug workspace ID, e.g. my-project"},
+					"name":        map[string]any{"type": "string"},
+					"description": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_roadmap_create",
+			"description": "Create a roadmap under a builtin workspace (supports checkpoint_policy: task|milestone|release|manual).",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"workspace_id", "id", "title"},
+				"properties": map[string]any{
+					"workspace_id":      map[string]any{"type": "string"},
+					"id":                map[string]any{"type": "string"},
+					"title":             map[string]any{"type": "string"},
+					"description":       map[string]any{"type": "string"},
+					"naming":            map[string]any{"type": "string", "description": "version|phase|custom"},
+					"checkpoint_policy": map[string]any{"type": "string", "description": "task|milestone|release|manual"},
+					"doc_markdown":      map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_milestone_create",
+			"description": "Create a milestone under a builtin roadmap (checkpoint override: inherit|required|skip).",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"workspace_id", "roadmap_id", "id", "title"},
+				"properties": map[string]any{
+					"workspace_id":   map[string]any{"type": "string"},
+					"roadmap_id":     map[string]any{"type": "string"},
+					"id":             map[string]any{"type": "string"},
+					"title":          map[string]any{"type": "string"},
+					"target_version": map[string]any{"type": "string"},
+					"due_date":       map[string]any{"type": "string", "description": "YYYY-MM-DD"},
+					"description":    map[string]any{"type": "string"},
+					"acceptance":     map[string]any{"type": "string"},
+					"checkpoint":     map[string]any{"type": "string", "description": "inherit|required|skip"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_task_create",
+			"description": "Create a builtin task with sequential ID (tsk-YYYYMMDD-NNN) and optional named Markdown documents.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"workspace_id", "title"},
+				"properties": map[string]any{
+					"workspace_id":          map[string]any{"type": "string"},
+					"auto_create_workspace": map[string]any{"type": "boolean"},
+					"title":                 map[string]any{"type": "string"},
+					"description":           map[string]any{"type": "string"},
+					"status":                map[string]any{"type": "string", "description": "planning|in_progress|review|blocked|completed|cancelled"},
+					"priority":              map[string]any{"type": "string", "description": "P0|P1|P2|P3"},
+					"roadmap":               map[string]any{"type": "string"},
+					"milestone":             map[string]any{"type": "string"},
+					"parent":                map[string]any{"type": "string"},
+					"depends_on":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"checkpoint":            map[string]any{"type": "string", "description": "inherit|required|skip"},
+					"labels":                map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"docs":                  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_task_update",
+			"description": "Update a builtin task's status, priority, roadmap/milestone binding, checkpoint, or archive flag.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"task_id"},
+				"properties": map[string]any{
+					"task_id":     map[string]any{"type": "string"},
+					"title":       map[string]any{"type": "string"},
+					"description": map[string]any{"type": "string"},
+					"status":      map[string]any{"type": "string"},
+					"priority":    map[string]any{"type": "string"},
+					"roadmap":     map[string]any{"type": "string"},
+					"milestone":   map[string]any{"type": "string"},
+					"checkpoint":  map[string]any{"type": "string"},
+					"archived":    map[string]any{"type": "boolean"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_task_get",
+			"description": "Fetch a single task by global ID along with all its attached Markdown documents.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"task_id"},
+				"properties": map[string]any{
+					"task_id": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_task_list",
+			"description": "List tasks in a workspace (defaults to __builtin__ across all builtin workspaces).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"workspace_id": map[string]any{"type": "string"},
+					"status":       map[string]any{"type": "string"},
+					"roadmap":      map[string]any{"type": "string"},
+					"milestone":    map[string]any{"type": "string"},
+					"scope":        map[string]any{"type": "string", "description": "active|archive|all"},
+					"query":        map[string]any{"type": "string"},
+					"limit":        map[string]any{"type": "integer"},
+				},
+			},
+		},
+		{
+			"name":        "agent_bench_task_doc_set",
+			"description": "Create or overwrite a named Markdown document (e.g. prd.md, design.md) under a builtin task.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"task_id", "path", "content"},
+				"properties": map[string]any{
+					"task_id": map[string]any{"type": "string"},
+					"path":    map[string]any{"type": "string"},
+					"title":   map[string]any{"type": "string"},
+					"content": map[string]any{"type": "string"},
 				},
 			},
 		},

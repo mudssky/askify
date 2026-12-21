@@ -22,6 +22,18 @@ import (
 func runWorkspace(args []string, ioSet cliIO) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(ioSet.out, `用法:
+  abench workspace create <ID> [--name NAME] [--desc DESC] [--json]
+    在 agent-bench 内置任务系统中创建原生可写工作区。
+
+  abench workspace list [--kind builtin|fernflow|trellis|gitlab|github|gitea] [--json]
+    列出当前已纳管与内置工作区。
+
+  abench workspace update <ID> [--name NAME] [--desc DESC] [--json]
+    更新内置工作区名称或简介。
+
+  abench workspace delete <ID> [--json]
+    删除内置工作区及其名下路线图、任务与文档（严格拒绝删除外部只读工作区）。
+
   abench workspace sync [PATH] [--id ID] [--name NAME] [--no-sub] [--quiet] [--server URL] [--token TOKEN] [--json]
     扫描本机目录（省略 PATH 时自动向上定位最近 .fernflow / .trellis 工作区根）中的任务、Spec 与运行期事件，
     按内容哈希增量同步到中心 agent-bench 服务端（无变更时直接跳过 POST，无需常驻守护进程）。
@@ -33,12 +45,20 @@ func runWorkspace(args []string, ioSet cliIO) error {
 
 	sub := strings.ToLower(strings.TrimSpace(args[0]))
 	switch sub {
+	case "create", "new":
+		return runWorkspaceCreate(args[1:], ioSet)
+	case "list", "ls":
+		return runWorkspaceList(args[1:], ioSet)
+	case "update", "edit":
+		return runWorkspaceUpdate(args[1:], ioSet)
+	case "delete", "rm":
+		return runWorkspaceDelete(args[1:], ioSet)
 	case "sync":
 		return runWorkspaceSync(args[1:], ioSet)
 	case "hook-snippet":
 		return runWorkspaceHookSnippet(args[1:], ioSet)
 	default:
-		return fmt.Errorf("unknown workspace subcommand %q (want: sync, hook-snippet)", sub)
+		return fmt.Errorf("unknown workspace subcommand %q (want: create, list, update, delete, sync, hook-snippet)", sub)
 	}
 }
 

@@ -193,6 +193,10 @@ func (s *Store) initSchema() error {
 			content_hash TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (workspace_id, file_kind, rel_path)
 		);`,
+		`CREATE TABLE IF NOT EXISTS ws_sequences (
+			prefix TEXT PRIMARY KEY,
+			seq    INTEGER NOT NULL DEFAULT 0
+		);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -200,8 +204,18 @@ func (s *Store) initSchema() error {
 		}
 	}
 	// 兼容旧版 workspaces.db：幂等补齐新增列与索引。
-	if err := s.ensureColumn("ws_workspaces", "repo_key", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
+	for _, col := range []struct {
+		name string
+		ddl  string
+	}{
+		{"repo_key", "TEXT NOT NULL DEFAULT ''"},
+		{"description", "TEXT NOT NULL DEFAULT ''"},
+		{"created_at", "TEXT NOT NULL DEFAULT ''"},
+		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := s.ensureColumn("ws_workspaces", col.name, col.ddl); err != nil {
+			return err
+		}
 	}
 	for _, col := range []struct {
 		name string
@@ -217,16 +231,22 @@ func (s *Store) initSchema() error {
 		{"milestone", "TEXT NOT NULL DEFAULT ''"},
 		{"checkpoint", "TEXT NOT NULL DEFAULT ''"},
 		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
+		{"depends_on_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"external_ref_json", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := s.ensureColumn("ws_tasks", col.name, col.ddl); err != nil {
 			return err
 		}
+	}
+	if err := s.ensureColumn("ws_roadmaps", "updated_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
 	}
 	for _, idxStmt := range []string{
 		`CREATE INDEX IF NOT EXISTS idx_ws_workspaces_repo_key ON ws_workspaces(repo_key);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_source_kind ON ws_tasks(source_kind);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_updated_at ON ws_tasks(updated_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_milestone ON ws_tasks(workspace_id, milestone);`,
+		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_id ON ws_tasks(id);`,
 	} {
 		if _, err := s.db.Exec(idxStmt); err != nil {
 			return fmt.Errorf("init workspace index: %w", err)
@@ -420,6 +440,15 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 	}
 	if wsID == "" {
 		wsID = preferredID
+	}
+	// 防护：只读同步批次绝不允许覆盖或污染已存在的内置原生工作区。
+	if existed {
+		var existingKind, existingMode string
+		if err := tx.QueryRow(`SELECT kind, source_mode FROM ws_workspaces WHERE id = ?`, wsID).Scan(&existingKind, &existingMode); err == nil {
+			if strings.EqualFold(existingKind, string(FrameworkBuiltin)) || strings.EqualFold(existingMode, "builtin") {
+				return res, fmt.Errorf("workspace %q is a builtin workspace and cannot be overwritten by sync", wsID)
+			}
+		}
 	}
 	mergedByRepoKey := existed && wsID != preferredID
 
@@ -1305,7 +1334,7 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 
 	rows, err := s.db.Query(`
 		SELECT
-			w.id, w.name, w.rel_path, w.repo_key, w.kind, w.data_dir_name, w.source_host, w.source_mode, w.last_synced_at,
+			w.id, w.name, w.description, w.rel_path, w.repo_key, w.kind, w.data_dir_name, w.source_host, w.source_mode, w.last_synced_at, w.created_at, w.updated_at,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 0) AS active_tasks,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 1) AS archived_tasks,
 			(SELECT COUNT(*) FROM ws_specs s WHERE s.workspace_id = w.id) AS spec_count,
@@ -1329,8 +1358,8 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 		var ws WorkspaceSummary
 		var kindStr string
 		if err := rows.Scan(
-			&ws.ID, &ws.Name, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
-			&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt,
+			&ws.ID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
+			&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt, &ws.CreatedAt, &ws.UpdatedAt,
 			&ws.ActiveTasks, &ws.ArchivedTasks, &ws.SpecCount, &ws.RoadmapCount, &ws.EventCount,
 		); err != nil {
 			return nil, err
@@ -1355,14 +1384,19 @@ func (s *Store) CountWorkspaces() int {
 }
 
 const (
-	localWorkspaceFilterCond    = `LOWER(COALESCE(w.kind, '')) NOT IN ('gitlab', 'gitea', 'github') AND LOWER(COALESCE(w.source_mode, '')) != 'external'`
+	builtinWorkspaceFilterCond  = `LOWER(COALESCE(w.kind, '')) = 'builtin' OR LOWER(COALESCE(w.source_mode, '')) = 'builtin'`
+	localWorkspaceFilterCond    = `LOWER(COALESCE(w.kind, '')) NOT IN ('gitlab', 'gitea', 'github', 'builtin') AND LOWER(COALESCE(w.source_mode, '')) NOT IN ('external', 'builtin')`
 	externalWorkspaceFilterCond = `LOWER(COALESCE(w.kind, '')) IN ('gitlab', 'gitea', 'github') OR LOWER(COALESCE(w.source_mode, '')) = 'external'`
-	// 跨规则聚合去重键：有 external_id 的外部 Issue 按「平台:external_id」去重，本地任务按「workspace_id:rel_dir」永不误合并。
-	taskDedupKeyExpr = `CASE WHEN TRIM(t.external_id) != '' THEN LOWER(COALESCE(NULLIF(t.source_kind, ''), w.kind, '')) || ':' || LOWER(TRIM(t.external_id)) ELSE t.workspace_id || ':' || t.rel_dir END`
+	// 跨规则聚合去重键：有 external_id 的外部 Issue 按「平台:external_id」去重，本地/内置任务按「workspace_id:rel_dir」永不误合并。
+	taskDedupKeyExpr = `CASE WHEN TRIM(t.external_id) != '' AND LOWER(COALESCE(NULLIF(t.source_kind, ''), w.kind, '')) IN ('gitlab', 'gitea', 'github') THEN LOWER(COALESCE(NULLIF(t.source_kind, ''), w.kind, '')) || ':' || LOWER(TRIM(t.external_id)) ELSE t.workspace_id || ':' || t.rel_dir END`
 )
 
 func isAllWorkspacesID(workspaceID string) bool {
 	return strings.TrimSpace(workspaceID) == AllWorkspacesID
+}
+
+func isBuiltinWorkspacesID(workspaceID string) bool {
+	return strings.TrimSpace(workspaceID) == BuiltinWorkspacesID
 }
 
 func isLocalWorkspacesID(workspaceID string) bool {
@@ -1374,22 +1408,25 @@ func isExternalWorkspacesID(workspaceID string) bool {
 }
 
 func isAggregateWorkspacesID(workspaceID string) bool {
-	return isAllWorkspacesID(workspaceID) || isLocalWorkspacesID(workspaceID) || isExternalWorkspacesID(workspaceID)
+	return isAllWorkspacesID(workspaceID) || isBuiltinWorkspacesID(workspaceID) || isLocalWorkspacesID(workspaceID) || isExternalWorkspacesID(workspaceID)
 }
 
-// Overview 从 SQLite 快速读取单个工作区、全部本地工作区（__local__）、全部外部 Issues（__external__）或全局聚合（__all__）的完整观测快照。
+// Overview 从 SQLite 快速读取单个工作区、全部内置项目（__builtin__）、全部本地工作区（__local__）、全部外部 Issues（__external__）或全局聚合（__all__）的完整观测快照。
 func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	allMode := isAllWorkspacesID(workspaceID)
+	builtinMode := isBuiltinWorkspacesID(workspaceID)
 	localMode := isLocalWorkspacesID(workspaceID)
 	externalMode := isExternalWorkspacesID(workspaceID)
 	var ws *WorkspaceSummary
-	if allMode || localMode || externalMode {
+	if allMode || builtinMode || localMode || externalMode {
 		var wsCount int
 		countSQL := `SELECT COUNT(*) FROM ws_workspaces w`
-		if localMode {
+		if builtinMode {
+			countSQL += ` WHERE ` + builtinWorkspaceFilterCond
+		} else if localMode {
 			countSQL += ` WHERE ` + localWorkspaceFilterCond
 		} else if externalMode {
 			countSQL += ` WHERE ` + externalWorkspaceFilterCond
@@ -1401,7 +1438,12 @@ func (s *Store) Overview(workspaceID string, days int, now time.Time) (*Overview
 		wsName := "全部工作区"
 		wsKind := FrameworkHybrid
 		dataDir := fmt.Sprintf("%d 个工作区", wsCount)
-		if localMode {
+		if builtinMode {
+			wsID = BuiltinWorkspacesID
+			wsName = "全部内置项目"
+			wsKind = FrameworkBuiltin
+			dataDir = fmt.Sprintf("%d 个内置项目", wsCount)
+		} else if localMode {
 			wsID = LocalWorkspacesID
 			wsName = "全部本地工作区"
 		} else if externalMode {
@@ -1506,7 +1548,7 @@ const taskSelectColumns = `
 	t.rel_dir, t.dir_name, t.archived, t.archive_month,
 	t.id, t.name, t.title, t.description, t.status, t.priority,
 	t.scope, t.author, t.assignee, t.roadmap, t.milestone, t.checkpoint, t.labels_json,
-	t.parent, t.repos_json, t.branch,
+	t.parent, t.depends_on_json, t.repos_json, t.branch, t.external_ref_json,
 	t.created_at,
 	COALESCE(NULLIF(t.updated_at, ''), NULLIF(t.completed_at, ''), t.created_at),
 	t.completed_at, t.docs_json, t.source_host
@@ -1579,9 +1621,10 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 	defer s.mu.Unlock()
 
 	allMode := isAllWorkspacesID(workspaceID)
+	builtinMode := isBuiltinWorkspacesID(workspaceID)
 	localMode := isLocalWorkspacesID(workspaceID)
 	externalMode := isExternalWorkspacesID(workspaceID)
-	if !allMode && !localMode && !externalMode {
+	if !allMode && !builtinMode && !localMode && !externalMode {
 		if _, err := s.getWorkspaceLocked(workspaceID); err != nil {
 			return nil, err
 		}
@@ -1594,7 +1637,9 @@ func (s *Store) ListTasks(workspaceID string, filter TaskFilter) (*TaskListResul
 
 	where := []string{"1 = 1"}
 	args := []any{}
-	if localMode {
+	if builtinMode {
+		where = append(where, "("+builtinWorkspaceFilterCond+")")
+	} else if localMode {
 		where = append(where, "("+localWorkspaceFilterCond+")")
 	} else if externalMode {
 		where = append(where, "("+externalWorkspaceFilterCond+")")
@@ -1914,12 +1959,12 @@ func (s *Store) getWorkspaceLocked(workspaceID string) (*WorkspaceSummary, error
 	var ws WorkspaceSummary
 	var kindStr string
 	err := s.db.QueryRow(`
-		SELECT id, name, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at
+		SELECT id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at
 		FROM ws_workspaces
 		WHERE id = ?
 	`, strings.TrimSpace(workspaceID)).Scan(
-		&ws.ID, &ws.Name, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
-		&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt,
+		&ws.ID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
+		&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt, &ws.CreatedAt, &ws.UpdatedAt,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -1971,6 +2016,14 @@ func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode
 			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
 			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
 			WHERE r.rn = 1 AND t.archived = ?`,
+			boolToInt(archived),
+		)
+	} else if isBuiltinWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(
+			`SELECT `+taskSelectColumns+`
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.archived = ? AND (`+builtinWorkspaceFilterCond+`)`,
 			boolToInt(archived),
 		)
 	} else if isLocalWorkspacesID(workspaceID) {
@@ -2065,6 +2118,15 @@ func (s *Store) queryArchiveMonthsLocked(workspaceID string) ([]ArchiveMonthStat
 			GROUP BY m
 			ORDER BY m DESC
 		`)
+	} else if isBuiltinWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(`
+			SELECT CASE WHEN t.archive_month = '' THEN '未分组' ELSE t.archive_month END AS m, COUNT(*)
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE t.archived = 1 AND (` + builtinWorkspaceFilterCond + `)
+			GROUP BY m
+			ORDER BY m DESC
+		`)
 	} else if isLocalWorkspacesID(workspaceID) {
 		rows, err = s.db.Query(`
 			SELECT CASE WHEN t.archive_month = '' THEN '未分组' ELSE t.archive_month END AS m, COUNT(*)
@@ -2127,7 +2189,7 @@ func (s *Store) queryAllEventsLocked(workspaceID string) ([]TelemetryEvent, erro
 			WHERE (` + localWorkspaceFilterCond + `)
 			ORDER BY e.ts DESC, e.event_id DESC
 		`)
-	} else if isExternalWorkspacesID(workspaceID) {
+	} else if isExternalWorkspacesID(workspaceID) || isBuiltinWorkspacesID(workspaceID) {
 		return []TelemetryEvent{}, nil
 	} else {
 		rows, err = s.db.Query(`
@@ -2200,7 +2262,7 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 			WHERE (` + localWorkspaceFilterCond + `)
 			ORDER BY s.rel_path ASC, s.workspace_id ASC
 		`)
-	} else if isExternalWorkspacesID(workspaceID) {
+	} else if isExternalWorkspacesID(workspaceID) || isBuiltinWorkspacesID(workspaceID) {
 		return buildSpecReport([]SpecDoc{}, events), nil
 	} else {
 		rows, err = s.db.Query(`
@@ -2250,6 +2312,7 @@ func (s *Store) querySpecReportLocked(workspaceID string, events []TelemetryEven
 
 func (s *Store) queryRoadmapsLocked(workspaceID string) ([]Roadmap, error) {
 	allMode := isAllWorkspacesID(workspaceID)
+	builtinMode := isBuiltinWorkspacesID(workspaceID)
 	localMode := isLocalWorkspacesID(workspaceID)
 	externalMode := isExternalWorkspacesID(workspaceID)
 
@@ -2260,44 +2323,28 @@ func (s *Store) queryRoadmapsLocked(workspaceID string) ([]Roadmap, error) {
 
 	var result []Roadmap
 
-	// 1. 本地 FernFlow Roadmaps（__external__ 视图跳过本地表查询）
+	// 1. 本地 FernFlow 与内置原生 Roadmaps（__external__ 视图跳过本地表查询）
 	if !externalMode {
 		var (
 			rows *sql.Rows
 			qErr error
 		)
+		const roadmapSelect = `
+			SELECT r.workspace_id, COALESCE(w.name, r.workspace_id), COALESCE(w.kind, ''),
+			       r.id, r.slug, r.title, r.description, r.status, r.scope,
+			       r.naming, r.checkpoint_policy, r.created_at, r.updated_at, r.external_ref_json,
+			       r.doc_path, r.doc_summary, r.milestones_json
+			FROM ws_roadmaps r
+			LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
+		`
 		if allMode {
-			rows, qErr = s.db.Query(`
-				SELECT r.workspace_id, COALESCE(w.name, r.workspace_id),
-				       r.id, r.slug, r.title, r.description, r.status, r.scope,
-				       r.naming, r.checkpoint_policy, r.created_at, r.external_ref_json,
-				       r.doc_path, r.doc_summary, r.milestones_json
-				FROM ws_roadmaps r
-				LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
-				ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC
-			`)
+			rows, qErr = s.db.Query(roadmapSelect + ` ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC`)
+		} else if builtinMode {
+			rows, qErr = s.db.Query(roadmapSelect + ` WHERE (` + builtinWorkspaceFilterCond + `) ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC`)
 		} else if localMode {
-			rows, qErr = s.db.Query(`
-				SELECT r.workspace_id, COALESCE(w.name, r.workspace_id),
-				       r.id, r.slug, r.title, r.description, r.status, r.scope,
-				       r.naming, r.checkpoint_policy, r.created_at, r.external_ref_json,
-				       r.doc_path, r.doc_summary, r.milestones_json
-				FROM ws_roadmaps r
-				LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
-				WHERE (` + localWorkspaceFilterCond + `)
-				ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC
-			`)
+			rows, qErr = s.db.Query(roadmapSelect + ` WHERE (` + localWorkspaceFilterCond + `) ORDER BY COALESCE(w.name, r.workspace_id) ASC, r.id ASC`)
 		} else {
-			rows, qErr = s.db.Query(`
-				SELECT r.workspace_id, COALESCE(w.name, r.workspace_id),
-				       r.id, r.slug, r.title, r.description, r.status, r.scope,
-				       r.naming, r.checkpoint_policy, r.created_at, r.external_ref_json,
-				       r.doc_path, r.doc_summary, r.milestones_json
-				FROM ws_roadmaps r
-				LEFT JOIN ws_workspaces w ON w.id = r.workspace_id
-				WHERE r.workspace_id = ?
-				ORDER BY r.id ASC
-			`, workspaceID)
+			rows, qErr = s.db.Query(roadmapSelect+` WHERE r.workspace_id = ? ORDER BY r.id ASC`, workspaceID)
 		}
 		if qErr != nil {
 			return nil, qErr
@@ -2305,17 +2352,21 @@ func (s *Store) queryRoadmapsLocked(workspaceID string) ([]Roadmap, error) {
 		var rawRoadmaps []Roadmap
 		for rows.Next() {
 			var rm Roadmap
-			var extRefJSON, milestonesJSON string
+			var wsKind, extRefJSON, milestonesJSON string
 			if scanErr := rows.Scan(
-				&rm.WorkspaceID, &rm.WorkspaceName,
+				&rm.WorkspaceID, &rm.WorkspaceName, &wsKind,
 				&rm.ID, &rm.Slug, &rm.Title, &rm.Description, &rm.Status, &rm.Scope,
-				&rm.Naming, &rm.CheckpointPolicy, &rm.CreatedAt, &extRefJSON,
+				&rm.Naming, &rm.CheckpointPolicy, &rm.CreatedAt, &rm.UpdatedAt, &extRefJSON,
 				&rm.DocPath, &rm.DocSummary, &milestonesJSON,
 			); scanErr != nil {
 				_ = rows.Close()
 				return nil, scanErr
 			}
-			rm.SourceKind = string(FrameworkFernFlow)
+			if strings.EqualFold(strings.TrimSpace(wsKind), string(FrameworkBuiltin)) {
+				rm.SourceKind = string(FrameworkBuiltin)
+			} else {
+				rm.SourceKind = string(FrameworkFernFlow)
+			}
 			rm.Schema = 1
 			if strings.TrimSpace(extRefJSON) != "" {
 				var ref RoadmapExternalRef
@@ -2339,8 +2390,8 @@ func (s *Store) queryRoadmapsLocked(workspaceID string) ([]Roadmap, error) {
 		result = append(result, hydrateLocalRoadmaps(rawRoadmaps, allTasks)...)
 	}
 
-	// 2. 外部平台 Milestone 自动投影（__local__ 视图不包含外部任务）
-	if !localMode {
+	// 2. 外部平台 Milestone 自动投影（__local__ / __builtin__ 视图不包含外部任务）
+	if !localMode && !builtinMode {
 		result = append(result, projectExternalRoadmaps(allTasks)...)
 	}
 
@@ -2388,6 +2439,13 @@ func (s *Store) queryAllTasksForRoadmapsLocked(workspaceID string) ([]*TaskNode,
 			JOIN ws_tasks t ON t.workspace_id = r.workspace_id AND t.rel_dir = r.rel_dir
 			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
 			WHERE r.rn = 1`)
+	} else if isBuiltinWorkspacesID(workspaceID) {
+		rows, err = s.db.Query(
+			`SELECT ` + taskSelectColumns + `
+			FROM ws_tasks t
+			LEFT JOIN ws_workspaces w ON w.id = t.workspace_id
+			WHERE (` + builtinWorkspaceFilterCond + `)`,
+		)
 	} else if isLocalWorkspacesID(workspaceID) {
 		rows, err = s.db.Query(
 			`SELECT ` + taskSelectColumns + `
@@ -2420,25 +2478,36 @@ func (s *Store) queryAllTasksForRoadmapsLocked(workspaceID string) ([]*TaskNode,
 	return tasks, rows.Err()
 }
 
-func scanTaskRow(rows *sql.Rows) (*TaskNode, error) {
+type sqlRowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanTaskRow(rows sqlRowScanner) (*TaskNode, error) {
 	var t TaskNode
 	var archivedInt int
-	var labelsJSON, reposJSON, docsJSON string
+	var labelsJSON, dependsOnJSON, reposJSON, extRefJSON, docsJSON string
 	if err := rows.Scan(
 		&t.WorkspaceID, &t.WorkspaceName,
 		&t.SourceKind, &t.ExternalID, &t.ExternalURL,
 		&t.RelDir, &t.DirName, &archivedInt, &t.ArchiveMonth,
 		&t.ID, &t.Name, &t.Title, &t.Description, &t.Status, &t.Priority,
 		&t.Scope, &t.Author, &t.Assignee, &t.Roadmap, &t.Milestone, &t.Checkpoint, &labelsJSON,
-		&t.Parent, &reposJSON, &t.Branch,
+		&t.Parent, &dependsOnJSON, &reposJSON, &t.Branch, &extRefJSON,
 		&t.CreatedAt, &t.UpdatedAt, &t.CompletedAt, &docsJSON, &t.SourceHost,
 	); err != nil {
 		return nil, err
 	}
 	t.Archived = archivedInt != 0
 	t.Labels = unmarshalStringSliceJSON(labelsJSON)
+	t.DependsOn = unmarshalStringSliceJSON(dependsOnJSON)
 	t.Repos = unmarshalStringSliceJSON(reposJSON)
 	t.Docs = unmarshalStringSliceJSON(docsJSON)
+	if strings.TrimSpace(extRefJSON) != "" {
+		var ref RoadmapExternalRef
+		if json.Unmarshal([]byte(extRefJSON), &ref) == nil {
+			t.ExternalRef = sanitizeExternalRef(&ref)
+		}
+	}
 	return &t, nil
 }
 

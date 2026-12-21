@@ -592,7 +592,9 @@ export function RoadmapView({
                                       只读基线
                                     </span>
                                   )}
-                                  {ms.checkpoint === 'review' && (
+                                  {(ms.effective_checkpoint === 'required' ||
+                                    ms.checkpoint === 'review' ||
+                                    ms.checkpoint === 'required') && (
                                     <span
                                       title="含阶段验收门禁（checkpoint: review）"
                                       style={{ color: 'var(--ab-warning)' }}
@@ -740,7 +742,9 @@ export function RoadmapView({
                                   <span>历史只读基线</span>
                                 </span>
                               )}
-                              {ms.checkpoint === 'review' && (
+                              {(ms.effective_checkpoint === 'required' ||
+                                ms.checkpoint === 'review' ||
+                                ms.checkpoint === 'required') && (
                                 <span
                                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.72rem] font-medium"
                                   style={{
@@ -1003,7 +1007,9 @@ export function RoadmapView({
                                           <span>已归档 {task.archive_month || ''}</span>
                                         </span>
                                       )}
-                                      {task.checkpoint === 'review' && (
+                                      {(task.effective_checkpoint === 'required' ||
+                                        task.checkpoint === 'review' ||
+                                        task.checkpoint === 'required') && (
                                         <span
                                           title="任务级验收门禁（checkpoint: review）"
                                           className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[0.72rem]"
@@ -1301,7 +1307,9 @@ export function RoadmapView({
                                 只读基线
                               </span>
                             )}
-                            {ms.checkpoint === 'review' && (
+                            {(ms.effective_checkpoint === 'required' ||
+                              ms.checkpoint === 'review' ||
+                              ms.checkpoint === 'required') && (
                               <span title="阶段验收门禁" style={{ color: 'var(--ab-warning)' }}>
                                 <Flag className="h-3 w-3" />
                               </span>
@@ -1481,7 +1489,9 @@ export function RoadmapView({
                                       归档
                                     </span>
                                   )}
-                                  {task.checkpoint === 'review' && (
+                                  {(task.effective_checkpoint === 'required' ||
+                                    task.checkpoint === 'review' ||
+                                    task.checkpoint === 'required') && (
                                     <span
                                       className="inline-flex items-center gap-0.5 rounded px-1 py-0.5"
                                       style={{

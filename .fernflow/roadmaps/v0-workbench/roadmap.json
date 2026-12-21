@@ -38,9 +38,10 @@
       "tasks": [
         "12-21-roadmap-view-and-fernflow-adaptation",
         "12-21-unified-artifact-library",
+        "12-21-builtin-task-and-roadmap-system",
+        "12-21-task-ask-artifact-binding-and-versioning",
         "12-21-image-annotation-boxes",
-        "12-21-desktop-menubar-navigation-and-web-links",
-        "12-21-task-ask-artifact-binding-and-versioning"
+        "12-21-desktop-menubar-navigation-and-web-links"
       ]
     },
     {
@@ -68,8 +69,7 @@
       "external_ref": null,
       "tasks": [
         "12-21-multi-user-team-mode",
-        "12-21-multi-agent-inbox-orchestration",
-        "12-21-builtin-task-and-roadmap-system"
+        "12-21-multi-agent-inbox-orchestration"
       ]
     }
   ]

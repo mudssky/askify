@@ -7,6 +7,7 @@ import type {
 } from './types'
 import {
   ALL_WORKSPACES_ID,
+  BUILTIN_WORKSPACES_ID,
   buildActiveFilterChips,
   collectTaskFilterFacets,
   countRoadmapMilestones,
@@ -23,6 +24,7 @@ import {
   groupTasksIntoKanbanColumns,
   groupTasksIntoLabelColumns,
   isAllWorkspaces,
+  isBuiltinWorkspace,
   isExternalWorkspace,
   isSafeExternalUrl,
   isSyncProgressRunning,
@@ -598,9 +600,50 @@ describe('workspace observer helpers', () => {
     expect(resolvePartitionWorkspaceId('external', list, 'src-gl-2')).toBe('src-gl-2')
     // Single item selects directly without virtual aggregate
     expect(resolvePartitionWorkspaceId('external', [list[0], list[2]])).toBe('src-gl-1')
-    // SSE refresh check covers __local__ and __external__
+    // SSE refresh check covers __builtin__, __local__ and __external__
+    expect(shouldRefreshWorkspace(BUILTIN_WORKSPACES_ID, ['native-1'])).toBe(true)
     expect(shouldRefreshWorkspace(LOCAL_WORKSPACES_ID, ['repo-1'])).toBe(true)
     expect(shouldRefreshWorkspace(EXTERNAL_WORKSPACES_ID, ['src-gl-1'])).toBe(true)
+
+    const withBuiltin: WorkspaceSummary[] = [
+      ...list,
+      {
+        id: 'native-1',
+        name: '内置项目 A',
+        kind: 'builtin',
+        data_dir_name: 'builtin',
+        source_mode: 'builtin',
+        active_tasks: 2,
+        archived_tasks: 0,
+        spec_count: 0,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: false,
+        has_telemetry: false,
+      },
+      {
+        id: 'native-2',
+        name: '内置项目 B',
+        kind: 'builtin',
+        data_dir_name: 'builtin',
+        source_mode: 'builtin',
+        active_tasks: 1,
+        archived_tasks: 1,
+        spec_count: 0,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: false,
+        has_telemetry: false,
+      },
+    ]
+    expect(isBuiltinWorkspace(withBuiltin[4])).toBe(true)
+    expect(isBuiltinWorkspace(withBuiltin[0])).toBe(false)
+    const threeWay = partitionWorkspaces(withBuiltin)
+    expect(threeWay.builtin.map((w) => w.id)).toEqual(['native-1', 'native-2'])
+    expect(threeWay.local.map((w) => w.id)).toEqual(['repo-1', 'repo-2'])
+    expect(threeWay.external.map((w) => w.id)).toEqual(['src-gl-1', 'src-gl-2'])
+    expect(resolvePartitionWorkspaceId('builtin', withBuiltin)).toBe(BUILTIN_WORKSPACES_ID)
+    expect(resolvePartitionWorkspaceId('builtin', withBuiltin, 'native-2')).toBe('native-2')
   })
 
   it('merges SSE sync progress items and replaces edge wakeup placeholder', () => {

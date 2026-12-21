@@ -18,7 +18,12 @@ import type {
 export const ALL_WORKSPACES_ID = '__all__'
 
 /**
- * 仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含外部 Issue 源）的虚拟 ID。
+ * 仅聚合内置原生可写工作区（agent-bench builtin）的虚拟 ID。
+ */
+export const BUILTIN_WORKSPACES_ID = '__builtin__'
+
+/**
+ * 仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含内置与外部 Issue 源）的虚拟 ID。
  */
 export const LOCAL_WORKSPACES_ID = '__local__'
 
@@ -27,7 +32,7 @@ export const LOCAL_WORKSPACES_ID = '__local__'
  */
 export const EXTERNAL_WORKSPACES_ID = '__external__'
 
-export type WorkspacePartition = 'local' | 'external'
+export type WorkspacePartition = 'builtin' | 'local' | 'external'
 
 export const WORKSPACE_FILTER_STORAGE_KEY = 'agent-bench:workspace-view-filters'
 
@@ -136,6 +141,7 @@ export interface ActiveFilterChip {
 }
 
 export const TASK_SOURCE_LABEL: Record<string, string> = {
+  builtin: '内置项目',
   fernflow: 'FernFlow',
   trellis: 'Trellis',
   hybrid: 'FernFlow + Trellis',
@@ -189,11 +195,27 @@ export function isAllWorkspaces(workspaceId: string): boolean {
 }
 
 /**
- * 判断当前是否处于虚拟聚合视角（__all__ / __local__ / __external__）。
+ * 判断当前是否处于虚拟聚合视角（__all__ / __builtin__ / __local__ / __external__）。
  */
 export function isAggregateWorkspace(workspaceId: string): boolean {
   const id = workspaceId.trim()
-  return id === ALL_WORKSPACES_ID || id === LOCAL_WORKSPACES_ID || id === EXTERNAL_WORKSPACES_ID
+  return (
+    id === ALL_WORKSPACES_ID ||
+    id === BUILTIN_WORKSPACES_ID ||
+    id === LOCAL_WORKSPACES_ID ||
+    id === EXTERNAL_WORKSPACES_ID
+  )
+}
+
+/**
+ * 判断某个工作区摘要是否属于内置原生可写工作区（builtin）。
+ */
+export function isBuiltinWorkspace(ws: Pick<WorkspaceSummary, 'kind' | 'source_mode'>): boolean {
+  const mode = (ws.source_mode ?? '').trim().toLowerCase()
+  if (mode === 'builtin') {
+    return true
+  }
+  return (ws.kind ?? '').trim().toLowerCase() === 'builtin'
 }
 
 /**
@@ -209,38 +231,47 @@ export function isExternalWorkspace(ws: Pick<WorkspaceSummary, 'kind' | 'source_
 }
 
 /**
- * 按任务形态将工作区列表拆分为「本地工作区」与「外部 Issues」两个独立分区。
+ * 按任务形态将工作区列表拆分为「内置项目」「本地工作区」「外部 Issues」三个独立分区。
  */
 export function partitionWorkspaces(workspaces: readonly WorkspaceSummary[]): {
+  builtin: WorkspaceSummary[]
   local: WorkspaceSummary[]
   external: WorkspaceSummary[]
 } {
+  const builtin: WorkspaceSummary[] = []
   const local: WorkspaceSummary[] = []
   const external: WorkspaceSummary[] = []
   for (const ws of workspaces) {
-    if (isExternalWorkspace(ws)) {
+    if (isBuiltinWorkspace(ws)) {
+      builtin.push(ws)
+    } else if (isExternalWorkspace(ws)) {
       external.push(ws)
     } else {
       local.push(ws)
     }
   }
-  return { local, external }
+  return { builtin, local, external }
 }
 
 /**
- * 计算某个分区（local / external）下的默认或回退选中工作区 ID：
+ * 计算某个分区（builtin / local / external）下的默认或回退选中工作区 ID：
  * - 分区为空时返回空串；
  * - 已有合法选中值（具体成员或对应分区聚合 ID）时保持不变；
- * - 存在多个成员时默认进入该分区聚合视角（__local__ 或自动去重的 __external__），单成员则直接选中该成员。
+ * - 存在多个成员时默认进入该分区聚合视角（__builtin__ / __local__ / __external__），单成员则直接选中该成员。
  */
 export function resolvePartitionWorkspaceId(
   partition: WorkspacePartition,
   workspaces: readonly WorkspaceSummary[],
   currentId = '',
 ): string {
-  const { local, external } = partitionWorkspaces(workspaces)
-  const slice = partition === 'external' ? external : local
-  const aggregateId = partition === 'external' ? EXTERNAL_WORKSPACES_ID : LOCAL_WORKSPACES_ID
+  const { builtin, local, external } = partitionWorkspaces(workspaces)
+  const slice = partition === 'builtin' ? builtin : partition === 'external' ? external : local
+  const aggregateId =
+    partition === 'builtin'
+      ? BUILTIN_WORKSPACES_ID
+      : partition === 'external'
+        ? EXTERNAL_WORKSPACES_ID
+        : LOCAL_WORKSPACES_ID
   if (slice.length === 0) {
     return ''
   }
@@ -1287,6 +1318,7 @@ export const DEFAULT_PERSISTED_WORKSPACE_FILTERS: PersistedWorkspaceFilters = {
   specTab: 'all',
   specQuery: '',
   partitions: {
+    builtin: createDefaultPartitionViewState(),
     local: createDefaultPartitionViewState(),
     external: createDefaultPartitionViewState(),
   },
@@ -1379,6 +1411,7 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
       specTab: 'all',
       specQuery: '',
       partitions: {
+        builtin: createDefaultPartitionViewState(),
         local: createDefaultPartitionViewState(),
         external: createDefaultPartitionViewState(),
       },
@@ -1386,7 +1419,11 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
   }
   const obj = raw as Record<string, unknown>
   const activePartition: WorkspacePartition =
-    obj.activePartition === 'external' ? 'external' : 'local'
+    obj.activePartition === 'builtin'
+      ? 'builtin'
+      : obj.activePartition === 'external'
+        ? 'external'
+        : 'local'
   const subTab: PersistedWorkspaceFilters['subTab'] =
     obj.subTab === 'roadmaps' || obj.subTab === 'specs' || obj.subTab === 'telemetry'
       ? obj.subTab
@@ -1415,13 +1452,14 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
       specTab,
       specQuery,
       partitions: {
+        builtin: normalizePartitionViewState(rawPartitions.builtin),
         local: normalizePartitionViewState(rawPartitions.local),
         external: normalizePartitionViewState(rawPartitions.external),
       },
     }
   }
 
-  // 向后兼容旧版平铺结构：迁移至 local 分区，external 分区保持全新默认状态
+  // 向后兼容旧版平铺结构：迁移至 local 分区，builtin / external 分区保持全新默认状态
   const legacyLocal = normalizePartitionViewState(obj)
   return {
     activePartition: 'local',
@@ -1430,6 +1468,7 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
     specTab,
     specQuery,
     partitions: {
+      builtin: createDefaultPartitionViewState(),
       local: legacyLocal,
       external: createDefaultPartitionViewState(),
     },

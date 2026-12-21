@@ -2,35 +2,50 @@
 
 ## 状态与定位
 
-- **状态**：`planning`（远期规划，归属 `v0-workbench` → `v1-0-team-collab`，放后面专项讨论）
-- **核心定位**：在保留既有「本地 FernFlow/Trellis 只读采集」与「外部 GitLab/GitHub/Gitea 只读聚合」边界的同时，于 `agent-bench` 平台内部新增一套**原生可写的 Task / Roadmap / Milestone 系统**，彻底脱离外部平台与本地文件采集限制，让用户与多 Agent 能够直接通过统一 API / CLI 在平台上创建任务、拆解里程碑、绑定 Ask 与产物并开展协同。
+- **状态**：`in_progress`（已由 `v1-0-team-collab` 提前至 `v0-3-review-and-roadmap`，作为 `12-21-task-ask-artifact-binding-and-versioning` 的 Schema 底座与前置任务）
+- **核心定位**：在保留既有「本地 FernFlow/Trellis 只读采集」与「外部 GitLab/GitHub/Gitea 只读聚合」严格只读边界的同时，于 `agent-bench` 平台内部新增一套**原生可写的 Task / Roadmap / Milestone / Multi-Doc 系统**，让人类与任意 Agent（CLI / MCP / REST）无需依赖外部平台或本地仓库目录即可直接创建与流转任务、规划路线图、设置检查点并开展协作。
 
-## 背景与动机
+## 定稿 Schema 规范（v1）
 
-目前 `agent-bench` 的任务与路线图数据源都遵循「只读投影」模式：
-- 本地仓库依赖 `.fernflow/` / `.trellis/` 磁盘扫描与跨机 sync；
-- 外部仓库依赖 GitLab / GitHub / Gitea 只读拉取，不反写外部平台。
+### 1. 层级与工作区隔离
+- 新增第三类工作区：`kind = "builtin"`，`source_mode = "builtin"`（与本地仓库 `local`、外部 Issues `external` 并列为前端第三个分区「内置项目」，全局 `__all__` 视角照常聚合，另增 `__builtin__` 聚合视角）。
+- **只读护栏**：写操作（创建/编辑/状态流转/归档/文档修改/删除）仅对 `kind == "builtin"` 工作区生效；本地采集与外部 Sync 逻辑严格跳过 `source_mode = "builtin"`，绝不覆盖或误删原生数据。
+- **显式建工作区**：`abench task create --ws <id>` 目标工作区不存在时默认显式报错（防 Agent 拼错名称产生幽灵工作区），可通过 `--auto-create-ws` 显式允许自动创建。
 
-当进入多 Agent 协作编排（`12-21-multi-agent-inbox-orchestration`）或跨项目/非 Git 场景时，会遇到明显缺口：
-1. **Agent 无法直接新建与流转任务**：没有接入外部 Issue 平台或本地 FernFlow 目录的 Agent，无法自主创建子任务、认领状态或更新进度；
-2. **路线图与里程碑缺少在线开放入口**：希望无需手动改仓库 JSON/MD 文件，也能直接在 `agent-bench` 中创建与维护 Roadmap / Milestone，并向 Agent 开放读写能力；
-3. **外部开源用户开箱即用**：不强依赖 FernFlow Skill，安装 `agent-bench` 即可直接拥有一套「任务 + 路线图 + 审阅 Ask + 产物库」完整工作台。
+### 2. 核心对象定义
 
-## 初步规划边界（待后续讨论）
+1. **`BuiltinWorkspace`**
+   - `id`（slug，全局唯一）、`name`、`description`、`kind: "builtin"`、`created_at`、`updated_at`
+2. **`BuiltinRoadmap`**
+   - `id`（工作区内唯一 slug）、`workspace_id`、`title`、`description`、`status`（`active | completed | archived`）
+   - `naming`（`version | phase | custom`）、`checkpoint_policy`（`task | milestone | release | manual`，默认 `milestone`）
+   - `doc_markdown`（路线图说明正文，同步落入 `ws_docs` 供抽屉阅读）、`external_ref?`、`created_at`、`updated_at`
+3. **`BuiltinMilestone`**
+   - `id`（路线图内唯一 slug）、`roadmap_id`、`workspace_id`、`title`、`target_version`、`due_date`（`YYYY-MM-DD`）、`description`、`acceptance`
+   - `status`（`planned | active | completed`）、`checkpoint`（`inherit | required | skip`，默认 `inherit`）、`is_baseline`、`sort_order`、`external_ref?`、`created_at`、`updated_at`
+4. **`BuiltinTask`**
+   - `id`（全局唯一流水号 `tsk-YYYYMMDD-NNN`）、`workspace_id`、`title`、`description`
+   - `status`（6 态：`planning | in_progress | review | blocked | completed | cancelled`）+ 独立 `archived: bool`
+   - `priority`（`P0 | P1 | P2 | P3`，默认 `P2`）
+   - `roadmap_id`、`milestone_id`、`parent_id`、`depends_on[]`、`checkpoint`（`inherit | required | skip`，默认 `inherit`）
+   - `effective_checkpoint`（计算只读字段：`required | none`，按 `Task > Milestone > Roadmap.checkpoint_policy` 三层规则推导）
+   - `labels[]`、`creator`、`assignee`、`repos[]`、`branch`、`external_ref?`、`docs[]`、`created_at`、`updated_at`、`completed_at`
+5. **`BuiltinTaskDoc`**（多文档）
+   - `(task_id, path)` 联合唯一，支持 `prd.md`、`design.md`、`notes.md`、`acceptance.md` 等多篇命名 Markdown 文档
+   - 落入 `ws_docs`（`kind = "task"`, `rel_path = "<task_id>/<doc_name>"`），无缝复用任务抽屉多 Tab 阅读，并支持在线编辑及 CLI/MCP 读写
 
-1. **三类工作区源共存，职责严格隔离**
-   - **内置原生源（Built-in Writable）**：由 `agent-bench` SQLite 直接持久化管理，支持完整 CRUD（创建/编辑/状态流转/归档/依赖关系/Roadmap 与 Milestone 维护），对人类 UI 与已授权 Agent API/CLI 全面开放；
-   - **本地采集源（FernFlow/Trellis Read-Only Projection）**：继续保持磁盘只读投影，不反写用户代码仓；
-   - **外部平台源（GitLab/GitHub/Gitea Read-Only Projection）**：继续保持只读聚合，写操作留给原生平台或各自 CLI。
-2. **统一前端体验与双向闭环**
-   - 内置原生任务与路线图复用现有的任务看板、多维筛选、Roadmap 大纲/看板双视图，并在 UI 中提供轻量的新建/编辑/拖拽流转入口；
-   - 天然与 `12-21-task-ask-artifact-binding-and-versioning`、`12-21-multi-agent-inbox-orchestration` 贯通：Agent 建任务 → 发 Ask 审阅 → 推产物版本 → 派给下一个 Agent 接力。
-3. **开放接口与权限护栏**
-   - 提供标准 REST API 与 `abench task / roadmap / milestone` 子命令（JSON 输入输出），方便任何 Harness（Claude / Codex / DSH / Orca）零门槛接入；
-   - 配合 `12-21-multi-user-team-mode` 区分操作人身份（人类 vs 指定 Agent），记录完整审计变更历史。
+### 3. 检查点（Checkpoint）三层推导规则
+- 若 `task.checkpoint == "required"` → `effective_checkpoint = "required"`；若 `"skip"` → `"none"`。
+- 否则回退到所属里程碑：若 `milestone.checkpoint == "required"` → 里程碑级检查点；若 `"skip"` → `"none"`。
+- 否则回退到路线图 `checkpoint_policy`：
+  - `task`：每个任务默认需要检查点验收；
+  - `milestone`：每个非 baseline 里程碑需要检查点验收（单任务不强制，里程碑汇总停下）；
+  - `release` / `manual`：默认不自动要求，仅当里程碑或任务显式标 `required` 时触发。
 
-## 待后续讨论项
+## 验收标准
 
-1. 内置任务是否需要支持导出/双向同步回 `.fernflow/` 仓库，还是保持为独立的平台原生工作区？
-2. 内置任务的编辑体验做到哪一层最合适（克制轻量表单 vs 完整项目管理），避免把 `agent-bench` 做成臃肿的 Jira？
-3. 与 `12-21-multi-agent-inbox-orchestration` 的联动方式：任务指派/状态变更是否自动触发对应 Agent 的 Inbox 唤醒？
+- [ ] SQLite 持久化层支持 Builtin Workspace / Roadmap / Milestone / Task / TaskDoc 完整 CRUD、全局唯一 `tsk-YYYYMMDD-NNN` 发号、`depends_on` 与三层 `checkpoint` 计算、只读保护（非 builtin 工作区拒绝写操作；本地/外部同步不触碰 builtin 数据）与单元测试。
+- [ ] REST API 完整暴露 `/api/builtin/workspaces`、`/api/builtin/workspaces/{ws}/roadmaps`、`/api/builtin/workspaces/{ws}/roadmaps/{rm}/milestones`、`/api/builtin/tasks` 及 `/docs` 接口，并实时广播 `workspace.updated` SSE 事件。
+- [ ] CLI 新增 `abench workspace create/list/delete`、`abench roadmap create/list/show/update/delete`、`abench milestone create/list/update/delete`、`abench task create/list/show/update/archive/delete` 与 `abench task doc set/get/list/rm`，配套 `abench guide task` 与 MCP 工具组。
+- [ ] Web 工作区页新增「内置项目」分区（与本地仓库/外部 Issues 并列），支持创建内置项目、新建/编辑任务、快捷改状态与归档、多文档在线增删改、新建/编辑路线图与里程碑（含 `checkpoint_policy` / `checkpoint` 标识）。
+- [ ] `go test -race ./...`、`pnpm test`、`tsc --noEmit`、`pnpm build` 全部通过。

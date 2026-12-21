@@ -259,7 +259,7 @@ export interface HealthStatus {
 }
 
 export type WorkspaceFrameworkKind =
-  'fernflow' | 'trellis' | 'hybrid' | 'gitlab' | 'gitea' | 'github'
+  'builtin' | 'fernflow' | 'trellis' | 'hybrid' | 'gitlab' | 'gitea' | 'github'
 
 export type TaskTimeField = 'updated_at' | 'created_at' | 'completed_at'
 
@@ -274,13 +274,16 @@ export type RoadmapLayoutMode = 'split' | 'board'
 export interface WorkspaceSummary {
   id: string
   name: string
+  description?: string
   rel_path?: string
   repo_key?: string
   kind: WorkspaceFrameworkKind
   data_dir_name: string
   source_host?: string
-  source_mode?: 'local' | 'remote' | 'external' | string
+  source_mode?: 'builtin' | 'local' | 'remote' | 'external' | 'aggregate' | string
   last_synced_at?: string
+  created_at?: string
+  updated_at?: string
   has_tasks: boolean
   has_specs: boolean
   has_telemetry: boolean
@@ -298,6 +301,7 @@ export interface WorkspaceTaskNode {
   source_kind?: WorkspaceFrameworkKind | string
   external_id?: string
   external_url?: string
+  external_ref?: WorkspaceRoadmapExternalRef
   dir_name: string
   rel_dir?: string
   archive_month?: string
@@ -313,8 +317,10 @@ export interface WorkspaceTaskNode {
   roadmap?: string
   milestone?: string
   checkpoint?: string
+  effective_checkpoint?: 'required' | 'none' | string
   labels?: string[]
   parent?: string
+  depends_on?: string[]
   repos?: string[]
   branch?: string
   source_host?: string
@@ -472,17 +478,35 @@ export interface WorkspaceRoadmapMilestone {
   description?: string
   acceptance?: string
   checkpoint?: string
+  effective_checkpoint?: 'required' | 'none' | string
   external_ref?: WorkspaceRoadmapExternalRef
   tasks?: string[]
   doc_section?: string
   status?: string
   is_baseline?: boolean
+  sort_order?: number
   total_tasks: number
   completed_tasks: number
   in_progress_tasks: number
   archived_tasks: number
   missing_tasks?: string[]
   resolved_tasks?: WorkspaceTaskNode[]
+}
+
+export interface BuiltinTaskDoc {
+  workspace_id: string
+  task_id: string
+  path: string
+  rel_path: string
+  title: string
+  content: string
+  size_bytes: number
+  updated_at?: string
+}
+
+export interface BuiltinTaskDetail {
+  task: WorkspaceTaskNode
+  docs: BuiltinTaskDoc[]
 }
 
 export interface WorkspaceRoadmap {

@@ -217,6 +217,26 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
 	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)
 
+	// 内置原生可写任务、路线图、里程碑与多文档系统（严格与只读采集源隔离）。
+	s.mux.HandleFunc("POST /api/builtin/workspaces", s.handleCreateBuiltinWorkspace)
+	s.mux.HandleFunc("PATCH /api/builtin/workspaces/{id}", s.handleUpdateBuiltinWorkspace)
+	s.mux.HandleFunc("DELETE /api/builtin/workspaces/{id}", s.handleDeleteBuiltinWorkspace)
+	s.mux.HandleFunc("POST /api/builtin/workspaces/{id}/roadmaps", s.handleCreateBuiltinRoadmap)
+	s.mux.HandleFunc("GET /api/builtin/workspaces/{id}/roadmaps/{roadmapId}", s.handleGetBuiltinRoadmap)
+	s.mux.HandleFunc("PATCH /api/builtin/workspaces/{id}/roadmaps/{roadmapId}", s.handleUpdateBuiltinRoadmap)
+	s.mux.HandleFunc("DELETE /api/builtin/workspaces/{id}/roadmaps/{roadmapId}", s.handleDeleteBuiltinRoadmap)
+	s.mux.HandleFunc("POST /api/builtin/workspaces/{id}/roadmaps/{roadmapId}/milestones", s.handleCreateBuiltinMilestone)
+	s.mux.HandleFunc("PATCH /api/builtin/workspaces/{id}/roadmaps/{roadmapId}/milestones/{milestoneId}", s.handleUpdateBuiltinMilestone)
+	s.mux.HandleFunc("DELETE /api/builtin/workspaces/{id}/roadmaps/{roadmapId}/milestones/{milestoneId}", s.handleDeleteBuiltinMilestone)
+	s.mux.HandleFunc("POST /api/builtin/workspaces/{id}/tasks", s.handleCreateBuiltinTask)
+	s.mux.HandleFunc("GET /api/builtin/tasks/{taskId}", s.handleGetBuiltinTask)
+	s.mux.HandleFunc("PATCH /api/builtin/tasks/{taskId}", s.handleUpdateBuiltinTask)
+	s.mux.HandleFunc("DELETE /api/builtin/tasks/{taskId}", s.handleDeleteBuiltinTask)
+	s.mux.HandleFunc("GET /api/builtin/tasks/{taskId}/docs", s.handleListBuiltinTaskDocs)
+	s.mux.HandleFunc("GET /api/builtin/tasks/{taskId}/docs/{docPath...}", s.handleGetBuiltinTaskDoc)
+	s.mux.HandleFunc("PUT /api/builtin/tasks/{taskId}/docs/{docPath...}", s.handlePutBuiltinTaskDoc)
+	s.mux.HandleFunc("DELETE /api/builtin/tasks/{taskId}/docs/{docPath...}", s.handleDeleteBuiltinTaskDoc)
+
 	// 外部只读任务源（GitLab 等）管理、连通测试与手动同步接口（Token 仅落盘服务端、状态返回脱敏摘要）。
 	s.mux.HandleFunc("GET /api/task-sources", s.handleListTaskSources)
 	s.mux.HandleFunc("POST /api/task-sources", s.handleCreateTaskSource)

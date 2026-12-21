@@ -25,7 +25,8 @@
   "meta": {
     "fernflow": {
       "depends_on": [
-        "12-21-unified-artifact-library"
+        "12-21-unified-artifact-library",
+        "12-21-builtin-task-and-roadmap-system"
       ],
       "roadmap": "v0-workbench",
       "milestone": "v0-3-review-and-roadmap"

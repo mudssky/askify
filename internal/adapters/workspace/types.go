@@ -7,14 +7,18 @@ const (
 	FrameworkFernFlow FrameworkKind = "fernflow"
 	FrameworkTrellis  FrameworkKind = "trellis"
 	FrameworkHybrid   FrameworkKind = "hybrid"
+	FrameworkBuiltin  FrameworkKind = "builtin"
 	FrameworkGitLab   FrameworkKind = "gitlab"
 	FrameworkGitea    FrameworkKind = "gitea"
 	FrameworkGitHub   FrameworkKind = "github"
 
-	// AllWorkspacesID 表示跨全部已同步工作区（含本地仓库与外部任务源）的全局聚合视角虚拟 ID。
+	// AllWorkspacesID 表示跨全部已同步工作区（含内置项目、本地仓库与外部任务源）的全局聚合视角虚拟 ID。
 	AllWorkspacesID = "__all__"
 
-	// LocalWorkspacesID 表示仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含外部 Issue 源）的虚拟 ID。
+	// BuiltinWorkspacesID 表示仅聚合 agent-bench 内置原生可写项目（kind=builtin）的虚拟 ID。
+	BuiltinWorkspacesID = "__builtin__"
+
+	// LocalWorkspacesID 表示仅聚合本地与跨机同步的 FernFlow/Trellis 仓库（不含内置与外部 Issue 源）的虚拟 ID。
 	LocalWorkspacesID = "__local__"
 
 	// ExternalWorkspacesID 表示仅聚合外部 Issue 任务源（GitLab / Gitea / GitHub）并按 external_id 自动去重的虚拟 ID。
@@ -28,13 +32,16 @@ const (
 type WorkspaceSummary struct {
 	ID            string        `json:"id"`
 	Name          string        `json:"name"`
+	Description   string        `json:"description,omitempty"`
 	RelPath       string        `json:"rel_path,omitempty"`
 	RepoKey       string        `json:"repo_key,omitempty"`
 	Kind          FrameworkKind `json:"kind"`
 	DataDirName   string        `json:"data_dir_name"`
 	SourceHost    string        `json:"source_host,omitempty"`
-	SourceMode    string        `json:"source_mode,omitempty"` // "local" 或 "remote"
+	SourceMode    string        `json:"source_mode,omitempty"` // "builtin" | "local" | "remote" | "external" | "aggregate"
 	LastSyncedAt  string        `json:"last_synced_at,omitempty"`
+	CreatedAt     string        `json:"created_at,omitempty"`
+	UpdatedAt     string        `json:"updated_at,omitempty"`
 	HasTasks      bool          `json:"has_tasks"`
 	HasSpecs      bool          `json:"has_specs"`
 	HasRoadmaps   bool          `json:"has_roadmaps"`
@@ -48,37 +55,40 @@ type WorkspaceSummary struct {
 
 // TaskNode 描述一条本地或外部任务源的任务（含活跃与归档）及其子任务树节点。
 type TaskNode struct {
-	WorkspaceID   string      `json:"workspace_id,omitempty"`
-	WorkspaceName string      `json:"workspace_name,omitempty"`
-	SourceKind    string      `json:"source_kind,omitempty"`
-	ExternalID    string      `json:"external_id,omitempty"`
-	ExternalURL   string      `json:"external_url,omitempty"`
-	DirName       string      `json:"dir_name"`
-	RelDir        string      `json:"rel_dir"`                 // 相对 tasks/ 根路径（如 12-19-foo 或 archive/2026-12/12-13-bar）
-	ArchiveMonth  string      `json:"archive_month,omitempty"` // 归档月份（如 2026-12）
-	ID            string      `json:"id"`
-	Name          string      `json:"name"`
-	Title         string      `json:"title"`
-	Description   string      `json:"description,omitempty"`
-	Status        string      `json:"status"`
-	Priority      string      `json:"priority,omitempty"`
-	Scope         string      `json:"scope,omitempty"`
-	Author        string      `json:"author,omitempty"`
-	Assignee      string      `json:"assignee,omitempty"`
-	Roadmap       string      `json:"roadmap,omitempty"`
-	Milestone     string      `json:"milestone,omitempty"`
-	Checkpoint    string      `json:"checkpoint,omitempty"`
-	Labels        []string    `json:"labels,omitempty"`
-	Parent        string      `json:"parent,omitempty"`
-	Repos         []string    `json:"repos,omitempty"`
-	Branch        string      `json:"branch,omitempty"`
-	CreatedAt     string      `json:"created_at,omitempty"`
-	UpdatedAt     string      `json:"updated_at,omitempty"`
-	CompletedAt   string      `json:"completed_at,omitempty"`
-	Docs          []string    `json:"docs,omitempty"` // 存在的 Markdown 文档相对路径（含 prd.md / design.md / issue.md / comments.md）
-	SourceHost    string      `json:"source_host,omitempty"`
-	Archived      bool        `json:"archived,omitempty"`
-	Children      []*TaskNode `json:"children,omitempty"`
+	WorkspaceID         string              `json:"workspace_id,omitempty"`
+	WorkspaceName       string              `json:"workspace_name,omitempty"`
+	SourceKind          string              `json:"source_kind,omitempty"`
+	ExternalID          string              `json:"external_id,omitempty"`
+	ExternalURL         string              `json:"external_url,omitempty"`
+	DirName             string              `json:"dir_name"`
+	RelDir              string              `json:"rel_dir"`                 // 相对 tasks/ 根路径（如 12-19-foo 或 archive/2026-12/12-13-bar）
+	ArchiveMonth        string              `json:"archive_month,omitempty"` // 归档月份（如 2026-12）
+	ID                  string              `json:"id"`
+	Name                string              `json:"name"`
+	Title               string              `json:"title"`
+	Description         string              `json:"description,omitempty"`
+	Status              string              `json:"status"`
+	Priority            string              `json:"priority,omitempty"`
+	Scope               string              `json:"scope,omitempty"`
+	Author              string              `json:"author,omitempty"`
+	Assignee            string              `json:"assignee,omitempty"`
+	Roadmap             string              `json:"roadmap,omitempty"`
+	Milestone           string              `json:"milestone,omitempty"`
+	Checkpoint          string              `json:"checkpoint,omitempty"`
+	EffectiveCheckpoint string              `json:"effective_checkpoint,omitempty"` // "required" | "none"
+	Labels              []string            `json:"labels,omitempty"`
+	Parent              string              `json:"parent,omitempty"`
+	DependsOn           []string            `json:"depends_on,omitempty"`
+	Repos               []string            `json:"repos,omitempty"`
+	Branch              string              `json:"branch,omitempty"`
+	ExternalRef         *RoadmapExternalRef `json:"external_ref,omitempty"`
+	CreatedAt           string              `json:"created_at,omitempty"`
+	UpdatedAt           string              `json:"updated_at,omitempty"`
+	CompletedAt         string              `json:"completed_at,omitempty"`
+	Docs                []string            `json:"docs,omitempty"` // 存在的 Markdown 文档相对路径（含 prd.md / design.md / issue.md / comments.md）
+	SourceHost          string              `json:"source_host,omitempty"`
+	Archived            bool                `json:"archived,omitempty"`
+	Children            []*TaskNode         `json:"children,omitempty"`
 }
 
 // ArchiveMonthStat 汇总某个归档月份下的任务数。
@@ -256,31 +266,35 @@ type RoadmapExternalRef struct {
 // RoadmapMilestone 描述路线图中的单个里程碑（支持 FernFlow 本地定义与外部平台 Milestone 自动投影）。
 // 预留 DueDate / Description 字段用于阶段二按需扩展外部平台 Milestone 元数据拉取。
 type RoadmapMilestone struct {
-	ID              string              `json:"id"`
-	Title           string              `json:"title"`
-	TargetVersion   string              `json:"target_version,omitempty"`
-	DueDate         string              `json:"due_date,omitempty"`
-	Description     string              `json:"description,omitempty"`
-	Acceptance      string              `json:"acceptance,omitempty"`
-	Checkpoint      string              `json:"checkpoint,omitempty"`
-	ExternalRef     *RoadmapExternalRef `json:"external_ref,omitempty"`
-	TaskRefs        []string            `json:"tasks,omitempty"`
-	DocSection      string              `json:"doc_section,omitempty"`
-	Status          string              `json:"status,omitempty"`
-	IsBaseline      bool                `json:"is_baseline,omitempty"`
-	TotalTasks      int                 `json:"total_tasks"`
-	CompletedTasks  int                 `json:"completed_tasks"`
-	InProgressTasks int                 `json:"in_progress_tasks"`
-	ArchivedTasks   int                 `json:"archived_tasks"`
-	MissingTasks    []string            `json:"missing_tasks,omitempty"`
-	ResolvedTasks   []*TaskNode         `json:"resolved_tasks,omitempty"`
+	ID                  string              `json:"id"`
+	Title               string              `json:"title"`
+	TargetVersion       string              `json:"target_version,omitempty"`
+	DueDate             string              `json:"due_date,omitempty"`
+	Description         string              `json:"description,omitempty"`
+	Acceptance          string              `json:"acceptance,omitempty"`
+	Checkpoint          string              `json:"checkpoint,omitempty"`
+	EffectiveCheckpoint string              `json:"effective_checkpoint,omitempty"` // "required" | "none"
+	ExternalRef         *RoadmapExternalRef `json:"external_ref,omitempty"`
+	TaskRefs            []string            `json:"tasks,omitempty"`
+	DocSection          string              `json:"doc_section,omitempty"`
+	Status              string              `json:"status,omitempty"`
+	IsBaseline          bool                `json:"is_baseline,omitempty"`
+	SortOrder           int                 `json:"sort_order,omitempty"`
+	CreatedAt           string              `json:"created_at,omitempty"`
+	UpdatedAt           string              `json:"updated_at,omitempty"`
+	TotalTasks          int                 `json:"total_tasks"`
+	CompletedTasks      int                 `json:"completed_tasks"`
+	InProgressTasks     int                 `json:"in_progress_tasks"`
+	ArchivedTasks       int                 `json:"archived_tasks"`
+	MissingTasks        []string            `json:"missing_tasks,omitempty"`
+	ResolvedTasks       []*TaskNode         `json:"resolved_tasks,omitempty"`
 }
 
-// Roadmap 描述一条统一只读路线图（来自本地 FernFlow roadmap-v1 或外部 Issue 源按 Milestone 自动投影）。
+// Roadmap 描述一条统一路线图（来自内置原生、本地 FernFlow roadmap-v1 或外部 Issue 源按 Milestone 自动投影）。
 type Roadmap struct {
 	WorkspaceID      string              `json:"workspace_id,omitempty"`
 	WorkspaceName    string              `json:"workspace_name,omitempty"`
-	SourceKind       string              `json:"source_kind,omitempty"` // fernflow | gitlab | gitea | github
+	SourceKind       string              `json:"source_kind,omitempty"` // builtin | fernflow | gitlab | gitea | github
 	Projected        bool                `json:"projected,omitempty"`   // true 表示外部平台 Milestone 自动投影
 	Schema           int                 `json:"schema,omitempty"`
 	ID               string              `json:"id"`
@@ -292,6 +306,7 @@ type Roadmap struct {
 	Naming           string              `json:"naming,omitempty"`
 	CheckpointPolicy string              `json:"checkpoint_policy,omitempty"`
 	CreatedAt        string              `json:"created_at,omitempty"`
+	UpdatedAt        string              `json:"updated_at,omitempty"`
 	ExternalRef      *RoadmapExternalRef `json:"external_ref,omitempty"`
 	DocPath          string              `json:"doc_path,omitempty"`
 	DocSummary       string              `json:"doc_summary,omitempty"`

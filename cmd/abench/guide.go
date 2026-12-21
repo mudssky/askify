@@ -143,15 +143,38 @@ const guideArtifact = `abench artifact / share — 统一产物中心（非阻�
 - 仅用于沉淀可复用产物与分享链接（不阻塞等待人类答复）；
 - 审阅与提问过程中附带的截图、原型、文档与批注附件也会自动投影进产物库，并按 blob_id 去重聚合。`
 
+const guideTask = `abench task / roadmap / milestone / workspace — 内置原生可写任务与路线图系统
+
+1. 创建内置工作区与路线图 / 里程碑：
+  abench workspace create my-app --name "My App" --desc "原生内置项目"
+  abench roadmap create --ws my-app --id v1 --title "V1 演进路线" --checkpoint-policy milestone
+  abench milestone create --ws my-app --roadmap v1 --id m1 --title "M1 MVP" --version v0.1.0 --checkpoint required
+
+2. 创建与流转任务（支持全局顺序号 tsk-YYYYMMDD-NNN、6 状态、独立归档、多文档）：
+  abench task create --ws my-app --title "实现支付接口" --status in_progress --priority P1 --roadmap v1 --milestone m1 --doc-file prd.md:./prd.md
+  abench task create --ws quick-ws --auto-create-ws --title "临时验证任务"
+  abench task list --ws my-app --scope active
+  abench task get tsk-20261221-001 --json
+  abench task update tsk-20261221-001 --status completed --checkpoint skip
+  abench task archive tsk-20261221-001
+
+3. 管理任务名下多篇 Markdown 文档（prd.md / design.md / notes.md 等）：
+  abench task doc set tsk-20261221-001 design.md --title "技术方案" --file ./design.md
+  abench task doc list tsk-20261221-001
+  abench task doc get tsk-20261221-001 design.md
+  abench task doc rm tsk-20261221-001 design.md
+
+说明：内置系统严格与本地 FernFlow/Trellis 及外部 GitLab/GitHub/Gitea 只读采集源隔离，写入只读工作区会返回 403。`
+
 func runGuide(args []string, ioSet cliIO) error {
 	topic := ""
 	for _, arg := range args {
 		if arg == "-h" || arg == "--help" {
-			fmt.Fprintln(ioSet.out, "用法: abench guide [ask|push|artifact|notify|wait|snippet]")
+			fmt.Fprintln(ioSet.out, "用法: abench guide [ask|push|artifact|task|notify|wait|snippet]")
 			return nil
 		}
 		if strings.HasPrefix(arg, "-") {
-			return fmt.Errorf("unknown flag %q (用法: abench guide [ask|push|artifact|notify|wait|snippet])", arg)
+			return fmt.Errorf("unknown flag %q (用法: abench guide [ask|push|artifact|task|notify|wait|snippet])", arg)
 		}
 		if topic == "" {
 			topic = strings.ToLower(strings.TrimSpace(arg))
@@ -177,10 +200,13 @@ func runGuide(args []string, ioSet cliIO) error {
 	case "wait", "collect", "batch":
 		fmt.Fprintln(ioSet.out, guideWait)
 		return nil
+	case "task", "tasks", "roadmap", "milestone":
+		fmt.Fprintln(ioSet.out, guideTask)
+		return nil
 	case "snippet", "prompt":
 		fmt.Fprintln(ioSet.out, agentPromptSnippet)
 		return nil
 	default:
-		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, artifact, notify, wait, snippet)", topic)
+		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, artifact, task, notify, wait, snippet)", topic)
 	}
 }

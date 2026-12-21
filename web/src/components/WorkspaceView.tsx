@@ -13,10 +13,12 @@ import {
   FolderGit2,
   FolderTree,
   Globe,
+  Layers,
   List,
   Map as MapIcon,
   Maximize2,
   Minimize2,
+  Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -58,6 +60,7 @@ import type {
 import { loadPersistedViewState, savePersistedViewState } from '../lib/viewState'
 import {
   type ActiveFilterChip,
+  BUILTIN_WORKSPACES_ID,
   buildActiveFilterChips,
   collectTaskFilterFacets,
   countRoadmapMilestones,
@@ -98,6 +101,11 @@ import {
   type TaskFilterState,
   type WorkspacePartition,
 } from '../lib/workspace'
+import {
+  BuiltinCreateModal,
+  type BuiltinModalMode,
+  BuiltinTaskDrawerControls,
+} from './BuiltinWorkspaceModals'
 import { MarkdownView } from './MarkdownView'
 import { RoadmapView } from './RoadmapView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
@@ -222,11 +230,13 @@ export function WorkspaceView({
 }: WorkspaceViewProps) {
   const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
 
-  const { local: localWorkspaces, external: externalWorkspaces } = useMemo(
-    () => partitionWorkspaces(workspaces),
-    [workspaces],
-  )
+  const {
+    builtin: builtinWorkspaces,
+    local: localWorkspaces,
+    external: externalWorkspaces,
+  } = useMemo(() => partitionWorkspaces(workspaces), [workspaces])
 
+  const [builtinModalMode, setBuiltinModalMode] = useState<BuiltinModalMode>(null)
   const [activePartition, setActivePartition] = useState<WorkspacePartition>(
     initialPersisted.activePartition,
   )
@@ -234,9 +244,14 @@ export function WorkspaceView({
     Record<WorkspacePartition, PartitionViewState>
   >(() => {
     const legacySelected = loadPersistedViewState().selectedWorkspaceId ?? ''
+    const builtinSeed = initialPersisted.partitions.builtin.selectedWorkspaceId
     const localSeed = initialPersisted.partitions.local.selectedWorkspaceId || legacySelected
     const externalSeed = initialPersisted.partitions.external.selectedWorkspaceId || legacySelected
     return {
+      builtin: {
+        ...initialPersisted.partitions.builtin,
+        selectedWorkspaceId: resolvePartitionWorkspaceId('builtin', workspaces, builtinSeed),
+      },
       local: {
         ...initialPersisted.partitions.local,
         selectedWorkspaceId: resolvePartitionWorkspaceId('local', workspaces, localSeed),
@@ -248,23 +263,35 @@ export function WorkspaceView({
     }
   })
 
-  // 若当前选中的分区暂无数据，自动安全回退到有数据的分区
+  // builtin 分区允许 0 个项目时仍停留在内（便于直接点「新建内置项目」）；其余分区无数据时安全回退
   const effectivePartition: WorkspacePartition =
-    activePartition === 'external'
-      ? externalWorkspaces.length > 0
-        ? 'external'
-        : 'local'
-      : localWorkspaces.length > 0
-        ? 'local'
-        : externalWorkspaces.length > 0
+    activePartition === 'builtin'
+      ? 'builtin'
+      : activePartition === 'external'
+        ? externalWorkspaces.length > 0
           ? 'external'
-          : 'local'
+          : localWorkspaces.length > 0
+            ? 'local'
+            : 'builtin'
+        : localWorkspaces.length > 0
+          ? 'local'
+          : externalWorkspaces.length > 0
+            ? 'external'
+            : 'builtin'
 
   const currentPartitionState = partitionStates[effectivePartition]
   const partitionWorkspacesList =
-    effectivePartition === 'external' ? externalWorkspaces : localWorkspaces
+    effectivePartition === 'builtin'
+      ? builtinWorkspaces
+      : effectivePartition === 'external'
+        ? externalWorkspaces
+        : localWorkspaces
   const partitionAggregateId =
-    effectivePartition === 'external' ? EXTERNAL_WORKSPACES_ID : LOCAL_WORKSPACES_ID
+    effectivePartition === 'builtin'
+      ? BUILTIN_WORKSPACES_ID
+      : effectivePartition === 'external'
+        ? EXTERNAL_WORKSPACES_ID
+        : LOCAL_WORKSPACES_ID
   const selectedWsId = resolvePartitionWorkspaceId(
     effectivePartition,
     workspaces,
@@ -279,9 +306,9 @@ export function WorkspaceView({
   const [roadmapLayout, setRoadmapLayout] = useState<RoadmapLayoutMode>(
     initialPersisted.roadmapLayout,
   )
-  // 外部 Issue 分区聚焦任务看板与 Milestone 自动投影路线图，自动隐藏空的 Spec 体检与调用统计 Tab
+  // 内置项目与外部 Issue 分区聚焦「任务看板 + 路线图」，自动隐藏 Spec 体检与调用统计 Tab
   const effectiveSubTab: ObserverSubTab =
-    effectivePartition === 'external' ? (subTab === 'roadmaps' ? 'roadmaps' : 'tasks') : subTab
+    effectivePartition !== 'local' ? (subTab === 'roadmaps' ? 'roadmaps' : 'tasks') : subTab
 
   // 响应顶栏历史栈（后退/前进）、Ctrl+K 跳转或 URL 深链传入的工作区与子页签
   const appliedNavSeqRef = useRef<number>(-1)
@@ -295,10 +322,13 @@ export function WorkspaceView({
     }
     if (externalWorkspaceId) {
       const targetPartition: WorkspacePartition =
-        externalWorkspaceId === EXTERNAL_WORKSPACES_ID ||
-        externalWorkspaces.some((w) => w.id === externalWorkspaceId)
-          ? 'external'
-          : 'local'
+        externalWorkspaceId === BUILTIN_WORKSPACES_ID ||
+        builtinWorkspaces.some((w) => w.id === externalWorkspaceId)
+          ? 'builtin'
+          : externalWorkspaceId === EXTERNAL_WORKSPACES_ID ||
+              externalWorkspaces.some((w) => w.id === externalWorkspaceId)
+            ? 'external'
+            : 'local'
       setActivePartition(targetPartition)
       setPartitionStates((prev) => ({
         ...prev,
@@ -308,7 +338,7 @@ export function WorkspaceView({
         },
       }))
     }
-  }, [externalNavSeq, externalWorkspaceId, externalSubTab, externalWorkspaces])
+  }, [externalNavSeq, externalWorkspaceId, externalSubTab, builtinWorkspaces, externalWorkspaces])
 
   // 向上层 App 回报当前实际激活的工作区与子页签，供顶栏面包屑、历史栈与复制 Web 链接保持同步
   useEffect(() => {
@@ -316,11 +346,13 @@ export function WorkspaceView({
       return
     }
     const wsName =
-      selectedWsId === LOCAL_WORKSPACES_ID
-        ? '全部本地项目'
-        : selectedWsId === EXTERNAL_WORKSPACES_ID
-          ? '全部外部项目'
-          : workspaces.find((w) => w.id === selectedWsId)?.name || selectedWsId
+      selectedWsId === BUILTIN_WORKSPACES_ID
+        ? '全部内置项目'
+        : selectedWsId === LOCAL_WORKSPACES_ID
+          ? '全部本地项目'
+          : selectedWsId === EXTERNAL_WORKSPACES_ID
+            ? '全部外部项目'
+            : workspaces.find((w) => w.id === selectedWsId)?.name || selectedWsId
     onRouteChange({
       wsId: selectedWsId,
       wsName,
@@ -427,6 +459,11 @@ export function WorkspaceView({
   // 工作区列表刷新后，同步修正各分区的有效选中值（绝不清空筛选条件）
   useEffect(() => {
     setPartitionStates((prev) => {
+      const nextBuiltinId = resolvePartitionWorkspaceId(
+        'builtin',
+        workspaces,
+        prev.builtin.selectedWorkspaceId,
+      )
       const nextLocalId = resolvePartitionWorkspaceId(
         'local',
         workspaces,
@@ -438,12 +475,14 @@ export function WorkspaceView({
         prev.external.selectedWorkspaceId,
       )
       if (
+        nextBuiltinId === prev.builtin.selectedWorkspaceId &&
         nextLocalId === prev.local.selectedWorkspaceId &&
         nextExternalId === prev.external.selectedWorkspaceId
       ) {
         return prev
       }
       return {
+        builtin: { ...prev.builtin, selectedWorkspaceId: nextBuiltinId },
         local: { ...prev.local, selectedWorkspaceId: nextLocalId },
         external: { ...prev.external, selectedWorkspaceId: nextExternalId },
       }
@@ -1261,7 +1300,17 @@ export function WorkspaceView({
   const workspaceSelectOptions = useMemo<SearchableSelectOption[]>(() => {
     const items: SearchableSelectOption[] = []
     if (partitionWorkspacesList.length > 1) {
-      if (effectivePartition === 'external') {
+      if (effectivePartition === 'builtin') {
+        items.push({
+          value: BUILTIN_WORKSPACES_ID,
+          label: '全部内置项目',
+          badge: '内置聚合',
+          description: `聚合 ${partitionWorkspacesList.length} 个原生可写内置项目（${workspaceTotals.activeWorkspaces} 个含活跃任务）`,
+          meta: `活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}`,
+          keywords: ['all', 'builtin', '全部', '内置', '原生', '项目'],
+          pinned: true,
+        })
+      } else if (effectivePartition === 'external') {
         items.push({
           value: EXTERNAL_WORKSPACES_ID,
           label: '全部外部 Issues',
@@ -1326,15 +1375,38 @@ export function WorkspaceView({
 
   if (workspaces.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-        <FolderTree className="h-7 w-7" style={{ color: 'var(--ab-muted)' }} />
-        <div className="text-sm font-semibold">未发现已同步的工作区</div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+        <Layers className="h-8 w-8" style={{ color: 'var(--ab-accent)' }} />
+        <div className="text-sm font-semibold">尚未创建内置项目或同步工作区</div>
         <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-          服务端可通过 <code className="font-mono-tabular">ABENCH_WORKSPACES</code>{' '}
-          挂载本地只读目录， 其他工作机可直接执行{' '}
-          <code className="font-mono-tabular">abench workspace sync</code>{' '}
-          按哈希增量同步到中心数据库。
+          你可以直接在这里创建原生可写的内置项目（任务 / 路线图 / 里程碑 / 多文档），也可以执行{' '}
+          <code className="font-mono-tabular">abench workspace sync</code> 同步本地 FernFlow/Trellis
+          仓库。
         </p>
+        <button
+          type="button"
+          onClick={() => setBuiltinModalMode('workspace')}
+          className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+          style={{ background: 'var(--ab-accent)' }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>创建第一个内置项目</span>
+        </button>
+        <BuiltinCreateModal
+          mode={builtinModalMode}
+          builtinWorkspaces={builtinWorkspaces}
+          defaultWorkspaceId={selectedWsId}
+          roadmaps={overview?.roadmaps ?? []}
+          onClose={() => setBuiltinModalMode(null)}
+          onCreated={({ workspaceId }) => {
+            setActivePartition('builtin')
+            setPartitionStates((prev) => ({
+              ...prev,
+              builtin: { ...prev.builtin, selectedWorkspaceId: workspaceId },
+            }))
+            void onRefreshWorkspaces()
+          }}
+        />
       </div>
     )
   }
@@ -1622,75 +1694,94 @@ export function WorkspaceView({
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       style={{ background: 'var(--ab-surface)' }}
     >
-      {/* 顶栏：分区切换（本地工作区 / 外部 Issues）+ 分区内带搜索选择器 + 子模块切换 + 增量同步 */}
+      {/* 顶栏：三分区切换（本地工作区 / 内置项目 / 外部 Issues）+ 分区内选择器 + 子模块切换 + 同步或内置创建 */}
       <div
         className="ab-density-pad flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
         style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {localWorkspaces.length > 0 && externalWorkspaces.length > 0 && (
-            <div
-              className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-xs"
-              style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-            >
-              {(
-                [
-                  ['local', '本地工作区', FolderGit2, localWorkspaces.length],
-                  ['external', '外部 Issues', Globe, externalWorkspaces.length],
-                ] as const
-              ).map(([key, label, Icon, count]) => {
-                const active = effectivePartition === key
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActivePartition(key)}
-                    className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
-                    style={{
-                      background: active ? 'var(--ab-accent-soft)' : 'transparent',
-                      color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                      fontWeight: active ? 600 : 400,
-                    }}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{label}</span>
-                    <span className="font-mono-tabular text-[0.75rem] opacity-80">{count}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          <SearchableSelect
-            ariaLabel={effectivePartition === 'external' ? '选择外部任务源' : '选择观测工作区'}
-            options={workspaceSelectOptions}
-            value={selectedWsId}
-            onChange={setSelectedWsId}
-            searchPlaceholder={
-              effectivePartition === 'external'
-                ? '搜索外部任务源、平台或规则名…'
-                : '搜索工作区名称、路径、框架或主机…'
-            }
-            emptyText={
-              effectivePartition === 'external' ? '未找到匹配的外部任务源' : '未找到匹配的工作区'
-            }
-            leadingIcon={
-              inAggregateMode ? (
-                <Globe className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
-              ) : (
-                <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+          <div
+            className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-xs"
+            style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+          >
+            {(
+              [
+                ['local', '本地工作区', FolderGit2, localWorkspaces.length],
+                ['builtin', '内置项目', Layers, builtinWorkspaces.length],
+                ...(externalWorkspaces.length > 0
+                  ? ([['external', '外部 Issues', Globe, externalWorkspaces.length]] as const)
+                  : []),
+              ] as const
+            ).map(([key, label, Icon, count]) => {
+              const active = effectivePartition === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActivePartition(key)}
+                  className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                  style={{
+                    background: active ? 'var(--ab-accent-soft)' : 'transparent',
+                    color: active ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{label}</span>
+                  <span className="font-mono-tabular text-[0.75rem] opacity-80">{count}</span>
+                </button>
               )
-            }
-            triggerClassName="h-7 max-w-[340px]"
-            popoverClassName="w-[min(92vw,420px)]"
-            footer={
-              partitionWorkspacesList.length > 1
-                ? effectivePartition === 'external'
-                  ? `共 ${partitionWorkspacesList.length} 条同步规则 · 聚合视角自动按外部 ID 去重（↑↓ 选择，Enter 确认）`
-                  : `共 ${partitionWorkspacesList.length} 个本地工作区 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
-                : undefined
-            }
-          />
+            })}
+          </div>
+
+          {partitionWorkspacesList.length > 0 && (
+            <SearchableSelect
+              ariaLabel={
+                effectivePartition === 'builtin'
+                  ? '选择内置项目'
+                  : effectivePartition === 'external'
+                    ? '选择外部任务源'
+                    : '选择观测工作区'
+              }
+              options={workspaceSelectOptions}
+              value={selectedWsId}
+              onChange={setSelectedWsId}
+              searchPlaceholder={
+                effectivePartition === 'builtin'
+                  ? '搜索内置项目名称或 ID…'
+                  : effectivePartition === 'external'
+                    ? '搜索外部任务源、平台或规则名…'
+                    : '搜索工作区名称、路径、框架或主机…'
+              }
+              emptyText={
+                effectivePartition === 'builtin'
+                  ? '未找到匹配的内置项目'
+                  : effectivePartition === 'external'
+                    ? '未找到匹配的外部任务源'
+                    : '未找到匹配的工作区'
+              }
+              leadingIcon={
+                effectivePartition === 'builtin' ? (
+                  <Layers className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                ) : inAggregateMode ? (
+                  <Globe className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                ) : (
+                  <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                )
+              }
+              triggerClassName="h-7 max-w-[340px]"
+              popoverClassName="w-[min(92vw,420px)]"
+              footer={
+                partitionWorkspacesList.length > 1
+                  ? effectivePartition === 'builtin'
+                    ? `共 ${partitionWorkspacesList.length} 个内置项目 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
+                    : effectivePartition === 'external'
+                      ? `共 ${partitionWorkspacesList.length} 条同步规则 · 聚合视角自动按外部 ID 去重（↑↓ 选择，Enter 确认）`
+                      : `共 ${partitionWorkspacesList.length} 个本地工作区 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
+                  : undefined
+              }
+            />
+          )}
 
           {inAggregateMode ? (
             <span
@@ -1817,224 +1908,267 @@ export function WorkspaceView({
             </div>
           )}
 
-          {(() => {
-            const hasActiveProgress = syncProgressItems.some((item) => isSyncProgressRunning(item))
-            const isSyncBusy = syncing || hasActiveProgress
-            const singleExternalWs =
-              effectivePartition === 'external' && !inAggregateMode
-                ? (partitionWorkspacesList.find((w) => w.id === selectedWsId) ?? null)
-                : null
-            const lookbackText = formatSyncLookbackLabel(syncLookback)
-            const primaryLabel = isSyncBusy
-              ? '同步中…'
-              : effectivePartition === 'local'
-                ? '同步本地'
-                : singleExternalWs
-                  ? '同步当前源'
-                  : '同步外部'
-            const primaryTitle =
-              effectivePartition === 'local'
-                ? '仅扫描本地工作区目录（毫秒级，不触碰外部任务源）'
-                : singleExternalWs
-                  ? `仅同步「${singleExternalWs.name}」（回看窗口：${lookbackText}）`
-                  : `同步全部外部任务源并唤醒边缘采集节点（回看窗口：${lookbackText}）`
-            const handlePrimaryClick = () => {
-              if (effectivePartition === 'local') {
-                void handleTriggerSync({ scope: 'local' })
-              } else if (singleExternalWs) {
-                void handleTriggerSync({
-                  scope: 'external',
-                  sourceId: singleExternalWs.id,
-                  sourceName: singleExternalWs.name,
-                })
-              } else {
-                void handleTriggerSync({ scope: 'external' })
-              }
-            }
-            return (
-              <div className="flex items-center gap-1.5">
-                {effectivePartition === 'external' && (
-                  <SyncLookbackPicker
-                    value={syncLookback}
-                    onChange={setSyncLookback}
-                    disabled={syncing || loading}
-                  />
-                )}
-                <div ref={syncMenuRef} className="relative inline-flex items-center">
+          {effectivePartition === 'builtin' ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBuiltinModalMode('workspace')}
+                className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--ab-control)',
+                  background: 'var(--ab-surface)',
+                  color: 'var(--ab-text)',
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>新建项目</span>
+              </button>
+              {builtinWorkspaces.length > 0 && (
+                <>
                   <button
                     type="button"
-                    disabled={syncing || loading}
-                    onClick={handlePrimaryClick}
-                    title={primaryTitle}
-                    className="inline-flex h-7 items-center gap-1 rounded-l-md border border-r-0 px-2.5 text-xs transition-colors disabled:opacity-50"
+                    onClick={() => setBuiltinModalMode('roadmap')}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                     style={{
-                      borderColor: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-border)',
-                      background: isSyncBusy ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                      color: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-text)',
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-text)',
                     }}
                   >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${isSyncBusy || loading ? 'animate-spin' : ''}`}
-                    />
-                    <span className="hidden sm:inline">{primaryLabel}</span>
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>路线图</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={syncing || loading}
-                    onClick={() => setSyncMenuOpen((prev) => !prev)}
-                    title="选择同步范围或全量校准"
-                    aria-label="选择同步范围"
-                    className="inline-flex h-7 items-center justify-center rounded-r-md border px-1.5 text-xs transition-colors disabled:opacity-50"
-                    style={{
-                      borderColor:
-                        isSyncBusy || syncMenuOpen ? 'var(--ab-accent)' : 'var(--ab-border)',
-                      background:
-                        isSyncBusy || syncMenuOpen ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                      color: isSyncBusy || syncMenuOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                    }}
-                  >
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 transition-transform ${syncMenuOpen ? 'rotate-180' : ''}`}
-                    />
-                  </button>
-
-                  {syncMenuOpen && (
-                    <div
-                      className="absolute right-0 top-[calc(100%+6px)] z-40 max-h-[75vh] w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg"
+                  {(overview?.roadmaps?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setBuiltinModalMode('milestone')}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
                       style={{
-                        borderColor: 'var(--ab-border)',
+                        borderColor: 'var(--ab-control)',
                         background: 'var(--ab-surface)',
                         color: 'var(--ab-text)',
                       }}
                     >
-                      {externalWorkspaces.length > 0 && (
-                        <>
-                          <div className="flex items-center justify-between px-2.5 pb-1 pt-1 text-[0.75rem]">
-                            <span className="font-semibold" style={{ color: 'var(--ab-muted)' }}>
-                              仅同步单个外部源
-                            </span>
-                            <span
-                              className="font-mono-tabular"
-                              style={{ color: 'var(--ab-muted)' }}
-                            >
-                              窗口：{lookbackText}
-                            </span>
-                          </div>
-                          <div className="space-y-0.5">
-                            {externalWorkspaces.map((ws) => {
-                              const isCurrent = singleExternalWs?.id === ws.id
-                              return (
-                                <div
-                                  key={ws.id}
-                                  className="flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors"
-                                  style={{ background: 'transparent' }}
-                                  onMouseEnter={(e) => {
-                                    e.currentTarget.style.background = 'var(--ab-raised)'
-                                  }}
-                                  onMouseLeave={(e) => {
-                                    e.currentTarget.style.background = 'transparent'
-                                  }}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleTriggerSync({
-                                        scope: 'external',
-                                        sourceId: ws.id,
-                                        sourceName: ws.name,
-                                      })
-                                    }
-                                    title={`仅同步「${ws.name}」（回看窗口：${lookbackText}）`}
-                                    className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-left text-xs"
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>里程碑</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setBuiltinModalMode('task')}
+                    className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                    style={{ background: 'var(--ab-accent)' }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>新建任务</span>
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            (() => {
+              const hasActiveProgress = syncProgressItems.some((item) =>
+                isSyncProgressRunning(item),
+              )
+              const isSyncBusy = syncing || hasActiveProgress
+              const singleExternalWs =
+                effectivePartition === 'external' && !inAggregateMode
+                  ? (partitionWorkspacesList.find((w) => w.id === selectedWsId) ?? null)
+                  : null
+              const lookbackText = formatSyncLookbackLabel(syncLookback)
+              const primaryLabel = isSyncBusy
+                ? '同步中…'
+                : effectivePartition === 'local'
+                  ? '同步本地'
+                  : singleExternalWs
+                    ? '同步当前源'
+                    : '同步外部'
+              const primaryTitle =
+                effectivePartition === 'local'
+                  ? '仅扫描本地工作区目录（毫秒级，不触碰外部任务源）'
+                  : singleExternalWs
+                    ? `仅同步「${singleExternalWs.name}」（回看窗口：${lookbackText}）`
+                    : `同步全部外部任务源并唤醒边缘采集节点（回看窗口：${lookbackText}）`
+              const handlePrimaryClick = () => {
+                if (effectivePartition === 'local') {
+                  void handleTriggerSync({ scope: 'local' })
+                } else if (singleExternalWs) {
+                  void handleTriggerSync({
+                    scope: 'external',
+                    sourceId: singleExternalWs.id,
+                    sourceName: singleExternalWs.name,
+                  })
+                } else {
+                  void handleTriggerSync({ scope: 'external' })
+                }
+              }
+              return (
+                <div className="flex items-center gap-1.5">
+                  {effectivePartition === 'external' && (
+                    <SyncLookbackPicker
+                      value={syncLookback}
+                      onChange={setSyncLookback}
+                      disabled={syncing || loading}
+                    />
+                  )}
+                  <div ref={syncMenuRef} className="relative inline-flex items-center">
+                    <button
+                      type="button"
+                      disabled={syncing || loading}
+                      onClick={handlePrimaryClick}
+                      title={primaryTitle}
+                      className="inline-flex h-7 items-center gap-1 rounded-l-md border border-r-0 px-2.5 text-xs transition-colors disabled:opacity-50"
+                      style={{
+                        borderColor: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background: isSyncBusy ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                        color: isSyncBusy ? 'var(--ab-accent)' : 'var(--ab-text)',
+                      }}
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${isSyncBusy || loading ? 'animate-spin' : ''}`}
+                      />
+                      <span className="hidden sm:inline">{primaryLabel}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncing || loading}
+                      onClick={() => setSyncMenuOpen((prev) => !prev)}
+                      title="选择同步范围或全量校准"
+                      aria-label="选择同步范围"
+                      className="inline-flex h-7 items-center justify-center rounded-r-md border px-1.5 text-xs transition-colors disabled:opacity-50"
+                      style={{
+                        borderColor:
+                          isSyncBusy || syncMenuOpen ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background:
+                          isSyncBusy || syncMenuOpen
+                            ? 'var(--ab-accent-soft)'
+                            : 'var(--ab-surface)',
+                        color: isSyncBusy || syncMenuOpen ? 'var(--ab-accent)' : 'var(--ab-muted)',
+                      }}
+                    >
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${syncMenuOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+
+                    {syncMenuOpen && (
+                      <div
+                        className="absolute right-0 top-[calc(100%+6px)] z-40 max-h-[75vh] w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg"
+                        style={{
+                          borderColor: 'var(--ab-border)',
+                          background: 'var(--ab-surface)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        {externalWorkspaces.length > 0 && (
+                          <>
+                            <div className="flex items-center justify-between px-2.5 pb-1 pt-1 text-[0.75rem]">
+                              <span className="font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                                仅同步单个外部源
+                              </span>
+                              <span
+                                className="font-mono-tabular"
+                                style={{ color: 'var(--ab-muted)' }}
+                              >
+                                窗口：{lookbackText}
+                              </span>
+                            </div>
+                            <div className="space-y-0.5">
+                              {externalWorkspaces.map((ws) => {
+                                const isCurrent = singleExternalWs?.id === ws.id
+                                return (
+                                  <div
+                                    key={ws.id}
+                                    className="flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors"
+                                    style={{ background: 'transparent' }}
+                                    onMouseEnter={(e) => {
+                                      e.currentTarget.style.background = 'var(--ab-raised)'
+                                    }}
+                                    onMouseLeave={(e) => {
+                                      e.currentTarget.style.background = 'transparent'
+                                    }}
                                   >
-                                    <span
-                                      className="shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem] font-medium"
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleTriggerSync({
+                                          scope: 'external',
+                                          sourceId: ws.id,
+                                          sourceName: ws.name,
+                                        })
+                                      }
+                                      title={`仅同步「${ws.name}」（回看窗口：${lookbackText}）`}
+                                      className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-left text-xs"
+                                    >
+                                      <span
+                                        className="shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem] font-medium"
+                                        style={{
+                                          borderColor: 'var(--ab-border)',
+                                          background: 'var(--ab-raised)',
+                                          color: 'var(--ab-muted)',
+                                        }}
+                                      >
+                                        {getSourceDisplayLabel(ws.kind)}
+                                      </span>
+                                      <span className="min-w-0 flex-1 truncate font-medium">
+                                        {ws.name}
+                                      </span>
+                                      {ws.source_mode === 'remote' && ws.source_host && (
+                                        <span
+                                          className="font-mono-tabular shrink-0 text-[0.72rem]"
+                                          style={{ color: 'var(--ab-muted)' }}
+                                        >
+                                          @{ws.source_host}
+                                        </span>
+                                      )}
+                                      {isCurrent && (
+                                        <span
+                                          className="shrink-0 rounded px-1 py-0.5 text-[0.68rem] font-medium"
+                                          style={{
+                                            background: 'var(--ab-accent-soft)',
+                                            color: 'var(--ab-accent)',
+                                          }}
+                                        >
+                                          当前
+                                        </span>
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        void handleTriggerSync({
+                                          scope: 'external',
+                                          sourceId: ws.id,
+                                          sourceName: ws.name,
+                                          forceFull: true,
+                                        })
+                                      }}
+                                      title={`仅对「${ws.name}」执行全量校准（修复历史工单状态）`}
+                                      className="shrink-0 rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
                                       style={{
                                         borderColor: 'var(--ab-border)',
-                                        background: 'var(--ab-raised)',
+                                        background: 'var(--ab-surface)',
                                         color: 'var(--ab-muted)',
                                       }}
                                     >
-                                      {getSourceDisplayLabel(ws.kind)}
-                                    </span>
-                                    <span className="min-w-0 flex-1 truncate font-medium">
-                                      {ws.name}
-                                    </span>
-                                    {ws.source_mode === 'remote' && ws.source_host && (
-                                      <span
-                                        className="font-mono-tabular shrink-0 text-[0.72rem]"
-                                        style={{ color: 'var(--ab-muted)' }}
-                                      >
-                                        @{ws.source_host}
-                                      </span>
-                                    )}
-                                    {isCurrent && (
-                                      <span
-                                        className="shrink-0 rounded px-1 py-0.5 text-[0.68rem] font-medium"
-                                        style={{
-                                          background: 'var(--ab-accent-soft)',
-                                          color: 'var(--ab-accent)',
-                                        }}
-                                      >
-                                        当前
-                                      </span>
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      void handleTriggerSync({
-                                        scope: 'external',
-                                        sourceId: ws.id,
-                                        sourceName: ws.name,
-                                        forceFull: true,
-                                      })
-                                    }}
-                                    title={`仅对「${ws.name}」执行全量校准（修复历史工单状态）`}
-                                    className="shrink-0 rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
-                                    style={{
-                                      borderColor: 'var(--ab-border)',
-                                      background: 'var(--ab-surface)',
-                                      color: 'var(--ab-muted)',
-                                    }}
-                                  >
-                                    全量
-                                  </button>
-                                </div>
-                              )
-                            })}
-                          </div>
-                          <div
-                            className="my-1.5 border-t"
-                            style={{ borderColor: 'var(--ab-rule)' }}
-                          />
-                        </>
-                      )}
+                                      全量
+                                    </button>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                            <div
+                              className="my-1.5 border-t"
+                              style={{ borderColor: 'var(--ab-rule)' }}
+                            />
+                          </>
+                        )}
 
-                      <button
-                        type="button"
-                        onClick={() => void handleTriggerSync({ scope: 'local' })}
-                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-90"
-                        style={{ background: 'transparent' }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.background = 'var(--ab-raised)'
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.background = 'transparent'
-                        }}
-                      >
-                        <span className="font-medium">仅同步本地工作区</span>
-                        <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                          毫秒级目录哈希扫描，不触碰外部源
-                        </span>
-                      </button>
-
-                      {externalWorkspaces.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => void handleTriggerSync({ scope: 'external' })}
-                          className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                          onClick={() => void handleTriggerSync({ scope: 'local' })}
+                          className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-90"
                           style={{ background: 'transparent' }}
                           onMouseEnter={(e) => {
                             e.currentTarget.style.background = 'var(--ab-raised)'
@@ -2043,47 +2177,16 @@ export function WorkspaceView({
                             e.currentTarget.style.background = 'transparent'
                           }}
                         >
-                          <span className="font-medium">同步全部外部源</span>
+                          <span className="font-medium">仅同步本地工作区</span>
                           <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                            回看窗口：{lookbackText} · 含边缘采集节点
+                            毫秒级目录哈希扫描，不触碰外部源
                           </span>
                         </button>
-                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => void handleTriggerSync({ scope: 'all' })}
-                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
-                        style={{ background: 'transparent' }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.background = 'var(--ab-raised)'
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.background = 'transparent'
-                        }}
-                      >
-                        <span className="font-medium">同步全部（本地 + 外部）</span>
-                        <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                          外部源按当前窗口（{lookbackText}）回看
-                        </span>
-                      </button>
-
-                      {externalWorkspaces.length > 0 && (
-                        <>
-                          <div
-                            className="my-1 border-t"
-                            style={{ borderColor: 'var(--ab-rule)' }}
-                          />
+                        {externalWorkspaces.length > 0 && (
                           <button
                             type="button"
-                            onClick={() =>
-                              void handleTriggerSync({
-                                scope: 'external',
-                                sourceId: singleExternalWs?.id,
-                                sourceName: singleExternalWs?.name,
-                                forceFull: true,
-                              })
-                            }
+                            onClick={() => void handleTriggerSync({ scope: 'external' })}
                             className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                             style={{ background: 'transparent' }}
                             onMouseEnter={(e) => {
@@ -2093,23 +2196,74 @@ export function WorkspaceView({
                               e.currentTarget.style.background = 'transparent'
                             }}
                           >
-                            <span className="font-medium" style={{ color: 'var(--ab-accent)' }}>
-                              {singleExternalWs
-                                ? `全量校准「${singleExternalWs.name}」`
-                                : '全量校准全部外部源'}
-                            </span>
+                            <span className="font-medium">同步全部外部源</span>
                             <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
-                              忽略增量游标，用于修复较早历史工单状态
+                              回看窗口：{lookbackText} · 含边缘采集节点
                             </span>
                           </button>
-                        </>
-                      )}
-                    </div>
-                  )}
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleTriggerSync({ scope: 'all' })}
+                          className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                          style={{ background: 'transparent' }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = 'var(--ab-raised)'
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = 'transparent'
+                          }}
+                        >
+                          <span className="font-medium">同步全部（本地 + 外部）</span>
+                          <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                            外部源按当前窗口（{lookbackText}）回看
+                          </span>
+                        </button>
+
+                        {externalWorkspaces.length > 0 && (
+                          <>
+                            <div
+                              className="my-1 border-t"
+                              style={{ borderColor: 'var(--ab-rule)' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleTriggerSync({
+                                  scope: 'external',
+                                  sourceId: singleExternalWs?.id,
+                                  sourceName: singleExternalWs?.name,
+                                  forceFull: true,
+                                })
+                              }
+                              className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                              style={{ background: 'transparent' }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.background = 'var(--ab-raised)'
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'transparent'
+                              }}
+                            >
+                              <span className="font-medium" style={{ color: 'var(--ab-accent)' }}>
+                                {singleExternalWs
+                                  ? `全量校准「${singleExternalWs.name}」`
+                                  : '全量校准全部外部源'}
+                              </span>
+                              <span className="text-[0.79rem]" style={{ color: 'var(--ab-muted)' }}>
+                                忽略增量游标，用于修复较早历史工单状态
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )
-          })()}
+              )
+            })()
+          )}
         </div>
       </div>
 
@@ -2259,7 +2413,26 @@ export function WorkspaceView({
 
       {/* 主内容区域（不再被右侧固定栏挤压宽度，铺满整个工作纸） */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {loading && !overview ? (
+        {effectivePartition === 'builtin' && builtinWorkspaces.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <Layers className="h-8 w-8" style={{ color: 'var(--ab-accent)' }} />
+            <div className="text-sm font-semibold">还没有内置项目</div>
+            <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+              内置项目是 agent-bench 原生可写的任务、路线图与多文档工作区，完全独立于本地
+              FernFlow/Trellis 与外部 Issue 只读同步源。也可直接让 Agent 运行{' '}
+              <code className="font-mono-tabular">abench workspace create &lt;id&gt;</code> 创建。
+            </p>
+            <button
+              type="button"
+              onClick={() => setBuiltinModalMode('workspace')}
+              className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+              style={{ background: 'var(--ab-accent)' }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>创建第一个内置项目</span>
+            </button>
+          </div>
+        ) : loading && !overview ? (
           <div
             className="flex flex-1 items-center justify-center text-xs"
             style={{ color: 'var(--ab-muted)' }}
@@ -4057,6 +4230,94 @@ export function WorkspaceView({
               </div>
             </header>
 
+            {drawerCtx.kind === 'task' &&
+              drawerCtx.task &&
+              (drawerCtx.task.source_kind === 'builtin' || effectivePartition === 'builtin') && (
+                <BuiltinTaskDrawerControls
+                  task={drawerCtx.task}
+                  activeDocName={
+                    drawerCtx.activePath
+                      ? shortDocLabel(
+                          drawerCtx.activePath,
+                          drawerCtx.task.rel_dir || drawerCtx.task.dir_name,
+                        )
+                      : null
+                  }
+                  activeDocContent={activeDoc?.content ?? ''}
+                  onTaskUpdated={(detail) => {
+                    const updatedTask = detail.task
+                    const nextDocs = detail.docs.map((d) => d.rel_path)
+                    setDrawerCtx((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            task: updatedTask,
+                            docPaths: nextDocs,
+                          }
+                        : prev,
+                    )
+                    emitToast(`已更新任务 ${updatedTask.id}`, 'positive')
+                    void onRefreshWorkspaces()
+                    if (selectedWsId) {
+                      void loadOverview(true)
+                    }
+                  }}
+                  onTaskDeleted={() => {
+                    emitToast('已删除内置任务', 'info')
+                    closeDrawer()
+                    void onRefreshWorkspaces()
+                    if (selectedWsId) {
+                      void loadOverview(true)
+                    }
+                  }}
+                  onDocSaved={(docName, content) => {
+                    const baseDir = drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name || ''
+                    const fullRel = baseDir ? `${baseDir}/${docName}` : docName
+                    setDrawerCtx((prev) => {
+                      if (!prev) {
+                        return prev
+                      }
+                      const nextPaths = prev.docPaths.includes(fullRel)
+                        ? prev.docPaths
+                        : [...prev.docPaths, fullRel]
+                      return { ...prev, docPaths: nextPaths, activePath: fullRel }
+                    })
+                    setActiveDoc({
+                      workspace_id: drawerCtx.workspaceId,
+                      kind: 'task',
+                      rel_path: fullRel,
+                      title: docName,
+                      content,
+                      size_bytes: content.length,
+                    })
+                    emitToast(`已保存文档 ${docName}`, 'positive')
+                    if (selectedWsId) {
+                      void loadOverview(true)
+                    }
+                  }}
+                  onDocDeleted={(docName) => {
+                    const baseDir = drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name || ''
+                    const fullRel = baseDir ? `${baseDir}/${docName}` : docName
+                    setDrawerCtx((prev) => {
+                      if (!prev) {
+                        return prev
+                      }
+                      const nextPaths = prev.docPaths.filter((p) => p !== fullRel)
+                      return {
+                        ...prev,
+                        docPaths: nextPaths,
+                        activePath: nextPaths[0] ?? null,
+                      }
+                    })
+                    setActiveDoc(null)
+                    emitToast(`已删除文档 ${docName}`, 'info')
+                    if (selectedWsId) {
+                      void loadOverview(true)
+                    }
+                  }}
+                />
+              )}
+
             {/* 若任务有多篇 Markdown 文档，顶部提供标签页快速切换（含 research/*.md） */}
             {drawerCtx.docPaths.length > 1 && (
               <div
@@ -4138,6 +4399,32 @@ export function WorkspaceView({
           </aside>
         </div>
       )}
+
+      <BuiltinCreateModal
+        mode={builtinModalMode}
+        builtinWorkspaces={builtinWorkspaces}
+        defaultWorkspaceId={
+          effectivePartition === 'builtin' && !inAggregateMode ? selectedWsId : undefined
+        }
+        roadmaps={overview?.roadmaps ?? []}
+        onClose={() => setBuiltinModalMode(null)}
+        onCreated={({ workspaceId, taskDetail }) => {
+          setActivePartition('builtin')
+          setPartitionStates((prev) => ({
+            ...prev,
+            builtin: {
+              ...prev.builtin,
+              selectedWorkspaceId:
+                prev.builtin.selectedWorkspaceId === BUILTIN_WORKSPACES_ID
+                  ? BUILTIN_WORKSPACES_ID
+                  : workspaceId,
+            },
+          }))
+          emitToast(taskDetail ? `已创建任务 ${taskDetail.task.id}` : '创建成功', 'positive')
+          void onRefreshWorkspaces()
+          void loadOverview(true)
+        }}
+      />
     </div>
   )
 }

@@ -328,11 +328,13 @@ func computeMilestoneStats(ms *RoadmapMilestone) {
 	ms.CompletedTasks = completed
 	ms.InProgressTasks = inProgress
 	ms.ArchivedTasks = archived
-	ms.IsBaseline = total > 0 && archived == total
+	ms.IsBaseline = ms.IsBaseline || (total > 0 && archived == total)
 
 	switch {
 	case total == 0:
-		ms.Status = "empty"
+		if strings.TrimSpace(ms.Status) == "" {
+			ms.Status = "empty"
+		}
 	case completed == total:
 		ms.Status = "completed"
 	case hasBlocked:
@@ -340,7 +342,9 @@ func computeMilestoneStats(ms *RoadmapMilestone) {
 	case inProgress > 0 || completed > 0:
 		ms.Status = "in_progress"
 	default:
-		ms.Status = "planning"
+		if strings.TrimSpace(ms.Status) == "" || ms.Status == "empty" {
+			ms.Status = "planning"
+		}
 	}
 }
 
@@ -433,6 +437,10 @@ func hydrateLocalRoadmaps(rawRoadmaps []Roadmap, allTasks []*TaskNode) []Roadmap
 			msc.ResolvedTasks = resolved
 			msc.MissingTasks = missing
 			computeMilestoneStats(&msc)
+			msc.EffectiveCheckpoint = ResolveMilestoneCheckpoint(rm.CheckpointPolicy, msc.Checkpoint, msc.IsBaseline)
+			for _, t := range msc.ResolvedTasks {
+				t.EffectiveCheckpoint = ResolveTaskCheckpoint(rm.CheckpointPolicy, msc.Checkpoint, t.Checkpoint, msc.IsBaseline)
+			}
 			totalTasks += msc.TotalTasks
 			completedTasks += msc.CompletedTasks
 			archivedTasks += msc.ArchivedTasks

@@ -99,6 +99,12 @@ func runCLI(args []string, ioSet cliIO) error {
 		return runStorage(rest, ioSet)
 	case "workspace":
 		return runWorkspace(rest, ioSet)
+	case "roadmap", "roadmaps":
+		return runRoadmap(rest, ioSet)
+	case "milestone", "milestones":
+		return runMilestone(rest, ioSet)
+	case "task", "tasks":
+		return runTask(rest, ioSet)
 	case "task-source", "tasksource":
 		return runTaskSource(rest, ioSet)
 	case "healthcheck":
@@ -115,9 +121,13 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, `agent-bench (abench) — 面向编程 Agent 协作的本地审阅、比选与决策工作台
 
 用法:
-  abench guide       [ask|push|artifact|notify|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
+  abench guide       [ask|push|artifact|task|notify|wait|snippet]   (给 Agent 按需加载的极简用法速查卡)
   abench serve       [--listen 127.0.0.1:4173] [--ntfy-url URL] [--token TOKEN]
   abench ask      "<问题>" [-o "key:标签"] [--multi] [--allow-text] [--batch NAME] [--priority high] [--require-human]
+  abench workspace   <create|list|update|delete|sync|hook-snippet> ...
+  abench roadmap     <create|list|get|update|delete> ...
+  abench milestone   <create|update|delete> ...
+  abench task        <create|list|get|update|archive|delete|doc> ...
   abench push     --title "<标题>" [--before A --after B | --url URL | --file PATH | --markdown PATH | --manifest JSON] [--batch NAME] [--serve-assets] [--wait]
   abench artifact push [PATH|URL] [--title TITLE] [--project NAME] [--tags a,b] [--pinned] [--json]   (直推独立产物到产物库，别名: abench share)
   abench artifact list [--kind KIND] [--project NAME] [--q KEYWORD] [--flat] [--json]   (检索产物库)
