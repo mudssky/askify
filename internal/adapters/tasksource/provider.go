@@ -18,6 +18,7 @@ type SyncProgressFunc func(phase, message string, current, total int)
 type SyncCursor struct {
 	UpdatedAfter     time.Time
 	TargetExternalID string // 可选：仅拉取并强制刷新指定的单条 Issue（如 owner/repo#42 或 group/sub/proj#641）
+	TargetRelDir     string // 可选：目标工单的本地投影 rel_dir（当远端返回 404/410 已删除时用于精准清理）
 	ExistingHashes   map[string]string
 	Now              time.Time
 	OnProgress       SyncProgressFunc

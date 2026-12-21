@@ -539,6 +539,7 @@ type TaskSourceSyncRequest struct {
 	Full       bool   `json:"full,omitempty"`
 	Since      string `json:"since,omitempty"`
 	ExternalID string `json:"external_id,omitempty"` // 可选：仅强制刷新单条外部工单（如 owner/repo#42）
+	RelDir     string `json:"rel_dir,omitempty"`     // 可选：目标工单在本地投影库中的 rel_dir（用于 404 已删精准清理）
 }
 
 // SyncProgressEvent 描述单次本地/直连/边缘任务源同步的实时分阶段进度（经 SSE 实时推给前端进度条）。

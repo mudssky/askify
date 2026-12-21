@@ -32,6 +32,7 @@ type workspaceSyncTriggerRequest struct {
 	Scope        string `json:"scope,omitempty"`         // "all" (默认) | "local" | "external"
 	SourceID     string `json:"source_id,omitempty"`     // 指定单个外部源 ID 或工作区 ID（src-<id>）
 	ExternalID   string `json:"external_id,omitempty"`   // 可选：仅强制刷新单条外部工单（如 owner/repo#42）
+	RelDir       string `json:"rel_dir,omitempty"`       // 可选：目标工单的本地投影 rel_dir（404 删除时精准清理）
 	Full         bool   `json:"full,omitempty"`          // true 表示忽略游标执行全量校准
 	Since        string `json:"since,omitempty"`         // RFC3339 或 YYYY-MM-DD 起始回看时间
 	LookbackDays int    `json:"lookback_days,omitempty"` // 相对回看天数（当 since 为空且 !full 时生效）
@@ -101,6 +102,10 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 	if externalID == "" {
 		externalID = strings.TrimSpace(q.Get("external_id"))
 	}
+	relDir := strings.TrimSpace(req.RelDir)
+	if relDir == "" {
+		relDir = strings.TrimSpace(q.Get("rel_dir"))
+	}
 	if externalID != "" && sourceID == "" {
 		writeJSONError(w, http.StatusBadRequest, "source_id is required when external_id is specified")
 		return
@@ -143,6 +148,7 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 	}
 	if externalID != "" {
 		syncOpts.TargetExternalID = externalID
+		syncOpts.TargetRelDir = relDir
 		syncOpts.Full = false
 		syncOpts.Since = time.Time{}
 		sinceStr = ""
@@ -186,10 +192,10 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 				}
 			} else {
 				edgeSourceID := strings.TrimPrefix(sourceID, "src-")
-				edgeCount = s.notifyEdgeCollectorsQueued(edgeSourceID, syncOpts.Full, sinceStr, externalID)
+				edgeCount = s.notifyEdgeCollectorsQueued(edgeSourceID, syncOpts.Full, sinceStr, externalID, relDir)
 			}
 		} else {
-			edgeCount = s.notifyEdgeCollectorsQueued("", syncOpts.Full, sinceStr, "")
+			edgeCount = s.notifyEdgeCollectorsQueued("", syncOpts.Full, sinceStr, "", "")
 			if s.taskSources != nil {
 				extRes := s.taskSources.SyncAllWithOptions(r.Context(), syncOpts)
 				res.WorkspacesSynced += extRes.SourcesSynced

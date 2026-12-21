@@ -234,6 +234,22 @@ func (p *GiteaProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cur
 		emitProgress("fetching", fmt.Sprintf("正在拉取 Gitea 工单 %s…", targetExtID), 0, 1)
 		iss, resp, fetchErr := client.GetIssue(owner, repo, issueIdx)
 		if fetchErr != nil {
+			if resp != nil && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone) {
+				_, repoResp, repoErr := client.GetRepo(owner, repo)
+				if repoErr == nil && (repoResp == nil || repoResp.StatusCode == http.StatusOK) {
+					repoFull := owner + "/" + repo
+					relDir := strings.TrimSpace(cursor.TargetRelDir)
+					if relDir == "" {
+						relDir = giteaIssueRelDir(&gitea.Issue{Index: issueIdx}, repoFull)
+					}
+					if relDir != "" {
+						emitProgress("fetching", fmt.Sprintf("工单 %s 已在远端删除，正在清理本地投影…", targetExtID), 1, 1)
+						payload.DeletedTaskDirs = []string{relDir}
+						payload.DeletedTaskDocs = []string{relDir + "/issue.md", relDir + "/comments.md"}
+						return payload, nil
+					}
+				}
+			}
 			return workspace.SyncPayload{}, errors.New(formatGiteaError(fetchErr, resp, cfg.Token))
 		}
 		if iss != nil && iss.PullRequest == nil {

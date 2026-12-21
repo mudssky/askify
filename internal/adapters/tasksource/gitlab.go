@@ -233,6 +233,22 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 		emitProgress("fetching", fmt.Sprintf("正在拉取 GitLab 工单 %s…", targetExtID), 0, 1)
 		iss, resp, fetchErr := client.Issues.GetIssue(repoPath, iid, gitlab.WithContext(ctx))
 		if fetchErr != nil {
+			if resp != nil && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone) {
+				// 二次校验所属项目仍存在且当前 Token 有访问权限，避免将权限失效误判为工单删除
+				proj, projResp, projErr := client.Projects.GetProject(repoPath, nil, gitlab.WithContext(ctx))
+				if projErr == nil && proj != nil && (projResp == nil || projResp.StatusCode == http.StatusOK) {
+					relDir := strings.TrimSpace(cursor.TargetRelDir)
+					if relDir == "" && proj.ID > 0 {
+						relDir = fmt.Sprintf("p%d-i%d", proj.ID, iid)
+					}
+					if relDir != "" {
+						emitProgress("fetching", fmt.Sprintf("工单 %s 已在远端删除，正在清理本地投影…", targetExtID), 1, 1)
+						payload.DeletedTaskDirs = []string{relDir}
+						payload.DeletedTaskDocs = []string{relDir + "/issue.md", relDir + "/comments.md"}
+						return payload, nil
+					}
+				}
+			}
 			return workspace.SyncPayload{}, errors.New(formatGitLabError(fetchErr, resp))
 		}
 		if iss != nil {

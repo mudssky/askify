@@ -272,14 +272,14 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
 	providers := defaultEdgeProviders()
 
-	runOnce := func(ctx context.Context, forceFull bool, since time.Time, targetExternalID string) (edgeTaskSourceSyncSummary, error) {
-		return syncEdgeTaskSourcesOnce(ctx, client, providers, sources, cursorPath, forceFull, since, targetExternalID)
+	runOnce := func(ctx context.Context, forceFull bool, since time.Time, targetExternalID string, targetRelDir string) (edgeTaskSourceSyncSummary, error) {
+		return syncEdgeTaskSourcesOnce(ctx, client, providers, sources, cursorPath, forceFull, since, targetExternalID, targetRelDir)
 	}
 
 	if interval == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
-		summary, syncErr := runOnce(ctx, fullFlag, sinceOverride, strings.TrimSpace(issueFlag))
+		summary, syncErr := runOnce(ctx, fullFlag, sinceOverride, strings.TrimSpace(issueFlag), "")
 		if jsonFlag {
 			_ = writePrettyJSON(ioSet.out, summary)
 		} else if !quietFlag {
@@ -306,7 +306,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 		} else if lookbackDaysFlag > 0 {
 			roundSince = time.Now().UTC().AddDate(0, 0, -lookbackDaysFlag)
 		}
-		summary, syncErr := runOnce(roundCtx, first && fullFlag, roundSince, "")
+		summary, syncErr := runOnce(roundCtx, first && fullFlag, roundSince, "", "")
 		cancel()
 		first = false
 
@@ -361,6 +361,7 @@ func syncEdgeTaskSourcesOnce(
 	forceFull bool,
 	sinceOverride time.Time,
 	targetExternalID string,
+	targetRelDir string,
 ) (edgeTaskSourceSyncSummary, error) {
 	start := time.Now()
 	cursors := loadEdgeSourceCursors(cursorPath)
@@ -442,6 +443,7 @@ func syncEdgeTaskSourcesOnce(
 		payload, err := provider.Sync(ctx, src, tasksource.SyncCursor{
 			UpdatedAfter:     updatedAfter,
 			TargetExternalID: targetExtID,
+			TargetRelDir:     strings.TrimSpace(targetRelDir),
 			ExistingHashes:   existingHashes,
 			Now:              now,
 			OnProgress: func(phase, message string, current, total int) {
@@ -504,7 +506,13 @@ func syncEdgeTaskSourcesOnce(
 		}
 		doneMsg := fmt.Sprintf("同步完成（任务 +%d / 文档 +%d）", wsRes.TasksUpserted, wsRes.DocsUpserted)
 		if targetExtID != "" {
-			doneMsg = fmt.Sprintf("已刷新工单 %s", targetExtID)
+			if wsRes.TasksDeleted > 0 {
+				doneMsg = fmt.Sprintf("工单 %s 已在远端删除，已从本地看板移除", targetExtID)
+			} else {
+				doneMsg = fmt.Sprintf("已刷新工单 %s", targetExtID)
+			}
+		} else if wsRes.TasksDeleted > 0 && wsRes.TasksUpserted == 0 {
+			doneMsg = fmt.Sprintf("同步完成（已清理移除项 %d）", wsRes.TasksDeleted)
 		}
 		reportProgress("done", doneMsg, 1, 1, wsRes.TasksUpserted, wsRes.DocsUpserted, "")
 	}

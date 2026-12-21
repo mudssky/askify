@@ -532,6 +532,7 @@ type SyncOptions struct {
 	Full             bool      // true 表示忽略增量游标执行完整对账（仍按哈希跳过未变动项）
 	Since            time.Time // 非零且 !Full 时，覆盖默认游标从该时间点起回看同步
 	TargetExternalID string    // 可选：仅拉取并强制刷新单条外部工单（如 owner/repo#42）
+	TargetRelDir     string    // 可选：目标工单的本地投影 rel_dir（远端删除时用于清理）
 }
 
 // ResolveSourceID 按任务源 ID 或对应工作区 ID（src-<id>）查找服务端托管的外部任务源。
@@ -635,6 +636,7 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 	payload, syncErr := provider.Sync(ctx, cfg, SyncCursor{
 		UpdatedAfter:     cursorAt,
 		TargetExternalID: targetExtID,
+		TargetRelDir:     strings.TrimSpace(opts.TargetRelDir),
 		ExistingHashes:   existingHashes,
 		Now:              now,
 		OnProgress: func(phase, message string, current, total int) {
@@ -679,8 +681,12 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 		})
 	} else {
 		msg := "已是最新（无变动）"
-		if wsRes.TasksUpserted > 0 || wsRes.DocsUpserted > 0 {
+		if targetExtID != "" && wsRes.TasksDeleted > 0 {
+			msg = fmt.Sprintf("工单 %s 已在远端删除，已从本地看板移除", targetExtID)
+		} else if wsRes.TasksUpserted > 0 || wsRes.DocsUpserted > 0 {
 			msg = fmt.Sprintf("同步完成（任务 +%d / 文档 +%d）", wsRes.TasksUpserted, wsRes.DocsUpserted)
+		} else if wsRes.TasksDeleted > 0 {
+			msg = fmt.Sprintf("同步完成（已清理移除项 %d）", wsRes.TasksDeleted)
 		}
 		m.emitProgress(core.SyncProgressEvent{
 			RunID:         runID,

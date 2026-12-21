@@ -410,6 +410,7 @@ export interface WorkspaceSyncOptions {
   scope?: 'all' | 'local' | 'external'
   source_id?: string
   external_id?: string
+  rel_dir?: string
   full?: boolean
   since?: string
   lookback_days?: number

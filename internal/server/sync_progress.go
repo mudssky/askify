@@ -138,9 +138,9 @@ func (s *Server) recordAndPublishSyncProgress(ev core.SyncProgressEvent) core.Sy
 	return normalized
 }
 
-func (s *Server) notifyEdgeCollectorsQueued(sourceID string, full bool, since string, externalID string) int {
+func (s *Server) notifyEdgeCollectorsQueued(sourceID string, full bool, since string, externalID string, relDir string) int {
 	hosts := s.syncProgress.onlineEdgeHosts()
-	s.publishTaskSourceSyncRequest(sourceID, full, since, externalID)
+	s.publishTaskSourceSyncRequest(sourceID, full, since, externalID, relDir)
 	if len(hosts) == 0 {
 		return 0
 	}

@@ -597,7 +597,28 @@ export function WorkspaceView({
       drawerCtx.activePath &&
       shouldRefreshWorkspace(drawerCtx.workspaceId, changedWorkspaceIds)
     ) {
-      void loadDocContent(drawerCtx.workspaceId, drawerCtx.kind, drawerCtx.activePath)
+      void (async () => {
+        try {
+          const doc = await fetchWorkspaceDoc(
+            drawerCtx.workspaceId,
+            drawerCtx.kind,
+            drawerCtx.activePath,
+          )
+          setActiveDoc(doc)
+          setDocError(null)
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : ''
+          // 远端删除工单后其文档投影会被同步移除，收到 404 时自动关闭抽屉并给出清晰提示
+          if (
+            drawerCtx.kind === 'task' &&
+            drawerCtx.task?.external_id &&
+            (msg.includes('404') || msg.toLowerCase().includes('not found'))
+          ) {
+            closeDrawer()
+            emitToast(`工单 ${drawerCtx.task.external_id} 已在远端删除，已从看板移除`, 'info')
+          }
+        }
+      })()
     }
     // 仅在 workspaceVersion 递增时触发静默增量刷新，避免因筛选条件变化导致重复拉取
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -724,6 +745,7 @@ export function WorkspaceView({
               scope: 'external',
               source_id: drawerCtx.workspaceId,
               external_id: extId,
+              rel_dir: tk.rel_dir || tk.dir_name || undefined,
             }
           : { scope: 'local' },
       )
@@ -734,6 +756,11 @@ export function WorkspaceView({
         await loadOverview(true)
         if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
           await loadArchivedTasks(true)
+        }
+        if (isExternal && (resp.result?.tasks_deleted ?? 0) > 0) {
+          closeDrawer()
+          emitToast(`工单 ${extId} 已在远端删除，已从看板移除`, 'info')
+          return
         }
         if (drawerCtx.activePath) {
           await loadDocContent(drawerCtx.workspaceId, 'task', drawerCtx.activePath)

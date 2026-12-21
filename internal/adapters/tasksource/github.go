@@ -263,6 +263,26 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 		emitProgress("fetching", fmt.Sprintf("正在拉取 GitHub 工单 %s…", targetExtID), 0, 1)
 		iss, resp, fetchErr := client.Issues.Get(ctx, owner, repo, int(issueNum))
 		if fetchErr != nil {
+			if resp != nil && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone) {
+				confirmedDeleted := resp.StatusCode == http.StatusGone
+				if !confirmedDeleted {
+					_, repoResp, repoErr := client.Repositories.Get(ctx, owner, repo)
+					confirmedDeleted = repoErr == nil && (repoResp == nil || repoResp.StatusCode == http.StatusOK)
+				}
+				if confirmedDeleted {
+					repoFull := owner + "/" + repo
+					relDir := strings.TrimSpace(cursor.TargetRelDir)
+					if relDir == "" {
+						relDir = githubIssueRelDir(&github.Issue{Number: github.Ptr(int(issueNum))}, repoFull)
+					}
+					if relDir != "" {
+						emitProgress("fetching", fmt.Sprintf("工单 %s 已在远端删除，正在清理本地投影…", targetExtID), 1, 1)
+						payload.DeletedTaskDirs = []string{relDir}
+						payload.DeletedTaskDocs = []string{relDir + "/issue.md", relDir + "/comments.md"}
+						return payload, nil
+					}
+				}
+			}
 			return workspace.SyncPayload{}, errors.New(formatGitHubError(fetchErr, resp, cfg.Token))
 		}
 		if iss != nil && !iss.IsPullRequest() {

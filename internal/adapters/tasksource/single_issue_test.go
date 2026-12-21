@@ -222,3 +222,101 @@ func TestSingleIssueRefreshAcrossProviders(t *testing.T) {
 		}
 	})
 }
+
+func TestSingleIssueDeletedUpstreamCleanup(t *testing.T) {
+	now := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
+
+	t.Run("gitlab 404 issue with 200 project removes local projection", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/v4/projects/team/app/issues/641":
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"message":"404 Issue Not Found"}`))
+			case "/api/v4/projects/team/app":
+				_, _ = w.Write([]byte(`{"id":417,"path_with_namespace":"team/app"}`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewGitLabProvider(GitLabProviderOptions{DisableRetries: true})
+		cfg := core.TaskSourceConfig{
+			ID:      "gl-del",
+			Name:    "GitLab Del",
+			Kind:    core.TaskSourceGitLab,
+			BaseURL: srv.URL,
+			Token:   "glpat-del-test",
+		}
+		payload, err := p.Sync(context.Background(), cfg, SyncCursor{
+			TargetExternalID: "team/app#641",
+			Now:              now,
+		})
+		if err != nil {
+			t.Fatalf("expected clean deletion payload on confirmed 404, got err=%v", err)
+		}
+		if len(payload.DeletedTaskDirs) != 1 || payload.DeletedTaskDirs[0] != "p417-i641" {
+			t.Fatalf("expected DeletedTaskDirs=[p417-i641], got %v", payload.DeletedTaskDirs)
+		}
+		if len(payload.DeletedTaskDocs) != 2 {
+			t.Fatalf("expected 2 deleted task docs, got %v", payload.DeletedTaskDocs)
+		}
+	})
+
+	t.Run("gitlab 404 on both issue and project returns error without deleting", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer srv.Close()
+
+		p := NewGitLabProvider(GitLabProviderOptions{DisableRetries: true})
+		cfg := core.TaskSourceConfig{
+			ID:      "gl-missing-proj",
+			Name:    "GitLab Missing",
+			Kind:    core.TaskSourceGitLab,
+			BaseURL: srv.URL,
+			Token:   "glpat-del-test",
+		}
+		if _, err := p.Sync(context.Background(), cfg, SyncCursor{
+			TargetExternalID: "team/app#641",
+			TargetRelDir:     "p417-i641",
+			Now:              now,
+		}); err == nil {
+			t.Fatalf("expected error when project itself is 404/inaccessible")
+		}
+	})
+
+	t.Run("github 410 gone removes local projection without extra repo check", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Path == "/api/v3/repos/octo/cli/issues/19" {
+				w.WriteHeader(http.StatusGone)
+				_, _ = w.Write([]byte(`{"message":"This issue was deleted"}`))
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		defer srv.Close()
+
+		p := NewGitHubProvider(GitHubProviderOptions{})
+		cfg := core.TaskSourceConfig{
+			ID:      "gh-del",
+			Name:    "GitHub Del",
+			Kind:    core.TaskSourceGitHub,
+			BaseURL: srv.URL,
+			Token:   "gh-del-test",
+		}
+		payload, err := p.Sync(context.Background(), cfg, SyncCursor{
+			TargetExternalID: "octo/cli#19",
+			TargetRelDir:     "octo-cli-i19",
+			Now:              now,
+		})
+		if err != nil {
+			t.Fatalf("expected clean deletion payload on GitHub 410 Gone, got err=%v", err)
+		}
+		if len(payload.DeletedTaskDirs) != 1 || payload.DeletedTaskDirs[0] != "octo-cli-i19" {
+			t.Fatalf("expected DeletedTaskDirs=[octo-cli-i19], got %v", payload.DeletedTaskDirs)
+		}
+	})
+}
