@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   CheckCircle2,
   Clock,
   FolderTree,
@@ -192,6 +193,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       loadPersistedViewState(),
     ),
   )
+  const [returnTab, setReturnTab] = useState<MainTab | null>(null)
   const [backgroundSuspended, setBackgroundSuspended] = useState(false)
   const [immersive, setImmersive] = useState(false)
   const [hudQuiet, setHudQuiet] = useState(false)
@@ -993,6 +995,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (activeTab !== 'workbench') {
         return
       }
+      if (e.altKey && e.key === 'ArrowLeft' && (returnTab || (selectedItem && selectedItem.status !== 'pending'))) {
+        e.preventDefault()
+        setActiveTab(returnTab ?? 'history')
+        setReturnTab(null)
+        return
+      }
       if (!runtimeEnv.embed && (e.key === 'q' || e.key === 'Q')) {
         e.preventDefault()
         setQueueOpen((v) => !v)
@@ -1027,6 +1035,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   }, [
     immersive,
     activeTab,
+    returnTab,
     runtimeEnv.embed,
     selectedItem,
     submitting,
@@ -1463,6 +1472,27 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             {navState === 'hidden' && <span>侧栏</span>}
           </button>
 
+          {activeTab === 'workbench' &&
+            (returnTab !== null || (selectedItem && selectedItem.status !== 'pending')) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab(returnTab ?? 'history')
+                  setReturnTab(null)
+                }}
+                title="返回历史检索（快捷键 Alt+←）"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  borderColor: 'var(--ab-accent)',
+                  background: 'var(--ab-accent-soft)',
+                  color: 'var(--ab-accent)',
+                }}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>返回历史检索</span>
+              </button>
+            )}
+
           {activeTab === 'workbench' && (
             <button
               type="button"
@@ -1656,7 +1686,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 key={tabKey}
                 type="button"
                 title={label}
-                onClick={() => setActiveTab(tabKey)}
+                onClick={() => {
+                  setReturnTab(null)
+                  setActiveTab(tabKey)
+                }}
                 className={`relative flex h-8.5 items-center rounded-md text-[0.93rem] transition-colors ${
                   navState === 'rail'
                     ? 'mx-auto w-9.5 justify-center px-0'
@@ -1900,6 +1933,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                       type="button"
                       onClick={() => {
                         setSelectedId(it.id)
+                        setReturnTab('history')
                         setActiveTab('workbench')
                       }}
                       className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"

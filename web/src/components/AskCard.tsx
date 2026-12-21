@@ -6,6 +6,7 @@ import {
   Columns2,
   FileText,
   MessageCircle,
+  MessageSquareText,
   Paperclip,
   Pause,
   PictureInPicture2,
@@ -94,6 +95,7 @@ export function AskCard({
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [dragOverNote, setDragOverNote] = useState(false)
   const [previewImage, setPreviewImage] = useState<{ url: string; label: string } | null>(null)
+  const [rightPaneTab, setRightPaneTab] = useState<'media' | 'session'>('media')
 
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -118,6 +120,7 @@ export function AskCard({
     setFocusedOptIndex(0)
     setCompareOpen(false)
     setPreviewImage(null)
+    setRightPaneTab('media')
     setTimeoutPaused(Boolean(item.ask?.timeout_paused))
     pauseSentRef.current = null
   }, [item.id, item.status, item.draft?.updated_at])
@@ -520,6 +523,7 @@ export function AskCard({
     return list
   }, [activeQ?.attachments, item.ask?.attachments, qIndex])
 
+  const hasSession = Boolean(item.session?.turns && item.session.turns.length > 0)
   const hasRightPane =
     focusedPreviews.length > 0 || beforeAfterCandidates.length > 0 || mixedAttachments.length > 0
 
@@ -612,7 +616,11 @@ export function AskCard({
         }
       >
         {/* 左侧主作答卡片 */}
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
+          {/* 单栏模式时，会话上下文置于提问卡上方（折叠轻条），贴合 Harness 自上而下的对话阅读习惯 */}
+          {!hasRightPane && hasSession && (
+            <SessionContextPanel session={item.session} defaultOpen={false} />
+          )}
           <div
             className="rounded-xl border p-5"
             style={{
@@ -1133,7 +1141,13 @@ export function AskCard({
                 </span>
                 {item.feedback.decided_at && (
                   <span className="font-mono-tabular">
-                    {item.feedback.decided_at.replace('T', ' ').slice(0, 19)}
+                    {new Date(item.feedback.decided_at).toLocaleString('zh-CN', {
+                      hour12: false,
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 )}
               </div>
@@ -1188,102 +1202,157 @@ export function AskCard({
               </div>
             )}
           </div>
-
-          <SessionContextPanel session={item.session} defaultOpen={!hasRightPane} />
         </div>
 
-        {/* 右侧异构富媒体预览 / 改前改后对比画布 */}
+        {/* 右侧异构富媒体预览 / 改前改后对比画布 / 会话上下文双 Tab */}
         {hasRightPane && (
-          <div className="flex flex-col gap-4">
-            {/* 1. 聚焦选项的实时预览 */}
-            {focusedPreviews.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
-                    选项实时预览 · {focusedOpt?.label}
-                  </span>
-                  {comparableOptionCount >= 2 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pauseTimeoutOnInteract()
-                        setCompareOpen(true)
-                      }}
-                      className="inline-flex items-center gap-1 font-medium hover:underline"
-                      style={{ color: 'var(--ab-accent)' }}
-                    >
-                      <Columns2 className="h-3.5 w-3.5" />
-                      一键并排/卷帘对比全部 {comparableOptionCount} 项
-                    </button>
-                  )}
-                </div>
-                {focusedPreviews.map((asset, idx) => (
-                  <MediaAssetRenderer
-                    key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
-                    item={item}
-                    asset={asset}
-                    canvasTone={effectiveTone}
-                  />
-                ))}
-              </div>
-            )}
-
-            {/* 2. 改前 / 改后双图对照（直接复用 CompareStage 并排 + 卷帘 Wipe） */}
-            {beforeAfterCandidates.length > 0 && (
-              <div
-                className="overflow-hidden rounded-xl border"
-                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
-              >
+          <div className="flex min-w-0 flex-col gap-3">
+            {hasSession && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
-                  className="flex items-center justify-between border-b px-3 py-2 text-xs"
-                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                  className="inline-flex items-center gap-1 rounded-lg border p-0.5 text-xs"
+                  style={{
+                    borderColor: 'var(--ab-border)',
+                    background: 'var(--ab-surface)',
+                  }}
                 >
-                  <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
-                    改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）
-                  </span>
-                </div>
-                <div className="flex h-[460px] flex-col">
-                  <Suspense
-                    fallback={
-                      <div className="flex flex-1 items-center justify-center py-10 text-xs" style={{ color: 'var(--ab-muted)' }}>
-                        正在加载对比舞台…
-                      </div>
+                  <button
+                    type="button"
+                    onClick={() => setRightPaneTab('media')}
+                    className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors"
+                    style={
+                      rightPaneTab === 'media'
+                        ? { background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }
+                        : { color: 'var(--ab-muted)' }
                     }
                   >
-                    <LazyCompareStage
-                      item={{ ...item, kind: 'visual', candidates: beforeAfterCandidates }}
-                      winnerId="after"
-                      starredIds={[]}
-                      eliminatedIds={[]}
-                      canvasTone={effectiveTone}
-                      immersive={false}
-                      embed={true}
-                      onSelectWinner={() => undefined}
-                      onToggleStar={() => undefined}
-                      onToggleEliminate={() => undefined}
-                      onCanvasToneChange={handleToneChange}
-                      onToggleImmersive={() => undefined}
-                    />
-                  </Suspense>
+                    <Paperclip className="h-3.5 w-3.5" />
+                    附带产物与预览
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightPaneTab('session')}
+                    className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors"
+                    style={
+                      rightPaneTab === 'session'
+                        ? { background: 'var(--ab-accent)', color: 'var(--ab-accent-fg)' }
+                        : { color: 'var(--ab-muted)' }
+                    }
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" />
+                    会话上下文
+                    <span
+                      className="font-mono-tabular rounded-full px-1.5 py-0.2 text-[0.7rem]"
+                      style={
+                        rightPaneTab === 'session'
+                          ? { background: 'rgba(255,255,255,0.2)', color: 'var(--ab-accent-fg)' }
+                          : { background: 'var(--ab-raised)', color: 'var(--ab-muted)' }
+                      }
+                    >
+                      {item.session?.turns?.length ?? 0} 轮
+                    </span>
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* 3. 异构混合附件流（Markdown / 截图 / HTML 原型 / 视频 / 音频 / 3D 模型） */}
-            {mixedAttachments.length > 0 && (
-              <div className="flex flex-col gap-3">
-                <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
-                  附带产物（{mixedAttachments.length} 份异构资源）
-                </div>
-                {mixedAttachments.map((asset, idx) => (
-                  <MediaAssetRenderer
-                    key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
-                    item={item}
-                    asset={asset}
-                    canvasTone={effectiveTone}
-                  />
-                ))}
-              </div>
+            {rightPaneTab === 'session' && hasSession ? (
+              <SessionContextPanel session={item.session} embedded />
+            ) : (
+              <>
+                {/* 1. 聚焦选项的实时预览 */}
+                {focusedPreviews.length > 0 && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                        选项实时预览 · {focusedOpt?.label}
+                      </span>
+                      {comparableOptionCount >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pauseTimeoutOnInteract()
+                            setCompareOpen(true)
+                          }}
+                          className="inline-flex items-center gap-1 font-medium hover:underline"
+                          style={{ color: 'var(--ab-accent)' }}
+                        >
+                          <Columns2 className="h-3.5 w-3.5" />
+                          一键并排/卷帘对比全部 {comparableOptionCount} 项
+                        </button>
+                      )}
+                    </div>
+                    {focusedPreviews.map((asset, idx) => (
+                      <MediaAssetRenderer
+                        key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                        item={item}
+                        asset={asset}
+                        canvasTone={effectiveTone}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {/* 2. 改前 / 改后双图对照（直接复用 CompareStage 并排 + 卷帘 Wipe） */}
+                {beforeAfterCandidates.length > 0 && (
+                  <div
+                    className="overflow-hidden rounded-xl border"
+                    style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+                  >
+                    <div
+                      className="flex items-center justify-between border-b px-3 py-2 text-xs"
+                      style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                    >
+                      <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                        改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）
+                      </span>
+                    </div>
+                    <div className="flex h-[calc(100vh-220px)] min-h-[480px] flex-col">
+                      <Suspense
+                        fallback={
+                          <div className="flex flex-1 items-center justify-center py-10 text-xs" style={{ color: 'var(--ab-muted)' }}>
+                            正在加载对比舞台…
+                          </div>
+                        }
+                      >
+                        <LazyCompareStage
+                          item={{ ...item, kind: 'visual', candidates: beforeAfterCandidates }}
+                          winnerId="after"
+                          starredIds={[]}
+                          eliminatedIds={[]}
+                          canvasTone={effectiveTone}
+                          immersive={false}
+                          embed={true}
+                          onSelectWinner={() => undefined}
+                          onToggleStar={() => undefined}
+                          onToggleEliminate={() => undefined}
+                          onCanvasToneChange={handleToneChange}
+                          onToggleImmersive={() => undefined}
+                        />
+                      </Suspense>
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. 异构混合附件流（Markdown / 截图 / HTML 原型 / 视频 / 音频 / 3D 模型） */}
+                {mixedAttachments.length > 0 && (
+                  <div className="flex flex-col gap-3">
+                    {!hasSession && (
+                      <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                        附带产物（{mixedAttachments.length} 份异构资源）
+                      </div>
+                    )}
+                    {mixedAttachments.map((asset, idx) => (
+                      <MediaAssetRenderer
+                        key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                        item={item}
+                        asset={asset}
+                        canvasTone={effectiveTone}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

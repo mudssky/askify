@@ -1,15 +1,42 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, MessageSquareText, Terminal } from 'lucide-react'
 import type { SessionContext } from '../lib/types'
+import { MarkdownView } from './MarkdownView'
 
 interface SessionContextPanelProps {
   session?: SessionContext
   defaultOpen?: boolean
+  /** 嵌入右侧大面板 Tab 时无需外层折叠栏，直接占满可用高度 */
+  embedded?: boolean
+}
+
+function formatTurnTime(raw?: string): { short: string; full: string } | null {
+  if (!raw) {
+    return null
+  }
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) {
+    return { short: raw.replace('T', ' ').slice(0, 16), full: raw }
+  }
+  const now = new Date()
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const full = `${d.getFullYear()}-${md} ${hhmm}:${pad(d.getSeconds())}`
+  return {
+    short: sameDay ? hhmm : `${md} ${hhmm}`,
+    full,
+  }
 }
 
 export function SessionContextPanel({
   session,
   defaultOpen = false,
+  embedded = false,
 }: SessionContextPanelProps) {
   const [open, setOpen] = useState(defaultOpen)
 
@@ -17,99 +44,142 @@ export function SessionContextPanel({
     return null
   }
 
+  const turnsBody = (
+    <div
+      className={embedded ? 'flex flex-1 flex-col gap-3 overflow-hidden p-4' : 'space-y-2.5 border-t px-3.5 py-3 text-xs'}
+      style={embedded ? undefined : { borderColor: 'var(--ab-border)' }}
+    >
+      {(session.cwd || session.session_id || session.matched_by) && (
+        <div
+          className="font-mono-tabular flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.75rem]"
+          style={{ color: 'var(--ab-muted)' }}
+          title={session.matched_by ? `匹配来源：${session.matched_by}` : undefined}
+        >
+          {session.session_id && (
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Terminal className="h-3 w-3" />
+              {session.session_id.slice(0, 14)}
+            </span>
+          )}
+          {session.cwd && <span className="min-w-0 truncate">{session.cwd}</span>}
+        </div>
+      )}
+
+      <div
+        className={
+          embedded
+            ? 'flex-1 space-y-3 overflow-y-auto pr-1'
+            : 'max-h-[420px] space-y-2.5 overflow-y-auto pr-1'
+        }
+      >
+        {session.turns.map((turn, idx) => {
+          const isUser = turn.role === 'user'
+          const timeInfo = formatTurnTime(turn.timestamp)
+          return (
+            <div
+              key={`${idx}-${turn.role}`}
+              className="rounded-lg border px-3 py-2.5"
+              style={{
+                background: isUser ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                borderColor: isUser ? 'var(--ab-accent)' : 'var(--ab-border)',
+              }}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[0.75rem]">
+                <span
+                  className="inline-flex items-center gap-1.5 font-semibold"
+                  style={{ color: isUser ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
+                >
+                  <span>{isUser ? '你' : session.agent || turn.role}</span>
+                  {!isUser && (
+                    <span className="font-mono-tabular font-normal opacity-75">{turn.role}</span>
+                  )}
+                </span>
+                {timeInfo && (
+                  <span
+                    className="font-mono-tabular shrink-0 text-[0.72rem]"
+                    style={{ color: 'var(--ab-muted)' }}
+                    title={timeInfo.full}
+                  >
+                    {timeInfo.short}
+                  </span>
+                )}
+              </div>
+              {isUser ? (
+                <p
+                  className="whitespace-pre-wrap break-words text-[0.88rem] leading-relaxed"
+                  style={{ color: 'var(--ab-text)' }}
+                >
+                  {turn.text}
+                </p>
+              ) : (
+                <MarkdownView
+                  content={turn.text}
+                  className="text-[0.86rem] leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                />
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+
+  if (embedded) {
+    return (
+      <section
+        className="flex flex-col overflow-hidden rounded-xl border"
+        style={{
+          background: 'var(--ab-raised)',
+          borderColor: 'var(--ab-border)',
+          height: 'calc(100vh - 208px)',
+          minHeight: '520px',
+        }}
+      >
+        {turnsBody}
+      </section>
+    )
+  }
+
   return (
     <section
-      className="rounded-lg border"
+      className="rounded-xl border"
       style={{
-        background: 'var(--ab-raised)',
+        background: 'var(--ab-surface)',
         borderColor: 'var(--ab-border)',
       }}
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:opacity-90"
+        title={session.matched_by ? `会话来源：${session.matched_by}` : undefined}
+        className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:opacity-90"
         style={{ color: 'var(--ab-text)' }}
       >
-        <span className="flex items-center gap-2 font-medium">
-          {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-          <MessageSquareText className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
-          <span>Agent 会话上下文</span>
+        <span className="flex min-w-0 items-center gap-2 font-medium">
+          {open ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <MessageSquareText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+          <span className="truncate">Agent 会话上下文</span>
           <span
-            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.79rem]"
+            className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[0.74rem]"
             style={{
-              background: 'var(--ab-surface)',
+              background: 'var(--ab-raised)',
               color: 'var(--ab-muted)',
               border: '1px solid var(--ab-border)',
             }}
           >
-            {session.agent} · 最近 {session.turns.length} 轮
+            {session.agent} · {session.turns.length} 轮
           </span>
         </span>
-        {session.matched_by && (
-          <span className="font-mono-tabular hidden text-[0.79rem] sm:inline" style={{ color: 'var(--ab-muted)' }}>
-            {session.matched_by}
-          </span>
-        )}
+        <span className="shrink-0 text-[0.74rem]" style={{ color: 'var(--ab-muted)' }}>
+          {open ? '收起' : '展开查看'}
+        </span>
       </button>
 
-      {open && (
-        <div
-          className="space-y-2 border-t px-3 py-2.5 text-xs"
-          style={{ borderColor: 'var(--ab-border)' }}
-        >
-          {(session.cwd || session.session_id) && (
-            <div
-              className="font-mono-tabular flex flex-wrap items-center gap-3 text-[0.79rem]"
-              style={{ color: 'var(--ab-muted)' }}
-            >
-              {session.session_id && (
-                <span className="inline-flex items-center gap-1">
-                  <Terminal className="h-3 w-3" />
-                  {session.session_id.slice(0, 18)}
-                </span>
-              )}
-              {session.cwd && <span className="truncate">{session.cwd}</span>}
-            </div>
-          )}
-
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-            {session.turns.map((turn, idx) => {
-              const isUser = turn.role === 'user'
-              return (
-                <div
-                  key={`${idx}-${turn.role}`}
-                  className="rounded-md border px-2.5 py-2"
-                  style={{
-                    background: isUser ? 'var(--ab-surface)' : 'var(--ab-ground)',
-                    borderColor: 'var(--ab-border)',
-                  }}
-                >
-                  <div className="mb-1 flex items-center justify-between text-[0.79rem]">
-                    <span
-                      className="font-mono-tabular font-medium"
-                      style={{ color: isUser ? 'var(--ab-accent)' : 'var(--ab-muted)' }}
-                    >
-                      {isUser ? 'user' : turn.role}
-                    </span>
-                    {turn.timestamp && (
-                      <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                        {turn.timestamp.replace('T', ' ').slice(0, 19)}
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className="whitespace-pre-wrap break-words text-[0.89rem] leading-relaxed"
-                    style={{ color: 'var(--ab-text)' }}
-                  >
-                    {turn.text}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {open && turnsBody}
     </section>
   )
 }

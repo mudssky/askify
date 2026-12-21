@@ -207,7 +207,7 @@ export function MediaAssetRenderer({
         >
           {headerBar}
           <div
-            style={compact ? { height: '280px' } : { height: 'min(72vh, 680px)', minHeight: '460px' }}
+            style={compact ? { height: '280px' } : { height: 'calc(100vh - 208px)', minHeight: '540px' }}
             className="flex flex-col"
           >
             <PrototypeFrame
