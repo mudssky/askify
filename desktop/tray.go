@@ -19,6 +19,7 @@ type trayController struct {
 	ctrl        *desktop.Controller
 	tray        *application.SystemTray
 	menu        *application.Menu
+	locale      string
 	openMain    func()
 	reloadMain  func()
 	openSetup   func()
@@ -48,6 +49,7 @@ func newTrayController(
 	rebuildMain func(),
 	restartApp func(),
 	quitApp func(),
+	locale string,
 ) *trayController {
 	tray := app.SystemTray.New()
 	if runtime.GOOS == "darwin" {
@@ -57,11 +59,19 @@ func newTrayController(
 		tray.SetDarkModeIcon(trayDarkPNG)
 	}
 
+	resolvedLocale := strings.TrimSpace(locale)
+	if resolvedLocale == "" {
+		resolvedLocale = desktop.DetectSystemLocale()
+	} else {
+		resolvedLocale = desktop.NormalizeLocale(resolvedLocale)
+	}
+
 	tc := &trayController{
 		app:         app,
 		ctrl:        ctrl,
 		tray:        tray,
 		menu:        app.NewMenu(),
+		locale:      resolvedLocale,
 		openMain:    openMain,
 		reloadMain:  reloadMain,
 		openSetup:   openSetup,
@@ -70,33 +80,33 @@ func newTrayController(
 		quitApp:     quitApp,
 	}
 
-	tc.statusItem = tc.menu.Add("askify · 初始化中").SetEnabled(false)
-	tc.openItem = tc.menu.Add("打开工作台").OnClick(func(_ *application.Context) {
+	tc.statusItem = tc.menu.Add(tc.t("tray.status.initializing")).SetEnabled(false)
+	tc.openItem = tc.menu.Add(tc.t("tray.open_workbench")).OnClick(func(_ *application.Context) {
 		tc.openMain()
 	})
-	tc.openPopupItem = tc.menu.Add("弹窗处理待办").SetEnabled(false).OnClick(func(_ *application.Context) {
+	tc.openPopupItem = tc.menu.Add(tc.t("tray.open_popup")).SetEnabled(false).OnClick(func(_ *application.Context) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 			defer cancel()
 			_, ok, err := tc.ctrl.OpenNextPendingPopup(ctx)
 			if err != nil {
-				tc.ctrl.SendLocalNotification("askify-popup-open-err", "拉取待办失败", err.Error())
+				tc.ctrl.SendLocalNotification("askify-popup-open-err", tc.t("notify.popup_open_failed.title"), err.Error())
 				return
 			}
 			if !ok {
-				tc.ctrl.SendLocalNotification("askify-popup-empty", "当前无待办条目", "所有待审项均已清零。")
+				tc.ctrl.SendLocalNotification("askify-popup-empty", tc.t("notify.popup_empty.title"), tc.t("notify.popup_empty.body"))
 			}
 		}()
 	})
-	tc.menu.Add("在浏览器打开").OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.t("tray.open_in_browser")).OnClick(func(_ *application.Context) {
 		if gw := tc.ctrl.GatewayURL(); gw != "" {
 			_ = tc.app.Browser.OpenURL(gw + "/")
 		}
 	})
-	tc.menu.Add("桌面与连接设置…").OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.t("tray.open_settings")).OnClick(func(_ *application.Context) {
 		tc.openSetup()
 	})
-	tc.claimPopupItem = tc.menu.AddCheckbox("由本机接收弹窗", true).OnClick(func(_ *application.Context) {
+	tc.claimPopupItem = tc.menu.AddCheckbox(tc.t("tray.claim_popup"), true).OnClick(func(_ *application.Context) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 			defer cancel()
@@ -105,70 +115,70 @@ func newTrayController(
 		}()
 	})
 
-	dndSub := tc.menu.AddSubmenu("勿扰模式（本机静默）")
-	tc.dndStatusItem = dndSub.Add("状态：正常接收").SetEnabled(false)
+	dndSub := tc.menu.AddSubmenu(tc.t("tray.dnd.menu"))
+	tc.dndStatusItem = dndSub.Add(tc.t("tray.dnd.status_normal")).SetEnabled(false)
 	dndSub.AddSeparator()
-	dndSub.Add("开启勿扰（直到手动关闭）").OnClick(func(_ *application.Context) {
+	dndSub.Add(tc.t("tray.dnd.enable_indefinite")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(true, 0)
 		}()
 	})
-	dndSub.Add("勿扰 1 小时").OnClick(func(_ *application.Context) {
+	dndSub.Add(tc.t("tray.dnd.enable_1h")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(true, time.Hour)
 		}()
 	})
-	dndSub.Add("勿扰 2 小时").OnClick(func(_ *application.Context) {
+	dndSub.Add(tc.t("tray.dnd.enable_2h")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(true, 2*time.Hour)
 		}()
 	})
 	dndSub.AddSeparator()
-	tc.dndOffItem = dndSub.Add("关闭勿扰，恢复弹窗").OnClick(func(_ *application.Context) {
+	tc.dndOffItem = dndSub.Add(tc.t("tray.dnd.disable")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(false, 0)
 		}()
 	})
 
-	tc.updateItem = tc.menu.Add("检查桌面端更新").OnClick(func(_ *application.Context) {
+	tc.updateItem = tc.menu.Add(tc.t("tray.update.check")).OnClick(func(_ *application.Context) {
 		go tc.handleUpdateClick()
 	})
 
 	tc.menu.AddSeparator()
 
-	modeSub := tc.menu.AddSubmenu("连接模式")
-	tc.remoteItem = modeSub.AddCheckbox("远端模式", false).OnClick(func(_ *application.Context) {
+	modeSub := tc.menu.AddSubmenu(tc.t("tray.mode.menu"))
+	tc.remoteItem = modeSub.AddCheckbox(tc.t("tray.mode.remote"), false).OnClick(func(_ *application.Context) {
 		go tc.switchToRemote()
 	})
-	tc.localItem = modeSub.AddCheckbox("本机模式", false).OnClick(func(_ *application.Context) {
+	tc.localItem = modeSub.AddCheckbox(tc.t("tray.mode.local"), false).OnClick(func(_ *application.Context) {
 		go tc.switchToLocal()
 	})
 
-	toolsSub := tc.menu.AddSubmenu("工具与维护")
-	toolsSub.Add("测试提问弹窗").OnClick(func(_ *application.Context) {
+	toolsSub := tc.menu.AddSubmenu(tc.t("tray.tools.menu"))
+	toolsSub.Add(tc.t("tray.tools.test_ask_popup")).OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.TriggerTestPopup("ask")
 		}()
 	})
-	toolsSub.Add("测试通知弹窗").OnClick(func(_ *application.Context) {
+	toolsSub.Add(tc.t("tray.tools.test_notify_popup")).OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.TriggerTestPopup("notify")
 		}()
 	})
 	toolsSub.AddSeparator()
-	tc.cacheStatIt = toolsSub.Add("缓存：0 B").SetEnabled(false)
-	toolsSub.Add("清空本地缓存").OnClick(func(_ *application.Context) {
+	tc.cacheStatIt = toolsSub.Add(tc.t("tray.tools.cache_initial")).SetEnabled(false)
+	toolsSub.Add(tc.t("tray.tools.clear_cache")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.ClearCache()
 			tc.Update(tc.ctrl.Snapshot())
 		}()
 	})
-	toolsSub.Add("重建主窗口（修复黑屏/白屏）").OnClick(func(_ *application.Context) {
+	toolsSub.Add(tc.t("tray.tools.rebuild_main")).OnClick(func(_ *application.Context) {
 		if tc.rebuildMain != nil {
 			tc.rebuildMain()
 		}
 	})
-	toolsSub.Add("释放后台 WebView 内存").OnClick(func(_ *application.Context) {
+	toolsSub.Add(tc.t("tray.tools.release_memory")).OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.RequestReleaseMemory("all")
 			tc.Update(tc.ctrl.Snapshot())
@@ -177,12 +187,12 @@ func newTrayController(
 
 	tc.menu.AddSeparator()
 
-	tc.menu.Add("重启 askify").OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.t("tray.restart")).OnClick(func(_ *application.Context) {
 		if tc.restartApp != nil {
 			tc.restartApp()
 		}
 	})
-	tc.menu.Add("退出 askify").OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.t("tray.quit")).OnClick(func(_ *application.Context) {
 		tc.quitApp()
 	})
 
@@ -195,6 +205,10 @@ func newTrayController(
 
 	tc.Update(ctrl.Snapshot())
 	return tc
+}
+
+func (tc *trayController) t(key string, args ...any) string {
+	return desktop.TrayText(tc.locale, key, args...)
 }
 
 func (tc *trayController) switchToRemote() {

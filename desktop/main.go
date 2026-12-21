@@ -229,10 +229,12 @@ func main() {
 	}
 	startCancel()
 
+	locale := desktop.DetectSystemLocale()
+
 	var app *application.App
 	app = application.New(application.Options{
 		Name:        core.AppDisplayName,
-		Description: "Local AI review, visual comparison & decision workbench",
+		Description: desktop.TrayText(locale, "app.description"),
 		Icon:        appIconPNG,
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
@@ -373,7 +375,11 @@ func main() {
 		go func() {
 			if err := ctrl.RestartSelf(); err != nil {
 				log.Printf("restart askify failed: %v", err)
-				ctrl.SendLocalNotification("askify-restart-error", "重启 askify 失败", err.Error())
+				ctrl.SendLocalNotification(
+					"askify-restart-error",
+					desktop.TrayText(desktop.DetectSystemLocale(), "notify.restart_failed.title"),
+					err.Error(),
+				)
 			}
 		}()
 	}
@@ -382,14 +388,16 @@ func main() {
 		app.Quit()
 	}
 
+	uiLocale := desktop.DetectSystemLocale()
+
 	pc := newPopupController(app, ctrl, &mainWinPtr, &quitting)
 	popupCtrl.Store(pc)
 
-	tc := newTrayController(app, ctrl, openMain, reloadMain, openSetup, rebuildMain, restartApp, quitApp)
+	tc := newTrayController(app, ctrl, openMain, reloadMain, openSetup, rebuildMain, restartApp, quitApp, uiLocale)
 	trayCtrl.Store(tc)
 
 	if runtime.GOOS == "darwin" {
-		installMacApplicationMenu(app, openMain, reloadMain, openSetup, rebuildMain)
+		installMacApplicationMenu(app, openMain, reloadMain, openSetup, rebuildMain, uiLocale)
 	}
 
 	if err := app.Run(); err != nil {
@@ -405,17 +413,18 @@ func installMacApplicationMenu(
 	reloadMain func(),
 	openSetup func(),
 	rebuildMain func(),
+	locale string,
 ) {
 	menu := app.NewMenu()
 	menu.AddRole(application.AppMenu)
 	menu.AddRole(application.EditMenu)
 
-	viewMenu := menu.AddSubmenu("视图")
-	viewMenu.Add("打开工作台").OnClick(func(_ *application.Context) { openMain() })
-	viewMenu.Add("路由与设置").SetAccelerator("CmdOrCtrl+,").OnClick(func(_ *application.Context) { openSetup() })
+	viewMenu := menu.AddSubmenu(desktop.TrayText(locale, "menu.view"))
+	viewMenu.Add(desktop.TrayText(locale, "tray.open_workbench")).OnClick(func(_ *application.Context) { openMain() })
+	viewMenu.Add(desktop.TrayText(locale, "menu.routing_and_settings")).SetAccelerator("CmdOrCtrl+,").OnClick(func(_ *application.Context) { openSetup() })
 	viewMenu.AddSeparator()
-	viewMenu.Add("重新加载页面").SetAccelerator("CmdOrCtrl+R").OnClick(func(_ *application.Context) { reloadMain() })
-	viewMenu.Add("强制重建窗口").OnClick(func(_ *application.Context) { rebuildMain() })
+	viewMenu.Add(desktop.TrayText(locale, "menu.reload_page")).SetAccelerator("CmdOrCtrl+R").OnClick(func(_ *application.Context) { reloadMain() })
+	viewMenu.Add(desktop.TrayText(locale, "menu.rebuild_window")).OnClick(func(_ *application.Context) { rebuildMain() })
 	viewMenu.AddSeparator()
 	viewMenu.AddRole(application.ResetZoom)
 	viewMenu.AddRole(application.ZoomIn)
