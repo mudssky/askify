@@ -527,8 +527,38 @@ func validateScopeConstraints(cfg core.TaskSourceConfig) error {
 	return nil
 }
 
+// SyncOptions 描述单次外部任务源同步的范围与回看起始时间。
+type SyncOptions struct {
+	Full  bool      // true 表示忽略增量游标执行完整对账（仍按哈希跳过未变动项）
+	Since time.Time // 非零且 !Full 时，覆盖默认游标从该时间点起回看同步
+}
+
+// ResolveSourceID 按任务源 ID 或对应工作区 ID（src-<id>）查找服务端托管的外部任务源。
+func (m *Manager) ResolveSourceID(idOrWorkspaceID string) (string, bool) {
+	if m == nil {
+		return "", false
+	}
+	target := strings.TrimSpace(idOrWorkspaceID)
+	if target == "" {
+		return "", false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, src := range m.sources {
+		if src.ID == target || src.WorkspaceID() == target {
+			return src.ID, true
+		}
+	}
+	return "", false
+}
+
 // SyncOne 立即同步单个外部任务源并写入中心工作区 SQLite 投影（自动触发 workspace.updated SSE）。
 func (m *Manager) SyncOne(ctx context.Context, id string, forceFull bool) (SyncSourceResult, error) {
+	return m.SyncOneWithOptions(ctx, id, SyncOptions{Full: forceFull})
+}
+
+// SyncOneWithOptions 按指定回看窗口或全量模式立即同步单个外部任务源。
+func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOptions) (SyncSourceResult, error) {
 	targetID := strings.TrimSpace(id)
 	if targetID == "" {
 		return SyncSourceResult{}, ErrSourceNotFound
@@ -538,7 +568,7 @@ func (m *Manager) SyncOne(ctx context.Context, id string, forceFull bool) (SyncS
 	var cfg core.TaskSourceConfig
 	found := false
 	for _, src := range m.sources {
-		if src.ID == targetID {
+		if src.ID == targetID || src.WorkspaceID() == targetID {
 			cfg = src.Clone()
 			found = true
 			break
@@ -566,8 +596,10 @@ func (m *Manager) SyncOne(ctx context.Context, id string, forceFull bool) (SyncS
 	}
 	st.syncing = true
 	cursorAt := st.lastCursorAt
-	if forceFull {
+	if opts.Full {
 		cursorAt = time.Time{}
+	} else if !opts.Since.IsZero() {
+		cursorAt = opts.Since.UTC()
 	}
 	ws := m.workspaces
 	now := m.now().UTC()
@@ -691,6 +723,11 @@ func (m *Manager) SyncOne(ctx context.Context, id string, forceFull bool) (SyncS
 
 // SyncAll 同步全部已启用的外部任务源（与工作区顶栏「增量同步」联动）。
 func (m *Manager) SyncAll(ctx context.Context) SyncAllResult {
+	return m.SyncAllWithOptions(ctx, SyncOptions{})
+}
+
+// SyncAllWithOptions 按指定回看窗口或全量模式同步全部已启用的外部任务源。
+func (m *Manager) SyncAllWithOptions(ctx context.Context, opts SyncOptions) SyncAllResult {
 	start := time.Now()
 	m.mu.RLock()
 	var ids []string
@@ -705,7 +742,7 @@ func (m *Manager) SyncAll(ctx context.Context) SyncAllResult {
 		Results: make([]SyncSourceResult, 0, len(ids)),
 	}
 	for _, id := range ids {
-		res, err := m.SyncOne(ctx, id, false)
+		res, err := m.SyncOneWithOptions(ctx, id, opts)
 		agg.Results = append(agg.Results, res)
 		if err == nil {
 			agg.SourcesSynced++

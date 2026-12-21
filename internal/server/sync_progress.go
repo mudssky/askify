@@ -138,18 +138,26 @@ func (s *Server) recordAndPublishSyncProgress(ev core.SyncProgressEvent) core.Sy
 	return normalized
 }
 
-func (s *Server) notifyEdgeCollectorsQueued(sourceID string, full bool) int {
+func (s *Server) notifyEdgeCollectorsQueued(sourceID string, full bool, since string) int {
 	hosts := s.syncProgress.onlineEdgeHosts()
-	s.publishTaskSourceSyncRequest(sourceID, full)
+	s.publishTaskSourceSyncRequest(sourceID, full, since)
 	if len(hosts) == 0 {
 		return 0
+	}
+	modeHint := "拉取"
+	if full {
+		modeHint = "全量校准"
+	}
+	targetHint := ""
+	if trimmed := strings.TrimSpace(sourceID); trimmed != "" {
+		targetHint = fmt.Sprintf("「%s」", trimmed)
 	}
 	s.recordAndPublishSyncProgress(core.SyncProgressEvent{
 		SourceID:   "__edge_wakeup__",
 		SourceName: "边缘采集节点",
 		Host:       strings.Join(hosts, ", "),
 		Phase:      "queued",
-		Message:    fmt.Sprintf("已唤醒 %d 台边缘采集节点（%s），等待拉取…", len(hosts), strings.Join(hosts, ", ")),
+		Message:    fmt.Sprintf("已唤醒 %d 台边缘采集节点（%s），等待%s%s…", len(hosts), strings.Join(hosts, ", "), modeHint, targetHint),
 	})
 	return len(hosts)
 }

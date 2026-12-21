@@ -208,15 +208,17 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag   string
-		tokenFlag    string
-		configFlag   string
-		dataDirFlag  string
-		idFlag       string
-		intervalFlag string
-		fullFlag     bool
-		quietFlag    bool
-		jsonFlag     bool
+		serverFlag       string
+		tokenFlag        string
+		configFlag       string
+		dataDirFlag      string
+		idFlag           string
+		intervalFlag     string
+		sinceFlag        string
+		lookbackDaysFlag int
+		fullFlag         bool
+		quietFlag        bool
+		jsonFlag         bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "中心服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "中心服务端鉴权 Token")
@@ -224,14 +226,21 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	fs.StringVar(&dataDirFlag, "data-dir", "", "本地游标存储目录（默认 ~/.local/share/agent-bench）")
 	fs.StringVar(&idFlag, "id", "", "仅同步指定 ID 的任务源")
 	fs.StringVar(&intervalFlag, "interval", "", "可选定时轮询间隔（如 3m、5m）；留空执行一次即退出")
+	fs.StringVar(&sinceFlag, "since", "", "可选回看起始时间（RFC3339 或 YYYY-MM-DD），覆盖默认游标")
+	fs.IntVar(&lookbackDaysFlag, "lookback-days", 0, "可选相对回看天数（如 7 表示最近 7 天，与 --since 二选一）")
 	fs.BoolVar(&fullFlag, "full", false, "忽略本地增量游标，强制全量对齐并清理远端已移除项")
 	fs.BoolVar(&quietFlag, "quiet", false, "静默模式：无错误时不输出普通日志")
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出同步统计")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, "data-dir": true, "id": true, "interval": true,
+		"server": true, "token": true, "config": true, "data-dir": true, "id": true, "interval": true, "since": true, "lookback-days": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
+		return err
+	}
+
+	sinceOverride, err := parseEdgeSyncSince(sinceFlag, lookbackDaysFlag, time.Now().UTC())
+	if err != nil {
 		return err
 	}
 
@@ -261,14 +270,14 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
 	providers := defaultEdgeProviders()
 
-	runOnce := func(ctx context.Context, forceFull bool) (edgeTaskSourceSyncSummary, error) {
-		return syncEdgeTaskSourcesOnce(ctx, client, providers, sources, cursorPath, forceFull)
+	runOnce := func(ctx context.Context, forceFull bool, since time.Time) (edgeTaskSourceSyncSummary, error) {
+		return syncEdgeTaskSourcesOnce(ctx, client, providers, sources, cursorPath, forceFull, since)
 	}
 
 	if interval == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
-		summary, syncErr := runOnce(ctx, fullFlag)
+		summary, syncErr := runOnce(ctx, fullFlag, sinceOverride)
 		if jsonFlag {
 			_ = writePrettyJSON(ioSet.out, summary)
 		} else if !quietFlag {
@@ -289,7 +298,13 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	first := true
 	for {
 		roundCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-		summary, syncErr := runOnce(roundCtx, first && fullFlag)
+		roundSince := time.Time{}
+		if first {
+			roundSince = sinceOverride
+		} else if lookbackDaysFlag > 0 {
+			roundSince = time.Now().UTC().AddDate(0, 0, -lookbackDaysFlag)
+		}
+		summary, syncErr := runOnce(roundCtx, first && fullFlag, roundSince)
 		cancel()
 		first = false
 
@@ -312,6 +327,29 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	}
 }
 
+func parseEdgeSyncSince(sinceRaw string, lookbackDays int, now time.Time) (time.Time, error) {
+	trimmed := strings.TrimSpace(sinceRaw)
+	if trimmed != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, trimmed); err == nil {
+			return parsed.UTC(), nil
+		}
+		if parsed, err := time.Parse("2006-01-02", trimmed); err == nil {
+			return parsed.UTC(), nil
+		}
+		return time.Time{}, fmt.Errorf("invalid --since %q (expected RFC3339 or YYYY-MM-DD)", trimmed)
+	}
+	if lookbackDays < 0 {
+		return time.Time{}, errors.New("invalid --lookback-days: must be >= 0")
+	}
+	if lookbackDays > 0 {
+		if lookbackDays > 3650 {
+			lookbackDays = 3650
+		}
+		return now.UTC().AddDate(0, 0, -lookbackDays), nil
+	}
+	return time.Time{}, nil
+}
+
 func syncEdgeTaskSourcesOnce(
 	ctx context.Context,
 	client *apiClient,
@@ -319,6 +357,7 @@ func syncEdgeTaskSourcesOnce(
 	sources []core.TaskSourceConfig,
 	cursorPath string,
 	forceFull bool,
+	sinceOverride time.Time,
 ) (edgeTaskSourceSyncSummary, error) {
 	start := time.Now()
 	cursors := loadEdgeSourceCursors(cursorPath)
@@ -361,7 +400,9 @@ func syncEdgeTaskSourcesOnce(
 
 		var updatedAfter time.Time
 		if !forceFull && existsOnServer {
-			if rawTs := strings.TrimSpace(cursors[src.ID]); rawTs != "" {
+			if !sinceOverride.IsZero() {
+				updatedAfter = sinceOverride.UTC()
+			} else if rawTs := strings.TrimSpace(cursors[src.ID]); rawTs != "" {
 				if parsed, pErr := time.Parse(time.RFC3339Nano, rawTs); pErr == nil {
 					updatedAfter = parsed
 				}

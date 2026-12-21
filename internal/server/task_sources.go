@@ -2,7 +2,9 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -10,7 +12,7 @@ import (
 	"github.com/mudssky/agent-bench/internal/core"
 )
 
-func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool) {
+func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool, since string) {
 	if s.store == nil {
 		return
 	}
@@ -19,9 +21,39 @@ func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool) {
 		SyncRequest: &core.TaskSourceSyncRequest{
 			SourceID: strings.TrimSpace(sourceID),
 			Full:     full,
+			Since:    strings.TrimSpace(since),
 		},
 		Timestamp: time.Now().UTC(),
 	})
+}
+
+func parseSyncOptions(full bool, sinceRaw string, lookbackDays int, now time.Time) (tasksource.SyncOptions, string, error) {
+	if full {
+		return tasksource.SyncOptions{Full: true}, "", nil
+	}
+	trimmed := strings.TrimSpace(sinceRaw)
+	if trimmed != "" {
+		if parsed, err := time.Parse(time.RFC3339Nano, trimmed); err == nil {
+			utc := parsed.UTC()
+			return tasksource.SyncOptions{Since: utc}, utc.Format(time.RFC3339), nil
+		}
+		if parsed, err := time.Parse("2006-01-02", trimmed); err == nil {
+			utc := parsed.UTC()
+			return tasksource.SyncOptions{Since: utc}, utc.Format(time.RFC3339), nil
+		}
+		return tasksource.SyncOptions{}, "", fmt.Errorf("invalid since timestamp %q (expected RFC3339 or YYYY-MM-DD)", trimmed)
+	}
+	if lookbackDays < 0 {
+		return tasksource.SyncOptions{}, "", errors.New("lookback_days must be >= 0")
+	}
+	if lookbackDays > 0 {
+		if lookbackDays > 3650 {
+			lookbackDays = 3650
+		}
+		since := now.UTC().AddDate(0, 0, -lookbackDays)
+		return tasksource.SyncOptions{Since: since}, since.Format(time.RFC3339), nil
+	}
+	return tasksource.SyncOptions{}, "", nil
 }
 
 func (s *Server) handleListTaskSources(w http.ResponseWriter, r *http.Request) {
@@ -130,8 +162,41 @@ func (s *Server) handleSyncTaskSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
-	full := r.URL.Query().Get("full") == "1" || strings.EqualFold(r.URL.Query().Get("full"), "true")
-	res, err := s.taskSources.SyncOne(r.Context(), id, full)
+	q := r.URL.Query()
+	full := q.Get("full") == "1" || strings.EqualFold(q.Get("full"), "true")
+	sinceRaw := strings.TrimSpace(q.Get("since"))
+	lookbackDays := 0
+	if rawDays := strings.TrimSpace(q.Get("lookback_days")); rawDays != "" {
+		v, err := strconv.Atoi(rawDays)
+		if err != nil || v < 0 {
+			writeJSONError(w, http.StatusBadRequest, "invalid lookback_days query parameter")
+			return
+		}
+		lookbackDays = v
+	}
+	var body struct {
+		Full         bool   `json:"full,omitempty"`
+		Since        string `json:"since,omitempty"`
+		LookbackDays int    `json:"lookback_days,omitempty"`
+	}
+	if r.Body != nil {
+		_ = decodeJSONBody(r, &body)
+	}
+	if body.Full {
+		full = true
+	}
+	if sinceRaw == "" && strings.TrimSpace(body.Since) != "" {
+		sinceRaw = strings.TrimSpace(body.Since)
+	}
+	if lookbackDays == 0 && body.LookbackDays > 0 {
+		lookbackDays = body.LookbackDays
+	}
+	syncOpts, _, err := parseSyncOptions(full, sinceRaw, lookbackDays, time.Now().UTC())
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	res, err := s.taskSources.SyncOneWithOptions(r.Context(), id, syncOpts)
 	if err != nil {
 		if errors.Is(err, tasksource.ErrSourceNotFound) || errors.Is(err, tasksource.ErrUnsupportedKind) {
 			writeTaskSourceError(w, err)
@@ -148,8 +213,25 @@ func (s *Server) handleSyncAllTaskSources(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusNotFound, "task source manager is not configured")
 		return
 	}
-	s.publishTaskSourceSyncRequest("", false)
-	agg := s.taskSources.SyncAll(r.Context())
+	q := r.URL.Query()
+	full := q.Get("full") == "1" || strings.EqualFold(q.Get("full"), "true")
+	sinceRaw := strings.TrimSpace(q.Get("since"))
+	lookbackDays := 0
+	if rawDays := strings.TrimSpace(q.Get("lookback_days")); rawDays != "" {
+		v, err := strconv.Atoi(rawDays)
+		if err != nil || v < 0 {
+			writeJSONError(w, http.StatusBadRequest, "invalid lookback_days query parameter")
+			return
+		}
+		lookbackDays = v
+	}
+	syncOpts, sinceStr, err := parseSyncOptions(full, sinceRaw, lookbackDays, time.Now().UTC())
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.publishTaskSourceSyncRequest("", syncOpts.Full, sinceStr)
+	agg := s.taskSources.SyncAllWithOptions(r.Context(), syncOpts)
 	writeJSON(w, http.StatusOK, agg)
 }
 

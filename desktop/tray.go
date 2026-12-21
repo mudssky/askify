@@ -69,6 +69,11 @@ func newTrayController(
 	tc.openItem = tc.menu.Add("打开工作台").OnClick(func(_ *application.Context) {
 		tc.openMain()
 	})
+	tc.menu.Add("在浏览器打开").OnClick(func(_ *application.Context) {
+		if gw := tc.ctrl.GatewayURL(); gw != "" {
+			_ = tc.app.Browser.OpenURL(gw + "/")
+		}
+	})
 	tc.menu.Add("桌面与连接设置…").OnClick(func(_ *application.Context) {
 		tc.openSetup()
 	})
@@ -149,12 +154,6 @@ func newTrayController(
 			tc.ctrl.RequestReleaseMemory("all")
 			tc.Update(tc.ctrl.Snapshot())
 		}()
-	})
-	toolsSub.AddSeparator()
-	toolsSub.Add("在浏览器打开").OnClick(func(_ *application.Context) {
-		if gw := tc.ctrl.GatewayURL(); gw != "" {
-			_ = tc.app.Browser.OpenURL(gw + "/")
-		}
 	})
 
 	tc.menu.AddSeparator()

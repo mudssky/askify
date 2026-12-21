@@ -406,8 +406,20 @@ export async function fetchWorkspaces(): Promise<WorkspaceSummary[]> {
   return data.workspaces ?? []
 }
 
-export async function triggerWorkspaceSync(): Promise<{
+export interface WorkspaceSyncOptions {
+  scope?: 'all' | 'local' | 'external'
+  source_id?: string
+  full?: boolean
+  since?: string
+  lookback_days?: number
+}
+
+export async function triggerWorkspaceSync(opts?: WorkspaceSyncOptions): Promise<{
   mode: string
+  scope?: string
+  source_id?: string
+  full?: boolean
+  since?: string
   result: WorkspaceSyncResult
   workspaces?: WorkspaceSummary[]
   edge_notified?: boolean
@@ -415,13 +427,17 @@ export async function triggerWorkspaceSync(): Promise<{
 }> {
   return requestJSON<{
     mode: string
+    scope?: string
+    source_id?: string
+    full?: boolean
+    since?: string
     result: WorkspaceSyncResult
     workspaces?: WorkspaceSummary[]
     edge_notified?: boolean
     edge_count?: number
   }>('/api/workspaces/sync', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(opts ?? {}),
   })
 }
 
@@ -614,8 +630,19 @@ export async function testTaskSource(
 export async function syncTaskSource(
   id: string,
   full = false,
+  opts?: { since?: string; lookback_days?: number },
 ): Promise<TaskSourceSyncResult> {
-  const qs = full ? '?full=1' : ''
+  const params = new URLSearchParams()
+  if (full) {
+    params.set('full', '1')
+  }
+  if (opts?.since) {
+    params.set('since', opts.since)
+  }
+  if (opts?.lookback_days && opts.lookback_days > 0) {
+    params.set('lookback_days', String(opts.lookback_days))
+  }
+  const qs = params.toString() ? `?${params.toString()}` : ''
   return requestJSON<TaskSourceSyncResult>(
     `/api/task-sources/${encodeURIComponent(id)}/sync${qs}`,
     {

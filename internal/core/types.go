@@ -537,6 +537,7 @@ type WorkspaceUpdate struct {
 type TaskSourceSyncRequest struct {
 	SourceID string `json:"source_id,omitempty"`
 	Full     bool   `json:"full,omitempty"`
+	Since    string `json:"since,omitempty"`
 }
 
 // SyncProgressEvent 描述单次本地/直连/边缘任务源同步的实时分阶段进度（经 SSE 实时推给前端进度条）。

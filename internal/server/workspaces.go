@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 )
@@ -27,9 +28,17 @@ func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type workspaceSyncTriggerRequest struct {
+	Scope        string `json:"scope,omitempty"`         // "all" (默认) | "local" | "external"
+	SourceID     string `json:"source_id,omitempty"`     // 指定单个外部源 ID 或工作区 ID（src-<id>）
+	Full         bool   `json:"full,omitempty"`          // true 表示忽略游标执行全量校准
+	Since        string `json:"since,omitempty"`         // RFC3339 或 YYYY-MM-DD 起始回看时间
+	LookbackDays int    `json:"lookback_days,omitempty"` // 相对回看天数（当 since 为空且 !full 时生效）
+}
+
 // handleSyncWorkspaces 处理两类增量同步请求：
-// 1. 空请求体或未提供 workspace.id：触发服务端本地挂载目录的即时增量扫描并落盘 SQLite；
-// 2. 携带 SyncPayload：接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
+// 1. 空请求体或未提供 workspace.id：按 scope（local / external / all）触发本地扫描、服务端外部源同步与/或边缘采集器唤醒；
+// 2. 携带 SyncPayload（含 workspace.id）：接收跨机 CLI（abench workspace sync）推送的增量批次并落盘 SQLite。
 func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 	if s.workspaces == nil {
 		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
@@ -46,29 +55,7 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 	}
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "{}" {
-		// 立即广播 SSE 唤醒所有在线的边缘采集器（如内网 GitLab 采集节点），零入站端口实现一键触发。
-		edgeCount := s.notifyEdgeCollectorsQueued("", false)
-		res, err := s.workspaces.SyncLocal()
-		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		if s.taskSources != nil {
-			extRes := s.taskSources.SyncAll(r.Context())
-			res.WorkspacesSynced += extRes.SourcesSynced
-			res.TasksUpserted += extRes.TasksUpserted
-			res.TasksDeleted += extRes.TasksDeleted
-			res.DocsUpserted += extRes.DocsUpserted
-			res.DocsDeleted += extRes.DocsDeleted
-			res.ElapsedMs += extRes.ElapsedMs
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"mode":          "local",
-			"result":        res,
-			"workspaces":    s.workspaces.List(),
-			"edge_notified": edgeCount > 0,
-			"edge_count":    edgeCount,
-		})
+		s.handleWorkspaceTriggerSync(w, r, workspaceSyncTriggerRequest{})
 		return
 	}
 
@@ -78,28 +65,9 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(payload.Workspace.ID) == "" {
-		edgeCount := s.notifyEdgeCollectorsQueued("", false)
-		res, err := s.workspaces.SyncLocal()
-		if err != nil {
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		if s.taskSources != nil {
-			extRes := s.taskSources.SyncAll(r.Context())
-			res.WorkspacesSynced += extRes.SourcesSynced
-			res.TasksUpserted += extRes.TasksUpserted
-			res.TasksDeleted += extRes.TasksDeleted
-			res.DocsUpserted += extRes.DocsUpserted
-			res.DocsDeleted += extRes.DocsDeleted
-			res.ElapsedMs += extRes.ElapsedMs
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"mode":          "local",
-			"result":        res,
-			"workspaces":    s.workspaces.List(),
-			"edge_notified": edgeCount > 0,
-			"edge_count":    edgeCount,
-		})
+		var req workspaceSyncTriggerRequest
+		_ = json.Unmarshal(raw, &req)
+		s.handleWorkspaceTriggerSync(w, r, req)
 		return
 	}
 
@@ -115,6 +83,123 @@ func (s *Server) handleSyncWorkspaces(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"mode":   "remote",
 		"result": res,
+	})
+}
+
+func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Request, req workspaceSyncTriggerRequest) {
+	q := r.URL.Query()
+	scope := strings.ToLower(strings.TrimSpace(req.Scope))
+	if scope == "" {
+		scope = strings.ToLower(strings.TrimSpace(q.Get("scope")))
+	}
+	sourceID := strings.TrimSpace(req.SourceID)
+	if sourceID == "" {
+		sourceID = strings.TrimSpace(q.Get("source_id"))
+	}
+	if scope == "" {
+		if sourceID != "" {
+			scope = "external"
+		} else {
+			scope = "all"
+		}
+	}
+	switch scope {
+	case "all", "local", "external":
+	default:
+		writeJSONError(w, http.StatusBadRequest, "invalid scope: must be one of all, local, external")
+		return
+	}
+
+	full := req.Full || q.Get("full") == "1" || strings.EqualFold(q.Get("full"), "true")
+	sinceRaw := strings.TrimSpace(req.Since)
+	if sinceRaw == "" {
+		sinceRaw = strings.TrimSpace(q.Get("since"))
+	}
+	lookbackDays := req.LookbackDays
+	if lookbackDays == 0 {
+		if rawDays := strings.TrimSpace(q.Get("lookback_days")); rawDays != "" {
+			v, err := strconv.Atoi(rawDays)
+			if err != nil || v < 0 {
+				writeJSONError(w, http.StatusBadRequest, "invalid lookback_days query parameter")
+				return
+			}
+			lookbackDays = v
+		}
+	}
+
+	syncOpts, sinceStr, err := parseSyncOptions(full, sinceRaw, lookbackDays, time.Now().UTC())
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	var res workspace.SyncResult
+	edgeCount := 0
+	includeLocal := scope == "all" || scope == "local"
+	includeExternal := scope == "all" || scope == "external"
+
+	if includeLocal {
+		localRes, localErr := s.workspaces.SyncLocal()
+		if localErr != nil {
+			writeJSONError(w, http.StatusInternalServerError, localErr.Error())
+			return
+		}
+		res = localRes
+	}
+
+	if includeExternal {
+		if sourceID != "" {
+			if resolvedID, ok := s.taskSources.ResolveSourceID(sourceID); ok {
+				oneRes, oneErr := s.taskSources.SyncOneWithOptions(r.Context(), resolvedID, syncOpts)
+				res.WorkspacesSynced += oneRes.Result.WorkspacesSynced
+				res.TasksUpserted += oneRes.Result.TasksUpserted
+				res.TasksDeleted += oneRes.Result.TasksDeleted
+				res.DocsUpserted += oneRes.Result.DocsUpserted
+				res.DocsDeleted += oneRes.Result.DocsDeleted
+				res.ElapsedMs += oneRes.Result.ElapsedMs
+				if oneErr != nil {
+					writeJSON(w, http.StatusBadGateway, map[string]any{
+						"error":      oneErr.Error(),
+						"mode":       scope,
+						"scope":      scope,
+						"source_id":  resolvedID,
+						"result":     res,
+						"workspaces": s.workspaces.List(),
+					})
+					return
+				}
+			} else {
+				edgeSourceID := strings.TrimPrefix(sourceID, "src-")
+				edgeCount = s.notifyEdgeCollectorsQueued(edgeSourceID, syncOpts.Full, sinceStr)
+			}
+		} else {
+			edgeCount = s.notifyEdgeCollectorsQueued("", syncOpts.Full, sinceStr)
+			if s.taskSources != nil {
+				extRes := s.taskSources.SyncAllWithOptions(r.Context(), syncOpts)
+				res.WorkspacesSynced += extRes.SourcesSynced
+				res.TasksUpserted += extRes.TasksUpserted
+				res.TasksDeleted += extRes.TasksDeleted
+				res.DocsUpserted += extRes.DocsUpserted
+				res.DocsDeleted += extRes.DocsDeleted
+				res.ElapsedMs += extRes.ElapsedMs
+			}
+		}
+	}
+
+	mode := "local"
+	if scope == "external" {
+		mode = "external"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":          mode,
+		"scope":         scope,
+		"source_id":     sourceID,
+		"full":          syncOpts.Full,
+		"since":         sinceStr,
+		"result":        res,
+		"workspaces":    s.workspaces.List(),
+		"edge_notified": edgeCount > 0,
+		"edge_count":    edgeCount,
 	})
 }
 

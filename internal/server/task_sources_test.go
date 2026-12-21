@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -181,5 +182,150 @@ func TestTaskSourcesHTTPCrudSyncSSEAndRedaction(t *testing.T) {
 	}
 	if wsReg.Count() != 0 {
 		t.Fatalf("expected workspace projection cleaned after delete, got count=%d", wsReg.Count())
+	}
+}
+
+func TestWorkspaceSyncScopeAndLookbackOptions(t *testing.T) {
+	var issueCalls atomic.Int32
+	var lastUpdatedAfter atomic.Value
+	lastUpdatedAfter.Store("")
+
+	mockGitLab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v4/user":
+			_, _ = w.Write([]byte(`{"id":1,"username":"tester"}`))
+		case "/api/v4/issues":
+			issueCalls.Add(1)
+			lastUpdatedAfter.Store(r.URL.Query().Get("updated_after"))
+			if r.URL.Query().Get("state") == "closed" {
+				_, _ = w.Write([]byte(`[]`))
+				return
+			}
+			_, _ = w.Write([]byte(`[
+				{
+					"id": 701,
+					"iid": 11,
+					"project_id": 30,
+					"title": "按范围与回看窗口同步",
+					"description": "body",
+					"state": "opened",
+					"labels": ["doing"],
+					"web_url": "https://gitlab.example.com/demo/app/-/issues/11",
+					"references": {"full": "demo/app#11"},
+					"author": {"username": "alice"},
+					"assignee": {"username": "tester"},
+					"created_at": "2026-12-10T10:00:00Z",
+					"updated_at": "2026-12-20T10:00:00Z",
+					"user_notes_count": 0
+				}
+			]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockGitLab.Close()
+
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer store.Close()
+
+	wsReg := workspace.NewRegistry(nil)
+	defer wsReg.Close()
+
+	mgr := tasksource.NewManager(tasksource.ManagerOptions{
+		Workspaces: wsReg,
+		Providers:  []tasksource.Provider{tasksource.NewGitLabProvider(tasksource.GitLabProviderOptions{DisableRetries: true})},
+	})
+	created, err := mgr.Upsert(tasksource.SourceUpsertInput{
+		Name:    "GitLab Demo",
+		Kind:    core.TaskSourceGitLab,
+		BaseURL: mockGitLab.URL,
+		Token:   "glpat-scope-test",
+	})
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+
+	srv := New(Options{
+		Store:       store,
+		Workspaces:  wsReg,
+		TaskSources: mgr,
+	})
+
+	subCh, unsub := store.Bus().Subscribe(32)
+	defer unsub()
+
+	// 1. scope=local 仅扫描本地工作区，绝不调用外部源，也不广播边缘 SSE 唤醒
+	localReq := httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"local"}`))
+	localRec := httptest.NewRecorder()
+	srv.ServeHTTP(localRec, localReq)
+	if localRec.Code != http.StatusOK {
+		t.Fatalf("scope=local status=%d body=%s", localRec.Code, localRec.Body.String())
+	}
+	if issueCalls.Load() != 0 {
+		t.Fatalf("expected 0 external issue calls on scope=local, got %d", issueCalls.Load())
+	}
+	select {
+	case ev := <-subCh:
+		if ev.Type == core.EventTaskSourceSyncRequested {
+			t.Fatalf("scope=local should not broadcast task_source.sync_requested")
+		}
+	default:
+	}
+
+	// 2. 首次按 src-<id> 同步单个服务端源（无投影时自动首次全量），再按 since 回看覆盖游标
+	initReq := httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"external","source_id":"`+created.WorkspaceID+`"}`))
+	initRec := httptest.NewRecorder()
+	srv.ServeHTTP(initRec, initReq)
+	if initRec.Code != http.StatusOK || issueCalls.Load() == 0 {
+		t.Fatalf("initial single-source sync failed: status=%d calls=%d body=%s", initRec.Code, issueCalls.Load(), initRec.Body.String())
+	}
+
+	lookbackSince := "2026-12-14T00:00:00Z"
+	sinceReq := httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"external","source_id":"`+created.WorkspaceID+`","since":"`+lookbackSince+`"}`))
+	sinceRec := httptest.NewRecorder()
+	srv.ServeHTTP(sinceRec, sinceReq)
+	if sinceRec.Code != http.StatusOK {
+		t.Fatalf("single-source since sync status=%d body=%s", sinceRec.Code, sinceRec.Body.String())
+	}
+	if got := lastUpdatedAfter.Load().(string); got != lookbackSince {
+		t.Fatalf("expected provider updated_after=%q, got %q", lookbackSince, got)
+	}
+
+	// 3. 指定非服务端托管的边缘源 src-edge-demo 时，仅广播带去前缀 source_id 与 since 的 SSE 唤醒指令
+	edgeReq := httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"external","source_id":"src-edge-demo","since":"2026-12-01"}`))
+	edgeRec := httptest.NewRecorder()
+	srv.ServeHTTP(edgeRec, edgeReq)
+	if edgeRec.Code != http.StatusOK {
+		t.Fatalf("edge source sync status=%d body=%s", edgeRec.Code, edgeRec.Body.String())
+	}
+	foundEdgeSSE := false
+	for !foundEdgeSSE {
+		select {
+		case ev := <-subCh:
+			if ev.Type == core.EventTaskSourceSyncRequested && ev.SyncRequest != nil {
+				if ev.SyncRequest.SourceID != "edge-demo" || ev.SyncRequest.Since != "2026-12-01T00:00:00Z" || ev.SyncRequest.Full {
+					t.Fatalf("unexpected edge sync SSE payload: %+v", ev.SyncRequest)
+				}
+				foundEdgeSSE = true
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for edge task_source.sync_requested SSE")
+		}
+	}
+
+	// 4. 非法 scope 与非法 since 均返回 400
+	badScopeRec := httptest.NewRecorder()
+	srv.ServeHTTP(badScopeRec, httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"invalid"}`)))
+	if badScopeRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid scope, got %d", badScopeRec.Code)
+	}
+	badSinceRec := httptest.NewRecorder()
+	srv.ServeHTTP(badSinceRec, httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"external","since":"not-a-date"}`)))
+	if badSinceRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid since, got %d", badSinceRec.Code)
 	}
 }

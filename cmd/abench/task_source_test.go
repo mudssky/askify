@@ -312,3 +312,26 @@ func TestEdgeTaskSourceWatchSSEWakeupEndToEnd(t *testing.T) {
 		t.Fatalf("watch loop exit error: %v", err)
 	}
 }
+
+func TestParseEdgeSyncSince(t *testing.T) {
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
+	ts, err := parseEdgeSyncSince("2026-12-14", 0, now)
+	if err != nil || ts.Format(time.RFC3339) != "2026-12-14T00:00:00Z" {
+		t.Fatalf("date-only since failed: ts=%v err=%v", ts, err)
+	}
+
+	ts, err = parseEdgeSyncSince("2026-12-14T08:30:00+08:00", 0, now)
+	if err != nil || ts.Format(time.RFC3339) != "2026-12-14T00:30:00Z" {
+		t.Fatalf("RFC3339 since failed: ts=%v err=%v", ts, err)
+	}
+
+	ts, err = parseEdgeSyncSince("", 7, now)
+	if err != nil || ts.Format(time.RFC3339) != "2026-12-14T10:00:00Z" {
+		t.Fatalf("lookback-days failed: ts=%v err=%v", ts, err)
+	}
+
+	if _, err := parseEdgeSyncSince("bad-date", 0, now); err == nil {
+		t.Fatalf("expected error for invalid --since")
+	}
+}
