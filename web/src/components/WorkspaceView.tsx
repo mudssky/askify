@@ -1600,17 +1600,122 @@ export function WorkspaceView({
 
                   {syncMenuOpen && (
                     <div
-                      className="absolute right-0 top-[calc(100%+6px)] z-40 w-64 rounded-xl border p-1.5 shadow-lg"
+                      className="absolute right-0 top-[calc(100%+6px)] z-40 max-h-[75vh] w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg"
                       style={{
                         borderColor: 'var(--ab-border)',
                         background: 'var(--ab-surface)',
                         color: 'var(--ab-text)',
                       }}
                     >
+                      {externalWorkspaces.length > 0 && (
+                        <>
+                          <div className="flex items-center justify-between px-2.5 pb-1 pt-1 text-[10.5px]">
+                            <span className="font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                              仅同步单个外部源
+                            </span>
+                            <span
+                              className="font-mono-tabular"
+                              style={{ color: 'var(--ab-muted)' }}
+                            >
+                              窗口：{lookbackText}
+                            </span>
+                          </div>
+                          <div className="space-y-0.5">
+                            {externalWorkspaces.map((ws) => {
+                              const isCurrent = singleExternalWs?.id === ws.id
+                              return (
+                                <div
+                                  key={ws.id}
+                                  className="flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors"
+                                  style={{ background: 'transparent' }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = 'var(--ab-raised)'
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = 'transparent'
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleTriggerSync({
+                                        scope: 'external',
+                                        sourceId: ws.id,
+                                        sourceName: ws.name,
+                                      })
+                                    }
+                                    title={`仅同步「${ws.name}」（回看窗口：${lookbackText}）`}
+                                    className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-left text-xs"
+                                  >
+                                    <span
+                                      className="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                                      style={{
+                                        borderColor: 'var(--ab-border)',
+                                        background: 'var(--ab-raised)',
+                                        color: 'var(--ab-muted)',
+                                      }}
+                                    >
+                                      {getSourceDisplayLabel(ws.kind)}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate font-medium">
+                                      {ws.name}
+                                    </span>
+                                    {ws.source_mode === 'remote' && ws.source_host && (
+                                      <span
+                                        className="font-mono-tabular shrink-0 text-[10px]"
+                                        style={{ color: 'var(--ab-muted)' }}
+                                      >
+                                        @{ws.source_host}
+                                      </span>
+                                    )}
+                                    {isCurrent && (
+                                      <span
+                                        className="shrink-0 rounded px-1 py-0.5 text-[9.5px] font-medium"
+                                        style={{
+                                          background: 'var(--ab-accent-soft)',
+                                          color: 'var(--ab-accent)',
+                                        }}
+                                      >
+                                        当前
+                                      </span>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      void handleTriggerSync({
+                                        scope: 'external',
+                                        sourceId: ws.id,
+                                        sourceName: ws.name,
+                                        forceFull: true,
+                                      })
+                                    }}
+                                    title={`仅对「${ws.name}」执行全量校准（修复历史工单状态）`}
+                                    className="shrink-0 rounded border px-1.5 py-0.5 text-[10.5px] transition-colors hover:opacity-85"
+                                    style={{
+                                      borderColor: 'var(--ab-border)',
+                                      background: 'var(--ab-surface)',
+                                      color: 'var(--ab-muted)',
+                                    }}
+                                  >
+                                    全量
+                                  </button>
+                                </div>
+                              )
+                            })}
+                          </div>
+                          <div
+                            className="my-1.5 border-t"
+                            style={{ borderColor: 'var(--ab-rule)' }}
+                          />
+                        </>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => void handleTriggerSync({ scope: 'local' })}
-                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:opacity-90"
+                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-90"
                         style={{ background: 'transparent' }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.background = 'var(--ab-raised)'
@@ -1625,39 +1730,11 @@ export function WorkspaceView({
                         </span>
                       </button>
 
-                      {singleExternalWs && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleTriggerSync({
-                              scope: 'external',
-                              sourceId: singleExternalWs.id,
-                              sourceName: singleExternalWs.name,
-                            })
-                          }
-                          className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors"
-                          style={{ background: 'transparent' }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'var(--ab-raised)'
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.background = 'transparent'
-                          }}
-                        >
-                          <span className="font-medium">
-                            同步当前源（{singleExternalWs.name}）
-                          </span>
-                          <span className="text-[11px]" style={{ color: 'var(--ab-muted)' }}>
-                            回看窗口：{lookbackText}（未变动项自动跳过）
-                          </span>
-                        </button>
-                      )}
-
                       {externalWorkspaces.length > 0 && (
                         <button
                           type="button"
                           onClick={() => void handleTriggerSync({ scope: 'external' })}
-                          className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors"
+                          className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                           style={{ background: 'transparent' }}
                           onMouseEnter={(e) => {
                             e.currentTarget.style.background = 'var(--ab-raised)'
@@ -1676,7 +1753,7 @@ export function WorkspaceView({
                       <button
                         type="button"
                         onClick={() => void handleTriggerSync({ scope: 'all' })}
-                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors"
+                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                         style={{ background: 'transparent' }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.background = 'var(--ab-raised)'
@@ -1707,7 +1784,7 @@ export function WorkspaceView({
                                 forceFull: true,
                               })
                             }
-                            className="flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-xs transition-colors"
+                            className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
                             style={{ background: 'transparent' }}
                             onMouseEnter={(e) => {
                               e.currentTarget.style.background = 'var(--ab-raised)'
