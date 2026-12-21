@@ -1,0 +1,2127 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sheet">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agent-bench · 原型 M：统一 Artifact 产物管理中心（三方案交互对比）</title>
+  <style>
+    :root {
+      --ab-font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --ab-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    :root,
+    html[data-theme="sheet"] {
+      --ab-ground: #f3f6f8;
+      --ab-surface: #ffffff;
+      --ab-raised: #f7f9fb;
+      --ab-active: #e8eef2;
+      --ab-canvas-well: #f4f6f8;
+      --ab-border: #e3e8ec;
+      --ab-rule: #eef1f4;
+      --ab-control: #cdd4db;
+      --ab-text: #131518;
+      --ab-muted: #5a626b;
+      --ab-accent: #1b6c80;
+      --ab-accent-fg: #ffffff;
+      --ab-accent-soft: #e6f2f5;
+      --ab-secondary: #2f70bb;
+      --ab-positive: #1e7b4f;
+      --ab-positive-bg: #e3f7ec;
+      --ab-warning: #92400e;
+      --ab-warning-bg: #fef6e4;
+      --ab-negative: #c4242a;
+      --ab-negative-bg: #fdecec;
+      --ab-shadow: 0 10px 28px rgba(19, 21, 24, 0.08);
+    }
+
+    html[data-theme="sepia"] {
+      --ab-ground: #f1ece2;
+      --ab-surface: #fdfbf6;
+      --ab-raised: #f6f2e9;
+      --ab-active: #e9e2d3;
+      --ab-canvas-well: #f3eee3;
+      --ab-border: #e2dacb;
+      --ab-rule: #ede6d9;
+      --ab-control: #cfc5b4;
+      --ab-text: #262018;
+      --ab-muted: #706556;
+      --ab-accent: #1f6f54;
+      --ab-accent-fg: #fdfbf6;
+      --ab-accent-soft: #e3f1eb;
+      --ab-secondary: #2f70bb;
+      --ab-positive: #1f6f54;
+      --ab-positive-bg: #e3f1eb;
+      --ab-warning: #9a5514;
+      --ab-warning-bg: #fbf0e1;
+      --ab-negative: #b42d2d;
+      --ab-negative-bg: #fceaea;
+      --ab-shadow: 0 10px 28px rgba(38, 32, 24, 0.09);
+    }
+
+    html[data-theme="darkroom"] {
+      --ab-ground: #0e1013;
+      --ab-surface: #15181d;
+      --ab-raised: #1b1f26;
+      --ab-active: #242a33;
+      --ab-canvas-well: #0a0c0f;
+      --ab-border: rgba(255, 255, 255, 0.09);
+      --ab-rule: rgba(255, 255, 255, 0.06);
+      --ab-control: rgba(255, 255, 255, 0.16);
+      --ab-text: #eef1f5;
+      --ab-muted: #8a94a3;
+      --ab-accent: #34d399;
+      --ab-accent-fg: #062117;
+      --ab-accent-soft: rgba(52, 211, 153, 0.14);
+      --ab-secondary: #60a5fa;
+      --ab-positive: #34d399;
+      --ab-positive-bg: rgba(52, 211, 153, 0.14);
+      --ab-warning: #f59e0b;
+      --ab-warning-bg: rgba(245, 158, 11, 0.14);
+      --ab-negative: #f87171;
+      --ab-negative-bg: rgba(248, 113, 113, 0.15);
+      --ab-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--ab-ground);
+      color: var(--ab-text);
+      font-family: var(--ab-font-sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+    button { cursor: pointer; }
+    .mono {
+      font-family: var(--ab-font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* 顶部原型切换与全局控制条 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 8px 16px;
+      background: var(--ab-surface);
+      border-bottom: 1px solid var(--ab-border);
+      flex-shrink: 0;
+    }
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 99px;
+      background: var(--ab-accent);
+    }
+    .nav-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--ab-raised);
+      border: 1px solid var(--ab-border);
+      border-radius: 10px;
+      padding: 2px;
+    }
+    .nav-pill {
+      border: 0;
+      background: transparent;
+      color: var(--ab-muted);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .nav-pill.active {
+      background: var(--ab-surface);
+      color: var(--ab-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+    .nav-badge {
+      font-size: 11px;
+      padding: 0 5px;
+      border-radius: 99px;
+      background: var(--ab-active);
+      color: var(--ab-muted);
+    }
+    .nav-pill.active .nav-badge {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+    }
+
+    /* 方案切换条 */
+    .scheme-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 8px 16px;
+      background: var(--ab-raised);
+      border-bottom: 1px solid var(--ab-border);
+      flex-shrink: 0;
+    }
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ab-muted);
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 120ms, color 120ms;
+    }
+    .seg-btn:hover { color: var(--ab-text); }
+    .seg-btn.active {
+      background: var(--ab-accent);
+      color: var(--ab-accent-fg);
+      font-weight: 600;
+    }
+    .kbd {
+      font-family: var(--ab-font-mono);
+      font-size: 10.5px;
+      padding: 0 5px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      opacity: 0.72;
+    }
+
+    .scheme-desc {
+      font-size: 12px;
+      color: var(--ab-muted);
+      flex: 1;
+      min-width: 240px;
+    }
+    .scheme-desc strong { color: var(--ab-text); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--ab-control);
+      background: var(--ab-surface);
+      color: var(--ab-text);
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      transition: border-color 120ms, background 120ms;
+    }
+    .btn:hover { background: var(--ab-raised); }
+    .btn-primary {
+      background: var(--ab-accent);
+      color: var(--ab-accent-fg);
+      border-color: var(--ab-accent);
+      font-weight: 600;
+    }
+    .btn-primary:hover { filter: brightness(1.06); background: var(--ab-accent); }
+    .btn-soft {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .btn-sm { padding: 3px 9px; font-size: 11.5px; border-radius: 7px; }
+
+    /* 筛选工具栏 */
+    .filter-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--ab-surface);
+      border-bottom: 1px solid var(--ab-border);
+      flex-shrink: 0;
+    }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .chip-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      border: 1px solid var(--ab-border);
+      background: var(--ab-raised);
+      color: var(--ab-muted);
+      border-radius: 99px;
+      padding: 4px 10px;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 120ms;
+    }
+    .chip:hover { color: var(--ab-text); border-color: var(--ab-control); }
+    .chip.active {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+      border-color: var(--ab-accent);
+      font-weight: 600;
+    }
+    .chip-cnt {
+      font-size: 11px;
+      opacity: 0.78;
+    }
+    .search-input {
+      border: 1px solid var(--ab-control);
+      background: var(--ab-surface);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      min-width: 220px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--ab-accent); }
+    .select-input {
+      border: 1px solid var(--ab-control);
+      background: var(--ab-surface);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--ab-control);
+      background: var(--ab-surface);
+      color: var(--ab-muted);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 12px;
+    }
+    .toggle-pill.on {
+      background: var(--ab-accent-soft);
+      border-color: var(--ab-accent);
+      color: var(--ab-accent);
+      font-weight: 600;
+    }
+
+    /* 主工作区容器 */
+    .workspace-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      background: var(--ab-canvas-well);
+      position: relative;
+    }
+
+    /* 方案 B 左侧分类树 */
+    .tree-sidebar {
+      width: 236px;
+      flex-shrink: 0;
+      background: var(--ab-surface);
+      border-right: 1px solid var(--ab-border);
+      overflow-y: auto;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .tree-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ab-muted);
+      padding: 0 8px 4px;
+    }
+    .tree-item {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--ab-text);
+      text-align: left;
+    }
+    .tree-item:hover { background: var(--ab-raised); }
+    .tree-item.active {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+      font-weight: 600;
+    }
+
+    /* 中央内容区 */
+    .main-pane {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    /* KPI 摘要条 */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--ab-muted); }
+    .kpi-value { font-size: 18px; font-weight: 700; }
+    .kpi-sub { font-size: 11px; color: var(--ab-muted); }
+
+    /* 画廊网格 */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+      gap: 14px;
+      padding-bottom: 72px;
+    }
+    .artifact-card {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 140ms, transform 140ms, box-shadow 140ms;
+      position: relative;
+    }
+    .artifact-card:hover {
+      border-color: var(--ab-control);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+    }
+    .artifact-card.selected {
+      border-color: var(--ab-accent);
+      box-shadow: 0 0 0 2px var(--ab-accent-soft);
+    }
+    .card-thumb {
+      height: 148px;
+      background: var(--ab-raised);
+      border-bottom: 1px solid var(--ab-rule);
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .card-thumb-overlay {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .check-box {
+      pointer-events: auto;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1.5px solid var(--ab-control);
+      background: var(--ab-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ab-accent-fg);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+    .check-box.checked {
+      background: var(--ab-accent);
+      border-color: var(--ab-accent);
+    }
+    .pin-btn {
+      pointer-events: auto;
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 11px;
+      color: var(--ab-muted);
+    }
+    .pin-btn.pinned {
+      background: var(--ab-warning-bg);
+      color: var(--ab-warning);
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    .card-body {
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      cursor: pointer;
+    }
+    .card-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .card-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--ab-muted);
+    }
+    .card-origin {
+      font-size: 11.5px;
+      color: var(--ab-muted);
+      padding-top: 6px;
+      margin-top: auto;
+      border-top: 1px solid var(--ab-rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .origin-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 徽章样式 */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1.5px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .b-html { background: #e8f1fd; color: #1d5aa6; }
+    .b-image { background: #e7f6ee; color: #196b45; }
+    .b-markdown { background: #f3ecfe; color: #673ab7; }
+    .b-video { background: #fef1e6; color: #b45309; }
+    .b-model { background: #e6f6f7; color: #0e7490; }
+    html[data-theme="darkroom"] .b-html { background: rgba(96, 165, 250, 0.16); color: #93c5fd; }
+    html[data-theme="darkroom"] .b-image { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+    html[data-theme="darkroom"] .b-markdown { background: rgba(192, 132, 252, 0.16); color: #d8b4fe; }
+    html[data-theme="darkroom"] .b-video { background: rgba(251, 191, 36, 0.16); color: #fcd34d; }
+    html[data-theme="darkroom"] .b-model { background: rgba(34, 211, 238, 0.16); color: #67e8f9; }
+
+    .b-adopted { background: var(--ab-positive-bg); color: var(--ab-positive); }
+    .b-rejected { background: var(--ab-negative-bg); color: var(--ab-negative); }
+    .b-pending { background: var(--ab-warning-bg); color: var(--ab-warning); }
+    .b-direct { background: var(--ab-accent-soft); color: var(--ab-accent); }
+    .b-muted { background: var(--ab-active); color: var(--ab-muted); font-weight: 500; }
+
+    /* 明细列表视图 */
+    .table-wrap {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 72px;
+    }
+    table.art-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .art-table th {
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ab-muted);
+      background: var(--ab-raised);
+      border-bottom: 1px solid var(--ab-border);
+      padding: 8px 10px;
+      white-space: nowrap;
+    }
+    .art-table td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--ab-rule);
+      vertical-align: middle;
+    }
+    .art-table tr:last-child td { border-bottom: 0; }
+    .art-table tbody tr { cursor: pointer; }
+    .art-table tbody tr:hover { background: var(--ab-raised); }
+    .art-table tbody tr.selected { background: var(--ab-accent-soft); }
+
+    /* 右侧常驻检查器 / 滑出抽屉 */
+    .inspector {
+      width: 440px;
+      flex-shrink: 0;
+      background: var(--ab-surface);
+      border-left: 1px solid var(--ab-border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .inspector.drawer-mode {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(520px, 92vw);
+      z-index: 30;
+      box-shadow: var(--ab-shadow);
+    }
+    .inspector-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--ab-border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--ab-raised);
+    }
+    .inspector-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .preview-stage {
+      border: 1px solid var(--ab-border);
+      border-radius: 10px;
+      background: var(--ab-canvas-well);
+      overflow: hidden;
+    }
+    .preview-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      background: var(--ab-raised);
+      border-bottom: 1px solid var(--ab-border);
+      font-size: 11.5px;
+      color: var(--ab-muted);
+    }
+    .preview-canvas {
+      padding: 12px;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .info-box {
+      border: 1px solid var(--ab-border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      background: var(--ab-surface);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .info-box-title {
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 88px 1fr;
+      gap: 5px 10px;
+      font-size: 12px;
+    }
+    .kv-k { color: var(--ab-muted); }
+    .kv-v { word-break: break-word; }
+
+    /* 统计柱状条 */
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat-mini {
+      background: var(--ab-raised);
+      border: 1px solid var(--ab-rule);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    .stat-mini .n { font-size: 16px; font-weight: 700; }
+    .stat-mini .l { font-size: 11px; color: var(--ab-muted); }
+    .bar-track {
+      height: 7px;
+      border-radius: 99px;
+      background: var(--ab-active);
+      overflow: hidden;
+      display: flex;
+    }
+
+    /* 底部跨条目对比托盘 */
+    .compare-tray {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 40;
+      background: var(--ab-surface);
+      border: 1.5px solid var(--ab-accent);
+      border-radius: 14px;
+      padding: 8px 14px;
+      box-shadow: var(--ab-shadow);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .tray-items {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tray-pill {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 99px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* 模态框（对比台 / 直推 / 分享安全配置） */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 12, 16, 0.55);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-card {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 14px;
+      width: min(980px, 96vw);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: var(--ab-shadow);
+    }
+    .modal-card.narrow { width: min(560px, 95vw); }
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--ab-border);
+      background: var(--ab-raised);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 卷帘对比区 */
+    .wipe-stage {
+      position: relative;
+      height: 360px;
+      border-radius: 10px;
+      border: 1px solid var(--ab-border);
+      overflow: hidden;
+      background: var(--ab-canvas-well);
+      user-select: none;
+    }
+    .wipe-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .wipe-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--ab-accent);
+      pointer-events: none;
+    }
+    .wipe-handle {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 30px;
+      height: 30px;
+      border-radius: 99px;
+      background: var(--ab-accent);
+      color: var(--ab-accent-fg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+
+    /* Toast 轻提示 */
+    .toast {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 80;
+      background: var(--ab-surface);
+      border: 1.5px solid var(--ab-accent);
+      color: var(--ab-text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: var(--ab-shadow);
+      animation: fadeIn 140ms ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 1080px) {
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .inspector:not(.drawer-mode) { width: 350px; }
+      .tree-sidebar { width: 196px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 顶部主导航模拟条 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand"><span class="brand-dot"></span>agent-bench · 产物中心原型 M</span>
+      <div class="nav-pills" title="模拟左侧一级导航位置对比">
+        <button class="nav-pill" onclick="showToast('模拟切回：审阅比选')">审阅比选 <span class="nav-badge">2</span></button>
+        <button class="nav-pill" onclick="showToast('模拟切回：历史检索')">历史检索 <span class="nav-badge">46</span></button>
+        <button class="nav-pill active">产物中心 <span class="nav-badge" id="nav-art-count">9</span></button>
+        <button class="nav-pill" onclick="showToast('模拟切回：工作区观测 → 路线图')">工作区观测</button>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="segmented" aria-label="主题切换">
+        <button class="seg-btn active" data-theme-btn="sheet" onclick="setTheme('sheet')">工作纸</button>
+        <button class="seg-btn" data-theme-btn="sepia" onclick="setTheme('sepia')">暖纸</button>
+        <button class="seg-btn" data-theme-btn="darkroom" onclick="setTheme('darkroom')">暗房</button>
+      </div>
+      <button class="btn btn-primary" onclick="openPushModal()">+ 独立直推 / CLI</button>
+    </div>
+  </header>
+
+  <!-- 方案对比切换条 -->
+  <section class="scheme-bar">
+    <div class="segmented" aria-label="布局方案切换">
+      <button class="seg-btn" id="btn-scheme-a" onclick="setScheme('A')">
+        方案 A · 画廊 + 滑出抽屉 <span class="kbd">1</span>
+      </button>
+      <button class="seg-btn" id="btn-scheme-b" onclick="setScheme('B')">
+        方案 B · 分类树 + 明细表 + 预览台 <span class="kbd">2</span>
+      </button>
+      <button class="seg-btn active" id="btn-scheme-c" onclick="setScheme('C')">
+        方案 C · 融合工作台（画廊/明细可切 + 检查器） <span class="kbd">3</span>
+      </button>
+    </div>
+    <div class="scheme-desc" id="scheme-desc"></div>
+  </section>
+
+  <!-- 多维筛选栏 -->
+  <section class="filter-bar">
+    <div class="filter-row">
+      <div class="chip-group" id="kind-chips"></div>
+      <div class="chip-group">
+        <input class="search-input" id="search-input" placeholder="检索产物名 / 提问标题 / 标签 / blob..." oninput="onFilterChange()" />
+        <select class="select-input" id="project-select" onchange="onFilterChange()">
+          <option value="all">全部项目</option>
+          <option value="agent-bench">agent-bench</option>
+          <option value="fern-flow">fern-flow</option>
+          <option value="demo-site">demo-site</option>
+        </select>
+        <select class="select-input" id="source-select" onchange="onFilterChange()">
+          <option value="all">全部来源</option>
+          <option value="direct">独立直推（非阻塞）</option>
+          <option value="ask">Ask / Push 审阅产物</option>
+          <option value="note">人类 Note 附图</option>
+        </select>
+        <select class="select-input" id="adopt-select" onchange="onFilterChange()">
+          <option value="all">全部采纳态</option>
+          <option value="adopted">已采纳 / 胜出</option>
+          <option value="rejected">已打回</option>
+          <option value="pending">待审中</option>
+          <option value="direct">独立交付</option>
+        </select>
+      </div>
+    </div>
+    <div class="filter-row">
+      <div class="chip-group">
+        <button class="toggle-pill on" id="toggle-dedup" onclick="toggleDedup()" title="验证 PRD 问题 2：同一 blob_id 在多条提问中引用时，按 SHA-256 聚合还是逐次展开">
+          🔗 按 blob_id 去重聚合：<span id="dedup-label">开启</span>
+        </button>
+        <button class="toggle-pill" id="toggle-pinned" onclick="togglePinned()">
+          ⭐ 仅看置顶/定稿
+        </button>
+        <span style="font-size:12px;color:var(--ab-muted)" id="result-summary"></span>
+      </div>
+      <div class="chip-group" id="scheme-c-controls">
+        <div class="segmented">
+          <button class="seg-btn active" id="view-gallery-btn" onclick="setSubView('gallery')">画廊网格</button>
+          <button class="seg-btn" id="view-table-btn" onclick="setSubView('table')">紧凑明细</button>
+        </div>
+        <button class="btn btn-sm" id="toggle-inspector-btn" onclick="toggleInspector()">收起右侧预览</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主内容区 -->
+  <div class="workspace-body">
+    <!-- 方案 B 左侧分类树 -->
+    <aside class="tree-sidebar hidden" id="tree-sidebar"></aside>
+
+    <!-- 中间列表/画廊主舞台 -->
+    <main class="main-pane" id="main-pane">
+      <div class="kpi-strip" id="kpi-strip"></div>
+      <div id="content-area"></div>
+    </main>
+
+    <!-- 右侧检查器（方案 A 作为抽屉，方案 B/C 作为常驻栏） -->
+    <aside class="inspector" id="inspector"></aside>
+  </div>
+</div>
+
+<!-- 底部跨条目对比托盘 -->
+<div class="compare-tray hidden" id="compare-tray">
+  <span style="font-size:12px;font-weight:700;">跨条目对比已选：</span>
+  <div class="tray-items" id="tray-items"></div>
+  <button class="btn btn-primary btn-sm" id="btn-launch-compare" onclick="openCompareModal()">拉起 CompareStage 对比 ↗</button>
+  <button class="btn btn-sm" onclick="clearCompare()">清空</button>
+</div>
+
+<!-- 对比模态框 -->
+<div class="modal-backdrop hidden" id="compare-modal" onclick="if(event.target===this) closeCompareModal()">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong>跨条目并排 / 卷帘对比台（复用 CompareStage）</strong>
+        <div class="segmented">
+          <button class="seg-btn active" id="cmp-mode-side" onclick="setCompareMode('side')">并排对比</button>
+          <button class="seg-btn" id="cmp-mode-wipe" onclick="setCompareMode('wipe')">卷帘拖拽 Wipe</button>
+        </div>
+      </div>
+      <button class="btn btn-sm" onclick="closeCompareModal()">关闭 Esc</button>
+    </div>
+    <div class="modal-body" id="compare-modal-body"></div>
+  </div>
+</div>
+
+<!-- 分享与安全设置模态框 -->
+<div class="modal-backdrop hidden" id="share-modal" onclick="if(event.target===this) closeShareModal()">
+  <div class="modal-card narrow">
+    <div class="modal-head">
+      <strong>统一短链分享 · 安全与二维码预览</strong>
+      <button class="btn btn-sm" onclick="closeShareModal()">关闭</button>
+    </div>
+    <div class="modal-body" id="share-modal-body"></div>
+  </div>
+</div>
+
+<!-- 独立直推模态框 -->
+<div class="modal-backdrop hidden" id="push-modal" onclick="if(event.target===this) closePushModal()">
+  <div class="modal-card narrow">
+    <div class="modal-head">
+      <strong>独立直推产物（非阻塞，不占待审红点）</strong>
+      <button class="btn btn-sm" onclick="closePushModal()">关闭</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:12.5px;color:var(--ab-muted);">
+        适用于 Agent 产出了交互式 HTML Demo、架构报告、压测图或演示录屏，只需归档展示与分享，无需阻塞人类拍板的场景。底层 100% 复用既有 Local / S3 Blob 存储。
+      </p>
+      <div class="info-box">
+        <div class="info-box-title">
+          <span>CLI 直推命令示例（推荐）</span>
+          <button class="btn btn-sm btn-soft" onclick="copyText('abench artifact push ./docs/prototypes/demo.html --title &quot;新版交互 Demo&quot; --project agent-bench --tags prototype,v0.3')">复制命令</button>
+        </div>
+        <pre class="mono" style="font-size:11.5px;background:var(--ab-raised);padding:10px;border-radius:8px;overflow-x:auto;border:1px solid var(--ab-rule);">abench artifact push ./docs/prototypes/demo.html \
+  --title "新版交互 Demo" \
+  --project agent-bench \
+  --tags prototype,v0.3</pre>
+      </div>
+      <div class="info-box">
+        <div class="info-box-title">快速模拟新增一条直推产物</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input class="search-input" id="mock-push-title" style="flex:1;min-width:180px;" placeholder="输入产物标题，例如：性能压测火焰图 v2" />
+          <select class="select-input" id="mock-push-kind">
+            <option value="html">HTML 原型</option>
+            <option value="image">图片 / 截图</option>
+            <option value="markdown">Markdown 文档</option>
+          </select>
+          <button class="btn btn-primary" onclick="simulateArtifactPush()">模拟直推入库</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>
+  // 内联 SVG 视觉缩略图生成（零外链依赖，支持明暗主题）
+  function svgThumb(variant) {
+    const map = {
+      roadmap: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#eef4f7"/>
+        <rect x="12" y="12" width="336" height="24" rx="6" fill="#ffffff" stroke="#d5e0e6"/>
+        <circle cx="26" cy="24" r="4" fill="#1b6c80"/><rect x="38" y="20" width="76" height="8" rx="3" fill="#2b3a42"/>
+        <rect x="242" y="18" width="44" height="12" rx="6" fill="#1b6c80"/><rect x="292" y="18" width="46" height="12" rx="6" fill="#e6f2f5"/>
+        <rect x="12" y="44" width="104" height="134" rx="8" fill="#ffffff" stroke="#d5e0e6"/>
+        <rect x="22" y="56" width="84" height="26" rx="5" fill="#e6f2f5" stroke="#1b6c80"/>
+        <rect x="22" y="90" width="84" height="24" rx="5" fill="#f5f8fa"/>
+        <rect x="22" y="122" width="84" height="24" rx="5" fill="#f5f8fa"/>
+        <rect x="124" y="44" width="224" height="134" rx="8" fill="#ffffff" stroke="#d5e0e6"/>
+        <rect x="136" y="56" width="130" height="10" rx="3" fill="#131518"/>
+        <rect x="136" y="72" width="196" height="6" rx="3" fill="#c7d5de"/>
+        <rect x="136" y="72" width="110" height="6" rx="3" fill="#1e7b4f"/>
+        <rect x="136" y="88" width="196" height="24" rx="6" fill="#f7f9fb" stroke="#e3e8ec"/>
+        <rect x="136" y="118" width="196" height="24" rx="6" fill="#f7f9fb" stroke="#e3e8ec"/>
+        <rect x="136" y="148" width="140" height="18" rx="5" fill="#e3f7ec"/>
+      </svg>`,
+      askBefore: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#f9ecec"/>
+        <rect x="28" y="18" width="304" height="154" rx="10" fill="#ffffff" stroke="#e8c8c8"/>
+        <rect x="44" y="34" width="140" height="10" rx="3" fill="#2b2b2b"/>
+        <rect x="44" y="54" width="118" height="44" rx="6" fill="#fdecec" stroke="#c4242a" stroke-dasharray="4 3"/>
+        <text x="54" y="80" font-size="11" fill="#c4242a" font-family="sans-serif">旧版窄屏预览被裁切</text>
+        <rect x="174" y="54" width="142" height="96" rx="6" fill="#f4f6f8"/>
+        <rect x="44" y="112" width="118" height="38" rx="6" fill="#fff5f5" stroke="#e3b8b8"/>
+        <text x="52" y="135" font-size="10" fill="#8b3333" font-family="sans-serif">Note 仅 3 行需滚动</text>
+      </svg>`,
+      askAfter: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#e9f6ef"/>
+        <rect x="20" y="16" width="320" height="158" rx="10" fill="#ffffff" stroke="#bce3ce"/>
+        <rect x="32" y="30" width="104" height="130" rx="7" fill="#f7f9fb" stroke="#d9e5df"/>
+        <rect x="42" y="42" width="84" height="10" rx="3" fill="#131518"/>
+        <rect x="42" y="60" width="84" height="22" rx="5" fill="#e3f7ec" stroke="#1e7b4f"/>
+        <rect x="42" y="88" width="84" height="58" rx="5" fill="#ffffff" stroke="#1b6c80"/>
+        <text x="48" y="118" font-size="10" fill="#1b6c80" font-family="sans-serif">自动撑高 Note</text>
+        <rect x="146" y="30" width="182" height="130" rx="7" fill="#e6f2f5" stroke="#1b6c80"/>
+        <text x="166" y="98" font-size="12" font-weight="bold" fill="#1b6c80" font-family="sans-serif">大屏自适应展开预览</text>
+      </svg>`,
+      protoV1: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#f1ece2"/>
+        <rect x="24" y="20" width="312" height="150" rx="10" fill="#fdfbf6" stroke="#ded4c2"/>
+        <rect x="40" y="36" width="160" height="11" rx="3" fill="#262018"/>
+        <rect x="40" y="56" width="280" height="32" rx="6" fill="#e3f1eb"/>
+        <rect x="40" y="96" width="134" height="56" rx="6" fill="#f6f2e9" stroke="#e2dacb"/>
+        <rect x="186" y="96" width="134" height="56" rx="6" fill="#f6f2e9" stroke="#e2dacb"/>
+        <text x="52" y="76" font-size="11" fill="#1f6f54" font-weight="bold" font-family="sans-serif">暖纸护眼 · 统一审阅台 v1</text>
+      </svg>`,
+      markdown: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#f5f1fc"/>
+        <rect x="34" y="16" width="292" height="158" rx="9" fill="#ffffff" stroke="#dfd3f5"/>
+        <rect x="52" y="32" width="140" height="10" rx="3" fill="#5e35b1"/>
+        <rect x="52" y="50" width="256" height="6" rx="3" fill="#d8cee9"/>
+        <rect x="52" y="62" width="224" height="6" rx="3" fill="#d8cee9"/>
+        <rect x="52" y="78" width="256" height="44" rx="6" fill="#f8f5fe" stroke="#e2d8f7"/>
+        <rect x="66" y="90" width="60" height="20" rx="4" fill="#ede7f6" stroke="#7e57c2"/>
+        <line x1="126" y1="100" x2="152" y2="100" stroke="#7e57c2" stroke-width="2"/>
+        <rect x="152" y="90" width="66" height="20" rx="4" fill="#ede7f6" stroke="#7e57c2"/>
+        <line x1="218" y1="100" x2="242" y2="100" stroke="#7e57c2" stroke-width="2"/>
+        <rect x="242" y="90" width="52" height="20" rx="4" fill="#d1c4e9"/>
+        <rect x="52" y="134" width="190" height="6" rx="3" fill="#d8cee9"/>
+        <rect x="52" y="146" width="235" height="6" rx="3" fill="#d8cee9"/>
+      </svg>`,
+      video: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#181c22"/>
+        <rect x="22" y="20" width="316" height="132" rx="8" fill="#232933"/>
+        <circle cx="180" cy="86" r="24" fill="rgba(52,211,153,0.9)"/>
+        <polygon points="174,76 194,86 174,96" fill="#062117"/>
+        <rect x="22" y="162" width="316" height="6" rx="3" fill="#323a46"/>
+        <rect x="22" y="162" width="142" height="6" rx="3" fill="#34d399"/>
+        <text x="294" y="178" font-size="10" fill="#9ca3af" font-family="monospace">00:42</text>
+      </svg>`,
+      model3d: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="g3d" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0e7490"/>
+            <stop offset="100%" stop-color="#1e7b4f"/>
+          </linearGradient>
+        </defs>
+        <rect width="360" height="190" fill="#0f1720"/>
+        <ellipse cx="180" cy="148" rx="76" ry="16" fill="rgba(52,211,153,0.18)"/>
+        <polygon points="180,34 242,68 242,126 180,156 118,126 118,68" fill="url(#g3d)" opacity="0.86" stroke="#67e8f9" stroke-width="1.5"/>
+        <polyline points="118,68 180,98 242,68" fill="none" stroke="#a5f3fc" stroke-width="1.5"/>
+        <line x1="180" y1="98" x2="180" y2="156" stroke="#a5f3fc" stroke-width="1.5"/>
+        <text x="16" y="28" font-size="11" fill="#67e8f9" font-family="monospace">3D · GLB / VRM 预览</text>
+      </svg>`,
+      noteShot: `<svg viewBox="0 0 360 190" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="360" height="190" fill="#edf2f7"/>
+        <rect x="20" y="18" width="320" height="154" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+        <rect x="34" y="34" width="292" height="40" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+        <rect x="196" y="88" width="120" height="66" rx="8" fill="#ffffff" stroke="#c4242a" stroke-width="2.5"/>
+        <circle cx="196" cy="88" r="11" fill="#c4242a"/>
+        <text x="192" y="92" font-size="11" fill="#ffffff" font-weight="bold" font-family="sans-serif">1</text>
+        <text x="42" y="126" font-size="11" fill="#c4242a" font-family="sans-serif">标注：右下角浮窗建议改为淡入淡出</text>
+      </svg>`
+    };
+    return map[variant] || map.roadmap;
+  }
+
+  // 真实感模拟数据（包含同一 blob_id 在 3 条提问中复用的情况，便于验证去重聚合开关）
+  const INITIAL_ARTIFACTS = [
+    {
+      id: 'art-01',
+      blobId: 'b-9f31c8a2',
+      label: 'prototype-l-roadmap-views.html',
+      title: '工作区路线图三方案交互原型',
+      kind: 'html',
+      mime: 'text/html',
+      sizeBytes: 38420,
+      project: 'agent-bench',
+      sourceType: 'ask',
+      sourceRole: '整卡附件',
+      adopted: 'adopted',
+      pinned: true,
+      tags: ['prototype', 'roadmap', 'v0.3'],
+      createdAt: '今天 14:22',
+      shortCode: 'rm-v03',
+      views: 42,
+      uv: 11,
+      devices: { desktop: 74, mobile: 20, tablet: 6 },
+      lastViewed: '8 分钟前',
+      thumb: 'roadmap',
+      itemRefs: [
+        { itemId: 'ab-20261221-011', title: '工作区路线图（Roadmap）三方案交互原型评审', decision: '已采纳 · 方案 C（左栏大纲 + 右栏工作台）', question: 'Q1: 路线图视图默认布局选型' }
+      ],
+      desc: '可交互切换方案 A/B/C 与工作纸/暖纸/暗房皮肤，含本地 FernFlow 与外部 Milestone 投影示例。'
+    },
+    {
+      id: 'art-02',
+      blobId: 'b-7a12e4f0',
+      label: 'ask-card-after-layout.png',
+      title: 'Ask 产物大屏展开与 Note 自动撑高（改后 After）',
+      kind: 'image',
+      mime: 'image/png',
+      sizeBytes: 184320,
+      project: 'agent-bench',
+      sourceType: 'ask',
+      sourceRole: '改后对比图',
+      adopted: 'adopted',
+      pinned: true,
+      tags: ['ui-polish', 'compare', 'after'],
+      createdAt: '今天 15:18',
+      shortCode: 'ask-af',
+      views: 19,
+      uv: 6,
+      devices: { desktop: 88, mobile: 12, tablet: 0 },
+      lastViewed: '25 分钟前',
+      thumb: 'askAfter',
+      itemRefs: [
+        { itemId: 'ab-20261221-012', title: 'Ask 宽屏预览与 Note 自动撑高视觉验收', decision: '验收通过 · 已部署上线', question: 'Q1: 改后视觉布局验收' }
+      ],
+      desc: '放宽 2xl 宽度上限并支持长文本 Note 自动撑高，避免 3 行高度反复滚屏。'
+    },
+    {
+      id: 'art-03',
+      blobId: 'b-5d40a119',
+      label: 'ask-card-before-layout.png',
+      title: 'Ask 产物预览旧版窄屏问题（改前 Before）',
+      kind: 'image',
+      mime: 'image/png',
+      sizeBytes: 162100,
+      project: 'agent-bench',
+      sourceType: 'ask',
+      sourceRole: '改前对比图',
+      adopted: 'rejected',
+      pinned: false,
+      tags: ['ui-polish', 'compare', 'before'],
+      createdAt: '今天 15:18',
+      shortCode: 'ask-bf',
+      views: 15,
+      uv: 5,
+      devices: { desktop: 85, mobile: 15, tablet: 0 },
+      lastViewed: '28 分钟前',
+      thumb: 'askBefore',
+      itemRefs: [
+        { itemId: 'ab-20261221-012', title: 'Ask 宽屏预览与 Note 自动撑高视觉验收', decision: '作为改前基线对照保留', question: 'Q1: 改后视觉布局验收' }
+      ],
+      desc: '旧版 max-w-2xl 窄容器下的对比基线图，可与改后图勾选拉起 CompareStage 卷帘对比。'
+    },
+    {
+      id: 'art-04',
+      blobId: 'b-shared-001',
+      label: 'warm-paper-workbench-demo.html',
+      title: '暖纸护眼审阅台交互 Demo（跨 3 轮复用的共享 Blob）',
+      kind: 'html',
+      mime: 'text/html',
+      sizeBytes: 51240,
+      project: 'agent-bench',
+      sourceType: 'direct',
+      sourceRole: '独立直推',
+      adopted: 'direct',
+      pinned: true,
+      tags: ['demo', 'sepia', 'shared-blob'],
+      createdAt: '昨天 21:05',
+      shortCode: 'warm-01',
+      views: 96,
+      uv: 24,
+      devices: { desktop: 62, mobile: 31, tablet: 7 },
+      lastViewed: '3 分钟前',
+      thumb: 'protoV1',
+      itemRefs: [
+        { itemId: 'ab-20261220-008', title: '暖纸配色与字体层级对比评审', decision: '已采纳 · 作为 sepia 主题标准', question: 'Q1: 暖纸对比度验收' },
+        { itemId: 'ab-20261221-002', title: '统一 Ask 浮窗原型 v2 验收', decision: '已采纳 · 沿用同套配色 token', question: 'Q2: 浮窗主题一致性检查' },
+        { itemId: 'ab-20261221-006', title: '异构多格式混排验收（测试 3/3）', decision: '验收通过', question: 'Q1: HTML 视口切换测试' }
+      ],
+      desc: '通过 abench artifact push 直推后又被 3 条 Ask 复用。切换上方「按 blob_id 去重聚合」开关可直观对比展示形态。'
+    },
+    {
+      id: 'art-05',
+      blobId: 'b-3c91d202',
+      label: 'roadmap-v1-architecture-spec.md',
+      title: 'FernFlow Roadmap v1 架构与只读投影评审报告',
+      kind: 'markdown',
+      mime: 'text/markdown',
+      sizeBytes: 18940,
+      project: 'fern-flow',
+      sourceType: 'direct',
+      sourceRole: '独立直推',
+      adopted: 'direct',
+      pinned: false,
+      tags: ['architecture', 'roadmap', 'spec'],
+      createdAt: '今天 11:40',
+      shortCode: 'ff-spec',
+      views: 28,
+      uv: 7,
+      devices: { desktop: 90, mobile: 10, tablet: 0 },
+      lastViewed: '1 小时前',
+      thumb: 'markdown',
+      itemRefs: [],
+      desc: '非阻塞直推的技术评审文档，含 Mermaid 流程图与外部 Milestone 只读投影边界说明。'
+    },
+    {
+      id: 'art-06',
+      blobId: 'b-8e22f911',
+      label: 'user-note-toast-feedback.png',
+      title: '人类批注截图：新推送浮窗位置微调建议',
+      kind: 'image',
+      mime: 'image/png',
+      sizeBytes: 57314,
+      project: 'agent-bench',
+      sourceType: 'note',
+      sourceRole: '人类 Note 附图',
+      adopted: 'adopted',
+      pinned: false,
+      tags: ['feedback', 'toast', 'note'],
+      createdAt: '今天 14:46',
+      shortCode: 'note-01',
+      views: 9,
+      uv: 3,
+      devices: { desktop: 100, mobile: 0, tablet: 0 },
+      lastViewed: '40 分钟前',
+      thumb: 'noteShot',
+      itemRefs: [
+        { itemId: 'ab-20261221-011', title: '工作区路线图（Roadmap）三方案交互原型评审', decision: '已根据 Note 完成修复并上线', question: 'Q1 Note 补充附图' }
+      ],
+      desc: '人类在审阅 Ask 时直接 Ctrl+V 粘贴的反馈截图，系统自动归集并支持一键回跳原题。'
+    },
+    {
+      id: 'art-07',
+      blobId: 'b-1b77c420',
+      label: 'desktop-popup-keyboard-flow.mp4',
+      title: '桌面居中浮窗键盘流（↑/↓+Enter）操作录屏',
+      kind: 'video',
+      mime: 'video/mp4',
+      sizeBytes: 4285100,
+      project: 'agent-bench',
+      sourceType: 'direct',
+      sourceRole: '独立直推',
+      adopted: 'direct',
+      pinned: false,
+      tags: ['demo-video', 'desktop', 'pv-material'],
+      createdAt: '昨天 19:30',
+      shortCode: 'vid-kb',
+      views: 34,
+      uv: 9,
+      devices: { desktop: 68, mobile: 26, tablet: 6 },
+      lastViewed: '2 小时前',
+      thumb: 'video',
+      itemRefs: [],
+      desc: '独立直推的 42 秒高清操作录屏，支持浏览器 Range 206 流式播放与直接分享链接。'
+    },
+    {
+      id: 'art-08',
+      blobId: 'b-44a8e901',
+      label: 'mascot-preview-sample.glb',
+      title: '桌宠/鼓励师 3D 样板模型预览（GLB）',
+      kind: 'model',
+      mime: 'model/gltf-binary',
+      sizeBytes: 6820400,
+      project: 'demo-site',
+      sourceType: 'ask',
+      sourceRole: '选项预览',
+      adopted: 'pending',
+      pinned: false,
+      tags: ['3d', 'pet-plugin', 'vrm'],
+      createdAt: '昨天 17:15',
+      shortCode: 'pet-3d',
+      views: 12,
+      uv: 4,
+      devices: { desktop: 92, mobile: 8, tablet: 0 },
+      lastViewed: '3 小时前',
+      thumb: 'model3d',
+      itemRefs: [
+        { itemId: 'ab-20261220-014', title: '桌宠插件初始 3D 质感与机位对比', decision: '待审中', question: 'Q1: 角色基础渲染风格选择' }
+      ],
+      desc: '验证异构产物库对 3D 模型资产的归类与空间占比展示。'
+    }
+  ];
+
+  // 状态
+  let artifacts = JSON.parse(JSON.stringify(INITIAL_ARTIFACTS));
+  let scheme = 'C'; // A | B | C
+  let subView = 'gallery'; // gallery | table (for scheme C)
+  let inspectorOpen = true;
+  let dedupByBlob = true;
+  let onlyPinned = false;
+  let activeKind = 'all';
+  let selectedId = 'art-01';
+  let compareIds = [];
+  let compareMode = 'side'; // side | wipe
+  let wipePercent = 50;
+  let sharePasscode = true;
+  let shareMaxViews = '50';
+  let shareOssMode = 'proxy'; // proxy | redirect
+
+  const KIND_META = {
+    all: { label: '全部产物', icon: '📦' },
+    html: { label: 'HTML 原型', icon: '🌐', badge: 'b-html' },
+    image: { label: '图片 / 截图', icon: '🖼️', badge: 'b-image' },
+    markdown: { label: 'Markdown 文档', icon: '📝', badge: 'b-markdown' },
+    video: { label: '视频 / 音频', icon: '🎬', badge: 'b-video' },
+    model: { label: '3D 模型', icon: '🧊', badge: 'b-model' }
+  };
+
+  const SCHEME_DESC = {
+    A: '<strong>方案 A · 画廊网格 + 滑出抽屉</strong>：主舞台 100% 留给大缩略图画廊，扫图找 HTML 原型与截图视野最开阔；点击卡片从右侧滑出预览与溯源抽屉（类似现有任务抽屉手感）。',
+    B: '<strong>方案 B · 左分类树 + 中明细表 + 右常驻预览</strong>：资产管理器风格，高密度展示文件名、来源、采纳态、访问量与体积，适合产物破百后做精细检索与存储治理。',
+    C: '<strong>方案 C · 融合工作台（推荐）</strong>：顶栏高频分类 Chip + 画廊/明细一键切换 + 右侧可折叠常驻检查器；兼顾“扫图找原型”与“即点即看 + 溯源/短链统计”。'
+  };
+
+  function formatBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function expandArtifactsIfNeeded(list) {
+    if (dedupByBlob) return list;
+    const out = [];
+    list.forEach(a => {
+      if (a.itemRefs && a.itemRefs.length > 1) {
+        a.itemRefs.forEach((ref, idx) => {
+          out.push({
+            ...a,
+            id: a.id + '__occ_' + idx,
+            baseId: a.id,
+            occurrenceLabel: `第 ${idx + 1} 次引用 · ${ref.itemId}`,
+            itemRefs: [ref]
+          });
+        });
+      } else {
+        out.push(a);
+      }
+    });
+    return out;
+  }
+
+  function getFilteredList() {
+    const q = document.getElementById('search-input').value.trim().toLowerCase();
+    const project = document.getElementById('project-select').value;
+    const source = document.getElementById('source-select').value;
+    const adopt = document.getElementById('adopt-select').value;
+
+    return expandArtifactsIfNeeded(artifacts).filter(a => {
+      if (activeKind !== 'all' && a.kind !== activeKind) return false;
+      if (project !== 'all' && a.project !== project) return false;
+      if (source !== 'all' && a.sourceType !== source) return false;
+      if (adopt !== 'all' && a.adopted !== adopt) return false;
+      if (onlyPinned && !a.pinned) return false;
+      if (q) {
+        const hay = [
+          a.title, a.label, a.blobId, a.project, a.desc,
+          ...(a.tags || []),
+          ...(a.itemRefs || []).map(r => r.itemId + ' ' + r.title)
+        ].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function adoptBadge(adopted) {
+    if (adopted === 'adopted') return '<span class="badge b-adopted">已采纳</span>';
+    if (adopted === 'rejected') return '<span class="badge b-rejected">已打回/基线</span>';
+    if (adopted === 'pending') return '<span class="badge b-pending">待审中</span>';
+    return '<span class="badge b-direct">独立直推</span>';
+  }
+
+  function renderKindChips() {
+    const expanded = expandArtifactsIfNeeded(artifacts);
+    const counts = { all: expanded.length };
+    expanded.forEach(a => { counts[a.kind] = (counts[a.kind] || 0) + 1; });
+    document.getElementById('nav-art-count').textContent = expanded.length;
+
+    const el = document.getElementById('kind-chips');
+    el.innerHTML = Object.keys(KIND_META).map(k => {
+      const m = KIND_META[k];
+      return `<button class="chip ${activeKind === k ? 'active' : ''}" onclick="setKind('${k}')">
+        <span>${m.icon} ${m.label}</span>
+        <span class="chip-cnt mono">${counts[k] || 0}</span>
+      </button>`;
+    }).join('');
+  }
+
+  function renderTreeSidebar() {
+    const sb = document.getElementById('tree-sidebar');
+    if (scheme !== 'B') {
+      sb.classList.add('hidden');
+      return;
+    }
+    sb.classList.remove('hidden');
+    const expanded = expandArtifactsIfNeeded(artifacts);
+    const kindRows = Object.keys(KIND_META).map(k => {
+      const cnt = k === 'all' ? expanded.length : expanded.filter(a => a.kind === k).length;
+      return `<button class="tree-item ${activeKind === k ? 'active' : ''}" onclick="setKind('${k}')">
+        <span>${KIND_META[k].icon} ${KIND_META[k].label}</span>
+        <span class="mono" style="font-size:11px;opacity:0.75">${cnt}</span>
+      </button>`;
+    }).join('');
+
+    const curProj = document.getElementById('project-select').value;
+    const projects = ['all', 'agent-bench', 'fern-flow', 'demo-site'];
+    const projRows = projects.map(p => {
+      const cnt = p === 'all' ? expanded.length : expanded.filter(a => a.project === p).length;
+      return `<button class="tree-item ${curProj === p ? 'active' : ''}" onclick="setProjectFilter('${p}')">
+        <span>${p === 'all' ? '🗂️ 全部项目' : '📁 ' + p}</span>
+        <span class="mono" style="font-size:11px;opacity:0.75">${cnt}</span>
+      </button>`;
+    }).join('');
+
+    const totalSize = artifacts.reduce((s, a) => s + a.sizeBytes, 0);
+    sb.innerHTML = `
+      <div>
+        <div class="tree-section-title">按产物类型</div>
+        ${kindRows}
+      </div>
+      <div>
+        <div class="tree-section-title">按所属项目</div>
+        ${projRows}
+      </div>
+      <div class="info-box" style="margin-top:auto;">
+        <div class="info-box-title">存储观测（S3 / Local）</div>
+        <div style="font-size:12px;color:var(--ab-muted);">去重 Blob：<strong class="mono" style="color:var(--ab-text)">${artifacts.length}</strong> 份</div>
+        <div style="font-size:12px;color:var(--ab-muted);">已用空间：<strong class="mono" style="color:var(--ab-text)">${formatBytes(totalSize)}</strong></div>
+        <div class="bar-track" style="margin-top:4px;">
+          <div style="width:58%;background:var(--ab-accent);"></div>
+          <div style="width:27%;background:var(--ab-secondary);"></div>
+          <div style="width:15%;background:var(--ab-warning);"></div>
+        </div>
+        <div style="font-size:10.5px;color:var(--ab-muted);">模型 58% · 视频 27% · 图片/HTML 15%</div>
+      </div>
+    `;
+  }
+
+  function renderKpis(list) {
+    const totalViews = list.reduce((s, a) => s + a.views, 0);
+    const totalSize = list.reduce((s, a) => s + a.sizeBytes, 0);
+    const directCount = list.filter(a => a.sourceType === 'direct').length;
+    const adoptedCount = list.filter(a => a.adopted === 'adopted').length;
+
+    document.getElementById('kpi-strip').innerHTML = `
+      <div class="kpi-card">
+        <span class="kpi-label">当前命中产物</span>
+        <span class="kpi-value mono">${list.length}</span>
+        <span class="kpi-sub">独立直推 ${directCount} · 审阅已采纳 ${adoptedCount}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">累计统一链接访问</span>
+        <span class="kpi-value mono">${totalViews}</span>
+        <span class="kpi-sub">已汇总代理短链与桌面端查看</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Blob 去重体积</span>
+        <span class="kpi-value mono">${formatBytes(totalSize)}</span>
+        <span class="kpi-sub">SHA-256 跨条目自动去重</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">跨条目对比模式</span>
+        <span class="kpi-value mono">${compareIds.length} / 4</span>
+        <span class="kpi-sub">勾选 2–4 个产物即可并排/卷帘对比</span>
+      </div>
+    `;
+  }
+
+  function renderContent(list) {
+    document.getElementById('result-summary').textContent = `显示 ${list.length} 条产物 · 快捷键 1/2/3 切换布局方案`;
+    const area = document.getElementById('content-area');
+
+    if (list.length === 0) {
+      area.innerHTML = `<div class="info-box" style="align-items:center;padding:36px;text-align:center;">
+        <div style="font-size:26px;">📭</div>
+        <strong>当前筛选条件下没有匹配的产物</strong>
+        <p style="font-size:12px;color:var(--ab-muted);">试试清空关键词或放宽项目/来源筛选。</p>
+      </div>`;
+      return;
+    }
+
+    const useTable = scheme === 'B' || (scheme === 'C' && subView === 'table');
+
+    if (useTable) {
+      area.innerHTML = `
+        <div class="table-wrap">
+          <table class="art-table">
+            <thead>
+              <tr>
+                <th style="width:36px;">对比</th>
+                <th>产物名称 / 文件</th>
+                <th>类型</th>
+                <th>来源与采纳</th>
+                <th>项目</th>
+                <th>引用</th>
+                <th>访问量</th>
+                <th>大小</th>
+                <th>时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(a => {
+                const isSel = a.id === selectedId;
+                const isCmp = compareIds.includes(a.id);
+                const km = KIND_META[a.kind] || KIND_META.html;
+                const refCnt = (a.itemRefs || []).length;
+                return `<tr class="${isSel ? 'selected' : ''}" onclick="selectArtifact('${a.id}')">
+                  <td onclick="event.stopPropagation(); toggleCompare('${a.id}')">
+                    <span class="check-box ${isCmp ? 'checked' : ''}">${isCmp ? '✓' : ''}</span>
+                  </td>
+                  <td>
+                    <div style="font-weight:600;">${a.pinned ? '⭐ ' : ''}${a.title}</div>
+                    <div class="mono" style="font-size:11px;color:var(--ab-muted);">${a.label}${a.occurrenceLabel ? ' · ' + a.occurrenceLabel : ''}</div>
+                  </td>
+                  <td><span class="badge ${km.badge}">${km.label}</span></td>
+                  <td>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      <span class="badge b-muted">${a.sourceRole}</span>
+                      ${adoptBadge(a.adopted)}
+                    </div>
+                  </td>
+                  <td class="mono" style="font-size:11.5px;">${a.project}</td>
+                  <td class="mono" style="font-size:11.5px;">${refCnt > 0 ? refCnt + ' 条提问' : '独立'}</td>
+                  <td class="mono">${a.views} <span style="color:var(--ab-muted);font-size:11px;">(${a.uv} UV)</span></td>
+                  <td class="mono" style="color:var(--ab-muted);">${formatBytes(a.sizeBytes)}</td>
+                  <td style="color:var(--ab-muted);white-space:nowrap;">${a.createdAt}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    // 画廊网格
+    area.innerHTML = `<div class="gallery-grid">
+      ${list.map(a => {
+        const isSel = a.id === selectedId && (scheme !== 'A' || inspectorOpen);
+        const isCmp = compareIds.includes(a.id);
+        const km = KIND_META[a.kind] || KIND_META.html;
+        const refCnt = (a.itemRefs || []).length;
+        const originLabel = refCnt > 1
+          ? `被 ${refCnt} 条提问引用`
+          : refCnt === 1
+            ? `${a.itemRefs[0].itemId} · ${a.itemRefs[0].title}`
+            : '独立直推 · 随时分享预览';
+
+        return `<article class="artifact-card ${isSel ? 'selected' : ''}">
+          <div class="card-thumb" onclick="selectArtifact('${a.id}')">
+            ${svgThumb(a.thumb)}
+            <div class="card-thumb-overlay">
+              <button class="check-box ${isCmp ? 'checked' : ''}" title="勾选加入跨条目对比" onclick="event.stopPropagation(); toggleCompare('${a.id}')">${isCmp ? '✓' : ''}</button>
+              <button class="pin-btn ${a.pinned ? 'pinned' : ''}" title="收藏置顶/定稿" onclick="event.stopPropagation(); togglePinItem('${a.baseId || a.id}')">${a.pinned ? '★ 定稿' : '☆ 置顶'}</button>
+            </div>
+          </div>
+          <div class="card-body" onclick="selectArtifact('${a.id}')">
+            <div class="card-meta">
+              <span class="badge ${km.badge}">${km.icon} ${km.label}</span>
+              ${adoptBadge(a.adopted)}
+              <span class="badge b-muted">${a.project}</span>
+            </div>
+            <div class="card-title">${a.title}</div>
+            <div class="card-meta mono">
+              <span>${a.label}</span>
+              <span>·</span>
+              <span>${formatBytes(a.sizeBytes)}</span>
+              <span>·</span>
+              <span>👁 ${a.views}</span>
+            </div>
+            ${a.occurrenceLabel ? `<div style="font-size:11px;color:var(--ab-accent);font-weight:600;">${a.occurrenceLabel}</div>` : ''}
+            <div class="card-origin">
+              <span class="origin-text" title="${originLabel}">↳ ${originLabel}</span>
+              <span style="white-space:nowrap;">${a.createdAt}</span>
+            </div>
+          </div>
+        </article>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function renderInspector(list) {
+    const ins = document.getElementById('inspector');
+    const toggleBtn = document.getElementById('toggle-inspector-btn');
+
+    const item = list.find(x => x.id === selectedId) || list[0] || null;
+    if (item && item.id !== selectedId) {
+      selectedId = item.id;
+    }
+
+    if (scheme === 'A') {
+      ins.classList.add('drawer-mode');
+      ins.classList.toggle('hidden', !inspectorOpen || !item);
+    } else if (scheme === 'C') {
+      ins.classList.remove('drawer-mode');
+      ins.classList.toggle('hidden', !inspectorOpen || !item);
+      if (toggleBtn) toggleBtn.textContent = inspectorOpen ? '收起右侧预览' : '展开右侧预览';
+    } else {
+      ins.classList.remove('drawer-mode');
+      ins.classList.toggle('hidden', !item);
+    }
+
+    if (!item) return;
+
+    const km = KIND_META[item.kind] || KIND_META.html;
+    const isCmp = compareIds.includes(item.id);
+    const shortUrl = `https://agent-bench.example/a/${item.shortCode}`;
+
+    const refsHtml = (item.itemRefs && item.itemRefs.length > 0)
+      ? item.itemRefs.map(r => `
+          <div style="border:1px solid var(--ab-rule);background:var(--ab-raised);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--ab-accent);">${r.itemId}</span>
+              <button class="btn btn-sm btn-soft" onclick="showToast('已跳转并定位到原提问 ${r.itemId}（${r.question}）')">跳回原提问 ↗</button>
+            </div>
+            <div style="font-size:12.5px;font-weight:600;">${r.title}</div>
+            <div style="font-size:11.5px;color:var(--ab-muted);">${r.question} · ${r.decision}</div>
+          </div>
+        `).join('')
+      : `<div style="font-size:12px;color:var(--ab-muted);background:var(--ab-raised);padding:8px 10px;border-radius:8px;">
+          本产物由 <span class="mono">abench artifact push</span> 独立直推入库，不依附于阻塞提问，可直接复制链接或扫码分享。
+        </div>`;
+
+    ins.innerHTML = `
+      <div class="inspector-header">
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+            <span class="badge ${km.badge}">${km.icon} ${km.label}</span>
+            <span class="badge b-muted">${item.sourceRole}</span>
+            ${adoptBadge(item.adopted)}
+          </div>
+          <div style="font-weight:700;font-size:14px;line-height:1.35;">${item.title}</div>
+        </div>
+        ${scheme !== 'B' ? `<button class="btn btn-sm" onclick="closeInspector()">✕</button>` : ''}
+      </div>
+      <div class="inspector-body">
+        <!-- 预览舞台 -->
+        <div class="preview-stage">
+          <div class="preview-toolbar">
+            <span class="mono">${item.label}</span>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-sm" onclick="showToast('复用现有 MediaAssetRenderer / 灯箱全屏预览')">全屏预览 ↗</button>
+              <button class="btn btn-sm ${isCmp ? 'btn-primary' : ''}" onclick="toggleCompare('${item.id}')">${isCmp ? '已加入对比' : '+ 加入对比'}</button>
+            </div>
+          </div>
+          <div class="preview-canvas">
+            <div style="width:100%;max-width:380px;border-radius:8px;overflow:hidden;border:1px solid var(--ab-border);">
+              ${svgThumb(item.thumb)}
+            </div>
+          </div>
+        </div>
+
+        <!-- 快捷分享与统一短链 -->
+        <div class="info-box">
+          <div class="info-box-title">
+            <span>🔗 统一分享链接与访问统计</span>
+            <button class="btn btn-sm btn-soft" onclick="openShareModal('${item.id}')">二维码 / 安全码</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input class="search-input mono" style="flex:1;min-width:0;font-size:11.5px;" readonly value="${shortUrl}" />
+            <button class="btn btn-sm" onclick="copyText('${shortUrl}')">复制</button>
+          </div>
+          <div class="stat-row">
+            <div class="stat-mini">
+              <div class="n mono">${item.views}</div>
+              <div class="l">总访问量</div>
+            </div>
+            <div class="stat-mini">
+              <div class="n mono">${item.uv}</div>
+              <div class="l">估算独立访客</div>
+            </div>
+            <div class="stat-mini">
+              <div class="n" style="font-size:13px;padding-top:3px;">${item.lastViewed}</div>
+              <div class="l">最近访问</div>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ab-muted);margin-bottom:4px;">
+              <span>设备分布（桌面 ${item.devices.desktop}% · 手机 ${item.devices.mobile}% · 平板 ${item.devices.tablet}%）</span>
+              <span>已采集 IP/UA 留底</span>
+            </div>
+            <div class="bar-track">
+              <div style="width:${item.devices.desktop}%;background:var(--ab-accent);"></div>
+              <div style="width:${item.devices.mobile}%;background:var(--ab-secondary);"></div>
+              <div style="width:${item.devices.tablet}%;background:var(--ab-warning);"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 溯源上下文 -->
+        <div class="info-box">
+          <div class="info-box-title">
+            <span>🧭 提问溯源上下文（${(item.itemRefs || []).length}）</span>
+          </div>
+          ${refsHtml}
+        </div>
+
+        <!-- 元数据 -->
+        <div class="info-box">
+          <div class="info-box-title"><span>📋 产物元数据</span></div>
+          <p style="font-size:12px;color:var(--ab-muted);">${item.desc}</p>
+          <div class="kv-grid">
+            <span class="kv-k">Blob ID</span><span class="kv-v mono">${item.blobId}</span>
+            <span class="kv-k">MIME / 体积</span><span class="kv-v mono">${item.mime} · ${formatBytes(item.sizeBytes)}</span>
+            <span class="kv-k">所属项目</span><span class="kv-v mono">${item.project}</span>
+            <span class="kv-k">标签</span>
+            <span class="kv-v">${(item.tags || []).map(t => `<span class="badge b-muted" style="margin-right:4px;">#${t}</span>`).join('')}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCompareTray() {
+    const tray = document.getElementById('compare-tray');
+    if (compareIds.length === 0) {
+      tray.classList.add('hidden');
+      return;
+    }
+    tray.classList.remove('hidden');
+    const expanded = expandArtifactsIfNeeded(artifacts);
+    const items = compareIds.map(id => expanded.find(x => x.id === id)).filter(Boolean);
+    document.getElementById('tray-items').innerHTML = items.map(a =>
+      `<span class="tray-pill">${a.label} <button style="border:0;background:transparent;color:inherit;font-weight:700;" onclick="toggleCompare('${a.id}')">×</button></span>`
+    ).join('');
+    const btn = document.getElementById('btn-launch-compare');
+    btn.disabled = items.length < 2;
+    btn.style.opacity = items.length < 2 ? '0.55' : '1';
+    btn.textContent = items.length < 2 ? '请至少勾选 2 个产物' : `拉起 CompareStage 对比 (${items.length}) ↗`;
+  }
+
+  function renderAll() {
+    document.getElementById('scheme-desc').innerHTML = SCHEME_DESC[scheme];
+    ['A', 'B', 'C'].forEach(s => {
+      document.getElementById('btn-scheme-' + s.toLowerCase()).classList.toggle('active', scheme === s);
+    });
+    document.getElementById('scheme-c-controls').classList.toggle('hidden', scheme !== 'C');
+    document.getElementById('view-gallery-btn').classList.toggle('active', subView === 'gallery');
+    document.getElementById('view-table-btn').classList.toggle('active', subView === 'table');
+
+    renderKindChips();
+    renderTreeSidebar();
+    const list = getFilteredList();
+    renderKpis(list);
+    renderContent(list);
+    renderInspector(list);
+    renderCompareTray();
+  }
+
+  // 交互动作
+  function setTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    document.querySelectorAll('[data-theme-btn]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-theme-btn') === t);
+    });
+  }
+
+  function setScheme(s) {
+    scheme = s;
+    inspectorOpen = s !== 'A';
+    renderAll();
+  }
+
+  function setSubView(v) {
+    subView = v;
+    renderAll();
+  }
+
+  function setKind(k) {
+    activeKind = k;
+    renderAll();
+  }
+
+  function setProjectFilter(p) {
+    document.getElementById('project-select').value = p;
+    renderAll();
+  }
+
+  function onFilterChange() {
+    renderAll();
+  }
+
+  function toggleDedup() {
+    dedupByBlob = !dedupByBlob;
+    const btn = document.getElementById('toggle-dedup');
+    btn.classList.toggle('on', dedupByBlob);
+    document.getElementById('dedup-label').textContent = dedupByBlob ? '开启' : '关闭（逐次展开）';
+    showToast(dedupByBlob ? '已按 blob_id 折叠：同一份文件合并显示引用次数' : '已按出现记录展开：共享 Blob 拆分为 3 条提问记录');
+    renderAll();
+  }
+
+  function togglePinned() {
+    onlyPinned = !onlyPinned;
+    document.getElementById('toggle-pinned').classList.toggle('on', onlyPinned);
+    renderAll();
+  }
+
+  function togglePinItem(baseId) {
+    const target = artifacts.find(a => a.id === baseId);
+    if (!target) return;
+    target.pinned = !target.pinned;
+    showToast(target.pinned ? `已置顶定稿：${target.title}` : `已取消置顶：${target.title}`);
+    renderAll();
+  }
+
+  function selectArtifact(id) {
+    selectedId = id;
+    inspectorOpen = true;
+    renderAll();
+  }
+
+  function closeInspector() {
+    inspectorOpen = false;
+    renderAll();
+  }
+
+  function toggleInspector() {
+    inspectorOpen = !inspectorOpen;
+    renderAll();
+  }
+
+  function toggleCompare(id) {
+    const idx = compareIds.indexOf(id);
+    if (idx >= 0) {
+      compareIds.splice(idx, 1);
+    } else {
+      if (compareIds.length >= 4) {
+        showToast('最多同时勾选 4 个产物进行对比');
+        return;
+      }
+      compareIds.push(id);
+    }
+    renderAll();
+  }
+
+  function clearCompare() {
+    compareIds = [];
+    renderAll();
+  }
+
+  function setCompareMode(m) {
+    compareMode = m;
+    document.getElementById('cmp-mode-side').classList.toggle('active', m === 'side');
+    document.getElementById('cmp-mode-wipe').classList.toggle('active', m === 'wipe');
+    renderCompareBody();
+  }
+
+  function openCompareModal() {
+    if (compareIds.length < 2) return;
+    document.getElementById('compare-modal').classList.remove('hidden');
+    renderCompareBody();
+  }
+
+  function closeCompareModal() {
+    document.getElementById('compare-modal').classList.add('hidden');
+  }
+
+  function renderCompareBody() {
+    const expanded = expandArtifactsIfNeeded(artifacts);
+    const items = compareIds.map(id => expanded.find(x => x.id === id)).filter(Boolean);
+    const body = document.getElementById('compare-modal-body');
+
+    if (compareMode === 'wipe') {
+      const left = items[0];
+      const right = items[1];
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+          <span><strong>左侧：</strong>${left.title} <span class="mono" style="color:var(--ab-muted);">(${left.label})</span></span>
+          <span class="mono" style="color:var(--ab-accent);">卷帘位置 ${wipePercent}%</span>
+          <span><strong>右侧：</strong>${right.title} <span class="mono" style="color:var(--ab-muted);">(${right.label})</span></span>
+        </div>
+        <div class="wipe-stage" id="wipe-stage" onmousemove="onWipeMove(event)" onclick="onWipeMove(event)">
+          <div class="wipe-layer">${svgThumb(right.thumb)}</div>
+          <div class="wipe-layer" style="clip-path: inset(0 ${100 - wipePercent}% 0 0);">${svgThumb(left.thumb)}</div>
+          <div class="wipe-divider" style="left:${wipePercent}%;">
+            <div class="wipe-handle">⇆</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:12px;color:var(--ab-muted);">拖拽滑块或点击画面切换卷帘比例：</span>
+          <input type="range" min="5" max="95" value="${wipePercent}" style="flex:1;" oninput="wipePercent=Number(this.value); renderCompareBody();" />
+        </div>
+      `;
+      return;
+    }
+
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(${Math.min(items.length, 2)}, minmax(0, 1fr));gap:14px;">
+        ${items.map((a, i) => `
+          <div class="info-box">
+            <div class="info-box-title">
+              <span>候选 ${i + 1} · ${a.title}</span>
+              ${adoptBadge(a.adopted)}
+            </div>
+            <div style="border-radius:8px;overflow:hidden;border:1px solid var(--ab-border);">${svgThumb(a.thumb)}</div>
+            <div class="mono" style="font-size:11.5px;color:var(--ab-muted);">${a.label} · ${formatBytes(a.sizeBytes)} · ${a.project}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:12px;color:var(--ab-muted);">${a.createdAt}</span>
+              <button class="btn btn-sm btn-soft" onclick="togglePinItem('${a.baseId || a.id}'); renderCompareBody();">标记为定稿 ⭐</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function onWipeMove(e) {
+    if (e.type === 'mousemove' && e.buttons !== 1) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = Math.max(5, Math.min(95, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+    wipePercent = pct;
+    renderCompareBody();
+  }
+
+  function openShareModal(id) {
+    const expanded = expandArtifactsIfNeeded(artifacts);
+    const item = expanded.find(a => a.id === id);
+    if (!item) return;
+    const url = `https://agent-bench.example/a/${item.shortCode}`;
+    document.getElementById('share-modal-body').innerHTML = `
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+        <div style="width:116px;height:116px;border-radius:10px;border:1px solid var(--ab-border);padding:8px;background:#fff;flex-shrink:0;">
+          <svg viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <rect width="100" height="100" fill="#fff"/>
+            <rect x="6" y="6" width="26" height="26" fill="#131518"/><rect x="11" y="11" width="16" height="16" fill="#fff"/><rect x="15" y="15" width="8" height="8" fill="#131518"/>
+            <rect x="68" y="6" width="26" height="26" fill="#131518"/><rect x="73" y="11" width="16" height="16" fill="#fff"/><rect x="77" y="15" width="8" height="8" fill="#131518"/>
+            <rect x="6" y="68" width="26" height="26" fill="#131518"/><rect x="11" y="73" width="16" height="16" fill="#fff"/><rect x="15" y="77" width="8" height="8" fill="#131518"/>
+            <rect x="40" y="10" width="8" height="8" fill="#131518"/><rect x="52" y="18" width="8" height="16" fill="#131518"/>
+            <rect x="38" y="40" width="12" height="12" fill="#1b6c80"/><rect x="56" y="42" width="10" height="10" fill="#131518"/>
+            <rect x="40" y="60" width="10" height="10" fill="#131518"/><rect x="60" y="62" width="14" height="8" fill="#131518"/>
+            <rect x="46" y="78" width="12" height="12" fill="#131518"/><rect x="72" y="74" width="18" height="18" fill="#131518"/>
+          </svg>
+        </div>
+        <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-weight:700;">${item.title}</div>
+          <div class="mono" style="font-size:12px;color:var(--ab-accent);">${url}</div>
+          <div style="font-size:11.5px;color:var(--ab-muted);">分享令牌仅授权访问本产物，绝不暴露主工作台或其他管理接口。</div>
+          <div style="display:flex;gap:6px;margin-top:4px;">
+            <button class="btn btn-sm btn-primary" onclick="copyText('${url}')">复制短链</button>
+            <button class="btn btn-sm" onclick="showToast('已下载二维码 PNG（原型演示）')">导出二维码</button>
+          </div>
+        </div>
+      </div>
+      <div class="info-box">
+        <div class="info-box-title">安全治理策略（Phase 2 预留）</div>
+        <label style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+          <span>启用访问安全码（Passcode）</span>
+          <input type="checkbox" ${sharePasscode ? 'checked' : ''} onchange="sharePasscode=this.checked; showToast('安全码开关已更新')" />
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+          <span>最大访问次数上限</span>
+          <select class="select-input" onchange="shareMaxViews=this.value">
+            <option value="10" ${shareMaxViews==='10'?'selected':''}>10 次</option>
+            <option value="50" ${shareMaxViews==='50'?'selected':''}>50 次</option>
+            <option value="unlimited" ${shareMaxViews==='unlimited'?'selected':''}>不限次数</option>
+          </select>
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+          <span>OSS / S3 链接策略</span>
+          <select class="select-input" onchange="shareOssMode=this.value">
+            <option value="proxy" ${shareOssMode==='proxy'?'selected':''}>统一服务代理链（默认，保留统计与鉴权）</option>
+            <option value="redirect" ${shareOssMode==='redirect'?'selected':''}>统计后 302 跳转公有 OSS/CDN</option>
+          </select>
+        </label>
+      </div>
+    `;
+    document.getElementById('share-modal').classList.remove('hidden');
+  }
+
+  function closeShareModal() {
+    document.getElementById('share-modal').classList.add('hidden');
+  }
+
+  function openPushModal() {
+    document.getElementById('push-modal').classList.remove('hidden');
+  }
+
+  function closePushModal() {
+    document.getElementById('push-modal').classList.add('hidden');
+  }
+
+  function simulateArtifactPush() {
+    const title = document.getElementById('mock-push-title').value.trim() || '新建交互演示产物 Demo';
+    const kind = document.getElementById('mock-push-kind').value;
+    const ext = kind === 'html' ? 'html' : kind === 'image' ? 'png' : 'md';
+    const newItem = {
+      id: 'art-' + Date.now(),
+      blobId: 'b-' + Math.random().toString(16).slice(2, 10),
+      label: title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.' + ext,
+      title,
+      kind,
+      mime: kind === 'html' ? 'text/html' : kind === 'image' ? 'image/png' : 'text/markdown',
+      sizeBytes: 42600,
+      project: 'agent-bench',
+      sourceType: 'direct',
+      sourceRole: '独立直推',
+      adopted: 'direct',
+      pinned: false,
+      tags: ['direct-push', 'new'],
+      createdAt: '刚刚',
+      shortCode: 'nw-' + Math.random().toString(36).slice(2, 5),
+      views: 1,
+      uv: 1,
+      devices: { desktop: 100, mobile: 0, tablet: 0 },
+      lastViewed: '刚刚',
+      thumb: kind === 'markdown' ? 'markdown' : kind === 'image' ? 'askAfter' : 'roadmap',
+      itemRefs: [],
+      desc: '通过模拟独立直推入库，非阻塞且不触发待审红点。'
+    };
+    artifacts.unshift(newItem);
+    selectedId = newItem.id;
+    document.getElementById('mock-push-title').value = '';
+    closePushModal();
+    showToast(`已直推入库：${title}（未占待审红点）`);
+    renderAll();
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    showToast('已复制到剪贴板');
+  }
+
+  // 快捷键 1 / 2 / 3 切换方案，Esc 关闭弹层
+  window.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === '1') setScheme('A');
+    else if (e.key === '2') setScheme('B');
+    else if (e.key === '3') setScheme('C');
+    else if (e.key === 'Escape') {
+      closeCompareModal();
+      closeShareModal();
+      closePushModal();
+      if (scheme === 'A') closeInspector();
+    }
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

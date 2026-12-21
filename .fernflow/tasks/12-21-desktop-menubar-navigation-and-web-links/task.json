@@ -1,0 +1,31 @@
+{
+  "id": "desktop-menubar-navigation-and-web-links",
+  "name": "desktop-menubar-navigation-and-web-links",
+  "title": "顶部菜单栏、通用导航历史栈与页面 Web 链接（复制/浏览器打开）",
+  "description": "讨论并规划桌面端与 Web 端顶部菜单/工具栏职责、通用前进后退导航历史栈、页面 Deep Link 状态同步，以及桌面端将本地网关地址自动映射为真实 Server Web 链接的复制与外开体验。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-3-review-and-roadmap"
+    }
+  }
+}
