@@ -9,6 +9,8 @@ import {
   Tablet,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import { fetchAssetText, resolveCandidateUrl } from '../lib/api'
 import type { Candidate, CanvasWellTone, Item, ViewportPreset } from '../lib/types'
 import { inferCandidateMediaKind } from '../lib/workbench'
@@ -39,6 +41,7 @@ export function PrototypeFrame({
   showViewportBar = false,
   zoom = 1,
 }: PrototypeFrameProps) {
+  const { t } = useTranslation()
   const mediaKind = inferCandidateMediaKind(item, candidate)
   const assetUrl = resolveCandidateUrl(item.id, candidate)
   const [viewport, setViewport] = useState<ViewportPreset>('full')
@@ -73,7 +76,7 @@ export function PrototypeFrame({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : '加载文本失败')
+          setLoadError(err instanceof Error ? err.message : i18nT('prototype.loadTextFailed'))
         }
       })
       .finally(() => {
@@ -113,8 +116,8 @@ export function PrototypeFrame({
                   e.stopPropagation()
                   setLightboxOpen(true)
                 }}
-                aria-label={`放大预览 ${candidate.label}`}
-                title="打开大图查看器（支持缩放 / 拖拽 / 1:1 / 旋转）"
+                aria-label={t('prototype.zoomAria', { label: candidate.label })}
+                title={t('prototype.openLightboxTitle')}
                 className="absolute right-2.5 top-2.5 inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs opacity-0 shadow-sm transition-opacity hover:opacity-100 group-hover:opacity-90"
                 style={{
                   borderColor: 'var(--askify-border)',
@@ -123,12 +126,12 @@ export function PrototypeFrame({
                 }}
               >
                 <Maximize2 className="h-3.5 w-3.5" />
-                {!compact && <span>看大图</span>}
+                {!compact && <span>{t('prototype.viewFull')}</span>}
               </button>
             </>
           ) : (
             <span className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-              无效图片引用：{candidate.ref}
+              {t('prototype.invalidImageRef', { ref: candidate.ref })}
             </span>
           )}
         </div>
@@ -178,7 +181,7 @@ export function PrototypeFrame({
                   }}
                 >
                   <Eye className="h-3 w-3" />
-                  <span>渲染</span>
+                  <span>{t('prototype.rendered')}</span>
                 </button>
                 <button
                   type="button"
@@ -191,7 +194,7 @@ export function PrototypeFrame({
                   }}
                 >
                   <Code2 className="h-3 w-3" />
-                  <span>源码</span>
+                  <span>{t('prototype.source')}</span>
                 </button>
               </div>
             )}
@@ -208,7 +211,7 @@ export function PrototypeFrame({
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-8">
           {loadingText ? (
             <p className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-              正在读取内容…
+              {t('prototype.readingContent')}
             </p>
           ) : loadError ? (
             <p className="text-xs" style={{ color: 'var(--askify-negative)' }}>
@@ -219,10 +222,13 @@ export function PrototypeFrame({
               className="font-mono-tabular mx-auto max-w-3xl whitespace-pre-wrap break-words text-[0.89rem] leading-relaxed"
               style={{ color: 'var(--askify-text)' }}
             >
-              {textContent || '（空内容）'}
+              {textContent || t('prototype.emptyContent')}
             </pre>
           ) : (
-            <MarkdownView content={textContent || '（空内容）'} className="mx-auto max-w-3xl" />
+            <MarkdownView
+              content={textContent || t('prototype.emptyContent')}
+              className="mx-auto max-w-3xl"
+            />
           )}
         </div>
       </div>
@@ -239,7 +245,7 @@ export function PrototypeFrame({
           <div className="inline-flex items-center gap-1">
             {(
               [
-                ['full', '铺满', Monitor],
+                ['full', t('prototype.viewportFull'), Monitor],
                 ['desktop', '1280', Monitor],
                 ['tablet', '820', Tablet],
                 ['mobile', '390', Smartphone],
@@ -272,7 +278,7 @@ export function PrototypeFrame({
               className="font-mono-tabular inline-flex items-center gap-1 text-[0.79rem] hover:underline"
               style={{ color: 'var(--askify-muted)' }}
             >
-              <span>新标签打开</span>
+              <span>{t('prototype.openNewTab')}</span>
               <ExternalLink className="h-3 w-3" />
             </a>
           )}
@@ -296,7 +302,7 @@ export function PrototypeFrame({
             className="flex items-center justify-center p-4 text-xs"
             style={{ color: 'var(--askify-muted)' }}
           >
-            无效网页引用：{candidate.ref}
+            {t('prototype.invalidWebRef', { ref: candidate.ref })}
           </div>
         )}
       </div>

@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
 import { detectOfficeSubkind } from '../lib/artifacts'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
@@ -71,6 +73,7 @@ export function MediaAssetRenderer({
   galleryImages,
   galleryIndex = 0,
 }: MediaAssetRendererProps) {
+  const { t } = useTranslation()
   const kind = (asset.kind ?? 'file').toLowerCase()
   const url = resolveMediaAssetUrl(item.id, asset)
   const label = asset.label || mediaKindBadgeLabel(kind)
@@ -119,7 +122,7 @@ export function MediaAssetRenderer({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setTextError(err instanceof Error ? err.message : '加载文本失败')
+          setTextError(err instanceof Error ? err.message : i18nT('prototype.loadTextFailed'))
         }
       })
       .finally(() => {
@@ -168,7 +171,7 @@ export function MediaAssetRenderer({
             style={{ color: 'var(--askify-accent)' }}
           >
             <Maximize2 className="h-3 w-3" />
-            放大预览
+            {t('media.zoomPreview')}
           </button>
         ) : (
           <>
@@ -184,7 +187,7 @@ export function MediaAssetRenderer({
                 }}
               >
                 <Maximize2 className="h-3 w-3" />
-                大屏预览
+                {t('media.fullscreenPreview')}
               </button>
             )}
             {url && (
@@ -196,7 +199,7 @@ export function MediaAssetRenderer({
                 style={{ color: 'var(--askify-accent)' }}
               >
                 <ExternalLink className="h-3 w-3" />
-                {kind === 'html' || kind === 'url' ? '新标签' : '打开'}
+                {kind === 'html' || kind === 'url' ? t('media.newTab') : t('common.open')}
               </a>
             )}
           </>
@@ -255,7 +258,7 @@ export function MediaAssetRenderer({
                   style={{ color: 'var(--askify-accent)' }}
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  新标签打开
+                  {t('prototype.openNewTab')}
                 </a>
               )}
               <button
@@ -269,7 +272,7 @@ export function MediaAssetRenderer({
                 }}
               >
                 <X className="h-3.5 w-3.5" />
-                关闭 (Esc)
+                {t('media.closeEsc')}
               </button>
             </div>
           </div>
@@ -304,7 +307,7 @@ export function MediaAssetRenderer({
                 src={url}
                 alt={label}
                 onClick={() => setLightboxOpen(true)}
-                title="点击放大预览"
+                title={t('media.clickToZoom')}
                 className={
                   compact
                     ? 'max-h-60 cursor-zoom-in rounded object-contain'
@@ -315,7 +318,7 @@ export function MediaAssetRenderer({
               />
             ) : (
               <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
-                图片地址不可用
+                {t('media.imageUnavailable')}
               </div>
             )}
           </div>
@@ -383,7 +386,7 @@ export function MediaAssetRenderer({
   if (kind === 'markdown') {
     const mdBody = loadingText ? (
       <div className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-        正在加载 Markdown 内容…
+        {t('media.loadingMarkdown')}
       </div>
     ) : textError ? (
       <div className="text-xs" style={{ color: 'var(--askify-negative)' }}>
@@ -421,14 +424,14 @@ export function MediaAssetRenderer({
     const renderCodeBody = (isFull: boolean) =>
       loadingText ? (
         <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
-          正在加载代码片段…
+          {t('media.loadingCode')}
         </div>
       ) : textError ? (
         <div className="p-4 text-xs" style={{ color: 'var(--askify-negative)' }}>
           {textError}
         </div>
       ) : (
-        <Suspense fallback={<ViewerLoadingFallback label="正在按需加载代码高亮引擎…" />}>
+        <Suspense fallback={<ViewerLoadingFallback label={t('media.loadingHighlight')} />}>
           <LazyCodeViewer
             content={textContent}
             filename={filenameHint}
@@ -476,7 +479,7 @@ export function MediaAssetRenderer({
         />
       ) : (
         <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
-          PDF 地址不可用
+          {t('media.pdfUnavailable')}
         </div>
       )
 
@@ -504,7 +507,7 @@ export function MediaAssetRenderer({
     const filenameHint = asset.label || asset.ref
     const inlineContent = asset.ref_type === 'inline' ? asset.content : undefined
     const renderTableBody = (isFull: boolean) => (
-      <Suspense fallback={<ViewerLoadingFallback label="正在按需加载表格查看器…" />}>
+      <Suspense fallback={<ViewerLoadingFallback label={t('media.loadingTable')} />}>
         <LazyTableViewer
           url={url}
           filename={filenameHint}
@@ -541,7 +544,7 @@ export function MediaAssetRenderer({
     const subkind = detectOfficeSubkind(filenameHint, asset.mime)
     if (subkind === 'docx' && url) {
       const renderDocx = (isFull: boolean) => (
-        <Suspense fallback={<ViewerLoadingFallback label="正在按需加载 Word (.docx) 渲染引擎…" />}>
+        <Suspense fallback={<ViewerLoadingFallback label={t('media.loadingDocx')} />}>
           <LazyDocxViewer
             url={url}
             compact={isFull ? false : compact}
@@ -571,9 +574,7 @@ export function MediaAssetRenderer({
 
     if (subkind === 'pptx' && url) {
       const renderPptx = (isFull: boolean) => (
-        <Suspense
-          fallback={<ViewerLoadingFallback label="正在按需加载演示文稿 (.pptx) 解析引擎…" />}
-        >
+        <Suspense fallback={<ViewerLoadingFallback label={t('media.loadingPptx')} />}>
           <LazyPptxViewer
             url={url}
             compact={isFull ? false : compact}
@@ -624,8 +625,7 @@ export function MediaAssetRenderer({
                 {label}
               </div>
               <div className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-                旧版二进制 Office 文档（.doc / .ppt）暂不支持纯浏览器直渲，建议下载或转为 .docx /
-                .pptx / .pdf。
+                {t('media.legacyOfficeHint')}
               </div>
             </div>
           </div>
@@ -643,7 +643,7 @@ export function MediaAssetRenderer({
               }}
             >
               <Download className="h-3.5 w-3.5" />
-              下载文件
+              {t('viewers.table.downloadFile')}
             </a>
           )}
         </div>
@@ -672,7 +672,7 @@ export function MediaAssetRenderer({
               style={{ color: 'var(--askify-muted)' }}
             >
               <Film className="h-4 w-4" />
-              视频地址不可用
+              {t('media.videoUnavailable')}
             </div>
           )}
         </div>
@@ -696,7 +696,7 @@ export function MediaAssetRenderer({
               style={{ color: 'var(--askify-muted)' }}
             >
               <Music className="h-4 w-4" />
-              音频地址不可用
+              {t('media.audioUnavailable')}
             </div>
           )}
         </div>
@@ -730,7 +730,7 @@ export function MediaAssetRenderer({
             </div>
             <div className="font-mono-tabular text-xs" style={{ color: 'var(--askify-muted)' }}>
               {asset.mime ||
-                (kind === 'model' ? '3D 模型资产（已支持本地 Range 缓存）' : '二进制 / 外部附件')}
+                (kind === 'model' ? t('media.modelAssetHint') : t('media.binaryAttachmentHint'))}
             </div>
           </div>
         </div>
@@ -748,7 +748,7 @@ export function MediaAssetRenderer({
             }}
           >
             <Download className="h-3.5 w-3.5" />
-            下载 / 查看文件
+            {t('media.downloadOrView')}
           </a>
         )}
       </div>

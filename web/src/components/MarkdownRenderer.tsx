@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
@@ -18,6 +19,7 @@ import rehypeSanitize from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
+import { t as i18nT } from '../i18n'
 import { copyToClipboard } from '../lib/clipboard'
 import {
   GITLAB_SANITIZE_SCHEMA,
@@ -62,6 +64,7 @@ function MermaidLightbox({
   naturalHeight: number
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const [scale, setScale] = useState(1.25)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
@@ -153,7 +156,7 @@ function MermaidLightbox({
             className="font-mono-tabular font-semibold"
             style={{ color: 'var(--askify-accent)' }}
           >
-            Mermaid 大图查看（Pele）
+            {t('markdown.mermaidTitle')}
           </span>
           {naturalWidth > 0 && naturalHeight > 0 && (
             <span
@@ -167,7 +170,7 @@ function MermaidLightbox({
             className="hidden text-[0.79rem] md:inline"
             style={{ color: 'var(--askify-muted)' }}
           >
-            滚轮缩放 · 拖拽平移 · 双击重置 · Esc 关闭
+            {t('markdown.mermaidControlsHint')}
           </span>
         </div>
 
@@ -177,7 +180,7 @@ function MermaidLightbox({
             onClick={() => setScale((s) => clampScale(s - 0.25))}
             className="inline-flex h-7 w-7 items-center justify-center rounded border"
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-            title="缩小 (-)"
+            title={t('markdown.zoomOutKey')}
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -189,7 +192,7 @@ function MermaidLightbox({
             onClick={() => setScale((s) => clampScale(s + 0.25))}
             className="inline-flex h-7 w-7 items-center justify-center rounded border"
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-            title="放大 (+)"
+            title={t('markdown.zoomInKey')}
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -198,20 +201,20 @@ function MermaidLightbox({
             onClick={handleReset}
             className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.82rem]"
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-            title="重置视图 (0)"
+            title={t('markdown.resetViewKey')}
           >
             <RotateCcw className="h-3 w-3" />
-            <span>重置</span>
+            <span>{t('common.reset')}</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.82rem]"
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            title="关闭 (Esc)"
+            title={t('markdown.closeKey')}
           >
             <X className="h-3.5 w-3.5" />
-            <span>关闭</span>
+            <span>{t('common.close')}</span>
           </button>
         </div>
       </div>
@@ -246,6 +249,7 @@ function MermaidLightbox({
 }
 
 function MermaidBlock({ code }: { code: string }) {
+  const { t } = useTranslation()
   const [svg, setSvg] = useState('')
   const [dims, setDims] = useState({ width: 0, height: 0 })
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -281,7 +285,7 @@ function MermaidBlock({ code }: { code: string }) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : 'Mermaid 图表解析失败')
+          setErrorMsg(err instanceof Error ? err.message : i18nT('markdown.mermaidParseFailed'))
         }
       })
 
@@ -301,7 +305,7 @@ function MermaidBlock({ code }: { code: string }) {
   }, [dims.width, dims.height, inlineScale])
 
   const handleCopy = async () => {
-    const ok = await copyToClipboard(code, '已复制 Mermaid 源码')
+    const ok = await copyToClipboard(code, t('markdown.mermaidCopiedToast'))
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
@@ -333,7 +337,7 @@ function MermaidBlock({ code }: { code: string }) {
                   onClick={() => setInlineScale((s) => clampScale(s - 0.25))}
                   className="inline-flex h-5 w-5 items-center justify-center rounded transition-colors hover:opacity-80"
                   style={{ color: 'var(--askify-muted)' }}
-                  title="缩小图表"
+                  title={t('markdown.zoomOutDiagram')}
                 >
                   <ZoomOut className="h-3 w-3" />
                 </button>
@@ -342,7 +346,7 @@ function MermaidBlock({ code }: { code: string }) {
                   onClick={() => setInlineScale(1)}
                   className="font-mono-tabular rounded px-1 py-0.5 text-[0.75rem] transition-colors hover:opacity-80"
                   style={{ color: 'var(--askify-muted)' }}
-                  title="点击重置 100%"
+                  title={t('markdown.resetScale100')}
                 >
                   {Math.round(inlineScale * 100)}%
                 </button>
@@ -351,7 +355,7 @@ function MermaidBlock({ code }: { code: string }) {
                   onClick={() => setInlineScale((s) => clampScale(s + 0.25))}
                   className="inline-flex h-5 w-5 items-center justify-center rounded transition-colors hover:opacity-80"
                   style={{ color: 'var(--askify-muted)' }}
-                  title="放大图表"
+                  title={t('markdown.zoomInDiagram')}
                 >
                   <ZoomIn className="h-3 w-3" />
                 </button>
@@ -360,10 +364,10 @@ function MermaidBlock({ code }: { code: string }) {
                   onClick={() => setLightboxOpen(true)}
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors hover:opacity-80"
                   style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
-                  title="全屏灯箱放大（支持滚轮缩放与拖拽平移）"
+                  title={t('markdown.openMermaidLightbox')}
                 >
                   <Maximize2 className="h-3 w-3" />
-                  <span>放大查看</span>
+                  <span>{t('markdown.expandView')}</span>
                 </button>
               </>
             )}
@@ -375,7 +379,7 @@ function MermaidBlock({ code }: { code: string }) {
               style={{ color: 'var(--askify-muted)' }}
             >
               {showSource ? <Eye className="h-3 w-3" /> : <Code2 className="h-3 w-3" />}
-              <span>{showSource ? '图表' : '源码'}</span>
+              <span>{showSource ? t('markdown.diagram') : t('markdown.source')}</span>
             </button>
             <button
               type="button"
@@ -384,7 +388,7 @@ function MermaidBlock({ code }: { code: string }) {
               style={{ color: copied ? 'var(--askify-positive)' : 'var(--askify-muted)' }}
             >
               {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              <span>{copied ? '已复制' : '复制'}</span>
+              <span>{copied ? t('common.copied') : t('common.copy')}</span>
             </button>
           </div>
         </div>
@@ -393,7 +397,7 @@ function MermaidBlock({ code }: { code: string }) {
           <div className="p-3">
             {errorMsg && (
               <p className="mb-2 text-xs" style={{ color: 'var(--askify-negative)' }}>
-                图表语法解析异常：{errorMsg}
+                {t('markdown.syntaxError', { error: errorMsg })}
               </p>
             )}
             <pre className="!my-0 !border-0 !bg-transparent !p-0">
@@ -405,7 +409,7 @@ function MermaidBlock({ code }: { code: string }) {
             <div
               role="button"
               tabIndex={0}
-              title="点击弹出全屏灯箱放大并拖拽平移"
+              title={t('markdown.clickToOpenLightbox')}
               onClick={() => setLightboxOpen(true)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -420,7 +424,7 @@ function MermaidBlock({ code }: { code: string }) {
           </div>
         ) : (
           <div className="p-4 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
-            正在加载 Pele 图表引擎…
+            {t('markdown.loadingPele')}
           </div>
         )}
       </div>
@@ -446,10 +450,11 @@ function CodeBlock({
   codeText: string
   children: ReactNode
 }) {
+  const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
 
   const handleCopy = async () => {
-    const ok = await copyToClipboard(codeText, '已复制代码块到剪贴板')
+    const ok = await copyToClipboard(codeText, t('markdown.codeCopiedToast'))
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
@@ -478,7 +483,7 @@ function CodeBlock({
           style={{ color: copied ? 'var(--askify-positive)' : 'var(--askify-muted)' }}
         >
           {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-          <span>{copied ? '已复制' : '复制'}</span>
+          <span>{copied ? t('common.copied') : t('common.copy')}</span>
         </button>
       </div>
       <pre className="!my-0 !rounded-none !border-0 !bg-transparent">{children}</pre>

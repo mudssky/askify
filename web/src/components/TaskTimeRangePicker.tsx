@@ -1,5 +1,7 @@
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import {
   buildCalendarMonthGrid,
   formatLocalDateYMD,
@@ -30,33 +32,21 @@ interface TaskTimeRangePickerProps {
   }) => void
 }
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-
-const RELATIVE_TIME_PRESETS: Array<{ value: TaskTimePreset; shortLabel: string }> = [
-  { value: 'today', shortLabel: '今天' },
-  { value: '7d', shortLabel: '7d' },
-  { value: '30d', shortLabel: '30d' },
-  { value: 'month', shortLabel: '本月' },
-  { value: '90d', shortLabel: '90d' },
-  { value: '1y', shortLabel: '1y' },
-  { value: 'all', shortLabel: '全部' },
-]
-
 function formatCompactTriggerRange(preset: TaskTimePreset, since: string, until: string): string {
   if (preset !== 'custom') {
-    return TASK_TIME_PRESET_LABEL[preset] ?? '全部时间'
+    return TASK_TIME_PRESET_LABEL[preset] ?? i18nT('workspace.timePreset.all')
   }
   const short = (d: string) => (d.length === 10 ? d.slice(5) : d)
   if (since && until) {
     return since === until ? since : `${short(since)} ~ ${short(until)}`
   }
   if (since) {
-    return `${since} 起`
+    return i18nT('workspace.dateFrom', { date: since })
   }
   if (until) {
-    return `截至 ${until}`
+    return i18nT('workspace.dateUntil', { date: until })
   }
-  return '自定义日期'
+  return i18nT('workspace.timePreset.custom')
 }
 
 export function TaskTimeRangePicker({
@@ -66,10 +56,23 @@ export function TaskTimeRangePicker({
   until,
   hideFieldSelector = false,
   fieldDisplayLabel,
-  emptyScopeLabel = '展示全部时间范围内的任务',
-  ariaLabel = '工单时间筛选',
+  emptyScopeLabel,
+  ariaLabel,
   onChange,
 }: TaskTimeRangePickerProps) {
+  const { t } = useTranslation()
+  const weekdays = t('datePicker.weekdays', { returnObjects: true }) as string[]
+  const resolvedEmptyScopeLabel = emptyScopeLabel ?? t('datePicker.emptyScopeDefault')
+  const resolvedAriaLabel = ariaLabel ?? t('datePicker.taskTimeAria')
+  const relativeTimePresets: Array<{ value: TaskTimePreset; shortLabel: string }> = [
+    { value: 'today', shortLabel: t('datePicker.today') },
+    { value: '7d', shortLabel: '7d' },
+    { value: '30d', shortLabel: '30d' },
+    { value: 'month', shortLabel: t('datePicker.thisMonth') },
+    { value: '90d', shortLabel: '90d' },
+    { value: '1y', shortLabel: '1y' },
+    { value: 'all', shortLabel: t('common.all') },
+  ]
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<SyncLookbackTab>(() =>
     timePreset === 'custom' ? 'calendar' : 'relative',
@@ -206,8 +209,8 @@ export function TaskTimeRangePicker({
       <button
         type="button"
         onClick={handleToggleOpen}
-        aria-label={ariaLabel}
-        title={`按${fieldLabel}筛选：${rangeLabel}`}
+        aria-label={resolvedAriaLabel}
+        title={t('datePicker.filterByTitle', { field: fieldLabel, range: rangeLabel })}
         className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
         style={{
           borderColor: open || isFiltered ? 'var(--askify-accent)' : 'var(--askify-control)',
@@ -242,7 +245,7 @@ export function TaskTimeRangePicker({
           {!hideFieldSelector && (
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-[0.79rem] font-medium" style={{ color: 'var(--askify-muted)' }}>
-                筛选依据
+                {t('datePicker.filterFieldLabel')}
               </span>
               <div
                 className="inline-flex rounded-md p-0.5 text-[0.79rem]"
@@ -278,9 +281,9 @@ export function TaskTimeRangePicker({
           >
             {(
               [
-                { id: 'relative', label: '相对' },
-                { id: 'calendar', label: '日历' },
-                { id: 'custom', label: '自定义' },
+                { id: 'relative', label: t('datePicker.tabRelative') },
+                { id: 'calendar', label: t('datePicker.tabCalendar') },
+                { id: 'custom', label: t('datePicker.tabCustom') },
               ] as const
             ).map((item) => {
               const active = tab === item.id
@@ -311,7 +314,7 @@ export function TaskTimeRangePicker({
                   background: 'var(--askify-raised)',
                 }}
               >
-                {RELATIVE_TIME_PRESETS.map((opt) => {
+                {relativeTimePresets.map((opt) => {
                   const active = timePreset === opt.value
                   return (
                     <button
@@ -335,8 +338,11 @@ export function TaskTimeRangePicker({
                 style={{ color: 'var(--askify-muted)' }}
               >
                 {activeBounds.sinceDate || activeBounds.untilDate
-                  ? `当前范围：${activeBounds.sinceDate || '不限'} ~ ${activeBounds.untilDate || '不限'}`
-                  : emptyScopeLabel}
+                  ? t('datePicker.currentRange', {
+                      since: activeBounds.sinceDate || t('datePicker.unbounded'),
+                      until: activeBounds.untilDate || t('datePicker.unbounded'),
+                    })
+                  : resolvedEmptyScopeLabel}
               </div>
             </div>
           )}
@@ -349,13 +355,13 @@ export function TaskTimeRangePicker({
                   onClick={() => shiftMonth(-1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80"
                   style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-                  title="上个月"
+                  title={t('datePicker.prevMonth')}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
                 <div className="flex items-center gap-2 text-xs font-semibold">
                   <span className="font-mono-tabular">
-                    {viewYear} 年 {viewMonth + 1} 月
+                    {t('datePicker.monthYear', { year: viewYear, month: viewMonth + 1 })}
                   </span>
                   <button
                     type="button"
@@ -367,7 +373,7 @@ export function TaskTimeRangePicker({
                     className="rounded px-1.5 py-0.5 text-[0.75rem] font-normal hover:underline"
                     style={{ color: 'var(--askify-accent)' }}
                   >
-                    今天
+                    {t('datePicker.today')}
                   </button>
                 </div>
                 <button
@@ -376,14 +382,14 @@ export function TaskTimeRangePicker({
                   onClick={() => shiftMonth(1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80 disabled:opacity-35"
                   style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-                  title="下个月"
+                  title={t('datePicker.nextMonth')}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
 
               <div className="grid grid-cols-7 gap-0.5 text-center text-[0.75rem]">
-                {WEEKDAYS.map((w) => (
+                {weekdays.map((w) => (
                   <div
                     key={w}
                     className="py-1 font-medium"
@@ -436,8 +442,8 @@ export function TaskTimeRangePicker({
               <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[0.79rem]">
                 <span style={{ color: 'var(--askify-muted)' }}>
                   {draftStart
-                    ? `已选起点 ${draftStart}，再点一天确定区间`
-                    : '依次点选起止日期（双击同一天看单日）'}
+                    ? t('datePicker.draftStartHint', { date: draftStart })
+                    : t('datePicker.pickRangeHint')}
                 </span>
                 {(draftStart || isFiltered) && (
                   <button
@@ -446,7 +452,7 @@ export function TaskTimeRangePicker({
                     className="shrink-0 hover:underline"
                     style={{ color: 'var(--askify-accent)' }}
                   >
-                    清空
+                    {t('common.clear')}
                   </button>
                 )}
               </div>
@@ -458,7 +464,7 @@ export function TaskTimeRangePicker({
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    开始日期
+                    {t('datePicker.startDate')}
                   </label>
                   <input
                     type="date"
@@ -475,7 +481,7 @@ export function TaskTimeRangePicker({
                 </div>
                 <div className="space-y-1">
                   <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    结束日期
+                    {t('datePicker.endDate')}
                   </label>
                   <input
                     type="date"
@@ -498,7 +504,7 @@ export function TaskTimeRangePicker({
                   className="text-[0.79rem] hover:underline"
                   style={{ color: 'var(--askify-muted)' }}
                 >
-                  恢复全部时间
+                  {t('datePicker.resetAllTime')}
                 </button>
                 <button
                   type="button"
@@ -509,7 +515,7 @@ export function TaskTimeRangePicker({
                     color: 'var(--askify-accent-fg)',
                   }}
                 >
-                  应用区间
+                  {t('datePicker.applyRange')}
                 </button>
               </div>
             </div>

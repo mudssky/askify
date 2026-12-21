@@ -23,6 +23,8 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import {
   buildImageTransformCss,
   clampOffset,
@@ -56,12 +58,7 @@ export interface ImageLightboxModalProps {
   onClose: () => void
 }
 
-const BACKDROP_OPTIONS: Array<{ id: ImageViewerBackdrop; label: string; title: string }> = [
-  { id: 'auto', label: '主题', title: '跟随界面主题画布底色' },
-  { id: 'checker', label: '棋盘', title: '透明棋盘格底色（适合检查 PNG 透明边缘）' },
-  { id: 'dark', label: '深底', title: '深色画布底色（适合浅色/白色截图）' },
-  { id: 'light', label: '浅底', title: '浅色画布底色（适合暗色界面截图）' },
-]
+const BACKDROP_IDS: readonly ImageViewerBackdrop[] = ['auto', 'checker', 'dark', 'light']
 
 /**
  * 计算画布底色样式（内置棋盘格梯度，不依赖外部 CSS 类，方便跨项目直接复制复用）。
@@ -105,12 +102,19 @@ export function ImageLightboxModal({
   initialBackdrop = 'auto',
   onClose,
 }: ImageLightboxModalProps) {
+  const { t } = useTranslation()
   const gallery = useMemo<ImageViewerItem[]>(() => {
     if (images && images.length > 0) {
       return images
     }
     if (url) {
-      return [{ url, label: label || '图片预览', downloadName: label || 'image' }]
+      return [
+        {
+          url,
+          label: label || i18nT('lightbox.defaultLabel'),
+          downloadName: label || 'image',
+        },
+      ]
     }
     return []
   }, [images, url, label])
@@ -150,7 +154,7 @@ export function ImageLightboxModal({
 
   const currentItem = gallery[activeIndex] ?? gallery[0] ?? null
   const currentUrl = currentItem?.url ?? ''
-  const currentLabel = currentItem?.label || '图片预览'
+  const currentLabel = currentItem?.label || t('lightbox.defaultLabel')
   const currentDownloadName = currentItem?.downloadName || currentLabel || 'image'
   const hasMultiple = gallery.length > 1
 
@@ -606,7 +610,7 @@ export function ImageLightboxModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`图片预览：${currentLabel}`}
+      aria-label={t('lightbox.dialogAria', { label: currentLabel })}
       className="fixed inset-0 z-50 flex flex-col select-none"
       style={{
         background: 'rgba(10, 12, 16, 0.82)',
@@ -661,8 +665,8 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={() => handleZoomStep('out')}
-              aria-label="缩小"
-              title="缩小 (-)"
+              aria-label={t('lightbox.zoomOut')}
+              title={t('lightbox.zoomOutKey')}
               className={toolIconBtnClass}
               style={toolBtnStyle}
             >
@@ -671,7 +675,7 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={handleFitWindow}
-              title="点击适应窗口 (0)"
+              title={t('lightbox.clickFitKey')}
               className="inline-flex h-7 min-w-[52px] items-center justify-center rounded-md border px-1.5 text-[11px] font-medium tabular-nums transition-opacity hover:opacity-85"
               style={{
                 ...toolBtnStyle,
@@ -683,8 +687,8 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={() => handleZoomStep('in')}
-              aria-label="放大"
-              title="放大 (+)"
+              aria-label={t('lightbox.zoomIn')}
+              title={t('lightbox.zoomInKey')}
               className={toolIconBtnClass}
               style={toolBtnStyle}
             >
@@ -697,17 +701,17 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={handleFitWindow}
-              title="适应窗口 (0)"
+              title={t('lightbox.fitWindowKey')}
               className={toolBtnClass}
               style={toolBtnStyle}
             >
               <Maximize2 className="h-3.5 w-3.5" />
-              <span>适应</span>
+              <span>{t('lightbox.fit')}</span>
             </button>
             <button
               type="button"
               onClick={handleActualSize}
-              title="1:1 原始像素尺寸 (1)"
+              title={t('lightbox.actualSizeKey')}
               className={toolBtnClass}
               style={toolBtnStyle}
             >
@@ -721,8 +725,8 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={() => handleRotate(-90)}
-              aria-label="逆时针旋转 90°"
-              title="逆时针旋转 90° (Shift+R)"
+              aria-label={t('lightbox.rotateCcw')}
+              title={t('lightbox.rotateCcwKey')}
               className={toolIconBtnClass}
               style={toolBtnStyle}
             >
@@ -731,8 +735,8 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={() => handleRotate(90)}
-              aria-label="顺时针旋转 90°"
-              title="顺时针旋转 90° (R)"
+              aria-label={t('lightbox.rotateCw')}
+              title={t('lightbox.rotateCwKey')}
               className={toolIconBtnClass}
               style={toolBtnStyle}
             >
@@ -741,8 +745,8 @@ export function ImageLightboxModal({
             <button
               type="button"
               onClick={handleFlipX}
-              aria-label="水平翻转"
-              title="水平翻转 (H)"
+              aria-label={t('lightbox.flipHorizontal')}
+              title={t('lightbox.flipHorizontalKey')}
               className={toolIconBtnClass}
               style={{
                 ...toolBtnStyle,
@@ -766,14 +770,14 @@ export function ImageLightboxModal({
               background: 'var(--askify-surface, #ffffff)',
             }}
           >
-            {BACKDROP_OPTIONS.map((opt) => {
-              const active = backdrop === opt.id
+            {BACKDROP_IDS.map((id) => {
+              const active = backdrop === id
               return (
                 <button
-                  key={opt.id}
+                  key={id}
                   type="button"
-                  onClick={() => setBackdrop(opt.id)}
-                  title={opt.title}
+                  onClick={() => setBackdrop(id)}
+                  title={t(`lightbox.backdrop.${id}Title`)}
                   className="h-7 px-2 text-[11px] font-medium transition-colors"
                   style={{
                     background: active
@@ -784,7 +788,7 @@ export function ImageLightboxModal({
                       : 'var(--askify-muted, #5a626b)',
                   }}
                 >
-                  {opt.label}
+                  {t(`lightbox.backdrop.${id}`)}
                 </button>
               )
             })}
@@ -794,7 +798,7 @@ export function ImageLightboxModal({
           <button
             type="button"
             onClick={() => void handleCopyImage()}
-            title="复制图片到剪贴板"
+            title={t('lightbox.copyImageTitle')}
             className={toolBtnClass}
             style={{
               ...toolBtnStyle,
@@ -813,29 +817,29 @@ export function ImageLightboxModal({
             )}
             <span className="hidden sm:inline">
               {copyFeedback === 'copied'
-                ? '已复制'
+                ? t('common.copied')
                 : copyFeedback === 'failed'
-                  ? '复制失败'
-                  : '复制'}
+                  ? t('common.copyFailed')
+                  : t('common.copy')}
             </span>
           </button>
 
           <a
             href={currentUrl}
             download={currentDownloadName}
-            title="下载原图"
+            title={t('lightbox.downloadOriginalTitle')}
             className={toolBtnClass}
             style={toolBtnStyle}
           >
             <Download className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">下载</span>
+            <span className="hidden sm:inline">{t('common.download')}</span>
           </a>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭预览"
-            title="关闭预览 (Esc)"
+            aria-label={t('lightbox.closePreview')}
+            title={t('lightbox.closePreviewKey')}
             className={toolIconBtnClass}
             style={{
               borderColor: 'var(--askify-border, #e3e8ec)',
@@ -872,7 +876,7 @@ export function ImageLightboxModal({
               color: 'var(--askify-muted, #5a626b)',
             }}
           >
-            正在加载图片…
+            {t('lightbox.loadingImage')}
           </div>
         )}
 
@@ -885,14 +889,14 @@ export function ImageLightboxModal({
               color: 'var(--askify-muted, #5a626b)',
             }}
           >
-            <span>图片加载失败：{currentLabel}</span>
+            <span>{t('lightbox.loadFailed', { label: currentLabel })}</span>
             <a
               href={currentUrl}
               download={currentDownloadName}
               className="underline"
               style={{ color: 'var(--askify-accent, #1b6c80)' }}
             >
-              尝试直接下载查看
+              {t('lightbox.tryDownload')}
             </a>
           </div>
         ) : (
@@ -929,8 +933,8 @@ export function ImageLightboxModal({
                 e.stopPropagation()
                 handleStepImage(-1)
               }}
-              aria-label="上一张"
-              title="上一张 (←)"
+              aria-label={t('lightbox.prevImage')}
+              title={t('lightbox.prevImageKey')}
               className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-opacity hover:opacity-100"
               style={{
                 borderColor: 'var(--askify-border, #e3e8ec)',
@@ -947,8 +951,8 @@ export function ImageLightboxModal({
                 e.stopPropagation()
                 handleStepImage(1)
               }}
-              aria-label="下一张"
-              title="下一张 (→)"
+              aria-label={t('lightbox.nextImage')}
+              title={t('lightbox.nextImageKey')}
               className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-opacity hover:opacity-100"
               style={{
                 borderColor: 'var(--askify-border, #e3e8ec)',
@@ -981,7 +985,7 @@ export function ImageLightboxModal({
                   key={`${item.url}-${idx}`}
                   type="button"
                   onClick={() => setActiveIndex(idx)}
-                  title={item.label || `第 ${idx + 1} 张`}
+                  title={item.label || t('lightbox.imageIndexTitle', { index: idx + 1 })}
                   className="h-9 w-12 shrink-0 overflow-hidden rounded border transition-all"
                   style={{
                     borderColor: active
@@ -993,7 +997,7 @@ export function ImageLightboxModal({
                 >
                   <img
                     src={item.url}
-                    alt={item.label || `缩略图 ${idx + 1}`}
+                    alt={item.label || t('lightbox.thumbnailAlt', { index: idx + 1 })}
                     className="h-full w-full object-cover"
                     draggable={false}
                   />
@@ -1002,16 +1006,15 @@ export function ImageLightboxModal({
             })}
           </div>
         ) : (
-          <span className="truncate">
-            滚轮 / 捏合缩放 · 拖拽平移 · 双击切换 1:1 · 空白处或 Esc 关闭
-          </span>
+          <span className="truncate">{t('lightbox.singleHint')}</span>
         )}
 
         <span
           className="hidden shrink-0 sm:inline"
           style={{ fontFamily: 'var(--askify-font-mono, ui-monospace, monospace)' }}
         >
-          {hasMultiple ? '←/→ 切图 · ' : ''}+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转
+          {hasMultiple ? t('lightbox.galleryPrefix') : ''}
+          {t('lightbox.shortcutsHint')}
         </span>
       </div>
     </div>

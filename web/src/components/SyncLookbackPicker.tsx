@@ -1,5 +1,6 @@
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   buildCalendarMonthGrid,
   describeSyncLookbackHint,
@@ -18,9 +19,9 @@ interface SyncLookbackPickerProps {
   disabled?: boolean
 }
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-
 export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPickerProps) {
+  const { t } = useTranslation()
+  const weekdays = t('datePicker.weekdays', { returnObjects: true }) as string[]
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<SyncLookbackTab>(() =>
     value.mode === 'date' ? 'calendar' : value.mode === 'days' ? 'custom' : 'relative',
@@ -149,7 +150,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
         type="button"
         disabled={disabled}
         onClick={handleToggleOpen}
-        title={`同步回看窗口：${label}（${hint}）`}
+        title={t('datePicker.syncWindowTitle', { label, hint })}
         className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors disabled:opacity-50"
         style={{
           borderColor: open ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -159,7 +160,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 opacity-80" />
         <span className="hidden text-[0.79rem] sm:inline" style={{ color: 'var(--askify-muted)' }}>
-          回看
+          {t('datePicker.lookbackShort')}
         </span>
         <span className="font-mono-tabular whitespace-nowrap">{label}</span>
         <ChevronDown
@@ -183,9 +184,9 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
           >
             {(
               [
-                { id: 'relative', label: '相对' },
-                { id: 'calendar', label: '日历' },
-                { id: 'custom', label: '自定义' },
+                { id: 'relative', label: t('datePicker.tabRelative') },
+                { id: 'calendar', label: t('datePicker.tabCalendar') },
+                { id: 'custom', label: t('datePicker.tabCustom') },
               ] as const
             ).map((item) => {
               const active = tab === item.id
@@ -252,13 +253,13 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   onClick={() => shiftMonth(-1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80"
                   style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-                  title="上个月"
+                  title={t('datePicker.prevMonth')}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
                 <div className="flex items-center gap-2 text-xs font-semibold">
                   <span className="font-mono-tabular">
-                    {viewYear} 年 {viewMonth + 1} 月
+                    {t('datePicker.monthYear', { year: viewYear, month: viewMonth + 1 })}
                   </span>
                   <button
                     type="button"
@@ -270,7 +271,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                     className="rounded px-1.5 py-0.5 text-[0.75rem] font-normal hover:underline"
                     style={{ color: 'var(--askify-accent)' }}
                   >
-                    今天
+                    {t('datePicker.today')}
                   </button>
                 </div>
                 <button
@@ -279,14 +280,14 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                   onClick={() => shiftMonth(1)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded border hover:opacity-80 disabled:opacity-35"
                   style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-                  title="下个月"
+                  title={t('datePicker.nextMonth')}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
 
               <div className="grid grid-cols-7 gap-0.5 text-center text-[0.75rem]">
-                {WEEKDAYS.map((w) => (
+                {weekdays.map((w) => (
                   <div
                     key={w}
                     className="py-1 font-medium"
@@ -324,7 +325,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                 })}
               </div>
               <div className="mt-2 px-0.5 text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                点击某一天作为同步起始日期（向后拉取至当前）
+                {t('datePicker.syncCalendarHint')}
               </div>
             </div>
           )}
@@ -333,10 +334,12 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="space-y-1">
                 <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                  按最近天数回看
+                  {t('datePicker.customRecentDaysLabel')}
                 </label>
                 <div className="flex items-center gap-1.5">
-                  <span style={{ color: 'var(--askify-muted)' }}>最近</span>
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('datePicker.recentPrefix')}
+                  </span>
                   <input
                     type="number"
                     min={1}
@@ -355,7 +358,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       color: 'var(--askify-text)',
                     }}
                   />
-                  <span style={{ color: 'var(--askify-muted)' }}>天</span>
+                  <span style={{ color: 'var(--askify-muted)' }}>{t('datePicker.daysSuffix')}</span>
                   <button
                     type="button"
                     onClick={handleApplyCustomDays}
@@ -365,7 +368,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       color: 'var(--askify-accent-fg)',
                     }}
                   >
-                    应用
+                    {t('datePicker.apply')}
                   </button>
                 </div>
               </div>
@@ -375,7 +378,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                 style={{ borderColor: 'var(--askify-rule)' }}
               >
                 <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                  按精确起始日期
+                  {t('datePicker.customExactDateLabel')}
                 </label>
                 <div className="flex items-center gap-1.5">
                   <input
@@ -400,7 +403,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                       color: 'var(--askify-accent-fg)',
                     }}
                   >
-                    应用
+                    {t('datePicker.apply')}
                   </button>
                 </div>
               </div>
