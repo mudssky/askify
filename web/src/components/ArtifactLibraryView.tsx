@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import {
   createArtifact,
   deleteArtifact,
@@ -271,7 +272,7 @@ export function ArtifactLibraryView({
         onTotalChange?.(res.facets.total_all)
         setErrorMsg(null)
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : t('artifactLibrary.errLoadFailed'))
+        setErrorMsg(err instanceof Error ? err.message : i18nT('artifactLibrary.errLoadFailed'))
       } finally {
         if (!silent) {
           setLoading(false)
@@ -291,7 +292,6 @@ export function ArtifactLibraryView({
       dedup,
       sortOrder,
       onTotalChange,
-      t,
     ],
   )
 

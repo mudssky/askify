@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import {
   fetchWorkspaceDoc,
   fetchWorkspaceEvents,
@@ -540,7 +541,7 @@ export function WorkspaceView({
       } catch (err: unknown) {
         if (!silent) {
           setErrorMsg(
-            err instanceof Error ? err.message : t('workspaceView.error.loadOverviewFailed'),
+            err instanceof Error ? err.message : i18nT('workspaceView.error.loadOverviewFailed'),
           )
         }
       } finally {
@@ -549,7 +550,7 @@ export function WorkspaceView({
         }
       }
     },
-    [selectedWsId, days, t],
+    [selectedWsId, days],
   )
 
   const prevWsIdRef = useRef<string>(selectedWsId)

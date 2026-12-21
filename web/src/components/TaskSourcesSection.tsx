@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { t as i18nT } from '../i18n'
 import {
   cleanTaskSource,
   createTaskSource,
@@ -127,11 +128,14 @@ export function TaskSourcesSection({
       setDefaultMapping(resp.default_mapping)
       setConfigured(resp.configured)
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : t('taskSourcesView.errLoadFailed'), 'negative')
+      emitToast(
+        err instanceof Error ? err.message : i18nT('taskSourcesView.errLoadFailed'),
+        'negative',
+      )
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     void loadSources()

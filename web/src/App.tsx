@@ -22,7 +22,7 @@ import {
 import { CommandPaletteModal } from './components/CommandPaletteModal'
 import { DecisionBar } from './components/DecisionBar'
 import { SearchableSelect } from './components/SearchableSelect'
-import { getAppLocale, i18n, setAppLocale } from './i18n'
+import { getAppLocale, i18n, t as i18nT, setAppLocale } from './i18n'
 import {
   checkDesktopUpdate,
   type DesktopMainWindowAction,
@@ -872,10 +872,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         ])
         if (prefRec) {
           if (prefRec.exists) {
-            if (isInitial || prefRec.version > prefVersionRef.current) {
+            if (
+              (!prefsHydratedRef.current && isInitial) ||
+              prefRec.version > prefVersionRef.current
+            ) {
               applyServerPreferencesRecord(prefRec)
             }
-          } else if (isInitial) {
+          } else if (isInitial && !prefsHydratedRef.current) {
             const localSnap = buildSyncedPreferencesSnapshot(
               appearanceRef.current,
               soundSettingsRef.current,
@@ -948,7 +951,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setErrorMsg(null)
       } catch (err: unknown) {
         if (isInitial) {
-          setErrorMsg(err instanceof Error ? err.message : t('app.errConnectControlPlane'))
+          setErrorMsg(err instanceof Error ? err.message : i18nT('app.errConnectControlPlane'))
         }
       } finally {
         if (isInitial) {
@@ -956,7 +959,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
       }
     },
-    [applyServerPreferencesRecord, refreshWorkspaces, t],
+    [applyServerPreferencesRecord, refreshWorkspaces],
   )
 
   // 初始数据加载
