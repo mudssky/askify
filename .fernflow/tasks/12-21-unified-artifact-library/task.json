@@ -1,0 +1,42 @@
+{
+  "id": "unified-artifact-library",
+  "name": "unified-artifact-library",
+  "title": "统一 Artifact 产物管理中心：分类浏览、全文检索、跨条目复用与溯源跳转",
+  "description": "将分散在 Ask 附件、选项预览、改前/改后对比、Push 候选与人工 Note 附图中的所有富媒体产物统一索引为一个可分类浏览、检索、预览、跨条目对比与一键回跳原提问的 Artifact 产物中心",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/core/types.go",
+    "internal/core/sqlite_repo.go",
+    "internal/core/store.go",
+    "internal/server/server.go",
+    "internal/server/assets.go",
+    "web/src/App.tsx",
+    "web/src/components/MediaAssetRenderer.tsx",
+    "web/src/components/CompareStage.tsx",
+    "web/src/components/ImageLightboxModal.tsx"
+  ],
+  "notes": "规划讨论中，暂未开工",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "rich-ask-multi-step-and-json-input"
+      ]
+    }
+  }
+}

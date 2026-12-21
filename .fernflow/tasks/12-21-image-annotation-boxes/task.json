@@ -1,0 +1,37 @@
+{
+  "id": "image-annotation-boxes",
+  "name": "image-annotation-boxes",
+  "title": "图片与截图画框批注：拖拽框选、序号标注与结构化坐标回传 Agent",
+  "description": "在审阅台图片预览、灯箱与 1v1 对比视图中支持直接拖拽画框标序号（1/2/3）并为每个区域填写修改意见，提交回执时将结构化坐标列表及可选合成标注图一并回传给 Agent",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/core/types.go",
+    "web/src/lib/types.ts",
+    "web/src/components/ImageLightboxModal.tsx",
+    "web/src/components/MediaAssetRenderer.tsx",
+    "web/src/components/CompareStage.tsx",
+    "web/src/components/AskCard.tsx"
+  ],
+  "notes": "第一梯队优先候选：直接补强视觉审阅闭环的最后一公里",
+  "meta": {
+    "fernflow": {
+      "depends_on": []
+    }
+  }
+}

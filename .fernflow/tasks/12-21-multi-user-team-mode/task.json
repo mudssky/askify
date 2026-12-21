@@ -1,0 +1,34 @@
+{
+  "id": "multi-user-team-mode",
+  "name": "multi-user-team-mode",
+  "title": "远期 V3：可选多人团队协作与组织级交互数据洞察",
+  "description": "保持单人单机默认形态零回归，按需通过 auth_mode=multi-user 开启 OIDC/PAT 鉴权、个人队列隔离、审阅转交、PostgreSQL 后端与组织级 HITL 数据指标",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "docs/roadmap-v3-multi-user-team.md",
+    "internal/core/repository.go",
+    "internal/server/server.go"
+  ],
+  "notes": "第三梯队远期预留：仅在单人形态成熟且有真实多用户团队采用需求时启动",
+  "meta": {
+    "fernflow": {
+      "depends_on": []
+    }
+  }
+}
