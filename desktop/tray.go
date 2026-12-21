@@ -28,6 +28,7 @@ type trayController struct {
 	mu             sync.Mutex
 	statusItem     *application.MenuItem
 	openItem       *application.MenuItem
+	openPopupItem  *application.MenuItem
 	claimPopupItem *application.MenuItem
 	dndStatusItem  *application.MenuItem
 	dndOffItem     *application.MenuItem
@@ -71,6 +72,20 @@ func newTrayController(
 	tc.statusItem = tc.menu.Add("agent-bench · 初始化中").SetEnabled(false)
 	tc.openItem = tc.menu.Add("打开工作台").OnClick(func(_ *application.Context) {
 		tc.openMain()
+	})
+	tc.openPopupItem = tc.menu.Add("弹窗处理待办").SetEnabled(false).OnClick(func(_ *application.Context) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			_, ok, err := tc.ctrl.OpenNextPendingPopup(ctx)
+			if err != nil {
+				tc.ctrl.SendLocalNotification("ab-popup-open-err", "拉取待办失败", err.Error())
+				return
+			}
+			if !ok {
+				tc.ctrl.SendLocalNotification("ab-popup-empty", "当前无待办条目", "所有待审项均已清零。")
+			}
+		}()
 	})
 	tc.menu.Add("在浏览器打开").OnClick(func(_ *application.Context) {
 		if gw := tc.ctrl.GatewayURL(); gw != "" {
@@ -352,8 +367,16 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		}
 		if snap.PendingCount > 0 {
 			tc.openItem.SetLabel(fmt.Sprintf("打开工作台（%d 待办）", snap.PendingCount))
+			if tc.openPopupItem != nil {
+				tc.openPopupItem.SetLabel(fmt.Sprintf("弹窗处理待办（%d 条）", snap.PendingCount))
+				tc.openPopupItem.SetEnabled(snap.State == desktop.StateConnected)
+			}
 		} else {
 			tc.openItem.SetLabel("打开工作台")
+			if tc.openPopupItem != nil {
+				tc.openPopupItem.SetLabel("弹窗处理待办（无待办）")
+				tc.openPopupItem.SetEnabled(false)
+			}
 		}
 		tc.remoteItem.SetChecked(snap.Mode == core.DesktopModeRemote && snap.State == desktop.StateConnected)
 		tc.localItem.SetChecked(snap.Mode == core.DesktopModeLocal && snap.State == desktop.StateConnected)

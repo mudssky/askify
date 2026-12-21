@@ -36,16 +36,18 @@ type Store struct {
 	mu         sync.RWMutex
 	repo       Repository
 	ownsRepo   bool
-	items      map[string]*Item
-	waiters    map[string]chan struct{}
-	seqByDay   map[string]int
-	notices    []*Notice
-	noticeSeq  int64
-	mode       ModeConfig
-	bus        *EventBus
-	notifier   Notifier
-	onModeSave func(ModeConfig) error
-	now        func() time.Time
+	items          map[string]*Item
+	waiters        map[string]chan struct{}
+	timeoutTimers  map[string]*time.Timer
+	seqByDay       map[string]int
+	notices        []*Notice
+	noticeSeq      int64
+	mode           ModeConfig
+	bus            *EventBus
+	notifier       Notifier
+	onModeSave     func(ModeConfig) error
+	now            func() time.Time
+	closed         bool
 }
 
 // NewStore 初始化持久化仓库（默认 SQLite）并加载全部历史记录。
@@ -92,16 +94,17 @@ func NewStore(opts StoreOptions) (*Store, error) {
 	}
 
 	s := &Store{
-		repo:       repo,
-		ownsRepo:   ownsRepo,
-		items:      make(map[string]*Item),
-		waiters:    make(map[string]chan struct{}),
-		seqByDay:   make(map[string]int),
-		mode:       mode.Clone(),
-		bus:        NewEventBus(),
-		notifier:   opts.Notifier,
-		onModeSave: opts.OnModeSave,
-		now:        nowFn,
+		repo:          repo,
+		ownsRepo:      ownsRepo,
+		items:         make(map[string]*Item),
+		waiters:       make(map[string]chan struct{}),
+		timeoutTimers: make(map[string]*time.Timer),
+		seqByDay:      make(map[string]int),
+		mode:          mode.Clone(),
+		bus:           NewEventBus(),
+		notifier:      opts.Notifier,
+		onModeSave:    opts.OnModeSave,
+		now:           nowFn,
 	}
 
 	if err := s.loadInitial(dataDir); err != nil {
@@ -110,11 +113,19 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		}
 		return nil, err
 	}
+	s.reschedulePendingTimeouts()
 	return s, nil
 }
 
-// Close 释放 Store 拥有的底层数据库连接。
+// Close 释放 Store 拥有的异步超时定时器与底层数据库连接。
 func (s *Store) Close() error {
+	s.mu.Lock()
+	s.closed = true
+	for id, timer := range s.timeoutTimers {
+		timer.Stop()
+		delete(s.timeoutTimers, id)
+	}
+	s.mu.Unlock()
 	if s.ownsRepo && s.repo != nil {
 		return s.repo.Close()
 	}
@@ -243,25 +254,16 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		return nil, err
 	}
 
+	now := s.now().UTC()
 	var askSpec *AskSpec
 	if req.Kind == KindAsk {
-		if req.Ask != nil {
-			cp := *req.Ask
-			if req.Ask.Options != nil {
-				cp.Options = make([]AskOption, len(req.Ask.Options))
-				copy(cp.Options, req.Ask.Options)
-			}
-			// 若未提供选项且未显式允许自由文本，自动放开自由文本避免死锁。
-			if len(cp.Options) == 0 {
-				cp.AllowFreeText = true
-			}
-			askSpec = &cp
-		} else {
-			askSpec = &AskSpec{AllowFreeText: true}
+		var askErr error
+		askSpec, askErr = normalizeAskSpec(req.Ask, title, req.RequireHuman, now)
+		if askErr != nil {
+			return nil, askErr
 		}
 	}
 
-	now := s.now().UTC()
 	project := strings.TrimSpace(req.Project)
 
 	if req.Priority != "" && !req.Priority.IsValid() {
@@ -305,6 +307,7 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 	s.items[item.ID] = item
 	if item.Status == StatusPending {
 		s.waiters[item.ID] = make(chan struct{})
+		s.scheduleAskTimeoutLocked(item, now)
 	}
 	out := item.Clone()
 	notifier := s.notifier
@@ -419,8 +422,27 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 
 	next := item.Clone()
 	fbCopy := fb
+	if fbCopy.SelectedOptions != nil {
+		fbCopy.SelectedOptions = append([]string(nil), fbCopy.SelectedOptions...)
+	}
+	if fbCopy.Answers != nil {
+		fbCopy.Answers = cloneQuestionAnswers(fbCopy.Answers)
+	}
+	if fbCopy.Attachments != nil {
+		fbCopy.Attachments = cloneMediaSlice(fbCopy.Attachments)
+	}
+	if fbCopy.Starred != nil {
+		fbCopy.Starred = append([]string(nil), fbCopy.Starred...)
+	}
+	if fbCopy.Eliminated != nil {
+		fbCopy.Eliminated = append([]string(nil), fbCopy.Eliminated...)
+	}
 	next.Status = fb.Decision
 	next.Feedback = &fbCopy
+	next.Draft = nil
+	if next.Ask != nil {
+		next.Ask.AutoDecideAt = nil
+	}
 	next.UpdatedAt = now
 
 	if err := s.repo.UpsertItem(next); err != nil {
@@ -428,6 +450,7 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 		return nil, err
 	}
 	s.items[id] = next
+	s.cancelAskTimeoutLocked(id)
 
 	if ch, waiting := s.waiters[id]; waiting {
 		close(ch)
@@ -461,6 +484,10 @@ func (s *Store) EscalateItem(id, by, note string) (*Item, error) {
 	next := item.Clone()
 	next.Escalated = true
 	next.RequireHuman = true
+	if next.Ask != nil {
+		next.Ask.AutoDecideAt = nil
+		next.Ask.TimeoutPaused = true
+	}
 	if strings.TrimSpace(by) != "" && strings.TrimSpace(note) != "" {
 		next.EscalateNote = fmt.Sprintf("[%s] %s", strings.TrimSpace(by), strings.TrimSpace(note))
 	} else if strings.TrimSpace(note) != "" {
@@ -475,6 +502,7 @@ func (s *Store) EscalateItem(id, by, note string) (*Item, error) {
 		return nil, err
 	}
 	s.items[id] = next
+	s.cancelAskTimeoutLocked(id)
 	out := next.Clone()
 	notifier := s.notifier
 	s.mu.Unlock()
@@ -488,6 +516,175 @@ func (s *Store) EscalateItem(id, by, note string) (*Item, error) {
 		s.triggerNotifyAsync(notifier, out.Clone())
 	}
 	return out, nil
+}
+
+// PauseItemTimeout 在用户开始交互或显式点击暂停时中止异步超时倒计时，
+// 清空 AutoDecideAt、置 TimeoutPaused=true 并经 SSE 同步到所有已连接的客户端，确保绝不抢答。
+func (s *Store) PauseItemTimeout(id string) (*Item, error) {
+	now := s.now().UTC()
+	s.mu.Lock()
+	item, ok := s.items[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if item.Status.IsTerminal() || item.Ask == nil {
+		out := item.Clone()
+		s.mu.Unlock()
+		return out, nil
+	}
+	if item.Ask.AutoDecideAt == nil && item.Ask.TimeoutPaused {
+		out := item.Clone()
+		s.mu.Unlock()
+		return out, nil
+	}
+	next := item.Clone()
+	next.Ask.AutoDecideAt = nil
+	next.Ask.TimeoutPaused = true
+	next.UpdatedAt = now
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.items[id] = next
+	s.cancelAskTimeoutLocked(id)
+	out := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
+	return out, nil
+}
+
+// SaveItemDraft 保存用户在弹窗或主窗作答到一半时的未提交草稿（同时隐式暂停异步超时倒计时），
+// 支撑桌面弹窗点击「展开主窗」时无缝接力，零丢失已答进度与逐题 Note。
+func (s *Store) SaveItemDraft(id string, draft AskDraft) (*Item, error) {
+	now := s.now().UTC()
+	s.mu.Lock()
+	item, ok := s.items[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	if item.Status.IsTerminal() {
+		out := item.Clone()
+		s.mu.Unlock()
+		return out, nil
+	}
+	next := item.Clone()
+	draftCopy := draft.Clone()
+	draftCopy.UpdatedAt = now
+	if draftCopy.CurrentIndex < 0 {
+		draftCopy.CurrentIndex = 0
+	}
+	next.Draft = draftCopy
+	if next.Ask != nil && (next.Ask.AutoDecideAt != nil || !next.Ask.TimeoutPaused) {
+		next.Ask.AutoDecideAt = nil
+		next.Ask.TimeoutPaused = true
+	}
+	next.UpdatedAt = now
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.items[id] = next
+	s.cancelAskTimeoutLocked(id)
+	out := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
+	return out, nil
+}
+
+func (s *Store) cancelAskTimeoutLocked(id string) {
+	if timer, ok := s.timeoutTimers[id]; ok {
+		timer.Stop()
+		delete(s.timeoutTimers, id)
+	}
+}
+
+func (s *Store) scheduleAskTimeoutLocked(item *Item, now time.Time) {
+	if s.closed || item == nil || item.Status != StatusPending || item.RequireHuman || item.Ask == nil {
+		return
+	}
+	if item.Ask.TimeoutPaused || item.Ask.AutoDecideAt == nil {
+		return
+	}
+	s.cancelAskTimeoutLocked(item.ID)
+	delay := item.Ask.AutoDecideAt.Sub(now)
+	if delay < 0 {
+		delay = 0
+	}
+	itemID := item.ID
+	expectedDeadline := *item.Ask.AutoDecideAt
+	s.timeoutTimers[itemID] = time.AfterFunc(delay, func() {
+		s.executeAskTimeout(itemID, expectedDeadline)
+	})
+}
+
+func (s *Store) reschedulePendingTimeouts() {
+	now := s.now().UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, item := range s.items {
+		if item.Status == StatusPending {
+			s.scheduleAskTimeoutLocked(item, now)
+		}
+	}
+}
+
+func (s *Store) executeAskTimeout(id string, expectedDeadline time.Time) {
+	now := s.now().UTC()
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.timeoutTimers, id)
+	item, ok := s.items[id]
+	if !ok || item.Status.IsTerminal() || item.RequireHuman || item.Ask == nil {
+		s.mu.Unlock()
+		return
+	}
+	if item.Ask.TimeoutPaused || item.Ask.AutoDecideAt == nil || !item.Ask.AutoDecideAt.Equal(expectedDeadline) {
+		s.mu.Unlock()
+		return
+	}
+	fb := BuildTimeoutAutoFeedback(item, now)
+	if fb == nil {
+		s.mu.Unlock()
+		return
+	}
+	next := item.Clone()
+	next.Status = fb.Decision
+	next.Feedback = fb
+	next.Draft = nil
+	next.Ask.AutoDecideAt = nil
+	next.UpdatedAt = now
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return
+	}
+	s.items[id] = next
+	if ch, waiting := s.waiters[id]; waiting {
+		close(ch)
+		delete(s.waiters, id)
+	}
+	out := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
 }
 
 // Wait 阻塞等待指定条目离开 pending 状态；若已处于终态则立即返回。

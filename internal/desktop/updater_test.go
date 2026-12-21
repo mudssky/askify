@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -82,8 +83,8 @@ func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
 		ConfigPath: cfgPath,
 		DataDir:    t.TempDir(),
 		Version:    "0.2.0-dev",
-		OnPopupReady: func(id string) {
-			readyCh <- id
+		OnPopupReady: func(id string, width, height int) {
+			readyCh <- fmt.Sprintf("%s:%dx%d", id, width, height)
 		},
 		OnRequestRestart: func() {
 			restartCalled.Store(true)
@@ -124,16 +125,16 @@ func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
 		return resp
 	}
 
-	// 3. 验证 /_desktop/api/popup/ready 回调触发 OnPopupReady
-	readyResp := postJSON("/_desktop/api/popup/ready", `{"id":"test-123"}`)
+	// 3. 验证 /_desktop/api/popup/ready 回调触发 OnPopupReady（含可选宽高）
+	readyResp := postJSON("/_desktop/api/popup/ready", `{"id":"test-123","width":640,"height":520}`)
 	_ = readyResp.Body.Close()
 	if readyResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for popup/ready, got %d", readyResp.StatusCode)
 	}
 	select {
-	case gotID := <-readyCh:
-		if gotID != "test-123" {
-			t.Fatalf("unexpected popup ready id: %q", gotID)
+	case gotReady := <-readyCh:
+		if gotReady != "test-123:640x520" {
+			t.Fatalf("unexpected popup ready payload: %q", gotReady)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for OnPopupReady")

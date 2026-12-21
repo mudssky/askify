@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -154,7 +155,7 @@ type Options struct {
 	OnPendingCount        func(count int)
 	OnNotify              func(ev NotificationEvent)
 	OnPopup               func(ev PopupEvent)
-	OnPopupReady          func(id string)
+	OnPopupReady          func(id string, width, height int)
 	OnMainReady           func()
 	OnDragPopup           func()
 	OnOpenMain            func(itemID string)
@@ -200,7 +201,7 @@ type Controller struct {
 	onPendingCount        func(int)
 	onNotify              func(NotificationEvent)
 	onPopup               func(PopupEvent)
-	onPopupReady          func(string)
+	onPopupReady          func(string, int, int)
 	onMainReady           func()
 	onDragPopup           func()
 	onOpenMain            func(string)
@@ -646,6 +647,90 @@ func (c *Controller) TriggerTestPopup(kind ...string) PopupEvent {
 // ErrInvalidExternalURL 表示外部链接未通过 http/https 安全协议校验。
 var ErrInvalidExternalURL = errors.New("invalid external url")
 
+// OpenItemPopup 应用户显式请求，将指定条目（通常是待审 Ask）强制以居中置顶弹窗重新打开，
+// 便于重启后或从主窗切回小窗模式继续作答。
+func (c *Controller) OpenItemPopup(
+	itemID, title, project string,
+	itemKind core.ItemKind,
+	priority core.ItemPriority,
+) PopupEvent {
+	id := strings.TrimSpace(itemID)
+	if itemKind == "" {
+		itemKind = core.KindAsk
+	}
+	ev := PopupEvent{
+		Kind:      PopupKindItem,
+		ID:        id,
+		ItemID:    id,
+		ItemKind:  itemKind,
+		Title:     strings.TrimSpace(title),
+		Project:   strings.TrimSpace(project),
+		Priority:  priority,
+		Force:     true,
+		CreatedAt: time.Now().UTC(),
+	}
+	c.mu.Lock()
+	cp := ev
+	c.latestPopup = &cp
+	c.mu.Unlock()
+	if c.onPopup != nil {
+		c.onPopup(ev)
+	}
+	return ev
+}
+
+// OpenNextPendingPopup 查询当前待审队列并优先弹出第一条待审 Ask（若无 Ask 则弹出首条待审项），
+// 供托盘「弹窗处理待办」在重启后或隐藏主窗时一键唤起居中弹窗。
+func (c *Controller) OpenNextPendingPopup(ctx context.Context) (PopupEvent, bool, error) {
+	c.mu.RLock()
+	targetURL := strings.TrimRight(strings.TrimSpace(c.targetURL), "/")
+	token := strings.TrimSpace(c.token)
+	state := c.state
+	c.mu.RUnlock()
+
+	if state != StateConnected || targetURL == "" {
+		return PopupEvent{}, false, errors.New("desktop controller is not connected")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL+"/api/items?status=pending", nil)
+	if err != nil {
+		return PopupEvent{}, false, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	client := &http.Client{Timeout: 6 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return PopupEvent{}, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return PopupEvent{}, false, fmt.Errorf("list pending items status %d", resp.StatusCode)
+	}
+	var payload struct {
+		Items []*core.Item `json:"items"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&payload); err != nil {
+		return PopupEvent{}, false, err
+	}
+	if len(payload.Items) == 0 {
+		return PopupEvent{}, false, nil
+	}
+	chosen := payload.Items[0]
+	for _, it := range payload.Items {
+		if it != nil && it.Kind == core.KindAsk {
+			chosen = it
+			break
+		}
+	}
+	if chosen == nil || strings.TrimSpace(chosen.ID) == "" {
+		return PopupEvent{}, false, nil
+	}
+	ev := c.OpenItemPopup(chosen.ID, chosen.Title, chosen.Project, chosen.Kind, chosen.Priority)
+	return ev, true, nil
+}
+
 // RequestOpenMain 请求宿主外壳唤起并聚焦主工作台窗口，可选定位到指定条目 ID。
 func (c *Controller) RequestOpenMain(itemID string) {
 	if c.onOpenMain != nil {
@@ -672,10 +757,11 @@ func (c *Controller) RequestDismissPopup() {
 	}
 }
 
-// RequestPopupReady 在自绘浮窗前端完成首帧渲染后通知宿主外壳执行 Show()，避免黑屏闪烁。
-func (c *Controller) RequestPopupReady(id string) {
+// RequestPopupReady 在自绘浮窗前端完成首帧渲染（并可选实测整组最大题目理想宽高）后，
+// 通知宿主外壳调整尺寸、重新定位并执行 Show()，兼顾无黑屏闪烁与自适应防截断。
+func (c *Controller) RequestPopupReady(id string, width, height int) {
 	if c.onPopupReady != nil {
-		c.onPopupReady(strings.TrimSpace(id))
+		c.onPopupReady(strings.TrimSpace(id), width, height)
 	}
 }
 

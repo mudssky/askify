@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -563,5 +564,130 @@ func TestCLIWaitChunkedLongPollAndNotify(t *testing.T) {
 	}
 	if pending := len(store.ListItems(core.ListFilter{Status: string(core.StatusPending)})); pending != 0 {
 		t.Fatalf("expected 0 pending items after notify, got %d", pending)
+	}
+}
+
+func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
+	t.Setenv("ABENCH_CONFIG_DIR", t.TempDir())
+
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	blobs, err := blob.NewLocalStore(filepath.Join(dataDir, "blobs"))
+	if err != nil {
+		t.Fatalf("NewLocalStore failed: %v", err)
+	}
+	srv := server.New(server.Options{
+		Store:   store,
+		Blobs:   blobs,
+		Version: "test",
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	workDir := t.TempDir()
+	imgPath := filepath.Join(workDir, "option-a.png")
+	if err := os.WriteFile(imgPath, []byte("\x89PNG\r\n\x1a\nfake-png"), 0o600); err != nil {
+		t.Fatalf("write fake png: %v", err)
+	}
+	htmlDir := filepath.Join(workDir, "proto-b")
+	if err := os.MkdirAll(htmlDir, 0o700); err != nil {
+		t.Fatalf("mkdir proto-b: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(htmlDir, "index.html"), []byte("<h1>Prototype B</h1>"), 0o600); err != nil {
+		t.Fatalf("write index.html: %v", err)
+	}
+	mdPath := filepath.Join(workDir, "summary.md")
+	if err := os.WriteFile(mdPath, []byte("# Report\n\nLooks good."), 0o600); err != nil {
+		t.Fatalf("write summary.md: %v", err)
+	}
+
+	// 1. 通过 --json -（heredoc stdin）推送多题连问 + 异构本地媒体（图片 + HTML 目录 + Markdown）+ 1s 异步超时
+	payload := fmt.Sprintf(`{
+  "title": "登录页与认证方案确认",
+  "project": "agent-bench",
+  "timeout_seconds": 1,
+  "on_timeout": "auto_recommended",
+  "attachments": [%q],
+  "questions": [
+    {
+      "id": "auth",
+      "header": "认证方式",
+      "question": "优先使用哪种认证？",
+      "options": [
+        { "key": "jwt", "label": "JWT", "recommended": true },
+        { "key": "session", "label": "Session" }
+      ]
+    },
+    {
+      "id": "ui",
+      "header": "界面布局",
+      "question": "视觉采用哪一版？",
+      "options": [
+        { "key": "a", "label": "卡片图", "preview": { "file": %q } },
+        { "key": "b", "label": "分栏原型", "recommended": true, "preview": { "file": %q } }
+      ]
+    }
+  ]
+}`, mdPath, imgPath, htmlDir)
+
+	var outBuf, errBuf bytes.Buffer
+	if err := runCLI([]string{
+		"ask",
+		"--json", "-",
+		"--no-session",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(payload), out: &outBuf, err: &errBuf}); err != nil {
+		t.Fatalf("abench ask --json failed: %v (stderr=%s)", err, errBuf.String())
+	}
+
+	var done core.Item
+	if err := json.Unmarshal(outBuf.Bytes(), &done); err != nil {
+		t.Fatalf("decode ask result failed: %v (out=%s)", err, outBuf.String())
+	}
+	if done.Status != core.StatusTimeoutAuto || done.Feedback == nil || done.Feedback.AnsweredBy != "timeout" {
+		t.Fatalf("expected timeout_auto completion, got status=%s fb=%+v", done.Status, done.Feedback)
+	}
+	if len(done.Ask.Attachments) != 1 || done.Ask.Attachments[0].RefType != core.RefBlob || done.Ask.Attachments[0].Kind != "markdown" {
+		t.Fatalf("expected auto-uploaded markdown blob attachment, got %+v", done.Ask.Attachments)
+	}
+	optA := done.Ask.Questions[1].Options[0].Preview
+	optB := done.Ask.Questions[1].Options[1].Preview
+	if optA == nil || optA.RefType != core.RefBlob || optA.Kind != "image" {
+		t.Fatalf("expected auto-uploaded image blob preview, got %+v", optA)
+	}
+	if optB == nil || optB.RefType != core.RefBlob || optB.Kind != "html" {
+		t.Fatalf("expected auto-uploaded html dir blob preview, got %+v", optB)
+	}
+	if got := done.Feedback.Answers["ui"].Selected; len(got) != 1 || got[0] != "b" {
+		t.Fatalf("expected recommended option b selected by timeout, got %+v", got)
+	}
+
+	// 2. 通过 --before / --after 快捷参数直接走 abench ask 发起视觉对比验收
+	outBuf.Reset()
+	errBuf.Reset()
+	if err := runCLI([]string{
+		"ask", "导航栏修复验收",
+		"--before", imgPath,
+		"--after", imgPath,
+		"--no-wait",
+		"--no-session",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf}); err != nil {
+		t.Fatalf("abench ask --before/--after failed: %v (stderr=%s)", err, errBuf.String())
+	}
+	var cmpItem core.Item
+	if err := json.Unmarshal(outBuf.Bytes(), &cmpItem); err != nil {
+		t.Fatalf("decode compare ask item failed: %v", err)
+	}
+	if cmpItem.Ask == nil || cmpItem.Ask.Compare == nil || cmpItem.Ask.Compare.Before.RefType != core.RefBlob {
+		t.Fatalf("expected compare before/after uploaded to blob, got %+v", cmpItem.Ask)
+	}
+	if len(cmpItem.Ask.Options) != 2 || cmpItem.Ask.Options[0].Key != "approved" {
+		t.Fatalf("expected auto acceptance options on compare ask, got %+v", cmpItem.Ask.Options)
 	}
 }

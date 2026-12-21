@@ -3,12 +3,18 @@ import {
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
   fetchItem,
+  fetchItems,
   fetchMode,
   fetchUserPreferences,
   notifyDesktopPopupReady,
+  openDesktopItemPopup,
   openDesktopMainWindow,
+  pauseItemTimeout,
+  resolveMediaAssetUrl,
+  saveItemDraft,
   startDesktopPopupDrag,
   submitFeedback,
+  uploadBlobFile,
 } from './lib/api'
 import {
   applyAppearanceToDocument,
@@ -20,6 +26,25 @@ import {
   resolveReducedMotion,
   saveAppearanceSettings,
 } from './lib/appearance'
+import {
+  buildAskDraftPayload,
+  buildAskFeedbackPayload,
+  buildNotePlaceholder,
+  canAnswerAskInPopup,
+  computePreferredPopupWidth,
+  countAnsweredQuestions,
+  formatTimeoutClock,
+  getEffectiveOptionPreviews,
+  hasRealPointerMove,
+  initAskSessionState,
+  isQuestionAnswered,
+  mediaKindBadgeLabel,
+  questionHasRichMedia,
+  stepOptionFocusIndex,
+  uploadedBlobToMediaAsset,
+  type AskAnswersMap,
+  type PointerCoord,
+} from './lib/ask'
 import { mergeSyncedSoundWithLocal } from './lib/preferences'
 import {
   claimSoundEvent,
@@ -29,21 +54,24 @@ import {
   unlockAudioContext,
 } from './lib/sound'
 import {
-  canQuickReplyAskInPopup,
   isSafeExternalUrl,
   parseRuntimeEnv,
   resolveNumericShortcutIndex,
   type RuntimeEmbedEnv,
 } from './lib/workbench'
 import type {
+  AskOption,
+  AskQuestion,
   DesktopPopupEvent,
   Item,
+  ItemStatus,
   ModeConfig,
   NoticeLevel,
 } from './lib/types'
 
 const NOTICE_AUTO_DISMISS_MS = 6000
 const NOTICE_TICK_MS = 50
+const ASK_TIMEOUT_TICK_MS = 250
 const TEST_ASK_DONE_CLOSE_MS = 2200
 const ITEM_ASK_DONE_CLOSE_MS = 1200
 
@@ -77,7 +105,6 @@ function createIcon(name: IconName, size: number): SVGSVGElement {
   svg.setAttribute('stroke-width', '2')
   svg.setAttribute('stroke-linecap', 'round')
   svg.setAttribute('stroke-linejoin', 'round')
-  svg.setAttribute('aria-hidden', 'true')
   svg.classList.add('ab-icon')
   svg.innerHTML = ICONS[name]
   return svg
@@ -161,12 +188,27 @@ interface PopupState {
   item: Item | null
   serverMode: ModeConfig | null
   loading: boolean
+  submitting: boolean
   submittingKey: string | null
   doneMessage: string | null
+  doneSub: string | null
   errorMsg: string | null
   hovered: boolean
   remainingMs: number
   refreshNonce: number
+  // 统一 Ask 交互状态（连问、键盘焦点、逐题 Note、异步超时暂停）
+  questions: AskQuestion[]
+  answers: AskAnswersMap
+  qIndex: number
+  focusedOptIndex: number
+  noteOpen: Record<string, boolean>
+  uploadingFiles: boolean
+  lightbox: { url: string; label: string } | null
+  nextPendingItem: Item | null
+  remainingPendingCount: number
+  timeoutPaused: boolean
+  autoDecideAtMs: number | null
+  timeoutTotalMs: number
 }
 
 function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): void {
@@ -175,12 +217,26 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     item: null,
     serverMode: null,
     loading: true,
+    submitting: false,
     submittingKey: null,
     doneMessage: null,
+    doneSub: null,
     errorMsg: null,
     hovered: false,
     remainingMs: NOTICE_AUTO_DISMISS_MS,
     refreshNonce: 0,
+    questions: [],
+    answers: {},
+    qIndex: 0,
+    focusedOptIndex: 0,
+    noteOpen: {},
+    uploadingFiles: false,
+    lightbox: null,
+    nextPendingItem: null,
+    remainingPendingCount: 0,
+    timeoutPaused: false,
+    autoDecideAtMs: null,
+    timeoutTotalMs: 0,
   }
 
   let openingMain = false
@@ -188,12 +244,18 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   let readySentKey: string | null = null
   let loadGeneration = 0
   let countdownTimer: number | null = null
+  let askTimeoutTimer: number | null = null
   let autoCloseTimer: number | null = null
   let readyTimer: number | null = null
+  let pauseRequestedForItemId: string | null = null
+  let keyboardNavActive = false
+  let lastPointerCoord: PointerCoord | null = null
 
-  // 倒计时条与提示文本引用（50ms 步进时只更新这两处节点，避免整树重建）
+  // 局部倒计时节点引用（高频刷新时不重建整棵 DOM）
   let progressFillEl: HTMLElement | null = null
   let countdownHintEl: HTMLElement | null = null
+  let askTimeoutTextEl: HTMLElement | null = null
+  let askTimeoutFillEl: HTMLElement | null = null
 
   const syncTheme = () => {
     const prefs = loadAppearanceSettings()
@@ -213,6 +275,13 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
   }
 
+  const clearAskTimeoutTimer = () => {
+    if (askTimeoutTimer !== null) {
+      window.clearInterval(askTimeoutTimer)
+      askTimeoutTimer = null
+    }
+  }
+
   const clearAutoClose = () => {
     if (autoCloseTimer !== null) {
       window.clearTimeout(autoCloseTimer)
@@ -229,24 +298,91 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
   const isTestAsk = (): boolean =>
     state.event?.kind === 'test' &&
-    state.event?.item_kind === 'ask' &&
+    state.event.item_kind === 'ask' &&
     (state.event.options?.length ?? 0) > 0
-
-  const isQuickReply = (): boolean => canQuickReplyAskInPopup(state.item) || isTestAsk()
 
   const isNoticeStyle = (): boolean =>
     state.event?.kind === 'notice' || (state.event?.kind === 'test' && !isTestAsk())
 
-  const currentOptions = () =>
-    isTestAsk() ? (state.event?.options ?? []) : (state.item?.ask?.options ?? [])
+  const isAskInteractive = (): boolean => canAnswerAskInPopup(state.item) || isTestAsk()
 
-  // dismissDesktopPopup 是幂等的 Hide 操作，绝不用永久性布尔锁死关闭按钮或 Esc
+  const activeQuestion = (): AskQuestion | null => {
+    if (state.questions.length === 0) {
+      return null
+    }
+    const idx = Math.max(0, Math.min(state.questions.length - 1, state.qIndex))
+    return state.questions[idx] ?? null
+  }
+
+  const currentOptions = (): AskOption[] => {
+    const q = activeQuestion()
+    if (q) {
+      return q.options ?? []
+    }
+    if (isTestAsk()) {
+      return state.event?.options ?? []
+    }
+    return []
+  }
+
+  const ensureAnswer = (qId: string) => {
+    if (!state.answers[qId]) {
+      state.answers[qId] = { selected: [], note: '', attachments: [] }
+    }
+    return state.answers[qId]
+  }
+
+  const handlePopupAttachFiles = async (fileList: FileList | File[]) => {
+    const q = activeQuestion()
+    if (!q || state.submitting || state.doneMessage || isTestAsk()) {
+      return
+    }
+    const files = Array.from(fileList).filter((f) => f && f.size > 0)
+    if (files.length === 0) {
+      return
+    }
+    pauseAskTimeoutIfNeeded()
+    state.uploadingFiles = true
+    state.errorMsg = null
+    state.noteOpen[q.id] = true
+    render()
+    try {
+      const ans = ensureAnswer(q.id)
+      for (const f of files) {
+        const fallbackName =
+          f.name ||
+          `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '')}`
+        const normalizedFile = f.name ? f : new File([f], fallbackName, { type: f.type })
+        const meta = await uploadBlobFile(normalizedFile)
+        ans.attachments = [...(ans.attachments ?? []), uploadedBlobToMediaAsset(meta, fallbackName)]
+      }
+    } catch (err: unknown) {
+      state.errorMsg = err instanceof Error ? err.message : '上传附件失败'
+    } finally {
+      state.uploadingFiles = false
+      render()
+    }
+  }
+
+  const pauseAskTimeoutIfNeeded = () => {
+    if (state.timeoutPaused || !state.autoDecideAtMs) {
+      return
+    }
+    state.timeoutPaused = true
+    clearAskTimeoutTimer()
+    updateAskTimeoutDOM()
+    const itemId = state.item?.id
+    if (itemId && pauseRequestedForItemId !== itemId) {
+      pauseRequestedForItemId = itemId
+      void pauseItemTimeout(itemId).catch(() => undefined)
+    }
+  }
+
   const handleDismiss = () => {
     clearCountdown()
+    clearAskTimeoutTimer()
     clearAutoClose()
-    void dismissDesktopPopup().catch(() => {
-      window.close()
-    })
+    void dismissDesktopPopup().catch(() => undefined)
   }
 
   const handleOpenMain = (itemId?: string) => {
@@ -255,8 +391,19 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
     openingMain = true
     clearCountdown()
+    clearAskTimeoutTimer()
     clearAutoClose()
-    void openDesktopMainWindow(itemId)
+
+    const savePromise =
+      itemId && state.item && canAnswerAskInPopup(state.item) && !state.doneMessage
+        ? saveItemDraft(
+            itemId,
+            buildAskDraftPayload(state.questions, state.answers, state.qIndex),
+          ).catch(() => undefined)
+        : Promise.resolve(undefined)
+
+    void savePromise
+      .then(() => openDesktopMainWindow(itemId))
       .catch(() => undefined)
       .finally(() => {
         openingMain = false
@@ -291,8 +438,120 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }, NOTICE_TICK_MS)
   }
 
+  const updateAskTimeoutDOM = () => {
+    if (!askTimeoutTextEl || !askTimeoutFillEl) {
+      return
+    }
+    if (state.timeoutPaused) {
+      askTimeoutTextEl.textContent = '已由人工接管，倒计时已取消（绝不抢答）'
+      askTimeoutFillEl.classList.add('ab-timeout-fill--paused')
+      return
+    }
+    if (!state.autoDecideAtMs) {
+      return
+    }
+    const leftMs = Math.max(0, state.autoDecideAtMs - Date.now())
+    const total = Math.max(1000, state.timeoutTotalMs || leftMs || 1000)
+    const pct = Math.max(0, Math.min(100, (leftMs / total) * 100))
+    askTimeoutFillEl.style.width = `${pct}%`
+    askTimeoutTextEl.textContent = `异步等待 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`
+  }
+
+  const syncAskTimeoutTimer = () => {
+    clearAskTimeoutTimer()
+    if (
+      state.loading ||
+      state.doneMessage ||
+      state.timeoutPaused ||
+      !state.autoDecideAtMs ||
+      !isAskInteractive()
+    ) {
+      return
+    }
+    updateAskTimeoutDOM()
+    askTimeoutTimer = window.setInterval(() => {
+      if (state.timeoutPaused || !state.autoDecideAtMs || state.doneMessage) {
+        clearAskTimeoutTimer()
+        return
+      }
+      updateAskTimeoutDOM()
+      if (Date.now() >= state.autoDecideAtMs + 600 && state.item) {
+        clearAskTimeoutTimer()
+        // 服务端倒计时到期后重新拉取条目状态确认是否已自动放行
+        void fetchItem(state.item.id)
+          .then((latest) => {
+            if (latest.status !== 'pending') {
+              state.item = latest
+              state.doneMessage =
+                latest.status === 'timeout_auto'
+                  ? '已超时按推荐项自动放行'
+                  : `该条目已处理（${latest.status}）`
+              state.doneSub = 'Agent 已收到结构化回执并继续执行'
+              render()
+              clearAutoClose()
+              autoCloseTimer = window.setTimeout(handleDismiss, 2000)
+            }
+          })
+          .catch(() => undefined)
+      }
+    }, ASK_TIMEOUT_TICK_MS)
+  }
+
+  // 离屏实测当前弹窗（多题连问时遍历所有题目取最大高度）的理想宽高，
+  // 赶在桌面壳 Show() 之前上报，确保既完整舒展不截字、又在切题时尺寸恒定零抖动。
+  const measurePreferredPopupSize = (): { width: number; height: number } => {
+    const noticeMode = isNoticeStyle()
+    const fontScale = loadAppearanceSettings().fontScale
+    const targetW = noticeMode
+      ? 400
+      : computePreferredPopupWidth(state.questions, state.item, fontScale)
+
+    const host = document.createElement('div')
+    host.style.position = 'fixed'
+    host.style.left = '-99999px'
+    host.style.top = '0'
+    host.style.visibility = 'hidden'
+    host.style.pointerEvents = 'none'
+    host.style.width = `${targetW}px`
+    document.body.appendChild(host)
+
+    let maxH = noticeMode ? 196 : 320
+    const savedQIndex = state.qIndex
+    try {
+      const count = !noticeMode && isAskInteractive() && state.questions.length > 0
+        ? state.questions.length
+        : 1
+      for (let i = 0; i < count; i++) {
+        if (count > 1) {
+          state.qIndex = i
+        }
+        const sample = buildPopupShell(true)
+        sample.classList.add('ab-popup-shell--measure')
+        sample.style.width = `${targetW}px`
+        host.replaceChildren(sample)
+        const h = Math.ceil(sample.getBoundingClientRect().height)
+        if (h > maxH) {
+          maxH = h
+        }
+      }
+    } finally {
+      state.qIndex = savedQIndex
+      host.remove()
+    }
+
+    // 预留少量呼吸余量（展开单行 Note 或边框像素舍入不至于突然出滚动条），并受桌面壳上限兜底
+    const extraPad = noticeMode ? 8 : 20
+    const maxCap = noticeMode ? 320 : 720
+    const minCap = noticeMode ? 160 : 260
+    return {
+      width: targetW,
+      height: Math.max(minCap, Math.min(maxCap, maxH + extraPad)),
+    }
+  }
+
   // Windows WebView2 隐藏状态下 Chromium 会暂停 requestAnimationFrame；
-  // 改为同步强制布局 + 20ms setTimeout 回调 /_desktop/api/popup/ready，避免白等 1.2s 兜底超时。
+  // 改为同步强制布局 + 20ms setTimeout 回调 /_desktop/api/popup/ready（附带实测最大题目尺寸），
+  // 避免白等 1.2s 兜底超时，同时让窗口露面即精准居中与自适应大小。
   const scheduleReadyNotify = () => {
     if (state.loading) {
       return
@@ -303,67 +562,185 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
     clearReadyTimer()
     const eventId = state.event?.id
+    const size = measurePreferredPopupSize()
     void root.offsetHeight
     readyTimer = window.setTimeout(() => {
       readyTimer = null
       readySentKey = readyKey
-      void notifyDesktopPopupReady(eventId)
+      void notifyDesktopPopupReady(eventId, size)
     }, 20)
   }
 
-  const handleQuickAnswer = async (optionKey: string, optionLabel: string) => {
-    if (state.submittingKey || state.doneMessage) {
+  const submitAskPayload = async (
+    decision: Exclude<ItemStatus, 'pending'>,
+    doneLabel: string,
+    doneSub: string,
+    extraComment?: string,
+  ) => {
+    if (state.submitting || state.doneMessage) {
       return
     }
+    clearAskTimeoutTimer()
     if (isTestAsk()) {
-      state.submittingKey = optionKey
+      state.submitting = true
       playSoundCue('step', loadSoundSettings(), state.serverMode?.sounds)
-      state.doneMessage = `测试回执预览：已选择「${optionLabel}」`
+      state.doneMessage = doneLabel
+      state.doneSub = '弹窗测试交互正常，约 2 秒后自动收起'
       render()
       clearAutoClose()
-      autoCloseTimer = window.setTimeout(() => {
-        handleDismiss()
-      }, TEST_ASK_DONE_CLOSE_MS)
+      autoCloseTimer = window.setTimeout(handleDismiss, TEST_ASK_DONE_CLOSE_MS)
       return
     }
     if (!state.item) {
       return
     }
-    state.submittingKey = optionKey
+    state.submitting = true
     state.errorMsg = null
     render()
     try {
-      await submitFeedback(state.item.id, {
-        decision: 'answered',
-        answered_by: 'human',
-        selected_options: [optionKey],
-      })
+      const submittedId = state.item.id
+      const fb = buildAskFeedbackPayload(state.questions, state.answers, decision, extraComment)
+      await submitFeedback(submittedId, fb)
       playSoundCue('step', loadSoundSettings(), state.serverMode?.sounds)
-      state.doneMessage = `已回复「${optionLabel}」`
+
+      // 顺手查询是否还有其他待审条目：若有则在完成卡展示「继续下一条 (Enter)」，方便弹窗连审
+      const pendingList = await fetchItems('pending').catch(() => [] as Item[])
+      const remaining = pendingList.filter((it) => it.id !== submittedId && it.status === 'pending')
+      const nextItem = remaining.find((it) => it.kind === 'ask') ?? remaining[0] ?? null
+
+      state.nextPendingItem = nextItem
+      state.remainingPendingCount = remaining.length
+      state.doneMessage = doneLabel
+      state.doneSub = nextItem
+        ? `还有 ${remaining.length} 条待办 · 按 Enter 或点击继续弹窗处理下一条`
+        : doneSub
+      state.submitting = false
+      state.submittingKey = null
       render()
       clearAutoClose()
-      autoCloseTimer = window.setTimeout(() => {
-        handleDismiss()
-      }, ITEM_ASK_DONE_CLOSE_MS)
+      if (!nextItem) {
+        autoCloseTimer = window.setTimeout(handleDismiss, ITEM_ASK_DONE_CLOSE_MS)
+      }
     } catch (err: unknown) {
       state.errorMsg = err instanceof Error ? err.message : '提交回执失败'
+      state.submitting = false
       state.submittingKey = null
       render()
     }
   }
 
-  const render = () => {
-    progressFillEl = null
-    countdownHintEl = null
+  const handleOptionActivate = async (opt: AskOption, idx: number) => {
+    if (state.submitting || state.doneMessage) {
+      return
+    }
+    const q = activeQuestion()
+    if (!q) {
+      return
+    }
+    pauseAskTimeoutIfNeeded()
+    state.focusedOptIndex = idx
+    const ans = ensureAnswer(q.id)
+
+    if (q.multi_select) {
+      if (ans.selected.includes(opt.key)) {
+        ans.selected = ans.selected.filter((k) => k !== opt.key)
+      } else {
+        ans.selected = [...ans.selected, opt.key]
+      }
+      render()
+      return
+    }
+
+    ans.selected = [opt.key]
+    const isSingleQuestion = state.questions.length === 1
+    const isEditingNote =
+      Boolean(state.noteOpen[q.id]) ||
+      ans.note.trim().length > 0 ||
+      (ans.attachments?.length ?? 0) > 0
+    const isMixedAccept = Boolean(
+      q.compare ||
+        (q.attachments && q.attachments.length > 0) ||
+        state.item?.ask?.compare ||
+        (state.item?.ask?.attachments && state.item.ask.attachments.length > 0),
+    )
+
+    // 单题单选且未展开 Note、非混合多产物验收：选中即秒回（对齐 Claude Code 手感）
+    if (isSingleQuestion && !isEditingNote && !isMixedAccept) {
+      state.submittingKey = opt.key
+      await submitAskPayload(
+        'answered',
+        isTestAsk() ? `测试回执预览：已选择「${opt.label}」` : `已回复「${opt.label}」`,
+        '回执已送达，Agent 将继续执行',
+      )
+      return
+    }
+
+    // 多题连问：非最后一题且未展开 Note 时自动平滑推进到下一题
+    if (!isSingleQuestion && !isEditingNote && state.qIndex < state.questions.length - 1) {
+      state.qIndex += 1
+      state.focusedOptIndex = 0
+      render()
+      return
+    }
+
+    render()
+  }
+
+  const handleDiscuss = async () => {
+    pauseAskTimeoutIfNeeded()
+    const q = activeQuestion()
+    const curNote = q ? ensureAnswer(q.id).note.trim() : ''
+    await submitAskPayload(
+      'discuss',
+      '已退回聊天讨论',
+      '已通知 Agent 暂停动工，回到对话窗口澄清',
+      curNote || '当前选项不太合适或理解有偏差，先暂停执行，回到聊天窗口讨论清楚',
+    )
+  }
+
+  const jumpQuestion = (idx: number) => {
+    if (idx < 0 || idx >= state.questions.length) {
+      return
+    }
+    pauseAskTimeoutIfNeeded()
+    state.qIndex = idx
+    state.focusedOptIndex = 0
+    render()
+  }
+
+  const toggleNoteForCurrent = () => {
+    const q = activeQuestion()
+    if (!q) {
+      return
+    }
+    pauseAskTimeoutIfNeeded()
+    state.noteOpen[q.id] = !state.noteOpen[q.id]
+    render()
+    if (state.noteOpen[q.id]) {
+      window.setTimeout(() => {
+        const area = root.querySelector<HTMLTextAreaElement>('.ab-note-input')
+        area?.focus()
+      }, 15)
+    }
+  }
+
+  const buildPopupShell = (measuring = false): HTMLElement => {
+    if (!measuring) {
+      progressFillEl = null
+      countdownHintEl = null
+      askTimeoutTextEl = null
+      askTimeoutFillEl = null
+    }
 
     const noticeMode = isNoticeStyle()
     const testAsk = isTestAsk()
-    const quickReply = isQuickReply()
+    const askMode = isAskInteractive()
+    const q = activeQuestion()
     const options = currentOptions()
     const levelInfo = levelStyle(state.event?.level)
     const topStripeColor = noticeMode
       ? levelInfo.stripe
-      : state.event?.priority === 'urgent'
+      : state.item?.require_human || state.event?.priority === 'urgent'
         ? 'var(--ab-negative)'
         : 'var(--ab-accent)'
 
@@ -378,7 +755,21 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       ? (state.event?.url?.trim() ?? '')
       : ''
 
-    const shell = el('div', 'ab-popup-shell')
+    const shell = el('div', keyboardNavActive ? 'ab-popup-shell ab-kbd-nav' : 'ab-popup-shell')
+    shell.addEventListener('mousemove', (ev: MouseEvent) => {
+      const next: PointerCoord = { x: ev.clientX, y: ev.clientY }
+      if (!lastPointerCoord) {
+        lastPointerCoord = next
+        return
+      }
+      if (hasRealPointerMove(lastPointerCoord, next)) {
+        lastPointerCoord = next
+        if (keyboardNavActive) {
+          keyboardNavActive = false
+          shell.classList.remove('ab-kbd-nav')
+        }
+      }
+    })
     shell.addEventListener('mouseenter', () => {
       state.hovered = true
       clearCountdown()
@@ -395,7 +786,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     stripe.style.background = topStripeColor
     shell.appendChild(stripe)
 
-    // 顶部栏：类型标签 + 项目名 + 关闭按钮（支持按住顶栏空白区原生拖动浮窗位置）
+    // 顶部栏：类型标签 + 项目名 + 关闭按钮（按住空白区原生拖拽窗口位置）
     const header = el('div', 'ab-popup-header')
     header.title = '按住拖动弹窗位置'
     header.addEventListener('mousedown', (e: MouseEvent) => {
@@ -438,7 +829,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       tags.appendChild(el('span', 'ab-project-badge ab-mono', project))
     }
 
-    if (!noticeMode && (state.item?.priority === 'urgent' || state.event?.priority === 'urgent')) {
+    if (!noticeMode && state.item?.require_human) {
+      tags.appendChild(el('span', 'ab-pill-urgent', '需真人拍板'))
+    } else if (!noticeMode && (state.item?.priority === 'urgent' || state.event?.priority === 'urgent')) {
       tags.appendChild(el('span', 'ab-pill-urgent', '紧急'))
     }
 
@@ -465,56 +858,349 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       doneBox.appendChild(doneIcon)
       doneBox.appendChild(el('div', 'ab-popup-done-title', state.doneMessage))
       doneBox.appendChild(
-        el(
-          'div',
-          'ab-popup-done-sub',
-          testAsk ? '弹窗测试交互正常，约 2 秒后自动收起' : '回执已送达，Agent 将继续执行',
-        ),
+        el('div', 'ab-popup-done-sub', state.doneSub || '回执已送达，Agent 将继续执行'),
       )
-      const doneCloseBtn = el('button', 'ab-btn ab-btn-ghost ab-popup-done-action', '立即关闭')
+      const doneActions = el('div', 'ab-footer-actions ab-popup-done-action')
+      if (state.nextPendingItem) {
+        const nextTarget = state.nextPendingItem
+        const nextBtn = el(
+          'button',
+          'ab-btn ab-btn-primary',
+          `继续下一条 (${state.remainingPendingCount}) · Enter`,
+        )
+        nextBtn.type = 'button'
+        nextBtn.addEventListener('click', () => {
+          void openDesktopItemPopup(nextTarget)
+        })
+        doneActions.appendChild(nextBtn)
+      }
+      const doneCloseBtn = el('button', 'ab-btn ab-btn-ghost', '立即关闭')
       doneCloseBtn.type = 'button'
       doneCloseBtn.addEventListener('click', handleDismiss)
-      doneBox.appendChild(doneCloseBtn)
+      doneActions.appendChild(doneCloseBtn)
+      doneBox.appendChild(doneActions)
       bodyWrap.appendChild(doneBox)
     } else {
       const content = el('div', 'ab-popup-content')
-      content.appendChild(el('h2', 'ab-popup-title', title))
 
-      if (body) {
+      // 多题连问顶部题签进度条
+      if (askMode && state.questions.length > 1) {
+        const chips = el('div', 'ab-q-chips')
+        state.questions.forEach((itemQ, idx) => {
+          const done = isQuestionAnswered(state.answers[itemQ.id])
+          const cls = [
+            'ab-q-chip',
+            idx === state.qIndex ? 'ab-q-chip--active' : '',
+            done ? 'ab-q-chip--done' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+          const chip = el('button', cls)
+          chip.type = 'button'
+          if (done) {
+            chip.appendChild(el('span', 'ab-q-chip-check', '✓'))
+          }
+          chip.appendChild(document.createTextNode(`${idx + 1}. ${itemQ.header || itemQ.id}`))
+          chip.addEventListener('click', () => jumpQuestion(idx))
+          chips.appendChild(chip)
+        })
+        content.appendChild(chips)
+      }
+
+      const displayTitle = askMode && q && state.questions.length > 1 ? q.question : title
+      content.appendChild(el('h2', 'ab-popup-title', displayTitle))
+
+      if (body && (!askMode || state.qIndex === 0)) {
         content.appendChild(
-          el('p', quickReply ? 'ab-popup-desc' : 'ab-popup-desc ab-popup-desc--tall', body),
+          el('p', askMode ? 'ab-popup-desc' : 'ab-popup-desc ab-popup-desc--tall', body),
         )
       }
 
-      if (quickReply) {
-        const optList = el('div', 'ab-options')
-        options.forEach((opt, idx) => {
-          const busy = state.submittingKey === opt.key
-          const btn = el(
-            'button',
-            opt.recommended ? 'ab-opt-btn ab-opt-btn--recommended' : 'ab-opt-btn',
-          )
-          btn.type = 'button'
-          btn.disabled = Boolean(state.submittingKey)
-          btn.addEventListener('click', () => {
-            void handleQuickAnswer(opt.key, opt.label)
+      // 异构富媒体轻量预览条（聚焦选项缩略图或对比/混合附件提示，点主窗展开保草稿）
+      if (askMode && q && state.item) {
+        const focusedOpt = options[state.focusedOptIndex] ?? options[0]
+        const focusedPreviews = getEffectiveOptionPreviews(focusedOpt)
+        const hasMedia = questionHasRichMedia(
+          q,
+          state.item.ask?.attachments,
+          state.item.ask?.compare,
+        )
+        if (hasMedia) {
+          const strip = el('div', 'ab-media-strip')
+          const left = el('div', 'ab-media-strip-left')
+          const thumbAsset =
+            focusedPreviews[0] ??
+            q.compare?.after ??
+            q.compare?.before ??
+            state.item.ask?.compare?.after ??
+            state.item.ask?.compare?.before ??
+            q.attachments?.[0] ??
+            state.item.ask?.attachments?.[0]
+          if (thumbAsset && thumbAsset.kind === 'image') {
+            const url = resolveMediaAssetUrl(state.item.id, thumbAsset)
+            if (url) {
+              const img = el('img', 'ab-media-thumb')
+              img.src = url
+              img.alt = thumbAsset.label || '预览图'
+              left.appendChild(img)
+            }
+          }
+          const badgeKind = thumbAsset ? mediaKindBadgeLabel(thumbAsset.kind) : '富媒体'
+          const labelText = thumbAsset?.label
+            ? `${badgeKind} · ${thumbAsset.label}`
+            : '含对比图 / HTML 原型 / 混合产物'
+          left.appendChild(el('span', 'ab-media-meta', labelText))
+          strip.appendChild(left)
+
+          const expandBtn = el('button', 'ab-btn-link', '大图对比 ↗')
+          expandBtn.type = 'button'
+          expandBtn.addEventListener('click', () => handleOpenMain(targetItemId))
+          strip.appendChild(expandBtn)
+          content.appendChild(strip)
+        }
+      }
+
+      if (askMode && q) {
+        const ans = ensureAnswer(q.id)
+        if (options.length > 0) {
+          const optList = el('div', 'ab-options')
+          options.forEach((opt, idx) => {
+            const busy = state.submittingKey === opt.key
+            const picked = ans.selected.includes(opt.key)
+            const focused = idx === state.focusedOptIndex
+            const cls = [
+              'ab-opt-btn',
+              opt.recommended && !picked ? 'ab-opt-btn--recommended' : '',
+              picked ? 'ab-opt-btn--selected' : '',
+              focused ? 'ab-opt-btn--focused' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')
+            const btn = el('button', cls)
+            btn.type = 'button'
+            btn.disabled = state.submitting
+            btn.addEventListener('mousemove', (ev: MouseEvent) => {
+              const next: PointerCoord = { x: ev.clientX, y: ev.clientY }
+              if (!lastPointerCoord) {
+                lastPointerCoord = next
+                return
+              }
+              if (!hasRealPointerMove(lastPointerCoord, next)) {
+                return
+              }
+              lastPointerCoord = next
+              if (keyboardNavActive) {
+                keyboardNavActive = false
+                shell.classList.remove('ab-kbd-nav')
+              }
+              if (state.focusedOptIndex !== idx) {
+                state.focusedOptIndex = idx
+                render()
+              }
+            })
+            btn.addEventListener('click', () => {
+              void handleOptionActivate(opt, idx)
+            })
+
+            const kbdText = q.multi_select && picked ? '✓' : String(idx + 1)
+            btn.appendChild(el('kbd', 'ab-kbd ab-mono', kbdText))
+
+            const mainCol = el('div', 'ab-opt-main')
+            const topRow = el('div', 'ab-opt-top')
+            topRow.appendChild(el('span', 'ab-opt-label', opt.label))
+            const previews = getEffectiveOptionPreviews(opt)
+            if (previews.length > 0) {
+              topRow.appendChild(
+                el('span', 'ab-opt-kind', mediaKindBadgeLabel(previews[0].kind)),
+              )
+            }
+            if (opt.recommended) {
+              const rec = el('span', 'ab-opt-rec')
+              rec.appendChild(createIcon('sparkles', 10))
+              rec.appendChild(document.createTextNode('推荐'))
+              topRow.appendChild(rec)
+            }
+            if (busy) {
+              topRow.appendChild(el('span', 'ab-opt-busy', '提交中…'))
+            } else if (focused) {
+              topRow.appendChild(
+                el('span', 'ab-opt-hint ab-mono', q.multi_select ? 'Space' : 'Enter'),
+              )
+            }
+            mainCol.appendChild(topRow)
+            if (opt.desc) {
+              mainCol.appendChild(el('div', 'ab-opt-desc', opt.desc))
+            }
+            btn.appendChild(mainCol)
+            optList.appendChild(btn)
           })
+          content.appendChild(optList)
+        }
 
-          btn.appendChild(el('kbd', 'ab-kbd ab-mono', String(idx + 1)))
-          btn.appendChild(el('span', 'ab-opt-label', opt.label))
+        // 逐题 Note 备注（默认折叠，按 N 或点击展开；支持 Ctrl+V 粘贴截图与上传图片/文件）
+        if (q.allow_free_text !== false) {
+          const noteWrap = el('div', 'ab-note-wrap')
+          const atts = ans.attachments ?? []
+          const showArea =
+            options.length === 0 ||
+            Boolean(state.noteOpen[q.id]) ||
+            ans.note.trim().length > 0 ||
+            atts.length > 0
+          if (!showArea) {
+            const toggleRow = el('div', 'ab-note-actions-row')
+            const toggleBtn = el(
+              'button',
+              'ab-note-toggle',
+              '+ 给本题加 Note 备注 / 贴图（N）',
+            )
+            toggleBtn.type = 'button'
+            toggleBtn.addEventListener('click', toggleNoteForCurrent)
+            toggleRow.appendChild(toggleBtn)
+            noteWrap.appendChild(toggleRow)
+          } else {
+            if (!testAsk) {
+              const tools = el('div', 'ab-note-actions-row')
+              const fileInput = el('input')
+              fileInput.type = 'file'
+              fileInput.multiple = true
+              fileInput.style.display = 'none'
+              fileInput.addEventListener('change', () => {
+                if (fileInput.files?.length) {
+                  void handlePopupAttachFiles(fileInput.files)
+                }
+                fileInput.value = ''
+              })
+              const attachBtn = el(
+                'button',
+                'ab-note-toggle',
+                state.uploadingFiles ? '正在上传…' : '+ 添加图片/文件（支持 Ctrl+V 贴图）',
+              )
+              attachBtn.type = 'button'
+              attachBtn.disabled = state.uploadingFiles
+              attachBtn.addEventListener('click', () => fileInput.click())
+              tools.appendChild(fileInput)
+              tools.appendChild(attachBtn)
+              noteWrap.appendChild(tools)
+            }
+            const area = el('textarea', 'ab-note-input')
+            area.value = ans.note
+            area.placeholder = buildNotePlaceholder(q, ans)
+            area.addEventListener('input', () => {
+              pauseAskTimeoutIfNeeded()
+              ensureAnswer(q.id).note = area.value
+            })
+            area.addEventListener('paste', (ev: ClipboardEvent) => {
+              const pasted = ev.clipboardData?.files
+              if (pasted && pasted.length > 0) {
+                ev.preventDefault()
+                void handlePopupAttachFiles(pasted)
+              }
+            })
+            area.addEventListener('keydown', (ev: KeyboardEvent) => {
+              if (ev.key === 'Escape') {
+                ev.preventDefault()
+                ev.stopPropagation()
+                area.blur()
+                return
+              }
+              if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+                ev.preventDefault()
+                ev.stopPropagation()
+                void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+              }
+            })
+            noteWrap.appendChild(area)
 
-          if (opt.recommended) {
-            const rec = el('span', 'ab-opt-rec')
-            rec.appendChild(createIcon('sparkles', 10))
-            rec.appendChild(document.createTextNode('推荐'))
-            btn.appendChild(rec)
+            if (atts.length > 0 && state.item) {
+              const attList = el('div', 'ab-note-atts')
+              atts.forEach((att, attIdx) => {
+                const chip = el('div', 'ab-note-att-chip')
+                const url = resolveMediaAssetUrl(state.item!.id, att)
+                const isImg = (att.kind ?? '').toLowerCase() === 'image'
+                if (isImg && url) {
+                  const thumbBtn = el('button', 'ab-note-att-preview-btn')
+                  thumbBtn.type = 'button'
+                  thumbBtn.title = '点击放大预览图片'
+                  const thumb = el('img', 'ab-note-att-thumb')
+                  thumb.src = url
+                  thumb.alt = att.label || '附件图片'
+                  thumbBtn.appendChild(thumb)
+                  thumbBtn.addEventListener('click', () => {
+                    state.lightbox = { url, label: att.label || '附件图片' }
+                    render()
+                  })
+                  chip.appendChild(thumbBtn)
+                }
+                const nameNode = el(
+                  isImg && url ? 'button' : 'span',
+                  'ab-note-att-name',
+                  att.label || att.ref || '附件',
+                )
+                if (isImg && url && nameNode instanceof HTMLButtonElement) {
+                  nameNode.type = 'button'
+                  nameNode.title = '点击放大预览图片'
+                  nameNode.addEventListener('click', () => {
+                    state.lightbox = { url, label: att.label || '附件图片' }
+                    render()
+                  })
+                }
+                chip.appendChild(nameNode)
+                const rmBtn = el('button', 'ab-note-att-rm', '×')
+                rmBtn.type = 'button'
+                rmBtn.title = '移除附件'
+                rmBtn.addEventListener('click', () => {
+                  pauseAskTimeoutIfNeeded()
+                  ensureAnswer(q.id).attachments = (ensureAnswer(q.id).attachments ?? []).filter(
+                    (_, i) => i !== attIdx,
+                  )
+                  render()
+                })
+                chip.appendChild(rmBtn)
+                attList.appendChild(chip)
+              })
+              noteWrap.appendChild(attList)
+            }
           }
-          if (busy) {
-            btn.appendChild(el('span', 'ab-opt-busy', '提交中…'))
+          content.appendChild(noteWrap)
+        }
+
+        // 服务端异步超时倒计时栏
+        if (state.autoDecideAtMs && !state.item?.require_human) {
+          const bar = el('div', 'ab-timeout-bar')
+          const row = el('div', 'ab-timeout-row')
+          const leftMs = Math.max(0, state.autoDecideAtMs - Date.now())
+          const text = el(
+            'span',
+            undefined,
+            state.timeoutPaused
+              ? '已由人工接管，倒计时已取消（绝不抢答）'
+              : `异步等待 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`,
+          )
+          if (!measuring) {
+            askTimeoutTextEl = text
           }
-          optList.appendChild(btn)
-        })
-        content.appendChild(optList)
+          row.appendChild(text)
+          if (!state.timeoutPaused) {
+            const pauseBtn = el('button', 'ab-btn-link', '暂停 (P)')
+            pauseBtn.type = 'button'
+            pauseBtn.addEventListener('click', pauseAskTimeoutIfNeeded)
+            row.appendChild(pauseBtn)
+          }
+          bar.appendChild(row)
+          const track = el('div', 'ab-timeout-track')
+          const fill = el(
+            'div',
+            state.timeoutPaused ? 'ab-timeout-fill ab-timeout-fill--paused' : 'ab-timeout-fill',
+          )
+          const total = Math.max(1000, state.timeoutTotalMs || leftMs || 1000)
+          fill.style.width = `${Math.max(0, Math.min(100, (leftMs / total) * 100))}%`
+          if (!measuring) {
+            askTimeoutFillEl = fill
+          }
+          track.appendChild(fill)
+          bar.appendChild(track)
+          content.appendChild(bar)
+        }
       }
 
       if (!noticeMode && state.item && state.item.status !== 'pending') {
@@ -539,7 +1225,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             ? '已暂停倒计时'
             : `${Math.ceil(state.remainingMs / 1000)}s 后自动收起`,
         )
-        countdownHintEl = hint
+        if (!measuring) {
+          countdownHintEl = hint
+        }
         footer.appendChild(hint)
 
         const actions = el('div', 'ab-footer-actions')
@@ -572,23 +1260,64 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         okBtn.addEventListener('click', handleDismiss)
         actions.appendChild(okBtn)
         footer.appendChild(actions)
-      } else if (quickReply) {
-        if (testAsk) {
-          footer.appendChild(
-            el('span', 'ab-footer-hint', `点击选项或按数字键 1–${options.length} 预览快答`),
-          )
+      } else if (askMode && q) {
+        const leftActions = el('div', 'ab-footer-actions')
+        if (!testAsk) {
+          const discussBtn = el('button', 'ab-btn ab-btn-ghost', '回对话聊聊 (C)')
+          discussBtn.type = 'button'
+          discussBtn.title = '选项都不满意或前提理解偏了？暂停动工，回聊天窗口讨论'
+          discussBtn.addEventListener('click', () => void handleDiscuss())
+          leftActions.appendChild(discussBtn)
         } else {
-          const openBtn = el('button', 'ab-btn-link')
-          openBtn.type = 'button'
-          openBtn.appendChild(createIcon('externalLink', 12))
-          openBtn.appendChild(el('span', undefined, '主窗展开（可写批注）'))
-          openBtn.addEventListener('click', () => handleOpenMain(targetItemId))
-          footer.appendChild(openBtn)
+          leftActions.appendChild(
+            el('span', 'ab-footer-hint', '↑/↓ 切换 · Enter 确认 · 1–4 直选'),
+          )
         }
-        const laterBtn = el('button', 'ab-btn ab-btn-ghost', testAsk ? '关闭预览' : '稍后')
-        laterBtn.type = 'button'
-        laterBtn.addEventListener('click', handleDismiss)
-        footer.appendChild(laterBtn)
+        footer.appendChild(leftActions)
+
+        const rightActions = el('div', 'ab-footer-actions')
+        if (!testAsk) {
+          const openBtn = el('button', 'ab-btn-link', '主窗 ↗')
+          openBtn.type = 'button'
+          openBtn.title = '保留已答草稿并在主窗展开'
+          openBtn.addEventListener('click', () => handleOpenMain(targetItemId))
+          rightActions.appendChild(openBtn)
+        }
+
+        const answeredCnt = countAnsweredQuestions(state.questions, state.answers)
+        const needsExplicitSubmit =
+          state.questions.length > 1 ||
+          Boolean(q.multi_select) ||
+          options.length === 0 ||
+          Boolean(state.noteOpen[q.id]) ||
+          ensureAnswer(q.id).note.trim().length > 0 ||
+          (ensureAnswer(q.id).attachments?.length ?? 0) > 0 ||
+          Boolean(
+            q.compare ||
+              (q.attachments && q.attachments.length > 0) ||
+              state.item?.ask?.compare ||
+              (state.item?.ask?.attachments && state.item.ask.attachments.length > 0),
+          )
+
+        if (needsExplicitSubmit) {
+          const submitLabel =
+            state.questions.length > 1
+              ? `提交全部 (${answeredCnt}/${state.questions.length})`
+              : '提交回复'
+          const submitBtn = el('button', 'ab-btn ab-btn-primary', submitLabel)
+          submitBtn.type = 'button'
+          submitBtn.disabled = state.submitting || answeredCnt === 0
+          submitBtn.addEventListener('click', () => {
+            void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+          })
+          rightActions.appendChild(submitBtn)
+        } else {
+          const laterBtn = el('button', 'ab-btn ab-btn-ghost', testAsk ? '关闭预览' : '稍后')
+          laterBtn.type = 'button'
+          laterBtn.addEventListener('click', handleDismiss)
+          rightActions.appendChild(laterBtn)
+        }
+        footer.appendChild(rightActions)
       } else {
         const laterBtn = el('button', 'ab-btn ab-btn-ghost', '稍后')
         laterBtn.type = 'button'
@@ -617,12 +1346,100 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       fill.style.background = topStripeColor
       track.appendChild(fill)
       shell.appendChild(track)
-      progressFillEl = fill
+      if (!measuring) {
+        progressFillEl = fill
+      }
     }
 
+    // 弹窗内图片灯箱遮罩（不弹出系统浏览器，按 Esc 或右上角按钮关闭）
+    if (!measuring && state.lightbox) {
+      const overlay = el('div', 'ab-lightbox-overlay')
+      const head = el('div', 'ab-lightbox-head')
+      head.appendChild(el('span', 'ab-lightbox-title', state.lightbox.label))
+      const closeLb = el('button', 'ab-close-btn')
+      closeLb.type = 'button'
+      closeLb.title = '关闭预览（Esc）'
+      closeLb.appendChild(createIcon('x', 14))
+      closeLb.addEventListener('click', () => {
+        state.lightbox = null
+        render()
+      })
+      head.appendChild(closeLb)
+      overlay.appendChild(head)
+      const imgWrap = el('div', 'ab-lightbox-body')
+      const fullImg = el('img', 'ab-lightbox-img')
+      fullImg.src = state.lightbox.url
+      fullImg.alt = state.lightbox.label
+      imgWrap.appendChild(fullImg)
+      overlay.appendChild(imgWrap)
+      shell.appendChild(overlay)
+    }
+
+    return shell
+  }
+
+  const render = () => {
+    const shell = buildPopupShell(false)
     root.replaceChildren(shell)
+    if (keyboardNavActive) {
+      const focusedBtn = shell.querySelector<HTMLElement>('.ab-opt-btn--focused')
+      focusedBtn?.scrollIntoView({ block: 'nearest' })
+    }
     syncCountdown()
+    syncAskTimeoutTimer()
     scheduleReadyNotify()
+  }
+
+  const initAskFromLoaded = (loadedItem: Item | null, ev: DesktopPopupEvent | null) => {
+    pauseRequestedForItemId = null
+    keyboardNavActive = false
+    lastPointerCoord = null
+    state.noteOpen = {}
+    state.focusedOptIndex = 0
+    if (loadedItem && loadedItem.kind === 'ask') {
+      const session = initAskSessionState(loadedItem)
+      state.questions = session.questions
+      state.answers = session.answers
+      state.qIndex = session.currentIndex
+      state.timeoutPaused = Boolean(loadedItem.ask?.timeout_paused)
+      const deadlineMs = loadedItem.ask?.auto_decide_at
+        ? Date.parse(loadedItem.ask.auto_decide_at)
+        : NaN
+      if (Number.isFinite(deadlineMs) && !loadedItem.require_human) {
+        state.autoDecideAtMs = deadlineMs
+        state.timeoutTotalMs = Math.max(
+          (loadedItem.ask?.timeout_seconds ?? 0) * 1000,
+          deadlineMs - Date.now(),
+        )
+      } else {
+        state.autoDecideAtMs = null
+        state.timeoutTotalMs = 0
+      }
+      return
+    }
+    if (ev?.kind === 'test' && ev.item_kind === 'ask' && ev.options?.length) {
+      state.questions = [
+        {
+          id: 'q1',
+          header: '测试提问',
+          question: ev.title || '测试提问',
+          options: ev.options,
+          allow_free_text: true,
+        },
+      ]
+      state.answers = { q1: { selected: [], note: '', attachments: [] } }
+      state.qIndex = 0
+      state.timeoutPaused = false
+      state.autoDecideAtMs = null
+      state.timeoutTotalMs = 0
+      return
+    }
+    state.questions = []
+    state.answers = {}
+    state.qIndex = 0
+    state.timeoutPaused = false
+    state.autoDecideAtMs = null
+    state.timeoutTotalMs = 0
   }
 
   const loadData = async () => {
@@ -631,6 +1448,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     state.loading = true
     state.errorMsg = null
     clearCountdown()
+    clearAskTimeoutTimer()
     render()
 
     try {
@@ -644,7 +1462,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       }
       state.serverMode = modeCfg
 
-      // 独立置顶弹窗也实时同步服务端用户偏好（外观主题与默认音量），同时保留本机静音开关
+      // 独立置顶弹窗实时同步服务端用户偏好（外观主题与默认音量），同时保留本机静音开关
       if (prefRec?.exists && prefRec.preferences) {
         if (prefRec.preferences.appearance) {
           const mergedAppearance = normalizeAppearanceSettings({
@@ -706,6 +1524,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         return
       }
 
+      initAskFromLoaded(loadedItem, effectiveEvent)
+
       // 弹窗出现即播放对应提示音，并通过 localStorage 与主窗跨窗去重避免重复响两声
       if (effectiveEvent) {
         const soundEventKey =
@@ -740,9 +1560,17 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   // 兼容可能的自定义刷新事件：清空全部临时状态并重新拉取
   window.addEventListener('agent-bench:popup-refresh', () => {
     openingMain = false
+    keyboardNavActive = false
+    lastPointerCoord = null
     clearAutoClose()
     clearReadyTimer()
+    clearAskTimeoutTimer()
     state.doneMessage = null
+    state.doneSub = null
+    state.nextPendingItem = null
+    state.remainingPendingCount = 0
+    state.lightbox = null
+    state.submitting = false
     state.submittingKey = null
     state.errorMsg = null
     state.hovered = false
@@ -751,24 +1579,154 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     void loadData()
   })
 
-  // 全局键盘支持：Esc 关闭浮窗；单选快答态下支持数字键 1..4 直接提交
+  // 全局键盘支持：完全对齐 Harness 肌肉记忆（↑/↓+Enter、Space 多选、1–9 直选、←/→ 切题、N 备注、C 回对话、P 暂停、Esc 关闭）
   window.addEventListener('keydown', (e: KeyboardEvent) => {
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
       return
     }
+    const target = e.target as HTMLElement | null
+    const inInput =
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+
+    if (inInput) {
+      return
+    }
+
     if (e.key === 'Escape') {
       e.preventDefault()
+      if (state.lightbox) {
+        state.lightbox = null
+        render()
+        return
+      }
       handleDismiss()
       return
     }
-    if (isQuickReply() && !state.submittingKey && !state.doneMessage) {
-      const opts = currentOptions()
-      const idx = resolveNumericShortcutIndex(e.key, opts.length)
-      if (idx >= 0) {
+
+    if (state.lightbox) {
+      return
+    }
+
+    if (state.doneMessage && state.nextPendingItem && e.key === 'Enter') {
+      e.preventDefault()
+      void openDesktopItemPopup(state.nextPendingItem)
+      return
+    }
+
+    if (!isAskInteractive() || state.submitting || state.doneMessage) {
+      return
+    }
+
+    const q = activeQuestion()
+    if (!q) {
+      return
+    }
+    const opts = currentOptions()
+
+    if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+      if (opts.length > 0) {
         e.preventDefault()
-        const opt = opts[idx]
-        void handleQuickAnswer(opt.key, opt.label)
+        pauseAskTimeoutIfNeeded()
+        keyboardNavActive = true
+        state.focusedOptIndex = stepOptionFocusIndex(state.focusedOptIndex, 1, opts.length)
+        render()
       }
+      return
+    }
+
+    if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+      if (opts.length > 0) {
+        e.preventDefault()
+        pauseAskTimeoutIfNeeded()
+        keyboardNavActive = true
+        state.focusedOptIndex = stepOptionFocusIndex(state.focusedOptIndex, -1, opts.length)
+        render()
+      }
+      return
+    }
+
+    if (e.key === 'ArrowLeft' && state.questions.length > 1) {
+      if (state.qIndex > 0) {
+        e.preventDefault()
+        keyboardNavActive = true
+        jumpQuestion(state.qIndex - 1)
+      }
+      return
+    }
+
+    if (e.key === 'ArrowRight' && state.questions.length > 1) {
+      if (state.qIndex < state.questions.length - 1) {
+        e.preventDefault()
+        keyboardNavActive = true
+        jumpQuestion(state.qIndex + 1)
+      }
+      return
+    }
+
+    if (e.key === ' ' && q.multi_select && opts.length > 0) {
+      e.preventDefault()
+      const targetOpt = opts[state.focusedOptIndex] ?? opts[0]
+      if (targetOpt) {
+        void handleOptionActivate(targetOpt, state.focusedOptIndex)
+      }
+      return
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (q.multi_select) {
+        if (state.qIndex < state.questions.length - 1) {
+          jumpQuestion(state.qIndex + 1)
+        } else if (countAnsweredQuestions(state.questions, state.answers) > 0) {
+          void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+        }
+        return
+      }
+      const targetOpt = opts[state.focusedOptIndex] ?? opts[0]
+      if (targetOpt) {
+        const ans = ensureAnswer(q.id)
+        // 多题最后一题已选好后再次按 Enter，直接提交全部
+        if (
+          state.questions.length > 1 &&
+          state.qIndex === state.questions.length - 1 &&
+          ans.selected.includes(targetOpt.key)
+        ) {
+          void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+        } else {
+          void handleOptionActivate(targetOpt, state.focusedOptIndex)
+        }
+      } else if (countAnsweredQuestions(state.questions, state.answers) > 0) {
+        void submitAskPayload('answered', '已提交答复', '回执已送达，Agent 将继续执行')
+      }
+      return
+    }
+
+    if (e.key.toLowerCase() === 'n') {
+      e.preventDefault()
+      toggleNoteForCurrent()
+      return
+    }
+
+    if (e.key.toLowerCase() === 'c' && !isTestAsk()) {
+      e.preventDefault()
+      void handleDiscuss()
+      return
+    }
+
+    if (e.key.toLowerCase() === 'p') {
+      e.preventDefault()
+      pauseAskTimeoutIfNeeded()
+      return
+    }
+
+    const idx = resolveNumericShortcutIndex(e.key, opts.length)
+    if (idx >= 0) {
+      e.preventDefault()
+      void handleOptionActivate(opts[idx], idx)
     }
   })
 

@@ -924,3 +924,74 @@ func TestPreferencesHTTPAPIAndSSE(t *testing.T) {
 	}
 }
 
+func TestRichAskPauseTimeoutDraftAndMCP(t *testing.T) {
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	srv := New(Options{Store: store, Version: "test"})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// 1. 通过 MCP 创建带连问与异步超时的 Ask 条目
+	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"agent_bench_ask","arguments":{"title":"架构确认","wait":false,"timeout_seconds":120,"on_timeout":"auto_recommended","questions":[{"id":"q1","header":"认证","question":"用哪种认证？","options":[{"key":"jwt","label":"JWT","recommended":true},{"key":"session","label":"Session"}]},{"id":"q2","header":"缓存","question":"是否开启缓存？","options":[{"key":"on","label":"开启","recommended":true},{"key":"off","label":"关闭"}]}]}}}`
+	mcpResp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(mcpBody))
+	if err != nil || mcpResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /mcp failed: err=%v resp=%v", err, mcpResp)
+	}
+	var rpcOut struct {
+		Result struct {
+			StructuredContent core.Item `json:"structuredContent"`
+			IsError           bool      `json:"isError"`
+		} `json:"result"`
+	}
+	_ = json.NewDecoder(mcpResp.Body).Decode(&rpcOut)
+	_ = mcpResp.Body.Close()
+	if rpcOut.Result.IsError || rpcOut.Result.StructuredContent.ID == "" {
+		t.Fatalf("unexpected MCP ask result: %+v", rpcOut)
+	}
+	itemID := rpcOut.Result.StructuredContent.ID
+	if rpcOut.Result.StructuredContent.Ask == nil || rpcOut.Result.StructuredContent.Ask.AutoDecideAt == nil {
+		t.Fatalf("expected AutoDecideAt set on MCP rich ask: %+v", rpcOut.Result.StructuredContent.Ask)
+	}
+
+	// 2. PUT /api/items/{id}/draft 保存弹窗草稿并自动暂停超时
+	draftReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/items/"+itemID+"/draft", strings.NewReader(`{"current_index":1,"answers":{"q1":{"selected":["jwt"],"note":"Access Token 15m"}}}`))
+	draftReq.Header.Set("Content-Type", "application/json")
+	draftResp, err := http.DefaultClient.Do(draftReq)
+	if err != nil || draftResp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /draft failed: err=%v resp=%v", err, draftResp)
+	}
+	var drafted core.Item
+	_ = json.NewDecoder(draftResp.Body).Decode(&drafted)
+	_ = draftResp.Body.Close()
+	if drafted.Draft == nil || drafted.Draft.CurrentIndex != 1 || drafted.Draft.Answers["q1"].Note != "Access Token 15m" {
+		t.Fatalf("unexpected draft response: %+v", drafted.Draft)
+	}
+	if !drafted.Ask.TimeoutPaused || drafted.Ask.AutoDecideAt != nil {
+		t.Fatalf("expected draft save to pause timeout, got %+v", drafted.Ask)
+	}
+
+	// 3. POST /api/items/{id}/pause-timeout 幂等返回 200
+	pauseResp, err := http.Post(ts.URL+"/api/items/"+itemID+"/pause-timeout", "application/json", strings.NewReader(`{}`))
+	if err != nil || pauseResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /pause-timeout failed: err=%v resp=%v", err, pauseResp)
+	}
+	_ = pauseResp.Body.Close()
+
+	// 4. 提交 discuss 终态回执（回到对话聊聊）
+	fbResp, err := http.Post(ts.URL+"/api/items/"+itemID+"/feedback", "application/json", strings.NewReader(`{"decision":"discuss","comment":"回对话聊一下前提"}`))
+	if err != nil || fbResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /feedback discuss failed: err=%v resp=%v", err, fbResp)
+	}
+	var finished core.Item
+	_ = json.NewDecoder(fbResp.Body).Decode(&finished)
+	_ = fbResp.Body.Close()
+	if finished.Status != core.StatusDiscuss || finished.Draft != nil {
+		t.Fatalf("expected discuss terminal status and nil draft, got %+v", finished)
+	}
+}
+
+

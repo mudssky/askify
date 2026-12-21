@@ -38,12 +38,14 @@ const (
 	StatusChangesRequested ItemStatus = "changes_requested"
 	StatusAnswered         ItemStatus = "answered"
 	StatusDismissed        ItemStatus = "dismissed"
+	StatusDiscuss          ItemStatus = "discuss"
+	StatusTimeoutAuto      ItemStatus = "timeout_auto"
 )
 
 // IsTerminal 判断状态是否为终态（已离开 pending）。
 func (s ItemStatus) IsTerminal() bool {
 	switch s {
-	case StatusApproved, StatusChangesRequested, StatusAnswered, StatusDismissed:
+	case StatusApproved, StatusChangesRequested, StatusAnswered, StatusDismissed, StatusDiscuss, StatusTimeoutAuto:
 		return true
 	default:
 		return false
@@ -196,29 +198,55 @@ type Candidate struct {
 
 // AskOption 表示提问确认卡（kind == "ask"）中的一个可选项。
 type AskOption struct {
-	Key         string `json:"key"`
-	Label       string `json:"label"`
-	Desc        string `json:"desc,omitempty"`
-	Recommended bool   `json:"recommended,omitempty"`
+	Key         string       `json:"key"`
+	Label       string       `json:"label"`
+	Desc        string       `json:"desc,omitempty"`
+	Recommended bool         `json:"recommended,omitempty"`
+	Preview     *MediaAsset  `json:"preview,omitempty"`
+	Previews    []MediaAsset `json:"previews,omitempty"`
 }
 
-// AskSpec 描述提问确认卡的交互约束。
+// AskSpec 描述提问确认卡的交互约束，同时兼容旧单题与结构化连问、异构富媒体及异步超时自动放行。
 type AskSpec struct {
-	Options       []AskOption `json:"options,omitempty"`
-	MultiSelect   bool        `json:"multi_select,omitempty"`
-	AllowFreeText bool        `json:"allow_free_text,omitempty"`
+	Options        []AskOption   `json:"options,omitempty"`
+	MultiSelect    bool          `json:"multi_select,omitempty"`
+	AllowFreeText  bool          `json:"allow_free_text,omitempty"`
+	Questions      []AskQuestion `json:"questions,omitempty"`
+	Attachments    []MediaAsset  `json:"attachments,omitempty"`
+	Compare        *AskCompare   `json:"compare,omitempty"`
+	TimeoutSeconds int           `json:"timeout_seconds,omitempty"`
+	OnTimeout      string        `json:"on_timeout,omitempty"` // "" | "wait" | "auto_recommended" | "auto_first"
+	AutoDecideAt   *time.Time    `json:"auto_decide_at,omitempty"`
+	TimeoutPaused  bool          `json:"timeout_paused,omitempty"`
 }
 
-// Feedback 表示人、全自动规则或主 Agent 提交的结构化回执。
+// QuestionAnswer 表示多题连问中单道题目的结构化答案、逐题 Note 及可选图片/文件附件。
+type QuestionAnswer struct {
+	Selected    []string     `json:"selected,omitempty"`
+	Note        string       `json:"note,omitempty"`
+	Attachments []MediaAsset `json:"attachments,omitempty"`
+}
+
+// AskDraft 保存用户在桌面置顶弹窗中作答到一半、点击「展开主窗」时的未提交草稿。
+type AskDraft struct {
+	Answers      map[string]QuestionAnswer `json:"answers,omitempty"`
+	CurrentIndex int                       `json:"current_index,omitempty"`
+	Comment      string                    `json:"comment,omitempty"`
+	UpdatedAt    time.Time                 `json:"updated_at,omitempty"`
+}
+
+// Feedback 表示人、全自动规则、超时自动兜底或主 Agent 提交的结构化回执。
 type Feedback struct {
-	Decision        ItemStatus `json:"decision"`
-	AnsweredBy      string     `json:"answered_by"`
-	Winner          string     `json:"winner,omitempty"`
-	SelectedOptions []string   `json:"selected_options,omitempty"`
-	Starred         []string   `json:"starred,omitempty"`
-	Eliminated      []string   `json:"eliminated,omitempty"`
-	Comment         string     `json:"comment,omitempty"`
-	DecidedAt       time.Time  `json:"decided_at"`
+	Decision        ItemStatus                `json:"decision"`
+	AnsweredBy      string                    `json:"answered_by"`
+	Winner          string                    `json:"winner,omitempty"`
+	SelectedOptions []string                  `json:"selected_options,omitempty"`
+	Answers         map[string]QuestionAnswer `json:"answers,omitempty"`
+	Attachments     []MediaAsset              `json:"attachments,omitempty"`
+	Starred         []string                  `json:"starred,omitempty"`
+	Eliminated      []string                  `json:"eliminated,omitempty"`
+	Comment         string                    `json:"comment,omitempty"`
+	DecidedAt       time.Time                 `json:"decided_at"`
 }
 
 // SessionTurn 表示从编码 Agent 会话日志中摘取的单轮对话上下文。
@@ -257,6 +285,7 @@ type Item struct {
 	EscalateNote string          `json:"escalate_note,omitempty"`
 	Candidates   []Candidate     `json:"candidates,omitempty"`
 	Ask          *AskSpec        `json:"ask,omitempty"`
+	Draft        *AskDraft       `json:"draft,omitempty"`
 	Session      *SessionContext `json:"session,omitempty"`
 	Feedback     *Feedback       `json:"feedback,omitempty"`
 	CollectedAt  *time.Time      `json:"collected_at,omitempty"`
@@ -275,12 +304,10 @@ func (it *Item) Clone() *Item {
 		copy(cp.Candidates, it.Candidates)
 	}
 	if it.Ask != nil {
-		askCopy := *it.Ask
-		if it.Ask.Options != nil {
-			askCopy.Options = make([]AskOption, len(it.Ask.Options))
-			copy(askCopy.Options, it.Ask.Options)
-		}
-		cp.Ask = &askCopy
+		cp.Ask = it.Ask.Clone()
+	}
+	if it.Draft != nil {
+		cp.Draft = it.Draft.Clone()
 	}
 	if it.Session != nil {
 		sessCopy := *it.Session
@@ -294,6 +321,12 @@ func (it *Item) Clone() *Item {
 		fbCopy := *it.Feedback
 		if it.Feedback.SelectedOptions != nil {
 			fbCopy.SelectedOptions = append([]string(nil), it.Feedback.SelectedOptions...)
+		}
+		if it.Feedback.Answers != nil {
+			fbCopy.Answers = cloneQuestionAnswers(it.Feedback.Answers)
+		}
+		if it.Feedback.Attachments != nil {
+			fbCopy.Attachments = cloneMediaSlice(it.Feedback.Attachments)
 		}
 		if it.Feedback.Starred != nil {
 			fbCopy.Starred = append([]string(nil), it.Feedback.Starred...)

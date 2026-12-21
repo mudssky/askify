@@ -1,4 +1,5 @@
 import type {
+  AskDraft,
   Candidate,
   DesktopBackgroundMemoryMode,
   DesktopClientEvent,
@@ -10,6 +11,7 @@ import type {
   Feedback,
   HealthStatus,
   Item,
+  MediaAsset,
   ModeConfig,
   Notice,
   ServerEvent,
@@ -345,13 +347,52 @@ export async function dismissDesktopPopup(): Promise<void> {
   })
 }
 
-export async function notifyDesktopPopupReady(id?: string): Promise<void> {
+export async function openDesktopItemPopup(item: Pick<Item, 'id' | 'title' | 'project' | 'kind' | 'priority'>): Promise<boolean> {
   try {
+    const resp = await fetch('/_desktop/api/open-popup', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        item_id: item.id,
+        title: item.title,
+        project: item.project,
+        item_kind: item.kind,
+        priority: item.priority,
+      }),
+    })
+    if (!resp.ok) {
+      return false
+    }
+    // 严格校验桌面本地网关返回的 JSON，避免旧版桌面壳将未知 /_desktop/api/open-popup
+    // 穿透至远端 SPA fallback 返回 200 text/html 造成“静默无反应”假象。
+    const ct = (resp.headers.get('content-type') ?? '').toLowerCase()
+    return ct.includes('application/json')
+  } catch {
+    return false
+  }
+}
+
+export async function notifyDesktopPopupReady(
+  id?: string,
+  size?: { width?: number; height?: number },
+): Promise<void> {
+  try {
+    const body: Record<string, unknown> = {}
+    if (id) {
+      body.id = id
+    }
+    if (size?.width && size.width > 0) {
+      body.width = Math.round(size.width)
+    }
+    if (size?.height && size.height > 0) {
+      body.height = Math.round(size.height)
+    }
     await fetch('/_desktop/api/popup/ready', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(id ? { id } : {}),
+      body: JSON.stringify(body),
     })
   } catch {
     // 旧版桌面壳不支持 /popup/ready 时静默忽略，由宿主兜底显现
@@ -422,6 +463,20 @@ export async function submitFeedback(itemId: string, feedback: Feedback): Promis
   return requestJSON<Item>(`/api/items/${encodeURIComponent(itemId)}/feedback`, {
     method: 'POST',
     body: JSON.stringify(feedback),
+  })
+}
+
+export async function pauseItemTimeout(itemId: string): Promise<Item> {
+  return requestJSON<Item>(`/api/items/${encodeURIComponent(itemId)}/pause-timeout`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function saveItemDraft(itemId: string, draft: AskDraft): Promise<Item> {
+  return requestJSON<Item>(`/api/items/${encodeURIComponent(itemId)}/draft`, {
+    method: 'PUT',
+    body: JSON.stringify(draft),
   })
 }
 
@@ -753,6 +808,30 @@ export function resolveCandidateUrl(itemId: string, candidate: Candidate): strin
   }
   if (candidate.ref_type === 'path' && candidate.asset_id) {
     return `/api/assets/${encodeURIComponent(itemId)}/${encodeURIComponent(candidate.asset_id)}`
+  }
+  return ''
+}
+
+/**
+ * 将统一异构媒体块（MediaAsset）解析为浏览器可安全加载的 URL（内联文本返回空字符串）。
+ */
+export function resolveMediaAssetUrl(itemId: string, asset: MediaAsset | null | undefined): string {
+  if (!asset) {
+    return ''
+  }
+  if (asset.ref_type === 'blob') {
+    const blobId = asset.asset_id || asset.ref || ''
+    if (!blobId) {
+      return ''
+    }
+    const suffix = blobId.startsWith('d-') ? '/' : ''
+    return `/api/blobs/${encodeURIComponent(blobId)}${suffix}`
+  }
+  if (asset.ref_type === 'url') {
+    return asset.ref ?? ''
+  }
+  if (asset.ref_type === 'path' && asset.asset_id) {
+    return `/api/assets/${encodeURIComponent(itemId)}/${encodeURIComponent(asset.asset_id)}`
   }
   return ''
 }

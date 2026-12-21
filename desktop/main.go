@@ -155,9 +155,9 @@ func main() {
 				pc.Hide()
 			}
 		},
-		OnPopupReady: func(id string) {
+		OnPopupReady: func(id string, width, height int) {
 			if pc := popupCtrl.Load(); pc != nil {
-				pc.Reveal(id)
+				pc.Reveal(id, width, height)
 			}
 		},
 		OnMainReady: func() {

@@ -7,51 +7,85 @@ import (
 
 // agentPromptSnippet 是放入 AGENTS.md / CLAUDE.md 的 2 行极简常驻提示词真源。
 // 与 Web 设置页文案保持一致，平时不注入具体参数手册，调用时按需走 `abench guide`。
-const agentPromptSnippet = `需要向用户提问拍板、展示截图/原型/报告或发送单向提醒时，用 ` + "`abench`" + `（不确定参数先跑 ` + "`abench guide`" + `）。
-发 ask/push 前在聊天窗口先写 1–2 行零废话核心摘要；需回复项必须阻塞等待或挂后台 ` + "`abench wait`" + `，纯提醒走 ` + "`abench notify`" + `。`
+const agentPromptSnippet = `需要向用户提问拍板、结构化连问或展示截图/HTML 原型/Markdown/异构产物验收时，统一用 ` + "`abench ask`" + `（不确定参数先跑 ` + "`abench guide ask`" + `）。
+发 ask 前在聊天窗口先写 1–2 行零废话核心摘要；需回复项必须阻塞等待或 ` + "`--no-wait`" + ` 后挂后台 ` + "`abench wait`" + `（可配 ` + "`--auto-timeout 3m`" + ` 无人回自动放行）。`
 
-const guideOverview = `agent-bench (abench) Agent 极简操作卡
+const guideOverview = `agent-bench (abench) Agent 极简操作卡（统一以 abench ask 为主力入口）
 
-高频命令（默认自动上传资产、自动绑定当前会话上下文）：
-1. 提问拍板（默认 25s 分段长轮询等待回执，自动穿透反代超时与瞬断）：
-   abench ask "<问题>" -o "a:方案 A（推荐）" -o "b:方案 B" --allow-text
-2. 推送产物审阅（截图 / HTML 目录 / Markdown / URL / 多方案对比）：
-   abench push --title "<标题>" --file <路径> --wait
-   abench push --title "<标题>" --before <旧图> --after <新图> --wait
-   abench push --title "<标题>" --manifest <manifest.json> --wait
-3. 单向非阻塞提醒（不进审阅 pending 队列，适合进度汇报/构建完成/异常告警）：
-   abench notify "<标题>" -m "<说明>" --level info|success|warn|error --project <项目>
-4. 批量免输 ID 回收：
-   连续推送均加 --no-wait（可选 --batch <名>），推完后统一执行：
-   abench wait                  # 阻塞等待本会话全部待审项（也可放进后台任务自动唤醒）
-   abench collect               # 非阻塞一次性拉取本会话未消费回执
-
-协作与等待纪律：
-- 聊天留脉络（少废话）：调用 ask/push 前在当前聊天窗口先输出 1–2 行极简摘要（核心问题/选项 + 已推工作台），拿到回执后一句话确认结论并直接执行。
-- 严禁遗弃提问：需要用户回复的 ask/push 绝不 --no-wait 后直接结束回合；单条直接等，并行干活时把 abench wait 挂进后台任务自动唤醒；不需要回复的消息改用 abench notify。
-- 一次发多条先加 --no-wait 全部推完，再用一条 abench wait 统一等待，避免用户只看到第一条。
+高频用法（默认自动上传本地图片/HTML/Markdown/视频/3D 模型，自动附带会话上下文）：
+1. 简单单题快问（1 行搞定，25s 分段长轮询自动穿透反代超时）：
+   abench ask "<问题>" -o "a:方案 A（推荐）" -o "b:方案 B" --auto-timeout 3m
+2. 连问（1–4 题一卡）/ 逐题 Note / 异构富媒体预览 / 改前改后对比（推荐 heredoc JSON，零 Shell 转义）：
+   abench ask --json - <<'EOF'
+   {"title":"登录改版确认","timeout_seconds":180,"on_timeout":"auto_recommended","questions":[
+     {"id":"auth","header":"认证","question":"后台采用哪种认证？","options":[{"key":"jwt","label":"JWT（推荐）","recommended":true},{"key":"session","label":"Session"}]},
+     {"id":"ui","header":"视觉","question":"界面采用哪一版？","options":[{"key":"a","label":"卡片版","preview":{"file":"./a.png"}},{"key":"b","label":"分栏原型","preview":{"file":"./dist-b"}}]}
+   ]}
+   EOF
+3. 改前/改后图或混合文件快速验收（省略选项时自动生成「验收通过 / 打回修改」）：
+   abench ask "首页导航栏修复验收" --before ./old.png --after ./new.png
+   abench ask "多产物综合验收" --file ./summary.md --file ./preview.png --file ./dist-html
+4. 异步并行 & 免输 ID 回收：
+   发问加 --no-wait（可配 --auto-timeout 3m），立刻把 abench wait 挂进后台任务，主线程先做别的活；
+   或用 abench collect 非阻塞一次性拉取本会话未消费回执。
+   （单向提醒 abench notify 与旧版 abench push 均保留兼容，按需使用）
 
 回执 JSON 关键字段：
-- decision: approved | changes_requested | answered | dismissed
-- selected_options: 选中项 key 数组；winner: 胜出方案 ID；comment: 用户批注
+- decision: answered | approved | changes_requested | discuss（回到对话聊聊，暂停动工！）| timeout_auto（超时按推荐项自动放行）| dismissed
+- answers: 多题结构化回执 { "<q_id>": { "selected": [...], "note": "..." } }
+- selected_options / comment / winner: 兼容单题与比选回执
 
 按主题细查：abench guide ask | push | notify | wait | snippet`
 
-const guideAsk = `abench ask — 向用户发起提问确认卡（默认阻塞等待回执、自动附带最近会话上下文）
+const guideAsk = `abench ask — 统一提问、连问与异构富媒体验收入口（支持 CLI 快捷模式与 JSON 模式）
 
-常用示例：
-  abench ask "选用哪种方案？" -o "a:方案 A（推荐）|说明" -o "b:方案 B" --allow-text
+1. 简单单题（1 行快捷 CLI）：
+  abench ask "选用哪种方案？" -o "a:方案 A（推荐）|说明" -o "b:方案 B" --auto-timeout 3m
   abench ask "需要启用哪些模块？" -o "auth:鉴权" -o "s3:对象存储" --multi
   abench ask "确认执行破坏性清理？" -o "yes:确认" -o "no:取消" --require-human
+  abench ask "首页视觉修复验收" --before ./before.png --after ./after.png
+  abench ask "混合产物验收" --file ./report.md --file ./shot.png --file ./dist-preview
 
-常用开关：
-  --summary "<Markdown>"   补充背景说明（支持 Mermaid / 数学公式 / 代码块）
-  --no-wait                仅入队不阻塞（一次连续提多个问题时使用，随后统一 abench wait）
-  --batch <名称>           为本批提问打标签，便于 abench wait/collect --batch 回收
-  --priority urgent|high   覆盖默认优先级（ask 默认自动提权为 high）
-  --require-human          安全逃生舱：即使服务端处于 auto 模式也强制人工确认
+2. 连问 / 选项预览 / 异构多格式混排（统一 JSON，与 MCP agent_bench_ask 100% 同构）：
+  abench ask --json - <<'EOF'
+  {
+    "title": "登录与原型确认",
+    "timeout_seconds": 180,
+    "on_timeout": "auto_recommended",
+    "questions": [
+      {
+        "id": "auth",
+        "header": "认证方式",
+        "question": "后台 API 优先采用哪种认证方案？",
+        "options": [
+          { "key": "jwt", "label": "JWT + Refresh Cookie", "desc": "无状态扩展友好", "recommended": true },
+          { "key": "session", "label": "服务端 Session", "desc": "踢人下线即时生效" }
+        ]
+      },
+      {
+        "id": "ui",
+        "header": "登录页原型",
+        "question": "视觉布局采用哪一版？",
+        "options": [
+          { "key": "a", "label": "居中卡片版", "preview": { "file": "./login-a.png" } },
+          { "key": "b", "label": "分栏可交互原型", "preview": { "file": "./dist-login-b" } }
+        ]
+      }
+    ]
+  }
+  EOF
 
-回执读取：stdout 输出纯净 JSON，按 feedback.decision / selected_options / comment 继续执行。`
+3. 常用开关：
+  --json <PATH|->          从 JSON 文件或标准输入读取（CLI 自动上传其中所有本地 file 路径）
+  --auto-timeout 3m        无人交互达到 3 分钟时由服务端按推荐项自动放行（用户一碰即暂停，绝不抢答）
+  --on-timeout <策略>      auto_recommended（默认）| auto_first | wait
+  --no-wait                仅入队不阻塞，配合后台 abench wait 实现主线程并行干活
+  --require-human          安全逃生舱：强制真人确认，硬性禁止 auto 模式与超时自动放行
+  --serve-assets           超大 3D/视频免上传：CLI 进程内起临时 Range HTTP 服务，审完即退
+
+4. 回执读取：
+  - decision == "discuss"：用户点击了「回到对话聊聊」，说明选项都不合适或理解偏了，请暂停动工、回到聊天窗口澄清！
+  - decision == "timeout_auto"：超时无人响应，服务端已按推荐项自动填入 answers/selected_options，可直接按结论推进。`
 
 const guidePush = `abench push — 推送截图、HTML 原型目录、Markdown 报告或 URL 供用户审阅
 

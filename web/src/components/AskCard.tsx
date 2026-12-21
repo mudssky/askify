@@ -1,14 +1,72 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Check, CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Columns2,
+  FileText,
+  MessageCircle,
+  Paperclip,
+  Pause,
+  PictureInPicture2,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react'
+import {
+  openDesktopItemPopup,
+  pauseItemTimeout,
+  resolveMediaAssetUrl,
+  saveItemDraft,
+  uploadBlobFile,
+} from '../lib/api'
+import {
+  buildAskDraftPayload,
+  buildAskFeedbackPayload,
+  buildBeforeAfterCandidates,
+  buildNotePlaceholder,
+  buildOptionCompareCandidates,
+  countAnsweredQuestions,
+  countComparableOptionPreviews,
+  formatTimeoutClock,
+  getEffectiveOptionPreviews,
+  hasRealPointerMove,
+  initAskSessionState,
+  isQuestionAnswered,
+  itemStatusMeta,
+  mediaKindBadgeLabel,
+  stepOptionFocusIndex,
+  uploadedBlobToMediaAsset,
+  type AskAnswersMap,
+  type PointerCoord,
+} from '../lib/ask'
 import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
-import type { Feedback, Item, SubmitShortcut } from '../lib/types'
+import type {
+  AskOption,
+  CanvasWellTone,
+  Feedback,
+  Item,
+  MediaAsset,
+  SubmitShortcut,
+} from '../lib/types'
+import { emitToast } from '../lib/clipboard'
+import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
+import { MediaAssetRenderer } from './MediaAssetRenderer'
 import { SessionContextPanel } from './SessionContextPanel'
+
+const LazyCompareStage = lazy(async () => {
+  const mod = await import('./CompareStage')
+  return { default: mod.CompareStage }
+})
 
 interface AskCardProps {
   item: Item
   submitting: boolean
   submitShortcut: SubmitShortcut
+  isDesktopShell?: boolean
+  canvasTone?: CanvasWellTone
+  onCanvasToneChange?: (tone: CanvasWellTone) => void
   onSubmit: (feedback: Feedback) => Promise<void>
   onComposingChange?: (composing: boolean) => void
 }
@@ -17,51 +75,283 @@ export function AskCard({
   item,
   submitting,
   submitShortcut,
+  isDesktopShell = false,
+  canvasTone = 'auto',
+  onCanvasToneChange,
   onSubmit,
   onComposingChange,
 }: AskCardProps) {
-  const options = item.ask?.options ?? []
-  const multiSelect = Boolean(item.ask?.multi_select)
-  const allowFreeText = item.ask?.allow_free_text ?? true
   const isTerminal = item.status !== 'pending'
+  const initState = useMemo(() => initAskSessionState(item), [item.id])
 
-  const [selected, setSelected] = useState<string[]>([])
-  const [comment, setComment] = useState('')
+  const questions = useMemo(() => initAskSessionState(item).questions, [item])
+  const [qIndex, setQIndex] = useState(initState.currentIndex)
+  const [answers, setAnswers] = useState<AskAnswersMap>(initState.answers)
+  const [focusedOptIndex, setFocusedOptIndex] = useState(0)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [localTone, setLocalTone] = useState<CanvasWellTone>(canvasTone)
+  const [timeoutPaused, setTimeoutPaused] = useState(Boolean(item.ask?.timeout_paused))
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [uploadingFiles, setUploadingFiles] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [dragOverNote, setDragOverNote] = useState(false)
+  const [previewImage, setPreviewImage] = useState<{ url: string; label: string } | null>(null)
 
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const pauseSentRef = useRef<string | null>(null)
+  const lastSavedDraftAtRef = useRef<string | null>(null)
+  const lastPointerRef = useRef<PointerCoord | null>(null)
+
+  const effectiveTone = onCanvasToneChange ? canvasTone : localTone
+  const handleToneChange = onCanvasToneChange ?? setLocalTone
+
+  // 切换条目或收到终态回执 / 外部弹窗草稿同步时刷新作答状态（跳过本组件刚保存的草稿回声，避免页面闪烁重置）
   useEffect(() => {
-    if (item.feedback) {
-      setSelected(item.feedback.selected_options ?? [])
-      setComment(item.feedback.comment ?? '')
-    } else {
-      const rec = options.filter((o) => o.recommended).map((o) => o.key)
-      setSelected(multiSelect ? rec : rec.slice(0, 1))
-      setComment('')
+    if (
+      item.draft?.updated_at &&
+      lastSavedDraftAtRef.current &&
+      item.draft.updated_at === lastSavedDraftAtRef.current
+    ) {
+      return
     }
-  }, [item.id, item.feedback, multiSelect])
+    const next = initAskSessionState(item)
+    setAnswers(next.answers)
+    setQIndex(next.currentIndex)
+    setFocusedOptIndex(0)
+    setCompareOpen(false)
+    setPreviewImage(null)
+    setTimeoutPaused(Boolean(item.ask?.timeout_paused))
+    pauseSentRef.current = null
+    lastPointerRef.current = null
+  }, [item.id, item.status, item.draft?.updated_at])
+
+  // 服务端通过 SSE 更新 timeout_paused 时同步前端状态
+  useEffect(() => {
+    if (item.ask?.timeout_paused) {
+      setTimeoutPaused(true)
+    }
+  }, [item.ask?.timeout_paused])
+
+  // 计算服务端异步超时倒计时
+  const autoDecideAtMs = useMemo(() => {
+    if (isTerminal || item.require_human || timeoutPaused || !item.ask?.auto_decide_at) {
+      return null
+    }
+    const parsed = Date.parse(item.ask.auto_decide_at)
+    return Number.isFinite(parsed) ? parsed : null
+  }, [isTerminal, item.ask?.auto_decide_at, item.require_human, timeoutPaused])
 
   useEffect(() => {
-    onComposingChange?.(comment.trim().length > 0)
-  }, [comment, onComposingChange])
+    if (!autoDecideAtMs) {
+      return
+    }
+    setNowMs(Date.now())
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [autoDecideAtMs])
 
-  const toggleOption = useCallback(
-    (key: string) => {
-      if (isTerminal) {
+  const pauseTimeoutOnInteract = useCallback(() => {
+    if (isTerminal || item.require_human || timeoutPaused || !item.ask?.auto_decide_at) {
+      return
+    }
+    setTimeoutPaused(true)
+    if (pauseSentRef.current !== item.id) {
+      pauseSentRef.current = item.id
+      void pauseItemTimeout(item.id).catch(() => undefined)
+    }
+  }, [isTerminal, item.ask?.auto_decide_at, item.id, item.require_human, timeoutPaused])
+
+  const activeQ = questions[Math.max(0, Math.min(questions.length - 1, qIndex))] ?? questions[0]
+  const options = activeQ?.options ?? []
+  const multiSelect = Boolean(activeQ?.multi_select)
+  const allowFreeText = activeQ?.allow_free_text ?? true
+  const activeAns = activeQ
+    ? (answers[activeQ.id] ?? { selected: [], note: '', attachments: [] })
+    : { selected: [], note: '', attachments: [] }
+
+  // 是否有正在编辑的文本或附件（告知上层不要抢占焦点切换条目）
+  useEffect(() => {
+    const anyEditing = Object.values(answers).some(
+      (a) => a.note.trim().length > 0 || (a.attachments?.length ?? 0) > 0,
+    )
+    onComposingChange?.(anyEditing)
+  }, [answers, onComposingChange])
+
+  const handleAttachFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      if (isTerminal || !activeQ) {
         return
       }
-      if (multiSelect) {
-        setSelected((prev) =>
-          prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
-        )
-      } else {
-        setSelected((prev) => (prev.includes(key) ? [] : [key]))
+      const files = Array.from(fileList).filter((f) => f && f.size > 0)
+      if (files.length === 0) {
+        return
+      }
+      pauseTimeoutOnInteract()
+      setUploadingFiles(true)
+      setUploadError(null)
+      try {
+        const uploaded: MediaAsset[] = []
+        for (const f of files) {
+          const fallbackName =
+            f.name ||
+            `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '')}`
+          const normalizedFile = f.name ? f : new File([f], fallbackName, { type: f.type })
+          const meta = await uploadBlobFile(normalizedFile)
+          uploaded.push(uploadedBlobToMediaAsset(meta, fallbackName))
+        }
+        const targetQID = activeQ.id
+        setAnswers((prev) => {
+          const cur = prev[targetQID] ?? { selected: [], note: '', attachments: [] }
+          return {
+            ...prev,
+            [targetQID]: {
+              ...cur,
+              attachments: [...(cur.attachments ?? []), ...uploaded],
+            },
+          }
+        })
+      } catch (err: unknown) {
+        setUploadError(err instanceof Error ? err.message : '上传附件失败')
+      } finally {
+        setUploadingFiles(false)
       }
     },
-    [isTerminal, multiSelect],
+    [activeQ, isTerminal, pauseTimeoutOnInteract],
   )
 
-  // 非输入态下支持按数字键 1..9 快速选中/切换对应选项
+  const handleRemoveAttachment = useCallback(
+    (index: number) => {
+      if (isTerminal || !activeQ) {
+        return
+      }
+      pauseTimeoutOnInteract()
+      const targetQID = activeQ.id
+      setAnswers((prev) => {
+        const cur = prev[targetQID] ?? { selected: [], note: '', attachments: [] }
+        return {
+          ...prev,
+          [targetQID]: {
+            ...cur,
+            attachments: (cur.attachments ?? []).filter((_, idx) => idx !== index),
+          },
+        }
+      })
+    },
+    [activeQ, isTerminal, pauseTimeoutOnInteract],
+  )
+
+  const handleReopenInPopup = useCallback(async () => {
+    if (!isDesktopShell || isTerminal) {
+      return
+    }
+    pauseTimeoutOnInteract()
+    const saved = await saveItemDraft(
+      item.id,
+      buildAskDraftPayload(questions, answers, qIndex),
+    ).catch(() => null)
+    if (saved?.draft?.updated_at) {
+      lastSavedDraftAtRef.current = saved.draft.updated_at
+    }
+    const ok = await openDesktopItemPopup(item)
+    if (!ok) {
+      emitToast('当前桌面端版本较旧，请先在系统托盘右键「检查桌面端更新」升级后再唤起弹窗', 'info')
+    }
+  }, [answers, isDesktopShell, isTerminal, item, pauseTimeoutOnInteract, qIndex, questions])
+
+  const answeredCount = useMemo(() => countAnsweredQuestions(questions, answers), [questions, answers])
+  const canSubmit = !isTerminal && !submitting && answeredCount > 0
+
+  const handleSubmit = useCallback(
+    async (overrideAnswers?: AskAnswersMap) => {
+      if (isTerminal || submitting) {
+        return
+      }
+      const targetAnswers = overrideAnswers ?? answers
+      if (countAnsweredQuestions(questions, targetAnswers) === 0) {
+        return
+      }
+      await onSubmit(buildAskFeedbackPayload(questions, targetAnswers, 'answered'))
+    },
+    [answers, isTerminal, onSubmit, questions, submitting],
+  )
+
+  const handleDiscuss = useCallback(async () => {
+    if (isTerminal || submitting) {
+      return
+    }
+    pauseTimeoutOnInteract()
+    const currentNote = activeAns.note.trim()
+    await onSubmit(
+      buildAskFeedbackPayload(
+        questions,
+        answers,
+        'discuss',
+        currentNote ? undefined : '选项不太合适或前提理解有偏差，先暂停动工并回到聊天窗口讨论',
+      ),
+    )
+  }, [activeAns.note, answers, isTerminal, onSubmit, pauseTimeoutOnInteract, questions, submitting])
+
+  const handleDismiss = useCallback(async () => {
+    if (isTerminal || submitting) {
+      return
+    }
+    pauseTimeoutOnInteract()
+    await onSubmit(
+      buildAskFeedbackPayload(
+        questions,
+        answers,
+        'dismissed',
+        activeAns.note.trim() ? undefined : '跳过此问题',
+      ),
+    )
+  }, [activeAns.note, answers, isTerminal, onSubmit, pauseTimeoutOnInteract, questions, submitting])
+
+  const activateOption = useCallback(
+    (opt: AskOption, idx: number, fromCompare = false) => {
+      if (isTerminal || !activeQ) {
+        return
+      }
+      pauseTimeoutOnInteract()
+      setFocusedOptIndex(idx)
+
+      const cur = answers[activeQ.id] ?? { selected: [], note: '', attachments: [] }
+      const nextSelected = activeQ.multi_select
+        ? cur.selected.includes(opt.key)
+          ? cur.selected.filter((k) => k !== opt.key)
+          : [...cur.selected, opt.key]
+        : [opt.key]
+
+      const nextAnswers: AskAnswersMap = {
+        ...answers,
+        [activeQ.id]: { ...cur, selected: nextSelected },
+      }
+      setAnswers(nextAnswers)
+
+      if (fromCompare) {
+        setCompareOpen(false)
+      }
+
+      // 多题连问：单选题选中后，若未在写备注且非最后一题，平滑自动滑向下一题
+      if (
+        !activeQ.multi_select &&
+        questions.length > 1 &&
+        qIndex < questions.length - 1 &&
+        cur.note.trim().length === 0
+      ) {
+        setQIndex((prev) => Math.min(questions.length - 1, prev + 1))
+        setFocusedOptIndex(0)
+        setCompareOpen(false)
+      }
+    },
+    [activeQ, answers, isTerminal, pauseTimeoutOnInteract, qIndex, questions.length],
+  )
+
+  // 全局键盘支持（100% 对齐 Harness 方向键 + Enter 肌肉记忆）
   useEffect(() => {
-    if (isTerminal || options.length === 0) {
+    if (isTerminal || !activeQ || compareOpen || previewImage) {
       return
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -76,302 +366,950 @@ export function AskCard({
           target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          target.blur()
+        }
         return
       }
+
+      if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+        if (options.length > 0) {
+          e.preventDefault()
+          pauseTimeoutOnInteract()
+          setFocusedOptIndex((prev) => stepOptionFocusIndex(prev, 1, options.length))
+        }
+        return
+      }
+
+      if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+        if (options.length > 0) {
+          e.preventDefault()
+          pauseTimeoutOnInteract()
+          setFocusedOptIndex((prev) => stepOptionFocusIndex(prev, -1, options.length))
+        }
+        return
+      }
+
+      if (e.key === 'ArrowLeft' && questions.length > 1 && qIndex > 0) {
+        e.preventDefault()
+        pauseTimeoutOnInteract()
+        setQIndex((prev) => Math.max(0, prev - 1))
+        setFocusedOptIndex(0)
+        return
+      }
+
+      if (e.key === 'ArrowRight' && questions.length > 1 && qIndex < questions.length - 1) {
+        e.preventDefault()
+        pauseTimeoutOnInteract()
+        setQIndex((prev) => Math.min(questions.length - 1, prev + 1))
+        setFocusedOptIndex(0)
+        return
+      }
+
+      if (e.key === ' ' && activeQ.multi_select && options.length > 0) {
+        e.preventDefault()
+        const targetOpt = options[focusedOptIndex] ?? options[0]
+        if (targetOpt) {
+          activateOption(targetOpt, focusedOptIndex)
+        }
+        return
+      }
+
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        if (activeQ.multi_select) {
+          if (qIndex < questions.length - 1) {
+            setQIndex((prev) => prev + 1)
+            setFocusedOptIndex(0)
+          } else if (canSubmit) {
+            void handleSubmit()
+          }
+          return
+        }
+        const targetOpt = options[focusedOptIndex] ?? options[0]
+        if (targetOpt) {
+          const alreadyPicked = activeAns.selected.includes(targetOpt.key)
+          if (alreadyPicked && (questions.length === 1 || qIndex === questions.length - 1)) {
+            void handleSubmit()
+          } else {
+            activateOption(targetOpt, focusedOptIndex)
+          }
+        } else if (canSubmit) {
+          void handleSubmit()
+        }
+        return
+      }
+
+      if (e.key.toLowerCase() === 'n' && allowFreeText) {
+        e.preventDefault()
+        pauseTimeoutOnInteract()
+        noteInputRef.current?.focus()
+        return
+      }
+
+      if (e.key.toLowerCase() === 'c') {
+        e.preventDefault()
+        void handleDiscuss()
+        return
+      }
+
+      if (e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        pauseTimeoutOnInteract()
+        return
+      }
+
       const idx = resolveNumericShortcutIndex(e.key, options.length)
-      if (idx < 0) {
-        return
+      if (idx >= 0) {
+        e.preventDefault()
+        activateOption(options[idx], idx)
       }
-      e.preventDefault()
-      toggleOption(options[idx].key)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isTerminal, options, toggleOption])
+  }, [
+    activeAns.selected,
+    activeQ,
+    activateOption,
+    allowFreeText,
+    canSubmit,
+    compareOpen,
+    focusedOptIndex,
+    handleDiscuss,
+    handleSubmit,
+    isTerminal,
+    options,
+    pauseTimeoutOnInteract,
+    previewImage,
+    qIndex,
+    questions.length,
+  ])
 
-  const canSubmit = !isTerminal && !submitting && (selected.length > 0 || comment.trim().length > 0)
-
-  const handleSubmit = async () => {
-    if (!canSubmit) {
-      return
+  // 聚合当前题目的富媒体视图（选项预览 / 改前改后对比 / 异构混排附件）
+  const focusedOpt = options[focusedOptIndex] ?? options[0]
+  const focusedPreviews = useMemo(() => getEffectiveOptionPreviews(focusedOpt), [focusedOpt])
+  const comparableOptionCount = useMemo(
+    () => (activeQ ? countComparableOptionPreviews(activeQ) : 0),
+    [activeQ],
+  )
+  const optionCompareCandidates = useMemo(
+    () => (activeQ ? buildOptionCompareCandidates(activeQ) : []),
+    [activeQ],
+  )
+  const effectiveCompare = activeQ?.compare ?? (qIndex === 0 ? item.ask?.compare : undefined)
+  const beforeAfterCandidates = useMemo(
+    () => buildBeforeAfterCandidates(effectiveCompare),
+    [effectiveCompare],
+  )
+  const mixedAttachments = useMemo(() => {
+    const list = [...(activeQ?.attachments ?? [])]
+    if (qIndex === 0 && item.ask?.attachments && item.ask.attachments.length > 0) {
+      // 避免与单题自动继承的 attachments 重复
+      if (activeQ?.attachments !== item.ask.attachments) {
+        list.unshift(...item.ask.attachments)
+      }
     }
-    await onSubmit({
-      decision: 'answered',
-      answered_by: 'human',
-      selected_options: selected.length > 0 ? selected : undefined,
-      comment: comment.trim() || undefined,
-    })
+    return list
+  }, [activeQ?.attachments, item.ask?.attachments, qIndex])
+
+  const hasRightPane =
+    focusedPreviews.length > 0 || beforeAfterCandidates.length > 0 || mixedAttachments.length > 0
+
+  // 一键切入复用 CompareStage 并排/卷帘对比多选项
+  if (compareOpen && activeQ && optionCompareCandidates.length >= 2) {
+    const syntheticItem: Item = {
+      ...item,
+      kind: 'visual',
+      title: `并排对比：${activeQ.question}`,
+      candidates: optionCompareCandidates,
+    }
+    const curWinner = activeAns.selected[0] ?? optionCompareCandidates[0].id
+    return (
+      <div className="flex flex-1 flex-col overflow-hidden" style={{ background: 'var(--ab-canvas-well)' }}>
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs"
+          style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+        >
+          <div className="flex items-center gap-2">
+            <Columns2 className="h-4 w-4" style={{ color: 'var(--ab-accent)' }} />
+            <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+              {activeQ.question}
+            </span>
+            <span style={{ color: 'var(--ab-muted)' }}>
+              （选定胜出方案将自动回填为本题答案）
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCompareOpen(false)}
+              className="rounded-md border px-3 py-1 font-medium"
+              style={{
+                borderColor: 'var(--ab-control)',
+                background: 'var(--ab-surface)',
+                color: 'var(--ab-text)',
+              }}
+            >
+              ← 返回连问表单
+            </button>
+          </div>
+        </div>
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center text-xs" style={{ color: 'var(--ab-muted)' }}>
+              正在加载并排对比舞台…
+            </div>
+          }
+        >
+          <LazyCompareStage
+            item={syntheticItem}
+            winnerId={curWinner}
+            starredIds={[]}
+            eliminatedIds={[]}
+            canvasTone={effectiveTone}
+            immersive={false}
+            embed={false}
+            onSelectWinner={(candidateId) => {
+              const idx = options.findIndex((o) => o.key === candidateId)
+              if (idx >= 0) {
+                activateOption(options[idx], idx, true)
+              } else {
+                setCompareOpen(false)
+              }
+            }}
+            onToggleStar={() => undefined}
+            onToggleEliminate={() => undefined}
+            onCanvasToneChange={handleToneChange}
+            onToggleImmersive={() => undefined}
+          />
+        </Suspense>
+      </div>
+    )
   }
 
-  const handleDismiss = async () => {
-    if (isTerminal || submitting) {
-      return
-    }
-    await onSubmit({
-      decision: 'dismissed',
-      answered_by: 'human',
-      comment: comment.trim() || '跳过此问题',
-    })
-  }
+  const statusMeta = itemStatusMeta(item.status)
+  const leftMs = autoDecideAtMs ? Math.max(0, autoDecideAtMs - nowMs) : 0
+  const totalTimeoutMs = Math.max(1000, (item.ask?.timeout_seconds ?? 0) * 1000 || leftMs || 1000)
 
   return (
     <div
-      className="flex-1 overflow-y-auto px-4 py-5 sm:px-8"
+      className="flex-1 overflow-y-auto px-4 py-5 sm:px-6"
       style={{ background: 'var(--ab-canvas-well)' }}
     >
-      <div className="mx-auto flex max-w-2xl flex-col gap-4">
-        <div
-          className="rounded-xl border p-5"
-          style={{
-            background: 'var(--ab-surface)',
-            borderColor: 'var(--ab-border)',
-          }}
-        >
-          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-            <span
-              className="font-mono-tabular rounded-full px-2 py-0.5 font-medium"
-              style={{
-                background: 'var(--ab-accent-soft)',
-                color: 'var(--ab-accent)',
-              }}
-            >
-              ASK · {item.id}
-            </span>
-            {item.project && (
+      <div
+        className={
+          hasRightPane
+            ? 'mx-auto grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-[minmax(360px,460px)_1fr]'
+            : 'mx-auto flex max-w-2xl flex-col gap-4'
+        }
+      >
+        {/* 左侧主作答卡片 */}
+        <div className="flex flex-col gap-4">
+          <div
+            className="rounded-xl border p-5"
+            style={{
+              background: 'var(--ab-surface)',
+              borderColor: 'var(--ab-border)',
+            }}
+          >
+            {/* 顶栏元信息 */}
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
               <span
-                className="font-mono-tabular rounded px-1.5 py-0.5"
-                style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                className="font-mono-tabular rounded-full px-2 py-0.5 font-medium"
+                style={{
+                  background: 'var(--ab-accent-soft)',
+                  color: 'var(--ab-accent)',
+                }}
               >
-                {item.project}
+                ASK · {item.id}
               </span>
+              {item.project && (
+                <span
+                  className="font-mono-tabular rounded px-1.5 py-0.5"
+                  style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                >
+                  {item.project}
+                </span>
+              )}
+              {item.source && (
+                <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
+                  via {item.source}
+                </span>
+              )}
+              {item.require_human && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+                  style={{
+                    background: 'var(--ab-negative-bg)',
+                    color: 'var(--ab-negative)',
+                  }}
+                >
+                  <ShieldAlert className="h-3 w-3" />
+                  需真人拍板
+                </span>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                {questions.length > 1 && (
+                  <span
+                    className="font-mono-tabular rounded-full px-2 py-0.5"
+                    style={{ background: 'var(--ab-raised)', color: 'var(--ab-muted)' }}
+                  >
+                    连问 {answeredCount}/{questions.length}
+                  </span>
+                )}
+                {isDesktopShell && !isTerminal && (
+                  <button
+                    type="button"
+                    onClick={() => void handleReopenInPopup()}
+                    title="保存当前草稿并切回桌面居中置顶弹窗继续作答"
+                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium transition-opacity hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--ab-accent)',
+                      background: 'var(--ab-accent-soft)',
+                      color: 'var(--ab-accent)',
+                    }}
+                  >
+                    <PictureInPicture2 className="h-3.5 w-3.5" />
+                    <span>在居中弹窗作答</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <h1 className="text-lg font-semibold leading-snug" style={{ color: 'var(--ab-text)' }}>
+              {item.title}
+            </h1>
+
+            {item.summary && (
+              <div className="mt-2">
+                <MarkdownView content={item.summary} />
+              </div>
             )}
-            {item.source && (
-              <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
-                via {item.source}
-              </span>
+
+            {/* 多题连问顶部题签栏 */}
+            {questions.length > 1 && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {questions.map((q, idx) => {
+                  const active = idx === qIndex
+                  const done = isQuestionAnswered(answers[q.id])
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => {
+                        pauseTimeoutOnInteract()
+                        setQIndex(idx)
+                        setFocusedOptIndex(0)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        background: active ? 'var(--ab-accent-soft)' : 'var(--ab-raised)',
+                        color: active ? 'var(--ab-accent)' : done ? 'var(--ab-text)' : 'var(--ab-muted)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {done && <Check className="h-3 w-3" style={{ color: 'var(--ab-positive)' }} />}
+                      <span>
+                        {idx + 1}. {q.header || q.id}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
             )}
-            {item.require_human && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+
+            {item.escalated && (
+              <div
+                className="mt-3 rounded-lg border px-3 py-2 text-xs"
                 style={{
                   background: 'var(--ab-warning-bg)',
+                  borderColor: 'var(--ab-warning)',
                   color: 'var(--ab-warning)',
                 }}
               >
-                <ShieldAlert className="h-3 w-3" />
-                需真人拍板
-              </span>
+                <strong>主 Agent 已升级转人工</strong>
+                {item.escalate_note ? `：${item.escalate_note}` : ''}
+              </div>
+            )}
+
+            {/* 异步超时倒计时栏 */}
+            {!isTerminal && !item.require_human && (autoDecideAtMs || timeoutPaused) && (
+              <div
+                className="mt-3 rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  borderColor: 'var(--ab-border)',
+                  background: 'var(--ab-raised)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ab-muted)' }}>
+                    <Clock className="h-3.5 w-3.5" style={{ color: 'var(--ab-accent)' }} />
+                    {timeoutPaused
+                      ? '已由人工接管，超时倒计时已取消（绝不抢答）'
+                      : `异步等待中 · ${formatTimeoutClock(leftMs)} 后无人响应将按推荐项自动处理`}
+                  </span>
+                  {!timeoutPaused && (
+                    <button
+                      type="button"
+                      onClick={pauseTimeoutOnInteract}
+                      className="inline-flex items-center gap-1 font-medium hover:underline"
+                      style={{ color: 'var(--ab-accent)' }}
+                    >
+                      <Pause className="h-3 w-3" />
+                      暂停 (P)
+                    </button>
+                  )}
+                </div>
+                {!timeoutPaused && (
+                  <div
+                    className="mt-1.5 h-1 w-full overflow-hidden rounded-full"
+                    style={{ background: 'var(--ab-active)' }}
+                  >
+                    <div
+                      className="h-full transition-all"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, (leftMs / totalTimeoutMs) * 100))}%`,
+                        background: 'var(--ab-accent)',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 当前题目题干（连问时展示） */}
+            {activeQ && questions.length > 1 && (
+              <div className="mt-4 text-sm font-semibold" style={{ color: 'var(--ab-text)' }}>
+                {activeQ.question}
+              </div>
+            )}
+
+            {/* 选项列表 */}
+            {activeQ && options.length > 0 && (
+              <div
+                className="mt-4 space-y-2"
+                onMouseMove={(e) => {
+                  const next: PointerCoord = { x: e.clientX, y: e.clientY }
+                  if (!lastPointerRef.current) {
+                    lastPointerRef.current = next
+                  } else if (hasRealPointerMove(lastPointerRef.current, next)) {
+                    lastPointerRef.current = next
+                  }
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--ab-muted)' }}>
+                  <span>{multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}</span>
+                  <div className="flex items-center gap-2">
+                    {comparableOptionCount >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pauseTimeoutOnInteract()
+                          setCompareOpen(true)
+                        }}
+                        className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
+                        style={{
+                          borderColor: 'var(--ab-accent)',
+                          background: 'var(--ab-accent-soft)',
+                          color: 'var(--ab-accent)',
+                        }}
+                      >
+                        <Columns2 className="h-3 w-3" />
+                        并排对比 ({comparableOptionCount})
+                      </button>
+                    )}
+                    {!isTerminal && (
+                      <span className="font-mono-tabular">
+                        ↑/↓+Enter · 1{options.length > 1 ? `–${Math.min(options.length, 9)}` : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {options.map((opt, idx) => {
+                  const picked = activeAns.selected.includes(opt.key)
+                  const focused = !isTerminal && idx === focusedOptIndex
+                  const shortcutNum = idx < 9 ? idx + 1 : null
+                  const previews = getEffectiveOptionPreviews(opt)
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      disabled={isTerminal}
+                      onMouseMove={(e) => {
+                        const next: PointerCoord = { x: e.clientX, y: e.clientY }
+                        if (!lastPointerRef.current) {
+                          lastPointerRef.current = next
+                          return
+                        }
+                        if (!hasRealPointerMove(lastPointerRef.current, next)) {
+                          return
+                        }
+                        lastPointerRef.current = next
+                        if (focusedOptIndex !== idx) {
+                          setFocusedOptIndex(idx)
+                        }
+                      }}
+                      onClick={() => activateOption(opt, idx)}
+                      title={shortcutNum && !isTerminal ? `快捷键 ${shortcutNum} 或 ↑/↓ + Enter` : undefined}
+                      className="flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:cursor-default"
+                      style={{
+                        background: picked ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
+                        borderColor: picked || focused ? 'var(--ab-accent)' : 'var(--ab-border)',
+                        boxShadow: focused ? 'inset 3px 0 0 var(--ab-accent)' : undefined,
+                      }}
+                    >
+                      <span
+                        className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.72rem]"
+                        style={{
+                          borderRadius: multiSelect ? '4px' : '9999px',
+                          borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
+                          background: picked ? 'var(--ab-accent)' : 'transparent',
+                          color: 'var(--ab-accent-fg)',
+                        }}
+                      >
+                        {picked && <Check className="h-3 w-3" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium" style={{ color: 'var(--ab-text)' }}>
+                            {opt.label}
+                          </span>
+                          <span
+                            className="font-mono-tabular text-[0.76rem]"
+                            style={{ color: 'var(--ab-muted)' }}
+                          >
+                            {opt.key}
+                          </span>
+                          {previews.length > 0 && (
+                            <span
+                              className="rounded border px-1.5 py-0.5 text-[0.7rem]"
+                              style={{
+                                borderColor: 'var(--ab-border)',
+                                background: 'var(--ab-raised)',
+                                color: 'var(--ab-muted)',
+                              }}
+                            >
+                              {mediaKindBadgeLabel(previews[0].kind)}
+                            </span>
+                          )}
+                          {opt.recommended && (
+                            <span
+                              className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.75rem] font-medium"
+                              style={{
+                                background: 'var(--ab-positive-bg)',
+                                color: 'var(--ab-positive)',
+                              }}
+                            >
+                              <Sparkles className="h-2.5 w-2.5" />
+                              推荐
+                            </span>
+                          )}
+                        </div>
+                        {opt.desc && (
+                          <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
+                            {opt.desc}
+                          </p>
+                        )}
+                      </div>
+                      {shortcutNum !== null && (
+                        <kbd
+                          className="font-mono-tabular mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 text-[0.75rem] font-medium"
+                          style={{
+                            borderColor: picked || focused ? 'transparent' : 'var(--ab-control)',
+                            background: picked || focused ? 'var(--ab-accent)' : 'var(--ab-raised)',
+                            color: picked || focused ? 'var(--ab-accent-fg)' : 'var(--ab-muted)',
+                          }}
+                        >
+                          {shortcutNum}
+                        </kbd>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* 逐题 Note 备注框（支持 Ctrl+V 粘贴截图、拖拽或按钮上传图片/文件） */}
+            {activeQ && allowFreeText && (
+              <div
+                className="mt-4"
+                onDragOver={(e) => {
+                  if (isTerminal) {
+                    return
+                  }
+                  e.preventDefault()
+                  setDragOverNote(true)
+                }}
+                onDragLeave={() => setDragOverNote(false)}
+                onDrop={(e) => {
+                  if (isTerminal) {
+                    return
+                  }
+                  e.preventDefault()
+                  setDragOverNote(false)
+                  if (e.dataTransfer?.files?.length) {
+                    void handleAttachFiles(e.dataTransfer.files)
+                  }
+                }}
+              >
+                <div
+                  className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-medium"
+                  style={{ color: 'var(--ab-muted)' }}
+                >
+                  <label htmlFor="ask-free-text">
+                    {questions.length > 1
+                      ? `本题 Note 备注（${activeQ.header || activeQ.id}，快捷键 N）`
+                      : options.length > 0
+                        ? '本题 Note 备注或自定义答复（快捷键 N）'
+                        : '回复给 Agent 的内容'}
+                  </label>
+                  {!isTerminal && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.length) {
+                            void handleAttachFiles(e.target.files)
+                          }
+                          e.target.value = ''
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingFiles}
+                        onClick={() => fileInputRef.current?.click()}
+                        title="上传图片或文件附带给 Agent（也可直接 Ctrl+V 粘贴截图或拖拽进输入框）"
+                        className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[0.74rem] font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--ab-border)',
+                          background: 'var(--ab-raised)',
+                          color: 'var(--ab-text)',
+                        }}
+                      >
+                        <Paperclip className="h-3 w-3" />
+                        <span>{uploadingFiles ? '上传中…' : '添加图片/文件'}</span>
+                      </button>
+                      <span className="font-mono-tabular text-[0.72rem]">可粘贴截图 · Esc 退回导航</span>
+                    </div>
+                  )}
+                </div>
+                <textarea
+                  ref={noteInputRef}
+                  id="ask-free-text"
+                  rows={3}
+                  disabled={isTerminal}
+                  value={activeAns.note}
+                  onPaste={(e) => {
+                    if (isTerminal) {
+                      return
+                    }
+                    const pastedFiles = e.clipboardData?.files
+                    if (pastedFiles && pastedFiles.length > 0) {
+                      e.preventDefault()
+                      void handleAttachFiles(pastedFiles)
+                    }
+                  }}
+                  onChange={(e) => {
+                    pauseTimeoutOnInteract()
+                    const val = e.target.value
+                    setAnswers((prev) => ({
+                      ...prev,
+                      [activeQ.id]: {
+                        ...(prev[activeQ.id] ?? { selected: [], note: '', attachments: [] }),
+                        note: val,
+                      },
+                    }))
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      e.currentTarget.blur()
+                      return
+                    }
+                    const action = matchSubmitShortcut(
+                      {
+                        key: e.key,
+                        ctrlKey: e.ctrlKey,
+                        metaKey: e.metaKey,
+                        shiftKey: e.shiftKey,
+                        altKey: e.altKey,
+                        isComposing: e.nativeEvent.isComposing,
+                      },
+                      submitShortcut,
+                    )
+                    if (action === 'approve') {
+                      e.preventDefault()
+                      void handleSubmit()
+                    }
+                  }}
+                  placeholder={buildNotePlaceholder(activeQ, activeAns)}
+                  className="w-full resize-y rounded-lg border px-3 py-2 text-[0.94rem] outline-none transition-colors"
+                  style={{
+                    background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',
+                    borderColor: dragOverNote ? 'var(--ab-accent)' : 'var(--ab-control)',
+                    color: 'var(--ab-text)',
+                  }}
+                />
+                {uploadError && (
+                  <div className="mt-1.5 text-xs" style={{ color: 'var(--ab-negative)' }}>
+                    {uploadError}
+                  </div>
+                )}
+                {(activeAns.attachments?.length ?? 0) > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {activeAns.attachments.map((att, idx) => {
+                      const url = resolveMediaAssetUrl(item.id, att)
+                      const isImg = (att.kind ?? '').toLowerCase() === 'image'
+                      return (
+                        <div
+                          key={`${att.ref ?? att.label ?? idx}-${idx}`}
+                          className="flex max-w-[240px] items-center gap-2 rounded-lg border px-2 py-1.5 text-xs"
+                          style={{
+                            borderColor: 'var(--ab-border)',
+                            background: 'var(--ab-raised)',
+                          }}
+                        >
+                          {isImg && url ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage({ url, label: att.label || '附件图片' })}
+                              title="点击在当前窗口内放大预览图片"
+                              className="shrink-0 cursor-zoom-in"
+                            >
+                              <img
+                                src={url}
+                                alt={att.label || '附件图片'}
+                                className="h-9 w-11 rounded border object-cover"
+                                style={{ borderColor: 'var(--ab-border)' }}
+                              />
+                            </button>
+                          ) : (
+                            <FileText className="h-4 w-4 shrink-0" style={{ color: 'var(--ab-accent)' }} />
+                          )}
+                          {isImg && url ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage({ url, label: att.label || '附件图片' })}
+                              className="min-w-0 flex-1 truncate text-left hover:underline"
+                              style={{ color: 'var(--ab-text)' }}
+                              title="点击放大预览图片"
+                            >
+                              {att.label || att.ref}
+                            </button>
+                          ) : (
+                            <a
+                              href={url || undefined}
+                              download={att.label || 'attachment'}
+                              className="min-w-0 flex-1 truncate hover:underline"
+                              style={{ color: 'var(--ab-text)' }}
+                              title={`点击下载：${att.label || att.ref}`}
+                            >
+                              {att.label || att.ref}
+                            </a>
+                          )}
+                          {!isTerminal && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAttachment(idx)}
+                              aria-label="移除附件"
+                              className="shrink-0 rounded p-0.5 hover:opacity-75"
+                              style={{ color: 'var(--ab-muted)' }}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 底部动作栏 / 终态回执状态条 */}
+            {isTerminal && item.feedback ? (
+              <div
+                className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
+                style={{
+                  background: statusMeta.bg,
+                  borderColor: 'var(--ab-border)',
+                  color: statusMeta.fg,
+                }}
+              >
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="h-4 w-4" />
+                  {statusMeta.label}
+                  {item.feedback.answered_by ? `（${item.feedback.answered_by}）` : ''}
+                </span>
+                {item.feedback.decided_at && (
+                  <span className="font-mono-tabular">
+                    {item.feedback.decided_at.replace('T', ' ').slice(0, 19)}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleDiscuss()}
+                    title="选项不满意或理解有偏差？暂不动工，回到对话窗口澄清（快捷键 C）"
+                    className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--ab-control)',
+                      background: 'var(--ab-raised)',
+                      color: 'var(--ab-text)',
+                    }}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    回到对话聊聊 (C)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleDismiss()}
+                    className="rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors"
+                    style={{
+                      borderColor: 'var(--ab-border)',
+                      background: 'var(--ab-surface)',
+                      color: 'var(--ab-muted)',
+                    }}
+                  >
+                    跳过
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  onClick={() => void handleSubmit()}
+                  className="rounded-md px-4 py-1.5 text-xs font-semibold transition-opacity disabled:opacity-45"
+                  style={{
+                    background: 'var(--ab-accent)',
+                    color: 'var(--ab-accent-fg)',
+                  }}
+                >
+                  {submitting
+                    ? '提交中…'
+                    : questions.length > 1
+                      ? `提交全部 (${answeredCount}/${questions.length})`
+                      : '提交回复并唤醒 Agent'}
+                </button>
+              </div>
             )}
           </div>
 
-          <h1 className="text-lg font-semibold leading-snug" style={{ color: 'var(--ab-text)' }}>
-            {item.title}
-          </h1>
-
-          {item.summary && (
-            <div className="mt-2">
-              <MarkdownView content={item.summary} />
-            </div>
-          )}
-
-          {item.escalated && (
-            <div
-              className="mt-3 rounded-lg border px-3 py-2 text-xs"
-              style={{
-                background: 'var(--ab-warning-bg)',
-                borderColor: 'var(--ab-warning)',
-                color: 'var(--ab-warning)',
-              }}
-            >
-              <strong>主 Agent 已升级转人工</strong>
-              {item.escalate_note ? `：${item.escalate_note}` : ''}
-            </div>
-          )}
-
-          {options.length > 0 && (
-            <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between text-xs" style={{ color: 'var(--ab-muted)' }}>
-                <span>{multiSelect ? '可多选以下方案' : '请选择一个方案'}</span>
-                <span className="font-mono-tabular">
-                  {options.length} 个选项
-                  {!isTerminal && ` · 数字键 1${options.length > 1 ? `–${Math.min(options.length, 9)}` : ''} 快选`}
-                </span>
-              </div>
-              {options.map((opt, idx) => {
-                const picked = selected.includes(opt.key)
-                const shortcutNum = idx < 9 ? idx + 1 : null
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    disabled={isTerminal}
-                    onClick={() => toggleOption(opt.key)}
-                    title={shortcutNum && !isTerminal ? `快捷键 ${shortcutNum}` : undefined}
-                    className="flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:cursor-default"
-                    style={{
-                      background: picked ? 'var(--ab-accent-soft)' : 'var(--ab-surface)',
-                      borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-border)',
-                    }}
-                  >
-                    <span
-                      className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.72rem]"
-                      style={{
-                        borderRadius: multiSelect ? '4px' : '9999px',
-                        borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
-                        background: picked ? 'var(--ab-accent)' : 'transparent',
-                        color: 'var(--ab-accent-fg)',
-                      }}
-                    >
-                      {picked && <Check className="h-3 w-3" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium" style={{ color: 'var(--ab-text)' }}>
-                          {opt.label}
-                        </span>
-                        <span
-                          className="font-mono-tabular text-[0.79rem]"
-                          style={{ color: 'var(--ab-muted)' }}
-                        >
-                          {opt.key}
-                        </span>
-                        {opt.recommended && (
-                          <span
-                            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[0.79rem] font-medium"
-                            style={{
-                              background: 'var(--ab-positive-bg)',
-                              color: 'var(--ab-positive)',
-                            }}
-                          >
-                            <Sparkles className="h-2.5 w-2.5" />
-                            推荐
-                          </span>
-                        )}
-                      </div>
-                      {opt.desc && (
-                        <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--ab-muted)' }}>
-                          {opt.desc}
-                        </p>
-                      )}
-                    </div>
-                    {shortcutNum !== null && (
-                      <kbd
-                        className="font-mono-tabular mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded border px-1 text-[0.75rem] font-medium"
-                        style={{
-                          borderColor: picked ? 'var(--ab-accent)' : 'var(--ab-control)',
-                          background: picked ? 'var(--ab-surface)' : 'var(--ab-raised)',
-                          color: picked ? 'var(--ab-accent)' : 'var(--ab-muted)',
-                        }}
-                      >
-                        {shortcutNum}
-                      </kbd>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          {allowFreeText && (
-            <div className="mt-4">
-              <label
-                htmlFor="ask-free-text"
-                className="mb-1.5 block text-xs font-medium"
-                style={{ color: 'var(--ab-muted)' }}
-              >
-                {options.length > 0 ? '补充说明或自定义答复（可选）' : '回复给 Agent 的内容'}
-              </label>
-              <textarea
-                id="ask-free-text"
-                rows={3}
-                disabled={isTerminal}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                onKeyDown={(e) => {
-                  const action = matchSubmitShortcut(
-                    {
-                      key: e.key,
-                      ctrlKey: e.ctrlKey,
-                      metaKey: e.metaKey,
-                      shiftKey: e.shiftKey,
-                      altKey: e.altKey,
-                      isComposing: e.nativeEvent.isComposing,
-                    },
-                    submitShortcut,
-                  )
-                  if (action === 'approve') {
-                    e.preventDefault()
-                    void handleSubmit()
-                  }
-                }}
-                placeholder={
-                  submitShortcut === 'enter'
-                    ? '输入具体决策、限制条件或下一步指令（Enter 提交 · Shift+Enter 换行）…'
-                    : '输入具体决策、限制条件或下一步指令（Enter 换行 · Ctrl/⌘ + Enter 提交）…'
-                }
-                className="w-full resize-y rounded-lg border px-3 py-2 text-[0.96rem] outline-none"
-                style={{
-                  background: isTerminal ? 'var(--ab-raised)' : 'var(--ab-surface)',
-                  borderColor: 'var(--ab-control)',
-                  color: 'var(--ab-text)',
-                }}
-              />
-            </div>
-          )}
-
-          {isTerminal && item.feedback ? (
-            <div
-              className="mt-4 flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
-              style={{
-                background: 'var(--ab-positive-bg)',
-                borderColor: 'var(--ab-border)',
-                color: 'var(--ab-positive)',
-              }}
-            >
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <CheckCircle2 className="h-4 w-4" />
-                已完成回执：{item.feedback.decision}
-                {item.feedback.answered_by ? `（${item.feedback.answered_by}）` : ''}
-              </span>
-              {item.feedback.decided_at && (
-                <span className="font-mono-tabular">
-                  {item.feedback.decided_at.replace('T', ' ').slice(0, 19)}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleDismiss()}
-                className="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-                style={{
-                  borderColor: 'var(--ab-control)',
-                  background: 'var(--ab-surface)',
-                  color: 'var(--ab-muted)',
-                }}
-              >
-                跳过 / 忽略
-              </button>
-              <button
-                type="button"
-                disabled={!canSubmit}
-                onClick={() => void handleSubmit()}
-                className="rounded-md px-4 py-1.5 text-xs font-semibold transition-opacity disabled:opacity-45"
-                style={{
-                  background: 'var(--ab-accent)',
-                  color: 'var(--ab-accent-fg)',
-                }}
-              >
-                {submitting ? '提交中…' : '提交回复并唤醒 Agent'}
-              </button>
-            </div>
-          )}
+          <SessionContextPanel session={item.session} defaultOpen={!hasRightPane} />
         </div>
 
-        <SessionContextPanel session={item.session} defaultOpen={true} />
+        {/* 右侧异构富媒体预览 / 改前改后对比画布 */}
+        {hasRightPane && (
+          <div className="flex flex-col gap-4">
+            {/* 1. 聚焦选项的实时预览 */}
+            {focusedPreviews.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    选项实时预览 · {focusedOpt?.label}
+                  </span>
+                  {comparableOptionCount >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pauseTimeoutOnInteract()
+                        setCompareOpen(true)
+                      }}
+                      className="inline-flex items-center gap-1 font-medium hover:underline"
+                      style={{ color: 'var(--ab-accent)' }}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" />
+                      一键并排/卷帘对比全部 {comparableOptionCount} 项
+                    </button>
+                  )}
+                </div>
+                {focusedPreviews.map((asset, idx) => (
+                  <MediaAssetRenderer
+                    key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                    item={item}
+                    asset={asset}
+                    canvasTone={effectiveTone}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* 2. 改前 / 改后双图对照（直接复用 CompareStage 并排 + 卷帘 Wipe） */}
+            {beforeAfterCandidates.length > 0 && (
+              <div
+                className="overflow-hidden rounded-xl border"
+                style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-surface)' }}
+              >
+                <div
+                  className="flex items-center justify-between border-b px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--ab-border)', background: 'var(--ab-raised)' }}
+                >
+                  <span className="font-semibold" style={{ color: 'var(--ab-text)' }}>
+                    改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）
+                  </span>
+                </div>
+                <div className="flex h-[460px] flex-col">
+                  <Suspense
+                    fallback={
+                      <div className="flex flex-1 items-center justify-center py-10 text-xs" style={{ color: 'var(--ab-muted)' }}>
+                        正在加载对比舞台…
+                      </div>
+                    }
+                  >
+                    <LazyCompareStage
+                      item={{ ...item, kind: 'visual', candidates: beforeAfterCandidates }}
+                      winnerId="after"
+                      starredIds={[]}
+                      eliminatedIds={[]}
+                      canvasTone={effectiveTone}
+                      immersive={false}
+                      embed={true}
+                      onSelectWinner={() => undefined}
+                      onToggleStar={() => undefined}
+                      onToggleEliminate={() => undefined}
+                      onCanvasToneChange={handleToneChange}
+                      onToggleImmersive={() => undefined}
+                    />
+                  </Suspense>
+                </div>
+              </div>
+            )}
+
+            {/* 3. 异构混合附件流（Markdown / 截图 / HTML 原型 / 视频 / 音频 / 3D 模型） */}
+            {mixedAttachments.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <div className="text-xs font-semibold" style={{ color: 'var(--ab-muted)' }}>
+                  附带产物（{mixedAttachments.length} 份异构资源）
+                </div>
+                {mixedAttachments.map((asset, idx) => (
+                  <MediaAssetRenderer
+                    key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                    item={item}
+                    asset={asset}
+                    canvasTone={effectiveTone}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
+      {previewImage && (
+        <ImageLightboxModal
+          url={previewImage.url}
+          label={previewImage.label}
+          onClose={() => setPreviewImage(null)}
+        />
+      )}
     </div>
   )
 }

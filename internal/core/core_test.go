@@ -701,4 +701,152 @@ func TestUserPreferencesPersistenceMergeAndIsolation(t *testing.T) {
 	}
 }
 
+func TestRichAskMultiStepTimeoutPauseDraftAndDiscuss(t *testing.T) {
+	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	// 1. 携带 Compare 但未传 Options 时，应自动生成默认「验收通过 / 打回修改」二元选项
+	cmpItem, err := store.CreateItem(CreateItemRequest{
+		Kind:  KindAsk,
+		Title: "导航栏视觉修复验收",
+		Ask: &AskSpec{
+			Compare: &AskCompare{
+				Before: &MediaAsset{RefType: RefBlob, Ref: "f-before", Label: "before.png"},
+				After:  &MediaAsset{RefType: RefBlob, Ref: "f-after", Label: "after.png"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem compare ask failed: %v", err)
+	}
+	if len(cmpItem.Ask.Options) != 2 || cmpItem.Ask.Options[0].Key != "approved" || !cmpItem.Ask.Options[0].Recommended {
+		t.Fatalf("expected auto acceptance options, got %+v", cmpItem.Ask.Options)
+	}
+	if cmpItem.Ask.Compare.Before.Kind != "image" || cmpItem.Ask.Compare.After.Kind != "image" {
+		t.Fatalf("expected inferred image kind for compare assets, got %+v", cmpItem.Ask.Compare)
+	}
+
+	// 2. 异构多题连问 + 异步超时自动放行（1s 后自动按推荐项放行并唤醒 Wait）
+	multiItem, err := store.CreateItem(CreateItemRequest{
+		Kind:  KindAsk,
+		Title: "登录改版连问",
+		Ask: &AskSpec{
+			TimeoutSeconds: 1,
+			OnTimeout:      AskOnTimeoutAutoRecommended,
+			Questions: []AskQuestion{
+				{
+					ID:       "auth",
+					Header:   "认证",
+					Question: "选用哪种认证？",
+					Options: []AskOption{
+						{Key: "session", Label: "Session"},
+						{Key: "jwt", Label: "JWT", Recommended: true},
+					},
+				},
+				{
+					ID:       "ui",
+					Header:   "原型",
+					Question: "采用哪套原型？",
+					Options: []AskOption{
+						{Key: "a", Label: "卡片版", Preview: &MediaAsset{RefType: RefBlob, Ref: "f-a", Label: "a.png"}},
+						{Key: "b", Label: "分栏版", Recommended: true, Preview: &MediaAsset{RefType: RefBlob, Ref: "d-b", Label: "index.html"}},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem multi ask failed: %v", err)
+	}
+	if multiItem.Ask.AutoDecideAt == nil {
+		t.Fatal("expected AutoDecideAt to be scheduled")
+	}
+	if multiItem.Ask.Questions[1].Options[0].Preview.Kind != "image" || multiItem.Ask.Questions[1].Options[1].Preview.Kind != "html" {
+		t.Fatalf("unexpected inferred preview kinds: %+v", multiItem.Ask.Questions[1].Options)
+	}
+
+	waitCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	autoDone, err := store.Wait(waitCtx, multiItem.ID)
+	if err != nil {
+		t.Fatalf("Wait for timeout_auto failed: %v", err)
+	}
+	if autoDone.Status != StatusTimeoutAuto || autoDone.Feedback == nil || autoDone.Feedback.AnsweredBy != "timeout" {
+		t.Fatalf("expected timeout_auto feedback, got status=%s fb=%+v", autoDone.Status, autoDone.Feedback)
+	}
+	if gotAuth := autoDone.Feedback.Answers["auth"].Selected; len(gotAuth) != 1 || gotAuth[0] != "jwt" {
+		t.Fatalf("expected recommended jwt for auth, got %+v", gotAuth)
+	}
+	if gotUI := autoDone.Feedback.Answers["ui"].Selected; len(gotUI) != 1 || gotUI[0] != "b" {
+		t.Fatalf("expected recommended b for ui, got %+v", gotUI)
+	}
+
+	// 3. 人工暂停超时 + 保存弹窗切主窗草稿 + 回到对话聊聊（discuss）
+	pauseItem, err := store.CreateItem(CreateItemRequest{
+		Kind:  KindAsk,
+		Title: "测试暂停超时与草稿接力",
+		Ask: &AskSpec{
+			TimeoutSeconds: 1,
+			OnTimeout:      AskOnTimeoutAutoRecommended,
+			Options: []AskOption{
+				{Key: "a", Label: "方案 A", Recommended: true},
+				{Key: "b", Label: "方案 B"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem pause ask failed: %v", err)
+	}
+	draftSaved, err := store.SaveItemDraft(pauseItem.ID, AskDraft{
+		CurrentIndex: 0,
+		Answers: map[string]QuestionAnswer{
+			"q1": {Selected: []string{"b"}, Note: "先等等，我想聊聊"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveItemDraft failed: %v", err)
+	}
+	if !draftSaved.Ask.TimeoutPaused || draftSaved.Ask.AutoDecideAt != nil || draftSaved.Draft == nil {
+		t.Fatalf("expected SaveItemDraft to pause timeout and persist draft, got %+v", draftSaved)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	stillPending, _ := store.GetItem(pauseItem.ID)
+	if stillPending.Status != StatusPending {
+		t.Fatalf("paused item should remain pending after timeout window, got %s", stillPending.Status)
+	}
+
+	discussed, err := store.SubmitFeedback(pauseItem.ID, Feedback{
+		Decision: StatusDiscuss,
+		Comment:  "选项前提不对，回聊天窗口讨论",
+	})
+	if err != nil {
+		t.Fatalf("SubmitFeedback discuss failed: %v", err)
+	}
+	if discussed.Status != StatusDiscuss || discussed.Draft != nil {
+		t.Fatalf("expected discuss terminal status and cleared draft, got %+v", discussed)
+	}
+
+	// 4. --require-human 红线：即使传了 timeout_seconds 也绝不设置 AutoDecideAt
+	guardItem, err := store.CreateItem(CreateItemRequest{
+		Kind:         KindAsk,
+		Title:        "删除历史数据确认",
+		RequireHuman: true,
+		Ask: &AskSpec{
+			TimeoutSeconds: 1,
+			OnTimeout:      AskOnTimeoutAutoRecommended,
+			Options:        []AskOption{{Key: "yes", Label: "确认", Recommended: true}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem guard ask failed: %v", err)
+	}
+	if guardItem.Ask.AutoDecideAt != nil {
+		t.Fatalf("require_human item must never schedule AutoDecideAt, got %v", guardItem.Ask.AutoDecideAt)
+	}
+}
+
+
 

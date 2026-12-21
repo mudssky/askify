@@ -16,10 +16,18 @@ import (
 
 const (
 	popupMarginPx       = 16
-	popupItemW          = 408
-	popupItemH          = 336
-	popupNoticeW        = 388
+	popupItemW          = 640
+	popupItemH          = 520
+	popupItemMinW       = 460
+	popupItemMaxW       = 700
+	popupItemMinH       = 260
+	popupItemMaxH       = 720
+	popupNoticeW        = 400
 	popupNoticeH        = 196
+	popupNoticeMinW     = 340
+	popupNoticeMaxW     = 480
+	popupNoticeMinH     = 150
+	popupNoticeMaxH     = 320
 	popupRevealFallback = 1200 * time.Millisecond
 )
 
@@ -37,6 +45,7 @@ type popupController struct {
 	seq            uint64
 	pendingVisible bool
 	pendingID      string
+	pendingEvent   desktop.PopupEvent
 	pendingW       int
 	pendingH       int
 	pendingX       int
@@ -103,6 +112,7 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 		pc.pendingVisible = true
 		pc.hidden = false
 		pc.pendingID = ev.ID
+		pc.pendingEvent = ev
 		pc.pendingW = w
 		pc.pendingH = h
 		pc.pendingX = x
@@ -170,8 +180,9 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 	})
 }
 
-// Reveal 在前端完成卡片首帧绘制并回调 /_desktop/api/popup/ready 后安全展示浮窗，消除 Windows WebView2 黑屏。
-func (pc *popupController) Reveal(id string) {
+// Reveal 在前端完成卡片首帧绘制（并实测整组最大题目理想宽高）后，先按屏幕上限夹紧并重新居中定位，
+// 再安全展示浮窗：既消除 Windows WebView2 黑屏，又让弹窗舒展不截断、多题切题零抖动。
+func (pc *popupController) Reveal(id string, reqW, reqH int) {
 	if pc == nil {
 		return
 	}
@@ -186,7 +197,14 @@ func (pc *popupController) Reveal(id string) {
 			return
 		}
 		win := pc.win
-		w, h, x, y := pc.pendingW, pc.pendingH, pc.pendingX, pc.pendingY
+		ev := pc.pendingEvent
+		w, h := pc.pendingW, pc.pendingH
+		x, y := pc.pendingX, pc.pendingY
+		if reqW > 0 || reqH > 0 {
+			w, h = pc.clampPopupDimensions(ev, reqW, reqH, w, h)
+			x, y = pc.computePosition(ev, w, h)
+			pc.pendingW, pc.pendingH, pc.pendingX, pc.pendingY = w, h, x, y
+		}
 		pc.pendingVisible = false
 		pc.mu.Unlock()
 
@@ -194,7 +212,49 @@ func (pc *popupController) Reveal(id string) {
 		win.SetPosition(x, y)
 		win.SetAlwaysOnTop(true)
 		win.Show()
+		if ev.Force {
+			win.Focus()
+		}
 	})
+}
+
+func (pc *popupController) clampPopupDimensions(ev desktop.PopupEvent, reqW, reqH, fallbackW, fallbackH int) (int, int) {
+	w, h := fallbackW, fallbackH
+	if reqW > 0 {
+		w = reqW
+	}
+	if reqH > 0 {
+		h = reqH
+	}
+	minW, maxW := popupNoticeMinW, popupNoticeMaxW
+	minH, maxH := popupNoticeMinH, popupNoticeMaxH
+	if isAskStylePopup(ev) {
+		minW, maxW = popupItemMinW, popupItemMaxW
+		minH, maxH = popupItemMinH, popupItemMaxH
+	}
+	if pc.app != nil && pc.app.Screen != nil {
+		if primary := pc.app.Screen.GetPrimary(); primary != nil && primary.WorkArea.Width > 0 && primary.WorkArea.Height > 0 {
+			if capW := primary.WorkArea.Width - popupMarginPx*4; capW > minW && capW < maxW {
+				maxW = capW
+			}
+			if capH := primary.WorkArea.Height - popupMarginPx*4; capH > minH && capH < maxH {
+				maxH = capH
+			}
+		}
+	}
+	if w < minW {
+		w = minW
+	}
+	if w > maxW {
+		w = maxW
+	}
+	if h < minH {
+		h = minH
+	}
+	if h > maxH {
+		h = maxH
+	}
+	return w, h
 }
 
 // StartDrag 对无边框置顶浮窗发起原生系统拖动（Windows WM_NCLBUTTONDOWN/HTCAPTION、macOS performWindowDragWithEvent）。
@@ -223,6 +283,7 @@ func (pc *popupController) revealBySeq(seq uint64) {
 			return
 		}
 		win := pc.win
+		ev := pc.pendingEvent
 		w, h, x, y := pc.pendingW, pc.pendingH, pc.pendingX, pc.pendingY
 		pc.pendingVisible = false
 		pc.mu.Unlock()
@@ -231,6 +292,9 @@ func (pc *popupController) revealBySeq(seq uint64) {
 		win.SetPosition(x, y)
 		win.SetAlwaysOnTop(true)
 		win.Show()
+		if ev.Force {
+			win.Focus()
+		}
 	})
 }
 

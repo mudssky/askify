@@ -27,6 +27,35 @@ func EvaluateAutoResponse(item *Item, mode ModeConfig, now time.Time) *Feedback 
 	if item.Kind == KindAsk {
 		fb.Decision = StatusAnswered
 		if mode.AutoPickRecommended && item.Ask != nil {
+			questions := item.Ask.EffectiveQuestions(item.Title)
+			if len(questions) > 1 {
+				answers := make(map[string]QuestionAnswer, len(questions))
+				var firstPicked []string
+				anyPicked := false
+				for i, q := range questions {
+					var picked []string
+					for _, opt := range q.Options {
+						if opt.Recommended {
+							picked = append(picked, opt.Key)
+							if !q.MultiSelect {
+								break
+							}
+						}
+					}
+					if len(picked) > 0 {
+						anyPicked = true
+						answers[q.ID] = QuestionAnswer{Selected: picked}
+						if i == 0 {
+							firstPicked = picked
+						}
+					}
+				}
+				if anyPicked {
+					fb.SelectedOptions = firstPicked
+					fb.Answers = answers
+					return fb
+				}
+			}
 			var picked []string
 			for _, opt := range item.Ask.Options {
 				if opt.Recommended {

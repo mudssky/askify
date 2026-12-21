@@ -30,19 +30,13 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var cand *core.Candidate
-	for i := range item.Candidates {
-		if item.Candidates[i].RefType == core.RefPath && item.Candidates[i].AssetID == assetID {
-			cand = &item.Candidates[i]
-			break
-		}
-	}
-	if cand == nil {
+	registeredPath := findRegisteredLocalAssetPath(item, assetID)
+	if registeredPath == "" {
 		writeJSONError(w, http.StatusNotFound, "asset not registered on item")
 		return
 	}
 
-	targetPath, redirectToDir, status, err := resolveSafeAssetPath(cand.Ref, subPath)
+	targetPath, redirectToDir, status, err := resolveSafeAssetPath(registeredPath, subPath)
 	if err != nil {
 		writeJSONError(w, status, err.Error())
 		return
@@ -56,6 +50,77 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, targetPath)
+}
+
+func findRegisteredLocalAssetPath(item *core.Item, assetID string) string {
+	if item == nil || assetID == "" {
+		return ""
+	}
+	for i := range item.Candidates {
+		if item.Candidates[i].RefType == core.RefPath && item.Candidates[i].AssetID == assetID {
+			return item.Candidates[i].Ref
+		}
+	}
+	if item.Ask == nil {
+		return ""
+	}
+	matchMedia := func(m *core.MediaAsset) string {
+		if m != nil && m.RefType == core.RefPath && m.AssetID == assetID {
+			return m.Ref
+		}
+		return ""
+	}
+	matchSlice := func(list []core.MediaAsset) string {
+		for i := range list {
+			if p := matchMedia(&list[i]); p != "" {
+				return p
+			}
+		}
+		return ""
+	}
+	matchOptions := func(opts []core.AskOption) string {
+		for i := range opts {
+			if p := matchMedia(opts[i].Preview); p != "" {
+				return p
+			}
+			if p := matchSlice(opts[i].Previews); p != "" {
+				return p
+			}
+		}
+		return ""
+	}
+	if item.Ask.Compare != nil {
+		if p := matchMedia(item.Ask.Compare.Before); p != "" {
+			return p
+		}
+		if p := matchMedia(item.Ask.Compare.After); p != "" {
+			return p
+		}
+	}
+	if p := matchSlice(item.Ask.Attachments); p != "" {
+		return p
+	}
+	if p := matchOptions(item.Ask.Options); p != "" {
+		return p
+	}
+	for qi := range item.Ask.Questions {
+		q := &item.Ask.Questions[qi]
+		if q.Compare != nil {
+			if p := matchMedia(q.Compare.Before); p != "" {
+				return p
+			}
+			if p := matchMedia(q.Compare.After); p != "" {
+				return p
+			}
+		}
+		if p := matchSlice(q.Attachments); p != "" {
+			return p
+		}
+		if p := matchOptions(q.Options); p != "" {
+			return p
+		}
+	}
+	return ""
 }
 
 func resolveSafeAssetPath(registeredPath, rawSubPath string) (resolved string, isDirRoot bool, status int, err error) {

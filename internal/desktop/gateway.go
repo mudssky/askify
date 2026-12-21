@@ -95,6 +95,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/cache/clear", gw.handleCacheClear)
 	mux.HandleFunc("POST /_desktop/api/prefs", gw.handlePrefs)
 	mux.HandleFunc("POST /_desktop/api/test-popup", gw.handleTestPopup)
+	mux.HandleFunc("POST /_desktop/api/open-popup", gw.handleOpenPopup)
 	mux.HandleFunc("POST /_desktop/api/open-main", gw.handleOpenMain)
 	mux.HandleFunc("POST /_desktop/api/open-url", gw.handleOpenURL)
 	mux.HandleFunc("POST /_desktop/api/dismiss-popup", gw.handleDismissPopup)
@@ -233,6 +234,28 @@ func (g *gatewayServer) handleTestPopup(w http.ResponseWriter, r *http.Request) 
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
 	}
 	ev := g.ctrl.TriggerTestPopup(payload.Kind)
+	writeDesktopJSON(w, http.StatusOK, ev)
+}
+
+func (g *gatewayServer) handleOpenPopup(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		ItemID   string            `json:"item_id"`
+		Title    string            `json:"title,omitempty"`
+		Project  string            `json:"project,omitempty"`
+		ItemKind core.ItemKind     `json:"item_kind,omitempty"`
+		Priority core.ItemPriority `json:"priority,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	if strings.TrimSpace(payload.ItemID) == "" {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "item_id is required"})
+		return
+	}
+	ev := g.ctrl.OpenItemPopup(payload.ItemID, payload.Title, payload.Project, payload.ItemKind, payload.Priority)
 	writeDesktopJSON(w, http.StatusOK, ev)
 }
 
@@ -418,12 +441,14 @@ func (g *gatewayServer) handlePopupReady(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var payload struct {
-		ID string `json:"id,omitempty"`
+		ID     string `json:"id,omitempty"`
+		Width  int    `json:"width,omitempty"`
+		Height int    `json:"height,omitempty"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
 	}
-	g.ctrl.RequestPopupReady(payload.ID)
+	g.ctrl.RequestPopupReady(payload.ID, payload.Width, payload.Height)
 	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

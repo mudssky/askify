@@ -175,6 +175,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/items/{id}", s.handleGetItem)
 	s.mux.HandleFunc("POST /api/items/{id}/feedback", s.handleSubmitFeedback)
 	s.mux.HandleFunc("POST /api/items/{id}/escalate", s.handleEscalateItem)
+	s.mux.HandleFunc("POST /api/items/{id}/pause-timeout", s.handlePauseItemTimeout)
+	s.mux.HandleFunc("PUT /api/items/{id}/draft", s.handleSaveItemDraft)
 	s.mux.HandleFunc("GET /api/items/{id}/wait", s.handleWaitItem)
 	s.mux.HandleFunc("GET /api/notices", s.handleListNotices)
 	s.mux.HandleFunc("POST /api/notices", s.handleCreateNotice)
@@ -366,6 +368,31 @@ func (s *Server) handleEscalateItem(w http.ResponseWriter, r *http.Request) {
 		_ = decodeJSONBody(r, &req)
 	}
 	item, err := s.store.EscalateItem(id, req.By, req.Note)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handlePauseItemTimeout(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	item, err := s.store.PauseItemTimeout(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) handleSaveItemDraft(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var draft core.AskDraft
+	if err := decodeJSONBody(r, &draft); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	item, err := s.store.SaveItemDraft(id, draft)
 	if err != nil {
 		writeStoreError(w, err)
 		return

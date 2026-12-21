@@ -60,12 +60,34 @@ func buildSearchText(item *Item) string {
 			add(o.Label)
 			add(o.Desc)
 		}
+		for _, q := range item.Ask.Questions {
+			add(q.ID)
+			add(q.Header)
+			add(q.Question)
+			for _, o := range q.Options {
+				add(o.Key)
+				add(o.Label)
+				add(o.Desc)
+			}
+		}
 	}
 	if item.Feedback != nil {
 		add(string(item.Feedback.Decision))
 		add(item.Feedback.AnsweredBy)
 		add(item.Feedback.Winner)
 		add(item.Feedback.Comment)
+		for _, ans := range item.Feedback.Answers {
+			add(ans.Note)
+			for _, s := range ans.Selected {
+				add(s)
+			}
+			for _, att := range ans.Attachments {
+				add(att.Label)
+			}
+		}
+		for _, att := range item.Feedback.Attachments {
+			add(att.Label)
+		}
 	}
 	if item.Session != nil {
 		add(item.Session.Agent)

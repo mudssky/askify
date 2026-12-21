@@ -377,30 +377,42 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag   string
-		tokenFlag    string
-		configFlag   string
-		questionFlag string
-		summaryFlag  string
-		projectFlag  string
-		sourceFlag   string
-		priorityFlag   string
-		batchFlag      string
-		sessionKeyFlag string
-		optionsFlag    stringSliceFlag
-		multiSelect    bool
-		allowText      bool
-		requireHuman   bool
-		noWait         bool
-		timeoutFlag    string
-		sessionFlag    string
-		agentFlag      string
-		noSession      bool
-		sessionTurns   int
+		serverFlag      string
+		tokenFlag       string
+		configFlag      string
+		jsonSpecFlag    string
+		questionFlag    string
+		summaryFlag     string
+		projectFlag     string
+		sourceFlag      string
+		priorityFlag    string
+		batchFlag       string
+		sessionKeyFlag  string
+		optionsFlag     stringSliceFlag
+		filesFlag       stringSliceFlag
+		beforeFlag      string
+		afterFlag       string
+		multiSelect     bool
+		allowText       bool
+		requireHuman    bool
+		noWait          bool
+		timeoutFlag     string
+		autoTimeoutFlag string
+		onTimeoutFlag   string
+		localRefFlag    bool
+		serveAssets     bool
+		serveHostFlag   string
+		forceUpload     bool
+		sessionFlag     string
+		agentFlag       string
+		noSession       bool
+		sessionTurns    int
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "配置文件路径")
+	fs.StringVar(&jsonSpecFlag, "json", "", "从 JSON 文件或标准输入（-）读取结构化连问与富媒体 Ask 定义")
+	fs.StringVar(&jsonSpecFlag, "spec", "", "同 --json")
 	fs.StringVar(&questionFlag, "question", "", "提问标题（也可直接作为位置参数）")
 	fs.StringVar(&summaryFlag, "summary", "", "补充背景说明（支持 Markdown）")
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
@@ -410,46 +422,236 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.StringVar(&sessionKeyFlag, "session-key", "", "覆盖自动推导的会话绑定键")
 	fs.Var(&optionsFlag, "o", "选项，格式 key:标签 或 key:标签|说明（可重复传入）")
 	fs.Var(&optionsFlag, "option", "同 -o")
+	fs.Var(&filesFlag, "file", "附带的异构媒体文件或静态 HTML 目录（图片/HTML/Markdown/视频/3D 模型，可重复传入）")
+	fs.StringVar(&beforeFlag, "before", "", "改前对比图路径或 URL")
+	fs.StringVar(&afterFlag, "after", "", "改后对比图路径或 URL")
 	fs.BoolVar(&multiSelect, "multi", false, "是否允许多选")
 	fs.BoolVar(&allowText, "allow-text", true, "是否允许自由文本补充（默认开启）")
-	fs.BoolVar(&requireHuman, "require-human", false, "强制真人确认（即使在 auto 模式也停留 pending）")
-	fs.BoolVar(&noWait, "no-wait", false, "只推送不等待回执")
-	fs.StringVar(&timeoutFlag, "timeout", "0", "等待超时（如 10m、30s，0 表示无限等待）")
+	fs.BoolVar(&requireHuman, "require-human", false, "强制真人确认（即使在 auto 模式或配置超时也必须等待真人）")
+	fs.BoolVar(&noWait, "no-wait", false, "只推送不等待回执（配合后台 abench wait 实现异步并行）")
+	fs.StringVar(&timeoutFlag, "timeout", "0", "等待超时（如 10m、30s，0 表示无限等待；若搭配 --on-timeout 自动放行则用作服务端倒计时）")
+	fs.StringVar(&autoTimeoutFlag, "auto-timeout", "0", "服务端无人响应自动放行倒计时（如 3m、5m）")
+	fs.StringVar(&onTimeoutFlag, "on-timeout", "", "超时策略（wait | auto_recommended | auto_first）")
+	fs.BoolVar(&localRefFlag, "local-ref", false, "仅记录本地路径引用而不上传（同机超大文件场景）")
+	fs.BoolVar(&serveAssets, "serve-assets", false, "在 CLI 进程内临时起 HTTP Range 文件服务托管大文件（审完自动关闭）")
+	fs.StringVar(&serveHostFlag, "serve-host", "", "配合 --serve-assets 显式指定通告主机 IP")
+	fs.BoolVar(&forceUpload, "force-upload", false, "忽略单文件默认上传体积保护阈值强行上传")
 	fs.StringVar(&sessionFlag, "session", "", "显式指定会话文件或会话 ID")
 	fs.StringVar(&agentFlag, "agent", "", "提示来源 Agent（claude|codex|omp|pi|dsh|zcode）")
 	fs.BoolVar(&noSession, "no-session", false, "禁用自动附带最近 Agent 会话上下文")
 	fs.IntVar(&sessionTurns, "session-turns", 6, "自动摘取最近多少轮会话上下文")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, "question": true,
-		"summary": true, "project": true, "source": true, "priority": true,
-		"batch": true, "session-key": true, "o": true, "option": true,
-		"timeout": true, "session": true, "agent": true, "session-turns": true,
+		"server": true, "token": true, "config": true, "json": true, "spec": true,
+		"question": true, "summary": true, "project": true, "source": true, "priority": true,
+		"batch": true, "session-key": true, "o": true, "option": true, "file": true,
+		"before": true, "after": true, "timeout": true, "auto-timeout": true, "on-timeout": true,
+		"serve-host": true, "session": true, "agent": true, "session-turns": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
 	}
 
-	question := strings.TrimSpace(questionFlag)
-	if question == "" && fs.NArg() > 0 {
-		question = strings.TrimSpace(strings.Join(fs.Args(), " "))
-	}
-	if question == "" {
-		return errors.New("ask requires a question (hint: run \"abench guide ask\")")
+	req := core.CreateItemRequest{
+		Kind:         core.KindAsk,
+		Title:        strings.TrimSpace(questionFlag),
+		Summary:      summaryFlag,
+		Project:      projectFlag,
+		Host:         currentHostname(),
+		Source:       sourceFlag,
+		SessionKey:   strings.TrimSpace(sessionKeyFlag),
+		Batch:        strings.TrimSpace(batchFlag),
+		Priority:     core.ItemPriority(priorityFlag),
+		RequireHuman: requireHuman,
+		Ask: &core.AskSpec{
+			MultiSelect:   multiSelect,
+			AllowFreeText: allowText,
+			OnTimeout:     strings.TrimSpace(onTimeoutFlag),
+		},
 	}
 
-	opts := make([]core.AskOption, 0, len(optionsFlag))
+	baseDir, _ := os.Getwd()
+	var jsonAutoTimeoutSec int
+	if strings.TrimSpace(jsonSpecFlag) != "" {
+		spec, specDir, err := readAskJSONInput(jsonSpecFlag, ioSet.in)
+		if err != nil {
+			return err
+		}
+		if specDir != "" {
+			baseDir = specDir
+		}
+		if req.Title == "" {
+			req.Title = strings.TrimSpace(spec.Title)
+			if req.Title == "" {
+				req.Title = strings.TrimSpace(spec.Question)
+			}
+		}
+		if req.Summary == "" {
+			req.Summary = spec.Summary
+		}
+		if req.Project == "" {
+			req.Project = spec.Project
+		}
+		if req.Source == "cli" && strings.TrimSpace(spec.Source) != "" {
+			req.Source = strings.TrimSpace(spec.Source)
+		}
+		if req.Priority == "" && strings.TrimSpace(spec.Priority) != "" {
+			req.Priority = core.ItemPriority(strings.TrimSpace(spec.Priority))
+		}
+		if req.Batch == "" {
+			req.Batch = strings.TrimSpace(spec.Batch)
+		}
+		if req.SessionKey == "" {
+			req.SessionKey = strings.TrimSpace(spec.SessionKey)
+		}
+		if !req.RequireHuman && spec.RequireHuman {
+			req.RequireHuman = true
+		}
+		if !noWait && spec.Wait != nil && !*spec.Wait {
+			noWait = true
+		}
+		if spec.MultiSelect {
+			req.Ask.MultiSelect = true
+		}
+		if spec.AllowFreeText != nil {
+			req.Ask.AllowFreeText = *spec.AllowFreeText
+		}
+		if req.Ask.OnTimeout == "" {
+			req.Ask.OnTimeout = strings.TrimSpace(spec.OnTimeout)
+		}
+		if spec.AutoTimeoutSeconds > 0 {
+			jsonAutoTimeoutSec = spec.AutoTimeoutSeconds
+		} else if spec.TimeoutSeconds > 0 {
+			jsonAutoTimeoutSec = spec.TimeoutSeconds
+		}
+		if spec.Compare != nil {
+			cmp, err := spec.Compare.toAskCompare(baseDir)
+			if err != nil {
+				return fmt.Errorf("ask JSON %w", err)
+			}
+			req.Ask.Compare = cmp
+		}
+		if len(spec.Attachments) > 0 {
+			for i := range spec.Attachments {
+				m, err := spec.Attachments[i].toMediaAsset(baseDir)
+				if err != nil {
+					return fmt.Errorf("ask JSON attachments[%d]: %w", i, err)
+				}
+				req.Ask.Attachments = append(req.Ask.Attachments, *m)
+			}
+		}
+		if len(spec.Options) > 0 {
+			for i, rawOpt := range spec.Options {
+				opt, err := rawOpt.toAskOption(i, baseDir)
+				if err != nil {
+					return fmt.Errorf("ask JSON %w", err)
+				}
+				req.Ask.Options = append(req.Ask.Options, opt)
+			}
+		}
+		if len(spec.Questions) > 0 {
+			for i, rawQ := range spec.Questions {
+				q, err := rawQ.toAskQuestion(i, baseDir)
+				if err != nil {
+					return fmt.Errorf("ask JSON %w", err)
+				}
+				req.Ask.Questions = append(req.Ask.Questions, q)
+			}
+			if req.Title == "" {
+				req.Title = req.Ask.Questions[0].Question
+				if req.Title == "" {
+					req.Title = req.Ask.Questions[0].Header
+				}
+			}
+		}
+	}
+
+	if req.Title == "" && fs.NArg() > 0 {
+		req.Title = strings.TrimSpace(strings.Join(fs.Args(), " "))
+	}
+	if req.Title == "" {
+		return errors.New("ask requires a question or --json spec (hint: run \"abench guide ask\")")
+	}
+
 	for i, raw := range optionsFlag {
-		opts = append(opts, parseAskOption(raw, i+1))
+		req.Ask.Options = append(req.Ask.Options, parseAskOption(raw, len(req.Ask.Options)+i+1))
 	}
 
-	timeout, err := parseOptionalDuration(timeoutFlag)
+	if strings.TrimSpace(beforeFlag) != "" || strings.TrimSpace(afterFlag) != "" {
+		cmpIn := &askCompareInput{}
+		if strings.TrimSpace(beforeFlag) != "" {
+			b := askMediaInput{File: strings.TrimSpace(beforeFlag), Label: "改前 Before"}
+			cmpIn.Before = &b
+		}
+		if strings.TrimSpace(afterFlag) != "" {
+			a := askMediaInput{File: strings.TrimSpace(afterFlag), Label: "改后 After"}
+			cmpIn.After = &a
+		}
+		cmp, err := cmpIn.toAskCompare(baseDir)
+		if err != nil {
+			return err
+		}
+		req.Ask.Compare = cmp
+	}
+
+	for _, f := range filesFlag {
+		mIn := askMediaInput{File: strings.TrimSpace(f)}
+		m, err := mIn.toMediaAsset(baseDir)
+		if err != nil {
+			return err
+		}
+		req.Ask.Attachments = append(req.Ask.Attachments, *m)
+	}
+
+	waitTimeout, err := parseOptionalDuration(timeoutFlag)
 	if err != nil {
 		return err
+	}
+	autoTimeout, err := parseOptionalDuration(autoTimeoutFlag)
+	if err != nil {
+		return err
+	}
+	autoTimeoutSec := int(autoTimeout.Seconds())
+	if autoTimeoutSec == 0 {
+		if jsonAutoTimeoutSec > 0 {
+			autoTimeoutSec = jsonAutoTimeoutSec
+		} else if waitTimeout > 0 && req.Ask.OnTimeout != "" && req.Ask.OnTimeout != core.AskOnTimeoutWait {
+			autoTimeoutSec = int(waitTimeout.Seconds())
+			waitTimeout = 0
+		}
+	}
+	if autoTimeoutSec > 0 {
+		req.Ask.TimeoutSeconds = autoTimeoutSec
+		if req.Ask.OnTimeout == "" {
+			req.Ask.OnTimeout = core.AskOnTimeoutAutoRecommended
+		}
+	}
+	if waitTimeout > 0 && autoTimeoutSec > 0 && int(waitTimeout.Seconds()) <= autoTimeoutSec {
+		waitTimeout = time.Duration(autoTimeoutSec+30) * time.Second
 	}
 
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
 	ctx := context.Background()
+
+	assetSrv, forceWait, assetErr := prepareAskLocalAssets(
+		ctx,
+		client,
+		req.Ask,
+		serveAssets,
+		serveHostFlag,
+		localRefFlag,
+		forceUpload,
+		ioSet.err,
+	)
+	if assetErr != nil {
+		return assetErr
+	}
+	if assetSrv != nil {
+		defer assetSrv.Close()
+	}
+	if forceWait {
+		noWait = false
+	}
 
 	var sessCtx *core.SessionContext
 	if !noSession {
@@ -458,37 +660,20 @@ func runAsk(args []string, ioSet cliIO) error {
 			AgentHint: agentFlag,
 			MaxTurns:  sessionTurns,
 		})
-		if sessCtx != nil && sourceFlag == "cli" && sessCtx.Agent != "" {
-			sourceFlag = sessCtx.Agent
+		if sessCtx != nil && req.Source == "cli" && sessCtx.Agent != "" {
+			req.Source = sessCtx.Agent
 		}
 	}
+	req.Session = sessCtx
 
-	sessionKey := strings.TrimSpace(sessionKeyFlag)
-	if sessionKey == "" {
-		sessionKey = session.ResolveKey(session.Options{
+	if req.SessionKey == "" {
+		req.SessionKey = session.ResolveKey(session.Options{
 			Explicit:  sessionFlag,
 			AgentHint: agentFlag,
 		})
 	}
 
-	item, err := client.createItem(ctx, core.CreateItemRequest{
-		Kind:         core.KindAsk,
-		Title:        question,
-		Summary:      summaryFlag,
-		Project:      projectFlag,
-		Host:         currentHostname(),
-		Source:       sourceFlag,
-		SessionKey:   sessionKey,
-		Batch:        batchFlag,
-		Priority:     core.ItemPriority(priorityFlag),
-		RequireHuman: requireHuman,
-		Ask: &core.AskSpec{
-			Options:       opts,
-			MultiSelect:   multiSelect,
-			AllowFreeText: allowText,
-		},
-		Session: sessCtx,
-	})
+	item, err := client.createItem(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -499,7 +684,7 @@ func runAsk(args []string, ioSet cliIO) error {
 	}
 
 	fmt.Fprintf(ioSet.err, "waiting for answer on %s (%s)\n", item.ID, client.itemPreviewURL(item.ID))
-	done, err := client.waitItem(ctx, item.ID, timeout)
+	done, err := client.waitItem(ctx, item.ID, waitTimeout)
 	if err != nil {
 		return err
 	}

@@ -152,18 +152,25 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 	switch name {
 	case "agent_bench_ask":
 		var args struct {
-			Question       string           `json:"question"`
-			Summary        string           `json:"summary"`
-			Options        []core.AskOption `json:"options"`
-			MultiSelect    bool             `json:"multi_select"`
-			AllowFreeText  *bool            `json:"allow_free_text"`
-			Project        string           `json:"project"`
-			SessionKey     string           `json:"session_key"`
-			Batch          string           `json:"batch"`
-			Priority       string           `json:"priority"`
-			RequireHuman   bool             `json:"require_human"`
-			Wait           *bool            `json:"wait"`
-			TimeoutSeconds int              `json:"timeout_seconds"`
+			Title              string             `json:"title"`
+			Question           string             `json:"question"`
+			Summary            string             `json:"summary"`
+			Options            []core.AskOption   `json:"options"`
+			Questions          []core.AskQuestion `json:"questions"`
+			Attachments        []core.MediaAsset  `json:"attachments"`
+			Compare            *core.AskCompare   `json:"compare"`
+			MultiSelect        bool               `json:"multi_select"`
+			AllowFreeText      *bool              `json:"allow_free_text"`
+			Project            string             `json:"project"`
+			SessionKey         string             `json:"session_key"`
+			Batch              string             `json:"batch"`
+			Priority           string             `json:"priority"`
+			RequireHuman       bool               `json:"require_human"`
+			Wait               *bool              `json:"wait"`
+			TimeoutSeconds     int                `json:"timeout_seconds"`
+			AutoTimeoutSeconds int                `json:"auto_timeout_seconds"`
+			OnTimeout          string             `json:"on_timeout"`
+			WaitTimeoutSeconds int                `json:"wait_timeout_seconds"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
@@ -176,10 +183,33 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if args.Wait != nil {
 			shouldWait = *args.Wait
 		}
+		title := strings.TrimSpace(args.Title)
+		if title == "" {
+			title = strings.TrimSpace(args.Question)
+		}
+		if title == "" && len(args.Questions) > 0 {
+			title = strings.TrimSpace(args.Questions[0].Question)
+			if title == "" {
+				title = strings.TrimSpace(args.Questions[0].Header)
+			}
+		}
+
+		// 若显式传入 auto_timeout_seconds 或 on_timeout，则将超时作为服务端异步自动放行计时；
+		// wait 超时保持向后兼容，且确保不早于自动放行触发。
+		autoTimeoutSec := args.AutoTimeoutSeconds
+		waitTimeoutSec := args.WaitTimeoutSeconds
+		if autoTimeoutSec == 0 && strings.TrimSpace(args.OnTimeout) != "" && args.TimeoutSeconds > 0 {
+			autoTimeoutSec = args.TimeoutSeconds
+		} else if waitTimeoutSec == 0 && args.TimeoutSeconds > 0 && strings.TrimSpace(args.OnTimeout) == "" {
+			waitTimeoutSec = args.TimeoutSeconds
+		}
+		if waitTimeoutSec > 0 && autoTimeoutSec > 0 && waitTimeoutSec <= autoTimeoutSec {
+			waitTimeoutSec = autoTimeoutSec + 15
+		}
 
 		item, err := s.store.CreateItem(core.CreateItemRequest{
 			Kind:         core.KindAsk,
-			Title:        args.Question,
+			Title:        title,
 			Summary:      args.Summary,
 			Project:      args.Project,
 			Source:       "mcp",
@@ -188,9 +218,14 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Priority:     core.ItemPriority(args.Priority),
 			RequireHuman: args.RequireHuman,
 			Ask: &core.AskSpec{
-				Options:       args.Options,
-				MultiSelect:   args.MultiSelect,
-				AllowFreeText: allowFreeText,
+				Options:        args.Options,
+				MultiSelect:    args.MultiSelect,
+				AllowFreeText:  allowFreeText,
+				Questions:      args.Questions,
+				Attachments:    args.Attachments,
+				Compare:        args.Compare,
+				TimeoutSeconds: autoTimeoutSec,
+				OnTimeout:      args.OnTimeout,
 			},
 		})
 		if err != nil {
@@ -199,7 +234,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if !shouldWait || item.Status.IsTerminal() {
 			return item, false
 		}
-		return s.waitForMCPItem(ctx, item.ID, args.TimeoutSeconds)
+		return s.waitForMCPItem(ctx, item.ID, waitTimeoutSec)
 
 	case "agent_bench_push":
 		var args struct {
@@ -372,12 +407,12 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "agent_bench_ask",
-			"description": "向 agent-bench 推送提问确认卡（替代终端内置 Ask UI），默认阻塞等待人/规则/主 Agent 决策并返回结构化回执。",
+			"description": "向 agent-bench 推送统一提问与验收卡（支持单题快选、1–4 题结构化连问、逐题 Note、异构富媒体预览、回到对话聊聊与异步超时自动放行）。",
 			"inputSchema": map[string]any{
-				"type":     "object",
-				"required": []string{"question"},
+				"type": "object",
 				"properties": map[string]any{
-					"question": map[string]any{"type": "string", "description": "核心问题标题"},
+					"title":    map[string]any{"type": "string", "description": "提问总标题（与 question 等价）"},
+					"question": map[string]any{"type": "string", "description": "核心问题标题（单题模式）"},
 					"summary":  map[string]any{"type": "string", "description": "可选背景说明（支持 Markdown）"},
 					"options": map[string]any{
 						"type": "array",
@@ -389,18 +424,30 @@ func mcpToolDefinitions() []map[string]any {
 								"label":       map[string]any{"type": "string"},
 								"desc":        map[string]any{"type": "string"},
 								"recommended": map[string]any{"type": "boolean"},
+								"preview":     map[string]any{"type": "object", "description": "可选异构富媒体预览（image/html/markdown/code/video/audio/model/url）"},
+								"previews":    map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 							},
 						},
 					},
-					"multi_select":    map[string]any{"type": "boolean"},
-					"allow_free_text": map[string]any{"type": "boolean"},
-					"project":         map[string]any{"type": "string"},
-					"session_key":     map[string]any{"type": "string", "description": "会话绑定键，便于后续免 ID 批量拉取"},
-					"batch":           map[string]any{"type": "string", "description": "可选批次标签"},
-					"priority":        map[string]any{"type": "string", "enum": []string{"urgent", "high", "normal", "low"}},
-					"require_human":   map[string]any{"type": "boolean"},
-					"wait":            map[string]any{"type": "boolean", "default": true},
-					"timeout_seconds": map[string]any{"type": "integer", "minimum": 0},
+					"questions": map[string]any{
+						"type":        "array",
+						"description": "结构化连问（1–4 题），每题含 id/header/question/options/multi_select/attachments/compare",
+						"items":       map[string]any{"type": "object"},
+					},
+					"attachments":          map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+					"compare":              map[string]any{"type": "object", "description": "改前/改后对比块 {before, after}"},
+					"multi_select":         map[string]any{"type": "boolean"},
+					"allow_free_text":      map[string]any{"type": "boolean"},
+					"project":              map[string]any{"type": "string"},
+					"session_key":          map[string]any{"type": "string", "description": "会话绑定键，便于后续免 ID 批量拉取"},
+					"batch":                map[string]any{"type": "string", "description": "可选批次标签"},
+					"priority":             map[string]any{"type": "string", "enum": []string{"urgent", "high", "normal", "low"}},
+					"require_human":        map[string]any{"type": "boolean"},
+					"wait":                 map[string]any{"type": "boolean", "default": true},
+					"timeout_seconds":      map[string]any{"type": "integer", "minimum": 0, "description": "配合 on_timeout 时表示服务端自动放行超时秒数，否则表示等待超时秒数"},
+					"auto_timeout_seconds": map[string]any{"type": "integer", "minimum": 0, "description": "显式指定服务端无人响应自动放行秒数"},
+					"on_timeout":           map[string]any{"type": "string", "enum": []string{"wait", "auto_recommended", "auto_first"}},
+					"wait_timeout_seconds": map[string]any{"type": "integer", "minimum": 0},
 				},
 			},
 		},

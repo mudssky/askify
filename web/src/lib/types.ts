@@ -6,6 +6,8 @@ export type ItemStatus =
   | 'changes_requested'
   | 'answered'
   | 'dismissed'
+  | 'discuss'
+  | 'timeout_auto'
 
 export type RefType = 'blob' | 'path' | 'url' | 'inline'
 
@@ -84,17 +86,79 @@ export interface Candidate {
   note?: string
 }
 
+export type MediaKind =
+  | 'image'
+  | 'html'
+  | 'markdown'
+  | 'code'
+  | 'video'
+  | 'audio'
+  | 'model'
+  | 'url'
+  | 'file'
+
+export interface MediaAsset {
+  kind?: MediaKind | string
+  label?: string
+  ref_type?: RefType
+  ref?: string
+  asset_id?: string
+  content?: string
+  mime?: string
+  meta?: Record<string, string>
+}
+
+export interface AskCompare {
+  before?: MediaAsset
+  after?: MediaAsset
+}
+
 export interface AskOption {
   key: string
   label: string
   desc?: string
   recommended?: boolean
+  preview?: MediaAsset
+  previews?: MediaAsset[]
 }
+
+export interface AskQuestion {
+  id: string
+  header?: string
+  question: string
+  options?: AskOption[]
+  multi_select?: boolean
+  allow_free_text?: boolean
+  compare?: AskCompare
+  attachments?: MediaAsset[]
+}
+
+export type AskTimeoutPolicy = '' | 'wait' | 'auto_recommended' | 'auto_first'
 
 export interface AskSpec {
   options?: AskOption[]
   multi_select?: boolean
   allow_free_text?: boolean
+  questions?: AskQuestion[]
+  attachments?: MediaAsset[]
+  compare?: AskCompare
+  timeout_seconds?: number
+  on_timeout?: AskTimeoutPolicy | string
+  auto_decide_at?: string
+  timeout_paused?: boolean
+}
+
+export interface QuestionAnswer {
+  selected?: string[]
+  note?: string
+  attachments?: MediaAsset[]
+}
+
+export interface AskDraft {
+  answers?: Record<string, QuestionAnswer>
+  current_index?: number
+  comment?: string
+  updated_at?: string
 }
 
 export interface SessionTurn {
@@ -117,6 +181,8 @@ export interface Feedback {
   answered_by?: string
   winner?: string
   selected_options?: string[]
+  answers?: Record<string, QuestionAnswer>
+  attachments?: MediaAsset[]
   starred?: string[]
   eliminated?: string[]
   comment?: string
@@ -138,6 +204,7 @@ export interface Item {
   escalate_note?: string
   candidates?: Candidate[]
   ask?: AskSpec
+  draft?: AskDraft
   session?: SessionContext
   feedback?: Feedback
   created_at: string

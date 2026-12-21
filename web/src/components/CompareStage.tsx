@@ -821,7 +821,7 @@ export function CompareStage({
                       setDraggingWipe(false)
                       e.currentTarget.releasePointerCapture(e.pointerId)
                     }}
-                    className={`relative h-full max-h-[680px] w-full max-w-5xl cursor-ew-resize select-none overflow-hidden rounded-xl border canvas-bg-${canvasTone}`}
+                    className={`relative min-h-[300px] h-full max-h-[680px] w-full max-w-5xl cursor-ew-resize select-none overflow-hidden rounded-xl border canvas-bg-${canvasTone}`}
                     style={{ borderColor: 'var(--ab-border)' }}
                   >
                     <img

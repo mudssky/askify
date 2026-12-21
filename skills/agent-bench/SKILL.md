@@ -15,18 +15,19 @@ description: >-
 
 ## 使用规则
 
-1. **首次调用或不确定参数时，先拉取与当前二进制版本匹配的精简操作卡**：
+1. **默认以 `abench ask` 作为唯一主力入口**（单题快捷 CLI、1–4 题结构化连问 JSON、异构截图/HTML/Markdown/3D 产物验收均可通过 `abench ask` 一次完成）；不确定参数时拉取与当前二进制匹配的精简操作卡：
    ```bash
-   abench guide
-   # 按场景细查：
-   # abench guide ask | abench guide push | abench guide notify | abench guide wait
+   abench guide ask
+   # 全部主题：abench guide | abench guide ask | push | notify | wait
    ```
 2. **发往工作台前，聊天窗口必须留 1–2 行极简摘要（零废话）**：
-   - 调用 `abench ask` / `abench push` 前，先在当前对话用 1–2 行说出核心问题/方案与已推工作台，避免 CLI 聊天记录出现“空白断点”；
+   - 调用 `abench ask` 前，先在当前对话用 1–2 行说出核心问题/方案与已推工作台，避免 CLI 聊天记录出现“空白断点”；
    - 拿到回执后用一句话确认用户结论并直接执行下一步。
 3. **严禁遗弃提问（必须形成回执闭环）**：
-   - 单条卡点默认阻塞等待（`abench ask` 默认 25s 分段长轮询等待，自动穿透反代超时与瞬断；`abench push` 加 `--wait`）；
-   - 需要并行做其他独立工作时，可先 `--no-wait` 推完，但**必须**立刻把 `abench wait` 挂进后台任务等待唤醒，绝不发完问题就结束回合不管；
+   - 单条卡点默认阻塞等待（`abench ask` 默认 25s 分段长轮询等待，自动穿透反代超时与瞬断）；
+   - 需要并行做其他独立工作时，使用 `abench ask --no-wait`（可配 `--auto-timeout 3m` 无人响应自动按推荐项放行），并**必须**立刻把 `abench wait` 挂进后台任务等待唤醒，绝不发完问题就结束回合不管；
    - 一次推多条审阅项时，先全部 `--no-wait` 推完，再用一条 `abench wait` 统一回收；
-   - 仅需单向进度提醒/完成通知/告警（不需要用户回复）时，改用 `abench notify`，不要往审阅队列塞垃圾待办。
-4. **收到回执 JSON 后**，严格按其中的 `decision`、`selected_options`、`winner`、`comment` 继续执行。
+   - 仅需单向后台进度提醒/告警（不需要用户回复）时，才按需使用 `abench notify`。
+4. **收到回执 JSON 后**：
+   - 若 `decision == "discuss"`（用户点了「回到对话聊聊」），说明选项不满意或理解有偏差，**立即暂停动工并回到聊天窗口澄清**；
+   - 其他终态（`answered` / `approved` / `changes_requested` / `timeout_auto`）按 `answers`、`selected_options`、`winner`、`comment` 继续执行。

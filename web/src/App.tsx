@@ -7,6 +7,7 @@ import {
   Keyboard,
   ListFilter,
   PanelLeft,
+  PictureInPicture2,
   Search,
   Server,
   Settings,
@@ -26,6 +27,7 @@ import {
   fetchWorkspaceSyncProgress,
   notifyDesktopMainReady,
   openDesktopExternalURL,
+  openDesktopItemPopup,
   patchUserPreferences,
   replaceUserPreferences,
   submitFeedback,
@@ -51,6 +53,7 @@ import {
   saveAppearanceSettings,
 } from './lib/appearance'
 import { emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
+import { itemStatusMeta } from './lib/ask'
 import {
   loadPersistedViewState,
   resolveDesktopSoftEvent,
@@ -1198,21 +1201,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
                   最近完成 · {recentDone.id}
                 </span>
-                <span
-                  className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
-                  style={{
-                    background:
-                      recentDone.status === 'changes_requested'
-                        ? 'var(--ab-negative-bg)'
-                        : 'var(--ab-positive-bg)',
-                    color:
-                      recentDone.status === 'changes_requested'
-                        ? 'var(--ab-negative)'
-                        : 'var(--ab-positive)',
-                  }}
-                >
-                  {recentDone.status}
-                </span>
+                {(() => {
+                  const meta = itemStatusMeta(recentDone.status)
+                  return (
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
+                      style={{ background: meta.bg, color: meta.fg }}
+                    >
+                      {meta.label}
+                    </span>
+                  )
+                })()}
               </div>
               <div className="truncate font-medium" style={{ color: 'var(--ab-text)' }}>
                 {recentDone.title}
@@ -1261,6 +1260,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           item={selectedItem}
           submitting={submitting}
           submitShortcut={submitShortcut}
+          isDesktopShell={isDesktopShell}
+          canvasTone={canvasTone}
+          onCanvasToneChange={setCanvasTone}
           onSubmit={handleSubmitFeedback}
           onComposingChange={setAskComposing}
         />
@@ -1479,6 +1481,40 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* 桌面端一键唤起/切回居中弹窗处理待办 */}
+          {isDesktopShell && pendingItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const target =
+                  (selectedItem && selectedItem.status === 'pending' ? selectedItem : null) ??
+                  pendingItems.find((it) => it.kind === 'ask') ??
+                  pendingItems[0]
+                if (!target) {
+                  return
+                }
+                void openDesktopItemPopup(target).then((ok) => {
+                  if (!ok) {
+                    emitToast(
+                      '当前桌面端版本较旧，请先在系统托盘右键「检查桌面端更新」升级后再唤起弹窗',
+                      'info',
+                    )
+                  }
+                })
+              }}
+              title="将当前待审项（优先提问）直接以桌面居中置顶弹窗打开"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[0.82rem] font-medium transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--ab-accent)',
+                background: 'var(--ab-accent-soft)',
+                color: 'var(--ab-accent)',
+              }}
+            >
+              <PictureInPicture2 className="h-3.5 w-3.5" />
+              <span>弹窗处理 ({pendingItems.length})</span>
+            </button>
+          )}
+
           {/* 顶栏三态决策路由快捷切换 */}
           <div
             className="hidden items-center rounded-md border p-0.5 text-[0.82rem] sm:inline-flex"
@@ -1851,25 +1887,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                           <span className="font-mono-tabular" style={{ color: 'var(--ab-muted)' }}>
                             {it.id}
                           </span>
-                          <span
-                            className="rounded-full px-2 py-0.5 font-medium"
-                            style={{
-                              background:
-                                it.status === 'pending'
-                                  ? 'var(--ab-warning-bg)'
-                                  : it.status === 'changes_requested'
-                                    ? 'var(--ab-negative-bg)'
-                                    : 'var(--ab-positive-bg)',
-                              color:
-                                it.status === 'pending'
-                                  ? 'var(--ab-warning)'
-                                  : it.status === 'changes_requested'
-                                    ? 'var(--ab-negative)'
-                                    : 'var(--ab-positive)',
-                            }}
-                          >
-                            {it.status}
-                          </span>
+                          {(() => {
+                            const meta = itemStatusMeta(it.status)
+                            return (
+                              <span
+                                className="rounded-full px-2 py-0.5 font-medium"
+                                style={{ background: meta.bg, color: meta.fg }}
+                              >
+                                {meta.label}
+                              </span>
+                            )
+                          })()}
                           {renderPriorityBadge(it)}
                           {it.project && (
                             <span className="font-mono-tabular" style={{ color: 'var(--ab-accent)' }}>
