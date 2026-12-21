@@ -245,6 +245,7 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 						emitProgress("fetching", fmt.Sprintf("工单 %s 已在远端删除，正在清理本地投影…", targetExtID), 1, 1)
 						payload.DeletedTaskDirs = []string{relDir}
 						payload.DeletedTaskDocs = []string{relDir + "/issue.md", relDir + "/comments.md"}
+						payload.DeletedExternalIDs = []string{targetExtID}
 						return payload, nil
 					}
 				}

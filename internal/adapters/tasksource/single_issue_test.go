@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mudssky/agent-bench/internal/adapters/workspace"
 	"github.com/mudssky/agent-bench/internal/core"
 )
 
@@ -317,6 +318,78 @@ func TestSingleIssueDeletedUpstreamCleanup(t *testing.T) {
 		}
 		if len(payload.DeletedTaskDirs) != 1 || payload.DeletedTaskDirs[0] != "octo-cli-i19" {
 			t.Fatalf("expected DeletedTaskDirs=[octo-cli-i19], got %v", payload.DeletedTaskDirs)
+		}
+		if len(payload.DeletedExternalIDs) != 1 || payload.DeletedExternalIDs[0] != "octo/cli#19" {
+			t.Fatalf("expected DeletedExternalIDs=[octo/cli#19], got %v", payload.DeletedExternalIDs)
+		}
+	})
+
+	t.Run("deleted_external_ids removes sibling rule copies on same platform and host", func(t *testing.T) {
+		reg := workspace.NewRegistry(nil)
+		defer reg.Close()
+
+		seed := func(wsID, host string) {
+			_, err := reg.SyncExternal(workspace.SyncPayload{
+				Workspace: workspace.SyncWorkspaceMeta{
+					ID:          wsID,
+					Name:        wsID,
+					Kind:        workspace.FrameworkGitLab,
+					DataDirName: "gitlab",
+					SourceHost:  host,
+					SourceMode:  "external",
+				},
+				UpsertTasks: []workspace.SyncTaskRecord{
+					{
+						Task: workspace.TaskNode{
+							SourceKind:  "gitlab",
+							ExternalID:  "team/app#641",
+							DirName:     "p417-i641",
+							RelDir:      "p417-i641",
+							ID:          "9641",
+							Name:        "team/app#641",
+							Title:       "将被删除的工单",
+							Status:      "planning",
+							Docs:        []string{"p417-i641/issue.md"},
+							SourceHost:  host,
+						},
+					},
+				},
+				UpsertDocs: []workspace.SyncedDoc{
+					{Kind: "task", TaskRelDir: "p417-i641", RelPath: "p417-i641/issue.md", Content: "body"},
+				},
+			})
+			if err != nil {
+				t.Fatalf("seed %s: %v", wsID, err)
+			}
+		}
+		seed("src-rule-a", "edge-a")
+		seed("src-rule-b", "edge-a")
+		seed("src-other-inst", "edge-other")
+
+		res, err := reg.SyncExternal(workspace.SyncPayload{
+			Workspace: workspace.SyncWorkspaceMeta{
+				ID:          "src-rule-a",
+				Name:        "src-rule-a",
+				Kind:        workspace.FrameworkGitLab,
+				DataDirName: "gitlab",
+				SourceHost:  "edge-a",
+				SourceMode:  "external",
+			},
+			DeletedTaskDirs:    []string{"p417-i641"},
+			DeletedTaskDocs:    []string{"p417-i641/issue.md"},
+			DeletedExternalIDs: []string{"team/app#641"},
+		})
+		if err != nil {
+			t.Fatalf("delete sync failed: %v", err)
+		}
+		if res.TasksDeleted != 2 {
+			t.Fatalf("expected 2 sibling copies deleted, got %d (changed=%v)", res.TasksDeleted, res.ChangedWorkspaceIDs)
+		}
+		if listB, err := reg.ListTasks("src-rule-b", workspace.TaskFilter{}); err != nil || listB.Total != 0 {
+			t.Fatalf("expected src-rule-b cleaned, got total=%d err=%v", listB.Total, err)
+		}
+		if listOther, err := reg.ListTasks("src-other-inst", workspace.TaskFilter{}); err != nil || listOther.Total != 1 {
+			t.Fatalf("expected different host untouched, got total=%d err=%v", listOther.Total, err)
 		}
 	})
 }

@@ -324,11 +324,12 @@ type SyncPayload struct {
 	UpsertDocs        []SyncedDoc       `json:"upsert_docs,omitempty"`
 	UpsertEvents      []TelemetryEvent  `json:"upsert_events,omitempty"`
 	UpsertFileStates  []FileStateEntry  `json:"upsert_file_states,omitempty"`
-	DeletedTaskDirs   []string          `json:"deleted_task_dirs,omitempty"`
-	DeletedSpecPaths  []string          `json:"deleted_spec_paths,omitempty"`
-	DeletedTaskDocs   []string          `json:"deleted_task_docs,omitempty"`
-	DeletedSpecDocs   []string          `json:"deleted_spec_docs,omitempty"`
-	DeletedEventFiles []string          `json:"deleted_event_files,omitempty"`
+	DeletedTaskDirs    []string          `json:"deleted_task_dirs,omitempty"`
+	DeletedExternalIDs []string          `json:"deleted_external_ids,omitempty"` // 远端 404/410 确认已删除的外部工单编号，跨同平台同宿主多规则一并清理
+	DeletedSpecPaths   []string          `json:"deleted_spec_paths,omitempty"`
+	DeletedTaskDocs    []string          `json:"deleted_task_docs,omitempty"`
+	DeletedSpecDocs    []string          `json:"deleted_spec_docs,omitempty"`
+	DeletedEventFiles  []string          `json:"deleted_event_files,omitempty"`
 }
 
 // HasChanges 判断增量同步批次是否携带任何新增、更新或删除操作。
@@ -338,6 +339,7 @@ func (p SyncPayload) HasChanges() bool {
 		len(p.UpsertDocs) > 0 ||
 		len(p.UpsertEvents) > 0 ||
 		len(p.DeletedTaskDirs) > 0 ||
+		len(p.DeletedExternalIDs) > 0 ||
 		len(p.DeletedSpecPaths) > 0 ||
 		len(p.DeletedTaskDocs) > 0 ||
 		len(p.DeletedSpecDocs) > 0 ||

@@ -484,6 +484,7 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 	skippedDeletedTaskDirs := map[string]bool{}
 	skippedTaskRelDirs := map[string]bool{}
 	skippedTaskDocs := map[string]bool{}
+	extraChangedWS := map[string]bool{}
 
 	// 1. 删除已消失的任务、Spec、文档和文件状态（带跨机防误删护栏）
 	for _, relDir := range payload.DeletedTaskDirs {
@@ -527,6 +528,76 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			return res, err
 		}
 		res.TasksDeleted++
+	}
+	// 1b. 若远端确认单条工单已物理删除（404/410），按同平台 + 同实例跨规则一并清理所有同名副本，避免聚合视图反复回弹。
+	for _, rawExtID := range payload.DeletedExternalIDs {
+		extID := strings.TrimSpace(rawExtID)
+		if extID == "" {
+			continue
+		}
+		type delTarget struct {
+			wsID   string
+			relDir string
+		}
+		var targets []delTarget
+		var rows *sql.Rows
+		var qErr error
+		if incomingHost != "" {
+			rows, qErr = tx.Query(`
+				SELECT t.workspace_id, t.rel_dir
+				FROM ws_tasks t
+				JOIN ws_workspaces w ON w.id = t.workspace_id
+				WHERE LOWER(t.external_id) = LOWER(?)
+				  AND LOWER(w.kind) = LOWER(?)
+				  AND LOWER(w.source_host) = LOWER(?)
+			`, extID, kind, incomingHost)
+		} else {
+			rows, qErr = tx.Query(`
+				SELECT t.workspace_id, t.rel_dir
+				FROM ws_tasks t
+				JOIN ws_workspaces w ON w.id = t.workspace_id
+				WHERE LOWER(t.external_id) = LOWER(?)
+				  AND LOWER(w.kind) = LOWER(?)
+			`, extID, kind)
+		}
+		if qErr != nil {
+			return res, qErr
+		}
+		for rows.Next() {
+			var dt delTarget
+			if scanErr := rows.Scan(&dt.wsID, &dt.relDir); scanErr != nil {
+				rows.Close()
+				return res, scanErr
+			}
+			targets = append(targets, dt)
+		}
+		rows.Close()
+
+		for _, dt := range targets {
+			execRes, delErr := tx.Exec(`DELETE FROM ws_tasks WHERE workspace_id = ? AND rel_dir = ?`, dt.wsID, dt.relDir)
+			if delErr != nil {
+				return res, delErr
+			}
+			if _, delErr := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_json' AND rel_path = ?`, dt.wsID, dt.relDir); delErr != nil {
+				return res, delErr
+			}
+			docRes, delErr := tx.Exec(`DELETE FROM ws_docs WHERE workspace_id = ? AND kind = 'task' AND task_rel_dir = ?`, dt.wsID, dt.relDir)
+			if delErr != nil {
+				return res, delErr
+			}
+			if _, delErr := tx.Exec(`DELETE FROM ws_file_state WHERE workspace_id = ? AND file_kind = 'task_doc' AND rel_path LIKE ?`, dt.wsID, dt.relDir+"/%"); delErr != nil {
+				return res, delErr
+			}
+			if n, _ := execRes.RowsAffected(); n > 0 {
+				res.TasksDeleted += int(n)
+				if dt.wsID != wsID {
+					extraChangedWS[dt.wsID] = true
+				}
+			}
+			if dn, _ := docRes.RowsAffected(); dn > 0 {
+				res.DocsDeleted += int(dn)
+			}
+		}
 	}
 	for _, relPath := range payload.DeletedSpecPaths {
 		execRes, err := tx.Exec(`DELETE FROM ws_specs WHERE workspace_id = ? AND rel_path = ?`, wsID, relPath)
@@ -916,7 +987,16 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 	tx = nil
 	res.WorkspacesSynced = 1
 	if res.HasChanges() {
-		res.ChangedWorkspaceIDs = []string{wsID}
+		changed := []string{wsID}
+		if len(extraChangedWS) > 0 {
+			extra := make([]string, 0, len(extraChangedWS))
+			for id := range extraChangedWS {
+				extra = append(extra, id)
+			}
+			sort.Strings(extra)
+			changed = append(changed, extra...)
+		}
+		res.ChangedWorkspaceIDs = changed
 	}
 	return res, nil
 }
