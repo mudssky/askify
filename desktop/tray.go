@@ -19,6 +19,7 @@ type trayController struct {
 	tray        *application.SystemTray
 	menu        *application.Menu
 	openMain    func()
+	reloadMain  func()
 	openSetup   func()
 	rebuildMain func()
 	restartApp  func()
@@ -40,6 +41,7 @@ func newTrayController(
 	app *application.App,
 	ctrl *desktop.Controller,
 	openMain func(),
+	reloadMain func(),
 	openSetup func(),
 	rebuildMain func(),
 	restartApp func(),
@@ -59,6 +61,7 @@ func newTrayController(
 		tray:        tray,
 		menu:        app.NewMenu(),
 		openMain:    openMain,
+		reloadMain:  reloadMain,
 		openSetup:   openSetup,
 		rebuildMain: rebuildMain,
 		restartApp:  restartApp,
@@ -190,6 +193,10 @@ func (tc *trayController) switchToRemote() {
 		tc.openSetup()
 		return
 	}
+	if tc.reloadMain != nil {
+		tc.reloadMain()
+		return
+	}
 	tc.openMain()
 }
 
@@ -255,6 +262,10 @@ func (tc *trayController) switchToLocal() {
 	defer cancel()
 	if err := tc.ctrl.SwitchToLocal(ctx, true); err != nil {
 		tc.openSetup()
+		return
+	}
+	if tc.reloadMain != nil {
+		tc.reloadMain()
 		return
 	}
 	tc.openMain()

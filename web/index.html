@@ -24,7 +24,7 @@
           root.setAttribute('data-theme', t);
           root.style.backgroundColor = bg[t] || bg.sheet;
           root.style.colorScheme = t === 'darkroom' ? 'dark' : 'light';
-          if (cfg && (cfg.fontScale === 90 || cfg.fontScale === 100 || cfg.fontScale === 110 || cfg.fontScale === 120)) {
+          if (cfg && (cfg.fontScale === 90 || cfg.fontScale === 100 || cfg.fontScale === 110 || cfg.fontScale === 120 || cfg.fontScale === 130)) {
             root.style.setProperty('--ab-font-scale', String(cfg.fontScale / 100));
           }
           if (cfg && cfg.density === 'compact') {

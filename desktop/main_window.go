@@ -3,6 +3,7 @@ package main
 import (
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,10 @@ const (
 	aggressiveReleaseDelay = 300 * time.Millisecond
 )
 
+func isSetupPageURL(targetURL string) bool {
+	return strings.Contains(strings.TrimSpace(targetURL), "/_desktop/setup")
+}
+
 // mainWindowController 统一管理主工作台窗口的防白屏首帧显现、SSE 软导航免重载，
 // 以及面向低内存设备的可选后台 WebView 释放与按需重建（默认 keep 不释放）。
 type mainWindowController struct {
@@ -27,12 +32,13 @@ type mainWindowController struct {
 	quitting   *atomic.Bool
 	idleSched  *desktop.IdleReleaseScheduler
 
-	mu          sync.Mutex
-	win         *application.WebviewWindow
-	hidden      bool
-	releasing   bool
-	pendingShow bool
-	seq         uint64
+	mu           sync.Mutex
+	win          *application.WebviewWindow
+	hidden       bool
+	releasing    bool
+	pendingShow  bool
+	showingSetup bool
+	seq          uint64
 }
 
 func newMainWindowController(
@@ -100,6 +106,7 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 	mc.hidden = !revealOnReady
 	mc.releasing = false
 	mc.pendingShow = revealOnReady
+	mc.showingSetup = isSetupPageURL(targetURL)
 	mc.mu.Unlock()
 
 	if mc.mainWinPtr != nil {
@@ -143,11 +150,9 @@ func (mc *mainWindowController) attachClosingHook(win *application.WebviewWindow
 	})
 }
 
-// Show 唤起并聚焦主窗口：
-// 1. 立即取消任何待触发的闲置释放计时器；
-// 2. 若主窗已存活且前端已连接本地 SSE，优先通过 softEvent 做零刷新软导航（彻底避免 SetURL 整页白屏）；
-// 3. 若主窗已被低内存策略释放，则按当前皮肤底色按需重建并走首帧就绪再显现流程。
-func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.DesktopClientEvent) {
+// FocusOrOpen 优先零刷新唤起已有主窗口（保留当前标签页、筛选与滚动位置，杜绝点击托盘反复 SetURL 闪白）；
+// 仅在主窗尚未创建/已被释放，或当前页面形态与目标不一致（如从 /_desktop/setup 切入工作台，或断连切往 setup）时才执行导航。
+func (mc *mainWindowController) FocusOrOpen(targetURL string) {
 	if mc == nil || mc.app == nil || mc.ctrl == nil {
 		return
 	}
@@ -157,6 +162,7 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 	application.InvokeAsync(func() {
 		mc.mu.Lock()
 		win := mc.win
+		showingSetup := mc.showingSetup
 		mc.mu.Unlock()
 
 		if win == nil {
@@ -168,8 +174,73 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 			return
 		}
 
-		// 软导航优先：主窗已加载且与回环网关 SSE 保持连接时，直接推送控制事件免整页重载
-		if softEvent != nil && mc.ctrl.HasActiveDesktopClients() {
+		wantSetup := isSetupPageURL(targetURL)
+		if targetURL != "" && showingSetup != wantSetup {
+			mc.mu.Lock()
+			wasHidden := mc.hidden
+			mc.hidden = false
+			mc.showingSetup = wantSetup
+			if wasHidden {
+				mc.seq++
+				seq := mc.seq
+				mc.pendingShow = true
+				mc.mu.Unlock()
+				mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+				win.SetURL(targetURL)
+				time.AfterFunc(mainRevealFallback, func() {
+					mc.revealBySeq(seq)
+				})
+				return
+			}
+			mc.pendingShow = false
+			mc.mu.Unlock()
+			mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+			win.SetURL(targetURL)
+			win.UnMinimise()
+			win.Show()
+			win.Focus()
+			return
+		}
+
+		mc.mu.Lock()
+		mc.hidden = false
+		mc.pendingShow = false
+		mc.mu.Unlock()
+		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
+		win.UnMinimise()
+		win.Show()
+		win.Focus()
+	})
+}
+
+// Show 唤起并聚焦主窗口：
+// 1. 立即取消任何待触发的闲置释放计时器；
+// 2. 若主窗已存活且位于主工作台 SPA 且前端已连接本地 SSE，优先通过 softEvent 做零刷新软导航（彻底避免 SetURL 整页白屏）；
+// 3. 若主窗已被低内存策略释放，则按当前皮肤底色按需重建并走首帧就绪再显现流程。
+func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.DesktopClientEvent) {
+	if mc == nil || mc.app == nil || mc.ctrl == nil {
+		return
+	}
+	mc.ctrl.MarkActive()
+	mc.idleSched.Cancel()
+
+	application.InvokeAsync(func() {
+		mc.mu.Lock()
+		win := mc.win
+		showingSetup := mc.showingSetup
+		mc.mu.Unlock()
+
+		if win == nil {
+			urlToLoad := targetURL
+			if urlToLoad == "" {
+				urlToLoad = mc.ctrl.InitialURL()
+			}
+			mc.createWindowLockedSync(urlToLoad, true)
+			return
+		}
+
+		// 软导航优先：主窗当前已加载主工作台且与回环网关 SSE 保持连接时，直接推送控制事件免整页重载
+		if softEvent != nil && !showingSetup && mc.ctrl.HasActiveDesktopClients() {
 			delivered := mc.ctrl.PublishDesktopEvent(*softEvent)
 			if delivered > 0 {
 				mc.mu.Lock()
@@ -185,10 +256,12 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 		}
 
 		if targetURL != "" {
-			// 仅在必要导航（如尚未连上 SPA 或切往 setup 页）时才使用 SetURL，并配合首帧就绪显示
+			// 仅在必要导航（如切连接模式重载、尚未连上 SPA 或切往 setup 页）时才使用 SetURL，并配合首帧就绪显示
+			wantSetup := isSetupPageURL(targetURL)
 			mc.mu.Lock()
 			wasHidden := mc.hidden
 			mc.hidden = false
+			mc.showingSetup = wantSetup
 			if wasHidden {
 				mc.seq++
 				seq := mc.seq
@@ -229,6 +302,8 @@ func (mc *mainWindowController) Reveal() {
 	}
 	application.InvokeAsync(func() {
 		mc.mu.Lock()
+		// 收到主工作台 SPA 的 /_desktop/api/main/ready 回调即证明窗口已进入主工作台（即便由 setup 页内跳转而来）
+		mc.showingSetup = false
 		if !mc.pendingShow || mc.win == nil {
 			mc.mu.Unlock()
 			return
@@ -328,6 +403,7 @@ func (mc *mainWindowController) ReleaseIfHidden() {
 		mc.mu.Lock()
 		if mc.win == win {
 			mc.win = nil
+			mc.showingSetup = false
 		}
 		mc.releasing = false
 		mc.mu.Unlock()

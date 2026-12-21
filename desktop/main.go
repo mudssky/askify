@@ -328,6 +328,14 @@ func main() {
 	openMain := func() {
 		snap := ctrl.Snapshot()
 		if snap.State == desktop.StateConnected {
+			mc.FocusOrOpen(ctrl.GatewayURL() + "/")
+			return
+		}
+		mc.FocusOrOpen(ctrl.SetupURL())
+	}
+	reloadMain := func() {
+		snap := ctrl.Snapshot()
+		if snap.State == desktop.StateConnected {
 			showMainWindow(ctrl.GatewayURL()+"/", nil)
 			return
 		}
@@ -342,7 +350,7 @@ func main() {
 			})
 			return
 		}
-		showMainWindow(ctrl.SetupURL(), nil)
+		mc.FocusOrOpen(ctrl.SetupURL())
 	}
 	rebuildMain := func() {
 		snap := ctrl.Snapshot()
@@ -368,7 +376,7 @@ func main() {
 	pc := newPopupController(app, ctrl, &mainWinPtr, &quitting)
 	popupCtrl.Store(pc)
 
-	tc := newTrayController(app, ctrl, openMain, openSetup, rebuildMain, restartApp, quitApp)
+	tc := newTrayController(app, ctrl, openMain, reloadMain, openSetup, rebuildMain, restartApp, quitApp)
 	trayCtrl.Store(tc)
 
 	if err := app.Run(); err != nil {
