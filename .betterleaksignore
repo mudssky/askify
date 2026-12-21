@@ -1,0 +1,16 @@
+# Synthetic unit-test fixtures that specifically verify credential stripping / token redaction.
+# Never add real secrets or broad path allowlists; ignore only exact test fixture fingerprints.
+
+# Working tree (betterleaks dir) fingerprints:
+# - SanitizeRepoKey credential stripping test URLs
+internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:23
+internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:47
+# - Synthetic fake GitLab PAT strings for redaction unit tests
+internal/adapters/tasksource/gitlab_test.go:gitlab-pat:18
+cmd/askify/task_source_test.go:gitlab-pat:21
+
+# Git history (betterleaks git) fingerprints for the same 4 synthetic unit-test fixtures:
+122637aafdac6c8fe0d658a132d62f44ff79c50b:cmd/abench/task_source_test.go:gitlab-pat:19
+59cfe7fd284dc679f70b29bfbf3327a7ebff10fd:internal/adapters/tasksource/gitlab_test.go:gitlab-pat:18
+0c421aba355d170ca5156fab3503ba9021ef4711:internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:22
+0c421aba355d170ca5156fab3503ba9021ef4711:internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:46
