@@ -535,9 +535,10 @@ type WorkspaceUpdate struct {
 
 // TaskSourceSyncRequest 是中心服务端广播给边缘采集器的按需唤醒同步指令（不含任何凭据）。
 type TaskSourceSyncRequest struct {
-	SourceID string `json:"source_id,omitempty"`
-	Full     bool   `json:"full,omitempty"`
-	Since    string `json:"since,omitempty"`
+	SourceID   string `json:"source_id,omitempty"`
+	Full       bool   `json:"full,omitempty"`
+	Since      string `json:"since,omitempty"`
+	ExternalID string `json:"external_id,omitempty"` // 可选：仅强制刷新单条外部工单（如 owner/repo#42）
 }
 
 // SyncProgressEvent 描述单次本地/直连/边缘任务源同步的实时分阶段进度（经 SSE 实时推给前端进度条）。

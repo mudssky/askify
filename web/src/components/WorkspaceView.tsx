@@ -305,6 +305,7 @@ export function WorkspaceView({
   const [activeDoc, setActiveDoc] = useState<WorkspaceDocResponse | null>(null)
   const [docLoading, setDocLoading] = useState(false)
   const [docError, setDocError] = useState<string | null>(null)
+  const [refreshingDrawerTask, setRefreshingDrawerTask] = useState(false)
 
   const updateCurrentPartition = useCallback(
     (updater: (prev: PartitionViewState) => PartitionViewState) => {
@@ -591,9 +592,57 @@ export function WorkspaceView({
     if (effectiveSubTab === 'telemetry') {
       void loadEvents(true)
     }
+    if (
+      drawerCtx &&
+      drawerCtx.activePath &&
+      shouldRefreshWorkspace(drawerCtx.workspaceId, changedWorkspaceIds)
+    ) {
+      void loadDocContent(drawerCtx.workspaceId, drawerCtx.kind, drawerCtx.activePath)
+    }
     // 仅在 workspaceVersion 递增时触发静默增量刷新，避免因筛选条件变化导致重复拉取
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceVersion])
+
+  // 当看板/归档数据因单条刷新或 SSE 增量更新而变化时，同步更新已打开抽屉内的任务元数据与文档标签页
+  useEffect(() => {
+    if (!drawerCtx || drawerCtx.kind !== 'task' || !drawerCtx.task) {
+      return
+    }
+    const targetKey = getTaskUniqueKey(drawerCtx.task)
+    const pool = [...(overview?.tasks ?? []), ...archiveTasks]
+    const matched = pool.find((t) => getTaskUniqueKey(t) === targetKey)
+    if (!matched) {
+      return
+    }
+    const nextDocs = matched.docs ?? []
+    const prevDocs = drawerCtx.docPaths
+    const docsChanged =
+      nextDocs.length !== prevDocs.length || nextDocs.some((p, i) => p !== prevDocs[i])
+    const metaChanged =
+      matched.status !== drawerCtx.task.status ||
+      matched.title !== drawerCtx.task.title ||
+      matched.updated_at !== drawerCtx.task.updated_at ||
+      matched.priority !== drawerCtx.task.priority ||
+      matched.assignee !== drawerCtx.task.assignee ||
+      (matched.labels ?? []).join('\x00') !== (drawerCtx.task.labels ?? []).join('\x00')
+    if (!docsChanged && !metaChanged) {
+      return
+    }
+    const nextActivePath =
+      drawerCtx.activePath && nextDocs.includes(drawerCtx.activePath)
+        ? drawerCtx.activePath
+        : nextDocs[0] || drawerCtx.activePath
+    setDrawerCtx((prev) =>
+      prev && prev.kind === 'task'
+        ? {
+            ...prev,
+            task: matched,
+            docPaths: nextDocs,
+            activePath: nextActivePath,
+          }
+        : prev,
+    )
+  }, [overview, archiveTasks, drawerCtx])
 
   const loadDocContent = useCallback(
     async (workspaceId: string, kind: 'task' | 'spec', relPath: string) => {
@@ -658,6 +707,47 @@ export function WorkspaceView({
     }
     setDrawerCtx({ ...drawerCtx, activePath: nextPath })
     void loadDocContent(drawerCtx.workspaceId, drawerCtx.kind, nextPath)
+  }
+
+  const handleRefreshDrawerTask = async () => {
+    if (refreshingDrawerTask || !drawerCtx || drawerCtx.kind !== 'task' || !drawerCtx.task) {
+      return
+    }
+    setRefreshingDrawerTask(true)
+    const tk = drawerCtx.task
+    const extId = (tk.external_id ?? '').trim()
+    const isExternal = Boolean(extId && drawerCtx.workspaceId)
+    try {
+      const resp = await triggerWorkspaceSync(
+        isExternal
+          ? {
+              scope: 'external',
+              source_id: drawerCtx.workspaceId,
+              external_id: extId,
+            }
+          : { scope: 'local' },
+      )
+      if (isExternal && resp.edge_notified) {
+        emitToast(`已唤醒边缘节点刷新工单 ${extId}，拉取完成后抽屉将自动更新`, 'info')
+      } else {
+        await onRefreshWorkspaces()
+        await loadOverview(true)
+        if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
+          await loadArchivedTasks(true)
+        }
+        if (drawerCtx.activePath) {
+          await loadDocContent(drawerCtx.workspaceId, 'task', drawerCtx.activePath)
+        }
+        emitToast(
+          isExternal ? `已刷新工单 ${extId}（状态、正文与评论已更新）` : '已刷新本地任务内容',
+          'positive',
+        )
+      }
+    } catch (err: unknown) {
+      emitToast(err instanceof Error ? err.message : '刷新单条任务失败', 'negative')
+    } finally {
+      setRefreshingDrawerTask(false)
+    }
   }
 
   useEffect(() => {
@@ -3438,6 +3528,37 @@ export function WorkspaceView({
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
+                {drawerCtx.kind === 'task' && drawerCtx.task && (
+                  <button
+                    type="button"
+                    disabled={refreshingDrawerTask}
+                    onClick={() => void handleRefreshDrawerTask()}
+                    title={
+                      drawerCtx.task.external_id
+                        ? `单独强制刷新工单 ${drawerCtx.task.external_id} 的最新状态、正文与评论`
+                        : '刷新本地工作区任务内容'
+                    }
+                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors hover:opacity-90 disabled:opacity-50"
+                    style={{
+                      borderColor: refreshingDrawerTask ? 'var(--ab-accent)' : 'var(--ab-control)',
+                      background: refreshingDrawerTask
+                        ? 'var(--ab-accent-soft)'
+                        : 'var(--ab-surface)',
+                      color: refreshingDrawerTask ? 'var(--ab-accent)' : 'var(--ab-text)',
+                    }}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${refreshingDrawerTask ? 'animate-spin' : ''}`}
+                    />
+                    <span className="hidden sm:inline">
+                      {refreshingDrawerTask
+                        ? '刷新中…'
+                        : drawerCtx.task.external_id
+                          ? '刷新此工单'
+                          : '刷新'}
+                    </span>
+                  </button>
+                )}
                 {renderExternalLinkBtn(drawerCtx.task?.external_url, false)}
                 <button
                   type="button"

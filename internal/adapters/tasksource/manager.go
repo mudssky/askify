@@ -529,8 +529,9 @@ func validateScopeConstraints(cfg core.TaskSourceConfig) error {
 
 // SyncOptions 描述单次外部任务源同步的范围与回看起始时间。
 type SyncOptions struct {
-	Full  bool      // true 表示忽略增量游标执行完整对账（仍按哈希跳过未变动项）
-	Since time.Time // 非零且 !Full 时，覆盖默认游标从该时间点起回看同步
+	Full             bool      // true 表示忽略增量游标执行完整对账（仍按哈希跳过未变动项）
+	Since            time.Time // 非零且 !Full 时，覆盖默认游标从该时间点起回看同步
+	TargetExternalID string    // 可选：仅拉取并强制刷新单条外部工单（如 owner/repo#42）
 }
 
 // ResolveSourceID 按任务源 ID 或对应工作区 ID（src-<id>）查找服务端托管的外部任务源。
@@ -605,8 +606,9 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 	now := m.now().UTC()
 	m.mu.Unlock()
 
+	targetExtID := strings.TrimSpace(opts.TargetExternalID)
 	var existingHashes map[string]string
-	if ws != nil {
+	if ws != nil && targetExtID == "" {
 		if h, err := ws.GetHashes(cfg.WorkspaceID()); err == nil && h != nil && h.Exists {
 			existingHashes = h.Hashes
 		} else {
@@ -616,6 +618,10 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 	}
 
 	runID := fmt.Sprintf("srv-%s-%d", cfg.ID, now.UnixNano())
+	initMsg := "正在拉取远端任务…"
+	if targetExtID != "" {
+		initMsg = fmt.Sprintf("正在刷新工单 %s…", targetExtID)
+	}
 	m.emitProgress(core.SyncProgressEvent{
 		RunID:       runID,
 		SourceID:    cfg.ID,
@@ -623,13 +629,14 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 		WorkspaceID: cfg.WorkspaceID(),
 		Host:        "server",
 		Phase:       "fetching",
-		Message:     "正在拉取远端任务…",
+		Message:     initMsg,
 	})
 
 	payload, syncErr := provider.Sync(ctx, cfg, SyncCursor{
-		UpdatedAfter:   cursorAt,
-		ExistingHashes: existingHashes,
-		Now:            now,
+		UpdatedAfter:     cursorAt,
+		TargetExternalID: targetExtID,
+		ExistingHashes:   existingHashes,
+		Now:              now,
 		OnProgress: func(phase, message string, current, total int) {
 			m.emitProgress(core.SyncProgressEvent{
 				RunID:       runID,
@@ -697,8 +704,11 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 		} else {
 			st.lastError = ""
 			st.lastSyncedAt = now
-			// 留出 2 秒重叠窗口，防止时钟轻微漂移遗漏边界更新
-			st.lastCursorAt = now.Add(-2 * time.Second)
+			// 单条工单刷新不推进整源增量游标，避免跳过同时间窗口内其他工单的更新
+			if targetExtID == "" {
+				// 留出 2 秒重叠窗口，防止时钟轻微漂移遗漏边界更新
+				st.lastCursorAt = now.Add(-2 * time.Second)
+			}
 		}
 	}
 	wsCounts := m.readWorkspaceTaskCountsLocked()

@@ -138,18 +138,20 @@ func (s *Server) recordAndPublishSyncProgress(ev core.SyncProgressEvent) core.Sy
 	return normalized
 }
 
-func (s *Server) notifyEdgeCollectorsQueued(sourceID string, full bool, since string) int {
+func (s *Server) notifyEdgeCollectorsQueued(sourceID string, full bool, since string, externalID string) int {
 	hosts := s.syncProgress.onlineEdgeHosts()
-	s.publishTaskSourceSyncRequest(sourceID, full, since)
+	s.publishTaskSourceSyncRequest(sourceID, full, since, externalID)
 	if len(hosts) == 0 {
 		return 0
 	}
 	modeHint := "拉取"
-	if full {
+	if strings.TrimSpace(externalID) != "" {
+		modeHint = fmt.Sprintf("刷新工单 %s", strings.TrimSpace(externalID))
+	} else if full {
 		modeHint = "全量校准"
 	}
 	targetHint := ""
-	if trimmed := strings.TrimSpace(sourceID); trimmed != "" {
+	if trimmed := strings.TrimSpace(sourceID); trimmed != "" && strings.TrimSpace(externalID) == "" {
 		targetHint = fmt.Sprintf("「%s」", trimmed)
 	}
 	s.recordAndPublishSyncProgress(core.SyncProgressEvent{

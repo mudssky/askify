@@ -31,6 +31,7 @@ func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
 type workspaceSyncTriggerRequest struct {
 	Scope        string `json:"scope,omitempty"`         // "all" (默认) | "local" | "external"
 	SourceID     string `json:"source_id,omitempty"`     // 指定单个外部源 ID 或工作区 ID（src-<id>）
+	ExternalID   string `json:"external_id,omitempty"`   // 可选：仅强制刷新单条外部工单（如 owner/repo#42）
 	Full         bool   `json:"full,omitempty"`          // true 表示忽略游标执行全量校准
 	Since        string `json:"since,omitempty"`         // RFC3339 或 YYYY-MM-DD 起始回看时间
 	LookbackDays int    `json:"lookback_days,omitempty"` // 相对回看天数（当 since 为空且 !full 时生效）
@@ -96,8 +97,16 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 	if sourceID == "" {
 		sourceID = strings.TrimSpace(q.Get("source_id"))
 	}
+	externalID := strings.TrimSpace(req.ExternalID)
+	if externalID == "" {
+		externalID = strings.TrimSpace(q.Get("external_id"))
+	}
+	if externalID != "" && sourceID == "" {
+		writeJSONError(w, http.StatusBadRequest, "source_id is required when external_id is specified")
+		return
+	}
 	if scope == "" {
-		if sourceID != "" {
+		if sourceID != "" || externalID != "" {
 			scope = "external"
 		} else {
 			scope = "all"
@@ -132,6 +141,12 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if externalID != "" {
+		syncOpts.TargetExternalID = externalID
+		syncOpts.Full = false
+		syncOpts.Since = time.Time{}
+		sinceStr = ""
+	}
 
 	var res workspace.SyncResult
 	edgeCount := 0
@@ -159,21 +174,22 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 				res.ElapsedMs += oneRes.Result.ElapsedMs
 				if oneErr != nil {
 					writeJSON(w, http.StatusBadGateway, map[string]any{
-						"error":      oneErr.Error(),
-						"mode":       scope,
-						"scope":      scope,
-						"source_id":  resolvedID,
-						"result":     res,
-						"workspaces": s.workspaces.List(),
+						"error":       oneErr.Error(),
+						"mode":        scope,
+						"scope":       scope,
+						"source_id":   resolvedID,
+						"external_id": externalID,
+						"result":      res,
+						"workspaces":  s.workspaces.List(),
 					})
 					return
 				}
 			} else {
 				edgeSourceID := strings.TrimPrefix(sourceID, "src-")
-				edgeCount = s.notifyEdgeCollectorsQueued(edgeSourceID, syncOpts.Full, sinceStr)
+				edgeCount = s.notifyEdgeCollectorsQueued(edgeSourceID, syncOpts.Full, sinceStr, externalID)
 			}
 		} else {
-			edgeCount = s.notifyEdgeCollectorsQueued("", syncOpts.Full, sinceStr)
+			edgeCount = s.notifyEdgeCollectorsQueued("", syncOpts.Full, sinceStr, "")
 			if s.taskSources != nil {
 				extRes := s.taskSources.SyncAllWithOptions(r.Context(), syncOpts)
 				res.WorkspacesSynced += extRes.SourcesSynced
@@ -194,6 +210,7 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 		"mode":          mode,
 		"scope":         scope,
 		"source_id":     sourceID,
+		"external_id":   externalID,
 		"full":          syncOpts.Full,
 		"since":         sinceStr,
 		"result":        res,

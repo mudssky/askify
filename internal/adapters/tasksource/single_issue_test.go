@@ -1,0 +1,224 @@
+package tasksource
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mudssky/agent-bench/internal/core"
+)
+
+func TestSingleIssueRefreshAcrossProviders(t *testing.T) {
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
+	t.Run("gitlab", func(t *testing.T) {
+		var hitGetIssue, hitNotes, hitList bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/v4/issues":
+				hitList = true
+				_, _ = w.Write([]byte(`[]`))
+			case "/api/v4/projects/team/app/issues/641":
+				hitGetIssue = true
+				_, _ = w.Write([]byte(`{
+					"id": 9641,
+					"iid": 641,
+					"project_id": 417,
+					"title": "已更新的单条 GitLab 工单",
+					"description": "最新正文内容",
+					"state": "closed",
+					"labels": ["P0"],
+					"web_url": "https://gitlab.example.com/team/app/-/issues/641",
+					"references": {"full": "team/app#641"},
+					"author": {"username": "alice"},
+					"assignee": {"username": "bob"},
+					"created_at": "2026-10-01T10:00:00Z",
+					"updated_at": "2026-12-21T09:00:00Z",
+					"closed_at": "2026-12-21T09:00:00Z",
+					"user_notes_count": 1
+				}`))
+			case "/api/v4/projects/417/issues/641/notes":
+				hitNotes = true
+				_, _ = w.Write([]byte(`[
+					{
+						"id": 1001,
+						"body": "最新评论内容",
+						"system": false,
+						"author": {"username": "bob"},
+						"created_at": "2026-12-21T09:00:00Z"
+					}
+				]`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewGitLabProvider(GitLabProviderOptions{DisableRetries: true})
+		cfg := core.TaskSourceConfig{
+			ID:      "gl-single",
+			Name:    "GitLab Single",
+			Kind:    core.TaskSourceGitLab,
+			BaseURL: srv.URL,
+			Token:   "glpat-single-test",
+		}
+		payload, err := p.Sync(context.Background(), cfg, SyncCursor{
+			TargetExternalID: "team/app#641",
+			ExistingHashes:   map[string]string{"task_json:p417-i100": "old-hash"},
+			Now:              now,
+		})
+		if err != nil {
+			t.Fatalf("GitLab single issue sync failed: %v", err)
+		}
+		if hitList || !hitGetIssue || !hitNotes {
+			t.Fatalf("expected GetIssue+Notes without list: list=%v get=%v notes=%v", hitList, hitGetIssue, hitNotes)
+		}
+		if len(payload.UpsertTasks) != 1 || payload.UpsertTasks[0].Task.ExternalID != "team/app#641" || !payload.UpsertTasks[0].Task.Archived {
+			t.Fatalf("unexpected GitLab single task payload: %+v", payload.UpsertTasks)
+		}
+		if len(payload.DeletedTaskDirs) != 0 || len(payload.DeletedTaskDocs) != 0 {
+			t.Fatalf("single issue refresh must never delete unrelated tasks: dirs=%v docs=%v", payload.DeletedTaskDirs, payload.DeletedTaskDocs)
+		}
+	})
+
+	t.Run("gitea", func(t *testing.T) {
+		var hitGetIssue, hitComments bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/v1/version":
+				_, _ = w.Write([]byte(`{"version":"1.22.0"}`))
+			case "/api/v1/repos/acme/web/issues/73":
+				hitGetIssue = true
+				_, _ = w.Write([]byte(`{
+					"id": 730,
+					"number": 73,
+					"title": "Gitea 单条工单",
+					"body": "正文",
+					"state": "open",
+					"labels": [{"name":"in_progress"}],
+					"html_url": "https://gitea.example.com/acme/web/issues/73",
+					"user": {"login": "alice"},
+					"comments": 1,
+					"created_at": "2026-11-01T10:00:00Z",
+					"updated_at": "2026-12-21T08:00:00Z"
+				}`))
+			case "/api/v1/repos/acme/web/issues/73/comments":
+				hitComments = true
+				_, _ = w.Write([]byte(`[
+					{
+						"id": 91,
+						"body": "最新 Gitea 评论",
+						"user": {"login": "bob"},
+						"created_at": "2026-12-21T08:00:00Z"
+					}
+				]`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewGiteaProvider(GiteaProviderOptions{})
+		cfg := core.TaskSourceConfig{
+			ID:      "gt-single",
+			Name:    "Gitea Single",
+			Kind:    core.TaskSourceGitea,
+			BaseURL: srv.URL,
+			Token:   "gt-single-test",
+		}
+		payload, err := p.Sync(context.Background(), cfg, SyncCursor{
+			TargetExternalID: "acme/web#73",
+			ExistingHashes:   map[string]string{"task_json:acme-web-i1": "keep-me"},
+			Now:              now,
+		})
+		if err != nil {
+			t.Fatalf("Gitea single issue sync failed: %v", err)
+		}
+		if !hitGetIssue || !hitComments {
+			t.Fatalf("expected Gitea GetIssue+Comments: get=%v comments=%v", hitGetIssue, hitComments)
+		}
+		if len(payload.UpsertTasks) != 1 || payload.UpsertTasks[0].Task.ExternalID != "acme/web#73" || payload.UpsertTasks[0].Task.Status != "in_progress" {
+			t.Fatalf("unexpected Gitea single task payload: %+v", payload.UpsertTasks)
+		}
+		if len(payload.DeletedTaskDirs) != 0 {
+			t.Fatalf("single issue refresh must not delete unrelated tasks: %v", payload.DeletedTaskDirs)
+		}
+	})
+
+	t.Run("github", func(t *testing.T) {
+		var hitGetIssue, hitComments bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/v3/repos/octo/cli/issues/19":
+				hitGetIssue = true
+				_, _ = w.Write([]byte(`{
+					"id": 1900,
+					"number": 19,
+					"title": "GitHub 单条工单",
+					"body": "正文内容",
+					"state": "open",
+					"labels": [{"name":"P1"}],
+					"html_url": "https://github.com/octo/cli/issues/19",
+					"user": {"login": "octodev"},
+					"comments": 1,
+					"created_at": "2026-11-10T10:00:00Z",
+					"updated_at": "2026-12-21T07:00:00Z"
+				}`))
+			case "/api/v3/repos/octo/cli/issues/19/comments":
+				hitComments = true
+				_, _ = w.Write([]byte(`[
+					{
+						"id": 501,
+						"body": "最新 GitHub 评论",
+						"user": {"login": "reviewer"},
+						"created_at": "2026-12-21T07:00:00Z"
+					}
+				]`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewGitHubProvider(GitHubProviderOptions{})
+		cfg := core.TaskSourceConfig{
+			ID:      "gh-single",
+			Name:    "GitHub Single",
+			Kind:    core.TaskSourceGitHub,
+			BaseURL: srv.URL,
+			Token:   "gh-single-test",
+		}
+		payload, err := p.Sync(context.Background(), cfg, SyncCursor{
+			TargetExternalID: "octo/cli#19",
+			ExistingHashes:   map[string]string{"task_json:octo-cli-i1": "keep-me"},
+			Now:              now,
+		})
+		if err != nil {
+			t.Fatalf("GitHub single issue sync failed: %v", err)
+		}
+		if !hitGetIssue || !hitComments {
+			t.Fatalf("expected GitHub Get+Comments: get=%v comments=%v", hitGetIssue, hitComments)
+		}
+		if len(payload.UpsertTasks) != 1 || payload.UpsertTasks[0].Task.ExternalID != "octo/cli#19" || payload.UpsertTasks[0].Task.Priority != "P1" {
+			t.Fatalf("unexpected GitHub single task payload: %+v", payload.UpsertTasks)
+		}
+		if len(payload.DeletedTaskDirs) != 0 {
+			t.Fatalf("single issue refresh must not delete unrelated tasks: %v", payload.DeletedTaskDirs)
+		}
+		hasCommentsDoc := false
+		for _, d := range payload.UpsertDocs {
+			if strings.HasSuffix(d.RelPath, "/comments.md") && strings.Contains(d.Content, "最新 GitHub 评论") {
+				hasCommentsDoc = true
+			}
+		}
+		if !hasCommentsDoc {
+			t.Fatalf("expected comments.md with latest comment, got docs=%+v", payload.UpsertDocs)
+		}
+	})
+}

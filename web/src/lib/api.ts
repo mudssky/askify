@@ -409,6 +409,7 @@ export async function fetchWorkspaces(): Promise<WorkspaceSummary[]> {
 export interface WorkspaceSyncOptions {
   scope?: 'all' | 'local' | 'external'
   source_id?: string
+  external_id?: string
   full?: boolean
   since?: string
   lookback_days?: number
@@ -418,6 +419,7 @@ export async function triggerWorkspaceSync(opts?: WorkspaceSyncOptions): Promise
   mode: string
   scope?: string
   source_id?: string
+  external_id?: string
   full?: boolean
   since?: string
   result: WorkspaceSyncResult
@@ -429,6 +431,7 @@ export async function triggerWorkspaceSync(opts?: WorkspaceSyncOptions): Promise
     mode: string
     scope?: string
     source_id?: string
+    external_id?: string
     full?: boolean
     since?: string
     result: WorkspaceSyncResult

@@ -213,6 +213,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 		configFlag       string
 		dataDirFlag      string
 		idFlag           string
+		issueFlag        string
 		intervalFlag     string
 		sinceFlag        string
 		lookbackDaysFlag int
@@ -225,6 +226,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	fs.StringVar(&configFlag, "config", "", "本机配置文件路径")
 	fs.StringVar(&dataDirFlag, "data-dir", "", "本地游标存储目录（默认 ~/.local/share/agent-bench）")
 	fs.StringVar(&idFlag, "id", "", "仅同步指定 ID 的任务源")
+	fs.StringVar(&issueFlag, "issue", "", "可选：仅强制刷新单条外部工单（如 owner/repo#42）")
 	fs.StringVar(&intervalFlag, "interval", "", "可选定时轮询间隔（如 3m、5m）；留空执行一次即退出")
 	fs.StringVar(&sinceFlag, "since", "", "可选回看起始时间（RFC3339 或 YYYY-MM-DD），覆盖默认游标")
 	fs.IntVar(&lookbackDaysFlag, "lookback-days", 0, "可选相对回看天数（如 7 表示最近 7 天，与 --since 二选一）")
@@ -233,7 +235,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出同步统计")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, "data-dir": true, "id": true, "interval": true, "since": true, "lookback-days": true,
+		"server": true, "token": true, "config": true, "data-dir": true, "id": true, "issue": true, "interval": true, "since": true, "lookback-days": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -270,14 +272,14 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
 	providers := defaultEdgeProviders()
 
-	runOnce := func(ctx context.Context, forceFull bool, since time.Time) (edgeTaskSourceSyncSummary, error) {
-		return syncEdgeTaskSourcesOnce(ctx, client, providers, sources, cursorPath, forceFull, since)
+	runOnce := func(ctx context.Context, forceFull bool, since time.Time, targetExternalID string) (edgeTaskSourceSyncSummary, error) {
+		return syncEdgeTaskSourcesOnce(ctx, client, providers, sources, cursorPath, forceFull, since, targetExternalID)
 	}
 
 	if interval == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
-		summary, syncErr := runOnce(ctx, fullFlag, sinceOverride)
+		summary, syncErr := runOnce(ctx, fullFlag, sinceOverride, strings.TrimSpace(issueFlag))
 		if jsonFlag {
 			_ = writePrettyJSON(ioSet.out, summary)
 		} else if !quietFlag {
@@ -304,7 +306,7 @@ func runTaskSourceSync(args []string, ioSet cliIO) error {
 		} else if lookbackDaysFlag > 0 {
 			roundSince = time.Now().UTC().AddDate(0, 0, -lookbackDaysFlag)
 		}
-		summary, syncErr := runOnce(roundCtx, first && fullFlag, roundSince)
+		summary, syncErr := runOnce(roundCtx, first && fullFlag, roundSince, "")
 		cancel()
 		first = false
 
@@ -358,6 +360,7 @@ func syncEdgeTaskSourcesOnce(
 	cursorPath string,
 	forceFull bool,
 	sinceOverride time.Time,
+	targetExternalID string,
 ) (edgeTaskSourceSyncSummary, error) {
 	start := time.Now()
 	cursors := loadEdgeSourceCursors(cursorPath)
@@ -390,16 +393,19 @@ func syncEdgeTaskSourcesOnce(
 			continue
 		}
 
-		// 1. 拉取中心服务端已保存的哈希指纹表
+		targetExtID := strings.TrimSpace(targetExternalID)
+		// 1. 拉取中心服务端已保存的哈希指纹表（单条工单强制刷新时跳过哈希比对，确保完整覆盖状态与评论）
 		var existingHashes map[string]string
 		existsOnServer := false
-		if h, hErr := client.fetchWorkspaceHashes(ctx, wsID, "", true); hErr == nil && h != nil {
-			existingHashes = h.Hashes
-			existsOnServer = h.Exists
+		if targetExtID == "" {
+			if h, hErr := client.fetchWorkspaceHashes(ctx, wsID, "", true); hErr == nil && h != nil {
+				existingHashes = h.Hashes
+				existsOnServer = h.Exists
+			}
 		}
 
 		var updatedAfter time.Time
-		if !forceFull && existsOnServer {
+		if targetExtID == "" && !forceFull && existsOnServer {
 			if !sinceOverride.IsZero() {
 				updatedAfter = sinceOverride.UTC()
 			} else if rawTs := strings.TrimSpace(cursors[src.ID]); rawTs != "" {
@@ -428,11 +434,16 @@ func syncEdgeTaskSourcesOnce(
 			})
 		}
 
-		reportProgress("fetching", "正在连接外部源拉取任务…", 0, 0, 0, 0, "")
+		initMsg := "正在连接外部源拉取任务…"
+		if targetExtID != "" {
+			initMsg = fmt.Sprintf("正在刷新工单 %s…", targetExtID)
+		}
+		reportProgress("fetching", initMsg, 0, 0, 0, 0, "")
 		payload, err := provider.Sync(ctx, src, tasksource.SyncCursor{
-			UpdatedAfter:   updatedAfter,
-			ExistingHashes: existingHashes,
-			Now:            now,
+			UpdatedAfter:     updatedAfter,
+			TargetExternalID: targetExtID,
+			ExistingHashes:   existingHashes,
+			Now:              now,
 			OnProgress: func(phase, message string, current, total int) {
 				reportProgress(phase, message, current, total, 0, 0, "")
 			},
@@ -487,9 +498,15 @@ func syncEdgeTaskSourcesOnce(
 		summary.DocsDeleted += wsRes.DocsDeleted
 		summary.Items = append(summary.Items, item)
 
-		cursors[src.ID] = now.Add(-2 * time.Second).Format(time.RFC3339)
-		cursorsDirty = true
-		reportProgress("done", fmt.Sprintf("同步完成（任务 +%d / 文档 +%d）", wsRes.TasksUpserted, wsRes.DocsUpserted), 1, 1, wsRes.TasksUpserted, wsRes.DocsUpserted, "")
+		if targetExtID == "" {
+			cursors[src.ID] = now.Add(-2 * time.Second).Format(time.RFC3339)
+			cursorsDirty = true
+		}
+		doneMsg := fmt.Sprintf("同步完成（任务 +%d / 文档 +%d）", wsRes.TasksUpserted, wsRes.DocsUpserted)
+		if targetExtID != "" {
+			doneMsg = fmt.Sprintf("已刷新工单 %s", targetExtID)
+		}
+		reportProgress("done", doneMsg, 1, 1, wsRes.TasksUpserted, wsRes.DocsUpserted, "")
 	}
 
 	if cursorsDirty {

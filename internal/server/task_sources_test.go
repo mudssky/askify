@@ -328,4 +328,31 @@ func TestWorkspaceSyncScopeAndLookbackOptions(t *testing.T) {
 	if badSinceRec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid since, got %d", badSinceRec.Code)
 	}
+
+	// 5. external_id 缺少 source_id 时返回 400；携带边缘源 source_id 时通过 SSE 精确透传 external_id
+	missingSrcRec := httptest.NewRecorder()
+	srv.ServeHTTP(missingSrcRec, httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"external","external_id":"demo/app#99"}`)))
+	if missingSrcRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when external_id has no source_id, got %d", missingSrcRec.Code)
+	}
+
+	edgeSingleRec := httptest.NewRecorder()
+	srv.ServeHTTP(edgeSingleRec, httptest.NewRequest(http.MethodPost, "/api/workspaces/sync", bytes.NewBufferString(`{"scope":"external","source_id":"src-edge-demo","external_id":"demo/app#99"}`)))
+	if edgeSingleRec.Code != http.StatusOK {
+		t.Fatalf("edge single issue sync status=%d body=%s", edgeSingleRec.Code, edgeSingleRec.Body.String())
+	}
+	foundSingleSSE := false
+	for !foundSingleSSE {
+		select {
+		case ev := <-subCh:
+			if ev.Type == core.EventTaskSourceSyncRequested && ev.SyncRequest != nil {
+				if ev.SyncRequest.SourceID != "edge-demo" || ev.SyncRequest.ExternalID != "demo/app#99" || ev.SyncRequest.Full {
+					t.Fatalf("unexpected edge single issue SSE payload: %+v", ev.SyncRequest)
+				}
+				foundSingleSSE = true
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for edge single issue SSE")
+		}
+	}
 }

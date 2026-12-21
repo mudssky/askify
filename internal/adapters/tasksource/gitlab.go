@@ -213,34 +213,9 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 	issuesByKey := map[string]*gitlab.Issue{}
 	scopes := cfg.EffectiveScopes()
 	includeClosedDays := cfg.EffectiveIncludeClosedDays()
-	isIncremental := !cursor.UpdatedAfter.IsZero()
-
-	type queryPass struct {
-		state        string
-		updatedAfter *time.Time
-	}
-	var passes []queryPass
-	if isIncremental {
-		// 增量模式一次拉取 state=all + updated_after，能准确捕获新建、修改和刚关闭的 Issue。
-		ua := cursor.UpdatedAfter.UTC()
-		st := "all"
-		if includeClosedDays <= 0 {
-			st = "opened"
-		}
-		passes = append(passes, queryPass{state: st, updatedAfter: &ua})
-	} else {
-		passes = append(passes, queryPass{state: "opened"})
-		if includeClosedDays > 0 {
-			cutoff := now.AddDate(0, 0, -includeClosedDays).UTC()
-			passes = append(passes, queryPass{state: "closed", updatedAfter: &cutoff})
-		}
-	}
-
-	var labelsOpt *gitlab.LabelOptions
-	if len(cfg.FilterLabels) > 0 {
-		lo := gitlab.LabelOptions(cfg.FilterLabels)
-		labelsOpt = &lo
-	}
+	targetExtID := strings.TrimSpace(cursor.TargetExternalID)
+	isSingleTarget := targetExtID != ""
+	isIncremental := !cursor.UpdatedAfter.IsZero() || isSingleTarget
 
 	emitProgress := func(phase, message string, current, total int) {
 		if cursor.OnProgress != nil {
@@ -248,28 +223,72 @@ func (p *GitLabProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 		}
 	}
 
-	emitProgress("fetching", "正在连接 GitLab 拉取 Issue 列表…", 0, 0)
-	for _, pass := range passes {
-		for _, scope := range scopes {
-			fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, pass.state, pass.updatedAfter, labelsOpt)
-			if fetchErr != nil {
-				return workspace.SyncPayload{}, fetchErr
+	if isSingleTarget {
+		// 单条工单强制刷新：直接拉取目标 Issue 与评论，跳过 ExistingHashes 避免旧缓存阻断修复，且绝不删除其他工单。
+		cursor.ExistingHashes = nil
+		repoPath, iid, parseErr := parseTargetExternalID(targetExtID)
+		if parseErr != nil {
+			return workspace.SyncPayload{}, parseErr
+		}
+		emitProgress("fetching", fmt.Sprintf("正在拉取 GitLab 工单 %s…", targetExtID), 0, 1)
+		iss, resp, fetchErr := client.Issues.GetIssue(repoPath, iid, gitlab.WithContext(ctx))
+		if fetchErr != nil {
+			return workspace.SyncPayload{}, errors.New(formatGitLabError(fetchErr, resp))
+		}
+		if iss != nil {
+			issuesByKey[gitlabIssueDedupKey(iss)] = iss
+		}
+	} else {
+		type queryPass struct {
+			state        string
+			updatedAfter *time.Time
+		}
+		var passes []queryPass
+		if isIncremental {
+			// 增量模式一次拉取 state=all + updated_after，能准确捕获新建、修改和刚关闭的 Issue。
+			ua := cursor.UpdatedAfter.UTC()
+			st := "all"
+			if includeClosedDays <= 0 {
+				st = "opened"
 			}
-			for _, iss := range fetched {
-				if iss == nil {
-					continue
+			passes = append(passes, queryPass{state: st, updatedAfter: &ua})
+		} else {
+			passes = append(passes, queryPass{state: "opened"})
+			if includeClosedDays > 0 {
+				cutoff := now.AddDate(0, 0, -includeClosedDays).UTC()
+				passes = append(passes, queryPass{state: "closed", updatedAfter: &cutoff})
+			}
+		}
+
+		var labelsOpt *gitlab.LabelOptions
+		if len(cfg.FilterLabels) > 0 {
+			lo := gitlab.LabelOptions(cfg.FilterLabels)
+			labelsOpt = &lo
+		}
+
+		emitProgress("fetching", "正在连接 GitLab 拉取 Issue 列表…", 0, 0)
+		for _, pass := range passes {
+			for _, scope := range scopes {
+				fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, pass.state, pass.updatedAfter, labelsOpt)
+				if fetchErr != nil {
+					return workspace.SyncPayload{}, fetchErr
 				}
-				key := gitlabIssueDedupKey(iss)
-				if existing, ok := issuesByKey[key]; ok {
-					// 合并去重时保留更新时间更新的那份快照
-					if issueUpdatedAt(iss).After(issueUpdatedAt(existing)) {
-						issuesByKey[key] = iss
+				for _, iss := range fetched {
+					if iss == nil {
+						continue
 					}
-					continue
+					key := gitlabIssueDedupKey(iss)
+					if existing, ok := issuesByKey[key]; ok {
+						// 合并去重时保留更新时间更新的那份快照
+						if issueUpdatedAt(iss).After(issueUpdatedAt(existing)) {
+							issuesByKey[key] = iss
+						}
+						continue
+					}
+					issuesByKey[key] = iss
 				}
-				issuesByKey[key] = iss
+				emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 			}
-			emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 		}
 	}
 

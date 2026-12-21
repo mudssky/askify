@@ -220,6 +220,8 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 	}
 
 	scopes := cfg.EffectiveScopes()
+	targetExtID := strings.TrimSpace(cursor.TargetExternalID)
+	isSingleTarget := targetExtID != ""
 	hasUserScoped := false
 	for _, sc := range scopes {
 		if sc == "assigned_to_me" || sc == "created_by_me" {
@@ -227,7 +229,7 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 			break
 		}
 	}
-	needMe := hasUserScoped && (len(cfg.ProjectIDs) > 0 || (len(cfg.ProjectIDs) == 0 && len(cfg.GroupIDs) == 0))
+	needMe := !isSingleTarget && hasUserScoped && (len(cfg.ProjectIDs) > 0 || (len(cfg.ProjectIDs) == 0 && len(cfg.GroupIDs) == 0))
 	username := ""
 	if needMe {
 		user, resp, uErr := client.Users.Get(ctx, "")
@@ -238,28 +240,7 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 	}
 
 	includeClosedDays := cfg.EffectiveIncludeClosedDays()
-	isIncremental := !cursor.UpdatedAfter.IsZero()
-
-	type queryPass struct {
-		state string
-		since time.Time
-	}
-	var passes []queryPass
-	if isIncremental {
-		st := "all"
-		if includeClosedDays <= 0 {
-			st = "open"
-		}
-		passes = append(passes, queryPass{state: st, since: cursor.UpdatedAfter.UTC()})
-	} else {
-		passes = append(passes, queryPass{state: "open"})
-		if includeClosedDays > 0 {
-			passes = append(passes, queryPass{
-				state: "closed",
-				since: now.AddDate(0, 0, -includeClosedDays).UTC(),
-			})
-		}
-	}
+	isIncremental := !cursor.UpdatedAfter.IsZero() || isSingleTarget
 
 	emitProgress := func(phase, message string, current, total int) {
 		if cursor.OnProgress != nil {
@@ -269,27 +250,72 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 
 	issuesByKey := map[string]githubFetchedItem{}
 
-	emitProgress("fetching", "正在连接 GitHub 拉取 Issue 列表…", 0, 0)
-	for _, pass := range passes {
-		for _, scope := range scopes {
-			fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, username, pass.state, pass.since)
-			if fetchErr != nil {
-				return workspace.SyncPayload{}, fetchErr
+	if isSingleTarget {
+		cursor.ExistingHashes = nil
+		repoPath, issueNum, parseErr := parseTargetExternalID(targetExtID)
+		if parseErr != nil {
+			return workspace.SyncPayload{}, parseErr
+		}
+		owner, repo, splitErr := parseOwnerRepoPath(repoPath)
+		if splitErr != nil {
+			return workspace.SyncPayload{}, splitErr
+		}
+		emitProgress("fetching", fmt.Sprintf("正在拉取 GitHub 工单 %s…", targetExtID), 0, 1)
+		iss, resp, fetchErr := client.Issues.Get(ctx, owner, repo, int(issueNum))
+		if fetchErr != nil {
+			return workspace.SyncPayload{}, errors.New(formatGitHubError(fetchErr, resp, cfg.Token))
+		}
+		if iss != nil && !iss.IsPullRequest() {
+			repoFull := owner + "/" + repo
+			issuesByKey[githubIssueDedupKey(iss, repoFull)] = githubFetchedItem{
+				issue:    iss,
+				repoFull: repoFull,
 			}
-			for _, rec := range fetched {
-				if rec.issue == nil || rec.issue.IsPullRequest() {
-					continue
+		}
+	} else {
+		type queryPass struct {
+			state string
+			since time.Time
+		}
+		var passes []queryPass
+		if isIncremental {
+			st := "all"
+			if includeClosedDays <= 0 {
+				st = "open"
+			}
+			passes = append(passes, queryPass{state: st, since: cursor.UpdatedAfter.UTC()})
+		} else {
+			passes = append(passes, queryPass{state: "open"})
+			if includeClosedDays > 0 {
+				passes = append(passes, queryPass{
+					state: "closed",
+					since: now.AddDate(0, 0, -includeClosedDays).UTC(),
+				})
+			}
+		}
+
+		emitProgress("fetching", "正在连接 GitHub 拉取 Issue 列表…", 0, 0)
+		for _, pass := range passes {
+			for _, scope := range scopes {
+				fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, username, pass.state, pass.since)
+				if fetchErr != nil {
+					return workspace.SyncPayload{}, fetchErr
 				}
-				key := githubIssueDedupKey(rec.issue, rec.repoFull)
-				if existing, ok := issuesByKey[key]; ok {
-					if githubIssueUpdatedAt(rec.issue).After(githubIssueUpdatedAt(existing.issue)) {
-						issuesByKey[key] = rec
+				for _, rec := range fetched {
+					if rec.issue == nil || rec.issue.IsPullRequest() {
+						continue
 					}
-					continue
+					key := githubIssueDedupKey(rec.issue, rec.repoFull)
+					if existing, ok := issuesByKey[key]; ok {
+						if githubIssueUpdatedAt(rec.issue).After(githubIssueUpdatedAt(existing.issue)) {
+							issuesByKey[key] = rec
+						}
+						continue
+					}
+					issuesByKey[key] = rec
 				}
-				issuesByKey[key] = rec
+				emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 GitHub Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 			}
-			emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 GitHub Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 		}
 	}
 

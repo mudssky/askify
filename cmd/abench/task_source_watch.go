@@ -32,10 +32,11 @@ type dailySlot struct {
 }
 
 type edgeSyncTrigger struct {
-	sourceID string
-	full     bool
-	since    time.Time
-	reason   string
+	sourceID   string
+	externalID string
+	full       bool
+	since      time.Time
+	reason     string
 }
 
 type edgeWatchOptions struct {
@@ -165,6 +166,7 @@ func runEdgeTaskSourceWatchLoop(ctx context.Context, opts edgeWatchOptions) erro
 			if t.full {
 				pending.full = true
 				pending.since = time.Time{}
+				pending.externalID = ""
 			} else if !pending.full && !t.since.IsZero() {
 				if pending.since.IsZero() || t.since.Before(pending.since) {
 					pending.since = t.since
@@ -173,6 +175,10 @@ func runEdgeTaskSourceWatchLoop(ctx context.Context, opts edgeWatchOptions) erro
 			// 若连续触发不同单源，合并为全源同步
 			if pending.sourceID != t.sourceID {
 				pending.sourceID = ""
+				pending.externalID = ""
+			} else if pending.externalID != t.externalID {
+				// 同一源下若混合不同单条或广义同步，回退为该源正常增量同步以免遗漏
+				pending.externalID = ""
 			}
 			pending.reason = pending.reason + "+" + t.reason
 		}
@@ -219,10 +225,11 @@ func runEdgeTaskSourceWatchLoop(ctx context.Context, opts edgeWatchOptions) erro
 				}
 			}
 			enqueue(edgeSyncTrigger{
-				sourceID: req.SourceID,
-				full:     req.Full,
-				since:    parsedSince,
-				reason:   "sse",
+				sourceID:   req.SourceID,
+				externalID: strings.TrimSpace(req.ExternalID),
+				full:       req.Full,
+				since:      parsedSince,
+				reason:     "sse",
 			})
 		})
 	}()
@@ -298,7 +305,7 @@ func runEdgeTaskSourceWatchLoop(ctx context.Context, opts edgeWatchOptions) erro
 				}
 
 				roundCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-				summary, syncErr := syncEdgeTaskSourcesOnce(roundCtx, client, providers, sources, cursorPath, trig.full, trig.since)
+				summary, syncErr := syncEdgeTaskSourcesOnce(roundCtx, client, providers, sources, cursorPath, trig.full, trig.since, trig.externalID)
 				cancel()
 
 				if !opts.quiet {

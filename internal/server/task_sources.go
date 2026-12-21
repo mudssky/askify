@@ -12,16 +12,17 @@ import (
 	"github.com/mudssky/agent-bench/internal/core"
 )
 
-func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool, since string) {
+func (s *Server) publishTaskSourceSyncRequest(sourceID string, full bool, since string, externalID string) {
 	if s.store == nil {
 		return
 	}
 	s.store.Bus().Publish(core.Event{
 		Type: core.EventTaskSourceSyncRequested,
 		SyncRequest: &core.TaskSourceSyncRequest{
-			SourceID: strings.TrimSpace(sourceID),
-			Full:     full,
-			Since:    strings.TrimSpace(since),
+			SourceID:   strings.TrimSpace(sourceID),
+			Full:       full,
+			Since:      strings.TrimSpace(since),
+			ExternalID: strings.TrimSpace(externalID),
 		},
 		Timestamp: time.Now().UTC(),
 	})
@@ -230,7 +231,7 @@ func (s *Server) handleSyncAllTaskSources(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.publishTaskSourceSyncRequest("", syncOpts.Full, sinceStr)
+	s.publishTaskSourceSyncRequest("", syncOpts.Full, sinceStr, "")
 	agg := s.taskSources.SyncAllWithOptions(r.Context(), syncOpts)
 	writeJSON(w, http.StatusOK, agg)
 }

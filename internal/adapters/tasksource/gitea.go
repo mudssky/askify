@@ -187,11 +187,15 @@ func (p *GiteaProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cur
 	}
 
 	scopes := cfg.EffectiveScopes()
+	targetExtID := strings.TrimSpace(cursor.TargetExternalID)
+	isSingleTarget := targetExtID != ""
 	needMe := false
-	for _, sc := range scopes {
-		if sc == "assigned_to_me" || sc == "created_by_me" {
-			needMe = true
-			break
+	if !isSingleTarget {
+		for _, sc := range scopes {
+			if sc == "assigned_to_me" || sc == "created_by_me" {
+				needMe = true
+				break
+			}
 		}
 	}
 
@@ -207,28 +211,7 @@ func (p *GiteaProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cur
 	}
 
 	includeClosedDays := cfg.EffectiveIncludeClosedDays()
-	isIncremental := !cursor.UpdatedAfter.IsZero()
-
-	type queryPass struct {
-		state gitea.StateType
-		since time.Time
-	}
-	var passes []queryPass
-	if isIncremental {
-		st := gitea.StateAll
-		if includeClosedDays <= 0 {
-			st = gitea.StateOpen
-		}
-		passes = append(passes, queryPass{state: st, since: cursor.UpdatedAfter.UTC()})
-	} else {
-		passes = append(passes, queryPass{state: gitea.StateOpen})
-		if includeClosedDays > 0 {
-			passes = append(passes, queryPass{
-				state: gitea.StateClosed,
-				since: now.AddDate(0, 0, -includeClosedDays).UTC(),
-			})
-		}
-	}
+	isIncremental := !cursor.UpdatedAfter.IsZero() || isSingleTarget
 
 	emitProgress := func(phase, message string, current, total int) {
 		if cursor.OnProgress != nil {
@@ -238,27 +221,72 @@ func (p *GiteaProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cur
 
 	issuesByKey := map[string]giteaFetchedItem{}
 
-	emitProgress("fetching", "正在连接 Gitea 拉取 Issue 列表…", 0, 0)
-	for _, pass := range passes {
-		for _, scope := range scopes {
-			fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, username, pass.state, pass.since)
-			if fetchErr != nil {
-				return workspace.SyncPayload{}, fetchErr
+	if isSingleTarget {
+		cursor.ExistingHashes = nil
+		repoPath, issueIdx, parseErr := parseTargetExternalID(targetExtID)
+		if parseErr != nil {
+			return workspace.SyncPayload{}, parseErr
+		}
+		owner, repo, splitErr := parseOwnerRepoPath(repoPath)
+		if splitErr != nil {
+			return workspace.SyncPayload{}, splitErr
+		}
+		emitProgress("fetching", fmt.Sprintf("正在拉取 Gitea 工单 %s…", targetExtID), 0, 1)
+		iss, resp, fetchErr := client.GetIssue(owner, repo, issueIdx)
+		if fetchErr != nil {
+			return workspace.SyncPayload{}, errors.New(formatGiteaError(fetchErr, resp, cfg.Token))
+		}
+		if iss != nil && iss.PullRequest == nil {
+			repoFull := owner + "/" + repo
+			issuesByKey[giteaIssueDedupKey(iss, repoFull)] = giteaFetchedItem{
+				issue:    iss,
+				repoFull: repoFull,
 			}
-			for _, rec := range fetched {
-				if rec.issue == nil || rec.issue.PullRequest != nil {
-					continue
+		}
+	} else {
+		type queryPass struct {
+			state gitea.StateType
+			since time.Time
+		}
+		var passes []queryPass
+		if isIncremental {
+			st := gitea.StateAll
+			if includeClosedDays <= 0 {
+				st = gitea.StateOpen
+			}
+			passes = append(passes, queryPass{state: st, since: cursor.UpdatedAfter.UTC()})
+		} else {
+			passes = append(passes, queryPass{state: gitea.StateOpen})
+			if includeClosedDays > 0 {
+				passes = append(passes, queryPass{
+					state: gitea.StateClosed,
+					since: now.AddDate(0, 0, -includeClosedDays).UTC(),
+				})
+			}
+		}
+
+		emitProgress("fetching", "正在连接 Gitea 拉取 Issue 列表…", 0, 0)
+		for _, pass := range passes {
+			for _, scope := range scopes {
+				fetched, fetchErr := p.fetchIssuesForScope(ctx, client, cfg, scope, username, pass.state, pass.since)
+				if fetchErr != nil {
+					return workspace.SyncPayload{}, fetchErr
 				}
-				key := giteaIssueDedupKey(rec.issue, rec.repoFull)
-				if existing, ok := issuesByKey[key]; ok {
-					if giteaIssueUpdatedAt(rec.issue).After(giteaIssueUpdatedAt(existing.issue)) {
-						issuesByKey[key] = rec
+				for _, rec := range fetched {
+					if rec.issue == nil || rec.issue.PullRequest != nil {
+						continue
 					}
-					continue
+					key := giteaIssueDedupKey(rec.issue, rec.repoFull)
+					if existing, ok := issuesByKey[key]; ok {
+						if giteaIssueUpdatedAt(rec.issue).After(giteaIssueUpdatedAt(existing.issue)) {
+							issuesByKey[key] = rec
+						}
+						continue
+					}
+					issuesByKey[key] = rec
 				}
-				issuesByKey[key] = rec
+				emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 Gitea Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 			}
-			emitProgress("fetching", fmt.Sprintf("已拉取 %d 条 Gitea Issue（状态 %s）…", len(issuesByKey), pass.state), len(issuesByKey), 0)
 		}
 	}
 
