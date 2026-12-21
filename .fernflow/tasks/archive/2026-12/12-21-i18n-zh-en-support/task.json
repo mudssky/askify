@@ -1,0 +1,32 @@
+{
+  "id": "i18n-zh-en-support",
+  "name": "i18n-zh-en-support",
+  "title": "多语言国际化支持（i18n：首版 zh-CN / en 双语与社区 PR 友好词条架构）",
+  "description": "在完成 askify 改名后，基于 i18next + react-i18next（前端主端与原生 popup 共用）和极简静态 map（Go 桌面托盘）落地 zh-CN / en 双语国际化，配强类型 key、双语键对齐及源码中文硬编码扫描守卫单测",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-22",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-21-project-rename-evaluation"
+      ]
+    }
+  }
+}

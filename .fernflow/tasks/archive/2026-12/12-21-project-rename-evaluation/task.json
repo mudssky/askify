@@ -1,0 +1,32 @@
+{
+  "id": "project-rename-evaluation",
+  "name": "project-rename-evaluation",
+  "title": "项目正式更名为 askify（agent-bench → askify 全量统一切换）",
+  "description": "待内置任务系统（12-21-builtin-task-and-roadmap-system）合入后，将项目全量更名为 askify（CLI：askify、env：ASKIFY_*、Go module：github.com/mudssky/askify、Item ID：ask-YYYYMMDD-NNN、MCP：askify_*、Cookie/Storage：askify_*、CSS 主题变量：--askify-*），不保留 abench/ABENCH_* 旧兼容层",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-21",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-21-builtin-task-and-roadmap-system"
+      ]
+    }
+  }
+}
