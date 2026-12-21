@@ -34,4 +34,9 @@
 
 ## 4. Status
 
-- 当前阶段：`in_progress`（原型评审阶段）。
+- 当前阶段：`completed`（2026-12-22 已完成全栈实现、单测/构建验证与线上验收并归档）。
+- 核心实现：
+  - 交互原型：`docs/prototypes/prototype-o-image-annotations.html`（已选定 **方案 A · 侧栏常驻批注 + 对比台复用**，触摸板 `PointerCapture` 60fps 零断触拖拽）；
+  - 后端模型：`internal/core/annotation.go` / `annotation_test.go`（`AnnotationRect`、`AnnotationPixelRect`、`ImageAnnotation`、`NormalizeImageAnnotations` 每图独立 `1..N` 归一化与 `SubmitFeedback` 汇总）；
+  - 前端交互：`web/src/components/ImageAnnotatorModal.tsx`、`web/src/lib/annotations.ts`（`synthesizeAnnotatedImageFile` 默认开启 Canvas 合成图上传 `/api/blobs`），并贯通灯箱、附件卡片、原型画框、`CompareStage` 对比台、`AskCard` 与历史只读回看；
+  - 关联提交：`f49cb7d`、`87205d8`。
