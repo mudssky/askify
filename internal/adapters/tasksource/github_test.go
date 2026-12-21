@@ -377,4 +377,95 @@ func TestGitHubProviderRateLimitAndRepoScoped(t *testing.T) {
 			t.Fatalf("expected 1 pure repo issue org/tool#7, hit=%v tasks=%+v", hitRepo.Load(), payload.UpsertTasks)
 		}
 	})
+
+	// Global Search.Issues supplement for issues opened in external public repositories
+	t.Run("search_external_public_repos_and_dedup", func(t *testing.T) {
+		q := buildGitHubSearchQuery("created_by_me", "octodev", "open", []string{"bug", "p1"}, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+		if !strings.Contains(q, "is:issue") || !strings.Contains(q, "author:octodev") || !strings.Contains(q, "is:open") ||
+			!strings.Contains(q, `label:"bug"`) || !strings.Contains(q, "updated:>=2026-12-01T00:00:00Z") {
+			t.Fatalf("unexpected search query: %q", q)
+		}
+
+		var sawSearch atomic.Bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			path := strings.TrimPrefix(r.URL.Path, "/api/v3")
+			switch path {
+			case "/user":
+				_, _ = w.Write([]byte(`{"id":42,"login":"octodev"}`))
+			case "/issues":
+				_, _ = w.Write([]byte(`[]`))
+			case "/search/issues":
+				sawSearch.Store(true)
+				qParam := r.URL.Query().Get("q")
+				if strings.Contains(qParam, "author:octodev") && strings.Contains(qParam, "is:open") {
+					_, _ = w.Write([]byte(`{
+						"total_count": 2,
+						"incomplete_results": false,
+						"items": [
+							{
+								"id": 7701,
+								"number": 595,
+								"title": "External OSS Issue",
+								"body": "Submitted to external repo",
+								"state": "open",
+								"comments": 0,
+								"html_url": "https://github.com/external-org/oss-tool/issues/595",
+								"repository_url": "https://api.github.com/repos/external-org/oss-tool",
+								"user": {"login": "octodev"},
+								"labels": [{"name": "bug"}],
+								"created_at": "2026-12-10T08:00:00Z",
+								"updated_at": "2026-12-20T09:00:00Z"
+							},
+							{
+								"id": 7702,
+								"number": 12,
+								"title": "External PR ignored",
+								"state": "open",
+								"html_url": "https://github.com/external-org/oss-tool/pull/12",
+								"pull_request": {"url": "https://api.github.com/repos/external-org/oss-tool/pulls/12"}
+							}
+						]
+					}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"total_count":0,"incomplete_results":false,"items":[]}`))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewGitHubProvider()
+		testRes, err := p.TestConnection(context.Background(), core.TaskSourceConfig{
+			ID:      "gh-pub",
+			Name:    "GitHub Public",
+			Kind:    core.TaskSourceGitHub,
+			BaseURL: srv.URL,
+			Token:   secretToken,
+			Scopes:  []string{"created_by_me"},
+		})
+		if err != nil || !testRes.OK || testRes.PreviewCount != 2 {
+			t.Fatalf("expected TestConnection fallback to Search total_count=2, got res=%+v err=%v", testRes, err)
+		}
+
+		payload, err := p.Sync(context.Background(), core.TaskSourceConfig{
+			ID:      "gh-pub",
+			Name:    "GitHub Public",
+			Kind:    core.TaskSourceGitHub,
+			BaseURL: srv.URL,
+			Token:   secretToken,
+			Scopes:  []string{"assigned_to_me", "created_by_me"},
+		}, SyncCursor{Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+		if err != nil {
+			t.Fatalf("Sync with Search.Issues failed: %v", err)
+		}
+		if !sawSearch.Load() || len(payload.UpsertTasks) != 1 {
+			t.Fatalf("expected 1 external public issue from Search.Issues, sawSearch=%v tasks=%+v", sawSearch.Load(), payload.UpsertTasks)
+		}
+		got := payload.UpsertTasks[0].Task
+		if got.ExternalID != "external-org/oss-tool#595" || len(got.Repos) != 1 || got.Repos[0] != "external-org/oss-tool" {
+			t.Fatalf("unexpected external issue metadata: %+v", got)
+		}
+	})
 }

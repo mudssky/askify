@@ -167,6 +167,18 @@ func (p *GitHubProvider) TestConnection(ctx context.Context, cfg core.TaskSource
 			return TestResult{OK: false, Username: username, Message: msg}, errors.New(msg)
 		}
 		previewCount = countPureGitHubIssues(issues)
+		if previewCount == 0 && username != "" {
+			if q := buildGitHubSearchQuery(firstScope, username, "open", cfg.FilterLabels, time.Time{}); q != "" {
+				searchRes, _, sErr := client.Search.Issues(ctx, q, &github.SearchOptions{
+					Sort:        "updated",
+					Order:       "desc",
+					ListOptions: github.ListOptions{Page: 1, PerPage: 1},
+				})
+				if sErr == nil && searchRes != nil && searchRes.GetTotal() > 0 {
+					previewCount = searchRes.GetTotal()
+				}
+			}
+		}
 	}
 
 	return TestResult{
@@ -208,7 +220,14 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 	}
 
 	scopes := cfg.EffectiveScopes()
-	needMe := len(cfg.ProjectIDs) > 0 && !(len(scopes) == 1 && scopes[0] == "all")
+	hasUserScoped := false
+	for _, sc := range scopes {
+		if sc == "assigned_to_me" || sc == "created_by_me" {
+			hasUserScoped = true
+			break
+		}
+	}
+	needMe := hasUserScoped && (len(cfg.ProjectIDs) > 0 || (len(cfg.ProjectIDs) == 0 && len(cfg.GroupIDs) == 0))
 	username := ""
 	if needMe {
 		user, resp, uErr := client.Users.Get(ctx, "")
@@ -624,7 +643,88 @@ func (p *GitHubProvider) fetchIssuesForScope(
 		}
 		page = resp.NextPage
 	}
+
+	// 4. 补充通过 GitHub Search API 拉取跨外部公开/第三方仓库中「我创建的 / 指派给我的」纯 Issue，
+	//    弥补 GET /issues 仅覆盖个人/组织/协作者仓库的限制。
+	if username != "" {
+		if q := buildGitHubSearchQuery(scope, username, state, cfg.FilterLabels, since); q != "" {
+			searchPerPage := p.pageSize
+			if searchPerPage > 100 {
+				searchPerPage = 100
+			}
+			searchMaxPages := p.maxPages
+			if searchMaxPages > 10 {
+				searchMaxPages = 10
+			}
+			sPage := 1
+			for pages := 0; pages < searchMaxPages; pages++ {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				res, resp, err := client.Search.Issues(ctx, q, &github.SearchOptions{
+					Sort:        "updated",
+					Order:       "desc",
+					ListOptions: github.ListOptions{Page: sPage, PerPage: searchPerPage},
+				})
+				if err != nil {
+					// 兼容未开放 /search/issues 的精简代理或旧版实例：404 静默降级，不阻断主列表同步
+					if resp != nil && resp.StatusCode == http.StatusNotFound {
+						break
+					}
+					return nil, errors.New(formatGitHubError(err, resp, cfg.Token))
+				}
+				if res != nil {
+					for _, iss := range res.Issues {
+						if iss == nil || iss.IsPullRequest() {
+							continue
+						}
+						all = append(all, githubFetchedItem{
+							issue:    iss,
+							repoFull: githubExtractRepoFullName(iss),
+						})
+					}
+				}
+				if resp == nil || resp.NextPage == 0 {
+					break
+				}
+				sPage = resp.NextPage
+			}
+		}
+	}
 	return all, nil
+}
+
+func buildGitHubSearchQuery(scope, username, state string, labels []string, since time.Time) string {
+	user := strings.TrimSpace(username)
+	if user == "" {
+		return ""
+	}
+	var qualifier string
+	switch strings.ToLower(strings.TrimSpace(scope)) {
+	case "assigned_to_me":
+		qualifier = "assignee:" + user
+	case "created_by_me":
+		qualifier = "author:" + user
+	default:
+		return ""
+	}
+	parts := []string{"is:issue", qualifier}
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "open":
+		parts = append(parts, "is:open")
+	case "closed":
+		parts = append(parts, "is:closed")
+	}
+	for _, raw := range labels {
+		lb := strings.TrimSpace(raw)
+		if lb != "" {
+			parts = append(parts, fmt.Sprintf("label:%q", lb))
+		}
+	}
+	if !since.IsZero() {
+		parts = append(parts, "updated:>="+since.UTC().Format(time.RFC3339))
+	}
+	return strings.Join(parts, " ")
 }
 
 func (p *GitHubProvider) fetchIssueComments(ctx context.Context, client *github.Client, owner, repo string, number int) ([]*github.IssueComment, error) {
