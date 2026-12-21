@@ -467,6 +467,22 @@ func TestAllWorkspacesAggregation(t *testing.T) {
 	if evTotal != 1 || len(evs) != 1 || evs[0].WorkspaceName != "alpha-repo" {
 		t.Fatalf("unexpected aggregate events: total=%d evs=%+v", evTotal, evs)
 	}
+	// 验证 ListEvents 的 limit + offset 分页切片与越界回退
+	page1, totalAll, err := st.ListEvents(AllWorkspacesID, EventFilter{Days: 90, Limit: 1, Offset: 0}, now)
+	if err != nil {
+		t.Fatalf("ListEvents page1 failed: %v", err)
+	}
+	page2, totalAll2, err := st.ListEvents(AllWorkspacesID, EventFilter{Days: 90, Limit: 1, Offset: 1}, now)
+	if err != nil {
+		t.Fatalf("ListEvents page2 failed: %v", err)
+	}
+	pageEmpty, _, err := st.ListEvents(AllWorkspacesID, EventFilter{Days: 90, Limit: 1, Offset: 99}, now)
+	if err != nil {
+		t.Fatalf("ListEvents overflow offset failed: %v", err)
+	}
+	if totalAll != totalAll2 || len(page1) != 1 || (totalAll > 1 && (len(page2) != 1 || page1[0].EventID == page2[0].EventID)) || len(pageEmpty) != 0 {
+		t.Fatalf("unexpected paginated events: total=%d p1=%+v p2=%+v empty=%+v", totalAll, page1, page2, pageEmpty)
+	}
 }
 
 func TestLegacyDBMigrationPreservesTasks(t *testing.T) {

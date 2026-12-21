@@ -381,6 +381,12 @@ func (s *Server) handleWorkspaceEvents(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
+	offset := 0
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			offset = n
+		}
+	}
 	onlyFail := q.Get("only_fail") == "1" || strings.EqualFold(q.Get("only_fail"), "true")
 
 	events, total, err := s.workspaces.Events(wsID, workspace.EventFilter{
@@ -389,6 +395,7 @@ func (s *Server) handleWorkspaceEvents(w http.ResponseWriter, r *http.Request) {
 		OnlyFail: onlyFail,
 		Query:    q.Get("q"),
 		Limit:    limit,
+		Offset:   offset,
 	})
 	if err != nil {
 		if errors.Is(err, workspace.ErrWorkspaceNotFound) {

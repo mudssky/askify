@@ -108,6 +108,7 @@ import {
   BuiltinTaskDrawerControls,
 } from './BuiltinWorkspaceModals'
 import { MarkdownView } from './MarkdownView'
+import { PaginationBar } from './PaginationBar'
 import { RoadmapView } from './RoadmapView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
@@ -376,6 +377,8 @@ export function WorkspaceView({
   )
   const [syncMenuOpen, setSyncMenuOpen] = useState(false)
   const syncMenuRef = useRef<HTMLDivElement | null>(null)
+  const [createMenuOpen, setCreateMenuOpen] = useState(false)
+  const createMenuRef = useRef<HTMLDivElement | null>(null)
 
   const [boardPrefs, setBoardPrefs] = useState<TaskBoardPrefs>(() => loadTaskBoardPrefs())
   const [labelConfigOpen, setLabelConfigOpen] = useState(false)
@@ -392,13 +395,16 @@ export function WorkspaceView({
   const [specTab, setSpecTab] = useState<SpecFilterTab>(initialPersisted.specTab)
   const [specQuery, setSpecQuery] = useState(initialPersisted.specQuery)
 
-  // Telemetry 原始事件下钻
+  // Telemetry 原始事件下钻（支持服务端分页）
   const [events, setEvents] = useState<WorkspaceTelemetryEvent[]>([])
   const [eventsTotal, setEventsTotal] = useState(0)
   const [eventsLoading, setEventsLoading] = useState(false)
   const [eventActionFilter, setEventActionFilter] = useState('')
   const [eventOnlyFail, setEventOnlyFail] = useState(false)
   const [eventQuery, setEventQuery] = useState('')
+  const [eventPage, setEventPage] = useState(1)
+  const [eventPageSize, setEventPageSize] = useState(24)
+  const eventsScrollRef = useRef<HTMLDivElement | null>(null)
 
   // 半屏抽屉 / 全屏铺满可切换文档抽屉（Drawer）
   const [drawerCtx, setDrawerCtx] = useState<DrawerContext | null>(null)
@@ -641,6 +647,15 @@ export function WorkspaceView({
     return () => window.clearTimeout(timer)
   }, [loadArchivedTasks, effectiveSubTab, taskScope])
 
+  const eventFilterResetKey = `${selectedWsId}|${days}|${eventActionFilter}|${eventOnlyFail}|${eventQuery}|${eventPageSize}`
+  const prevEventFilterResetKeyRef = useRef(eventFilterResetKey)
+  useEffect(() => {
+    if (prevEventFilterResetKeyRef.current !== eventFilterResetKey) {
+      prevEventFilterResetKeyRef.current = eventFilterResetKey
+      setEventPage(1)
+    }
+  }, [eventFilterResetKey])
+
   const loadEvents = useCallback(
     async (silent = false) => {
       if (!selectedWsId || effectiveSubTab !== 'telemetry') {
@@ -655,7 +670,8 @@ export function WorkspaceView({
           action: eventActionFilter,
           onlyFail: eventOnlyFail,
           query: eventQuery,
-          limit: 120,
+          limit: eventPageSize,
+          offset: (eventPage - 1) * eventPageSize,
         })
         setEvents(res.events ?? [])
         setEventsTotal(res.total ?? 0)
@@ -670,7 +686,16 @@ export function WorkspaceView({
         }
       }
     },
-    [selectedWsId, effectiveSubTab, days, eventActionFilter, eventOnlyFail, eventQuery],
+    [
+      selectedWsId,
+      effectiveSubTab,
+      days,
+      eventActionFilter,
+      eventOnlyFail,
+      eventQuery,
+      eventPage,
+      eventPageSize,
+    ],
   )
 
   useEffect(() => {
@@ -955,6 +980,28 @@ export function WorkspaceView({
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [syncMenuOpen])
+
+  useEffect(() => {
+    if (!createMenuOpen) {
+      return
+    }
+    const handlePointerDown = (e: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setCreateMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCreateMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [createMenuOpen])
 
   const handleTriggerSync = async (triggerOpts?: {
     scope?: 'all' | 'local' | 'external'
@@ -2004,62 +2051,118 @@ export function WorkspaceView({
           )}
 
           {effectivePartition === 'builtin' ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            builtinWorkspaces.length === 0 ? (
               <button
                 type="button"
                 onClick={() => setBuiltinModalMode('workspace')}
-                className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
+                className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                style={{ background: 'var(--askify-accent)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{t('workspaceView.actions.newProject')}</span>
               </button>
-              {builtinWorkspaces.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setBuiltinModalMode('roadmap')}
-                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
+            ) : (
+              <div ref={createMenuRef} className="relative inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateMenuOpen(false)
+                    setBuiltinModalMode('task')
+                  }}
+                  className="inline-flex h-7 items-center gap-1 rounded-l-md px-2.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                  style={{ background: 'var(--askify-accent)' }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t('workspaceView.actions.newTask')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateMenuOpen((prev) => !prev)}
+                  title={t('workspaceView.actions.moreCreateTitle')}
+                  aria-label={t('workspaceView.actions.moreCreateAria')}
+                  aria-expanded={createMenuOpen}
+                  aria-haspopup="menu"
+                  className="inline-flex h-7 items-center justify-center rounded-r-md border-l border-white/25 px-1.5 text-xs text-white transition-opacity hover:opacity-90"
+                  style={{ background: 'var(--askify-accent)' }}
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${createMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {createMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 rounded-xl border p-1 shadow-lg"
                     style={{
-                      borderColor: 'var(--askify-control)',
+                      borderColor: 'var(--askify-border)',
                       background: 'var(--askify-surface)',
                       color: 'var(--askify-text)',
                     }}
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{t('workspaceView.actions.roadmap')}</span>
-                  </button>
-                  {(overview?.roadmaps?.length ?? 0) > 0 && (
                     <button
                       type="button"
-                      onClick={() => setBuiltinModalMode('milestone')}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
+                      role="menuitem"
+                      onClick={() => {
+                        setCreateMenuOpen(false)
+                        setBuiltinModalMode('workspace')
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                      style={{ background: 'transparent', color: 'var(--askify-text)' }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = 'var(--askify-raised)'
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'transparent'
                       }}
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t('workspaceView.actions.milestone')}</span>
+                      <FolderTree className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                      <span>{t('workspaceView.actions.newProject')}</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setBuiltinModalMode('task')}
-                    className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
-                    style={{ background: 'var(--askify-accent)' }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{t('workspaceView.actions.newTask')}</span>
-                  </button>
-                </>
-              )}
-            </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setCreateMenuOpen(false)
+                        setBuiltinModalMode('roadmap')
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                      style={{ background: 'transparent', color: 'var(--askify-text)' }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = 'var(--askify-raised)'
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'transparent'
+                      }}
+                    >
+                      <MapIcon className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                      <span>{t('workspaceView.actions.newRoadmap')}</span>
+                    </button>
+                    {(overview?.roadmaps?.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setCreateMenuOpen(false)
+                          setBuiltinModalMode('milestone')
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors"
+                        style={{ background: 'transparent', color: 'var(--askify-text)' }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = 'var(--askify-raised)'
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = 'transparent'
+                        }}
+                      >
+                        <Flag className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                        <span>{t('workspaceView.actions.newMilestone')}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
           ) : (
             (() => {
               const hasActiveProgress = syncProgressItems.some((item) =>
@@ -4256,7 +4359,7 @@ export function WorkspaceView({
                   </div>
                 </div>
 
-                <div className="max-h-96 overflow-y-auto">
+                <div ref={eventsScrollRef} className="max-h-96 overflow-y-auto">
                   {eventsLoading ? (
                     <div
                       className="py-8 text-center text-xs"
@@ -4333,6 +4436,19 @@ export function WorkspaceView({
                     ))
                   )}
                 </div>
+                <PaginationBar
+                  page={eventPage}
+                  pageSize={eventPageSize}
+                  total={eventsTotal}
+                  currentCount={events.length}
+                  loading={eventsLoading}
+                  pageSizes={[24, 48, 100]}
+                  onPageChange={(nextPage) => {
+                    setEventPage(nextPage)
+                    eventsScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  onPageSizeChange={setEventPageSize}
+                />
               </section>
             </div>
           </div>

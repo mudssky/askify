@@ -451,3 +451,34 @@ export function isArtifactComparable(entry: ArtifactEntry): boolean {
   const k = (entry.kind ?? '').toLowerCase()
   return k === 'image' || k === 'html' || k === 'url' || k === 'markdown'
 }
+
+export const ARTIFACT_PAGE_SIZES = [12, 24, 48, 100] as const
+
+export type PaginationToken = number | 'ellipsis-left' | 'ellipsis-right'
+
+/**
+ * 生成紧凑分页页码序列（始终包含首页、末页及当前页左右邻页，中间用省略号折叠）。
+ */
+export function buildPaginationTokens(currentPage: number, totalPages: number): PaginationToken[] {
+  const safeTotal = Math.max(1, Math.floor(totalPages))
+  const safeCurrent = Math.min(safeTotal, Math.max(1, Math.floor(currentPage)))
+  if (safeTotal <= 7) {
+    return Array.from({ length: safeTotal }, (_, i) => i + 1)
+  }
+
+  const tokens: PaginationToken[] = [1]
+  const start = Math.max(2, safeCurrent - 1)
+  const end = Math.min(safeTotal - 1, safeCurrent + 1)
+
+  if (start > 2) {
+    tokens.push('ellipsis-left')
+  }
+  for (let p = start; p <= end; p += 1) {
+    tokens.push(p)
+  }
+  if (end < safeTotal - 1) {
+    tokens.push('ellipsis-right')
+  }
+  tokens.push(safeTotal)
+  return tokens
+}

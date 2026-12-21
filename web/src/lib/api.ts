@@ -840,7 +840,14 @@ export async function fetchWorkspaceTasks(
 
 export async function fetchWorkspaceEvents(
   workspaceId: string,
-  opts: { days?: number; action?: string; onlyFail?: boolean; query?: string; limit?: number } = {},
+  opts: {
+    days?: number
+    action?: string
+    onlyFail?: boolean
+    query?: string
+    limit?: number
+    offset?: number
+  } = {},
 ): Promise<{ events: WorkspaceTelemetryEvent[]; total: number }> {
   const params = new URLSearchParams()
   if (opts.days !== undefined) {
@@ -857,6 +864,9 @@ export async function fetchWorkspaceEvents(
   }
   if (opts.limit) {
     params.set('limit', String(opts.limit))
+  }
+  if (opts.offset && opts.offset > 0) {
+    params.set('offset', String(opts.offset))
   }
   const data = await requestJSON<{ events: WorkspaceTelemetryEvent[]; total: number }>(
     `/api/workspaces/${encodeURIComponent(workspaceId)}/events?${params.toString()}`,

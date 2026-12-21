@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ARTIFACT_CATEGORY_CHIPS,
   buildCrossArtifactCompareItem,
+  buildPaginationTokens,
   countCategoryChip,
   detectOfficeSubkind,
   detectTableSubkind,
@@ -115,5 +116,21 @@ describe('artifact helpers & pure-JS CSV/TSV parser', () => {
     expect(synthetic.kind).toBe('visual')
     expect(synthetic.candidates).toHaveLength(2)
     expect(synthetic.candidates?.[0].asset_id).toBe('f-1')
+  })
+
+  it('builds compact pagination tokens with ellipsis for large page counts', () => {
+    expect(buildPaginationTokens(1, 1)).toEqual([1])
+    expect(buildPaginationTokens(3, 5)).toEqual([1, 2, 3, 4, 5])
+    expect(buildPaginationTokens(1, 10)).toEqual([1, 2, 'ellipsis-right', 10])
+    expect(buildPaginationTokens(5, 10)).toEqual([
+      1,
+      'ellipsis-left',
+      4,
+      5,
+      6,
+      'ellipsis-right',
+      10,
+    ])
+    expect(buildPaginationTokens(10, 10)).toEqual([1, 'ellipsis-left', 9, 10])
   })
 })

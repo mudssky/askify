@@ -1,4 +1,5 @@
 import {
+  ArrowUp,
   ArrowUpRight,
   Award,
   Box,
@@ -68,6 +69,7 @@ import type {
 } from '../lib/types'
 import { resolveTimeRangeBounds } from '../lib/workspace'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
+import { PaginationBar } from './PaginationBar'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { TaskRefBadge } from './TaskRefBadge'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
@@ -197,11 +199,15 @@ export function ArtifactLibraryView({
   const [finalOnly, setFinalOnly] = useState(false)
   const [sortOrder, setSortOrder] = useState<ArtifactSortOrder>('newest')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(24)
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(externalArtifactId)
+  const listScrollRef = useRef<HTMLDivElement | null>(null)
 
-  // 跨条目对比多选
+  // 跨条目对比多选（保留跨页已勾选条目的缓存，切换分页不丢勾选项）
   const [compareIds, setCompareIds] = useState<string[]>([])
+  const [compareCache, setCompareCache] = useState<Record<string, ArtifactEntry>>({})
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareTone, setCompareTone] = useState<CanvasWellTone>(canvasTone)
 
@@ -257,12 +263,73 @@ export function ArtifactLibraryView({
     [timePreset, sinceDate, untilDate],
   )
 
+  // 方案 C：画廊视图用自动续载流（IntersectionObserver），表格视图用底部固定分页器
+  const GALLERY_BATCH_SIZE = 24
+  const [loadingMore, setLoadingMore] = useState(false)
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null)
+  const galleryOffsetRef = useRef(0)
+
+  // 筛选条件或视图变化时重置回首页 / 首屏批次
+  const filterResetKey = useMemo(
+    () =>
+      JSON.stringify([
+        activeCategoryId,
+        sourceGroups,
+        projects,
+        tags,
+        adopted,
+        roadmaps,
+        milestones,
+        debouncedQuery,
+        resolvedBounds.sinceDate,
+        resolvedBounds.untilDate,
+        pinnedOnly,
+        finalOnly,
+        dedup,
+        sortOrder,
+        viewMode,
+        pageSize,
+      ]),
+    [
+      activeCategoryId,
+      sourceGroups,
+      projects,
+      tags,
+      adopted,
+      roadmaps,
+      milestones,
+      debouncedQuery,
+      resolvedBounds.sinceDate,
+      resolvedBounds.untilDate,
+      pinnedOnly,
+      finalOnly,
+      dedup,
+      sortOrder,
+      viewMode,
+      pageSize,
+    ],
+  )
+
+  const prevFilterResetKeyRef = useRef(filterResetKey)
+  useEffect(() => {
+    if (prevFilterResetKeyRef.current !== filterResetKey) {
+      prevFilterResetKeyRef.current = filterResetKey
+      setPage(1)
+      galleryOffsetRef.current = 0
+      listScrollRef.current?.scrollTo({ top: 0 })
+    }
+  }, [filterResetKey])
+
   const loadArtifacts = useCallback(
     async (silent = false) => {
       if (!silent) {
         setLoading(true)
       }
       try {
+        const isGallery = viewMode === 'grid'
+        // 画廊静默刷新时保持当前已加载数量，避免用户滚到中途被截回首屏
+        const limit = isGallery ? Math.max(GALLERY_BATCH_SIZE, galleryOffsetRef.current) : pageSize
+        const offset = isGallery ? 0 : (page - 1) * pageSize
         const res = await fetchArtifacts({
           kinds: activeCategory.kinds,
           sourceGroups,
@@ -278,9 +345,13 @@ export function ArtifactLibraryView({
           finalOnly,
           dedup,
           sort: sortOrder,
-          limit: 300,
+          limit,
+          offset,
         })
         setArtifacts(res.artifacts)
+        if (isGallery) {
+          galleryOffsetRef.current = res.artifacts.length
+        }
         setTotal(res.total)
         setFacets(res.facets)
         onTotalChange?.(res.facets.total_all)
@@ -308,8 +379,114 @@ export function ArtifactLibraryView({
       finalOnly,
       dedup,
       sortOrder,
+      viewMode,
+      page,
+      pageSize,
       onTotalChange,
     ],
+  )
+
+  const loadMoreGallery = useCallback(async () => {
+    if (viewMode !== 'grid' || loading || loadingMore || artifacts.length >= total) {
+      return
+    }
+    setLoadingMore(true)
+    try {
+      const res = await fetchArtifacts({
+        kinds: activeCategory.kinds,
+        sourceGroups,
+        projects,
+        tags,
+        adopted,
+        roadmaps,
+        milestones,
+        query: debouncedQuery,
+        since: resolvedBounds.sinceDate || undefined,
+        until: resolvedBounds.untilDate || undefined,
+        pinnedOnly,
+        finalOnly,
+        dedup,
+        sort: sortOrder,
+        limit: GALLERY_BATCH_SIZE,
+        offset: artifacts.length,
+      })
+      setArtifacts((prev) => {
+        const seen = new Set(prev.map((a) => a.id))
+        const appended = res.artifacts.filter((a) => !seen.has(a.id))
+        const next = appended.length > 0 ? [...prev, ...appended] : prev
+        galleryOffsetRef.current = next.length
+        return next
+      })
+      setTotal(res.total)
+      setFacets(res.facets)
+      setErrorMsg(null)
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : i18nT('artifactLibrary.errLoadFailed'))
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [
+    viewMode,
+    loading,
+    loadingMore,
+    artifacts.length,
+    total,
+    activeCategory.kinds,
+    sourceGroups,
+    projects,
+    tags,
+    adopted,
+    roadmaps,
+    milestones,
+    debouncedQuery,
+    resolvedBounds.sinceDate,
+    resolvedBounds.untilDate,
+    pinnedOnly,
+    finalOnly,
+    dedup,
+    sortOrder,
+  ])
+
+  // 画廊视图滚到底部前 220px 自动续载下一批
+  useEffect(() => {
+    if (viewMode !== 'grid' || artifacts.length >= total || loading) {
+      return
+    }
+    const sentinel = loadMoreSentinelRef.current
+    const root = listScrollRef.current
+    if (!sentinel || !root || typeof IntersectionObserver === 'undefined') {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void loadMoreGallery()
+        }
+      },
+      { root, rootMargin: '220px 0px' },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [viewMode, artifacts.length, total, loading, loadMoreGallery])
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+
+  // 若删除或筛选收缩导致表格当前页超出总页数，自动回退到末页
+  useEffect(() => {
+    if (viewMode === 'list' && total > 0 && page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [viewMode, page, total, totalPages])
+
+  const goToPage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.min(totalPages, Math.max(1, nextPage))
+      if (clamped !== page) {
+        setPage(clamped)
+        listScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    },
+    [page, totalPages],
   )
 
   useEffect(() => {
@@ -347,17 +524,30 @@ export function ArtifactLibraryView({
     setEditingMeta(false)
   }, [selectedEntry?.id])
 
-  // 清理已不在列表中的对比勾选项
+  // 同步当前页内已勾选条目的最新数据到缓存，保留跨页对比选择
   useEffect(() => {
-    setCompareIds((prev) => prev.filter((id) => artifacts.some((a) => a.id === id)))
+    if (artifacts.length === 0) {
+      return
+    }
+    setCompareCache((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const a of artifacts) {
+        if (next[a.id] && next[a.id] !== a) {
+          next[a.id] = a
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
   }, [artifacts])
 
   const compareEntries = useMemo(
     () =>
       compareIds
-        .map((id) => artifacts.find((a) => a.id === id))
+        .map((id) => artifacts.find((a) => a.id === id) ?? compareCache[id])
         .filter((e): e is ArtifactEntry => Boolean(e)),
-    [compareIds, artifacts],
+    [compareIds, artifacts, compareCache],
   )
 
   const compareItem = useMemo(
@@ -384,6 +574,7 @@ export function ArtifactLibraryView({
         emitToast(t('artifactLibrary.toastMaxCompare'), 'info')
         return prev
       }
+      setCompareCache((cache) => ({ ...cache, [entry.id]: entry }))
       return [...prev, entry.id]
     })
   }
@@ -549,6 +740,7 @@ export function ArtifactLibraryView({
     try {
       await deleteArtifact(entry.standalone_id)
       emitToast(t('artifactLibrary.toastStandaloneRemoved'), 'info')
+      setCompareIds((prev) => prev.filter((id) => id !== entry.id && id !== entry.standalone_id))
       if (selectedId === entry.id || selectedId === entry.standalone_id) {
         setSelectedId(null)
         onSelectArtifactRoute?.(null)
@@ -1161,442 +1353,552 @@ export function ArtifactLibraryView({
 
       {/* 主内容双栏：左侧画廊/明细列表 + 右侧可折叠预览与溯源检查器 */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* 左侧主列表区 */}
+        {/* 左侧主列表区（上方独立滚动 + 底部固定分页栏） */}
         <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3.5"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
           style={{ background: 'var(--askify-canvas-well)' }}
         >
-          {errorMsg && (
-            <div
-              className="mb-3 rounded-lg border px-3 py-2 text-xs"
-              style={{
-                borderColor: 'var(--askify-negative)',
-                background: 'var(--askify-negative-bg)',
-                color: 'var(--askify-negative)',
-              }}
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          {loading && artifacts.length === 0 ? (
-            <div
-              className="flex flex-1 items-center justify-center text-xs"
-              style={{ color: 'var(--askify-muted)' }}
-            >
-              {t('artifactLibrary.loadingLibrary')}
-            </div>
-          ) : artifacts.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+          <div ref={listScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">
+            {errorMsg && (
               <div
-                className="flex h-12 w-12 items-center justify-center rounded-full border"
+                className="mb-3 rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  borderColor: 'var(--askify-negative)',
+                  background: 'var(--askify-negative-bg)',
+                  color: 'var(--askify-negative)',
+                }}
+              >
+                {errorMsg}
+              </div>
+            )}
+
+            {loading && artifacts.length === 0 ? (
+              <div
+                className="flex flex-1 items-center justify-center text-xs"
+                style={{ color: 'var(--askify-muted)' }}
+              >
+                {t('artifactLibrary.loadingLibrary')}
+              </div>
+            ) : artifacts.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+                <div
+                  className="flex h-12 w-12 items-center justify-center rounded-full border"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-muted)',
+                  }}
+                >
+                  <Layers className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
+                    {hasActiveFilters
+                      ? t('artifactLibrary.emptyFilteredTitle')
+                      : t('artifactLibrary.emptyLibraryTitle')}
+                  </div>
+                  <p
+                    className="max-w-md text-xs leading-relaxed"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
+                    {hasActiveFilters
+                      ? t('artifactLibrary.emptyFilteredDesc')
+                      : t('artifactLibrary.emptyLibraryDesc')}
+                  </p>
+                </div>
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="rounded-md border px-3 py-1.5 text-xs font-medium"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-text)',
+                    }}
+                  >
+                    {t('artifactLibrary.clearFiltersBtn')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetUploadModal()
+                      setUploadOpen(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
+                    style={{
+                      background: 'var(--askify-accent)',
+                      color: 'var(--askify-accent-fg)',
+                    }}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {t('artifactLibrary.uploadFirstBtn')}
+                  </button>
+                )}
+              </div>
+            ) : viewMode === 'grid' ? (
+              <>
+                <div
+                  className={`grid gap-3 ${
+                    inspectorOpen
+                      ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                  }`}
+                >
+                  {artifacts.map((entry) => {
+                    const selected = selectedEntry?.id === entry.id
+                    const checked = compareIds.includes(entry.id)
+                    const comparable = isArtifactComparable(entry)
+                    const adopt = artifactAdoptionMeta(entry.adopted)
+                    const isImgThumb = entry.kind === 'image' && Boolean(entry.preview_url)
+                    return (
+                      <div
+                        key={entry.id}
+                        onClick={() => selectArtifact(entry)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            selectArtifact(entry)
+                          }
+                        }}
+                        className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all"
+                        style={{
+                          background: 'var(--askify-surface)',
+                          borderColor: selected ? 'var(--askify-accent)' : 'var(--askify-border)',
+                          boxShadow: selected ? '0 0 0 1px var(--askify-accent)' : undefined,
+                        }}
+                      >
+                        {/* 缩略图区：图片走原生 lazy <img>，其他重格式仅展示轻量视觉占位卡，点击进入检查器才按需加载查看器 */}
+                        <div
+                          className="relative flex h-32 items-center justify-center overflow-hidden border-b"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-raised)',
+                          }}
+                        >
+                          {isImgThumb ? (
+                            <img
+                              src={entry.preview_url}
+                              alt={entry.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center gap-1.5 px-4 text-center">
+                              <div
+                                className="flex h-10 w-10 items-center justify-center rounded-xl border"
+                                style={{
+                                  borderColor: 'var(--askify-border)',
+                                  background: 'var(--askify-surface)',
+                                  color: 'var(--askify-accent)',
+                                }}
+                              >
+                                {renderKindIcon(entry.kind, 'h-5 w-5')}
+                              </div>
+                              <span
+                                className="font-mono-tabular max-w-[180px] truncate text-[0.72rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {entry.filename || mediaKindBadgeLabel(entry.kind)}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* 左上：加入跨条目对比勾选 */}
+                          {comparable && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggleCompareEntry(entry)
+                              }}
+                              title={
+                                checked
+                                  ? t('artifactLibrary.removeFromCompareTitle')
+                                  : t('artifactLibrary.addToCompareTitle')
+                              }
+                              aria-label={
+                                checked
+                                  ? t('artifactLibrary.removeFromCompareTitle')
+                                  : t('artifactLibrary.addToCompareTitle')
+                              }
+                              className={`absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded border transition-opacity ${
+                                checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                              }`}
+                              style={{
+                                borderColor: checked
+                                  ? 'var(--askify-accent)'
+                                  : 'var(--askify-control)',
+                                background: checked
+                                  ? 'var(--askify-accent)'
+                                  : 'var(--askify-surface)',
+                                color: checked ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
+                              }}
+                            >
+                              {checked && <Check className="h-3 w-3" />}
+                            </button>
+                          )}
+
+                          {/* 右上：置顶按钮 / 状态 */}
+                          <button
+                            type="button"
+                            disabled={mutatingId === entry.id}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void handleTogglePin(entry)
+                            }}
+                            title={
+                              entry.pinned
+                                ? t('artifactLibrary.unpinTitle')
+                                : t('artifactLibrary.pinFavoriteTitle')
+                            }
+                            className={`absolute right-2 top-2 inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.7rem] transition-opacity ${
+                              entry.pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                            }`}
+                            style={{
+                              borderColor: entry.pinned
+                                ? 'var(--askify-accent)'
+                                : 'var(--askify-border)',
+                              background: entry.pinned
+                                ? 'var(--askify-accent-soft)'
+                                : 'var(--askify-surface)',
+                              color: entry.pinned ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                            }}
+                          >
+                            <Pin className="h-2.5 w-2.5" />
+                            {entry.pinned && <span>{t('artifactLibrary.pin')}</span>}
+                          </button>
+                        </div>
+
+                        {/* 卡片正文 */}
+                        <div className="flex flex-1 flex-col gap-1.5 p-3">
+                          <div className="flex flex-wrap items-center gap-1 text-[0.72rem]">
+                            <span
+                              className="rounded px-1.5 py-0.5 font-medium"
+                              style={{
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-text)',
+                              }}
+                            >
+                              {mediaKindBadgeLabel(entry.kind)}
+                            </span>
+                            <span
+                              className="rounded px-1.5 py-0.5 font-medium"
+                              style={{ background: adopt.bg, color: adopt.fg }}
+                            >
+                              {adopt.label}
+                            </span>
+                            {entry.reference_count > 1 && (
+                              <span
+                                className="font-mono-tabular rounded px-1.5 py-0.5"
+                                style={{
+                                  background: 'var(--askify-accent-soft)',
+                                  color: 'var(--askify-accent)',
+                                }}
+                                title={t('artifactLibrary.referencedByCount', {
+                                  count: entry.reference_count,
+                                })}
+                              >
+                                ×{entry.reference_count}
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            className="line-clamp-2 text-[0.88rem] font-semibold leading-snug"
+                            style={{ color: 'var(--askify-text)' }}
+                            title={entry.title}
+                          >
+                            {entry.title}
+                          </div>
+
+                          <div
+                            className="font-mono-tabular mt-auto flex items-center justify-between gap-2 pt-1 text-[0.72rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            <span className="truncate">
+                              {[entry.project, formatBytes(entry.size)].filter(Boolean).join(' · ')}
+                            </span>
+                            <span className="shrink-0">{formatArtifactTime(entry.created_at)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                {/* 画廊自动续载哨兵 */}
+                <div
+                  ref={loadMoreSentinelRef}
+                  className="flex items-center justify-center gap-2 py-4 text-xs"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {artifacts.length < total ? (
+                    <>
+                      <span>
+                        {loadingMore
+                          ? t('artifactLibrary.loadingMore')
+                          : t('artifactLibrary.autoLoadMoreHint')}
+                      </span>
+                      {!loadingMore && (
+                        <button
+                          type="button"
+                          onClick={() => void loadMoreGallery()}
+                          className="rounded-md border px-2 py-0.5 text-[0.74rem] transition-colors"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        >
+                          {t('artifactLibrary.loadMoreBatch')}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span>{t('artifactLibrary.allLoadedHint', { total })}</span>
+                  )}
+                </div>
+              </>
+            ) : (
+              /* 紧凑明细表格视图 */
+              <div
+                className="overflow-hidden rounded-xl border"
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+              >
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr
+                      className="border-b text-[0.74rem]"
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-raised)',
+                        color: 'var(--askify-muted)',
+                      }}
+                    >
+                      <th
+                        className="w-10 px-2.5 py-2 text-center"
+                        aria-label={t('artifactLibrary.colCompare')}
+                      />
+                      <th className="whitespace-nowrap px-2.5 py-2">
+                        {t('artifactLibrary.colName')}
+                      </th>
+                      <th className="whitespace-nowrap px-2.5 py-2">
+                        {t('artifactLibrary.colType')}
+                      </th>
+                      <th className="whitespace-nowrap px-2.5 py-2">
+                        {t('artifactLibrary.colSourceAdoption')}
+                      </th>
+                      <th className="hidden whitespace-nowrap px-2.5 py-2 md:table-cell">
+                        {t('artifactLibrary.colProject')}
+                      </th>
+                      <th className="hidden whitespace-nowrap px-2.5 py-2 sm:table-cell">
+                        {t('artifactLibrary.colSize')}
+                      </th>
+                      <th className="whitespace-nowrap px-2.5 py-2 text-right">
+                        {t('artifactLibrary.colTime')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {artifacts.map((entry) => {
+                      const selected = selectedEntry?.id === entry.id
+                      const checked = compareIds.includes(entry.id)
+                      const comparable = isArtifactComparable(entry)
+                      const adopt = artifactAdoptionMeta(entry.adopted)
+                      return (
+                        <tr
+                          key={entry.id}
+                          onClick={() => selectArtifact(entry)}
+                          className="cursor-pointer border-b transition-colors last:border-b-0"
+                          style={{
+                            borderColor: 'var(--askify-rule)',
+                            background: selected ? 'var(--askify-accent-soft)' : 'transparent',
+                          }}
+                        >
+                          <td
+                            className="px-2.5 py-2 text-center"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (comparable) {
+                                toggleCompareEntry(entry)
+                              }
+                            }}
+                          >
+                            {comparable ? (
+                              <span
+                                className="inline-flex h-4 w-4 items-center justify-center rounded border align-middle"
+                                style={{
+                                  borderColor: checked
+                                    ? 'var(--askify-accent)'
+                                    : 'var(--askify-control)',
+                                  background: checked ? 'var(--askify-accent)' : 'transparent',
+                                  color: 'var(--askify-accent-fg)',
+                                }}
+                              >
+                                {checked && <Check className="h-2.5 w-2.5" />}
+                              </span>
+                            ) : (
+                              <span className="opacity-25">—</span>
+                            )}
+                          </td>
+                          <td className="max-w-[280px] px-2.5 py-2">
+                            <div className="flex items-center gap-2">
+                              <span style={{ color: 'var(--askify-accent)' }}>
+                                {renderKindIcon(entry.kind, 'h-3.5 w-3.5 shrink-0')}
+                              </span>
+                              <span
+                                className="truncate font-medium"
+                                style={{ color: 'var(--askify-text)' }}
+                                title={entry.title}
+                              >
+                                {entry.title}
+                              </span>
+                              {entry.pinned && (
+                                <Pin
+                                  className="h-3 w-3 shrink-0"
+                                  style={{ color: 'var(--askify-accent)' }}
+                                />
+                              )}
+                              {entry.reference_count > 1 && (
+                                <span
+                                  className="font-mono-tabular shrink-0 rounded px-1 text-[0.7rem]"
+                                  style={{
+                                    background: 'var(--askify-accent-soft)',
+                                    color: 'var(--askify-accent)',
+                                  }}
+                                >
+                                  ×{entry.reference_count}
+                                </span>
+                              )}
+                            </div>
+                            {entry.filename && entry.filename !== entry.title && (
+                              <div
+                                className="font-mono-tabular truncate pl-5.5 text-[0.72rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {entry.filename}
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <span
+                              className="rounded border px-1.5 py-0.5 text-[0.72rem]"
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-muted)',
+                              }}
+                            >
+                              {mediaKindBadgeLabel(entry.kind)}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-2">
+                            <div className="flex items-center gap-1">
+                              <span
+                                className="rounded px-1.5 py-0.5 text-[0.72rem]"
+                                style={{ background: adopt.bg, color: adopt.fg }}
+                              >
+                                {adopt.label}
+                              </span>
+                              <span
+                                className="text-[0.72rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {ARTIFACT_SOURCE_GROUP_LABEL[entry.source_group] ??
+                                  entry.source_group}
+                              </span>
+                            </div>
+                          </td>
+                          <td
+                            className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 md:table-cell"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {entry.project || '—'}
+                          </td>
+                          <td
+                            className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 sm:table-cell"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {formatBytes(entry.size)}
+                          </td>
+                          <td
+                            className="font-mono-tabular whitespace-nowrap px-2.5 py-2 text-right"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {formatArtifactTime(entry.created_at)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {total > 0 &&
+            (viewMode === 'list' ? (
+              <PaginationBar
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                currentCount={artifacts.length}
+                loading={loading}
+                onPageChange={goToPage}
+                onPageSizeChange={setPageSize}
+              />
+            ) : (
+              <div
+                className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2 text-xs"
                 style={{
                   borderColor: 'var(--askify-border)',
                   background: 'var(--askify-surface)',
                   color: 'var(--askify-muted)',
                 }}
               >
-                <Layers className="h-5 w-5" />
-              </div>
-              <div className="space-y-1">
-                <div className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
-                  {hasActiveFilters
-                    ? t('artifactLibrary.emptyFilteredTitle')
-                    : t('artifactLibrary.emptyLibraryTitle')}
-                </div>
-                <p
-                  className="max-w-md text-xs leading-relaxed"
-                  style={{ color: 'var(--askify-muted)' }}
-                >
-                  {hasActiveFilters
-                    ? t('artifactLibrary.emptyFilteredDesc')
-                    : t('artifactLibrary.emptyLibraryDesc')}
-                </p>
-              </div>
-              {hasActiveFilters ? (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="rounded-md border px-3 py-1.5 text-xs font-medium"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-text)',
-                  }}
-                >
-                  {t('artifactLibrary.clearFiltersBtn')}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetUploadModal()
-                    setUploadOpen(true)
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
-                  style={{
-                    background: 'var(--askify-accent)',
-                    color: 'var(--askify-accent-fg)',
-                  }}
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  {t('artifactLibrary.uploadFirstBtn')}
-                </button>
-              )}
-            </div>
-          ) : viewMode === 'grid' ? (
-            <div
-              className={`grid gap-3 ${
-                inspectorOpen
-                  ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
-                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-              }`}
-            >
-              {artifacts.map((entry) => {
-                const selected = selectedEntry?.id === entry.id
-                const checked = compareIds.includes(entry.id)
-                const comparable = isArtifactComparable(entry)
-                const adopt = artifactAdoptionMeta(entry.adopted)
-                const isImgThumb = entry.kind === 'image' && Boolean(entry.preview_url)
-                return (
-                  <div
-                    key={entry.id}
-                    onClick={() => selectArtifact(entry)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        selectArtifact(entry)
-                      }
-                    }}
-                    className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all"
-                    style={{
-                      background: 'var(--askify-surface)',
-                      borderColor: selected ? 'var(--askify-accent)' : 'var(--askify-border)',
-                      boxShadow: selected ? '0 0 0 1px var(--askify-accent)' : undefined,
-                    }}
-                  >
-                    {/* 缩略图区：图片走原生 lazy <img>，其他重格式仅展示轻量视觉占位卡，点击进入检查器才按需加载查看器 */}
-                    <div
-                      className="relative flex h-32 items-center justify-center overflow-hidden border-b"
+                <span className="font-mono-tabular text-[0.74rem]">
+                  {t('artifactLibrary.loadedSummary', {
+                    loaded: artifacts.length,
+                    total,
+                  })}
+                </span>
+                <div className="flex items-center gap-2">
+                  {artifacts.length < total && (
+                    <button
+                      type="button"
+                      disabled={loadingMore}
+                      onClick={() => void loadMoreGallery()}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-50"
                       style={{
                         borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-raised)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
                       }}
                     >
-                      {isImgThumb ? (
-                        <img
-                          src={entry.preview_url}
-                          alt={entry.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                        />
-                      ) : (
-                        <div className="flex flex-col items-center gap-1.5 px-4 text-center">
-                          <div
-                            className="flex h-10 w-10 items-center justify-center rounded-xl border"
-                            style={{
-                              borderColor: 'var(--askify-border)',
-                              background: 'var(--askify-surface)',
-                              color: 'var(--askify-accent)',
-                            }}
-                          >
-                            {renderKindIcon(entry.kind, 'h-5 w-5')}
-                          </div>
-                          <span
-                            className="font-mono-tabular max-w-[180px] truncate text-[0.72rem]"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {entry.filename || mediaKindBadgeLabel(entry.kind)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* 左上：加入跨条目对比勾选 */}
-                      {comparable && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            toggleCompareEntry(entry)
-                          }}
-                          title={
-                            checked
-                              ? t('artifactLibrary.removeFromCompareTitle')
-                              : t('artifactLibrary.addToCompareTitle')
-                          }
-                          aria-label={
-                            checked
-                              ? t('artifactLibrary.removeFromCompareTitle')
-                              : t('artifactLibrary.addToCompareTitle')
-                          }
-                          className={`absolute left-2 top-2 flex h-5 w-5 items-center justify-center rounded border transition-opacity ${
-                            checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                          }`}
-                          style={{
-                            borderColor: checked ? 'var(--askify-accent)' : 'var(--askify-control)',
-                            background: checked ? 'var(--askify-accent)' : 'var(--askify-surface)',
-                            color: checked ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
-                          }}
-                        >
-                          {checked && <Check className="h-3 w-3" />}
-                        </button>
-                      )}
-
-                      {/* 右上：置顶按钮 / 状态 */}
-                      <button
-                        type="button"
-                        disabled={mutatingId === entry.id}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          void handleTogglePin(entry)
-                        }}
-                        title={
-                          entry.pinned
-                            ? t('artifactLibrary.unpinTitle')
-                            : t('artifactLibrary.pinFavoriteTitle')
-                        }
-                        className={`absolute right-2 top-2 inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.7rem] transition-opacity ${
-                          entry.pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        }`}
-                        style={{
-                          borderColor: entry.pinned
-                            ? 'var(--askify-accent)'
-                            : 'var(--askify-border)',
-                          background: entry.pinned
-                            ? 'var(--askify-accent-soft)'
-                            : 'var(--askify-surface)',
-                          color: entry.pinned ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                        }}
-                      >
-                        <Pin className="h-2.5 w-2.5" />
-                        {entry.pinned && <span>{t('artifactLibrary.pin')}</span>}
-                      </button>
-                    </div>
-
-                    {/* 卡片正文 */}
-                    <div className="flex flex-1 flex-col gap-1.5 p-3">
-                      <div className="flex flex-wrap items-center gap-1 text-[0.72rem]">
-                        <span
-                          className="rounded px-1.5 py-0.5 font-medium"
-                          style={{
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        >
-                          {mediaKindBadgeLabel(entry.kind)}
-                        </span>
-                        <span
-                          className="rounded px-1.5 py-0.5 font-medium"
-                          style={{ background: adopt.bg, color: adopt.fg }}
-                        >
-                          {adopt.label}
-                        </span>
-                        {entry.reference_count > 1 && (
-                          <span
-                            className="font-mono-tabular rounded px-1.5 py-0.5"
-                            style={{
-                              background: 'var(--askify-accent-soft)',
-                              color: 'var(--askify-accent)',
-                            }}
-                            title={t('artifactLibrary.referencedByCount', {
-                              count: entry.reference_count,
-                            })}
-                          >
-                            ×{entry.reference_count}
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className="line-clamp-2 text-[0.88rem] font-semibold leading-snug"
-                        style={{ color: 'var(--askify-text)' }}
-                        title={entry.title}
-                      >
-                        {entry.title}
-                      </div>
-
-                      <div
-                        className="font-mono-tabular mt-auto flex items-center justify-between gap-2 pt-1 text-[0.72rem]"
-                        style={{ color: 'var(--askify-muted)' }}
-                      >
-                        <span className="truncate">
-                          {[entry.project, formatBytes(entry.size)].filter(Boolean).join(' · ')}
-                        </span>
-                        <span className="shrink-0">{formatArtifactTime(entry.created_at)}</span>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            /* 紧凑明细表格视图 */
-            <div
-              className="overflow-hidden rounded-xl border"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            >
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr
-                    className="border-b text-[0.74rem]"
+                      {loadingMore
+                        ? t('artifactLibrary.loadingMore')
+                        : t('artifactLibrary.loadMoreBatch')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => listScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
                     style={{
                       borderColor: 'var(--askify-border)',
-                      background: 'var(--askify-raised)',
+                      background: 'var(--askify-surface)',
                       color: 'var(--askify-muted)',
                     }}
                   >
-                    <th className="w-8 px-2.5 py-2 text-center">
-                      {t('artifactLibrary.colCompare')}
-                    </th>
-                    <th className="px-2.5 py-2">{t('artifactLibrary.colName')}</th>
-                    <th className="px-2.5 py-2">{t('artifactLibrary.colType')}</th>
-                    <th className="px-2.5 py-2">{t('artifactLibrary.colSourceAdoption')}</th>
-                    <th className="hidden px-2.5 py-2 md:table-cell">
-                      {t('artifactLibrary.colProject')}
-                    </th>
-                    <th className="hidden px-2.5 py-2 sm:table-cell">
-                      {t('artifactLibrary.colSize')}
-                    </th>
-                    <th className="px-2.5 py-2 text-right">{t('artifactLibrary.colTime')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {artifacts.map((entry) => {
-                    const selected = selectedEntry?.id === entry.id
-                    const checked = compareIds.includes(entry.id)
-                    const comparable = isArtifactComparable(entry)
-                    const adopt = artifactAdoptionMeta(entry.adopted)
-                    return (
-                      <tr
-                        key={entry.id}
-                        onClick={() => selectArtifact(entry)}
-                        className="cursor-pointer border-b transition-colors last:border-b-0"
-                        style={{
-                          borderColor: 'var(--askify-rule)',
-                          background: selected ? 'var(--askify-accent-soft)' : 'transparent',
-                        }}
-                      >
-                        <td
-                          className="px-2.5 py-2 text-center"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (comparable) {
-                              toggleCompareEntry(entry)
-                            }
-                          }}
-                        >
-                          {comparable ? (
-                            <span
-                              className="inline-flex h-4 w-4 items-center justify-center rounded border align-middle"
-                              style={{
-                                borderColor: checked
-                                  ? 'var(--askify-accent)'
-                                  : 'var(--askify-control)',
-                                background: checked ? 'var(--askify-accent)' : 'transparent',
-                                color: 'var(--askify-accent-fg)',
-                              }}
-                            >
-                              {checked && <Check className="h-2.5 w-2.5" />}
-                            </span>
-                          ) : (
-                            <span className="opacity-25">—</span>
-                          )}
-                        </td>
-                        <td className="max-w-[280px] px-2.5 py-2">
-                          <div className="flex items-center gap-2">
-                            <span style={{ color: 'var(--askify-accent)' }}>
-                              {renderKindIcon(entry.kind, 'h-3.5 w-3.5 shrink-0')}
-                            </span>
-                            <span
-                              className="truncate font-medium"
-                              style={{ color: 'var(--askify-text)' }}
-                              title={entry.title}
-                            >
-                              {entry.title}
-                            </span>
-                            {entry.pinned && (
-                              <Pin
-                                className="h-3 w-3 shrink-0"
-                                style={{ color: 'var(--askify-accent)' }}
-                              />
-                            )}
-                            {entry.reference_count > 1 && (
-                              <span
-                                className="font-mono-tabular shrink-0 rounded px-1 text-[0.7rem]"
-                                style={{
-                                  background: 'var(--askify-accent-soft)',
-                                  color: 'var(--askify-accent)',
-                                }}
-                              >
-                                ×{entry.reference_count}
-                              </span>
-                            )}
-                          </div>
-                          {entry.filename && entry.filename !== entry.title && (
-                            <div
-                              className="font-mono-tabular truncate pl-5.5 text-[0.72rem]"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              {entry.filename}
-                            </div>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-2.5 py-2">
-                          <span
-                            className="rounded border px-1.5 py-0.5 text-[0.72rem]"
-                            style={{
-                              borderColor: 'var(--askify-border)',
-                              background: 'var(--askify-raised)',
-                              color: 'var(--askify-muted)',
-                            }}
-                          >
-                            {mediaKindBadgeLabel(entry.kind)}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-2.5 py-2">
-                          <div className="flex items-center gap-1">
-                            <span
-                              className="rounded px-1.5 py-0.5 text-[0.72rem]"
-                              style={{ background: adopt.bg, color: adopt.fg }}
-                            >
-                              {adopt.label}
-                            </span>
-                            <span
-                              className="text-[0.72rem]"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              {ARTIFACT_SOURCE_GROUP_LABEL[entry.source_group] ??
-                                entry.source_group}
-                            </span>
-                          </div>
-                        </td>
-                        <td
-                          className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 md:table-cell"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {entry.project || '—'}
-                        </td>
-                        <td
-                          className="font-mono-tabular hidden whitespace-nowrap px-2.5 py-2 sm:table-cell"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {formatBytes(entry.size)}
-                        </td>
-                        <td
-                          className="font-mono-tabular whitespace-nowrap px-2.5 py-2 text-right"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {formatArtifactTime(entry.created_at)}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                    <ArrowUp className="h-3.5 w-3.5" />
+                    <span>{t('artifactLibrary.backToTop')}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
         </div>
 
         {/* 右侧可折叠预览与溯源检查器 */}

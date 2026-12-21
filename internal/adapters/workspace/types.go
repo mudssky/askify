@@ -335,6 +335,7 @@ type EventFilter struct {
 	OnlyFail bool
 	Query    string
 	Limit    int
+	Offset   int
 }
 
 // DocResponse 返回已同步至后端 SQLite 的只读任务/Spec 文档内容。

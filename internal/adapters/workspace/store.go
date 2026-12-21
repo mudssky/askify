@@ -1914,8 +1914,12 @@ func (s *Store) ListEvents(workspaceID string, filter EventFilter, now time.Time
 	if limit > 500 {
 		limit = 500
 	}
-	if len(filtered) > limit {
-		filtered = filtered[:limit]
+	offset := max(filter.Offset, 0)
+	if offset >= len(filtered) {
+		filtered = []TelemetryEvent{}
+	} else {
+		end := min(offset+limit, len(filtered))
+		filtered = filtered[offset:end]
 	}
 	if filtered == nil {
 		filtered = []TelemetryEvent{}
