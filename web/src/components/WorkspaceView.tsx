@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   fetchWorkspaceDoc,
   fetchWorkspaceEvents,
@@ -140,22 +141,21 @@ interface DrawerContext {
   activePath: string
 }
 
-const TASK_STATUS_LABEL: Record<string, string> = {
-  in_progress: '进行中',
-  planning: '规划中',
-  todo: '待办',
-  blocked: '阻塞',
-  review: '待审阅',
-  completed: '已完成',
-  done: '已完成',
-  cancelled: '已取消',
+type SpecIssueKey = 'oversized' | 'template_stub' | 'unverified' | 'stale_verified'
+
+const SPEC_ISSUE_KEYS: ReadonlySet<string> = new Set<SpecIssueKey>([
+  'oversized',
+  'template_stub',
+  'unverified',
+  'stale_verified',
+])
+
+function isSpecIssueKey(issue: string): issue is SpecIssueKey {
+  return SPEC_ISSUE_KEYS.has(issue)
 }
 
-const SPEC_ISSUE_LABEL: Record<string, string> = {
-  oversized: '超长',
-  template_stub: '占位符',
-  unverified: '未验证',
-  stale_verified: '验证过期',
+function getTaskStatusLabel(status: string): string {
+  return TASK_STATUS_LABEL_MAP[status.toLowerCase()] ?? TASK_STATUS_LABEL_MAP[status] ?? status
 }
 
 const KANBAN_COLUMN_ACCENT: Record<KanbanColumnKey, string> = {
@@ -228,6 +228,7 @@ export function WorkspaceView({
   externalNavSeq = 0,
   onRouteChange,
 }: WorkspaceViewProps) {
+  const { t, i18n } = useTranslation()
   const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
 
   const {
@@ -347,18 +348,18 @@ export function WorkspaceView({
     }
     const wsName =
       selectedWsId === BUILTIN_WORKSPACES_ID
-        ? '全部内置项目'
+        ? t('workspaceView.aggregate.allBuiltin')
         : selectedWsId === LOCAL_WORKSPACES_ID
-          ? '全部本地项目'
+          ? t('workspaceView.aggregate.allLocal')
           : selectedWsId === EXTERNAL_WORKSPACES_ID
-            ? '全部外部项目'
+            ? t('workspaceView.aggregate.allExternal')
             : workspaces.find((w) => w.id === selectedWsId)?.name || selectedWsId
     onRouteChange({
       wsId: selectedWsId,
       wsName,
       subTab: effectiveSubTab,
     })
-  }, [onRouteChange, selectedWsId, effectiveSubTab, workspaces])
+  }, [onRouteChange, selectedWsId, effectiveSubTab, workspaces, t, i18n.language])
   const [days, setDays] = useState<number>(90)
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
@@ -538,7 +539,9 @@ export function WorkspaceView({
         }
       } catch (err: unknown) {
         if (!silent) {
-          setErrorMsg(err instanceof Error ? err.message : '加载工作区观测数据失败')
+          setErrorMsg(
+            err instanceof Error ? err.message : t('workspaceView.error.loadOverviewFailed'),
+          )
         }
       } finally {
         if (!silent) {
@@ -546,7 +549,7 @@ export function WorkspaceView({
         }
       }
     },
-    [selectedWsId, days],
+    [selectedWsId, days, t],
   )
 
   const prevWsIdRef = useRef<string>(selectedWsId)
@@ -720,7 +723,10 @@ export function WorkspaceView({
             (msg.includes('404') || msg.toLowerCase().includes('not found'))
           ) {
             closeDrawer()
-            emitToast(`工单 ${drawerCtx.task.external_id} 已在远端删除，已从看板移除`, 'info')
+            emitToast(
+              t('workspaceView.toast.issueDeletedRemotely', { id: drawerCtx.task.external_id }),
+              'info',
+            )
           }
         }
       })()
@@ -783,12 +789,12 @@ export function WorkspaceView({
         setActiveDoc(doc)
       } catch (err: unknown) {
         setActiveDoc(null)
-        setDocError(err instanceof Error ? err.message : '读取文档失败')
+        setDocError(err instanceof Error ? err.message : t('workspaceView.error.loadDocFailed'))
       } finally {
         setDocLoading(false)
       }
     },
-    [],
+    [t],
   )
 
   const openTaskDrawer = (task: WorkspaceTaskNode, initialDocPath?: string) => {
@@ -894,7 +900,7 @@ export function WorkspaceView({
           : { scope: 'local' },
       )
       if (isExternal && resp.edge_notified) {
-        emitToast(`已唤醒边缘节点刷新工单 ${extId}，拉取完成后抽屉将自动更新`, 'info')
+        emitToast(t('workspaceView.toast.edgeWokenForIssue', { id: extId }), 'info')
       } else {
         await onRefreshWorkspaces()
         await loadOverview(true)
@@ -903,19 +909,24 @@ export function WorkspaceView({
         }
         if (isExternal && (resp.result?.tasks_deleted ?? 0) > 0) {
           closeDrawer()
-          emitToast(`工单 ${extId} 已在远端删除，已从看板移除`, 'info')
+          emitToast(t('workspaceView.toast.issueDeletedRemotely', { id: extId }), 'info')
           return
         }
         if (drawerCtx.activePath) {
           await loadDocContent(drawerCtx.workspaceId, 'task', drawerCtx.activePath)
         }
         emitToast(
-          isExternal ? `已刷新工单 ${extId}（状态、正文与评论已更新）` : '已刷新本地任务内容',
+          isExternal
+            ? t('workspaceView.toast.issueRefreshed', { id: extId })
+            : t('workspaceView.toast.localTaskRefreshed'),
           'positive',
         )
       }
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '刷新单条任务失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('workspaceView.toast.refreshTaskFailed'),
+        'negative',
+      )
     } finally {
       setRefreshingDrawerTask(false)
     }
@@ -962,7 +973,9 @@ export function WorkspaceView({
     const lookbackParams = triggerOpts?.forceFull
       ? { full: true }
       : buildSyncLookbackParams(syncLookback)
-    const lookbackText = triggerOpts?.forceFull ? '全量校准' : formatSyncLookbackLabel(syncLookback)
+    const lookbackText = triggerOpts?.forceFull
+      ? t('workspaceView.sync.fullReconcile')
+      : formatSyncLookbackLabel(syncLookback)
     const payload: WorkspaceSyncOptions =
       scope === 'local'
         ? { scope: 'local' }
@@ -987,25 +1000,42 @@ export function WorkspaceView({
         (r?.specs_upserted ?? 0) +
         (r?.docs_upserted ?? 0) +
         (r?.events_inserted ?? 0)
-      const edgeHint = resp.edge_notified ? '，已唤醒边缘采集节点' : ''
+      const edgeHint = resp.edge_notified ? t('workspaceView.sync.edgeNotifiedSuffix') : ''
       const scopeLabel =
         scope === 'local'
-          ? '本地工作区同步'
+          ? t('workspaceView.sync.scopeLocal')
           : triggerOpts?.sourceName
-            ? `「${triggerOpts.sourceName}」同步（${lookbackText}）`
+            ? t('workspaceView.sync.scopeSource', {
+                name: triggerOpts.sourceName,
+                lookback: lookbackText,
+              })
             : scope === 'external'
-              ? `外部源同步（${lookbackText}）`
-              : `全量范围同步（${lookbackText}）`
+              ? t('workspaceView.sync.scopeExternal', { lookback: lookbackText })
+              : t('workspaceView.sync.scopeAll', { lookback: lookbackText })
       emitToast(
         changed > 0
-          ? `${scopeLabel}完成（${r.elapsed_ms}ms，更新任务 ${r.tasks_upserted} / 文档 ${r.docs_upserted} / 事件 ${r.events_inserted}${edgeHint}）`
+          ? t('workspaceView.sync.doneWithChanges', {
+              scope: scopeLabel,
+              ms: r.elapsed_ms,
+              tasks: r.tasks_upserted,
+              docs: r.docs_upserted,
+              events: r.events_inserted,
+              edgeHint,
+            })
           : resp.edge_notified && scope === 'external'
-            ? `${scopeLabel}已唤醒边缘采集节点，拉取进度见上方进度条`
-            : `${scopeLabel}完成（${r?.elapsed_ms ?? 0}ms，无新增变动${edgeHint}）`,
+            ? t('workspaceView.sync.edgeWokenProgress', { scope: scopeLabel })
+            : t('workspaceView.sync.doneNoChanges', {
+                scope: scopeLabel,
+                ms: r?.elapsed_ms ?? 0,
+                edgeHint,
+              }),
         'positive',
       )
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '工作区同步失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('workspaceView.toast.syncFailed'),
+        'negative',
+      )
     } finally {
       setSyncing(false)
     }
@@ -1027,7 +1057,10 @@ export function WorkspaceView({
           ...lookbackParams,
         })
         emitToast(
-          `已重新唤醒 @${prog.host} 采集节点（${formatSyncLookbackLabel(syncLookback)}）`,
+          t('workspaceView.toast.edgeRewoken', {
+            host: prog.host,
+            lookback: formatSyncLookbackLabel(syncLookback),
+          }),
           'info',
         )
       } else {
@@ -1040,10 +1073,16 @@ export function WorkspaceView({
         if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
           await loadArchivedTasks()
         }
-        emitToast(`已重试同步「${prog.source_name || key}」`, 'positive')
+        emitToast(
+          t('workspaceView.toast.retrySyncSuccess', { name: prog.source_name || key }),
+          'positive',
+        )
       }
     } catch (err: unknown) {
-      emitToast(err instanceof Error ? err.message : '重试同步失败', 'negative')
+      emitToast(
+        err instanceof Error ? err.message : t('workspaceView.toast.retrySyncFailed'),
+        'negative',
+      )
     } finally {
       setRetryingSourceIds((prev) => {
         const next = { ...prev }
@@ -1104,7 +1143,10 @@ export function WorkspaceView({
     return active
   }, [overview, taskScope, archiveTasks])
 
-  const taskFacets = useMemo(() => collectTaskFilterFacets(facetSourceTasks), [facetSourceTasks])
+  const taskFacets = useMemo(
+    () => collectTaskFilterFacets(facetSourceTasks),
+    [facetSourceTasks, i18n.language],
+  )
 
   const filteredActiveTasks = useMemo(() => {
     if (!overview) {
@@ -1126,14 +1168,17 @@ export function WorkspaceView({
       return []
     }
     return groupTasksIntoKanbanColumns(overview.tasks ?? [], taskFilter)
-  }, [overview, taskFilter])
+  }, [overview, taskFilter, i18n.language])
 
   const labelKanbanColumns = useMemo(
     () => groupTasksIntoLabelColumns(filteredActiveTasks, boardPrefs.customLabelColumns),
-    [filteredActiveTasks, boardPrefs.customLabelColumns],
+    [filteredActiveTasks, boardPrefs.customLabelColumns, i18n.language],
   )
 
-  const activeFilterChips = useMemo(() => buildActiveFilterChips(taskFilter), [taskFilter])
+  const activeFilterChips = useMemo(
+    () => buildActiveFilterChips(taskFilter),
+    [taskFilter, i18n.language],
+  )
   const filtersActive = useMemo(() => hasActiveTaskFilters(taskFilter), [taskFilter])
 
   const sourceSelectOptions = useMemo<SearchableSelectOption[]>(
@@ -1303,41 +1348,46 @@ export function WorkspaceView({
       if (effectivePartition === 'builtin') {
         items.push({
           value: BUILTIN_WORKSPACES_ID,
-          label: '全部内置项目',
-          badge: '内置聚合',
-          description: `聚合 ${partitionWorkspacesList.length} 个原生可写内置项目（${workspaceTotals.activeWorkspaces} 个含活跃任务）`,
-          meta: `活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}`,
-          keywords: ['all', 'builtin', '全部', '内置', '原生', '项目'],
+          label: t('workspaceView.select.builtinLabel'),
+          badge: t('workspaceView.select.builtinBadge'),
+          description: t('workspaceView.select.builtinDesc', {
+            count: partitionWorkspacesList.length,
+            activeCount: workspaceTotals.activeWorkspaces,
+          }),
+          meta: t('workspaceView.select.builtinMeta', {
+            active: workspaceTotals.active,
+            archived: workspaceTotals.archived,
+          }),
+          keywords: t('workspaceView.select.builtinKeywords').split(/\s+/).filter(Boolean),
           pinned: true,
         })
       } else if (effectivePartition === 'external') {
         items.push({
           value: EXTERNAL_WORKSPACES_ID,
-          label: '全部外部 Issues',
-          badge: '自动去重',
-          description: `合并 ${partitionWorkspacesList.length} 条同步规则，相同工单按外部 ID 自动去重`,
-          meta: '跨规则去重聚合',
-          keywords: [
-            'all',
-            'external',
-            'gitlab',
-            'gitea',
-            'github',
-            'issue',
-            '全部',
-            '外部',
-            '去重',
-          ],
+          label: t('workspaceView.select.externalLabel'),
+          badge: t('workspaceView.select.externalBadge'),
+          description: t('workspaceView.select.externalDesc', {
+            count: partitionWorkspacesList.length,
+          }),
+          meta: t('workspaceView.select.externalMeta'),
+          keywords: t('workspaceView.select.externalKeywords').split(/\s+/).filter(Boolean),
           pinned: true,
         })
       } else {
         items.push({
           value: LOCAL_WORKSPACES_ID,
-          label: '全部本地工作区',
-          badge: '全部本地',
-          description: `聚合 ${partitionWorkspacesList.length} 个本地/同步仓库（${workspaceTotals.activeWorkspaces} 个含活跃任务）`,
-          meta: `活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived} · Spec ${workspaceTotals.specs}`,
-          keywords: ['all', 'local', '全部', '本地', '所有', '工作区'],
+          label: t('workspaceView.select.localLabel'),
+          badge: t('workspaceView.select.localBadge'),
+          description: t('workspaceView.select.localDesc', {
+            count: partitionWorkspacesList.length,
+            activeCount: workspaceTotals.activeWorkspaces,
+          }),
+          meta: t('workspaceView.select.localMeta', {
+            active: workspaceTotals.active,
+            archived: workspaceTotals.archived,
+            specs: workspaceTotals.specs,
+          }),
+          keywords: t('workspaceView.select.localKeywords').split(/\s+/).filter(Boolean),
           pinned: true,
         })
       }
@@ -1357,8 +1407,15 @@ export function WorkspaceView({
         description: descParts.join(' · '),
         meta:
           effectivePartition === 'external'
-            ? `活跃 ${ws.active_tasks} · 归档 ${ws.archived_tasks}`
-            : `活跃 ${ws.active_tasks} · 归档 ${ws.archived_tasks} · Spec ${ws.spec_count}`,
+            ? t('workspaceView.select.wsMetaExternal', {
+                active: ws.active_tasks,
+                archived: ws.archived_tasks,
+              })
+            : t('workspaceView.select.wsMetaLocal', {
+                active: ws.active_tasks,
+                archived: ws.archived_tasks,
+                specs: ws.spec_count,
+              }),
         keywords: [
           ws.id,
           ws.name,
@@ -1371,17 +1428,17 @@ export function WorkspaceView({
       })
     }
     return items
-  }, [partitionWorkspacesList, effectivePartition, workspaceTotals])
+  }, [partitionWorkspacesList, effectivePartition, workspaceTotals, t, i18n.language])
 
   if (workspaces.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         <Layers className="h-8 w-8" style={{ color: 'var(--askify-accent)' }} />
-        <div className="text-sm font-semibold">尚未创建内置项目或同步工作区</div>
+        <div className="text-sm font-semibold">{t('workspaceView.emptyAll.title')}</div>
         <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
-          你可以直接在这里创建原生可写的内置项目（任务 / 路线图 / 里程碑 / 多文档），也可以执行{' '}
-          <code className="font-mono-tabular">askify workspace sync</code> 同步本地 FernFlow/Trellis
-          仓库。
+          {t('workspaceView.emptyAll.descPrefix')}{' '}
+          <code className="font-mono-tabular">askify workspace sync</code>{' '}
+          {t('workspaceView.emptyAll.descSuffix')}
         </p>
         <button
           type="button"
@@ -1390,7 +1447,7 @@ export function WorkspaceView({
           style={{ background: 'var(--askify-accent)' }}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>创建第一个内置项目</span>
+          <span>{t('workspaceView.emptyAll.createBtn')}</span>
         </button>
         <BuiltinCreateModal
           mode={builtinModalMode}
@@ -1454,7 +1511,7 @@ export function WorkspaceView({
             setSelectedWsId(wsId)
           }
         }}
-        title={`点击仅查看工作区「${wsName}」`}
+        title={t('workspaceView.card.filterByWorkspaceTitle', { name: wsName })}
         className="font-mono-tabular inline-flex max-w-[180px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
         style={{
           borderColor: 'var(--askify-border)',
@@ -1491,7 +1548,7 @@ export function WorkspaceView({
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}
-        title="在新标签页打开原始任务页面"
+        title={t('workspaceView.card.openExternalTitle')}
         className={`inline-flex shrink-0 items-center gap-1 rounded border transition-colors hover:opacity-85 ${
           compact ? 'px-1.5 py-0.5 text-[0.75rem]' : 'h-7 px-2.5 text-xs'
         }`}
@@ -1502,7 +1559,7 @@ export function WorkspaceView({
         }}
       >
         <ExternalLink className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
-        <span>原链接</span>
+        <span>{t('workspaceView.card.externalLink')}</span>
       </a>
     )
   }
@@ -1586,7 +1643,7 @@ export function WorkspaceView({
                 background: 'var(--askify-raised)',
                 color: 'var(--askify-accent)',
               }}
-              title={`里程碑: ${node.milestone}`}
+              title={t('workspaceView.card.milestoneTitle', { milestone: node.milestone })}
             >
               <Flag className="h-2.5 w-2.5 shrink-0 opacity-80" />
               <span className="truncate">{node.milestone}</span>
@@ -1627,7 +1684,7 @@ export function WorkspaceView({
             <span
               className="font-mono-tabular truncate rounded px-1.5 py-0.5"
               style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
-              title={`父任务: ${node.parent}`}
+              title={t('workspaceView.card.parentTitle', { parent: node.parent })}
             >
               ↳ {node.parent}
             </span>
@@ -1655,7 +1712,12 @@ export function WorkspaceView({
             style={{ color: 'var(--askify-muted)' }}
             title={
               node.updated_at
-                ? `更新: ${node.updated_at}${node.created_at ? ` · 创建: ${node.created_at}` : ''}`
+                ? node.created_at
+                  ? t('workspaceView.card.updatedCreatedTitle', {
+                      updated: node.updated_at,
+                      created: node.created_at,
+                    })
+                  : t('workspaceView.card.updatedOnlyTitle', { updated: node.updated_at })
                 : node.created_at || node.dir_name
             }
           >
@@ -1684,7 +1746,7 @@ export function WorkspaceView({
                 </button>
               ))
             ) : !isSafeExternalUrl(node.external_url) ? (
-              <span style={{ color: 'var(--askify-muted)' }}>无文档</span>
+              <span style={{ color: 'var(--askify-muted)' }}>{t('workspaceView.card.noDocs')}</span>
             ) : null}
           </div>
         </div>
@@ -1709,10 +1771,22 @@ export function WorkspaceView({
           >
             {(
               [
-                ['local', '本地工作区', FolderGit2, localWorkspaces.length],
-                ['builtin', '内置项目', Layers, builtinWorkspaces.length],
+                ['local', t('workspaceView.partitions.local'), FolderGit2, localWorkspaces.length],
+                [
+                  'builtin',
+                  t('workspaceView.partitions.builtin'),
+                  Layers,
+                  builtinWorkspaces.length,
+                ],
                 ...(externalWorkspaces.length > 0
-                  ? ([['external', '外部 Issues', Globe, externalWorkspaces.length]] as const)
+                  ? ([
+                      [
+                        'external',
+                        t('workspaceView.partitions.external'),
+                        Globe,
+                        externalWorkspaces.length,
+                      ],
+                    ] as const)
                   : []),
               ] as const
             ).map(([key, label, Icon, count]) => {
@@ -1741,27 +1815,27 @@ export function WorkspaceView({
             <SearchableSelect
               ariaLabel={
                 effectivePartition === 'builtin'
-                  ? '选择内置项目'
+                  ? t('workspaceView.select.ariaBuiltin')
                   : effectivePartition === 'external'
-                    ? '选择外部任务源'
-                    : '选择观测工作区'
+                    ? t('workspaceView.select.ariaExternal')
+                    : t('workspaceView.select.ariaLocal')
               }
               options={workspaceSelectOptions}
               value={selectedWsId}
               onChange={setSelectedWsId}
               searchPlaceholder={
                 effectivePartition === 'builtin'
-                  ? '搜索内置项目名称或 ID…'
+                  ? t('workspaceView.select.searchBuiltin')
                   : effectivePartition === 'external'
-                    ? '搜索外部任务源、平台或规则名…'
-                    : '搜索工作区名称、路径、框架或主机…'
+                    ? t('workspaceView.select.searchExternal')
+                    : t('workspaceView.select.searchLocal')
               }
               emptyText={
                 effectivePartition === 'builtin'
-                  ? '未找到匹配的内置项目'
+                  ? t('workspaceView.select.emptyBuiltin')
                   : effectivePartition === 'external'
-                    ? '未找到匹配的外部任务源'
-                    : '未找到匹配的工作区'
+                    ? t('workspaceView.select.emptyExternal')
+                    : t('workspaceView.select.emptyLocal')
               }
               leadingIcon={
                 effectivePartition === 'builtin' ? (
@@ -1777,10 +1851,20 @@ export function WorkspaceView({
               footer={
                 partitionWorkspacesList.length > 1
                   ? effectivePartition === 'builtin'
-                    ? `共 ${partitionWorkspacesList.length} 个内置项目 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
+                    ? t('workspaceView.select.footerBuiltin', {
+                        count: partitionWorkspacesList.length,
+                        active: workspaceTotals.active,
+                        archived: workspaceTotals.archived,
+                      })
                     : effectivePartition === 'external'
-                      ? `共 ${partitionWorkspacesList.length} 条同步规则 · 聚合视角自动按外部 ID 去重（↑↓ 选择，Enter 确认）`
-                      : `共 ${partitionWorkspacesList.length} 个本地工作区 · 活跃 ${workspaceTotals.active} · 归档 ${workspaceTotals.archived}（↑↓ 选择，Enter 确认）`
+                      ? t('workspaceView.select.footerExternal', {
+                          count: partitionWorkspacesList.length,
+                        })
+                      : t('workspaceView.select.footerLocal', {
+                          count: partitionWorkspacesList.length,
+                          active: workspaceTotals.active,
+                          archived: workspaceTotals.archived,
+                        })
                   : undefined
               }
             />
@@ -1796,12 +1880,18 @@ export function WorkspaceView({
               }}
             >
               {effectivePartition === 'external'
-                ? `自动去重 · ${partitionWorkspacesList.length} 条同步规则`
-                : `本地聚合 · ${partitionWorkspacesList.length} 个仓库${
-                    workspaceTotals.activeWorkspaces > 0
-                      ? ` · ${workspaceTotals.activeWorkspaces} 仓活跃`
-                      : ''
-                  }`}
+                ? t('workspaceView.select.aggregateBadgeExternal', {
+                    count: partitionWorkspacesList.length,
+                  })
+                : t('workspaceView.select.aggregateBadgeLocal', {
+                    count: partitionWorkspacesList.length,
+                    activeSuffix:
+                      workspaceTotals.activeWorkspaces > 0
+                        ? t('workspaceView.select.aggregateBadgeActiveRepos', {
+                            count: workspaceTotals.activeWorkspaces,
+                          })
+                        : '',
+                  })}
             </span>
           ) : (
             <>
@@ -1832,12 +1922,16 @@ export function WorkspaceView({
                   }}
                   title={
                     effectivePartition === 'external'
-                      ? '切回全部外部 Issues（自动去重）'
-                      : '切回全部本地工作区视角'
+                      ? t('workspaceView.select.backToAllExternalTitle')
+                      : t('workspaceView.select.backToAllLocalTitle')
                   }
                 >
                   <Globe className="h-3 w-3" />
-                  <span>{effectivePartition === 'external' ? '全部外部（去重）' : '查看全部'}</span>
+                  <span>
+                    {effectivePartition === 'external'
+                      ? t('workspaceView.select.backToAllExternalBtn')
+                      : t('workspaceView.select.backToAllLocalBtn')}
+                  </span>
                 </button>
               )}
             </>
@@ -1852,10 +1946,10 @@ export function WorkspaceView({
             >
               {(
                 [
-                  ['tasks', '任务看板', FolderTree, totalTaskCount],
-                  ['roadmaps', '路线图', MapIcon, roadmapMilestoneCount],
-                  ['specs', 'Spec 体检', BookOpen, specTotalCount],
-                  ['telemetry', '调用统计', BarChart3, eventTotalCount],
+                  ['tasks', t('workspaceView.subTabs.tasks'), FolderTree, totalTaskCount],
+                  ['roadmaps', t('workspaceView.subTabs.roadmaps'), MapIcon, roadmapMilestoneCount],
+                  ['specs', t('workspaceView.subTabs.specs'), BookOpen, specTotalCount],
+                  ['telemetry', t('workspaceView.subTabs.telemetry'), BarChart3, eventTotalCount],
                 ] as const
               ).map(([key, label, Icon, count]) => {
                 const active = effectiveSubTab === key
@@ -1885,8 +1979,8 @@ export function WorkspaceView({
             >
               {(
                 [
-                  ['tasks', '任务看板', FolderTree, totalTaskCount],
-                  ['roadmaps', '路线图', MapIcon, roadmapMilestoneCount],
+                  ['tasks', t('workspaceView.subTabs.tasks'), FolderTree, totalTaskCount],
+                  ['roadmaps', t('workspaceView.subTabs.roadmaps'), MapIcon, roadmapMilestoneCount],
                 ] as const
               ).map(([key, label, Icon, count]) => {
                 const active = effectiveSubTab === key
@@ -1924,7 +2018,7 @@ export function WorkspaceView({
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>新建项目</span>
+                <span>{t('workspaceView.actions.newProject')}</span>
               </button>
               {builtinWorkspaces.length > 0 && (
                 <>
@@ -1939,7 +2033,7 @@ export function WorkspaceView({
                     }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>路线图</span>
+                    <span>{t('workspaceView.actions.roadmap')}</span>
                   </button>
                   {(overview?.roadmaps?.length ?? 0) > 0 && (
                     <button
@@ -1953,7 +2047,7 @@ export function WorkspaceView({
                       }}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>里程碑</span>
+                      <span>{t('workspaceView.actions.milestone')}</span>
                     </button>
                   )}
                   <button
@@ -1963,7 +2057,7 @@ export function WorkspaceView({
                     style={{ background: 'var(--askify-accent)' }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>新建任务</span>
+                    <span>{t('workspaceView.actions.newTask')}</span>
                   </button>
                 </>
               )}
@@ -1980,18 +2074,21 @@ export function WorkspaceView({
                   : null
               const lookbackText = formatSyncLookbackLabel(syncLookback)
               const primaryLabel = isSyncBusy
-                ? '同步中…'
+                ? t('workspaceView.sync.syncing')
                 : effectivePartition === 'local'
-                  ? '同步本地'
+                  ? t('workspaceView.sync.syncLocal')
                   : singleExternalWs
-                    ? '同步当前源'
-                    : '同步外部'
+                    ? t('workspaceView.sync.syncCurrentSource')
+                    : t('workspaceView.sync.syncExternal')
               const primaryTitle =
                 effectivePartition === 'local'
-                  ? '仅扫描本地工作区目录（毫秒级，不触碰外部任务源）'
+                  ? t('workspaceView.sync.syncLocalTitle')
                   : singleExternalWs
-                    ? `仅同步「${singleExternalWs.name}」（回看窗口：${lookbackText}）`
-                    : `同步全部外部任务源并唤醒边缘采集节点（回看窗口：${lookbackText}）`
+                    ? t('workspaceView.sync.syncSourceTitle', {
+                        name: singleExternalWs.name,
+                        lookback: lookbackText,
+                      })
+                    : t('workspaceView.sync.syncAllExternalTitle', { lookback: lookbackText })
               const handlePrimaryClick = () => {
                 if (effectivePartition === 'local') {
                   void handleTriggerSync({ scope: 'local' })
@@ -2038,8 +2135,8 @@ export function WorkspaceView({
                       type="button"
                       disabled={syncing || loading}
                       onClick={() => setSyncMenuOpen((prev) => !prev)}
-                      title="选择同步范围或全量校准"
-                      aria-label="选择同步范围"
+                      title={t('workspaceView.sync.menuTitle')}
+                      aria-label={t('workspaceView.sync.menuAria')}
                       className="inline-flex h-7 items-center justify-center rounded-r-md border px-1.5 text-xs transition-colors disabled:opacity-50"
                       style={{
                         borderColor:
@@ -2077,13 +2174,15 @@ export function WorkspaceView({
                                 className="font-semibold"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
-                                仅同步单个外部源
+                                {t('workspaceView.sync.menuSingleSourceHeader')}
                               </span>
                               <span
                                 className="font-mono-tabular"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
-                                窗口：{lookbackText}
+                                {t('workspaceView.sync.menuWindowLabel', {
+                                  lookback: lookbackText,
+                                })}
                               </span>
                             </div>
                             <div className="space-y-0.5">
@@ -2110,7 +2209,10 @@ export function WorkspaceView({
                                           sourceName: ws.name,
                                         })
                                       }
-                                      title={`仅同步「${ws.name}」（回看窗口：${lookbackText}）`}
+                                      title={t('workspaceView.sync.syncSourceTitle', {
+                                        name: ws.name,
+                                        lookback: lookbackText,
+                                      })}
                                       className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-left text-xs"
                                     >
                                       <span
@@ -2142,7 +2244,7 @@ export function WorkspaceView({
                                             color: 'var(--askify-accent)',
                                           }}
                                         >
-                                          当前
+                                          {t('workspaceView.sync.currentTag')}
                                         </span>
                                       )}
                                     </button>
@@ -2157,7 +2259,9 @@ export function WorkspaceView({
                                           forceFull: true,
                                         })
                                       }}
-                                      title={`仅对「${ws.name}」执行全量校准（修复历史工单状态）`}
+                                      title={t('workspaceView.sync.fullBtnTitle', {
+                                        name: ws.name,
+                                      })}
                                       className="shrink-0 rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
                                       style={{
                                         borderColor: 'var(--askify-border)',
@@ -2165,7 +2269,7 @@ export function WorkspaceView({
                                         color: 'var(--askify-muted)',
                                       }}
                                     >
-                                      全量
+                                      {t('workspaceView.sync.fullBtn')}
                                     </button>
                                   </div>
                                 )
@@ -2190,9 +2294,11 @@ export function WorkspaceView({
                             e.currentTarget.style.background = 'transparent'
                           }}
                         >
-                          <span className="font-medium">仅同步本地工作区</span>
+                          <span className="font-medium">
+                            {t('workspaceView.sync.menuLocalTitle')}
+                          </span>
                           <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                            毫秒级目录哈希扫描，不触碰外部源
+                            {t('workspaceView.sync.menuLocalDesc')}
                           </span>
                         </button>
 
@@ -2209,12 +2315,16 @@ export function WorkspaceView({
                               e.currentTarget.style.background = 'transparent'
                             }}
                           >
-                            <span className="font-medium">同步全部外部源</span>
+                            <span className="font-medium">
+                              {t('workspaceView.sync.menuExternalTitle')}
+                            </span>
                             <span
                               className="text-[0.79rem]"
                               style={{ color: 'var(--askify-muted)' }}
                             >
-                              回看窗口：{lookbackText} · 含边缘采集节点
+                              {t('workspaceView.sync.menuExternalDesc', {
+                                lookback: lookbackText,
+                              })}
                             </span>
                           </button>
                         )}
@@ -2231,9 +2341,11 @@ export function WorkspaceView({
                             e.currentTarget.style.background = 'transparent'
                           }}
                         >
-                          <span className="font-medium">同步全部（本地 + 外部）</span>
+                          <span className="font-medium">
+                            {t('workspaceView.sync.menuAllTitle')}
+                          </span>
                           <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                            外部源按当前窗口（{lookbackText}）回看
+                            {t('workspaceView.sync.menuAllDesc', { lookback: lookbackText })}
                           </span>
                         </button>
 
@@ -2267,14 +2379,16 @@ export function WorkspaceView({
                                 style={{ color: 'var(--askify-accent)' }}
                               >
                                 {singleExternalWs
-                                  ? `全量校准「${singleExternalWs.name}」`
-                                  : '全量校准全部外部源'}
+                                  ? t('workspaceView.sync.menuFullSource', {
+                                      name: singleExternalWs.name,
+                                    })
+                                  : t('workspaceView.sync.menuFullAll')}
                               </span>
                               <span
                                 className="text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
-                                忽略增量游标，用于修复较早历史工单状态
+                                {t('workspaceView.sync.menuFullDesc')}
                               </span>
                             </button>
                           </>
@@ -2354,7 +2468,7 @@ export function WorkspaceView({
                       style={{ color: isError ? 'var(--askify-negative)' : 'var(--askify-muted)' }}
                     >
                       {isError && prog.error
-                        ? `${prog.message || '同步失败'}: ${prog.error}`
+                        ? `${prog.message || t('workspaceView.sync.failedFallback')}: ${prog.error}`
                         : prog.message}
                     </span>
                   </div>
@@ -2383,14 +2497,18 @@ export function WorkspaceView({
                         <RefreshCw
                           className={`h-2.5 w-2.5 ${retryingSourceIds[prog.source_id] ? 'animate-spin' : ''}`}
                         />
-                        <span>{retryingSourceIds[prog.source_id] ? '重试中…' : '重试'}</span>
+                        <span>
+                          {retryingSourceIds[prog.source_id]
+                            ? t('workspaceView.sync.retrying')
+                            : t('common.retry')}
+                        </span>
                       </button>
                     )}
                     {onDismissSyncProgress && (
                       <button
                         type="button"
                         onClick={() => onDismissSyncProgress(prog.source_id)}
-                        aria-label="关闭同步进度提示"
+                        aria-label={t('workspaceView.sync.dismissProgressAria')}
                         className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-80"
                         style={{ color: 'var(--askify-muted)' }}
                       >
@@ -2438,14 +2556,14 @@ export function WorkspaceView({
         {effectivePartition === 'builtin' && builtinWorkspaces.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
             <Layers className="h-8 w-8" style={{ color: 'var(--askify-accent)' }} />
-            <div className="text-sm font-semibold">还没有内置项目</div>
+            <div className="text-sm font-semibold">{t('workspaceView.emptyBuiltin.title')}</div>
             <p
               className="max-w-md text-xs leading-relaxed"
               style={{ color: 'var(--askify-muted)' }}
             >
-              内置项目是 askify 原生可写的任务、路线图与多文档工作区，完全独立于本地
-              FernFlow/Trellis 与外部 Issue 只读同步源。也可直接让 Agent 运行{' '}
-              <code className="font-mono-tabular">askify workspace create &lt;id&gt;</code> 创建。
+              {t('workspaceView.emptyBuiltin.descPrefix')}{' '}
+              <code className="font-mono-tabular">askify workspace create &lt;id&gt;</code>{' '}
+              {t('workspaceView.emptyBuiltin.descSuffix')}
             </p>
             <button
               type="button"
@@ -2454,7 +2572,7 @@ export function WorkspaceView({
               style={{ background: 'var(--askify-accent)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>创建第一个内置项目</span>
+              <span>{t('workspaceView.emptyAll.createBtn')}</span>
             </button>
           </div>
         ) : loading && !overview ? (
@@ -2462,7 +2580,7 @@ export function WorkspaceView({
             className="flex flex-1 items-center justify-center text-xs"
             style={{ color: 'var(--askify-muted)' }}
           >
-            正在加载工作区 SQLite 投影…
+            {t('workspaceView.loadingProjection')}
           </div>
         ) : !overview ? null : effectiveSubTab === 'tasks' ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -2491,7 +2609,7 @@ export function WorkspaceView({
                       fontWeight: taskScope === 'active' ? 600 : 400,
                     }}
                   >
-                    <span>活跃任务</span>
+                    <span>{t('workspaceView.tasks.scopeActive')}</span>
                     <span>({activeTaskCount})</span>
                   </button>
                   <button
@@ -2507,7 +2625,7 @@ export function WorkspaceView({
                     }}
                   >
                     <Archive className="h-3 w-3" />
-                    <span>已归档</span>
+                    <span>{t('workspaceView.tasks.scopeArchived')}</span>
                     <span>({archivedTaskCount})</span>
                   </button>
                 </div>
@@ -2534,7 +2652,7 @@ export function WorkspaceView({
                       }}
                     >
                       <Columns3 className="h-3.5 w-3.5" />
-                      <span>看板</span>
+                      <span>{t('workspaceView.tasks.layoutKanban')}</span>
                     </button>
                     <button
                       type="button"
@@ -2548,7 +2666,7 @@ export function WorkspaceView({
                       }}
                     >
                       <List className="h-3.5 w-3.5" />
-                      <span>列表树</span>
+                      <span>{t('workspaceView.tasks.layoutList')}</span>
                     </button>
                   </div>
                 )}
@@ -2579,7 +2697,7 @@ export function WorkspaceView({
                           fontWeight: boardPrefs.groupMode === 'status' ? 600 : 400,
                         }}
                       >
-                        按状态列
+                        {t('workspaceView.tasks.groupByStatus')}
                       </button>
                       <button
                         type="button"
@@ -2598,7 +2716,7 @@ export function WorkspaceView({
                         }}
                       >
                         <Tag className="h-3 w-3" />
-                        <span>按标签列</span>
+                        <span>{t('workspaceView.tasks.groupByLabel')}</span>
                       </button>
                     </div>
 
@@ -2621,7 +2739,7 @@ export function WorkspaceView({
                         }}
                       >
                         <SlidersHorizontal className="h-3 w-3" />
-                        <span>列配置</span>
+                        <span>{t('workspaceView.tasks.columnConfigBtn')}</span>
                       </button>
                     )}
 
@@ -2635,7 +2753,7 @@ export function WorkspaceView({
                         }}
                       >
                         <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-                          <span>自定义看板标签列</span>
+                          <span>{t('workspaceView.tasks.labelConfig.title')}</span>
                           <button
                             type="button"
                             onClick={() => setLabelConfigOpen(false)}
@@ -2648,14 +2766,13 @@ export function WorkspaceView({
                           className="mb-2 text-[0.79rem] leading-relaxed"
                           style={{ color: 'var(--askify-muted)' }}
                         >
-                          逗号分隔要横向展开的标签名，未命中任务自动归入「其他」列（支持 GitLab
-                          scoped label 后缀匹配）。
+                          {t('workspaceView.tasks.labelConfig.desc')}
                         </p>
                         <input
                           type="text"
                           value={labelConfigDraft}
                           onChange={(e) => setLabelConfigDraft(e.target.value)}
-                          placeholder="例如：bug, feat, ops"
+                          placeholder={t('workspaceView.tasks.labelConfig.placeholder')}
                           className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
                           style={{
                             borderColor: 'var(--askify-control)',
@@ -2669,7 +2786,7 @@ export function WorkspaceView({
                               className="mb-1 text-[0.75rem]"
                               style={{ color: 'var(--askify-muted)' }}
                             >
-                              点击快速加入当前视图标签：
+                              {t('workspaceView.tasks.labelConfig.quickAddHint')}
                             </div>
                             <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
                               {taskFacets.labels.slice(0, 18).map((item) => {
@@ -2719,7 +2836,7 @@ export function WorkspaceView({
                               color: 'var(--askify-muted)',
                             }}
                           >
-                            取消
+                            {t('common.cancel')}
                           </button>
                           <button
                             type="button"
@@ -2738,7 +2855,7 @@ export function WorkspaceView({
                               color: 'var(--askify-accent-fg)',
                             }}
                           >
-                            应用列配置
+                            {t('workspaceView.tasks.labelConfig.applyBtn')}
                           </button>
                         </div>
                       </div>
@@ -2750,7 +2867,7 @@ export function WorkspaceView({
               {/* 排序 + 关键词搜索框 */}
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  aria-label="任务排序方式"
+                  aria-label={t('workspaceView.tasks.sortAria')}
                   value={taskFilter.sort}
                   onChange={(e) => updateTaskFilter({ sort: e.target.value as TaskSortOrder })}
                   className="h-7 rounded-md border px-2 text-xs outline-none"
@@ -2781,8 +2898,8 @@ export function WorkspaceView({
                     onChange={(e) => updateTaskFilter({ query: e.target.value })}
                     placeholder={
                       taskScope === 'archived'
-                        ? '搜索归档标题、#ID、标签或正文…'
-                        : '过滤标题、#ID、标签、仓库…'
+                        ? t('workspaceView.tasks.searchArchivedPlaceholder')
+                        : t('workspaceView.tasks.searchActivePlaceholder')
                     }
                     className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
                     style={{
@@ -2816,73 +2933,73 @@ export function WorkspaceView({
               {/* 多维多选下拉控件：仅展示当前视图存在有效选项（或已选中值）的维度 */}
               {showRepoFilter && (
                 <SearchableMultiSelect
-                  label="仓库"
+                  label={t('workspaceView.tasks.filters.repo.label')}
                   options={repoSelectOptions}
                   values={taskFilter.repos}
                   onChange={(repos) => updateTaskFilter({ repos })}
-                  searchPlaceholder="搜索仓库或项目路径…"
-                  emptyText="当前视图暂无仓库"
+                  searchPlaceholder={t('workspaceView.tasks.filters.repo.search')}
+                  emptyText={t('workspaceView.tasks.filters.repo.empty')}
                   popoverClassName="w-[min(92vw,360px)]"
                 />
               )}
               {showSourceFilter && (
                 <SearchableMultiSelect
-                  label="来源"
+                  label={t('workspaceView.tasks.filters.source.label')}
                   options={sourceSelectOptions}
                   values={taskFilter.sources}
                   onChange={(sources) => updateTaskFilter({ sources })}
-                  searchPlaceholder="搜索任务来源…"
-                  emptyText="暂无来源"
+                  searchPlaceholder={t('workspaceView.tasks.filters.source.search')}
+                  emptyText={t('workspaceView.tasks.filters.source.empty')}
                 />
               )}
               {showStatusFilter && (
                 <SearchableMultiSelect
-                  label="状态"
+                  label={t('workspaceView.tasks.filters.status.label')}
                   options={statusSelectOptions}
                   values={taskFilter.statuses}
                   onChange={(statuses) => updateTaskFilter({ statuses })}
-                  searchPlaceholder="搜索任务状态…"
-                  emptyText="暂无状态"
+                  searchPlaceholder={t('workspaceView.tasks.filters.status.search')}
+                  emptyText={t('workspaceView.tasks.filters.status.empty')}
                 />
               )}
               {showPriorityFilter && (
                 <SearchableMultiSelect
-                  label="优先级"
+                  label={t('workspaceView.tasks.filters.priority.label')}
                   options={prioritySelectOptions}
                   values={taskFilter.priorities}
                   onChange={(priorities) => updateTaskFilter({ priorities })}
-                  searchPlaceholder="搜索优先级…"
-                  emptyText="暂无优先级"
+                  searchPlaceholder={t('workspaceView.tasks.filters.priority.search')}
+                  emptyText={t('workspaceView.tasks.filters.priority.empty')}
                 />
               )}
               {showMilestoneFilter && (
                 <SearchableMultiSelect
-                  label="里程碑"
+                  label={t('workspaceView.tasks.filters.milestone.label')}
                   options={milestoneSelectOptions}
                   values={taskFilter.milestones}
                   onChange={(milestones) => updateTaskFilter({ milestones })}
-                  searchPlaceholder="搜索里程碑…"
-                  emptyText="当前视图暂无里程碑"
+                  searchPlaceholder={t('workspaceView.tasks.filters.milestone.search')}
+                  emptyText={t('workspaceView.tasks.filters.milestone.empty')}
                 />
               )}
               {showLabelFilter && (
                 <SearchableMultiSelect
-                  label="标签"
+                  label={t('workspaceView.tasks.filters.label.label')}
                   options={labelSelectOptions}
                   values={taskFilter.labels}
                   onChange={(labels) => updateTaskFilter({ labels })}
-                  searchPlaceholder="搜索标签…"
-                  emptyText="当前视图暂无标签"
+                  searchPlaceholder={t('workspaceView.tasks.filters.label.search')}
+                  emptyText={t('workspaceView.tasks.filters.label.empty')}
                 />
               )}
               {showAssigneeFilter && (
                 <SearchableMultiSelect
-                  label="负责人"
+                  label={t('workspaceView.tasks.filters.assignee.label')}
                   options={assigneeSelectOptions}
                   values={taskFilter.assignees}
                   onChange={(assignees) => updateTaskFilter({ assignees })}
-                  searchPlaceholder="搜索负责人…"
-                  emptyText="暂无负责人"
+                  searchPlaceholder={t('workspaceView.tasks.filters.assignee.search')}
+                  emptyText={t('workspaceView.tasks.filters.assignee.empty')}
                 />
               )}
             </div>
@@ -2899,15 +3016,21 @@ export function WorkspaceView({
                     style={{ color: 'var(--askify-muted)' }}
                   >
                     {taskScope === 'archived'
-                      ? `命中 ${archiveTotal} / ${archivedTaskCount} 条`
-                      : `命中 ${filteredActiveTasks.length} / ${activeTaskCount} 条`}
+                      ? t('workspaceView.tasks.matchedCount', {
+                          matched: archiveTotal,
+                          total: archivedTaskCount,
+                        })
+                      : t('workspaceView.tasks.matchedCount', {
+                          matched: filteredActiveTasks.length,
+                          total: activeTaskCount,
+                        })}
                   </span>
                   {activeFilterChips.map((chip) => (
                     <button
                       key={chip.key}
                       type="button"
                       onClick={() => removeFilterChip(chip)}
-                      title="点击移除该筛选条件"
+                      title={t('workspaceView.tasks.removeFilterTitle')}
                       className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.79rem] transition-opacity hover:opacity-80"
                       style={{
                         borderColor: 'var(--askify-accent)',
@@ -2931,7 +3054,7 @@ export function WorkspaceView({
                     color: 'var(--askify-muted)',
                   }}
                 >
-                  清空筛选
+                  {t('workspaceView.tasks.clearFiltersBtn')}
                 </button>
               </div>
             )}
@@ -2960,7 +3083,7 @@ export function WorkspaceView({
                     fontWeight: archiveMonth === 'all' ? 600 : 400,
                   }}
                 >
-                  全部月份 ({archivedTaskCount})
+                  {t('workspaceView.tasks.allMonths', { count: archivedTaskCount })}
                 </button>
                 {availableArchiveMonths.map((m) => {
                   const active = archiveMonth === m.month
@@ -3033,7 +3156,7 @@ export function WorkspaceView({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              暂无任务
+                              {t('workspaceView.tasks.noTasks')}
                             </div>
                           ) : (
                             col.items.map((node) => renderKanbanTaskCard(node, false))
@@ -3087,7 +3210,7 @@ export function WorkspaceView({
                                 color: 'var(--askify-muted)',
                               }}
                             >
-                              暂无匹配任务
+                              {t('workspaceView.tasks.noMatchingTasks')}
                             </div>
                           ) : (
                             col.items.map((node) => renderKanbanTaskCard(node, true))
@@ -3106,7 +3229,7 @@ export function WorkspaceView({
                     className="flex h-48 items-center justify-center text-xs"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    当前筛选条件下暂无活跃任务
+                    {t('workspaceView.tasks.noActiveTasksFiltered')}
                   </div>
                 ) : (
                   flattenedActiveTasks.map(({ node, depth }) => {
@@ -3143,7 +3266,7 @@ export function WorkspaceView({
                               className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                               style={{ background: stColors.bg, color: stColors.fg }}
                             >
-                              {TASK_STATUS_LABEL[node.status] ?? node.status}
+                              {getTaskStatusLabel(node.status)}
                             </span>
                             {node.priority && (
                               <span
@@ -3216,7 +3339,9 @@ export function WorkspaceView({
                                 background: 'var(--askify-raised)',
                                 color: 'var(--askify-accent)',
                               }}
-                              title={`里程碑: ${node.milestone}`}
+                              title={t('workspaceView.card.milestoneTitle', {
+                                milestone: node.milestone,
+                              })}
                             >
                               <Flag className="h-2.5 w-2.5 shrink-0 opacity-80" />
                               <span>{node.milestone}</span>
@@ -3293,9 +3418,12 @@ export function WorkspaceView({
                   style={{ borderColor: 'var(--askify-rule)', color: 'var(--askify-muted)' }}
                 >
                   <span className="font-mono-tabular">
-                    匹配归档任务 {archiveTotal} 条（当前展示 {archiveTasks.length} 条）
+                    {t('workspaceView.tasks.archivedMatchedSummary', {
+                      total: archiveTotal,
+                      shown: archiveTasks.length,
+                    })}
                   </span>
-                  <span>点击任意归档任务或文档芯片在半屏抽屉阅读全文</span>
+                  <span>{t('workspaceView.tasks.archivedClickHint')}</span>
                 </div>
 
                 {archiveLoading && archiveTasks.length === 0 ? (
@@ -3303,14 +3431,14 @@ export function WorkspaceView({
                     className="flex h-48 items-center justify-center text-xs"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    正在检索归档任务…
+                    {t('workspaceView.tasks.searchingArchived')}
                   </div>
                 ) : archiveTasks.length === 0 ? (
                   <div
                     className="flex h-48 items-center justify-center text-xs"
                     style={{ color: 'var(--askify-muted)' }}
                   >
-                    当前月份或搜索词下暂无已归档任务
+                    {t('workspaceView.tasks.noArchivedTasks')}
                   </div>
                 ) : (
                   <>
@@ -3351,7 +3479,7 @@ export function WorkspaceView({
                                 className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                                 style={{ background: stColors.bg, color: stColors.fg }}
                               >
-                                {TASK_STATUS_LABEL[node.status] ?? node.status}
+                                {getTaskStatusLabel(node.status)}
                               </span>
                               {node.priority && (
                                 <span
@@ -3414,7 +3542,9 @@ export function WorkspaceView({
                                   background: 'var(--askify-raised)',
                                   color: 'var(--askify-accent)',
                                 }}
-                                title={`里程碑: ${node.milestone}`}
+                                title={t('workspaceView.card.milestoneTitle', {
+                                  milestone: node.milestone,
+                                })}
                               >
                                 <Flag className="h-2.5 w-2.5 shrink-0 opacity-80" />
                                 <span>{node.milestone}</span>
@@ -3473,8 +3603,11 @@ export function WorkspaceView({
                           }}
                         >
                           {archiveLoading
-                            ? '加载中…'
-                            : `加载更多归档（已显示 ${archiveTasks.length} / ${archiveTotal}）`}
+                            ? t('common.loading')
+                            : t('workspaceView.tasks.loadMoreArchived', {
+                                shown: archiveTasks.length,
+                                total: archiveTotal,
+                              })}
                         </button>
                       </div>
                     )}
@@ -3508,34 +3641,48 @@ export function WorkspaceView({
             >
               {[
                 [
-                  '规范总数',
+                  'total',
+                  t('workspaceView.specs.kpiTotal'),
                   `${overview.specs.summary.total}`,
-                  `${overview.specs.summary.active} 活跃`,
+                  t('workspaceView.specs.kpiActiveSub', { count: overview.specs.summary.active }),
                 ],
                 [
-                  '总计体积',
+                  'size',
+                  t('workspaceView.specs.kpiSize'),
                   formatBytesCompact(overview.specs.summary.total_bytes),
-                  `${overview.specs.summary.total_lines} 行`,
+                  t('workspaceView.specs.kpiLinesSub', {
+                    count: overview.specs.summary.total_lines,
+                  }),
                 ],
                 [
-                  '超长 / 占位',
+                  'oversized',
+                  t('workspaceView.specs.kpiOversizedStub'),
                   `${overview.specs.summary.oversized_count} / ${overview.specs.summary.stub_count}`,
-                  '>400行 或 TODO',
+                  t('workspaceView.specs.kpiOversizedStubSub'),
                 ],
                 [
-                  '老格式 (Trellis)',
+                  'legacy',
+                  t('workspaceView.specs.kpiLegacy'),
                   `${overview.specs.summary.legacy_count ?? 0}`,
-                  '无 YAML Frontmatter',
+                  t('workspaceView.specs.kpiLegacySub'),
                 ],
                 [
-                  '僵尸榜',
+                  'zombie',
+                  t('workspaceView.specs.kpiZombie'),
                   `${overview.specs.summary.zombie_count}`,
-                  overview.specs.has_telemetry ? '零命中活跃规范' : '缺遥测日志',
+                  overview.specs.has_telemetry
+                    ? t('workspaceView.specs.kpiZombieZeroHit')
+                    : t('workspaceView.specs.kpiZombieNoTelemetry'),
                 ],
-                ['易碎榜', `${overview.specs.summary.fragile_count}`, '历史断链/过期路径'],
-              ].map(([label, val, sub]) => (
+                [
+                  'fragile',
+                  t('workspaceView.specs.kpiFragile'),
+                  `${overview.specs.summary.fragile_count}`,
+                  t('workspaceView.specs.kpiFragileSub'),
+                ],
+              ].map(([id, label, val, sub]) => (
                 <div
-                  key={label}
+                  key={id}
                   className="px-3 py-2.5"
                   style={{ background: 'var(--askify-raised)' }}
                 >
@@ -3566,17 +3713,17 @@ export function WorkspaceView({
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    ['all', `全部 (${overview.specs.summary.total})`],
+                    ['all', overview.specs.summary.total],
                     [
                       'issues',
-                      `待清洗 (${(overview.specs.docs ?? []).filter((d) => (d.issues?.length ?? 0) > 0).length})`,
+                      (overview.specs.docs ?? []).filter((d) => (d.issues?.length ?? 0) > 0).length,
                     ],
-                    ['legacy', `老格式 (${overview.specs.summary.legacy_count ?? 0})`],
-                    ['zombie', `僵尸榜 (${overview.specs.summary.zombie_count})`],
-                    ['fragile', `易碎榜 (${overview.specs.summary.fragile_count})`],
-                    ['hot', `热门召回 (${overview.specs.hot_specs?.length ?? 0})`],
+                    ['legacy', overview.specs.summary.legacy_count ?? 0],
+                    ['zombie', overview.specs.summary.zombie_count],
+                    ['fragile', overview.specs.summary.fragile_count],
+                    ['hot', overview.specs.hot_specs?.length ?? 0],
                   ] as const
-                ).map(([tabKey, label]) => {
+                ).map(([tabKey, count]) => {
                   const active = specTab === tabKey
                   return (
                     <button
@@ -3591,7 +3738,7 @@ export function WorkspaceView({
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      {label}
+                      {t(`workspaceView.specs.tabs.${tabKey}`, { count })}
                     </button>
                   )
                 })}
@@ -3606,7 +3753,7 @@ export function WorkspaceView({
                   type="search"
                   value={specQuery}
                   onChange={(e) => setSpecQuery(e.target.value)}
-                  placeholder="过滤 Spec 路径、标题、问题…"
+                  placeholder={t('workspaceView.specs.searchPlaceholder')}
                   className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
                   style={{
                     borderColor: 'var(--askify-control)',
@@ -3624,7 +3771,7 @@ export function WorkspaceView({
                   style={{ color: 'var(--askify-muted)' }}
                 >
                   <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--askify-positive)' }} />
-                  <span>当前分榜下没有命中记录</span>
+                  <span>{t('workspaceView.specs.empty')}</span>
                 </div>
               ) : (
                 filteredSpecs.map((doc) => {
@@ -3688,9 +3835,9 @@ export function WorkspaceView({
                                 background: 'var(--askify-raised)',
                                 color: 'var(--askify-muted)',
                               }}
-                              title="老 Trellis 规范（无 YAML Frontmatter）"
+                              title={t('workspaceView.specs.legacyTitle')}
                             >
-                              Trellis 老格式
+                              {t('workspaceView.specs.legacyBadge')}
                             </span>
                           )}
                           {(doc.issues ?? []).map((issue) => (
@@ -3708,7 +3855,9 @@ export function WorkspaceView({
                                     : 'var(--askify-warning)',
                               }}
                             >
-                              {SPEC_ISSUE_LABEL[issue] ?? issue}
+                              {isSpecIssueKey(issue)
+                                ? t(`workspaceView.specs.issues.${issue}`)
+                                : issue}
                             </span>
                           ))}
                         </div>
@@ -3717,7 +3866,9 @@ export function WorkspaceView({
                           style={{ color: 'var(--askify-muted)' }}
                         >
                           {doc.rel_path}
-                          {doc.last_verified ? ` · 已验证 ${doc.last_verified}` : ''}
+                          {doc.last_verified
+                            ? t('workspaceView.specs.verifiedSuffix', { date: doc.last_verified })
+                            : ''}
                         </div>
                       </div>
 
@@ -3726,11 +3877,16 @@ export function WorkspaceView({
                         style={{ color: 'var(--askify-muted)' }}
                       >
                         <div>
-                          {doc.line_count} 行 · {formatBytesCompact(doc.size_bytes)}
+                          {t('workspaceView.specs.linesAndSize', {
+                            lines: doc.line_count,
+                            size: formatBytesCompact(doc.size_bytes),
+                          })}
                         </div>
                         <div className="mt-0.5">
-                          {doc.hit_count ? `命中 ${doc.hit_count}` : '命中 0'}
-                          {doc.stale_hits ? ` · 易碎 ${doc.stale_hits}` : ''}
+                          {t('workspaceView.specs.hits', { count: doc.hit_count ?? 0 })}
+                          {doc.stale_hits
+                            ? t('workspaceView.specs.staleHitsSuffix', { count: doc.stale_hits })
+                            : ''}
                         </div>
                       </div>
                     </button>
@@ -3747,7 +3903,7 @@ export function WorkspaceView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold">
                   <Activity className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                  <span>FernFlow 运行期调用统计（SQLite 增量汇聚）</span>
+                  <span>{t('workspaceView.telemetry.title')}</span>
                 </div>
                 <div
                   className="inline-flex items-center rounded-md border p-0.5 text-[0.82rem]"
@@ -3758,10 +3914,10 @@ export function WorkspaceView({
                 >
                   {(
                     [
-                      [7, '近 7 天'],
-                      [30, '近 30 天'],
-                      [90, '近 90 天'],
-                      [0, '全部'],
+                      [7, t('workspaceView.telemetry.range7d')],
+                      [30, t('workspaceView.telemetry.range30d')],
+                      [90, t('workspaceView.telemetry.range90d')],
+                      [0, t('common.all')],
                     ] as const
                   ).map(([d, label]) => {
                     const active = days === d
@@ -3790,21 +3946,38 @@ export function WorkspaceView({
                 style={{ background: 'var(--askify-border)', borderColor: 'var(--askify-border)' }}
               >
                 {[
-                  ['调用总数', `${tel?.total_events ?? 0}`, `${tel?.success_events ?? 0} 成功`],
                   [
-                    '成功率',
-                    (tel?.total_events ?? 0) > 0 ? `${tel?.success_rate ?? 0}%` : '—',
-                    `${tel?.error_events ?? 0} 失败`,
+                    'total',
+                    t('workspaceView.telemetry.kpiTotalCalls'),
+                    `${tel?.total_events ?? 0}`,
+                    t('workspaceView.telemetry.kpiSuccessSub', { count: tel?.success_events ?? 0 }),
                   ],
                   [
-                    '耗时均值 / P95',
+                    'rate',
+                    t('workspaceView.telemetry.kpiSuccessRate'),
+                    (tel?.total_events ?? 0) > 0 ? `${tel?.success_rate ?? 0}%` : '—',
+                    t('workspaceView.telemetry.kpiFailSub', { count: tel?.error_events ?? 0 }),
+                  ],
+                  [
+                    'duration',
+                    t('workspaceView.telemetry.kpiDuration'),
                     `${tel?.avg_duration_ms ?? 0}ms`,
                     `P95 ${tel?.p95_duration_ms ?? 0}ms`,
                   ],
-                  ['上下文截断', `${tel?.truncated_count ?? 0}`, 'context 截断信号'],
-                  ['Spec 零命中', `${tel?.zero_hit_count ?? 0}`, 'spec match 零命中'],
-                ].map(([label, val, sub]) => (
-                  <div key={label} className="p-3" style={{ background: 'var(--askify-raised)' }}>
+                  [
+                    'truncated',
+                    t('workspaceView.telemetry.kpiTruncated'),
+                    `${tel?.truncated_count ?? 0}`,
+                    t('workspaceView.telemetry.kpiTruncatedSub'),
+                  ],
+                  [
+                    'zeroHit',
+                    t('workspaceView.telemetry.kpiZeroHit'),
+                    `${tel?.zero_hit_count ?? 0}`,
+                    t('workspaceView.telemetry.kpiZeroHitSub'),
+                  ],
+                ].map(([id, label, val, sub]) => (
+                  <div key={id} className="p-3" style={{ background: 'var(--askify-raised)' }}>
                     <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
                       {label}
                     </div>
@@ -3829,12 +4002,12 @@ export function WorkspaceView({
                   }}
                 >
                   <div className="mb-3 flex items-center justify-between text-xs font-semibold">
-                    <span>按日调用趋势</span>
+                    <span>{t('workspaceView.telemetry.dailyTrendTitle')}</span>
                     <span
                       className="font-mono-tabular font-normal"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      共 {dailyTrend.length} 个活跃日
+                      {t('workspaceView.telemetry.activeDaysCount', { count: dailyTrend.length })}
                     </span>
                   </div>
                   <div className="flex h-24 items-end gap-1.5 overflow-x-auto pb-1">
@@ -3846,7 +4019,11 @@ export function WorkspaceView({
                           <div
                             key={pt.date}
                             className="flex min-w-[28px] flex-1 flex-col items-center gap-1"
-                            title={`${pt.date}: 共 ${pt.total} 次（失败 ${pt.errors} 次）`}
+                            title={t('workspaceView.telemetry.dailyBarTitle', {
+                              date: pt.date,
+                              total: pt.total,
+                              errors: pt.errors,
+                            })}
                           >
                             <div className="flex h-16 w-full items-end justify-center">
                               <div
@@ -3883,13 +4060,15 @@ export function WorkspaceView({
                     background: 'var(--askify-surface)',
                   }}
                 >
-                  <div className="mb-2.5 text-xs font-semibold">命令调用分布</div>
+                  <div className="mb-2.5 text-xs font-semibold">
+                    {t('workspaceView.telemetry.byActionTitle')}
+                  </div>
                   {byAction.length === 0 ? (
                     <div
                       className="py-6 text-center text-xs"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      暂无调用事件
+                      {t('workspaceView.telemetry.noEvents')}
                     </div>
                   ) : (
                     <div className="space-y-1.5">
@@ -3917,8 +4096,15 @@ export function WorkspaceView({
                             className="font-mono-tabular text-[0.79rem]"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            {act.count} 次 · 均值 {act.avg_ms}ms
-                            {act.errors > 0 ? ` · 失败 ${act.errors}` : ''}
+                            {t('workspaceView.telemetry.actionStat', {
+                              count: act.count,
+                              avgMs: act.avg_ms,
+                            })}
+                            {act.errors > 0
+                              ? t('workspaceView.telemetry.actionErrorsSuffix', {
+                                  errors: act.errors,
+                                })
+                              : ''}
                           </span>
                         </button>
                       ))}
@@ -3934,11 +4120,13 @@ export function WorkspaceView({
                   }}
                 >
                   <div>
-                    <div className="mb-2 text-xs font-semibold">宿主分布</div>
+                    <div className="mb-2 text-xs font-semibold">
+                      {t('workspaceView.telemetry.byHostTitle')}
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
                       {byHost.length === 0 ? (
                         <span className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-                          暂无数据
+                          {t('workspaceView.telemetry.noData')}
                         </span>
                       ) : (
                         byHost.map((h) => (
@@ -3951,7 +4139,9 @@ export function WorkspaceView({
                             }}
                           >
                             {h.name}: {h.count}
-                            {h.errors ? ` (失败 ${h.errors})` : ''}
+                            {h.errors
+                              ? t('workspaceView.telemetry.hostErrorsSuffix', { errors: h.errors })
+                              : ''}
                           </span>
                         ))
                       )}
@@ -3965,7 +4155,7 @@ export function WorkspaceView({
                           className="h-3.5 w-3.5"
                           style={{ color: 'var(--askify-negative)' }}
                         />
-                        <span>高频错误码</span>
+                        <span>{t('workspaceView.telemetry.topErrorsTitle')}</span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {byError.map((er) => (
@@ -3987,7 +4177,7 @@ export function WorkspaceView({
                   {zeroHitDirs.length > 0 && (
                     <div>
                       <div className="mb-2 text-xs font-semibold">
-                        Spec 零命中目录（建议补齐规范）
+                        {t('workspaceView.telemetry.zeroHitDirsTitle')}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {zeroHitDirs.map((dir) => (
@@ -4018,12 +4208,15 @@ export function WorkspaceView({
                   style={{ borderColor: 'var(--askify-border)' }}
                 >
                   <div className="text-xs font-semibold">
-                    脱敏调用事件下钻{' '}
+                    {t('workspaceView.telemetry.eventsTitle')}{' '}
                     <span
                       className="font-mono-tabular font-normal"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      (展示 {events.length} / 匹配 {eventsTotal})
+                      {t('workspaceView.telemetry.eventsCountSummary', {
+                        shown: events.length,
+                        total: eventsTotal,
+                      })}
                     </span>
                   </div>
 
@@ -4048,13 +4241,13 @@ export function WorkspaceView({
                         checked={eventOnlyFail}
                         onChange={(e) => setEventOnlyFail(e.target.checked)}
                       />
-                      <span>仅看失败</span>
+                      <span>{t('workspaceView.telemetry.onlyFailLabel')}</span>
                     </label>
                     <input
                       type="search"
                       value={eventQuery}
                       onChange={(e) => setEventQuery(e.target.value)}
-                      placeholder="搜索任务/宿主/错误码…"
+                      placeholder={t('workspaceView.telemetry.searchEventsPlaceholder')}
                       className="h-7 w-44 rounded-md border px-2 text-xs outline-none"
                       style={{
                         borderColor: 'var(--askify-control)',
@@ -4071,14 +4264,14 @@ export function WorkspaceView({
                       className="py-8 text-center text-xs"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      加载事件流…
+                      {t('workspaceView.telemetry.loadingEvents')}
                     </div>
                   ) : events.length === 0 ? (
                     <div
                       className="py-8 text-center text-xs"
                       style={{ color: 'var(--askify-muted)' }}
                     >
-                      暂无匹配的调用事件
+                      {t('workspaceView.telemetry.noMatchingEvents')}
                     </div>
                   ) : (
                     events.map((ev) => (
@@ -4161,7 +4354,7 @@ export function WorkspaceView({
           <aside
             role="dialog"
             aria-modal="true"
-            aria-label="文档预览抽屉"
+            aria-label={t('workspaceView.drawer.ariaLabel')}
             className={`relative z-10 flex h-screen min-h-0 flex-col transition-[width] duration-150 ${
               drawerFullscreen ? 'w-screen border-0 shadow-none' : 'border-l shadow-2xl'
             }`}
@@ -4204,7 +4397,7 @@ export function WorkspaceView({
                         color: statusBadgeColors(drawerCtx.task.status).fg,
                       }}
                     >
-                      {TASK_STATUS_LABEL[drawerCtx.task.status] ?? drawerCtx.task.status}
+                      {getTaskStatusLabel(drawerCtx.task.status)}
                     </span>
                   )}
                   {drawerCtx.task?.external_id && (
@@ -4224,7 +4417,11 @@ export function WorkspaceView({
                         color: 'var(--askify-muted)',
                       }}
                     >
-                      已归档 {drawerCtx.task.archive_month || ''}
+                      {drawerCtx.task.archive_month
+                        ? t('workspaceView.drawer.archivedBadge', {
+                            month: drawerCtx.task.archive_month,
+                          })
+                        : t('workspaceView.drawer.archivedBadgePlain')}
                     </span>
                   )}
                   <h2
@@ -4235,7 +4432,9 @@ export function WorkspaceView({
                       ? drawerCtx.task.title
                       : (drawerCtx.title ??
                         activeDoc?.title ??
-                        (drawerCtx.kind === 'roadmap' ? '路线图文档预览' : 'Spec 文档预览'))}
+                        (drawerCtx.kind === 'roadmap'
+                          ? t('workspaceView.drawer.roadmapDocPreview')
+                          : t('workspaceView.drawer.specDocPreview')))}
                   </h2>
                 </div>
 
@@ -4249,17 +4448,41 @@ export function WorkspaceView({
                     </span>
                   )}
                   {activeDoc && <span>{formatBytesCompact(activeDoc.size_bytes)}</span>}
-                  {drawerCtx.task?.author && <span>创建者 @{drawerCtx.task.author}</span>}
-                  {drawerCtx.task?.assignee && <span>负责人 @{drawerCtx.task.assignee}</span>}
-                  {drawerCtx.task?.milestone && <span>里程碑 {drawerCtx.task.milestone}</span>}
+                  {drawerCtx.task?.author && (
+                    <span>
+                      {t('workspaceView.drawer.author', { author: drawerCtx.task.author })}
+                    </span>
+                  )}
+                  {drawerCtx.task?.assignee && (
+                    <span>
+                      {t('workspaceView.drawer.assignee', { assignee: drawerCtx.task.assignee })}
+                    </span>
+                  )}
+                  {drawerCtx.task?.milestone && (
+                    <span>
+                      {t('workspaceView.drawer.milestone', { milestone: drawerCtx.task.milestone })}
+                    </span>
+                  )}
                   {drawerCtx.task?.created_at && (
-                    <span>创建 {formatTaskTimestamp(drawerCtx.task.created_at)}</span>
+                    <span>
+                      {t('workspaceView.drawer.created', {
+                        time: formatTaskTimestamp(drawerCtx.task.created_at),
+                      })}
+                    </span>
                   )}
                   {drawerCtx.task?.updated_at && (
-                    <span>更新 {formatTaskTimestamp(drawerCtx.task.updated_at)}</span>
+                    <span>
+                      {t('workspaceView.drawer.updated', {
+                        time: formatTaskTimestamp(drawerCtx.task.updated_at),
+                      })}
+                    </span>
                   )}
                   {drawerCtx.task?.completed_at && (
-                    <span>完成 {formatTaskTimestamp(drawerCtx.task.completed_at)}</span>
+                    <span>
+                      {t('workspaceView.drawer.completed', {
+                        time: formatTaskTimestamp(drawerCtx.task.completed_at),
+                      })}
+                    </span>
                   )}
                 </div>
 
@@ -4291,8 +4514,10 @@ export function WorkspaceView({
                     onClick={() => void handleRefreshDrawerTask()}
                     title={
                       drawerCtx.task.external_id
-                        ? `单独强制刷新工单 ${drawerCtx.task.external_id} 的最新状态、正文与评论`
-                        : '刷新本地工作区任务内容'
+                        ? t('workspaceView.drawer.refreshExternalTitle', {
+                            id: drawerCtx.task.external_id,
+                          })
+                        : t('workspaceView.drawer.refreshLocalTitle')
                     }
                     className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors hover:opacity-90 disabled:opacity-50"
                     style={{
@@ -4310,10 +4535,10 @@ export function WorkspaceView({
                     />
                     <span className="hidden sm:inline">
                       {refreshingDrawerTask
-                        ? '刷新中…'
+                        ? t('workspaceView.drawer.refreshing')
                         : drawerCtx.task.external_id
-                          ? '刷新此工单'
-                          : '刷新'}
+                          ? t('workspaceView.drawer.refreshThisIssue')
+                          : t('common.refresh')}
                     </span>
                   </button>
                 )}
@@ -4321,7 +4546,11 @@ export function WorkspaceView({
                 <button
                   type="button"
                   onClick={() => setDrawerFullscreen((v) => !v)}
-                  title={drawerFullscreen ? '退出全屏，恢复半屏抽屉 (Esc)' : '铺满整个屏幕阅读'}
+                  title={
+                    drawerFullscreen
+                      ? t('workspaceView.drawer.exitFullscreenTitle')
+                      : t('workspaceView.drawer.enterFullscreenTitle')
+                  }
                   className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors"
                   style={{
                     borderColor: drawerFullscreen
@@ -4339,13 +4568,17 @@ export function WorkspaceView({
                   ) : (
                     <Maximize2 className="h-3.5 w-3.5" />
                   )}
-                  <span className="hidden sm:inline">{drawerFullscreen ? '退出全屏' : '全屏'}</span>
+                  <span className="hidden sm:inline">
+                    {drawerFullscreen
+                      ? t('workspaceView.drawer.exitFullscreen')
+                      : t('workspaceView.drawer.fullscreen')}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={closeDrawer}
-                  title="关闭抽屉"
-                  aria-label="关闭文档抽屉"
+                  title={t('workspaceView.drawer.closeTitle')}
+                  aria-label={t('workspaceView.drawer.closeAria')}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
                   style={{
                     borderColor: 'var(--askify-control)',
@@ -4384,14 +4617,17 @@ export function WorkspaceView({
                           }
                         : prev,
                     )
-                    emitToast(`已更新任务 ${updatedTask.id}`, 'positive')
+                    emitToast(
+                      t('workspaceView.toast.taskUpdated', { id: updatedTask.id }),
+                      'positive',
+                    )
                     void onRefreshWorkspaces()
                     if (selectedWsId) {
                       void loadOverview(true)
                     }
                   }}
                   onTaskDeleted={() => {
-                    emitToast('已删除内置任务', 'info')
+                    emitToast(t('workspaceView.toast.taskDeleted'), 'info')
                     closeDrawer()
                     void onRefreshWorkspaces()
                     if (selectedWsId) {
@@ -4418,7 +4654,7 @@ export function WorkspaceView({
                       content,
                       size_bytes: content.length,
                     })
-                    emitToast(`已保存文档 ${docName}`, 'positive')
+                    emitToast(t('workspaceView.toast.docSaved', { name: docName }), 'positive')
                     if (selectedWsId) {
                       void loadOverview(true)
                     }
@@ -4438,7 +4674,7 @@ export function WorkspaceView({
                       }
                     })
                     setActiveDoc(null)
-                    emitToast(`已删除文档 ${docName}`, 'info')
+                    emitToast(t('workspaceView.toast.docDeleted', { name: docName }), 'info')
                     if (selectedWsId) {
                       void loadOverview(true)
                     }
@@ -4487,7 +4723,7 @@ export function WorkspaceView({
               {drawerCtx.task?.description && drawerCtx.docPaths.length === 0 ? (
                 <div className="space-y-3">
                   <div className="text-xs font-semibold" style={{ color: 'var(--askify-muted)' }}>
-                    任务说明（该任务目录下暂无 Markdown 文档）
+                    {t('workspaceView.drawer.descOnlyHeading')}
                   </div>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--askify-text)' }}>
                     {drawerCtx.task.description}
@@ -4498,7 +4734,7 @@ export function WorkspaceView({
                   className="flex h-40 items-center justify-center text-xs"
                   style={{ color: 'var(--askify-muted)' }}
                 >
-                  正在从 SQLite 加载文档正文…
+                  {t('workspaceView.drawer.loadingDoc')}
                 </div>
               ) : docError ? (
                 <div
@@ -4520,7 +4756,7 @@ export function WorkspaceView({
                 />
               ) : (
                 <div className="py-12 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
-                  该任务暂未同步可预览的 Markdown 文档
+                  {t('workspaceView.drawer.noPreviewableDoc')}
                 </div>
               )}
             </div>
@@ -4548,7 +4784,12 @@ export function WorkspaceView({
                   : workspaceId,
             },
           }))
-          emitToast(taskDetail ? `已创建任务 ${taskDetail.task.id}` : '创建成功', 'positive')
+          emitToast(
+            taskDetail
+              ? t('workspaceView.toast.taskCreated', { id: taskDetail.task.id })
+              : t('workspaceView.toast.createdSuccess'),
+            'positive',
+          )
           void onRefreshWorkspaces()
           void loadOverview(true)
         }}

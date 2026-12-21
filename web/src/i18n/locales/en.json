@@ -777,8 +777,7 @@
     "beforeAfterHeading": "Before / After Compare (Split & Wipe)",
     "loadingCompare": "Loading compare stage…",
     "attachmentsHeading_one": "Attachments ({{count}} asset)",
-    "attachmentsHeading_other": "Attachments ({{count}} assets)",
-    "attachmentsHeading": "Attachments ({{count}} heterogeneous assets)"
+    "attachmentsHeading_other": "Attachments ({{count}} assets)"
   },
   "topBar": {
     "toggleNavTitle": "Cycle sidebar (Rail ↔ Expanded ↔ Hidden)",

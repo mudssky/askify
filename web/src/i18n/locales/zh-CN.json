@@ -777,8 +777,7 @@
     "beforeAfterHeading": "改前 / 改后对比台（支持并排与拖拽卷帘 Wipe）",
     "loadingCompare": "正在加载对比舞台…",
     "attachmentsHeading_one": "附带产物（{{count}} 份异构资源）",
-    "attachmentsHeading_other": "附带产物（{{count}} 份异构资源）",
-    "attachmentsHeading": "附带产物（{{count}} 份异构资源）"
+    "attachmentsHeading_other": "附带产物（{{count}} 份异构资源）"
   },
   "topBar": {
     "toggleNavTitle": "切换侧栏（图标轨 ↔ 完整展开 ↔ 隐藏）",

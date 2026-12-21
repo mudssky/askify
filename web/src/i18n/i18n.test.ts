@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import {
   FALLBACK_LOCALE,
@@ -11,6 +13,18 @@ import en from './locales/en.json'
 import zhCN from './locales/zh-CN.json'
 
 type LocaleTree = Record<string, unknown>
+
+const CJK_RE = /[一-鿿]/
+const EN_LOCALE_CJK_ALLOWLIST = new Set(['common.switchToZh', 'topBar.localeShortZh'])
+
+const RAW_SOURCE_MODULES = import.meta.glob<string>(
+  ['../*.{ts,tsx}', '../components/**/*.{ts,tsx}', '../lib/**/*.{ts,tsx}'],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  },
+)
 
 function flattenKeys(obj: LocaleTree, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}
@@ -59,6 +73,55 @@ describe('i18n resources and runtime', () => {
     }
 
     expect(mismatches).toEqual([])
+  })
+
+  it('prevents CJK leaks in en.json locale values', () => {
+    const enFlat = flattenKeys(en as LocaleTree)
+    const leaked = Object.entries(enFlat)
+      .filter(([key, val]) => !EN_LOCALE_CJK_ALLOWLIST.has(key) && CJK_RE.test(val))
+      .map(([key, val]) => `${key}: ${val}`)
+    expect(leaked).toEqual([])
+  })
+
+  it('forbids hardcoded CJK UI literals in frontend source files (excluding comments)', () => {
+    const entries = Object.entries(RAW_SOURCE_MODULES).filter(
+      ([filePath]) => !filePath.endsWith('.test.ts') && !filePath.endsWith('.test.tsx'),
+    )
+    expect(entries.length).toBeGreaterThan(20)
+
+    const violations: string[] = []
+    for (const [filePath, code] of entries) {
+      if (!CJK_RE.test(code)) {
+        continue
+      }
+      const sf = ts.createSourceFile(
+        filePath,
+        code,
+        ts.ScriptTarget.Latest,
+        true,
+        filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      )
+      const rel = filePath.replace(/^\.\.\//, 'src/')
+      const visit = (node: ts.Node) => {
+        if (
+          ts.isStringLiteral(node) ||
+          ts.isNoSubstitutionTemplateLiteral(node) ||
+          ts.isTemplateHead(node) ||
+          ts.isTemplateMiddle(node) ||
+          ts.isTemplateTail(node) ||
+          ts.isJsxText(node)
+        ) {
+          if (CJK_RE.test(node.text)) {
+            const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1
+            violations.push(`${rel}:${line} -> ${JSON.stringify(node.text.trim())}`)
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(sf)
+    }
+
+    expect(violations).toEqual([])
   })
 
   it('normalizes and resolves locale priority cleanly with en fallback', () => {
