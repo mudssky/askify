@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "v0-workbench",
+  "title": "agent-bench v0.x 审阅与多源工作台演进路线",
+  "description": "沉淀 agent-bench v0.2 已交付基线，规划 v0.3 审阅闭环与路线图可视化、v0.4 生态联动与开源发布，以及 v1.0 远期团队协作方向。",
+  "status": "active",
+  "scope": null,
+  "naming": "version",
+  "checkpoint_policy": "milestone",
+  "createdAt": "2026-12-21",
+  "external_ref": null,
+  "milestones": [
+    {
+      "id": "v0-2-baseline",
+      "title": "v0.2 已交付基线：桌面弹窗、多源任务看板与统一 Ask 升级",
+      "target_version": "v0.2.0",
+      "acceptance": "已完成并上线运行，作为只读历史基线里程碑供路线图回顾",
+      "checkpoint": "none",
+      "external_ref": null,
+      "tasks": [
+        "12-20-desktop-popup-notify-and-agent-loop",
+        "12-20-desktop-lightweight-popup-and-spa-cache",
+        "12-20-desktop-multi-device-popup-routing",
+        "12-20-desktop-appearance-anti-flash-and-memory",
+        "12-20-workspace-live-tracking",
+        "12-20-task-board-multi-source-gitlab-and-filters",
+        "12-21-server-user-preferences-and-device-overrides",
+        "12-21-rich-ask-multi-step-and-json-input"
+      ]
+    },
+    {
+      "id": "v0-3-review-and-roadmap",
+      "title": "v0.3 审阅闭环与路线图可视化（第一梯队）",
+      "target_version": "v0.3.0",
+      "acceptance": "工作区路线图页签可用、统一 Artifact 产物中心支持分类检索与溯源跳转、截图画框批注支持结构化坐标回传 Agent",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
+        "12-21-roadmap-view-and-fernflow-adaptation",
+        "12-21-unified-artifact-library",
+        "12-21-image-annotation-boxes"
+      ]
+    },
+    {
+      "id": "v0-4-ecosystem-and-launch",
+      "title": "v0.4 生态联动、通知扩展与开源发布（第二梯队）",
+      "target_version": "v0.4.0",
+      "acceptance": "完成 Webhook/Windows 通知扩展、Orca 面板接入、情绪正反馈评估与 macOS 真机验收，具备公开开源发布条件",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
+        "12-20-webhook-and-windows-notification-hub",
+        "12-21-orca-sidebar-panel-plugin",
+        "12-21-praise-coach-emotional-feedback",
+        "12-21-macos-verification-and-oss-launch"
+      ]
+    },
+    {
+      "id": "v1-0-team-collab",
+      "title": "v1.0 远期团队协作演进（待评估）",
+      "target_version": "v1.0.0",
+      "acceptance": "在不影响单人零配置开箱体验前提下，按需评估多人团队协作与组织级数据洞察",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
+        "12-21-multi-user-team-mode"
+      ]
+    }
+  ]
+}

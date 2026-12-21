@@ -1,0 +1,1691 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sheet">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agent-bench · 原型 L：工作区路线图（Roadmap）三方案交互对比</title>
+  <style>
+    :root {
+      --ab-font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --ab-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    :root,
+    html[data-theme="sheet"] {
+      --ab-ground: #f3f6f8;
+      --ab-surface: #ffffff;
+      --ab-raised: #f7f9fb;
+      --ab-active: #e8eef2;
+      --ab-canvas-well: #f4f6f8;
+      --ab-border: #e3e8ec;
+      --ab-rule: #eef1f4;
+      --ab-control: #cdd4db;
+      --ab-text: #131518;
+      --ab-muted: #5a626b;
+      --ab-accent: #1b6c80;
+      --ab-accent-fg: #ffffff;
+      --ab-accent-soft: #e6f2f5;
+      --ab-secondary: #2f70bb;
+      --ab-positive: #1e7b4f;
+      --ab-positive-bg: #e3f7ec;
+      --ab-warning: #92400e;
+      --ab-warning-bg: #fef6e4;
+      --ab-negative: #c4242a;
+      --ab-negative-bg: #fdecec;
+    }
+
+    html[data-theme="sepia"] {
+      --ab-ground: #f1ece2;
+      --ab-surface: #fdfbf6;
+      --ab-raised: #f6f2e9;
+      --ab-active: #e9e2d3;
+      --ab-canvas-well: #f3eee3;
+      --ab-border: #e2dacb;
+      --ab-rule: #ede6d9;
+      --ab-control: #cfc5b4;
+      --ab-text: #262018;
+      --ab-muted: #706556;
+      --ab-accent: #1f6f54;
+      --ab-accent-fg: #fdfbf6;
+      --ab-accent-soft: #e3f1eb;
+      --ab-secondary: #2f70bb;
+      --ab-positive: #1f6f54;
+      --ab-positive-bg: #e3f1eb;
+      --ab-warning: #9a5514;
+      --ab-warning-bg: #fbf0e1;
+      --ab-negative: #b42d2d;
+      --ab-negative-bg: #fceaea;
+    }
+
+    html[data-theme="darkroom"] {
+      --ab-ground: #0e1013;
+      --ab-surface: #15181d;
+      --ab-raised: #1b1f26;
+      --ab-active: #242a33;
+      --ab-canvas-well: #0a0c0f;
+      --ab-border: rgba(255, 255, 255, 0.09);
+      --ab-rule: rgba(255, 255, 255, 0.06);
+      --ab-control: rgba(255, 255, 255, 0.16);
+      --ab-text: #eef1f5;
+      --ab-muted: #8a94a3;
+      --ab-accent: #34d399;
+      --ab-accent-fg: #062117;
+      --ab-accent-soft: rgba(52, 211, 153, 0.14);
+      --ab-secondary: #60a5fa;
+      --ab-positive: #34d399;
+      --ab-positive-bg: rgba(52, 211, 153, 0.14);
+      --ab-warning: #f59e0b;
+      --ab-warning-bg: rgba(245, 158, 11, 0.14);
+      --ab-negative: #f87171;
+      --ab-negative-bg: rgba(248, 113, 113, 0.15);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--ab-ground);
+      color: var(--ab-text);
+      font-family: var(--ab-font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--ab-font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* 顶栏：模拟 agent-bench WorkspaceView 顶部 + 原型切换条 */
+    .topbar {
+      background: var(--ab-surface);
+      border-bottom: 1px solid var(--ab-border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--ab-text);
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 99px;
+      background: var(--ab-accent);
+    }
+
+    .subtabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--ab-raised);
+      border: 1px solid var(--ab-border);
+      border-radius: 8px;
+      padding: 2px;
+    }
+
+    .subtab {
+      border: 0;
+      background: transparent;
+      color: var(--ab-muted);
+      font-size: 12.5px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: inherit;
+    }
+
+    .subtab:hover { color: var(--ab-text); }
+    .subtab.active {
+      background: var(--ab-surface);
+      color: var(--ab-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .subtab-count {
+      font-size: 11px;
+      padding: 0 5px;
+      border-radius: 99px;
+      background: var(--ab-active);
+      color: var(--ab-muted);
+    }
+
+    .subtab.active .subtab-count {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+    }
+
+    .right-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .theme-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--ab-raised);
+      border: 1px solid var(--ab-border);
+      border-radius: 99px;
+      padding: 2px;
+    }
+
+    .theme-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ab-muted);
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 99px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .theme-btn.active {
+      background: var(--ab-accent);
+      color: var(--ab-accent-fg);
+      font-weight: 600;
+    }
+
+    /* 原型方案切换条 + 过滤栏 */
+    .control-bar {
+      background: var(--ab-raised);
+      border-bottom: 1px solid var(--ab-border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .layout-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+
+    .layout-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ab-muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .layout-btn:hover { color: var(--ab-text); background: var(--ab-raised); }
+    .layout-btn.active {
+      background: var(--ab-accent);
+      color: var(--ab-accent-fg);
+      font-weight: 600;
+    }
+
+    .kbd {
+      font-family: var(--ab-font-mono);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      opacity: 0.72;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .chip {
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      color: var(--ab-muted);
+      border-radius: 99px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .chip:hover { color: var(--ab-text); border-color: var(--ab-control); }
+    .chip.active {
+      background: var(--ab-accent-soft);
+      border-color: var(--ab-accent);
+      color: var(--ab-accent);
+      font-weight: 600;
+    }
+
+    .search-input {
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      color: var(--ab-text);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      width: 210px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .search-input:focus { border-color: var(--ab-accent); }
+
+    /* 方案简评提示条 */
+    .compare-banner {
+      background: var(--ab-surface);
+      border-bottom: 1px solid var(--ab-rule);
+      padding: 7px 18px;
+      font-size: 12px;
+      color: var(--ab-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .compare-banner strong { color: var(--ab-text); }
+
+    /* 主内容区 */
+    .stage {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .scroll-stage {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px 40px;
+    }
+
+    /* 通用徽章与进度条 */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 99px;
+      white-space: nowrap;
+      line-height: 1.4;
+    }
+
+    .badge-version {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+      font-family: var(--ab-font-mono);
+    }
+
+    .badge-source-ff {
+      background: var(--ab-positive-bg);
+      color: var(--ab-positive);
+    }
+
+    .badge-source-gl {
+      background: rgba(234, 88, 12, 0.12);
+      color: #c2410c;
+    }
+
+    html[data-theme="darkroom"] .badge-source-gl {
+      background: rgba(251, 146, 60, 0.16);
+      color: #fb923c;
+    }
+
+    .badge-gate {
+      background: var(--ab-warning-bg);
+      color: var(--ab-warning);
+    }
+
+    .badge-done {
+      background: var(--ab-positive-bg);
+      color: var(--ab-positive);
+    }
+
+    .badge-progress {
+      background: var(--ab-accent-soft);
+      color: var(--ab-accent);
+    }
+
+    .badge-muted {
+      background: var(--ab-active);
+      color: var(--ab-muted);
+    }
+
+    .badge-p1 {
+      background: var(--ab-negative-bg);
+      color: var(--ab-negative);
+      font-family: var(--ab-font-mono);
+    }
+
+    .badge-p2 {
+      background: var(--ab-warning-bg);
+      color: var(--ab-warning);
+      font-family: var(--ab-font-mono);
+    }
+
+    .badge-p3 {
+      background: var(--ab-active);
+      color: var(--ab-muted);
+      font-family: var(--ab-font-mono);
+    }
+
+    .progress-track {
+      height: 6px;
+      border-radius: 99px;
+      background: var(--ab-active);
+      overflow: hidden;
+      flex: 1;
+      min-width: 72px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--ab-accent);
+      transition: width 0.2s ease;
+    }
+
+    .progress-fill.done { background: var(--ab-positive); }
+
+    /* ============================================================
+       方案 A：纵向里程碑时间线 / 手风琴卡片
+       ============================================================ */
+    .layout-a-wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .roadmap-section-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ab-border);
+      margin-bottom: 14px;
+    }
+
+    .roadmap-title {
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .roadmap-desc {
+      font-size: 12.5px;
+      color: var(--ab-muted);
+      margin-top: 3px;
+    }
+
+    .timeline-list {
+      position: relative;
+      padding-left: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .timeline-list::before {
+      content: "";
+      position: absolute;
+      left: 8px;
+      top: 16px;
+      bottom: 16px;
+      width: 2px;
+      background: var(--ab-border);
+    }
+
+    .ms-card {
+      position: relative;
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .ms-card.highlight {
+      border-color: var(--ab-accent);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    }
+
+    .timeline-node {
+      position: absolute;
+      left: -24px;
+      top: 18px;
+      width: 14px;
+      height: 14px;
+      border-radius: 99px;
+      border: 2.5px solid var(--ab-accent);
+      background: var(--ab-surface);
+      z-index: 2;
+    }
+
+    .timeline-node.done {
+      background: var(--ab-positive);
+      border-color: var(--ab-positive);
+    }
+
+    .timeline-node.future {
+      border-color: var(--ab-control);
+    }
+
+    .ms-header {
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .ms-header:hover { background: var(--ab-raised); }
+
+    .ms-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .ms-title {
+      font-weight: 650;
+      font-size: 14px;
+    }
+
+    .ms-header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .ms-body {
+      border-top: 1px solid var(--ab-rule);
+      padding: 12px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ms-note-box {
+      background: var(--ab-raised);
+      border: 1px solid var(--ab-rule);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: var(--ab-muted);
+    }
+
+    .ms-note-box strong { color: var(--ab-text); }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--ab-rule);
+      background: var(--ab-surface);
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .task-row:hover {
+      border-color: var(--ab-accent);
+      background: var(--ab-raised);
+    }
+
+    .task-row-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+
+    .status-dot.completed { background: var(--ab-positive); }
+    .status-dot.in_progress { background: var(--ab-accent); }
+    .status-dot.planning { background: var(--ab-control); }
+    .status-dot.blocked { background: var(--ab-negative); }
+
+    .task-title-text {
+      font-size: 13px;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .task-row-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+      color: var(--ab-muted);
+    }
+
+    /* ============================================================
+       方案 B：横向多列里程碑看板
+       ============================================================ */
+    .layout-b-wrap {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .roadmap-pill-bar {
+      padding: 10px 18px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .board-scroller {
+      flex: 1;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 14px 18px 18px;
+      display: flex;
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .board-col {
+      width: 340px;
+      min-width: 340px;
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .board-col.highlight {
+      border-color: var(--ab-accent);
+    }
+
+    .board-col-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--ab-rule);
+      background: var(--ab-raised);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .board-col-cards {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .board-card {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 9px;
+      padding: 10px 11px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.12s ease, transform 0.12s ease;
+    }
+
+    .board-card:hover {
+      border-color: var(--ab-accent);
+      transform: translateY(-1px);
+    }
+
+    .board-card-title {
+      font-size: 13px;
+      font-weight: 550;
+      line-height: 1.4;
+    }
+
+    .board-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--ab-muted);
+    }
+
+    /* ============================================================
+       方案 C：左栏大纲 + 右栏工作台（Split View）
+       ============================================================ */
+    .layout-c-wrap {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      overflow: hidden;
+      height: 100%;
+    }
+
+    @media (max-width: 820px) {
+      .layout-c-wrap {
+        grid-template-columns: 1fr;
+        grid-template-rows: 220px 1fr;
+      }
+    }
+
+    .split-rail {
+      background: var(--ab-surface);
+      border-right: 1px solid var(--ab-border);
+      overflow-y: auto;
+      padding: 12px 10px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .rail-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ab-muted);
+      padding: 0 8px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .rail-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ab-text);
+      border-radius: 9px;
+      padding: 9px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: inherit;
+      margin-bottom: 4px;
+    }
+
+    .rail-item:hover { background: var(--ab-raised); }
+    .rail-item.active {
+      background: var(--ab-accent-soft);
+      border-color: var(--ab-accent);
+    }
+
+    .rail-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .rail-item-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .split-detail {
+      overflow-y: auto;
+      padding: 18px 24px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .detail-hero {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .detail-hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .detail-hero-title {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .detail-metrics {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--ab-muted);
+    }
+
+    .detail-section {
+      background: var(--ab-surface);
+      border: 1px solid var(--ab-border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .detail-section-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ab-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .md-bullets {
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--ab-text);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .plan-strip {
+      background: var(--ab-raised);
+      border: 1px dashed var(--ab-control);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12px;
+      color: var(--ab-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* 右侧滑出 TaskDetail 抽屉 */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.28);
+      z-index: 40;
+      display: none;
+    }
+
+    .drawer-backdrop.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(460px, 92vw);
+      background: var(--ab-surface);
+      border-left: 1px solid var(--ab-border);
+      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.14);
+      z-index: 50;
+      transform: translateX(100%);
+      transition: transform 0.2s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--ab-border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .drawer-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--ab-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--ab-raised);
+    }
+
+    .btn {
+      border: 1px solid var(--ab-border);
+      background: var(--ab-surface);
+      color: var(--ab-text);
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .btn:hover { background: var(--ab-active); }
+    .btn-primary {
+      background: var(--ab-accent);
+      border-color: var(--ab-accent);
+      color: var(--ab-accent-fg);
+      font-weight: 600;
+    }
+    .btn-primary:hover { opacity: 0.92; background: var(--ab-accent); }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 92px 1fr;
+      gap: 8px 10px;
+      font-size: 12.5px;
+    }
+
+    .kv-label { color: var(--ab-muted); }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--ab-text);
+      color: var(--ab-surface);
+      padding: 8px 14px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 80;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .empty-state {
+      padding: 42px 18px;
+      text-align: center;
+      color: var(--ab-muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 顶部 WorkspaceView 模拟栏 -->
+  <header class="topbar">
+    <div class="brand-group">
+      <span class="brand-pill">
+        <span class="brand-dot"></span>
+        <span>工作区 · agent-bench</span>
+      </span>
+      <nav class="subtabs" aria-label="工作区子页签">
+        <button class="subtab" onclick="showToast('点击将切回「任务」看板子页签')">任务 <span class="subtab-count mono">22</span></button>
+        <button class="subtab active">路线图 <span class="subtab-count mono" id="roadmap-tab-count">2</span></button>
+        <button class="subtab" onclick="showToast('点击将切回「规范」子页签')">规范 <span class="subtab-count mono">6</span></button>
+        <button class="subtab" onclick="showToast('点击将切回「动态」子页签')">动态 <span class="subtab-count mono">19</span></button>
+      </nav>
+    </div>
+
+    <div class="right-controls">
+      <div class="theme-group" title="切换 agent-bench 内置皮肤">
+        <button class="theme-btn active" data-theme-btn="sheet" onclick="setTheme('sheet')">工作纸</button>
+        <button class="theme-btn" data-theme-btn="sepia" onclick="setTheme('sepia')">暖纸</button>
+        <button class="theme-btn" data-theme-btn="darkroom" onclick="setTheme('darkroom')">暗房</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 布局对比切换 + 多源筛选栏 -->
+  <section class="control-bar">
+    <div class="layout-switcher" role="tablist" aria-label="布局候选方案">
+      <button class="layout-btn active" data-layout="A" onclick="setLayout('A')">
+        方案 A · 纵向时间线 <span class="kbd">1</span>
+      </button>
+      <button class="layout-btn" data-layout="B" onclick="setLayout('B')">
+        方案 B · 横向多列看板 <span class="kbd">2</span>
+      </button>
+      <button class="layout-btn" data-layout="C" onclick="setLayout('C')">
+        方案 C · 左栏大纲 + 右栏工作台 <span class="kbd">3</span>
+      </button>
+    </div>
+
+    <div class="filter-group">
+      <div class="chip-group">
+        <button class="chip active" data-source="all" onclick="setSource('all')">全部来源</button>
+        <button class="chip" data-source="fernflow" onclick="setSource('fernflow')">FernFlow 本地</button>
+        <button class="chip" data-source="gitlab" onclick="setSource('gitlab')">GitLab 自动投影</button>
+      </div>
+      <button class="chip active" id="toggle-completed-btn" onclick="toggleCompleted()">含已交付基线</button>
+      <input class="search-input" id="search-input" type="search" placeholder="筛选里程碑 / 任务 / #Issue..." oninput="setQuery(this.value)" />
+    </div>
+  </section>
+
+  <!-- 当前方案特点提示 -->
+  <div class="compare-banner">
+    <div id="layout-hint"></div>
+    <div class="mono" style="font-size:11.5px;">快捷键：1/2/3 切换方案 · 点击任意任务打开详情抽屉 · Esc 关闭抽屉</div>
+  </div>
+
+  <!-- 主视口 -->
+  <main class="stage" id="stage"></main>
+</div>
+
+<!-- TaskDetail 复用抽屉 -->
+<div class="drawer-backdrop" id="drawer-backdrop" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div style="min-width:0;">
+      <div id="drawer-badges" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;"></div>
+      <h2 id="drawer-title" style="font-size:15px;font-weight:700;line-height:1.4;"></h2>
+    </div>
+    <button class="btn" onclick="closeDrawer()" style="padding:4px 9px;">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot">
+    <button class="btn" id="drawer-ext-btn" onclick="openExternalRef()">打开外部 Issue ↗</button>
+    <button class="btn btn-primary" onclick="jumpToTaskTab()">在任务看板中定位 →</button>
+  </div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // 数据直接取自 agent-bench 真实创建的 .fernflow/roadmaps/v0-workbench/ + 一组模拟 GitLab Milestone 自动投影
+  const ROADMAPS = [
+    {
+      id: "v0-workbench",
+      title: "agent-bench v0.x 审阅与多源工作台演进路线",
+      source: "fernflow",
+      sourceLabel: "FernFlow 本地",
+      naming: "version",
+      checkpointPolicy: "milestone",
+      description: "沉淀 v0.2 已交付基线，推进 v0.3 审阅闭环与路线图可视化、v0.4 生态联动与开源发布，以及 v1.0 远期团队协作评估。",
+      milestones: [
+        {
+          id: "v0-2-baseline",
+          version: "v0.2.0",
+          title: "v0.2 已交付基线：桌面弹窗、多源任务看板与统一 Ask 升级",
+          status: "completed",
+          checkpoint: "none",
+          acceptance: "已完成并上线运行，作为只读历史基线里程碑供路线图回顾",
+          mdNotes: [
+            "桌面端与多设备协作：独立轻量弹窗入口、防白屏低内存策略、多设备互斥弹窗与离席静默。",
+            "多源任务底座：统一 TaskProvider 抽象、FernFlow 本地实时跟踪、GitLab / Gitea / GitHub 只读聚合与多维时间筛选。",
+            "统一 Ask 与偏好同步：浮窗连问、逐题 Note 附件、异步超时瞬时暂停、异构富媒体预览与跨端偏好持久化。"
+          ],
+          tasks: [
+            { dir: "12-21-rich-ask-multi-step-and-json-input", title: "统一 Ask 入口升级：浮窗连问、Note 批注、超时自动放行、富媒体对比与 JSON 契约", status: "completed", priority: "P1", archived: true, dependsOn: [], summary: "已完成并部署。支持多题连问、Ctrl+V 贴图备注、服务端异步倒计时暂停与自适应居中弹窗。" },
+            { dir: "12-21-server-user-preferences-and-device-overrides", title: "用户偏好服务端持久化与按 user_id 隔离（浏览器/多桌面端同步 + 本机覆盖层）", status: "completed", priority: "P2", archived: true, dependsOn: [], summary: "外观、音量、提示音与快捷键跨端同步，本机保留静音覆盖层与防闪烁缓存。" },
+            { dir: "12-20-task-board-multi-source-gitlab-and-filters", title: "任务看板多源接入与多维筛选：统一任务源抽象、GitLab Issue 接入与时间筛选", status: "completed", priority: "P1", archived: true, dependsOn: [], summary: "统一 TaskProvider 抽象，支持 FernFlow + GitLab/Gitea/GitHub 只读同步与多选/时间窗筛选。" },
+            { dir: "12-20-workspace-live-tracking", title: "工作区任务状态与归档实时跟踪", status: "completed", priority: "P1", archived: true, dependsOn: [], summary: "本地工作区变更实时同步与归档状态追踪。" },
+            { dir: "12-20-desktop-appearance-anti-flash-and-memory", title: "桌面与外观体验增强：字体设置、WebView 防白屏与后台内存治理", status: "completed", priority: "P2", archived: true, dependsOn: [], summary: "三套皮肤 Token 统一、原生底色同步防白屏、后台可选 WebView 释放。" },
+            { dir: "12-20-desktop-multi-device-popup-routing", title: "多桌面端互斥弹窗与隐私护栏：活跃设备接管、在线设备列表与离席静默", status: "completed", priority: "P1", archived: true, dependsOn: [], summary: "活跃设备自动接管弹窗路由，避免多端轰炸与离席锁屏泄漏。" },
+            { dir: "12-20-desktop-lightweight-popup-and-spa-cache", title: "前端与桌面加载性能优化：轻量弹窗独立入口与 SPA 三层缓存", status: "completed", priority: "P2", archived: true, dependsOn: ["12-20-desktop-popup-notify-and-agent-loop"], summary: "弹窗独立极速入口（~25KB），避免重负载主 SPA 首屏阻塞。" },
+            { dir: "12-20-desktop-popup-notify-and-agent-loop", title: "V2.1 桌面弹窗通知、非阻塞消息与 Agent 回执协作规范", status: "completed", priority: "P1", archived: true, dependsOn: [], summary: "建立桌面置顶弹窗与 Agent 回执闭环基础。" }
+          ]
+        },
+        {
+          id: "v0-3-review-and-roadmap",
+          version: "v0.3.0",
+          title: "v0.3 审阅闭环与路线图可视化（第一梯队）",
+          status: "in_progress",
+          checkpoint: "review",
+          highlight: true,
+          acceptance: "工作区路线图页签可用、统一 Artifact 产物中心支持分类检索与溯源跳转、截图画框批注支持结构化坐标回传 Agent",
+          planHint: "Batch 1 可并行 3 项 → 里程碑收口进入人工 Checkpoint 验收",
+          mdNotes: [
+            "先做路线图适配：消费 FernFlow roadmap-v1 并将外部 Milestone 自动投影进来，原型评审后再落代码。",
+            "再补统一产物中心：沉淀 Ask/Push/Note 里的图片、HTML 原型、Markdown 与视频，支持分类筛选与一键跳回原提问。",
+            "收口图片画框批注：在灯箱中直接拖框标号 1/2/3，回传结构化归一化坐标与合成标注图。"
+          ],
+          tasks: [
+            { dir: "12-21-roadmap-view-and-fernflow-adaptation", title: "工作区路线图（Roadmap）视图适配：本地 FernFlow Roadmap 与外部 Milestone 自动聚合", status: "in_progress", priority: "P1", archived: false, dependsOn: [], summary: "当前原型评审中：WorkspaceView 新增「路线图」子页签，解析本地 roadmaps/ 并自动投影外部 Milestone。" },
+            { dir: "12-21-unified-artifact-library", title: "统一 Artifact 产物管理中心：分类浏览、全文检索、跨条目复用与溯源跳转", status: "planning", priority: "P1", archived: false, dependsOn: ["12-21-rich-ask-multi-step-and-json-input"], summary: "统一沉淀所有富媒体产物，支持类型/仓库/时间筛选、跨条目并排对比与一键回跳原 Ask 提问。" },
+            { dir: "12-21-image-annotation-boxes", title: "图片与截图画框批注：拖拽框选、序号标注与结构化坐标回传 Agent", status: "planning", priority: "P1", archived: false, dependsOn: [], summary: "在截图与灯箱里拖拽画框 1/2/3 并写批注，同时给 Agent 回传精确坐标 JSON 与标注合成图。" }
+          ]
+        },
+        {
+          id: "v0-4-ecosystem-and-launch",
+          version: "v0.4.0",
+          title: "v0.4 生态联动、通知扩展与开源发布（第二梯队）",
+          status: "planning",
+          checkpoint: "review",
+          acceptance: "完成 Webhook/Windows 通知扩展、Orca 面板接入、情绪正反馈评估与 macOS 真机验收，具备公开开源发布条件",
+          planHint: "依赖 v0.3 稳定后启动 → 发布前执行 macOS 真机 + 开源卫生验收",
+          mdNotes: [
+            "外部入口与通知：Webhook / Windows 系统通知接管，以及基于 Orca worker-panel 的侧边栏轻插件。",
+            "情绪正反馈：程序员夸夸师仍需斟酌克制边界与触发频率，排在核心生产力功能之后评估。",
+            "公开开源发布：完成 macOS 真机打包验收、隐私卫生核查与文档收尾。"
+          ],
+          tasks: [
+            { dir: "12-20-webhook-and-windows-notification-hub", title: "通知中枢扩展：Webhook 接入与 Windows 系统通知接管", status: "planning", priority: "P2", archived: false, dependsOn: ["12-20-desktop-popup-notify-and-agent-loop"], summary: "支持外部告警/CI Webhook 与系统通知聚合分流。" },
+            { dir: "12-21-orca-sidebar-panel-plugin", title: "Orca 侧边栏面板插件接入 agent-bench（任务/路线图聚合与一键派活）", status: "planning", priority: "P2", archived: false, dependsOn: [], summary: "用 Orca worker-panel 封装薄层侧边栏，在 Orca 内浏览多源任务/路线图并一键开 worktree 派活。" },
+            { dir: "12-21-praise-coach-emotional-feedback", title: "程序员夸夸师情绪正反馈系统（快通道语音包 + 可选预生成 TTS）", status: "planning", priority: "P2", archived: false, dependsOn: [], summary: "低打扰正反馈机制（需求细节待进一步评估）。" },
+            { dir: "12-21-macos-verification-and-oss-launch", title: "macOS 桌面端真机验收与公开开源发布准备", status: "planning", priority: "P2", archived: false, dependsOn: [], summary: "macOS 签名/托盘/弹窗真机回归，完善 README、示例与开源发布清单。" }
+          ]
+        },
+        {
+          id: "v1-0-team-collab",
+          version: "v1.0.0",
+          title: "v1.0 远期团队协作演进（待评估）",
+          status: "planning",
+          checkpoint: "review",
+          acceptance: "在不影响单人零配置开箱体验前提下，按需评估多人团队协作与组织级数据洞察",
+          mdNotes: [
+            "远期预留：仅在单人零配置形态完全成熟、且有真实团队采用需求时再细化。"
+          ],
+          tasks: [
+            { dir: "12-21-multi-user-team-mode", title: "远期 V3：可选多人团队协作与组织级交互数据洞察", status: "planning", priority: "P3", archived: false, dependsOn: [], summary: "多用户认证、团队审阅分派与组织级效率统计（暂缓）。" }
+          ]
+        }
+      ]
+    },
+    {
+      id: "gitlab-platform-portal",
+      title: "GitLab · platform-portal（由 TaskNode.Milestone 自动投影）",
+      source: "gitlab",
+      sourceLabel: "GitLab 自动投影",
+      naming: "external",
+      checkpointPolicy: "readonly",
+      description: "只读聚合示例：阶段一不额外轮询外部 Milestone API，直接把已同步外部 Issue 按 TaskNode.Milestone 分组呈现。",
+      milestones: [
+        {
+          id: "gl-sprint-24-12",
+          version: "Sprint 24.12",
+          title: "权限收敛与审计日志补齐",
+          status: "in_progress",
+          checkpoint: "none",
+          acceptance: "外部平台 Milestone（只读投影，写操作请使用 glab 或 GitLab 页面）",
+          mdNotes: [
+            "此里程碑由 4 条已同步的 GitLab Issues 自动聚合生成；不维护本地 roadmap.md。"
+          ],
+          tasks: [
+            { dir: "gitlab#412", title: "统一 RBAC 角色继承边界校验，修复子部门越权可见问题", status: "completed", priority: "P1", archived: false, dependsOn: [], externalRef: "https://gitlab.example.com/team/platform-portal/-/issues/412", summary: "GitLab Issue #412 · assignee: @dev-a · labels: backend, security" },
+            { dir: "gitlab#418", title: "补齐批量导出接口的异步审计流水记录与脱敏字段", status: "in_progress", priority: "P1", archived: false, dependsOn: [], externalRef: "https://gitlab.example.com/team/platform-portal/-/issues/418", summary: "GitLab Issue #418 · assignee: @dev-b · labels: audit, api" },
+            { dir: "gitlab#425", title: "前端角色配置页增加权限差异对比提示", status: "planning", priority: "P2", archived: false, dependsOn: [], externalRef: "https://gitlab.example.com/team/platform-portal/-/issues/425", summary: "GitLab Issue #425 · assignee: @dev-c · labels: frontend" }
+          ]
+        },
+        {
+          id: "gl-q1-export",
+          version: "2027-Q1",
+          title: "大报表异步导出与任务队列重构",
+          status: "planning",
+          checkpoint: "none",
+          acceptance: "外部平台 Milestone（只读投影）",
+          mdNotes: [
+            "此里程碑由 2 条已同步的 GitLab Issues 自动聚合生成。"
+          ],
+          tasks: [
+            { dir: "gitlab#431", title: "将同步 CSV 导出迁移至后台 Worker + 对象存储直链下载", status: "planning", priority: "P2", archived: false, dependsOn: [], externalRef: "https://gitlab.example.com/team/platform-portal/-/issues/431", summary: "GitLab Issue #431 · labels: perf, export" },
+            { dir: "gitlab#439", title: "前端导出中心支持取消排队与失败重试", status: "planning", priority: "P2", archived: false, dependsOn: [], externalRef: "https://gitlab.example.com/team/platform-portal/-/issues/439", summary: "GitLab Issue #439 · labels: frontend, ux" }
+          ]
+        }
+      ]
+    }
+  ];
+
+  const LAYOUT_HINTS = {
+    A: "<strong>方案 A · 纵向时间线卡片：</strong>从上到下按版本演进排列，历史基线默认折叠、当前里程碑默认展开；适合兼顾阅读 <code>roadmap.md</code> 摘要与浏览任务列表。",
+    B: "<strong>方案 B · 横向多列里程碑看板：</strong>每个里程碑占一列，一眼看清不同版本之间的范围切分和任务体量；阶段超过 3 个时需要横向滚动，长文摘要需折叠收纳。",
+    C: "<strong>方案 C · 左栏大纲 + 右栏工作台：</strong>左侧紧凑导航所有本地/外部路线图里程碑，右侧专注展开当前里程碑的 <code>roadmap.md</code>、批跑计划与任务列表，零横向滚动。"
+  };
+
+  const state = {
+    layout: "A",
+    source: "all",
+    showCompleted: true,
+    query: "",
+    // A 方案默认折叠已完成的 v0-2-baseline，突出当前 v0-3
+    collapsed: { "v0-2-baseline": true },
+    // B 方案当前选中的路线图（也可查看全部合并）
+    boardRoadmapId: "v0-workbench",
+    // C 方案当前选中的里程碑
+    selectedKey: "v0-workbench::v0-3-review-and-roadmap",
+    // 抽屉中的当前任务
+    drawerTask: null
+  };
+
+  function statusLabel(st) {
+    if (st === "completed") return "已完成";
+    if (st === "in_progress") return "进行中";
+    if (st === "blocked") return "阻塞";
+    return "规划中";
+  }
+
+  function statusBadgeClass(st) {
+    if (st === "completed") return "badge-done";
+    if (st === "in_progress") return "badge-progress";
+    return "badge-muted";
+  }
+
+  function calcProgress(tasks) {
+    const total = tasks.length;
+    const done = tasks.filter(t => t.status === "completed").length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return { done, total, pct };
+  }
+
+  function filterData() {
+    const q = state.query.trim().toLowerCase();
+    return ROADMAPS
+      .filter(rm => state.source === "all" || rm.source === state.source)
+      .map(rm => {
+        const milestones = rm.milestones
+          .filter(ms => state.showCompleted || ms.status !== "completed")
+          .map(ms => {
+            if (!q) return ms;
+            const msMatch = (ms.title + " " + ms.version + " " + ms.id).toLowerCase().includes(q);
+            const matchedTasks = ms.tasks.filter(t =>
+              (t.title + " " + t.dir + " " + (t.summary || "")).toLowerCase().includes(q)
+            );
+            if (msMatch) return ms;
+            if (matchedTasks.length > 0) return { ...ms, tasks: matchedTasks };
+            return null;
+          })
+          .filter(Boolean);
+        return { ...rm, milestones };
+      })
+      .filter(rm => rm.milestones.length > 0);
+  }
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function render() {
+    document.getElementById("layout-hint").innerHTML = LAYOUT_HINTS[state.layout];
+    const data = filterData();
+    document.getElementById("roadmap-tab-count").textContent = String(data.length);
+    const stage = document.getElementById("stage");
+
+    if (data.length === 0) {
+      stage.innerHTML = `<div class="empty-state">当前筛选条件下没有匹配的路线图或里程碑，试试清空关键词或开启「含已交付基线」。</div>`;
+      return;
+    }
+
+    if (state.layout === "A") renderLayoutA(stage, data);
+    else if (state.layout === "B") renderLayoutB(stage, data);
+    else renderLayoutC(stage, data);
+  }
+
+  function renderLayoutA(stage, data) {
+    let html = `<div class="scroll-stage"><div class="layout-a-wrap">`;
+    for (const rm of data) {
+      const allTasks = rm.milestones.flatMap(m => m.tasks);
+      const prog = calcProgress(allTasks);
+      const srcBadge = rm.source === "fernflow" ? "badge-source-ff" : "badge-source-gl";
+      html += `
+        <section>
+          <div class="roadmap-section-head">
+            <div>
+              <div class="roadmap-title">
+                <span>${esc(rm.title)}</span>
+                <span class="badge ${srcBadge}">${esc(rm.sourceLabel)}</span>
+                ${rm.naming === "version" ? `<span class="badge badge-muted mono">naming: version</span>` : ""}
+              </div>
+              <div class="roadmap-desc">${esc(rm.description)}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;min-width:190px;">
+              <div class="progress-track"><div class="progress-fill ${prog.pct === 100 ? 'done' : ''}" style="width:${prog.pct}%"></div></div>
+              <span class="mono" style="font-size:12px;color:var(--ab-muted);">${prog.done}/${prog.total} (${prog.pct}%)</span>
+            </div>
+          </div>
+          <div class="timeline-list">
+      `;
+
+      for (const ms of rm.milestones) {
+        const mp = calcProgress(ms.tasks);
+        const isCollapsed = !!state.collapsed[ms.id] && !state.query.trim();
+        const nodeCls = ms.status === "completed" ? "done" : (ms.highlight ? "" : "future");
+        html += `
+          <article class="ms-card ${ms.highlight ? 'highlight' : ''}">
+            <span class="timeline-node ${nodeCls}"></span>
+            <div class="ms-header" onclick="toggleCollapse('${esc(ms.id)}')">
+              <div class="ms-header-left">
+                <span class="mono" style="color:var(--ab-muted);font-size:11px;">${isCollapsed ? "▶" : "▼"}</span>
+                <span class="badge badge-version">${esc(ms.version)}</span>
+                <span class="ms-title">${esc(ms.title)}</span>
+                <span class="badge ${statusBadgeClass(ms.status)}">${statusLabel(ms.status)}</span>
+                ${ms.checkpoint === "review" ? `<span class="badge badge-gate">⚑ Checkpoint 验收门禁</span>` : ""}
+                ${ms.status === "completed" ? `<span class="badge badge-muted">只读基线</span>` : ""}
+              </div>
+              <div class="ms-header-right">
+                <div class="progress-track" style="width:88px;"><div class="progress-fill ${mp.pct === 100 ? 'done' : ''}" style="width:${mp.pct}%"></div></div>
+                <span class="mono" style="font-size:12px;color:var(--ab-muted);">${mp.done}/${mp.total}</span>
+              </div>
+            </div>
+            ${isCollapsed ? "" : `
+              <div class="ms-body">
+                <div class="ms-note-box">
+                  <div><strong>阶段取舍与范围（roadmap.md · ## ${esc(ms.id)}）：</strong></div>
+                  <ul class="md-bullets" style="margin-top:5px;">
+                    ${ms.mdNotes.map(n => `<li>${esc(n)}</li>`).join("")}
+                  </ul>
+                  <div style="margin-top:7px;font-size:12px;"><strong>验收标准：</strong>${esc(ms.acceptance)}</div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${ms.tasks.map(t => renderTaskRow(rm, ms, t)).join("")}
+                </div>
+              </div>
+            `}
+          </article>
+        `;
+      }
+      html += `</div></section>`;
+    }
+    html += `</div></div>`;
+    stage.innerHTML = html;
+  }
+
+  function renderTaskRow(rm, ms, t) {
+    const pCls = t.priority === "P1" ? "badge-p1" : (t.priority === "P2" ? "badge-p2" : "badge-p3");
+    return `
+      <div class="task-row" onclick="openTask('${esc(rm.id)}','${esc(ms.id)}','${esc(t.dir)}')">
+        <div class="task-row-main">
+          <span class="status-dot ${esc(t.status)}"></span>
+          <span class="badge ${pCls}">${esc(t.priority)}</span>
+          <span class="task-title-text" title="${esc(t.title)}">${esc(t.title)}</span>
+        </div>
+        <div class="task-row-meta">
+          ${t.dependsOn && t.dependsOn.length ? `<span class="badge badge-muted">依赖 ${t.dependsOn.length}</span>` : ""}
+          ${t.archived ? `<span class="badge badge-done">已归档</span>` : `<span class="badge ${statusBadgeClass(t.status)}">${statusLabel(t.status)}</span>`}
+          ${t.externalRef ? `<span class="badge badge-source-gl">Issue ↗</span>` : ""}
+          <span class="mono" style="font-size:11px;opacity:0.75;">${esc(t.dir.replace(/^\d{2}-\d{2}-/, "").slice(0, 22))}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderLayoutB(stage, data) {
+    // 若当前选中的 roadmap 不在过滤结果里，自动切到第一个
+    if (!data.some(r => r.id === state.boardRoadmapId)) {
+      state.boardRoadmapId = data[0].id;
+    }
+    const activeRm = data.find(r => r.id === state.boardRoadmapId) || data[0];
+    let html = `<div class="layout-b-wrap">`;
+    html += `<div class="roadmap-pill-bar">`;
+    for (const rm of data) {
+      const active = rm.id === activeRm.id ? "active" : "";
+      html += `<button class="chip ${active}" onclick="selectBoardRoadmap('${esc(rm.id)}')">${esc(rm.sourceLabel)} · ${esc(rm.title)} (${rm.milestones.length} 列)</button>`;
+    }
+    html += `</div>`;
+
+    html += `<div class="board-scroller">`;
+    for (const ms of activeRm.milestones) {
+      const mp = calcProgress(ms.tasks);
+      html += `
+        <section class="board-col ${ms.highlight ? 'highlight' : ''}">
+          <div class="board-col-head">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span class="badge badge-version">${esc(ms.version)}</span>
+              <div style="display:flex;gap:5px;align-items:center;">
+                ${ms.checkpoint === "review" ? `<span class="badge badge-gate">⚑ 验收</span>` : ""}
+                <span class="badge ${statusBadgeClass(ms.status)}">${statusLabel(ms.status)}</span>
+              </div>
+            </div>
+            <div style="font-weight:650;font-size:13.5px;line-height:1.35;">${esc(ms.title)}</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="progress-track"><div class="progress-fill ${mp.pct === 100 ? 'done' : ''}" style="width:${mp.pct}%"></div></div>
+              <span class="mono" style="font-size:11.5px;color:var(--ab-muted);">${mp.done}/${mp.total}</span>
+            </div>
+            <details style="font-size:11.5px;color:var(--ab-muted);">
+              <summary style="cursor:pointer;">查看 roadmap.md 摘要与验收标准</summary>
+              <div style="margin-top:6px;line-height:1.45;">
+                ${ms.mdNotes.map(n => `<div>• ${esc(n)}</div>`).join("")}
+                <div style="margin-top:4px;color:var(--ab-text);">验收：${esc(ms.acceptance)}</div>
+              </div>
+            </details>
+          </div>
+          <div class="board-col-cards">
+            ${ms.tasks.map(t => {
+              const pCls = t.priority === "P1" ? "badge-p1" : (t.priority === "P2" ? "badge-p2" : "badge-p3");
+              return `
+                <article class="board-card" onclick="openTask('${esc(activeRm.id)}','${esc(ms.id)}','${esc(t.dir)}')">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span class="status-dot ${esc(t.status)}"></span>
+                      <span class="badge ${pCls}">${esc(t.priority)}</span>
+                    </div>
+                    ${t.archived ? `<span class="badge badge-done">已归档</span>` : `<span class="badge ${statusBadgeClass(t.status)}">${statusLabel(t.status)}</span>`}
+                  </div>
+                  <div class="board-card-title">${esc(t.title)}</div>
+                  <div class="board-card-foot">
+                    <span class="mono">${esc(t.dir.slice(0, 26))}</span>
+                    ${t.externalRef ? `<span style="color:var(--ab-accent);font-weight:600;">Issue ↗</span>` : (t.dependsOn && t.dependsOn.length ? `<span>依赖 ${t.dependsOn.length} 项</span>` : "")}
+                  </div>
+                </article>
+              `;
+            }).join("")}
+          </div>
+        </section>
+      `;
+    }
+    html += `</div></div>`;
+    stage.innerHTML = html;
+  }
+
+  function renderLayoutC(stage, data) {
+    // 校验当前选中的里程碑是否还在过滤后的集合里
+    const flatPairs = [];
+    for (const rm of data) {
+      for (const ms of rm.milestones) flatPairs.push({ key: `${rm.id}::${ms.id}`, rm, ms });
+    }
+    let current = flatPairs.find(p => p.key === state.selectedKey) || flatPairs[0];
+    state.selectedKey = current.key;
+
+    let railHtml = `<aside class="split-rail">`;
+    for (const rm of data) {
+      const srcBadge = rm.source === "fernflow" ? "badge-source-ff" : "badge-source-gl";
+      railHtml += `<div>`;
+      railHtml += `
+        <div class="rail-group-title">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(rm.title)}">${esc(rm.id)}</span>
+          <span class="badge ${srcBadge}">${esc(rm.sourceLabel)}</span>
+        </div>
+      `;
+      for (const ms of rm.milestones) {
+        const key = `${rm.id}::${ms.id}`;
+        const active = key === state.selectedKey ? "active" : "";
+        const mp = calcProgress(ms.tasks);
+        railHtml += `
+          <button class="rail-item ${active}" onclick="selectSplitMilestone('${esc(key)}')">
+            <div class="rail-item-top">
+              <span class="badge badge-version">${esc(ms.version)}</span>
+              <span class="mono" style="font-size:11px;color:var(--ab-muted);">${mp.done}/${mp.total} ${ms.checkpoint === "review" ? "⚑" : ""}</span>
+            </div>
+            <div class="rail-item-title">${esc(ms.title)}</div>
+            <div class="progress-track" style="height:4px;"><div class="progress-fill ${mp.pct === 100 ? 'done' : ''}" style="width:${mp.pct}%"></div></div>
+          </button>
+        `;
+      }
+      railHtml += `</div>`;
+    }
+    railHtml += `</aside>`;
+
+    const { rm, ms } = current;
+    const mp = calcProgress(ms.tasks);
+    const srcBadge = rm.source === "fernflow" ? "badge-source-ff" : "badge-source-gl";
+
+    const detailHtml = `
+      <section class="split-detail">
+        <div class="detail-hero">
+          <div class="detail-hero-top">
+            <div>
+              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:6px;">
+                <span class="badge ${srcBadge}">${esc(rm.sourceLabel)}</span>
+                <span class="badge badge-version">${esc(ms.version)}</span>
+                <span class="badge ${statusBadgeClass(ms.status)}">${statusLabel(ms.status)}</span>
+                ${ms.checkpoint === "review" ? `<span class="badge badge-gate">⚑ Checkpoint · 阶段收口人工验收</span>` : ""}
+              </div>
+              <h1 class="detail-hero-title">${esc(ms.title)}</h1>
+            </div>
+            <div style="min-width:170px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;">
+              <span class="mono" style="font-size:18px;font-weight:700;color:${mp.pct === 100 ? 'var(--ab-positive)' : 'var(--ab-accent)'};">${mp.pct}%</span>
+              <div class="progress-track" style="width:150px;"><div class="progress-fill ${mp.pct === 100 ? 'done' : ''}" style="width:${mp.pct}%"></div></div>
+              <span class="mono" style="font-size:11.5px;color:var(--ab-muted);">已完成 ${mp.done} / 共 ${mp.total} 项</span>
+            </div>
+          </div>
+
+          <div class="detail-metrics">
+            <span>所属路线图：<strong>${esc(rm.title)}</strong></span>
+            <span>阶段验收标准：${esc(ms.acceptance)}</span>
+          </div>
+
+          ${ms.planHint ? `
+            <div class="plan-strip">
+              <span><strong>FernFlow 执行拓扑预览：</strong>${esc(ms.planHint)}</span>
+              <span class="mono">task plan --roadmap ${esc(rm.id)}</span>
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">
+            <span>里程碑取舍与设计说明（roadmap.md · ## ${esc(ms.id)}）</span>
+            <span class="mono" style="font-weight:400;">只读渲染</span>
+          </div>
+          <ul class="md-bullets">
+            ${ms.mdNotes.map(n => `<li>${esc(n)}</li>`).join("")}
+          </ul>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">
+            <span>关联任务列表（点击任意行打开 TaskDetail 抽屉）</span>
+            <span class="mono">${ms.tasks.length} 项</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            ${ms.tasks.map(t => renderTaskRow(rm, ms, t)).join("")}
+          </div>
+        </div>
+      </section>
+    `;
+
+    stage.innerHTML = `<div class="layout-c-wrap">${railHtml}${detailHtml}</div>`;
+  }
+
+  function setLayout(l) {
+    state.layout = l;
+    document.querySelectorAll(".layout-btn").forEach(b => b.classList.toggle("active", b.dataset.layout === l));
+    render();
+  }
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.toggle("active", b.dataset.themeBtn === theme));
+  }
+
+  function setSource(src) {
+    state.source = src;
+    document.querySelectorAll("[data-source]").forEach(b => b.classList.toggle("active", b.dataset.source === src));
+    render();
+  }
+
+  function toggleCompleted() {
+    state.showCompleted = !state.showCompleted;
+    document.getElementById("toggle-completed-btn").classList.toggle("active", state.showCompleted);
+    render();
+  }
+
+  function setQuery(q) {
+    state.query = q;
+    render();
+  }
+
+  function toggleCollapse(msId) {
+    state.collapsed[msId] = !state.collapsed[msId];
+    render();
+  }
+
+  function selectBoardRoadmap(rmId) {
+    state.boardRoadmapId = rmId;
+    render();
+  }
+
+  function selectSplitMilestone(key) {
+    state.selectedKey = key;
+    render();
+  }
+
+  function openTask(rmId, msId, dir) {
+    const rm = ROADMAPS.find(r => r.id === rmId);
+    const ms = rm && rm.milestones.find(m => m.id === msId);
+    const task = ms && ms.tasks.find(t => t.dir === dir);
+    if (!task) return;
+    state.drawerTask = { rm, ms, task };
+
+    const pCls = task.priority === "P1" ? "badge-p1" : (task.priority === "P2" ? "badge-p2" : "badge-p3");
+    const srcBadge = rm.source === "fernflow" ? "badge-source-ff" : "badge-source-gl";
+    document.getElementById("drawer-badges").innerHTML = `
+      <span class="badge ${srcBadge}">${esc(rm.sourceLabel)}</span>
+      <span class="badge ${pCls}">${esc(task.priority)}</span>
+      <span class="badge ${statusBadgeClass(task.status)}">${statusLabel(task.status)}</span>
+      ${task.archived ? `<span class="badge badge-done">已归档</span>` : ""}
+    `;
+    document.getElementById("drawer-title").textContent = task.title;
+    document.getElementById("drawer-body").innerHTML = `
+      <div class="kv-grid">
+        <div class="kv-label">任务标识</div><div class="mono">${esc(task.dir)}</div>
+        <div class="kv-label">所属路线图</div><div>${esc(rm.title)}</div>
+        <div class="kv-label">里程碑</div><div><span class="badge badge-version">${esc(ms.version)}</span> ${esc(ms.title)}</div>
+        <div class="kv-label">前置依赖</div><div class="mono">${task.dependsOn && task.dependsOn.length ? task.dependsOn.map(esc).join(", ") : "无"}</div>
+        <div class="kv-label">外部关联</div><div>${task.externalRef ? `<span class="mono" style="color:var(--ab-accent);word-break:break-all;">${esc(task.externalRef)}</span>` : "仅本地 FernFlow 任务"}</div>
+      </div>
+      <div class="ms-note-box">
+        <div style="margin-bottom:4px;"><strong>任务摘要（来自 prd.md / Issue 正文）</strong></div>
+        <div style="color:var(--ab-text);line-height:1.6;">${esc(task.summary)}</div>
+      </div>
+      <div style="font-size:12px;color:var(--ab-muted);">
+        说明：实际落地时将直接复用现有 <code>TaskDetail</code> 抽屉组件，与「任务」子页签保持同一对象、同一只读视图一致。
+      </div>
+    `;
+
+    const extBtn = document.getElementById("drawer-ext-btn");
+    extBtn.style.display = task.externalRef ? "inline-flex" : "none";
+
+    document.getElementById("drawer-backdrop").classList.add("open");
+    document.getElementById("drawer").classList.add("open");
+    document.getElementById("drawer").setAttribute("aria-hidden", "false");
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.remove("open");
+    document.getElementById("drawer").classList.remove("open");
+    document.getElementById("drawer").setAttribute("aria-hidden", "true");
+  }
+
+  function openExternalRef() {
+    if (state.drawerTask && state.drawerTask.task.externalRef) {
+      showToast("模拟跳转外部 Issue：" + state.drawerTask.task.externalRef);
+    }
+  }
+
+  function jumpToTaskTab() {
+    if (state.drawerTask) {
+      showToast("将切换到「任务」子页签并高亮：" + state.drawerTask.task.dir);
+      closeDrawer();
+    }
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.key === "1") setLayout("A");
+    else if (e.key === "2") setLayout("B");
+    else if (e.key === "3") setLayout("C");
+    else if (e.key === "Escape") closeDrawer();
+  });
+
+  render();
+</script>
+</body>
+</html>

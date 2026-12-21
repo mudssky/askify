@@ -29,7 +29,9 @@
   "notes": "需求形态与克制边界仍需进一步斟酌，暂排在产物中心与图片画框批注之后评估",
   "meta": {
     "fernflow": {
-      "depends_on": []
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
     }
   }
 }

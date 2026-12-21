@@ -31,7 +31,9 @@
   "notes": "第一梯队优先候选：直接补强视觉审阅闭环的最后一公里",
   "meta": {
     "fernflow": {
-      "depends_on": []
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-3-review-and-roadmap"
     }
   }
 }

@@ -1,0 +1,31 @@
+{
+  "id": "orca-sidebar-panel-plugin",
+  "name": "orca-sidebar-panel-plugin",
+  "title": "Orca 侧边栏面板插件接入 agent-bench（任务/路线图聚合与一键派活）",
+  "description": "基于 Orca worker-panel 插件体系封装薄层侧边栏面板，在 Orca 内直接浏览 agent-bench 多源任务、路线图与待办 Ask，并支持一键开 worktree 或向终端派活。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

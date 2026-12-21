@@ -28,7 +28,9 @@
   "notes": "第三梯队远期预留：仅在单人形态成熟且有真实多用户团队采用需求时启动",
   "meta": {
     "fernflow": {
-      "depends_on": []
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v1-0-team-collab"
     }
   }
 }

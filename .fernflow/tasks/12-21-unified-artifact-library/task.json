@@ -35,8 +35,10 @@
   "meta": {
     "fernflow": {
       "depends_on": [
-        "rich-ask-multi-step-and-json-input"
-      ]
+        "12-21-rich-ask-multi-step-and-json-input"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-3-review-and-roadmap"
     }
   }
 }

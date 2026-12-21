@@ -26,7 +26,9 @@
     "fernflow": {
       "depends_on": [
         "12-20-desktop-popup-notify-and-agent-loop"
-      ]
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
     }
   }
 }

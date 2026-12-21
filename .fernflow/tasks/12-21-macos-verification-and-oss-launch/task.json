@@ -30,7 +30,9 @@
   "notes": "第二梯队：在核心体验（产物中心、画框批注等）齐备后用于正式公开开源发布",
   "meta": {
     "fernflow": {
-      "depends_on": []
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
     }
   }
 }
