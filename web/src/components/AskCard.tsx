@@ -30,7 +30,6 @@ import {
   countComparableOptionPreviews,
   formatTimeoutClock,
   getEffectiveOptionPreviews,
-  hasRealPointerMove,
   initAskSessionState,
   isQuestionAnswered,
   itemStatusMeta,
@@ -38,7 +37,6 @@ import {
   stepOptionFocusIndex,
   uploadedBlobToMediaAsset,
   type AskAnswersMap,
-  type PointerCoord,
 } from '../lib/ask'
 import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
 import type {
@@ -101,7 +99,6 @@ export function AskCard({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const pauseSentRef = useRef<string | null>(null)
   const lastSavedDraftAtRef = useRef<string | null>(null)
-  const lastPointerRef = useRef<PointerCoord | null>(null)
 
   const effectiveTone = onCanvasToneChange ? canvasTone : localTone
   const handleToneChange = onCanvasToneChange ?? setLocalTone
@@ -123,7 +120,6 @@ export function AskCard({
     setPreviewImage(null)
     setTimeoutPaused(Boolean(item.ask?.timeout_paused))
     pauseSentRef.current = null
-    lastPointerRef.current = null
   }, [item.id, item.status, item.draft?.updated_at])
 
   // 服务端通过 SSE 更新 timeout_paused 时同步前端状态
@@ -788,17 +784,7 @@ export function AskCard({
 
             {/* 选项列表 */}
             {activeQ && options.length > 0 && (
-              <div
-                className="mt-4 space-y-2"
-                onMouseMove={(e) => {
-                  const next: PointerCoord = { x: e.clientX, y: e.clientY }
-                  if (!lastPointerRef.current) {
-                    lastPointerRef.current = next
-                  } else if (hasRealPointerMove(lastPointerRef.current, next)) {
-                    lastPointerRef.current = next
-                  }
-                }}
-              >
+              <div className="mt-4 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--ab-muted)' }}>
                   <span>{multiSelect ? '可多选以下方案（Space 勾选 · Enter 下一步）' : '请选择一个方案'}</span>
                   <div className="flex items-center gap-2">
@@ -837,20 +823,6 @@ export function AskCard({
                       key={opt.key}
                       type="button"
                       disabled={isTerminal}
-                      onMouseMove={(e) => {
-                        const next: PointerCoord = { x: e.clientX, y: e.clientY }
-                        if (!lastPointerRef.current) {
-                          lastPointerRef.current = next
-                          return
-                        }
-                        if (!hasRealPointerMove(lastPointerRef.current, next)) {
-                          return
-                        }
-                        lastPointerRef.current = next
-                        if (focusedOptIndex !== idx) {
-                          setFocusedOptIndex(idx)
-                        }
-                      }}
                       onClick={() => activateOption(opt, idx)}
                       title={shortcutNum && !isTerminal ? `快捷键 ${shortcutNum} 或 ↑/↓ + Enter` : undefined}
                       className="flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:cursor-default"

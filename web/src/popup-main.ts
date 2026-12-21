@@ -361,6 +361,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     } finally {
       state.uploadingFiles = false
       render()
+      syncPopupSizeLive()
     }
   }
 
@@ -539,7 +540,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       host.remove()
     }
 
-    // 预留少量呼吸余量（展开单行 Note 或边框像素舍入不至于突然出滚动条），并受桌面壳上限兜底
+    // 预留少量呼吸余量（边框像素舍入不至于突然出滚动条），并受桌面壳上限兜底
     const extraPad = noticeMode ? 8 : 20
     const maxCap = noticeMode ? 320 : 720
     const minCap = noticeMode ? 160 : 260
@@ -547,6 +548,21 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       width: targetW,
       height: Math.max(minCap, Math.min(maxCap, maxH + extraPad)),
     }
+  }
+
+  // Note 展开/收起或增删附件后实时重测并上报桌面壳动态调整浮窗高度，避免出现局促滚动条
+  const syncPopupSizeLive = () => {
+    if (state.loading || !state.event?.id || !readySentKey) {
+      return
+    }
+    const eventId = state.event.id
+    window.setTimeout(() => {
+      if (state.loading || state.event?.id !== eventId) {
+        return
+      }
+      const size = measurePreferredPopupSize()
+      void notifyDesktopPopupReady(eventId, size)
+    }, 15)
   }
 
   // Windows WebView2 隐藏状态下 Chromium 会暂停 requestAnimationFrame；
@@ -716,11 +732,13 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     pauseAskTimeoutIfNeeded()
     state.noteOpen[q.id] = !state.noteOpen[q.id]
     render()
+    syncPopupSizeLive()
     if (state.noteOpen[q.id]) {
       window.setTimeout(() => {
         const area = root.querySelector<HTMLTextAreaElement>('.ab-note-input')
+        area?.scrollIntoView({ block: 'nearest' })
         area?.focus()
-      }, 15)
+      }, 25)
     }
   }
 
@@ -979,25 +997,6 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             const btn = el('button', cls)
             btn.type = 'button'
             btn.disabled = state.submitting
-            btn.addEventListener('mousemove', (ev: MouseEvent) => {
-              const next: PointerCoord = { x: ev.clientX, y: ev.clientY }
-              if (!lastPointerCoord) {
-                lastPointerCoord = next
-                return
-              }
-              if (!hasRealPointerMove(lastPointerCoord, next)) {
-                return
-              }
-              lastPointerCoord = next
-              if (keyboardNavActive) {
-                keyboardNavActive = false
-                shell.classList.remove('ab-kbd-nav')
-              }
-              if (state.focusedOptIndex !== idx) {
-                state.focusedOptIndex = idx
-                render()
-              }
-            })
             btn.addEventListener('click', () => {
               void handleOptionActivate(opt, idx)
             })
@@ -1154,6 +1153,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
                     (_, i) => i !== attIdx,
                   )
                   render()
+                  syncPopupSizeLive()
                 })
                 chip.appendChild(rmBtn)
                 attList.appendChild(chip)

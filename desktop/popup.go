@@ -182,13 +182,14 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 
 // Reveal 在前端完成卡片首帧绘制（并实测整组最大题目理想宽高）后，先按屏幕上限夹紧并重新居中定位，
 // 再安全展示浮窗：既消除 Windows WebView2 黑屏，又让弹窗舒展不截断、多题切题零抖动。
+// 若浮窗已处于展示状态且收到同一事件的新尺寸上报（如展开/收起 Note 备注或贴图），则锚定当前位置平滑缩放避免出现滚动条。
 func (pc *popupController) Reveal(id string, reqW, reqH int) {
 	if pc == nil {
 		return
 	}
 	application.InvokeAsync(func() {
 		pc.mu.Lock()
-		if !pc.pendingVisible || pc.win == nil {
+		if pc.win == nil {
 			pc.mu.Unlock()
 			return
 		}
@@ -198,6 +199,29 @@ func (pc *popupController) Reveal(id string, reqW, reqH int) {
 		}
 		win := pc.win
 		ev := pc.pendingEvent
+		if !pc.pendingVisible {
+			// 已展示状态下的动态尺寸调整（例如按 N 展开 Note 或粘贴附件）：保持窗口左上角锚定，避免选项跳动
+			if pc.hidden || (reqW <= 0 && reqH <= 0) {
+				pc.mu.Unlock()
+				return
+			}
+			w, h := pc.clampPopupDimensions(ev, reqW, reqH, pc.pendingW, pc.pendingH)
+			if w == pc.pendingW && h == pc.pendingH {
+				pc.mu.Unlock()
+				return
+			}
+			x, y := pc.clampLivePosition(pc.pendingX, pc.pendingY, w, h)
+			moved := x != pc.pendingX || y != pc.pendingY
+			pc.pendingW, pc.pendingH, pc.pendingX, pc.pendingY = w, h, x, y
+			pc.mu.Unlock()
+
+			win.SetSize(w, h)
+			if moved {
+				win.SetPosition(x, y)
+			}
+			return
+		}
+
 		w, h := pc.pendingW, pc.pendingH
 		x, y := pc.pendingX, pc.pendingY
 		if reqW > 0 || reqH > 0 {
@@ -216,6 +240,38 @@ func (pc *popupController) Reveal(id string, reqW, reqH int) {
 			win.Focus()
 		}
 	})
+}
+
+func (pc *popupController) clampLivePosition(x, y, w, h int) (int, int) {
+	if pc.app == nil || pc.app.Screen == nil {
+		return x, y
+	}
+	primary := pc.app.Screen.GetPrimary()
+	if primary == nil || primary.WorkArea.Width <= 0 || primary.WorkArea.Height <= 0 {
+		return x, y
+	}
+	wa := primary.WorkArea
+	minX := wa.X + popupMarginPx
+	minY := wa.Y + popupMarginPx
+	maxX := wa.X + wa.Width - w - popupMarginPx
+	maxY := wa.Y + wa.Height - h - popupMarginPx
+	if maxX < minX {
+		maxX = minX
+	}
+	if maxY < minY {
+		maxY = minY
+	}
+	if x < minX {
+		x = minX
+	} else if x > maxX {
+		x = maxX
+	}
+	if y < minY {
+		y = minY
+	} else if y > maxY {
+		y = maxY
+	}
+	return x, y
 }
 
 func (pc *popupController) clampPopupDimensions(ev desktop.PopupEvent, reqW, reqH, fallbackW, fallbackH int) (int, int) {
