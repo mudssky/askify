@@ -4,10 +4,12 @@ import type {
   ArtifactListResult,
   ArtifactSortOrder,
   AskDraft,
+  AuthStatusResponse,
   BuiltinTaskDetail,
   BuiltinTaskDoc,
   Candidate,
   CreateArtifactPayload,
+  CreatedPersonalAccessToken,
   DeliveryPolicy,
   DesktopBackgroundMemoryMode,
   DesktopCLIInstallResult,
@@ -26,8 +28,11 @@ import type {
   DesktopWindowSplitPolicy,
   Feedback,
   HealthStatus,
+  ImportUserRecord,
+  ImportUsersResult,
   InboundWebhookFormat,
   InboundWebhookTokenView,
+  InviteValidationResponse,
   Item,
   MediaAsset,
   ModeConfig,
@@ -38,6 +43,7 @@ import type {
   OutboundChannelType,
   OutboundChannelView,
   OutboundDeliveryResult,
+  PersonalAccessToken,
   ServerEvent,
   ServerHello,
   StandaloneArtifact,
@@ -55,7 +61,10 @@ import type {
   UpdateArtifactPayload,
   UpdateWorkspaceMountsResponse,
   UploadedBlobMeta,
+  UserInvite,
   UserPreferencesRecord,
+  UserRole,
+  UserSummary,
   WindowsNotifyBridgeConfig,
   WindowsNotifyBridgeStatus,
   WindowsNotifyRecentRecord,
@@ -1904,4 +1913,158 @@ export function subscribeEvents(
     es?.close()
     es = null
   }
+}
+
+// --- 多用户认证、个人 PAT 与管理员成员管理 API ---
+
+export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
+  return requestJSON<AuthStatusResponse>('/api/auth/status')
+}
+
+export async function setupInitialAdmin(payload: {
+  username: string
+  display_name?: string
+  password: string
+}): Promise<{ user: UserSummary }> {
+  return requestJSON<{ user: UserSummary }>('/api/auth/setup', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function loginWithPassword(payload: {
+  username: string
+  password: string
+}): Promise<{ user: UserSummary }> {
+  return requestJSON<{ user: UserSummary }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function logoutSession(): Promise<{ ok: boolean }> {
+  return requestJSON<{ ok: boolean }>('/api/auth/logout', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function fetchInviteInfo(code: string): Promise<InviteValidationResponse> {
+  return requestJSON<InviteValidationResponse>(`/api/auth/invite/${encodeURIComponent(code)}`)
+}
+
+export async function registerWithInvite(payload: {
+  invite_code: string
+  username: string
+  display_name?: string
+  password: string
+}): Promise<{ user: UserSummary }> {
+  return requestJSON<{ user: UserSummary }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateMyProfile(payload: {
+  display_name?: string
+  current_password?: string
+  new_password?: string
+}): Promise<{ user: UserSummary }> {
+  return requestJSON<{ user: UserSummary }>('/api/me', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function fetchMyTokens(): Promise<PersonalAccessToken[]> {
+  const data = await requestJSON<{ tokens: PersonalAccessToken[] }>('/api/me/tokens')
+  return data.tokens ?? []
+}
+
+export async function createMyToken(payload: {
+  name: string
+  expires_in_days?: number
+}): Promise<CreatedPersonalAccessToken> {
+  return requestJSON<CreatedPersonalAccessToken>('/api/me/tokens', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function revokeMyToken(id: string): Promise<void> {
+  await requestJSON(`/api/me/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export async function fetchAdminUsers(): Promise<UserSummary[]> {
+  const data = await requestJSON<{ users: UserSummary[] }>('/api/admin/users')
+  return data.users ?? []
+}
+
+export async function createAdminUser(payload: {
+  username: string
+  display_name?: string
+  password?: string
+  role?: UserRole
+  dingtalk_union_id?: string
+}): Promise<{ user: UserSummary }> {
+  return requestJSON<{ user: UserSummary }>('/api/admin/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateAdminUser(
+  id: string,
+  payload: {
+    display_name?: string
+    role?: UserRole
+    disabled?: boolean
+    new_password?: string
+  },
+): Promise<{ user: UserSummary; revoked: boolean }> {
+  return requestJSON<{ user: UserSummary; revoked: boolean }>(
+    `/api/admin/users/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  )
+}
+
+export async function revokeAdminUser(id: string): Promise<void> {
+  await requestJSON(`/api/admin/users/${encodeURIComponent(id)}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function importAdminUsers(payload: {
+  users: ImportUserRecord[]
+  update_existing?: boolean
+}): Promise<ImportUsersResult> {
+  return requestJSON<ImportUsersResult>('/api/admin/users/import', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function fetchAdminInvites(): Promise<UserInvite[]> {
+  const data = await requestJSON<{ invites: UserInvite[] }>('/api/admin/invites')
+  return data.invites ?? []
+}
+
+export async function createAdminInvite(payload: {
+  role?: UserRole
+  note?: string
+  max_uses?: number
+  expires_in_days?: number
+}): Promise<{ invite: UserInvite }> {
+  return requestJSON<{ invite: UserInvite }>('/api/admin/invites', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function revokeAdminInvite(id: string): Promise<void> {
+  await requestJSON(`/api/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }

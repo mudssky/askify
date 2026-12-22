@@ -15,6 +15,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from 'react-i18next'
 import { AppTopBar, type BreadcrumbSegment } from './components/AppTopBar'
 import { AskCard } from './components/AskCard'
+import { AuthGatePage } from './components/AuthGatePage'
 import {
   CelebrationFX,
   type CelebrationKind,
@@ -42,6 +43,7 @@ import {
   createArtifact,
   type DesktopMainWindowAction,
   deleteNotice,
+  fetchAuthStatus,
   fetchDesktopStatus,
   fetchHealth,
   fetchItems,
@@ -50,6 +52,7 @@ import {
   fetchUserPreferences,
   fetchWorkspaceSyncProgress,
   fetchWorkspaces,
+  logoutSession,
   markAllNoticesRead,
   markNoticeRead,
   notifyDesktopMainReady,
@@ -389,6 +392,25 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   )
   const [celebrationKey, setCelebrationKey] = useState(0)
   const [celebrationCheer, setCelebrationCheer] = useState<string>(() => pickRandomCheer())
+  const [authStatus, setAuthStatus] = useState<import('./lib/types').AuthStatusResponse | null>(
+    null,
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    fetchAuthStatus()
+      .then((st) => {
+        if (!cancelled) {
+          setAuthStatus(st)
+        }
+      })
+      .catch(() => {
+        // single-mode fallback when /api/auth/status is unavailable
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const decisionInputRef = useRef<HTMLTextAreaElement | null>(null)
   const uiHashRef = useRef<string>('')
@@ -2423,6 +2445,35 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     [navigateToRoute, syncAll],
   )
 
+  const handleMultiUserLogout = useCallback(() => {
+    void logoutSession().finally(() => {
+      setAuthStatus((prev) => (prev ? { ...prev, authenticated: false, user: undefined } : prev))
+    })
+  }, [])
+
+  if (authStatus?.auth_mode === 'multi-user' && !authStatus.authenticated) {
+    return (
+      <AuthGatePage
+        authStatus={authStatus}
+        onAuthenticated={(user) => {
+          setAuthStatus((prev) =>
+            prev
+              ? { ...prev, authenticated: true, needs_setup: false, user }
+              : {
+                  auth_mode: 'multi-user',
+                  needs_setup: false,
+                  dingtalk_enabled: false,
+                  authenticated: true,
+                  user,
+                },
+          )
+          void syncAll(false)
+          void refreshWorkspaces()
+        }}
+      />
+    )
+  }
+
   // ?embed=1 无外框窄栏嵌入模式（DSH 插件 / WebView / IDE iframe）
   if (runtimeEnv.embed) {
     return (
@@ -2890,6 +2941,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   workspaces={workspaces}
                   targetSectionId={settingsNavTarget.sectionId}
                   targetSectionSeq={settingsNavTarget.seq}
+                  authStatus={authStatus}
+                  onAuthUserUpdated={(nextUser) =>
+                    setAuthStatus((prev) => (prev ? { ...prev, user: nextUser } : prev))
+                  }
+                  onLogout={handleMultiUserLogout}
                 />
               </Suspense>
             )}

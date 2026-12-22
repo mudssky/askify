@@ -2,6 +2,8 @@ import { i18n, t } from '../i18n'
 
 export type SettingsSectionId =
   | 'sec-overview'
+  | 'sec-account'
+  | 'sec-team-admin'
   | 'sec-onboarding'
   | 'sec-desktop-conn'
   | 'sec-desktop-popup'
@@ -30,6 +32,8 @@ export interface SettingsSectionMeta {
   label: string
   desktopOnly?: boolean
   windowsOnly?: boolean
+  multiUserOnly?: boolean
+  adminOnly?: boolean
   keywords: readonly string[]
 }
 
@@ -61,6 +65,7 @@ function makeSection(
   scope: SettingsSectionScope,
   desktopOnly?: boolean,
   windowsOnly?: boolean,
+  extra?: { multiUserOnly?: boolean; adminOnly?: boolean },
 ): SettingsSectionMeta {
   return {
     id,
@@ -68,6 +73,8 @@ function makeSection(
     scope,
     ...(desktopOnly ? { desktopOnly: true } : {}),
     ...(windowsOnly ? { windowsOnly: true } : {}),
+    ...(extra?.multiUserOnly ? { multiUserOnly: true } : {}),
+    ...(extra?.adminOnly ? { adminOnly: true } : {}),
     get label() {
       return t(`settingsSearch.${id}.label`)
     },
@@ -82,6 +89,11 @@ function makeSection(
  */
 export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   makeSection('sec-overview', 'overview', 'readonly'),
+  makeSection('sec-account', 'overview', 'synced', false, false, { multiUserOnly: true }),
+  makeSection('sec-team-admin', 'overview', 'synced', false, false, {
+    multiUserOnly: true,
+    adminOnly: true,
+  }),
   makeSection('sec-onboarding', 'overview', 'local'),
   makeSection('sec-desktop-conn', 'desktop', 'local', true),
   makeSection('sec-desktop-popup', 'desktop', 'local', true),
@@ -92,26 +104,35 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   makeSection('sec-shortcuts', 'general', 'local'),
   makeSection('sec-sounds', 'general', 'synced'),
   makeSection('sec-quiet-hours', 'general', 'synced'),
-  makeSection('sec-notifications', 'general', 'synced'),
+  makeSection('sec-notifications', 'general', 'synced', false, false, { adminOnly: true }),
   makeSection('sec-routing', 'review', 'synced'),
   makeSection('sec-queue', 'review', 'synced'),
   makeSection('sec-share-defaults', 'review', 'synced'),
   makeSection('sec-prompt', 'review', 'readonly'),
-  makeSection('sec-task-sources', 'data', 'synced'),
+  makeSection('sec-task-sources', 'data', 'synced', false, false, { adminOnly: true }),
 ]
 
 /**
- * 返回当前环境（桌面壳 vs 浏览器，以及操作系统平台）下可见的设置区块列表。
+ * 返回当前环境（桌面壳 vs 浏览器、平台、单人 vs 多用户及角色）下可见的设置区块列表。
  */
 export function getAvailableSettingsSections(
   isDesktop: boolean,
   platform?: string,
+  authCtx?: { multiUser?: boolean; isAdmin?: boolean },
 ): SettingsSectionMeta[] {
+  const multiUser = Boolean(authCtx?.multiUser)
+  const isAdmin = multiUser ? Boolean(authCtx?.isAdmin) : true
   return SETTINGS_SECTIONS_CATALOG.filter((sec) => {
     if (sec.desktopOnly && !isDesktop) {
       return false
     }
     if (sec.windowsOnly && platform !== 'windows') {
+      return false
+    }
+    if (sec.multiUserOnly && !multiUser) {
+      return false
+    }
+    if (sec.adminOnly && !isAdmin) {
       return false
     }
     return true

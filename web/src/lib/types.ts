@@ -1390,3 +1390,83 @@ export interface DesktopCLIInstallResult {
   install_dir?: string
   error?: string
 }
+
+export type AuthMode = 'none' | 'token' | 'multi-user' | string
+export type UserRole = 'admin' | 'member'
+
+export interface UserSummary {
+  id: string
+  username: string
+  display_name: string
+  avatar_url?: string
+  role: UserRole
+  has_password: boolean
+  dingtalk_bound: boolean
+  disabled: boolean
+  active_token_count: number
+  created_at: string
+  updated_at: string
+  last_login_at?: string
+}
+
+export interface AuthStatusResponse {
+  auth_mode: AuthMode
+  auth_providers?: string[]
+  needs_setup: boolean
+  dingtalk_enabled: boolean
+  dingtalk_redirect_url?: string
+  authenticated: boolean
+  user?: UserSummary
+}
+
+export interface PersonalAccessToken {
+  id: string
+  user_id: string
+  name: string
+  prefix: string
+  last_used_at?: string
+  expires_at?: string
+  revoked_at?: string
+  created_at: string
+}
+
+export interface CreatedPersonalAccessToken {
+  token: PersonalAccessToken
+  plaintext: string
+}
+
+export interface UserInvite {
+  id: string
+  code: string
+  role: UserRole
+  note?: string
+  max_uses: number
+  used_count: number
+  created_by_user_id: string
+  expires_at?: string
+  revoked_at?: string
+  created_at: string
+}
+
+export interface InviteValidationResponse {
+  valid: boolean
+  role?: UserRole
+  note?: string
+  expires_at?: string
+}
+
+export interface ImportUserRecord {
+  username: string
+  display_name?: string
+  role?: UserRole
+  password?: string
+  dingtalk_union_id?: string
+  disabled?: boolean
+}
+
+export interface ImportUsersResult {
+  created: number
+  updated: number
+  skipped: number
+  errors?: string[]
+}

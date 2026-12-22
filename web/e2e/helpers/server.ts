@@ -8,6 +8,7 @@ import { E2E_STATE_FILE } from '../global-setup'
 
 export interface EphemeralServerOptions {
   token?: string
+  env?: Record<string, string>
 }
 
 export interface EphemeralAskifyServer {
@@ -158,6 +159,7 @@ export async function startEphemeralServer(
     env: {
       ...process.env,
       ASKIFY_TOKEN: '',
+      ...(options.env ?? {}),
     },
   })
   proc.stdout?.on('data', (chunk) => {

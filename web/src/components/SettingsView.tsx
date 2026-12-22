@@ -46,6 +46,7 @@ import {
 import { playSoundCue, type SoundCue, type SoundSettings } from '../lib/sound'
 import type {
   AppearanceSettings,
+  AuthStatusResponse,
   DesktopBackgroundMemoryMode,
   DesktopLargeWindowTarget,
   DesktopPopupMode,
@@ -66,14 +67,17 @@ import type {
   SoundAsset,
   SubmitShortcut,
   ThemeName,
+  UserSummary,
   WorkspaceSummary,
 } from '../lib/types'
 import { NotificationHubSection } from './NotificationHubSection'
 import { OnboardingSection } from './OnboardingSection'
 import { ShareDefaultsSection } from './ShareDefaultsSection'
+import { AccountAndTokensSection } from './settings/AccountAndTokensSection'
 import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection'
 import { DesktopProfilesSection } from './settings/DesktopProfilesSection'
 import { SoundSettingsSection } from './settings/SoundSettingsSection'
+import { TeamAdminSection } from './settings/TeamAdminSection'
 import { TaskSourcesSection } from './TaskSourcesSection'
 import { WindowRoutingPreview } from './WindowRoutingPreview'
 import { WindowsNotifyBridgeSection } from './WindowsNotifyBridgeSection'
@@ -95,6 +99,9 @@ interface SettingsViewProps {
   workspaces?: WorkspaceSummary[]
   targetSectionId?: string
   targetSectionSeq?: number
+  authStatus?: AuthStatusResponse | null
+  onAuthUserUpdated?: (next: UserSummary) => void
+  onLogout?: () => void
 }
 
 const MIN_DESKTOP_CACHE_MB = 64
@@ -202,6 +209,9 @@ export function SettingsView({
   workspaces = [],
   targetSectionId,
   targetSectionSeq = 0,
+  authStatus = null,
+  onAuthUserUpdated,
+  onLogout,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const promptTemplate = t('settingsView.prompt.template')
@@ -227,9 +237,17 @@ export function SettingsView({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const settingsSearchInputRef = useRef<HTMLInputElement | null>(null)
 
+  const isMultiUser = authStatus?.auth_mode === 'multi-user'
+  const currentUser = authStatus?.user ?? null
+  const isAdmin = !isMultiUser || currentUser?.role === 'admin'
+
   const allSettingsSections = useMemo(
-    () => getAvailableSettingsSections(Boolean(desktopStatus), desktopStatus?.platform),
-    [desktopStatus],
+    () =>
+      getAvailableSettingsSections(Boolean(desktopStatus), desktopStatus?.platform, {
+        multiUser: isMultiUser,
+        isAdmin,
+      }),
+    [desktopStatus, isMultiUser, isAdmin],
   )
 
   const tocSections = useMemo(() => {
@@ -1007,6 +1025,23 @@ export function SettingsView({
                 </section>
               )}
             </div>
+
+            {isMultiUser && currentUser && (
+              <AccountAndTokensSection
+                user={currentUser}
+                onUserUpdated={(next) => onAuthUserUpdated?.(next)}
+                onLogout={() => onLogout?.()}
+                hidden={!visibleSectionIds.has('sec-account')}
+              />
+            )}
+
+            {isMultiUser && isAdmin && currentUser && authStatus && (
+              <TeamAdminSection
+                currentUser={currentUser}
+                authStatus={authStatus}
+                hidden={!visibleSectionIds.has('sec-team-admin')}
+              />
+            )}
 
             {/* 接入你的 AI 助手（MCP & CLI 引导与本地文件自动转存策略） */}
             <OnboardingSection
