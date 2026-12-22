@@ -154,3 +154,24 @@ export function resolveWindowEntranceClass(
   }
   return 'askify-win-enter-tray-win'
 }
+
+/**
+ * 与入场动效对称的退场反向轻缩 GPU 合成动画类名；禁用动效时返回空字符串。
+ */
+export function resolveWindowExitClass(
+  motionStyle: DesktopWindowMotionStyle | string | null | undefined,
+  platform?: string | null,
+): string {
+  const style = (motionStyle ?? 'tray').toString().trim().toLowerCase()
+  if (style === 'none' || style === 'off') {
+    return ''
+  }
+  if (style === 'center') {
+    return 'askify-win-exit-center'
+  }
+  const os = (platform ?? '').toString().trim().toLowerCase()
+  if (os === 'darwin' || os === 'mac' || os === 'macos') {
+    return 'askify-win-exit-tray-mac'
+  }
+  return 'askify-win-exit-tray-win'
+}

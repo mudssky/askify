@@ -79,7 +79,7 @@ import type {
   ModeConfig,
   NoticeLevel,
 } from './lib/types'
-import { resolveWindowEntranceClass } from './lib/windowMotion'
+import { resolveWindowEntranceClass, resolveWindowExitClass } from './lib/windowMotion'
 import {
   isSafeExternalUrl,
   parseRuntimeEnv,
@@ -256,6 +256,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   }
 
   let openingMain = false
+  let dismissing = false
   let soundPlayedKey: string | null = null
   let readySentKey: string | null = null
   let loadGeneration = 0
@@ -412,10 +413,45 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   }
 
   const handleDismiss = () => {
+    if (dismissing) {
+      return
+    }
+    dismissing = true
     clearCountdown()
     clearAskTimeoutTimer()
     clearAutoClose()
-    void dismissDesktopPopup().catch(() => undefined)
+
+    const reducedMotion =
+      document.documentElement.getAttribute('data-motion') === 'reduced' ||
+      getSystemPrefersReducedMotion()
+    const exitCls = reducedMotion
+      ? ''
+      : resolveWindowExitClass(
+          state.event?.motion_style ?? queryMotion,
+          state.event?.platform ?? queryOS,
+        )
+    const shellEl = root.querySelector<HTMLElement>('.askify-popup-shell')
+    if (exitCls && shellEl) {
+      shellEl.classList.remove(
+        'askify-win-enter-tray-win',
+        'askify-win-enter-tray-mac',
+        'askify-win-enter-center',
+      )
+      shellEl.classList.add(exitCls)
+      window.setTimeout(() => {
+        void dismissDesktopPopup()
+          .catch(() => undefined)
+          .finally(() => {
+            dismissing = false
+          })
+      }, 135)
+      return
+    }
+    void dismissDesktopPopup()
+      .catch(() => undefined)
+      .finally(() => {
+        dismissing = false
+      })
   }
 
   const handleOpenMain = (itemId?: string, target: 'desktop' | 'browser' = 'desktop') => {

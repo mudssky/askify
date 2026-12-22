@@ -3,6 +3,7 @@ import {
   evaluateWindowRoutingPreview,
   matchWindowRoutingPreset,
   resolveWindowEntranceClass,
+  resolveWindowExitClass,
   WINDOW_ROUTING_PRESETS,
 } from './windowMotion'
 
@@ -17,6 +18,15 @@ describe('windowMotion & routing presets', () => {
   it('supports center motion and disabled motion', () => {
     expect(resolveWindowEntranceClass('center', 'windows')).toBe('askify-win-enter-center')
     expect(resolveWindowEntranceClass('none', 'darwin')).toBe('')
+  })
+
+  it('maps exit motion symmetrically for tray, center, and disabled modes', () => {
+    expect(resolveWindowExitClass('tray', 'windows')).toBe('askify-win-exit-tray-win')
+    expect(resolveWindowExitClass('tray', 'darwin')).toBe('askify-win-exit-tray-mac')
+    expect(resolveWindowExitClass(undefined, 'macos')).toBe('askify-win-exit-tray-mac')
+    expect(resolveWindowExitClass('center', 'windows')).toBe('askify-win-exit-center')
+    expect(resolveWindowExitClass('none', 'darwin')).toBe('')
+    expect(resolveWindowExitClass('off', 'windows')).toBe('')
   })
 
   it('matches built-in presets and falls back to custom when tweaked', () => {

@@ -38,4 +38,18 @@
 - 用户已选定默认组合与配置范围：
   1. **默认组合**：`动效 A（托盘角投影舒展）+ 智能分流直开最大化大窗`（极简纯文字走聚焦小窗秒回；HTML 原型、截图对比、多题连问等富内容直接从托盘方向投影展开最大化大窗）；
   2. **全部策略可配置化**：不仅 1/2/3 三项路由策略（大窗载体、大小窗分流、打断方式）可配置，**入场动效风格本身也做成可配置项**（`托盘角投影舒展（默认）` / `居中轻弹淡入` / `关闭无动效`），加上动效强度降级与系统 `prefers-reduced-motion` 自动遵循。
-- 状态：`planning`（原型决策已定稿，待开启实现）。
+- 状态：`completed`（已完成全部可配置策略、场景预设、GPU 托盘舒展入场/退场动效与减弱动效联动）。
+
+## 5. 实际交付与验证记录
+
+- **核心交付提交**：
+  - `0d0d797`：实现 `internal/core/config.go` 四项可配置策略（`large_window_target`、`window_split_policy`、`window_interrupt_mode`、`window_motion_style`）、`internal/desktop/window_routing.go` 纯函数分流引擎与单测、桌面主窗最大化与托盘轻通知联动、GPU 托盘角舒展/居中淡入动效及弹窗顶栏快捷切换入口；
+  - `1a33cd3`：新增 `web/src/components/WindowRoutingPreview.tsx` 与 `web/src/lib/windowMotion.ts`，提供三套一键场景预设（平衡智能 / 专注轻打扰 / 浏览器全屏）、实时人话结果预览与迷你动效演示；
+  - 本次补齐收口：`web/src/tokens.css` 补全 `html[data-motion="reduced"]` 减弱动效联动与 3 套 GPU 退场反向轻缩动画（`askify-win-exit-tray-win` / `askify-win-exit-tray-mac` / `askify-win-exit-center`），`web/src/lib/windowMotion.ts` 新增 `resolveWindowExitClass` 与单测，`web/src/popup-main.ts` 关闭弹窗时执行 135ms 反向轻缩退场（减弱动效/无动效时零延迟直关）。
+- **验证证据**：
+  - Go 后端竞态单测：`go test -race -count=1 ./internal/desktop/...` 全部通过（含 `window_routing_test.go`）；
+  - 前端静态与单元测试：`npx tsc --noEmit` 0 错误、`biome check` 0 错误、`vitest run` 25 files / 111 tests 全部通过（含 `windowMotion.test.ts` 5 条用例）。
+- **方案差异说明**：
+  - Wails v3 窗口淡入/舒展以纯 GPU 合成层 `transform + opacity` 实现并配合无白屏首帧 `ready` 显现机制，规避了逐帧修改窗口几何与系统 `WS_EX_LAYERED` 和 WebView2 DirectComposition 冲突的风险，在 Windows / macOS 均保持零重排与 60fps 顺滑体验。
+- **规范**：无需更新 — 项目尚未初始化 `.fernflow/spec` 目录（且当前策略 `collaborative.updateSpec=ask`）；Wails v3 窗口级动效严禁逐帧 `SetSize/SetPosition`、仅用 GPU 合成层并同时遵循 `html[data-motion="reduced"]` 与 `@media (prefers-reduced-motion: reduce)` 已在代码与注释中沉淀，后续若初始化规范目录可再纳入。
+

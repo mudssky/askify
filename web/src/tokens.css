@@ -156,10 +156,73 @@ html[data-theme="darkroom"] {
   animation: askify-win-enter-center 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes askify-win-exit-tray-win {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, 22px, 0) scale(0.93);
+  }
+}
+
+@keyframes askify-win-exit-tray-mac {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, -22px, 0) scale(0.93);
+  }
+}
+
+@keyframes askify-win-exit-center {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+}
+
+.askify-win-exit-tray-win {
+  transform-origin: 94% 96%;
+  animation: askify-win-exit-tray-win 135ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.askify-win-exit-tray-mac {
+  transform-origin: 94% 4%;
+  animation: askify-win-exit-tray-mac 135ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+.askify-win-exit-center {
+  transform-origin: center center;
+  animation: askify-win-exit-center 125ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+html[data-motion="reduced"] .askify-win-enter-tray-win,
+html[data-motion="reduced"] .askify-win-enter-tray-mac,
+html[data-motion="reduced"] .askify-win-enter-center,
+html[data-motion="reduced"] .askify-win-exit-tray-win,
+html[data-motion="reduced"] .askify-win-exit-tray-mac,
+html[data-motion="reduced"] .askify-win-exit-center {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .askify-win-enter-tray-win,
   .askify-win-enter-tray-mac,
-  .askify-win-enter-center {
+  .askify-win-enter-center,
+  .askify-win-exit-tray-win,
+  .askify-win-exit-tray-mac,
+  .askify-win-exit-center {
     animation: none !important;
   }
 }
