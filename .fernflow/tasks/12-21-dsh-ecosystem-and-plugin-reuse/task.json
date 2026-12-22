@@ -2,7 +2,7 @@
   "id": "dsh-ecosystem-and-plugin-reuse",
   "name": "dsh-ecosystem-and-plugin-reuse",
   "title": "DSH 生态接入与模块复用适配层（通知/Ask 桥接、赛马对比、嵌入面板与桌宠事件总线）",
-  "description": "提炼 agent-bench 无 UI 耦合的协议/事件/嵌入路由复用原语，支撑 DSH 及其他 Agent Harness 通过薄插件完成通知与 Ask 桥接、多方案赛马对比评审、独立面板聚合与跨端桌宠/鼓励师渲染。",
+  "description": "提炼 askify 无 UI 耦合的协议/事件/嵌入路由复用原语，支撑 DSH 及其他 Agent Harness 通过薄插件完成通知与 Ask 桥接、多方案赛马对比评审、独立面板聚合与跨端桌宠/鼓励师渲染。",
   "status": "planning",
   "dev_type": null,
   "scope": null,

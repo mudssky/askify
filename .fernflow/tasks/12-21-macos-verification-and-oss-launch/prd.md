@@ -13,7 +13,7 @@
    - 录制 3–4 段精简 GIF / 高清截图：居中弹窗键盘流秒回、改前/改后卷帘对比与 HTML 多视口原型、暖纸护眼阅读模式、产物库与画框批注。
 3. **开源合规与自动化发布**：
    - 全仓库敏感词、硬编码路径与历史提交体检；
-   - 补齐 GitHub Actions 自动化构建发布（Linux/macOS/Windows `abench` 单二进制 + Windows/macOS 桌面端 + `SHA256SUMS`）；
+   - 补齐 GitHub Actions 自动化构建发布（Linux/macOS/Windows `askify` 单二进制 + Windows/macOS 桌面端 + `SHA256SUMS`）；
    - 完善 `CONTRIBUTING.md`、中英文文档入口与快速体验 Demo 脚本。
 
 ## 3. Status

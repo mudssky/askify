@@ -7,7 +7,7 @@
 高频审阅 AI 代码、挑刺和拍板容易消耗心神。本功能定位为**独立解耦、默认关闭、按需加载的可选情绪价值模块**，通过极低延迟的语音、轻气泡字幕或可选立绘/桌宠，让连续审阅、任务完工和待办清零更有正向反馈与陪伴感。
 
 **核心边界原则**：
-- **不与 `agent-bench` 的 Ask 强绑定**：模块本身作为独立的情绪反馈引擎运行，对外暴露通用事件触发入口（如 CLI / 本地 HTTP / Webhook / 事件总线）。无论是 `agent-bench` 的 Ask 审阅、DSH 自带的原生 Ask 与任务钩子、还是 Git 提交 / 流水线完工，都可以作为平等的事件源驱动它；
+- **不与 `askify` 的 Ask 强绑定**：模块本身作为独立的情绪反馈引擎运行，对外暴露通用事件触发入口（如 CLI / 本地 HTTP / Webhook / 事件总线）。无论是 `askify` 的 Ask 审阅、DSH 自带的原生 Ask 与任务钩子、还是 Git 提交 / 流水线完工，都可以作为平等的事件源驱动它；
 - **关闭即零内存开销（Lazy Load & Tear Down）**：视觉渲染（Galgame 立绘、VRM 3D 桌宠）与音频资源严格按需懒加载；在设置中关闭、或低内存模式下，**完全不拉起渲染窗口/子进程、不预载模型与音频缓存**，确保不需要时不占一分内存和 GPU。
 
 ## 2. 分期范围
@@ -20,9 +20,9 @@
   - 打开条目时后台异步预生成定制夸奖台词并调用 OpenAI 兼容 `POST /v1/audio/speech`（本地 Qwen3-TTS / CosyVoice / Kokoro / Piper 等）；
   - 提交瞬间竞态裁决：就绪则 `0ms` 秒播，未就绪则零阻塞无缝回退快通道。
 - **Phase 3（视觉载体演进：Galgame 立绘轻量层 + 桌宠插件生态）**：
-  - **视觉载体与事件解耦**：将夸夸师拆为「事件与台词/语音内核（Event + Script + Audio）」与「表现层 Renderer」，避免纯语音显得单薄，同时支持多宿主（agent-bench 桌面端 / WebUI / DSH 插件）复用同一套事件流与人设包；
+  - **视觉载体与事件解耦**：将夸夸师拆为「事件与台词/语音内核（Event + Script + Audio）」与「表现层 Renderer」，避免纯语音显得单薄，同时支持多宿主（askify 桌面端 / WebUI / DSH 插件）复用同一套事件流与人设包；
   - **Galgame 立绘轻量渲染模式（推荐优先试水）**：相比 3D 模型门槛更低、生成成本极低——只需一张基础立绘 + 几套表情差分（`happy` / `proud` / `focused` / `tired` / `cheer`）+ 轻量动效（弹入、呼吸缩放、眨眼切帧、底部 Galgame 风格对话框与打字机字幕），极易通过生图模型批量产出角色包；
-  - **3D/VRM 桌宠与社区插件生态**：对外定义统一插件清单（`pet-manifest.json`：支持 `renderer: "galgame-sprite" | "vrm-3d" | "live2d" | "webview"`，声明表情/动作映射、人设台词与语音包），允许社区开发者在各自 GitHub 仓库制作并发布桌宠/鼓励师插件，官方通过一个轻量的 GitHub Catalog 索引仓（类似 `awesome-agent-bench-pets` / `registry.json`）统一收录与一键安装；
+  - **3D/VRM 桌宠与社区插件生态**：对外定义统一插件清单（`pet-manifest.json`：支持 `renderer: "galgame-sprite" | "vrm-3d" | "live2d" | "webview"`，声明表情/动作映射、人设台词与语音包），允许社区开发者在各自 GitHub 仓库制作并发布桌宠/鼓励师插件，官方通过一个轻量的 GitHub Catalog 索引仓（类似 `awesome-askify-pets` / `registry.json`）统一收录与一键安装；
   - **与领导拍板 / 投票链接联动**：分享链接投票或拍板提交后，可选触发对应人设的鼓励反馈（如轻快庆祝或克制致谢）。
 
 ## 3. 待进一步评估的问题
