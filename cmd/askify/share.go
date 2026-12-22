@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mdp/qrterminal/v3"
+
 	"github.com/mudssky/askify/internal/core"
 )
 
@@ -125,7 +127,7 @@ func printShareUsage(w ioWriter) {
 	fmt.Fprintln(w, `askify share — 创建与管理可分享 Ask 投票/拍板及全形态只读链接（向后兼容旧别名 askify share <文件>）
 
 用法:
-  askify share create <target-id> [--kind ask|artifact|compare|task] [--mode vote|signoff|view] [--title "标题"] [--compare id1,id2] [--label "产品确认"] [--passcode auto|CODE] [--onetime] [--delegate] [--max-visits 10] [--ttl 24h] [--no-decision] [--json]
+  askify share create <target-id> [--kind ask|artifact|compare|task] [--mode vote|signoff|view] [--title "标题"] [--compare id1,id2] [--label "产品确认"] [--passcode auto|CODE] [--onetime] [--delegate] [--max-visits 10] [--ttl 24h] [--no-decision] [--qr] [--json]
   askify share list   [--kind ask|artifact|compare|task] [--item <target-id>] [--json]
   askify share votes  <item-id|share-id> [--json]
   askify share renew  <share-id> [--ttl 24h] [--max-visits 20] [--unlock] [--json]
@@ -159,6 +161,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 		showBefore   bool
 		noRevote     bool
 		noDecision   bool
+		qrOut        bool
 		jsonOut      bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
@@ -178,6 +181,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	fs.BoolVar(&showBefore, "show-results-before-vote", false, "允许投票前即展示当前比例（默认投票后揭晓）")
 	fs.BoolVar(&noRevote, "no-revote", false, "严格单次锁定（禁止同一访客改票覆盖）")
 	fs.BoolVar(&noDecision, "no-decision", false, "只读复盘模式隐藏最终决策结论（默认展示脱敏结论）")
+	fs.BoolVar(&qrOut, "qr", false, "在终端打印可直接扫码的半块字符二维码")
 	fs.BoolVar(&jsonOut, "json", false, "以 JSON 输出结果")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
@@ -243,7 +247,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	if jsonOut {
 		return writePrettyJSON(ioSet.out, resp)
 	}
-	printShareCreatedHuman(ioSet.out, resp)
+	printShareCreatedHuman(ioSet.out, resp, qrOut)
 	return nil
 }
 
@@ -389,7 +393,7 @@ func parseShareTTLSeconds(raw string) (int, error) {
 	return int(d.Seconds()), nil
 }
 
-func printShareCreatedHuman(w ioWriter, resp *cliShareLinkResp) {
+func printShareCreatedHuman(w ioWriter, resp *cliShareLinkResp, showQR bool) {
 	if resp == nil || resp.ShareLink == nil {
 		return
 	}
@@ -398,6 +402,16 @@ func printShareCreatedHuman(w ioWriter, resp *cliShareLinkResp) {
 	if resp.Passcode != "" {
 		fmt.Fprintf(w, "base_url:   %s\n", resp.ShareURL)
 		fmt.Fprintf(w, "passcode:   %s\n", resp.Passcode)
+	}
+	if showQR {
+		qrTarget := strings.TrimSpace(resp.DirectURL)
+		if qrTarget == "" {
+			qrTarget = strings.TrimSpace(resp.ShareURL)
+		}
+		if qrTarget != "" {
+			fmt.Fprintln(w)
+			qrterminal.GenerateHalfBlock(qrTarget, qrterminal.L, w)
+		}
 	}
 }
 

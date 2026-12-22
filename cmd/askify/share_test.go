@@ -74,4 +74,40 @@ func TestCLIShareWorkflowAndGuideShare(t *testing.T) {
 	if !strings.Contains(revokeOut.String(), "revoked "+askRes.Share.ID) {
 		t.Fatalf("unexpected share revoke output: %s", revokeOut.String())
 	}
+
+	// 4. share create --qr 输出终端半块字符二维码，且 --json 模式下不被二维码污染
+	var qrOut, qrErr bytes.Buffer
+	if err := runCLI([]string{
+		"share", "create", askRes.Item.ID,
+		"--mode", "vote",
+		"--qr",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(""), out: &qrOut, err: &qrErr}); err != nil {
+		t.Fatalf("share create --qr failed: %v (stderr=%s)", err, qrErr.String())
+	}
+	qrText := qrOut.String()
+	if !strings.Contains(qrText, "direct_url:") || !strings.ContainsAny(qrText, "▄▀█") {
+		t.Fatalf("expected direct_url and half-block QR output, got:\n%s", qrText)
+	}
+	if len(strings.Split(strings.TrimSpace(qrText), "\n")) < 10 {
+		t.Fatalf("expected multi-line terminal QR output, got:\n%s", qrText)
+	}
+
+	var qrJSONOut, qrJSONErr bytes.Buffer
+	if err := runCLI([]string{
+		"share", "create", askRes.Item.ID,
+		"--mode", "vote",
+		"--qr",
+		"--json",
+		"--server", ts.URL,
+	}, cliIO{in: strings.NewReader(""), out: &qrJSONOut, err: &qrJSONErr}); err != nil {
+		t.Fatalf("share create --qr --json failed: %v (stderr=%s)", err, qrJSONErr.String())
+	}
+	var qrJSONResp cliShareLinkResp
+	if err := json.Unmarshal(qrJSONOut.Bytes(), &qrJSONResp); err != nil {
+		t.Fatalf("expected clean JSON even with --qr: %v (out=%s)", err, qrJSONOut.String())
+	}
+	if qrJSONResp.ID == "" || qrJSONResp.DirectURL == "" {
+		t.Fatalf("unexpected share create --qr --json payload: %+v", qrJSONResp)
+	}
 }
