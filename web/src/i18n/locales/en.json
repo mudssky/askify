@@ -1219,6 +1219,43 @@
       "motionTray": "Expand from tray corner (Recommended)",
       "motionCenter": "Subtle center scale & fade",
       "motionNone": "Disable window entrance motion",
+      "presetHeading": "Quick Presets (auto-syncs the 4 options below)",
+      "presetCustomBadge": "Current: Custom",
+      "presetRecommended": "Recommended",
+      "presets": {
+        "balanced": {
+          "title": "Smart Balance",
+          "desc": "Compact popup for quick text asks; auto-maximized main window for prototypes & diffs"
+        },
+        "focus": {
+          "title": "Focus / No Interruption",
+          "desc": "Zero disruption while coding — compact tray toast first, expand on click"
+        },
+        "browser_full": {
+          "title": "Fullscreen Browser",
+          "desc": "Skip compact popups and open every task directly in your default browser"
+        }
+      },
+      "previewHeading": "Live Behavior Preview",
+      "previewDisabledHint": "Desktop popups are disabled (tray badge / OS notifications only); routing below is inactive.",
+      "previewSimpleLabel": "Simple text ask",
+      "previewRichLabel": "Prototype / diff / multi-step",
+      "previewTargetPopup": "Compact popup",
+      "previewTargetDesktopMax": "Maximized main window",
+      "previewTargetDesktopNormal": "Main window (last size)",
+      "previewTargetBrowser": "Default browser tab",
+      "previewMotionTray": "Tray corner expand",
+      "previewMotionCenter": "Center scale & fade",
+      "previewMotionNone": "Instant (no motion)",
+      "previewFlowDirect": "Opens {{target}} directly ({{motion}})",
+      "previewFlowToast": "Tray toast first → click opens {{target}} ({{motion}})",
+      "previewFlowUrgent": "Toast for normal, direct {{target}} for high/urgent ({{motion}})",
+      "previewReplayBtn": "Replay",
+      "previewTabRich": "Rich",
+      "previewTabSimple": "Simple",
+      "previewTestToastBtn": "Test Tray Toast",
+      "toastPresetApplied": "Switched to \"{{name}}\" preset",
+      "toastTestToastSent": "Tray toast preview triggered",
       "notifyEnabledLabel": "Also send native OS notification banners",
       "closeToTrayLabel": "Minimize to system tray when closing main window",
       "askPopupPosTitle": "Ask / Review Popup Position",

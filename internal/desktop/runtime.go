@@ -666,7 +666,29 @@ func (c *Controller) TriggerTestPopup(kind ...string) PopupEvent {
 		target = strings.ToLower(strings.TrimSpace(kind[0]))
 	}
 	var ev PopupEvent
-	if target == "ask" || target == "item" {
+	switch target {
+	case "toast":
+		c.mu.RLock()
+		largeTarget := c.cfg.Desktop.EffectiveLargeWindowTarget()
+		c.mu.RUnlock()
+		expand := WindowActionOpenMain
+		if largeTarget == core.LargeWindowBrowser {
+			expand = WindowActionOpenBrowser
+		}
+		ev = PopupEvent{
+			Kind:         PopupKindTest,
+			ID:           fmt.Sprintf("test-toast-%d", now.UnixMilli()),
+			ItemKind:     core.KindAsk,
+			Title:        "托盘轻通知试演 · 零打断提醒",
+			Body:         "新待办到达时先在托盘角浮现此轻通知；点击右侧按钮即按你的大窗载体配置展开处理。",
+			Project:      "desktop-test",
+			Priority:     core.PriorityNormal,
+			Force:        true,
+			ToastMode:    true,
+			ExpandAction: expand,
+			CreatedAt:    now,
+		}
+	case "ask", "item":
 		ev = PopupEvent{
 			Kind:     PopupKindTest,
 			ID:       fmt.Sprintf("test-ask-%d", now.UnixMilli()),
@@ -683,7 +705,7 @@ func (c *Controller) TriggerTestPopup(kind ...string) PopupEvent {
 			Force:     true,
 			CreatedAt: now,
 		}
-	} else {
+	default:
 		ev = PopupEvent{
 			Kind:      PopupKindTest,
 			ID:        fmt.Sprintf("test-notify-%d", now.UnixMilli()),

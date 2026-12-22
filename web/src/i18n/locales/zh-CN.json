@@ -1219,6 +1219,43 @@
       "motionTray": "托盘角投影舒展（推荐）",
       "motionCenter": "居中轻弹淡入",
       "motionNone": "关闭窗口入场动效",
+      "presetHeading": "场景预设（一键同步下方四项）",
+      "presetCustomBadge": "当前：自定义组合",
+      "presetRecommended": "推荐",
+      "presets": {
+        "balanced": {
+          "title": "智能平衡",
+          "desc": "纯文字小窗秒回；原型与对比图自动托盘舒展进最大化大窗"
+        },
+        "focus": {
+          "title": "专注免打扰",
+          "desc": "写代码零打断，先在托盘角出轻通知，点击后再展开大窗"
+        },
+        "browser_full": {
+          "title": "浏览器全屏直达",
+          "desc": "告别小窗，所有待办直接用常驻最大化的默认浏览器打开"
+        }
+      },
+      "previewHeading": "当前配置实际效果预览",
+      "previewDisabledHint": "已关闭置顶浮窗（仅托盘角标与系统通知），上述窗口路由暂不生效。",
+      "previewSimpleLabel": "极简纯文字提问",
+      "previewRichLabel": "原型 / 截图对比 / 多题",
+      "previewTargetPopup": "聚焦小窗",
+      "previewTargetDesktopMax": "最大化桌面大窗",
+      "previewTargetDesktopNormal": "桌面大窗（上次尺寸）",
+      "previewTargetBrowser": "默认浏览器新标签",
+      "previewMotionTray": "托盘角投影舒展",
+      "previewMotionCenter": "居中轻弹淡入",
+      "previewMotionNone": "直接显示（无动效）",
+      "previewFlowDirect": "直接打开「{{target}}」（{{motion}}）",
+      "previewFlowToast": "先托盘轻通知 → 点击后打开「{{target}}」（{{motion}}）",
+      "previewFlowUrgent": "普通先轻通知、高优/紧急直接打开「{{target}}」（{{motion}}）",
+      "previewReplayBtn": "重播",
+      "previewTabRich": "富内容",
+      "previewTabSimple": "纯文字",
+      "previewTestToastBtn": "试演托盘轻通知",
+      "toastPresetApplied": "已切换为「{{name}}」预设",
+      "toastTestToastSent": "已发送托盘轻通知试演",
       "notifyEnabledLabel": "同时发送系统原生通知横幅",
       "closeToTrayLabel": "关闭主窗时最小化到系统托盘",
       "askPopupPosTitle": "提问 / 待审弹窗位置",

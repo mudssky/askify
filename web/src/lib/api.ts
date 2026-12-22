@@ -510,7 +510,9 @@ export async function clearDesktopCache(): Promise<DesktopStatus> {
   })
 }
 
-export async function triggerDesktopTestPopup(kind?: 'ask' | 'notify'): Promise<DesktopPopupEvent> {
+export async function triggerDesktopTestPopup(
+  kind?: 'ask' | 'notify' | 'toast',
+): Promise<DesktopPopupEvent> {
   return requestJSON<DesktopPopupEvent>('/_desktop/api/test-popup', {
     method: 'POST',
     body: JSON.stringify(kind ? { kind } : {}),

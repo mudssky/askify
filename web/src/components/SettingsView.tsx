@@ -99,6 +99,7 @@ import type {
 } from '../lib/types'
 import { InterfaceAppearancePreview, TypographyReadingPreview } from './AppearancePreview'
 import { TaskSourcesSection } from './TaskSourcesSection'
+import { WindowRoutingPreview } from './WindowRoutingPreview'
 
 interface SettingsViewProps {
   mode: ModeConfig
@@ -251,7 +252,7 @@ export function SettingsView({
   const [uploadingCue, setUploadingCue] = useState<SoundCue | null>(null)
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null)
   const [desktopSaving, setDesktopSaving] = useState(false)
-  const [testingPopupKind, setTestingPopupKind] = useState<'ask' | 'notify' | null>(null)
+  const [testingPopupKind, setTestingPopupKind] = useState<'ask' | 'notify' | 'toast' | null>(null)
   const [remoteServerInput, setRemoteServerInput] = useState('')
   const [remoteTokenInput, setRemoteTokenInput] = useState('')
   const [connectingMode, setConnectingMode] = useState<'remote' | 'local' | null>(null)
@@ -639,14 +640,16 @@ export function SettingsView({
     }
   }
 
-  const handleSendTestPopup = async (kind: 'ask' | 'notify') => {
+  const handleSendTestPopup = async (kind: 'ask' | 'notify' | 'toast') => {
     setTestingPopupKind(kind)
     try {
       await triggerDesktopTestPopup(kind)
       emitToast(
         kind === 'ask'
           ? t('settingsView.toast.testAskTriggered')
-          : t('settingsView.toast.testNotifyTriggered'),
+          : kind === 'toast'
+            ? t('settingsView.desktop.toastTestToastSent')
+            : t('settingsView.toast.testNotifyTriggered'),
         'info',
       )
     } catch (err: unknown) {
@@ -1605,6 +1608,20 @@ export function SettingsView({
                       </label>
                     </div>
                   </div>
+
+                  {/* 场景预设（一键同步）+ 实时效果翻译 + 迷你动效演示 */}
+                  <WindowRoutingPreview
+                    status={desktopStatus}
+                    disabled={desktopSaving}
+                    testingKind={testingPopupKind}
+                    onApplyPreset={(preset, presetLabel) =>
+                      void handleDesktopPrefPatch(
+                        preset.patch,
+                        t('settingsView.desktop.toastPresetApplied', { name: presetLabel }),
+                      )
+                    }
+                    onTestPopup={(kind) => void handleSendTestPopup(kind)}
+                  />
 
                   {/* 窗口路由与入场动效四项可配置策略 */}
                   <div className="mb-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
