@@ -1,0 +1,39 @@
+{
+  "id": "desktop-window-routing-and-motion",
+  "name": "desktop-window-routing-and-motion",
+  "title": "桌面端待办窗口路由可配置化与托盘舒展入场动效",
+  "description": "解决高频弹出看不全的小弹窗导致用户被迫多操作一步展开的体验痛点：将大窗载体（桌面自动最大化/记住尺寸/浏览器打开）、大小窗分流策略（智能分流/始终大窗/始终小窗）与打断方式（直接弹出/轻通知引导/仅紧急直弹）全部做成可配置，在窗口顶栏提供一键切换，并优先落地窗口级从托盘方向投影舒展的 GPU 丝滑入场动效。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "desktop/popup.go",
+    "desktop/main_window.go",
+    "desktop/tray.go",
+    "internal/core/config.go",
+    "internal/desktop/runtime.go",
+    "web/src/components/SettingsView.tsx"
+  ],
+  "notes": "下一个优先实施项：先经 Prototype Q 对比窗口入场动效与默认路由配置后再落地。",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

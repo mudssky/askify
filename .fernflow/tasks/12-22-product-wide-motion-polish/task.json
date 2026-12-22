@@ -1,0 +1,40 @@
+{
+  "id": "product-wide-motion-polish",
+  "name": "product-wide-motion-polish",
+  "title": "全产品微动效体系统一打磨（模态框、抽屉、下拉菜单与状态反馈）",
+  "description": "在核心功能进一步完善、临近正式发布前，统一梳理并打磨全站高频交互微动效（模态框、半屏/全屏抽屉、下拉菜单、Ask 切题与状态反馈），共享一致的时长阶梯、弹簧曲线与 reduced-motion 降级策略。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "web/src/tokens.css",
+    "web/src/App.tsx",
+    "web/src/components/ImageAnnotatorModal.tsx",
+    "web/src/components/WorkspaceView.tsx",
+    "web/src/components/ArtifactLibraryView.tsx"
+  ],
+  "notes": "后置打磨项：当前产品已进入可用阶段，待 v0.4 核心能力收敛、临近公开开源发布前再统一刷一遍，避免中途返工。",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-desktop-window-routing-and-motion"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

@@ -1,8 +1,8 @@
-# agent-bench v0.x 审阅与多源工作台演进路线
+# Askify v0.x 审阅与多源工作台演进路线
 
 ## 目标与范围
 
-沉淀 `agent-bench` v0.2 已交付基线，系统规划 v0.3 审阅闭环与路线图可视化、v0.4 生态联动与开源发布，以及 v1.0 远期团队协作方向。所有路线图视图与任务看板保持「只读聚合、不抢写路径」的架构边界。
+沉淀 `askify` v0.2 已交付基线，系统规划 v0.3 审阅闭环与路线图可视化、v0.4 生态联动与开源发布，以及 v1.0 远期团队协作方向。所有路线图视图与任务看板保持「只读聚合、不抢写路径」的架构边界。
 
 - Schema 版本：`v1`
 - 命名模式：`version`
@@ -20,7 +20,7 @@
 
 当前第一梯队核心迭代，聚焦「看得清全局路线 + 审得透视觉产物」两条主线：
 
-- **先做路线图适配（`12-21-roadmap-view-and-fernflow-adaptation`）**：让 `agent-bench` 能直接消费 FernFlow `roadmap-v1` 并把外部 Milestone 自动投影进来，先用交互原型定好布局再动代码；
+- **先做路线图适配（`12-21-roadmap-view-and-fernflow-adaptation`）**：让 `askify` 能直接消费 FernFlow `roadmap-v1` 并把外部 Milestone 自动投影进来，先用交互原型定好布局再动代码；
 - **再补产物管理闭环（`12-21-unified-artifact-library`）**：把 Ask/Push/Note 中的图片、HTML 原型、Markdown、视频等沉淀为可分类检索、可跨条目对比、可一键跳回原提问的统一 Artifact 中心；
 - **收口视觉批注最后一公里（`12-21-image-annotation-boxes`）**：在截图/灯箱中直接拖框标号 `1/2/3`，回传结构化坐标与标注合成图，减少「左上角那个按钮」式的口头沟通成本；
 - **补齐顶栏导航与页面 Web 链接（`12-21-desktop-menubar-navigation-and-web-links`）**：讨论并落地应用顶栏通用 `←/→` 导航历史栈、面包屑、页面 Deep Link 双向同步、桌面端「复制真实 Server Web 链接 / 在浏览器打开」及桌面原生菜单栏方案；
@@ -30,10 +30,12 @@
 
 第二梯队生态与发布准备，等 v0.3 审阅与路线图体验稳定后推进：
 
+- **桌面端待办窗口路由可配置化与托盘舒展入场动效（`12-22-desktop-window-routing-and-motion` · 下一优先项）**：解决高频弹出看不全小窗导致多操作一步的痛点，将大窗载体（桌面自动最大化 / 记住尺寸 / 浏览器打开）、大小窗智能分流与打断方式全部做成可配置，窗口顶栏支持一键切换，并优先落地从托盘方向 GPU 舒展淡入的窗口动效；
 - **外部入口与通知**：Webhook / Windows 系统通知接管，以及基于 Orca `worker-panel` 的侧边栏轻插件接入；
 - **DSH 生态接入与模块复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）**：沉淀轻量 SDK/CLI、统一事件总线与可嵌入路由三类无 UI 耦合原语，支撑 DSH 以薄插件完成通知/Ask 桥接、多方案赛马对比评审、独立面板聚合与跨端桌宠联动；
 - **可分享 Ask 投票与访问安全治理（`12-21-shareable-ask-voting-and-access-control`）**：支持把 Ask / 对比方案一键生成分享链接与二维码，呈现《底特律：变人》式分支百分比统计（不篡改本人对 Agent 的真实回复），配套局域网/公网安全模式、安全码、单链接访问次数上限、分层防重复投票与领导拍板模式；
 - **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染及 GitHub Catalog 社区收录，后续可与领导拍板模式和 DSH 桌宠联动；
+- **全产品微动效体系统一打磨（`12-22-product-wide-motion-polish` · 发布前打磨）**：待核心功能与生态进一步完善后，统一梳理模态框、抽屉、下拉菜单与状态反馈的微动效曲线与 `reduced-motion` 降级策略；
 - **公开开源发布**：完成 macOS 真机验收、隐私卫生核查与发布文档整理。
 
 ## v1-0-team-collab
@@ -46,5 +48,5 @@
 
 ## 暂缓与非目标
 
-- **不做外部 Issue 平台反写**：GitLab / GitHub / Gitea 的写操作与深度管理交给 `glab` / `gh` / `tea` 与原生页面，`agent-bench` 坚持只读聚合与审阅定位；
+- **不做外部 Issue 平台反写**：GitLab / GitHub / Gitea 的写操作与深度管理交给 `glab` / `gh` / `tea` 与原生页面，`askify` 坚持只读聚合与审阅定位；
 - **不做无上限批跑执行器**：路线图批量推进严格服从里程碑检查点（`checkpoint: review`），不牺牲人工验收把关。
