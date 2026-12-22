@@ -51,6 +51,7 @@ import {
   uploadedBlobToMediaAsset,
 } from '../lib/ask'
 import { emitToast } from '../lib/clipboard'
+import { buildAskOptionFullscreenSlides, type FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type { ImageViewerItem } from '../lib/imageViewer'
 import type {
   AskOption,
@@ -591,6 +592,9 @@ export function AskCard({
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) {
         return
       }
+      if (document.querySelector('[data-askify-fullscreen-dialog="true"]')) {
+        return
+      }
       const target = e.target as HTMLElement | null
       if (
         target &&
@@ -762,6 +766,21 @@ export function AskCard({
     }
     return list
   }, [activeQ?.attachments, item.ask?.attachments, qIndex])
+
+  const optionFullscreenSlides = useMemo(
+    () => buildAskOptionFullscreenSlides(item, options, activeAns.selected),
+    [activeAns.selected, item, options],
+  )
+  const attachmentFullscreenSlides = useMemo<FullscreenSwitchSlide[]>(
+    () =>
+      mixedAttachments.map((asset, idx) => ({
+        id: `att-${idx}-${asset.ref ?? asset.label ?? idx}`,
+        label: asset.label || mediaKindBadgeLabel(asset.kind),
+        item,
+        asset,
+      })),
+    [item, mixedAttachments],
+  )
 
   const hasSession = Boolean(item.session?.turns && item.session.turns.length > 0)
   const hasRightPane =
@@ -1792,13 +1811,41 @@ export function AskCard({
                       const assetAnnotations = assetRef
                         ? filterAnnotationsForAsset(activeAns.annotations, assetRef)
                         : undefined
+                      const slideIdx = Math.max(
+                        0,
+                        optionFullscreenSlides.findIndex(
+                          (s) => s.optionKey === focusedOpt?.key && (s.previewIndex ?? 0) === idx,
+                        ),
+                      )
                       return (
                         <MediaAssetRenderer
-                          key={`${focusedOpt?.key ?? 'opt'}-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                          key={`focused-opt-preview-${idx}`}
                           item={item}
                           asset={asset}
                           canvasTone={effectiveTone}
                           fillHeight={singlePrimaryRightMedia}
+                          fullscreenSwitch={
+                            optionFullscreenSlides.length > 1
+                              ? {
+                                  items: optionFullscreenSlides,
+                                  activeIndex: slideIdx,
+                                  onSelectIndex: (nextIdx) => {
+                                    const targetSlide = optionFullscreenSlides[nextIdx]
+                                    if (targetSlide?.optionIndex !== undefined) {
+                                      pauseTimeoutOnInteract()
+                                      setFocusedOptIndex(targetSlide.optionIndex)
+                                    }
+                                  },
+                                  onPickCurrent:
+                                    !isTerminal && focusedOpt
+                                      ? () => activateOption(focusedOpt, focusedOptIndex)
+                                      : undefined,
+                                  currentPicked: Boolean(
+                                    focusedOpt && activeAns.selected.includes(focusedOpt.key),
+                                  ),
+                                }
+                              : undefined
+                          }
                           galleryImages={
                             focusedPreviewImages.length > 1 ? focusedPreviewImages : undefined
                           }
@@ -1925,6 +1972,14 @@ export function AskCard({
                           asset={asset}
                           canvasTone={effectiveTone}
                           fillHeight={singlePrimaryRightMedia}
+                          fullscreenSwitch={
+                            attachmentFullscreenSlides.length > 1
+                              ? {
+                                  items: attachmentFullscreenSlides,
+                                  activeIndex: idx,
+                                }
+                              : undefined
+                          }
                           galleryImages={
                             mixedAttachmentImages.length > 1 ? mixedAttachmentImages : undefined
                           }

@@ -7,7 +7,6 @@ import {
   GalleryHorizontal,
   Grid2x2,
   Maximize2,
-  Minimize2,
   MoveVertical,
   Pencil,
   SlidersHorizontal,
@@ -19,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { filterAnnotationsForAsset, resolveCandidateAnnotationRef } from '../lib/annotations'
 import { resolveCandidateUrl } from '../lib/api'
+import type { FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type {
   Candidate,
   CanvasWellTone,
@@ -31,6 +31,7 @@ import {
   detectStageMode,
   inferCandidateMediaKind,
 } from '../lib/workbench'
+import { FullscreenHud } from './FullscreenHud'
 import { MarkdownView } from './MarkdownView'
 import { PrototypeFrame } from './PrototypeFrame'
 import { SearchableSelect } from './SearchableSelect'
@@ -311,40 +312,41 @@ export function CompareStage({
     </div>
   )
 
+  const immersiveSlides = useMemo<FullscreenSwitchSlide[]>(
+    () =>
+      candidates.map((cand, idx) => ({
+        id: cand.id || `cand-${idx}`,
+        label: cand.label || cand.id || `#${idx + 1}`,
+        badge: starredIds.includes(cand.id) ? '★' : undefined,
+        selected: winnerId === cand.id,
+      })),
+    [candidates, starredIds, winnerId],
+  )
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* 漫画沉浸全屏浮动胶囊 HUD */}
+      {/* 漫画沉浸全屏浮动控制条（复用方案 C 顶部居中自动收起 + 可拖拽吸附 + 候选无缝切换） */}
       {immersive && (
-        <div
-          className="immersive-hud fixed left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1.5 text-xs"
-          style={{
-            background: 'var(--askify-surface)',
-            borderColor: 'var(--askify-control)',
+        <FullscreenHud
+          title={item.title}
+          items={stageMode === 'multi' && immersiveSlides.length > 1 ? immersiveSlides : undefined}
+          activeIndex={flipIndex}
+          onSelectIndex={(nextIdx) => {
+            if (viewMode !== 'flip') {
+              setViewMode('flip')
+            }
+            setFlipIndex(nextIdx)
           }}
-        >
-          <span
-            className="max-w-[220px] truncate font-medium"
-            style={{ color: 'var(--askify-text)' }}
-          >
-            {item.title}
-          </span>
-          {stageMode === 'multi' && (
-            <span className="font-mono-tabular" style={{ color: 'var(--askify-muted)' }}>
-              {viewMode === 'flip'
-                ? `${flipIndex + 1}/${candidates.length}`
-                : t('common.items', { count: candidates.length })}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onToggleImmersive}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
-            style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
-          >
-            <Minimize2 className="h-3 w-3" />
-            <span>{t('compare.exitImmersive')}</span>
-          </button>
-        </div>
+          onPickCurrent={
+            stageMode === 'multi' && candidates[flipIndex]
+              ? () => onSelectWinner(candidates[flipIndex].id)
+              : undefined
+          }
+          currentPicked={Boolean(candidates[flipIndex] && winnerId === candidates[flipIndex].id)}
+          onClose={onToggleImmersive}
+          closeLabel={t('compare.exitImmersive')}
+          enableKeyboardNav={false}
+        />
       )}
 
       {/* 常态画布顶栏：按 N==1 / N==2 / N>=3 动态精简，不堆砌多余控件 */}

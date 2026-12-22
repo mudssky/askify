@@ -6,10 +6,8 @@ import {
   FileText,
   Film,
   Maximize2,
-  Minimize2,
   Music,
   Pencil,
-  X,
 } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,8 +15,10 @@ import { t as i18nT } from '../i18n'
 import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
 import { detectOfficeSubkind } from '../lib/artifacts'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
+import type { FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type { ImageViewerItem } from '../lib/imageViewer'
 import type { CanvasWellTone, ImageAnnotation, Item, MediaAsset } from '../lib/types'
+import { FullscreenHud } from './FullscreenHud'
 import { AnnotationOverlayBoxes } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
@@ -45,6 +45,14 @@ function ViewerLoadingFallback({ label }: { label: string }) {
   )
 }
 
+export interface MediaFullscreenSwitch {
+  items: FullscreenSwitchSlide[]
+  activeIndex: number
+  onSelectIndex?: (index: number) => void
+  onPickCurrent?: () => void
+  currentPicked?: boolean
+}
+
 interface MediaAssetRendererProps {
   item: Item
   asset: MediaAsset
@@ -54,6 +62,10 @@ interface MediaAssetRendererProps {
   fillHeight?: boolean
   /** 隐藏外层标题条（例如已在检查器顶部展示元信息与操作条时） */
   hideHeader?: boolean
+  /** 内部嵌套在全屏容器内渲染切换后的异构媒体正文时，不套外层边框与二级全屏弹层 */
+  fullscreenBodyOnly?: boolean
+  /** 可选：全屏模式内可无缝切换的同组方案/附件/产物列表 */
+  fullscreenSwitch?: MediaFullscreenSwitch
   /** 可选：所属图片组画廊列表（传入后灯箱支持左右连续翻看同组图片） */
   galleryImages?: ImageViewerItem[]
   /** 可选：当前图片在画廊列表中的索引 */
@@ -79,6 +91,8 @@ export function MediaAssetRenderer({
   compact = false,
   fillHeight = false,
   hideHeader = false,
+  fullscreenBodyOnly = false,
+  fullscreenSwitch,
   galleryImages,
   galleryIndex = 0,
   annotations,
@@ -96,8 +110,14 @@ export function MediaAssetRenderer({
   const [textError, setTextError] = useState<string | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
+  const [localFullscreenIdx, setLocalFullscreenIdx] = useState(0)
   const [nativeFullscreen, setNativeFullscreen] = useState(false)
   const fullscreenContainerRef = useRef<HTMLDivElement | null>(null)
+
+  const openFullscreen = useCallback(() => {
+    setLocalFullscreenIdx(fullscreenSwitch?.activeIndex ?? 0)
+    setFullscreenOpen(true)
+  }, [fullscreenSwitch?.activeIndex])
 
   const closeFullscreen = useCallback(() => {
     if (
@@ -248,7 +268,7 @@ export function MediaAssetRenderer({
             {canFullscreen && (url || asset.ref_type === 'inline') && (
               <button
                 type="button"
-                onClick={() => setFullscreenOpen(true)}
+                onClick={openFullscreen}
                 className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.74rem] font-medium hover:opacity-85"
                 style={{
                   borderColor: 'var(--askify-accent)',
@@ -279,105 +299,85 @@ export function MediaAssetRenderer({
   )
 
   const renderFullscreenDialog = (body: ReactNode) => {
-    if (!fullscreenOpen) {
+    if (fullscreenBodyOnly || !fullscreenOpen) {
       return null
     }
     const supportsNativeFs =
       typeof document !== 'undefined' &&
       typeof document.documentElement?.requestFullscreen === 'function'
+    const switchItems = fullscreenSwitch?.items ?? []
+    const effectiveIdx =
+      switchItems.length > 0 ? Math.min(Math.max(0, localFullscreenIdx), switchItems.length - 1) : 0
+    const activeSlide = switchItems.length > 0 ? switchItems[effectiveIdx] : undefined
+    const effectiveNewTabUrl = activeSlide?.asset
+      ? resolveMediaAssetUrl((activeSlide.item ?? item).id, activeSlide.asset)
+      : url
+    const switchedToSibling = Boolean(activeSlide?.asset && activeSlide.asset !== asset)
+
+    const handleSelectFullscreenIndex = (nextIdx: number) => {
+      setLocalFullscreenIdx(nextIdx)
+      fullscreenSwitch?.onSelectIndex?.(nextIdx)
+    }
+
     return (
       <div
         ref={fullscreenContainerRef}
+        data-askify-fullscreen-dialog="true"
         role="dialog"
         aria-modal="true"
-        aria-label={label}
+        aria-label={activeSlide?.label ?? label}
         className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden"
         style={{ background: 'var(--askify-surface)' }}
       >
-        {/* 方案 A：右上角半透明悬浮小胶囊（零顶栏占高，悬停变实心，不抢画面） */}
-        <div
-          className="fixed right-3 top-3 z-[60] inline-flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full border px-2 py-1 text-xs shadow-lg backdrop-blur-md opacity-40 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100"
-          style={{
-            borderColor: 'var(--askify-border)',
-            background: 'color-mix(in srgb, var(--askify-surface) 88%, transparent)',
-            color: 'var(--askify-text)',
-          }}
-        >
-          <span
-            className="hidden max-w-[180px] truncate px-1.5 text-[0.74rem] font-medium sm:inline"
-            style={{ color: 'var(--askify-muted)' }}
-            title={label}
-          >
-            {label}
-          </span>
-          {supportsNativeFs && (
-            <button
-              type="button"
-              onClick={toggleNativeFullscreen}
-              title={
-                nativeFullscreen
-                  ? t('media.exitNativeFullscreen')
-                  : t('media.enterNativeFullscreen')
-              }
-              aria-label={
-                nativeFullscreen
-                  ? t('media.exitNativeFullscreen')
-                  : t('media.enterNativeFullscreen')
-              }
-              className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] transition-colors hover:opacity-85"
-              style={{
-                background: nativeFullscreen ? 'var(--askify-accent-soft)' : 'transparent',
-                color: nativeFullscreen ? 'var(--askify-accent)' : 'var(--askify-text)',
-              }}
-            >
-              {nativeFullscreen ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden md:inline">
-                {nativeFullscreen
-                  ? t('media.exitNativeFullscreen')
-                  : t('media.enterNativeFullscreen')}
-              </span>
-            </button>
-          )}
-          {url && (
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={t('prototype.openNewTab')}
-              className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] transition-colors hover:opacity-85"
-              style={{ color: 'var(--askify-accent)' }}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{t('media.newTab')}</span>
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={closeFullscreen}
-            title={t('media.exitFullscreenEsc')}
-            aria-label={t('media.exitFullscreenEsc')}
-            className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
-            style={{
-              borderColor: 'var(--askify-control)',
-              background: 'var(--askify-raised)',
-              color: 'var(--askify-text)',
-            }}
-          >
-            <X className="h-3.5 w-3.5" />
-            <span>{t('media.exitFullscreenEsc')}</span>
-          </button>
-        </div>
+        <FullscreenHud
+          title={label}
+          items={switchItems.length > 1 ? switchItems : undefined}
+          activeIndex={effectiveIdx}
+          onSelectIndex={switchItems.length > 1 ? handleSelectFullscreenIndex : undefined}
+          onPickCurrent={fullscreenSwitch?.onPickCurrent}
+          currentPicked={fullscreenSwitch?.currentPicked}
+          supportsNativeFullscreen={supportsNativeFs}
+          nativeFullscreen={nativeFullscreen}
+          onToggleNativeFullscreen={toggleNativeFullscreen}
+          newTabUrl={effectiveNewTabUrl || undefined}
+          onClose={closeFullscreen}
+        />
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{body}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {switchedToSibling && activeSlide?.asset ? (
+            <MediaAssetRenderer
+              key={activeSlide.id}
+              item={activeSlide.item ?? item}
+              asset={activeSlide.asset}
+              canvasTone={canvasTone}
+              fullscreenBodyOnly
+            />
+          ) : (
+            body
+          )}
+        </div>
       </div>
     )
   }
 
   if (kind === 'image') {
+    const imageFullBody = (
+      <div
+        className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4"
+        style={{ background: 'var(--askify-canvas-well)' }}
+      >
+        {url ? (
+          <img src={url} alt={label} className="block max-h-full max-w-full object-contain" />
+        ) : (
+          <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
+            {t('media.imageUnavailable')}
+          </div>
+        )}
+      </div>
+    )
+    if (fullscreenBodyOnly) {
+      return imageFullBody
+    }
     return (
       <>
         <div
@@ -436,6 +436,7 @@ export function MediaAssetRenderer({
             onClose={() => setLightboxOpen(false)}
           />
         )}
+        {renderFullscreenDialog(imageFullBody)}
       </>
     )
   }
@@ -443,6 +444,19 @@ export function MediaAssetRenderer({
   if (kind === 'html' || kind === 'url') {
     const syntheticCand = mediaAssetToCandidate(asset, `media-${label}`, label)
     const syntheticItem: Item = { ...item, kind: 'prototype', candidates: [syntheticCand] }
+    const htmlFullBody = (
+      <PrototypeFrame
+        key={url || label}
+        item={syntheticItem}
+        candidate={syntheticCand}
+        canvasTone={canvasTone}
+        compact={false}
+        showViewportBar={false}
+      />
+    )
+    if (fullscreenBodyOnly) {
+      return htmlFullBody
+    }
     return (
       <>
         <div
@@ -465,6 +479,7 @@ export function MediaAssetRenderer({
             className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}
           >
             <PrototypeFrame
+              key={url || label}
               item={syntheticItem}
               candidate={syntheticCand}
               canvasTone={canvasTone}
@@ -473,15 +488,7 @@ export function MediaAssetRenderer({
             />
           </div>
         </div>
-        {renderFullscreenDialog(
-          <PrototypeFrame
-            item={syntheticItem}
-            candidate={syntheticCand}
-            canvasTone={canvasTone}
-            compact={false}
-            showViewportBar={false}
-          />,
-        )}
+        {renderFullscreenDialog(htmlFullBody)}
       </>
     )
   }
@@ -498,6 +505,10 @@ export function MediaAssetRenderer({
     ) : (
       <MarkdownView content={textContent} />
     )
+    const mdFullBody = <div className="min-h-0 flex-1 overflow-auto p-6">{mdBody}</div>
+    if (fullscreenBodyOnly) {
+      return mdFullBody
+    }
     return (
       <>
         <div
@@ -517,7 +528,7 @@ export function MediaAssetRenderer({
             {mdBody}
           </div>
         </div>
-        {renderFullscreenDialog(<div className="min-h-0 flex-1 overflow-auto p-6">{mdBody}</div>)}
+        {renderFullscreenDialog(mdFullBody)}
       </>
     )
   }
@@ -544,6 +555,10 @@ export function MediaAssetRenderer({
           />
         </Suspense>
       )
+
+    if (fullscreenBodyOnly) {
+      return renderCodeBody(true)
+    }
 
     return (
       <>
@@ -586,6 +601,10 @@ export function MediaAssetRenderer({
         </div>
       )
 
+    if (fullscreenBodyOnly) {
+      return renderPdfBody(true)
+    }
+
     return (
       <>
         <div
@@ -622,6 +641,10 @@ export function MediaAssetRenderer({
       </Suspense>
     )
 
+    if (fullscreenBodyOnly) {
+      return renderTableBody(true)
+    }
+
     return (
       <>
         <div
@@ -655,6 +678,9 @@ export function MediaAssetRenderer({
           />
         </Suspense>
       )
+      if (fullscreenBodyOnly) {
+        return renderDocx(true)
+      }
       return (
         <>
           <div
@@ -685,6 +711,9 @@ export function MediaAssetRenderer({
           />
         </Suspense>
       )
+      if (fullscreenBodyOnly) {
+        return renderPptx(true)
+      }
       return (
         <>
           <div

@@ -1,0 +1,37 @@
+{
+  "id": "fullscreen-immersive-switching-and-hud",
+  "name": "fullscreen-immersive-switching-and-hud",
+  "title": "全屏沉浸模式增强：全屏内无缝切换方案与防遮挡悬浮控制条（HUD）",
+  "description": "解决真全屏预览下切换其他方案必须退回主界面的断点，以及右上角悬浮胶囊遮挡被预览网页操作按钮的问题，支持全屏内无缝切方案与可收起/可避让的沉浸 HUD",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": "2026-12-22",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "web/src/components/MediaAssetRenderer.tsx",
+    "web/src/components/AskCard.tsx",
+    "web/src/components/CompareStage.tsx",
+    "web/src/components/ArtifactLibraryView.tsx"
+  ],
+  "notes": "用户实机体验多方案 HTML 原型真全屏后反馈的高频体验痛点，优先于低频扩展能力打磨",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

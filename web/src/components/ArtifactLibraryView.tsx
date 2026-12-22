@@ -56,6 +56,7 @@ import {
 } from '../lib/artifacts'
 import { mediaKindBadgeLabel } from '../lib/ask'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
+import type { FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import { resolvePublicWebUrl } from '../lib/navigation'
 import type {
   ArtifactEntry,
@@ -519,6 +520,18 @@ export function ArtifactLibraryView({
       setSelectedId(artifacts[0].id)
     }
   }, [artifacts, selectedId, inspectorOpen])
+
+  const artifactFullscreenSlides = useMemo<FullscreenSwitchSlide[]>(
+    () =>
+      artifacts.map((entry) => ({
+        id: entry.id,
+        label: entry.title || entry.filename || entry.id,
+        badge: entry.pinned ? '★' : undefined,
+        item: artifactEntryToSyntheticItem(entry),
+        asset: artifactEntryToMediaAsset(entry),
+      })),
+    [artifacts],
+  )
 
   useEffect(() => {
     setEditingMeta(false)
@@ -2218,11 +2231,28 @@ export function ArtifactLibraryView({
                 {/* 主预览区（按需渲染对应格式查看器） */}
                 <div className="p-3.5">
                   <MediaAssetRenderer
-                    key={selectedEntry.id}
+                    key="artifact-inspector-preview"
                     item={artifactEntryToSyntheticItem(selectedEntry)}
                     asset={artifactEntryToMediaAsset(selectedEntry)}
                     canvasTone={canvasTone}
                     compact={true}
+                    fullscreenSwitch={
+                      artifactFullscreenSlides.length > 1
+                        ? {
+                            items: artifactFullscreenSlides,
+                            activeIndex: Math.max(
+                              0,
+                              artifacts.findIndex((a) => a.id === selectedEntry.id),
+                            ),
+                            onSelectIndex: (nextIdx) => {
+                              const target = artifacts[nextIdx]
+                              if (target) {
+                                setSelectedId(target.id)
+                              }
+                            },
+                          }
+                        : undefined
+                    }
                   />
                 </div>
 
