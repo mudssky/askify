@@ -516,14 +516,14 @@ export function TaskSourcesSection({
                           {(item.project_ids?.length ?? 0) > 0 && (
                             <span>
                               {t('taskSourcesView.metaProjects', {
-                                projects: item.project_ids!.join(', '),
+                                projects: (item.project_ids ?? []).join(', '),
                               })}
                             </span>
                           )}
                           {(item.group_ids?.length ?? 0) > 0 && (
                             <span>
                               {t('taskSourcesView.metaGroups', {
-                                groups: item.group_ids!.join(', '),
+                                groups: (item.group_ids ?? []).join(', '),
                               })}
                             </span>
                           )}
@@ -761,12 +761,14 @@ export function TaskSourcesSection({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label
+                          htmlFor="ts-field-1"
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
                           {t('taskSourcesView.fieldPlatform')}
                         </label>
                         <select
+                          id="ts-field-1"
                           value={draft.kind}
                           disabled={Boolean(draft.id)}
                           onChange={(e) => {
@@ -809,12 +811,14 @@ export function TaskSourcesSection({
 
                       <div>
                         <label
+                          htmlFor="ts-field-2"
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
                           {t('taskSourcesView.fieldDisplayName')}
                         </label>
                         <input
+                          id="ts-field-2"
                           type="text"
                           value={draft.name}
                           onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
@@ -830,12 +834,14 @@ export function TaskSourcesSection({
 
                       <div>
                         <label
+                          htmlFor="ts-field-3"
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
                           {t('taskSourcesView.fieldBaseUrl')}
                         </label>
                         <input
+                          id="ts-field-3"
                           type="url"
                           value={draft.baseUrl}
                           onChange={(e) => setDraft((d) => ({ ...d, baseUrl: e.target.value }))}
@@ -851,12 +857,14 @@ export function TaskSourcesSection({
 
                       <div>
                         <label
+                          htmlFor="ts-field-4"
                           className="mb-1 block text-[0.79rem]"
                           style={{ color: 'var(--askify-muted)' }}
                         >
                           {t(currentPlatform.tokenLabelKey)}
                         </label>
                         <input
+                          id="ts-field-4"
                           type="password"
                           autoComplete="off"
                           value={draft.token}
@@ -979,12 +987,14 @@ export function TaskSourcesSection({
                         >
                           <div>
                             <label
+                              htmlFor="ts-field-5"
                               className="mb-1 block text-[0.79rem]"
                               style={{ color: 'var(--askify-muted)' }}
                             >
                               {t('taskSourcesView.fieldProjects')}
                             </label>
                             <input
+                              id="ts-field-5"
                               type="text"
                               value={draft.projectIdsText}
                               onChange={(e) =>
@@ -1001,12 +1011,14 @@ export function TaskSourcesSection({
                           </div>
                           <div>
                             <label
+                              htmlFor="ts-field-6"
                               className="mb-1 block text-[0.79rem]"
                               style={{ color: 'var(--askify-muted)' }}
                             >
                               {t(currentPlatform.groupLabelKey)}
                             </label>
                             <input
+                              id="ts-field-6"
                               type="text"
                               value={draft.groupIdsText}
                               onChange={(e) =>
@@ -1023,12 +1035,14 @@ export function TaskSourcesSection({
                           </div>
                           <div>
                             <label
+                              htmlFor="ts-field-7"
                               className="mb-1 block text-[0.79rem]"
                               style={{ color: 'var(--askify-muted)' }}
                             >
                               {t('taskSourcesView.fieldFilterLabels')}
                             </label>
                             <input
+                              id="ts-field-7"
                               type="text"
                               value={draft.filterLabelsText}
                               onChange={(e) =>
@@ -1046,12 +1060,14 @@ export function TaskSourcesSection({
                           <div className="grid grid-cols-2 gap-2">
                             <div>
                               <label
+                                htmlFor="ts-field-8"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.fieldClosedDays')}
                               </label>
                               <input
+                                id="ts-field-8"
                                 type="number"
                                 min={0}
                                 max={365}
@@ -1072,12 +1088,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-9"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.fieldPollInterval')}
                               </label>
                               <input
+                                id="ts-field-9"
                                 type="number"
                                 min={0}
                                 max={86400}
@@ -1197,12 +1215,14 @@ export function TaskSourcesSection({
                           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                             <div>
                               <label
+                                htmlFor="ts-field-10"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapTodoLabel')}
                               </label>
                               <input
+                                id="ts-field-10"
                                 type="text"
                                 value={draft.statusTodoText}
                                 onChange={(e) =>
@@ -1219,12 +1239,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-11"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapInProgressLabel')}
                               </label>
                               <input
+                                id="ts-field-11"
                                 type="text"
                                 value={draft.statusInProgressText}
                                 onChange={(e) =>
@@ -1241,12 +1263,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-12"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapBlockedLabel')}
                               </label>
                               <input
+                                id="ts-field-12"
                                 type="text"
                                 value={draft.statusBlockedText}
                                 onChange={(e) =>
@@ -1263,12 +1287,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-13"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapCompletedLabel')}
                               </label>
                               <input
+                                id="ts-field-13"
                                 type="text"
                                 value={draft.statusCompletedText}
                                 onChange={(e) =>
@@ -1288,12 +1314,14 @@ export function TaskSourcesSection({
                           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                             <div>
                               <label
+                                htmlFor="ts-field-14"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapP0Label')}
                               </label>
                               <input
+                                id="ts-field-14"
                                 type="text"
                                 value={draft.priorityP0Text}
                                 onChange={(e) =>
@@ -1310,12 +1338,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-15"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapP1Label')}
                               </label>
                               <input
+                                id="ts-field-15"
                                 type="text"
                                 value={draft.priorityP1Text}
                                 onChange={(e) =>
@@ -1332,12 +1362,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-16"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapP2Label')}
                               </label>
                               <input
+                                id="ts-field-16"
                                 type="text"
                                 value={draft.priorityP2Text}
                                 onChange={(e) =>
@@ -1354,12 +1386,14 @@ export function TaskSourcesSection({
                             </div>
                             <div>
                               <label
+                                htmlFor="ts-field-17"
                                 className="mb-1 block text-[0.79rem]"
                                 style={{ color: 'var(--askify-muted)' }}
                               >
                                 {t('taskSourcesView.mapP3Label')}
                               </label>
                               <input
+                                id="ts-field-17"
                                 type="text"
                                 value={draft.priorityP3Text}
                                 onChange={(e) =>

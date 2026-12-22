@@ -106,10 +106,10 @@ export async function fetchItems(
   if (status) {
     params.set('status', status)
   }
-  if (query && query.trim()) {
+  if (query?.trim()) {
     params.set('q', query.trim())
   }
-  if (host && host.trim()) {
+  if (host?.trim()) {
     params.set('host', host.trim())
   }
   const data = await requestJSON<{ items: Item[] }>(`/api/items?${params.toString()}`)
@@ -132,16 +132,16 @@ export interface NoticeQueryParams {
 
 export async function fetchNoticeList(params: NoticeQueryParams = {}): Promise<NoticeListResult> {
   const qs = new URLSearchParams()
-  if (params.q && params.q.trim()) {
+  if (params.q?.trim()) {
     qs.set('q', params.q.trim())
   }
   if (params.level) {
     qs.set('level', params.level)
   }
-  if (params.source && params.source.trim()) {
+  if (params.source?.trim()) {
     qs.set('source', params.source.trim())
   }
-  if (params.project && params.project.trim()) {
+  if (params.project?.trim()) {
     qs.set('project', params.project.trim())
   }
   if (typeof params.unread === 'boolean') {
