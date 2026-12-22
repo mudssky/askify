@@ -1,182 +1,250 @@
 package server
 
-// registerRoutes 按鉴权边界与业务领域分组挂载全部 HTTP 路由：
-// 1. 公开分享域（/s/{code}、/api/share/{code}*）：独立短码/安全码隔离；
-// 2. Webhook 独立令牌域（/api/webhooks/*）：只写作用域令牌隔离；
-// 3. 主工作台 Token 域（/api/*）：主控面核心 API、通知中心、产物库、工作区、分享治理；
-// 4. MCP 协议域（/mcp）：Streamable HTTP MCP 端点；
-// 5. 前端 SPA 静态托管域（/）。
-// 此分组与后续 chi/v5 物理子路由（r.Group / r.Route）保持 1:1 映射。
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+// registerRoutes 基于 chi/v5 按物理安全鉴权域挂载全部 HTTP 路由，彻底取代全局前缀白名单：
+// 1. 健康检查与公开分享必需静态构建资产（免主 Token）；
+// 2. 公开分享域（/s/{code}、/api/share/{code}*）：独立短码/安全码隔离；
+// 3. Webhook 独立令牌域（/api/webhooks/*）：只写作用域令牌隔离；
+// 4. 主工作台 Token 域（r.Group + requireTokenMiddleware）：/api/*、/mcp、SPA 主页面。
 func (s *Server) registerRoutes() {
-	s.registerPublicShareRoutes()
-	s.registerWebhookRoutes()
-	s.registerCoreAPIRoutes()
-	s.registerMCPRoutes()
-	s.registerWebUIRoutes()
+	r := s.router
+	authGuard := requireTokenMiddleware(s.token)
+
+	// 1. 探活与公开页必需静态资产（免主 Token）
+	r.Group(func(pub chi.Router) {
+		getAndHead(pub, "/api/health", s.handleHealth)
+		getAndHead(pub, "/assets/*", s.handleWebUI)
+		getAndHead(pub, "/favicon.svg", s.handleWebUI)
+		getAndHead(pub, "/favicon.ico", s.handleWebUI)
+	})
+
+	// 2. 公开分享域（免主 Token，走独立分享短码与安全码校验）
+	s.registerPublicShareRoutes(r)
+
+	// 3. Webhook 独立令牌域（免主 Token，走只写 whk_* / topic 鉴权）
+	s.registerWebhookRoutes(r)
+
+	// 4. 主工作台 Token 域（物理中间件组强制校验主 Token）
+	r.Group(func(authed chi.Router) {
+		authed.Use(authGuard)
+		s.registerCoreAPIRoutes(authed)
+		s.registerMCPRoutes(authed)
+		getAndHead(authed, "/", s.handleWebUI)
+		getAndHead(authed, "/popup.html", s.handleWebUI)
+		getAndHead(authed, "/share.html", s.handleWebUI)
+		getAndHead(authed, "/index.html", s.handleWebUI)
+	})
+
+	// 未命中明确路由时仍强制经由主 Token 鉴权（防止未授权探查 /api/* 路径或未授权打开 SPA 深链）
+	r.NotFound(authGuard(http.HandlerFunc(s.handleWebUI)).ServeHTTP)
+	r.MethodNotAllowed(authGuard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+	})).ServeHTTP)
 }
 
-func (s *Server) registerPublicShareRoutes() {
-	s.mux.HandleFunc("GET /s/{code}", s.handlePublicSharePage)
-	s.mux.HandleFunc("GET /s/{code}/", s.handlePublicSharePage)
-	s.mux.HandleFunc("GET /api/share/{code}", s.handlePublicShareGet)
-	s.mux.HandleFunc("POST /api/share/{code}/unlock", s.handlePublicShareUnlock)
-	s.mux.HandleFunc("POST /api/share/{code}/vote", s.handlePublicShareVote)
-	s.mux.HandleFunc("GET /api/share/{code}/media/{assetId}", s.handlePublicShareMedia)
-	s.mux.HandleFunc("GET /api/share/{code}/media/{assetId}/{subpath...}", s.handlePublicShareMedia)
+func getAndHead(r chi.Router, pattern string, fn http.HandlerFunc) {
+	r.Get(pattern, fn)
+	r.Head(pattern, fn)
 }
 
-func (s *Server) registerWebhookRoutes() {
+// withWildcardParam 将 chi 的通配段 `/*` 写入 Go 1.22 标准 `r.PathValue(name)`，
+// 使既有 handler 零改写即可继续复用标准库 `r.PathValue(...)`。
+func withWildcardParam(name string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue(name, chi.URLParam(r, "*"))
+		next(w, r)
+	}
+}
+
+func (s *Server) registerPublicShareRoutes(r chi.Router) {
+	r.Group(func(pub chi.Router) {
+		getAndHead(pub, "/s/{code}", s.handlePublicSharePage)
+		getAndHead(pub, "/s/{code}/", s.handlePublicSharePage)
+		pub.Route("/api/share/{code}", func(sr chi.Router) {
+			sr.Get("/", s.handlePublicShareGet)
+			sr.Post("/unlock", s.handlePublicShareUnlock)
+			sr.Post("/vote", s.handlePublicShareVote)
+			getAndHead(sr, "/media/{assetId}", s.handlePublicShareMedia)
+			getAndHead(sr, "/media/{assetId}/*", withWildcardParam("subpath", s.handlePublicShareMedia))
+		})
+	})
+}
+
+func (s *Server) registerWebhookRoutes(r chi.Router) {
 	// 通知中枢：独立只写 Inbound Webhook 接入端点。
-	s.mux.HandleFunc("POST /api/webhooks/notify", s.handleInboundWebhookNotify)
-	s.mux.HandleFunc("POST /api/webhooks/notify/{token}", s.handleInboundWebhookNotify)
-	s.mux.HandleFunc("POST /api/webhooks/ntfy/{topic}", s.handleInboundWebhookNtfy)
+	r.Route("/api/webhooks", func(wr chi.Router) {
+		wr.Post("/notify", s.handleInboundWebhookNotify)
+		wr.Post("/notify/{token}", s.handleInboundWebhookNotify)
+		wr.Post("/ntfy/{topic}", s.handleInboundWebhookNtfy)
+	})
 }
 
-func (s *Server) registerCoreAPIRoutes() {
-	// 核心健康检查、审阅队列、事件流、模式与跨端用户偏好。
-	s.mux.HandleFunc("GET /api/health", s.handleHealth)
-	s.mux.HandleFunc("GET /api/items", s.handleListItems)
-	s.mux.HandleFunc("POST /api/items", s.handleCreateItem)
-	s.mux.HandleFunc("POST /api/items/collect", s.handleCollectItems)
-	s.mux.HandleFunc("GET /api/items/{id}", s.handleGetItem)
-	s.mux.HandleFunc("POST /api/items/{id}/feedback", s.handleSubmitFeedback)
-	s.mux.HandleFunc("POST /api/items/{id}/escalate", s.handleEscalateItem)
-	s.mux.HandleFunc("POST /api/items/{id}/pause-timeout", s.handlePauseItemTimeout)
-	s.mux.HandleFunc("PUT /api/items/{id}/draft", s.handleSaveItemDraft)
-	s.mux.HandleFunc("PATCH /api/items/{id}/task-ref", s.handleUpdateItemTaskRef)
-	s.mux.HandleFunc("GET /api/items/{id}/wait", s.handleWaitItem)
-	s.mux.HandleFunc("GET /api/tasks/links", s.handleGetTaskLinks)
-	s.mux.HandleFunc("GET /api/events", s.handleEvents)
-	s.mux.HandleFunc("GET /api/mode", s.handleGetMode)
-	s.mux.HandleFunc("PUT /api/mode", s.handleSetMode)
-	s.mux.HandleFunc("GET /api/preferences", s.handleGetPreferences)
-	s.mux.HandleFunc("PUT /api/preferences", s.handlePutPreferences)
-	s.mux.HandleFunc("PATCH /api/preferences", s.handlePatchPreferences)
+func (s *Server) registerCoreAPIRoutes(r chi.Router) {
+	// 审阅队列、事件流、模式与跨端用户偏好。
+	r.Route("/api/items", func(ir chi.Router) {
+		ir.Get("/", s.handleListItems)
+		ir.Post("/", s.handleCreateItem)
+		ir.Post("/collect", s.handleCollectItems)
+		ir.Get("/{id}", s.handleGetItem)
+		ir.Post("/{id}/feedback", s.handleSubmitFeedback)
+		ir.Post("/{id}/escalate", s.handleEscalateItem)
+		ir.Post("/{id}/pause-timeout", s.handlePauseItemTimeout)
+		ir.Put("/{id}/draft", s.handleSaveItemDraft)
+		ir.Patch("/{id}/task-ref", s.handleUpdateItemTaskRef)
+		ir.Get("/{id}/wait", s.handleWaitItem)
+		ir.Get("/{id}/shares", s.handleListItemShares)
+		ir.Get("/{id}/share-summary", s.handleGetItemShareSummary)
+		ir.Get("/{id}/share-votes", s.handleListItemShareVotes)
+	})
+	r.Get("/api/tasks/links", s.handleGetTaskLinks)
+	r.Get("/api/events", s.handleEvents)
+	r.Get("/api/mode", s.handleGetMode)
+	r.Put("/api/mode", s.handleSetMode)
+	r.Get("/api/preferences", s.handleGetPreferences)
+	r.Put("/api/preferences", s.handlePutPreferences)
+	r.Patch("/api/preferences", s.handlePatchPreferences)
 
-	s.registerNotificationAdminRoutes()
-	s.registerArtifactAndAssetRoutes()
-	s.registerWorkspaceAndTaskRoutes()
-	s.registerDesktopAndShareAdminRoutes()
+	s.registerNotificationAdminRoutes(r)
+	s.registerArtifactAndAssetRoutes(r)
+	s.registerWorkspaceAndTaskRoutes(r)
+	s.registerDesktopAndShareAdminRoutes(r)
 }
 
-func (s *Server) registerNotificationAdminRoutes() {
-	s.mux.HandleFunc("GET /api/notices", s.handleListNotices)
-	s.mux.HandleFunc("POST /api/notices", s.handleCreateNotice)
-	s.mux.HandleFunc("POST /api/notices/read-all", s.handleMarkAllNoticesRead)
-	s.mux.HandleFunc("POST /api/notices/{id}/read", s.handleMarkNoticeRead)
-	s.mux.HandleFunc("DELETE /api/notices/{id}", s.handleDeleteNotice)
-	s.mux.HandleFunc("DELETE /api/notices", s.handleClearNotices)
+func (s *Server) registerNotificationAdminRoutes(r chi.Router) {
+	r.Route("/api/notices", func(nr chi.Router) {
+		nr.Get("/", s.handleListNotices)
+		nr.Post("/", s.handleCreateNotice)
+		nr.Delete("/", s.handleClearNotices)
+		nr.Post("/read-all", s.handleMarkAllNoticesRead)
+		nr.Post("/{id}/read", s.handleMarkNoticeRead)
+		nr.Delete("/{id}", s.handleDeleteNotice)
+	})
 
-	s.mux.HandleFunc("GET /api/notifications/config", s.handleGetNotificationConfig)
-	s.mux.HandleFunc("PUT /api/notifications/delivery", s.handleUpdateDeliveryPolicy)
-	s.mux.HandleFunc("POST /api/notifications/inbound", s.handleCreateInboundToken)
-	s.mux.HandleFunc("PUT /api/notifications/inbound/{id}", s.handleUpdateInboundToken)
-	s.mux.HandleFunc("POST /api/notifications/inbound/{id}/rotate", s.handleRotateInboundToken)
-	s.mux.HandleFunc("DELETE /api/notifications/inbound/{id}", s.handleDeleteInboundToken)
-	s.mux.HandleFunc("POST /api/notifications/outbound", s.handleCreateOutboundChannel)
-	s.mux.HandleFunc("PUT /api/notifications/outbound/{id}", s.handleUpdateOutboundChannel)
-	s.mux.HandleFunc("DELETE /api/notifications/outbound/{id}", s.handleDeleteOutboundChannel)
-	s.mux.HandleFunc("POST /api/notifications/outbound/test", s.handleTestOutboundChannel)
+	r.Route("/api/notifications", func(nr chi.Router) {
+		nr.Get("/config", s.handleGetNotificationConfig)
+		nr.Put("/delivery", s.handleUpdateDeliveryPolicy)
+		nr.Post("/inbound", s.handleCreateInboundToken)
+		nr.Put("/inbound/{id}", s.handleUpdateInboundToken)
+		nr.Post("/inbound/{id}/rotate", s.handleRotateInboundToken)
+		nr.Delete("/inbound/{id}", s.handleDeleteInboundToken)
+		nr.Post("/outbound", s.handleCreateOutboundChannel)
+		nr.Put("/outbound/{id}", s.handleUpdateOutboundChannel)
+		nr.Delete("/outbound/{id}", s.handleDeleteOutboundChannel)
+		nr.Post("/outbound/test", s.handleTestOutboundChannel)
+	})
 }
 
-func (s *Server) registerArtifactAndAssetRoutes() {
+func (s *Server) registerArtifactAndAssetRoutes(r chi.Router) {
 	// 统一产物管理中心（独立非阻塞直推 + 审阅/提问自动归集 + 按 blob_id 去重聚合与多维筛选）。
-	s.mux.HandleFunc("GET /api/artifacts", s.handleListArtifacts)
-	s.mux.HandleFunc("POST /api/artifacts", s.handleCreateArtifact)
-	s.mux.HandleFunc("GET /api/artifacts/{id}", s.handleGetArtifact)
-	s.mux.HandleFunc("GET /api/artifacts/{id}/raw", s.handleArtifactRaw)
-	s.mux.HandleFunc("GET /api/artifacts/{id}/raw/{subpath...}", s.handleArtifactRaw)
-	s.mux.HandleFunc("POST /api/artifacts/{id}/snapshot", s.handleSnapshotArtifact)
-	s.mux.HandleFunc("PATCH /api/artifacts/{id}", s.handleUpdateArtifact)
-	s.mux.HandleFunc("DELETE /api/artifacts/{id}", s.handleDeleteArtifact)
+	r.Route("/api/artifacts", func(ar chi.Router) {
+		ar.Get("/", s.handleListArtifacts)
+		ar.Post("/", s.handleCreateArtifact)
+		ar.Get("/{id}", s.handleGetArtifact)
+		getAndHead(ar, "/{id}/raw", s.handleArtifactRaw)
+		getAndHead(ar, "/{id}/raw/*", withWildcardParam("subpath", s.handleArtifactRaw))
+		ar.Post("/{id}/snapshot", s.handleSnapshotArtifact)
+		ar.Patch("/{id}", s.handleUpdateArtifact)
+		ar.Delete("/{id}", s.handleDeleteArtifact)
+	})
 
 	// 上传资产通道（支持 S3/RustFS 预签名直传、服务端本地目录上传与受控读取）。
-	s.mux.HandleFunc("POST /api/blobs/presign", s.handleBlobPresign)
-	s.mux.HandleFunc("POST /api/blobs/complete", s.handleBlobComplete)
-	s.mux.HandleFunc("POST /api/blobs", s.handleBlobUpload)
-	s.mux.HandleFunc("GET /api/blobs/{blobId}", s.handleBlobRead)
-	s.mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", s.handleBlobRead)
+	r.Route("/api/blobs", func(br chi.Router) {
+		br.Post("/", s.handleBlobUpload)
+		br.Post("/presign", s.handleBlobPresign)
+		br.Post("/complete", s.handleBlobComplete)
+		getAndHead(br, "/{blobId}", s.handleBlobRead)
+		getAndHead(br, "/{blobId}/*", withWildcardParam("subpath", s.handleBlobRead))
+	})
 
 	// 受控只读本地资产代理（可选 --local-ref 模式，支持单文件与静态 HTML 目录子资源）。
-	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}", s.handleAsset)
-	s.mux.HandleFunc("GET /api/assets/{itemId}/{assetId}/{subpath...}", s.handleAsset)
+	getAndHead(r, "/api/assets/{itemId}/{assetId}", s.handleAsset)
+	getAndHead(r, "/api/assets/{itemId}/{assetId}/*", withWildcardParam("subpath", s.handleAsset))
 }
 
-func (s *Server) registerWorkspaceAndTaskRoutes() {
+func (s *Server) registerWorkspaceAndTaskRoutes(r chi.Router) {
 	// FernFlow / Trellis 多仓工作区只读观测与增量同步接口（SQLite 投影）。
-	s.mux.HandleFunc("GET /api/workspaces", s.handleListWorkspaces)
-	s.mux.HandleFunc("POST /api/workspaces/sync", s.handleSyncWorkspaces)
-	s.mux.HandleFunc("GET /api/workspaces/sync/progress", s.handleGetWorkspaceSyncProgress)
-	s.mux.HandleFunc("POST /api/workspaces/sync/progress", s.handlePostWorkspaceSyncProgress)
-	s.mux.HandleFunc("GET /api/workspaces/{id}/hashes", s.handleWorkspaceHashes)
-	s.mux.HandleFunc("GET /api/workspaces/{id}/overview", s.handleWorkspaceOverview)
-	s.mux.HandleFunc("GET /api/workspaces/{id}/roadmaps", s.handleWorkspaceRoadmaps)
-	s.mux.HandleFunc("GET /api/workspaces/{id}/tasks", s.handleWorkspaceTasks)
-	s.mux.HandleFunc("GET /api/workspaces/{id}/events", s.handleWorkspaceEvents)
-	s.mux.HandleFunc("GET /api/workspaces/{id}/doc", s.handleWorkspaceDoc)
+	r.Route("/api/workspaces", func(wr chi.Router) {
+		wr.Get("/", s.handleListWorkspaces)
+		wr.Post("/sync", s.handleSyncWorkspaces)
+		wr.Get("/sync/progress", s.handleGetWorkspaceSyncProgress)
+		wr.Post("/sync/progress", s.handlePostWorkspaceSyncProgress)
+		wr.Get("/{id}/hashes", s.handleWorkspaceHashes)
+		wr.Get("/{id}/overview", s.handleWorkspaceOverview)
+		wr.Get("/{id}/roadmaps", s.handleWorkspaceRoadmaps)
+		wr.Get("/{id}/tasks", s.handleWorkspaceTasks)
+		wr.Get("/{id}/events", s.handleWorkspaceEvents)
+		wr.Get("/{id}/doc", s.handleWorkspaceDoc)
+	})
 
 	// 内置原生可写任务、路线图、里程碑与多文档系统（严格与只读采集源隔离）。
-	s.mux.HandleFunc("POST /api/builtin/workspaces", s.handleCreateBuiltinWorkspace)
-	s.mux.HandleFunc("PATCH /api/builtin/workspaces/{id}", s.handleUpdateBuiltinWorkspace)
-	s.mux.HandleFunc("DELETE /api/builtin/workspaces/{id}", s.handleDeleteBuiltinWorkspace)
-	s.mux.HandleFunc("POST /api/builtin/workspaces/{id}/roadmaps", s.handleCreateBuiltinRoadmap)
-	s.mux.HandleFunc("GET /api/builtin/workspaces/{id}/roadmaps/{roadmapId}", s.handleGetBuiltinRoadmap)
-	s.mux.HandleFunc("PATCH /api/builtin/workspaces/{id}/roadmaps/{roadmapId}", s.handleUpdateBuiltinRoadmap)
-	s.mux.HandleFunc("DELETE /api/builtin/workspaces/{id}/roadmaps/{roadmapId}", s.handleDeleteBuiltinRoadmap)
-	s.mux.HandleFunc("POST /api/builtin/workspaces/{id}/roadmaps/{roadmapId}/milestones", s.handleCreateBuiltinMilestone)
-	s.mux.HandleFunc("PATCH /api/builtin/workspaces/{id}/roadmaps/{roadmapId}/milestones/{milestoneId}", s.handleUpdateBuiltinMilestone)
-	s.mux.HandleFunc("DELETE /api/builtin/workspaces/{id}/roadmaps/{roadmapId}/milestones/{milestoneId}", s.handleDeleteBuiltinMilestone)
-	s.mux.HandleFunc("POST /api/builtin/workspaces/{id}/tasks", s.handleCreateBuiltinTask)
-	s.mux.HandleFunc("GET /api/builtin/tasks/{taskId}", s.handleGetBuiltinTask)
-	s.mux.HandleFunc("PATCH /api/builtin/tasks/{taskId}", s.handleUpdateBuiltinTask)
-	s.mux.HandleFunc("DELETE /api/builtin/tasks/{taskId}", s.handleDeleteBuiltinTask)
-	s.mux.HandleFunc("GET /api/builtin/tasks/{taskId}/docs", s.handleListBuiltinTaskDocs)
-	s.mux.HandleFunc("GET /api/builtin/tasks/{taskId}/docs/{docPath...}", s.handleGetBuiltinTaskDoc)
-	s.mux.HandleFunc("PUT /api/builtin/tasks/{taskId}/docs/{docPath...}", s.handlePutBuiltinTaskDoc)
-	s.mux.HandleFunc("DELETE /api/builtin/tasks/{taskId}/docs/{docPath...}", s.handleDeleteBuiltinTaskDoc)
+	r.Route("/api/builtin", func(br chi.Router) {
+		br.Post("/workspaces", s.handleCreateBuiltinWorkspace)
+		br.Patch("/workspaces/{id}", s.handleUpdateBuiltinWorkspace)
+		br.Delete("/workspaces/{id}", s.handleDeleteBuiltinWorkspace)
+		br.Post("/workspaces/{id}/roadmaps", s.handleCreateBuiltinRoadmap)
+		br.Get("/workspaces/{id}/roadmaps/{roadmapId}", s.handleGetBuiltinRoadmap)
+		br.Patch("/workspaces/{id}/roadmaps/{roadmapId}", s.handleUpdateBuiltinRoadmap)
+		br.Delete("/workspaces/{id}/roadmaps/{roadmapId}", s.handleDeleteBuiltinRoadmap)
+		br.Post("/workspaces/{id}/roadmaps/{roadmapId}/milestones", s.handleCreateBuiltinMilestone)
+		br.Patch("/workspaces/{id}/roadmaps/{roadmapId}/milestones/{milestoneId}", s.handleUpdateBuiltinMilestone)
+		br.Delete("/workspaces/{id}/roadmaps/{roadmapId}/milestones/{milestoneId}", s.handleDeleteBuiltinMilestone)
+		br.Post("/workspaces/{id}/tasks", s.handleCreateBuiltinTask)
+		br.Get("/tasks/{taskId}", s.handleGetBuiltinTask)
+		br.Patch("/tasks/{taskId}", s.handleUpdateBuiltinTask)
+		br.Delete("/tasks/{taskId}", s.handleDeleteBuiltinTask)
+		br.Get("/tasks/{taskId}/docs", s.handleListBuiltinTaskDocs)
+		br.Get("/tasks/{taskId}/docs/*", withWildcardParam("docPath", s.handleGetBuiltinTaskDoc))
+		br.Put("/tasks/{taskId}/docs/*", withWildcardParam("docPath", s.handlePutBuiltinTaskDoc))
+		br.Delete("/tasks/{taskId}/docs/*", withWildcardParam("docPath", s.handleDeleteBuiltinTaskDoc))
+	})
 
 	// 外部只读任务源（GitLab / GitHub / Gitea 等）管理、连通测试与手动同步接口。
-	s.mux.HandleFunc("GET /api/task-sources", s.handleListTaskSources)
-	s.mux.HandleFunc("POST /api/task-sources", s.handleCreateTaskSource)
-	s.mux.HandleFunc("PUT /api/task-sources/{id}", s.handleUpdateTaskSource)
-	s.mux.HandleFunc("DELETE /api/task-sources/{id}", s.handleDeleteTaskSource)
-	s.mux.HandleFunc("POST /api/task-sources/test", s.handleTestTaskSource)
-	s.mux.HandleFunc("POST /api/task-sources/sync", s.handleSyncAllTaskSources)
-	s.mux.HandleFunc("POST /api/task-sources/{id}/sync", s.handleSyncTaskSource)
-	s.mux.HandleFunc("POST /api/task-sources/{id}/clean", s.handleCleanTaskSource)
+	r.Route("/api/task-sources", func(tr chi.Router) {
+		tr.Get("/", s.handleListTaskSources)
+		tr.Post("/", s.handleCreateTaskSource)
+		tr.Post("/test", s.handleTestTaskSource)
+		tr.Post("/sync", s.handleSyncAllTaskSources)
+		tr.Put("/{id}", s.handleUpdateTaskSource)
+		tr.Delete("/{id}", s.handleDeleteTaskSource)
+		tr.Post("/{id}/sync", s.handleSyncTaskSource)
+		tr.Post("/{id}/clean", s.handleCleanTaskSource)
+	})
 }
 
-func (s *Server) registerDesktopAndShareAdminRoutes() {
+func (s *Server) registerDesktopAndShareAdminRoutes(r chi.Router) {
 	// 桌面端自更新产物分发与多桌面端弹窗路由协调接口。
-	s.mux.HandleFunc("GET /api/desktop/release", s.handleDesktopReleaseLatest)
-	s.mux.HandleFunc("GET /api/desktop/release/download/{filename}", s.handleDesktopReleaseDownload)
-	s.mux.HandleFunc("POST /api/desktop/devices/heartbeat", s.handleDesktopDeviceHeartbeat)
-	s.mux.HandleFunc("GET /api/desktop/devices", s.handleListDesktopDevices)
-	s.mux.HandleFunc("PUT /api/desktop/popup-routing", s.handleUpdateDesktopPopupRouting)
+	r.Route("/api/desktop", func(dr chi.Router) {
+		dr.Get("/release", s.handleDesktopReleaseLatest)
+		getAndHead(dr, "/release/download/{filename}", s.handleDesktopReleaseDownload)
+		dr.Post("/devices/heartbeat", s.handleDesktopDeviceHeartbeat)
+		dr.Get("/devices", s.handleListDesktopDevices)
+		dr.Put("/popup-routing", s.handleUpdateDesktopPopupRouting)
+	})
 
 	// 可分享 Ask 投票与全形态只读分享链接、访问统计与安全治理（主 Token 鉴权）。
-	s.mux.HandleFunc("POST /api/shares", s.handleCreateShareLink)
-	s.mux.HandleFunc("GET /api/shares", s.handleListShareLinks)
-	s.mux.HandleFunc("POST /api/shares/batch-revoke", s.handleBatchRevokeShareLinks)
-	s.mux.HandleFunc("POST /api/shares/{id}/revoke", s.handleRevokeShareLink)
-	s.mux.HandleFunc("POST /api/shares/{id}/renew", s.handleRenewShareLink)
-	s.mux.HandleFunc("GET /api/shares/{id}/analytics", s.handleGetShareAnalytics)
-	s.mux.HandleFunc("GET /api/shares/{id}/votes", s.handleListShareVotesByShare)
-	s.mux.HandleFunc("GET /api/items/{id}/shares", s.handleListItemShares)
-	s.mux.HandleFunc("GET /api/items/{id}/share-summary", s.handleGetItemShareSummary)
-	s.mux.HandleFunc("GET /api/items/{id}/share-votes", s.handleListItemShareVotes)
-	s.mux.HandleFunc("GET /api/share-devices", s.handleListVoterDeviceAliases)
-	s.mux.HandleFunc("PUT /api/share-devices/{fpHash}", s.handleUpsertVoterDeviceAlias)
-	s.mux.HandleFunc("DELETE /api/share-devices/{fpHash}", s.handleDeleteVoterDeviceAlias)
+	r.Route("/api/shares", func(sr chi.Router) {
+		sr.Post("/", s.handleCreateShareLink)
+		sr.Get("/", s.handleListShareLinks)
+		sr.Post("/batch-revoke", s.handleBatchRevokeShareLinks)
+		sr.Post("/{id}/revoke", s.handleRevokeShareLink)
+		sr.Post("/{id}/renew", s.handleRenewShareLink)
+		sr.Get("/{id}/analytics", s.handleGetShareAnalytics)
+		sr.Get("/{id}/votes", s.handleListShareVotesByShare)
+	})
+	r.Route("/api/share-devices", func(dr chi.Router) {
+		dr.Get("/", s.handleListVoterDeviceAliases)
+		dr.Put("/{fpHash}", s.handleUpsertVoterDeviceAlias)
+		dr.Delete("/{fpHash}", s.handleDeleteVoterDeviceAlias)
+	})
 }
 
-func (s *Server) registerMCPRoutes() {
+func (s *Server) registerMCPRoutes(r chi.Router) {
 	// Streamable HTTP MCP 端点（由 mcp.go 实现，后续迁至官方 go-sdk）。
-	s.mux.HandleFunc("POST /mcp", s.handleMCPPost)
-	s.mux.HandleFunc("GET /mcp", s.handleMCPGet)
-}
-
-func (s *Server) registerWebUIRoutes() {
-	// 前端 SPA 静态托管。
-	s.mux.HandleFunc("/", s.handleWebUI)
+	r.Post("/mcp", s.handleMCPPost)
+	r.Get("/mcp", s.handleMCPGet)
 }

@@ -35,69 +35,49 @@ func IsLoopbackListen(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// authMiddleware 实现跨 Tailscale 最小鉴权：
+// requireTokenMiddleware 保护主工作台 Token 域（/api/*、/mcp、SPA 主页面）：
 // 1. 当 token 为空（仅 loopback）时直接放行；
-// 2. /api/health 始终放行供探活；
-// 3. 浏览器首次带 ?token=... 访问时，校验通过后写入 HttpOnly + SameSite=Lax Cookie 并 302 重定向剥离 URL 中的 token；
-// 4. CLI 与 /mcp 使用 Authorization: Bearer <token>（或 X-Askify-Token）认证。
-func authMiddleware(token string, next http.Handler) http.Handler {
+// 2. 浏览器首次带 ?token=... 访问时，校验通过后写入 HttpOnly + SameSite=Lax Cookie 并 302 重定向剥离 URL 中的 token；
+// 3. CLI 与 /mcp 使用 Authorization: Bearer <token>（或 X-Askify-Token）认证；
+// 4. 公开分享域、Webhook 独立令牌域、/api/health 与只读静态资产由 routes.go 中的独立 chi 路由组物理隔离，不再依赖手工路径前缀白名单。
+func requireTokenMiddleware(token string) func(http.Handler) http.Handler {
 	expected := strings.TrimSpace(token)
 	if expected == "" {
-		return next
+		return func(next http.Handler) http.Handler { return next }
 	}
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" || strings.HasPrefix(r.URL.Path, "/api/webhooks/") || isPublicShareRoute(r) {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		// 浏览器首次通过带 ?token=... 的链接打开：种 Cookie 并 302 清掉 URL 参数，防止凭据残留在地址栏或 Referer。
-		if qToken := r.URL.Query().Get("token"); qToken != "" {
-			if tokenEqual(qToken, expected) {
-				http.SetCookie(w, &http.Cookie{
-					Name:     authCookieName,
-					Value:    expected,
-					Path:     "/",
-					HttpOnly: true,
-					SameSite: http.SameSiteLaxMode,
-					Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
-					MaxAge:   30 * 24 * 3600,
-				})
-				cleanURL := stripTokenQuery(r.URL)
-				http.Redirect(w, r, cleanURL, http.StatusFound)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// 浏览器首次通过带 ?token=... 的链接打开：种 Cookie 并 302 清掉 URL 参数，防止凭据残留在地址栏或 Referer。
+			if qToken := r.URL.Query().Get("token"); qToken != "" {
+				if tokenEqual(qToken, expected) {
+					//nolint:gosec // G124: Secure 动态跟随 TLS / X-Forwarded-Proto 以兼容局域网 HTTP 与反代 HTTPS
+					http.SetCookie(w, &http.Cookie{
+						Name:     authCookieName,
+						Value:    expected,
+						Path:     "/",
+						HttpOnly: true,
+						SameSite: http.SameSiteLaxMode,
+						Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+						MaxAge:   30 * 24 * 3600,
+					})
+					cleanURL := stripTokenQuery(r.URL)
+					//nolint:gosec // G710: stripTokenQuery 强制返回单斜杠同源相对路径，不接受外部主机跳转
+					http.Redirect(w, r, cleanURL, http.StatusFound)
+					return
+				}
+				writeUnauthorized(w, r)
 				return
 			}
+
+			if hasValidCredentials(r, expected) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 			writeUnauthorized(w, r)
-			return
-		}
-
-		if hasValidCredentials(r, expected) {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		writeUnauthorized(w, r)
-	})
-}
-
-// isPublicShareRoute 严格限定公开分享域白名单（绕过主工作台 Token 鉴权，改走独立分享码与安全码校验）：
-// 仅放行独立分享入口 /s/{code}、公开分享 API /api/share/{code}/*，以及加载公开页必需的只读静态构建资产。
-// 主工作台 /、/api/items/*、/api/shares/*（管理接口）、/api/blobs/*、/api/assets/*、/mcp 等一律保持强制主 Token 校验。
-func isPublicShareRoute(r *http.Request) bool {
-	p := r.URL.Path
-	if strings.HasPrefix(p, "/api/share/") {
-		return true
+		})
 	}
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		if strings.HasPrefix(p, "/s/") && len(p) > len("/s/") {
-			return true
-		}
-		if strings.HasPrefix(p, "/assets/") || p == "/favicon.svg" || p == "/favicon.ico" {
-			return true
-		}
-	}
-	return false
 }
 
 func hasValidCredentials(r *http.Request, expected string) bool {
@@ -128,14 +108,16 @@ func tokenEqual(got, expected string) bool {
 }
 
 func stripTokenQuery(u *url.URL) string {
-	cp := *u
-	q := cp.Query()
-	q.Del("token")
-	cp.RawQuery = q.Encode()
-	if cp.Path == "" {
-		cp.Path = "/"
+	cleanPath := u.Path
+	if cleanPath == "" || !strings.HasPrefix(cleanPath, "/") || strings.HasPrefix(cleanPath, "//") {
+		cleanPath = "/"
 	}
-	return cp.RequestURI()
+	q := u.Query()
+	q.Del("token")
+	if encoded := q.Encode(); encoded != "" {
+		return cleanPath + "?" + encoded
+	}
+	return cleanPath
 }
 
 func writeUnauthorized(w http.ResponseWriter, r *http.Request) {

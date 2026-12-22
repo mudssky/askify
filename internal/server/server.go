@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/mudssky/askify/internal/adapters/tasksource"
 	"github.com/mudssky/askify/internal/adapters/workspace"
 	"github.com/mudssky/askify/internal/blob"
@@ -67,7 +69,7 @@ type Server struct {
 	syncProgress    *syncProgressHub
 	shareLimiter    *shareRateLimiter
 	publicURL       string
-	mux             *http.ServeMux
+	router          chi.Router
 	handler         http.Handler
 }
 
@@ -148,7 +150,7 @@ func New(opts Options) *Server {
 		syncProgress:    newSyncProgressHub(),
 		shareLimiter:    newShareRateLimiter(),
 		publicURL:       strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
-		mux:             http.NewServeMux(),
+		router:          chi.NewRouter(),
 	}
 	s.notifications = newNotificationHub(
 		opts.Notifications,
@@ -190,7 +192,7 @@ func New(opts Options) *Server {
 	}
 
 	s.registerRoutes()
-	s.handler = authMiddleware(s.token, s.mux)
+	s.handler = s.router
 	return s
 }
 

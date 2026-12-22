@@ -4,8 +4,10 @@ go 1.26.0
 
 require (
 	code.gitea.io/sdk/gitea v0.25.1
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/google/go-github/v93 v93.0.0
 	gitlab.com/gitlab-org/api/client-go/v3 v3.70.0
+	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -25,7 +27,6 @@ require (
 	golang.org/x/crypto v0.50.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/time v0.16.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

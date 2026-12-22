@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/mudssky/askify/internal/blob"
 	"github.com/mudssky/askify/internal/core"
 )
@@ -28,48 +30,56 @@ const (
 	shareJSONKeyDeleted       = "deleted"
 )
 
-// shareRateLimiter 为公开分享接口提供轻量的按 IP + 短码滑动窗口限流（防暴力撞安全码与批量刷票）。
+type shareLimiterEntry struct {
+	limiter  *rate.Limiter
+	limit    int
+	window   time.Duration
+	lastSeen time.Time
+}
+
+// shareRateLimiter 基于 golang.org/x/time/rate 为公开分享接口提供按 IP + 短码令牌桶限流（防暴力撞安全码与批量刷票）。
 type shareRateLimiter struct {
 	mu      sync.Mutex
-	buckets map[string][]time.Time
+	buckets map[string]*shareLimiterEntry
 }
 
 func newShareRateLimiter() *shareRateLimiter {
 	return &shareRateLimiter{
-		buckets: make(map[string][]time.Time),
+		buckets: make(map[string]*shareLimiterEntry),
 	}
 }
 
 func (l *shareRateLimiter) allow(key string, limit int, window time.Duration, now time.Time) bool {
-	if l == nil || limit <= 0 {
+	if l == nil || limit <= 0 || window <= 0 {
 		return true
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	cutoff := now.Add(-window)
-	prev := l.buckets[key]
-	kept := prev[:0]
-	for _, ts := range prev {
-		if ts.After(cutoff) {
-			kept = append(kept, ts)
+	ent, ok := l.buckets[key]
+	if !ok || ent.limit != limit || ent.window != window {
+		interval := max(window/time.Duration(limit), time.Nanosecond)
+		ent = &shareLimiterEntry{
+			limiter:  rate.NewLimiter(rate.Every(interval), limit),
+			limit:    limit,
+			window:   window,
+			lastSeen: now,
 		}
+		l.buckets[key] = ent
 	}
-	if len(kept) >= limit {
-		l.buckets[key] = kept
-		return false
-	}
-	kept = append(kept, now)
-	l.buckets[key] = kept
-	// 简单防内存增长：桶过多时清理已过期桶。
+	ent.lastSeen = now
+	allowed := ent.limiter.AllowN(now, 1)
+
+	// 简单防内存增长：桶过多时清理长时间未活跃的限流桶。
 	if len(l.buckets) > 2048 {
-		for k, times := range l.buckets {
-			if len(times) == 0 || !times[len(times)-1].After(cutoff) {
+		staleBefore := now.Add(-window * 2)
+		for k, item := range l.buckets {
+			if item.lastSeen.Before(staleBefore) {
 				delete(l.buckets, k)
 			}
 		}
 	}
-	return true
+	return allowed
 }
 
 func shareClientIP(r *http.Request) string {
