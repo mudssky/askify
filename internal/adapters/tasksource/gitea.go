@@ -123,7 +123,7 @@ func (p *GiteaProvider) TestConnection(ctx context.Context, cfg core.TaskSourceC
 	}
 	applyGiteaScope(&opt, firstScope, username)
 
-	previewCount := 0
+	var previewCount int
 	if len(cfg.ProjectIDs) > 0 {
 		owner, repo, ok := splitOwnerRepo(cfg.ProjectIDs[0])
 		if !ok {

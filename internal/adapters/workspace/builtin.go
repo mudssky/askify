@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -1182,23 +1183,27 @@ func (s *Store) listTaskDocsLocked(workspaceID, taskID string) ([]BuiltinTaskDoc
 }
 
 func (s *Store) syncTaskDocsColumnLocked(tx *sql.Tx, workspaceID, taskID string, ts string) ([]string, error) {
-	rows, err := tx.Query(`
-		SELECT rel_path
-		FROM ws_docs
-		WHERE workspace_id = ? AND kind = 'task' AND task_rel_dir = ?
-		ORDER BY CASE WHEN rel_path = ? THEN 0 ELSE 1 END, rel_path ASC
-	`, workspaceID, taskID, taskID+"/prd.md")
-	if err != nil {
-		return nil, err
-	}
-	var docs []string
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err == nil {
-			docs = append(docs, p)
+	docs, err := func() ([]string, error) {
+		rows, qErr := tx.QueryContext(context.Background(), `
+			SELECT rel_path
+			FROM ws_docs
+			WHERE workspace_id = ? AND kind = 'task' AND task_rel_dir = ?
+			ORDER BY CASE WHEN rel_path = ? THEN 0 ELSE 1 END, rel_path ASC
+		`, workspaceID, taskID, taskID+"/prd.md")
+		if qErr != nil {
+			return nil, qErr
 		}
-	}
-	if err := rows.Close(); err != nil {
+		defer func() { _ = rows.Close() }()
+		var out []string
+		for rows.Next() {
+			var p string
+			if scanErr := rows.Scan(&p); scanErr == nil {
+				out = append(out, p)
+			}
+		}
+		return out, rows.Err()
+	}()
+	if err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`

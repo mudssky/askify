@@ -878,7 +878,7 @@ func (c *Controller) RequestOpenMain(itemID string) {
 func (c *Controller) RequestOpenURL(rawURL string) error {
 	trimmed := strings.TrimSpace(rawURL)
 	if err := core.ValidateURLRef(trimmed); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidExternalURL, err)
+		return fmt.Errorf("%w: %w", ErrInvalidExternalURL, err)
 	}
 	if c.onOpenURL == nil {
 		return errors.New("desktop browser opener is not configured")

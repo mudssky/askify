@@ -759,7 +759,7 @@ func ValidateURLRef(raw string) error {
 	}
 	parsed, err := url.Parse(trimmed)
 	if err != nil {
-		return fmt.Errorf("%w: malformed url %q: %v", ErrInvalidInput, raw, err)
+		return fmt.Errorf("%w: malformed url %q: %w", ErrInvalidInput, raw, err)
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	if scheme != "http" && scheme != "https" {

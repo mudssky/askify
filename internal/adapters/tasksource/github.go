@@ -122,7 +122,7 @@ func (p *GitHubProvider) TestConnection(ctx context.Context, cfg core.TaskSource
 
 	scopes := cfg.EffectiveScopes()
 	firstScope := scopes[0]
-	previewCount := 0
+	var previewCount int
 
 	if len(cfg.ProjectIDs) > 0 {
 		owner, repo, ok := splitOwnerRepo(cfg.ProjectIDs[0])
@@ -273,7 +273,8 @@ func (p *GitHubProvider) Sync(ctx context.Context, cfg core.TaskSourceConfig, cu
 					repoFull := owner + "/" + repo
 					relDir := strings.TrimSpace(cursor.TargetRelDir)
 					if relDir == "" {
-						relDir = githubIssueRelDir(&github.Issue{Number: github.Ptr(int(issueNum))}, repoFull)
+						num := int(issueNum)
+						relDir = githubIssueRelDir(&github.Issue{Number: &num}, repoFull)
 					}
 					if relDir != "" {
 						emitProgress("fetching", fmt.Sprintf("工单 %s 已在远端删除，正在清理本地投影…", targetExtID), 1, 1)

@@ -199,7 +199,7 @@ func readSafeArchive(r io.Reader, maxBytes int64) (hashHex string, entries []arc
 
 	gzr, err := gzip.NewReader(tee)
 	if err != nil {
-		return "", nil, 0, fmt.Errorf("%w: invalid gzip archive: %v", ErrInvalidBlob, err)
+		return "", nil, 0, fmt.Errorf("%w: invalid gzip archive: %w", ErrInvalidBlob, err)
 	}
 	defer gzr.Close()
 
@@ -213,7 +213,7 @@ func readSafeArchive(r io.Reader, maxBytes int64) (hashHex string, entries []arc
 			break
 		}
 		if nextErr != nil {
-			return "", nil, 0, fmt.Errorf("%w: read tar entry: %v", ErrInvalidBlob, nextErr)
+			return "", nil, 0, fmt.Errorf("%w: read tar entry: %w", ErrInvalidBlob, nextErr)
 		}
 		if hdr.Typeflag == tar.TypeDir {
 			continue
@@ -243,7 +243,7 @@ func readSafeArchive(r io.Reader, maxBytes int64) (hashHex string, entries []arc
 		}
 		data, readErr := io.ReadAll(entryReader)
 		if readErr != nil {
-			return "", nil, 0, fmt.Errorf("%w: read archive file %s: %v", ErrInvalidBlob, cleanRel, readErr)
+			return "", nil, 0, fmt.Errorf("%w: read archive file %s: %w", ErrInvalidBlob, cleanRel, readErr)
 		}
 		totalSize += int64(len(data))
 		if maxBytes > 0 && totalSize > maxBytes {

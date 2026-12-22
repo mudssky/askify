@@ -111,7 +111,7 @@ func (p *GitLabProvider) TestConnection(ctx context.Context, cfg core.TaskSource
 		labelsOpt = &lo
 	}
 
-	previewCount := 0
+	var previewCount int
 	if len(cfg.ProjectIDs) > 0 {
 		issues, listResp, listErr := client.Issues.ListProjectIssues(
 			strings.TrimSpace(cfg.ProjectIDs[0]),

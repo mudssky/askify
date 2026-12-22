@@ -416,7 +416,7 @@ func normalizeCandidates(in []Candidate) ([]Candidate, error) {
 			}
 			absPath, err := filepath.Abs(trimmed)
 			if err != nil {
-				return nil, fmt.Errorf("%w: candidate %q resolve path: %v", ErrInvalidInput, cp.ID, err)
+				return nil, fmt.Errorf("%w: candidate %q resolve path: %w", ErrInvalidInput, cp.ID, err)
 			}
 			cp.Ref = filepath.Clean(absPath)
 			cp.AssetID = strings.TrimSpace(cp.AssetID)

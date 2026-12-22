@@ -386,7 +386,7 @@ func (c *apiClient) waitItem(ctx context.Context, id string, timeout time.Durati
 		if hasDeadline {
 			remaining := time.Until(deadline)
 			if remaining <= 0 {
-				return nil, fmt.Errorf("server error (408): wait timed out (%v)", err)
+				return nil, fmt.Errorf("server error (408): wait timed out (%w)", err)
 			}
 			if remaining < waitBackoff {
 				waitBackoff = remaining

@@ -300,7 +300,6 @@ func (c *DiskCache) serveOrFetchByKey(w http.ResponseWriter, r *http.Request, ke
 
 	var fetchErr error
 	var cachedNow bool
-	var servedAlready bool
 
 	defer func() {
 		c.mu.Lock()
@@ -325,7 +324,6 @@ func (c *DiskCache) serveOrFetchByKey(w http.ResponseWriter, r *http.Request, ke
 	// 非 200（如 302 补尾部斜杠、404 等）绝不缓存，原样透传
 	if res.StatusCode != http.StatusOK {
 		writePassthroughResponse(w, res)
-		servedAlready = true
 		return nil
 	}
 
@@ -345,7 +343,6 @@ func (c *DiskCache) serveOrFetchByKey(w http.ResponseWriter, r *http.Request, ke
 		}
 		defer func() { _ = f.Close() }()
 		serveCachedFile(w, r, f, meta, "BYPASS", cacheControl)
-		servedAlready = true
 		return nil
 	}
 
@@ -357,13 +354,11 @@ func (c *DiskCache) serveOrFetchByKey(w http.ResponseWriter, r *http.Request, ke
 		return commitErr
 	}
 	cachedNow = true
-	if !servedAlready {
-		defer func() {
-			_ = file.Close()
-			c.releaseRead(key)
-		}()
-		serveCachedFile(w, r, file, committedMeta, "MISS", cacheControl)
-	}
+	defer func() {
+		_ = file.Close()
+		c.releaseRead(key)
+	}()
+	serveCachedFile(w, r, file, committedMeta, "MISS", cacheControl)
 	return nil
 }
 

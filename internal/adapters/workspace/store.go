@@ -1,8 +1,10 @@
 package workspace
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -803,28 +805,35 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 			// 2b. 检查同 dir_name 的孪生行（活跃态 <-> 归档态迁移或冲突）
 			var twins []twinRow
 			if dirName != "" {
-				tRows, err := tx.Query(
-					`SELECT rel_dir, archived, source_host, mtime_ns FROM ws_tasks WHERE workspace_id = ? AND dir_name = ? AND rel_dir != ?`,
-					wsID, dirName, relDir,
-				)
-				if err != nil {
-					return res, err
-				}
-				for tRows.Next() {
-					var tr twinRow
-					var archInt int
-					if scanErr := tRows.Scan(&tr.relDir, &archInt, &tr.sourceHost, &tr.mtimeNs); scanErr != nil {
-						_ = tRows.Close()
-						return res, scanErr
+				var queryErr error
+				twins, queryErr = func() ([]twinRow, error) {
+					tRows, err := tx.QueryContext(
+						context.Background(),
+						`SELECT rel_dir, archived, source_host, mtime_ns FROM ws_tasks WHERE workspace_id = ? AND dir_name = ? AND rel_dir != ?`,
+						wsID, dirName, relDir,
+					)
+					if err != nil {
+						return nil, err
 					}
-					tr.archived = archInt != 0
-					twins = append(twins, tr)
+					defer func() { _ = tRows.Close() }()
+					var out []twinRow
+					for tRows.Next() {
+						var tr twinRow
+						var archInt int
+						if scanErr := tRows.Scan(&tr.relDir, &archInt, &tr.sourceHost, &tr.mtimeNs); scanErr != nil {
+							return nil, scanErr
+						}
+						tr.archived = archInt != 0
+						out = append(out, tr)
+					}
+					if rErr := tRows.Err(); rErr != nil {
+						return nil, rErr
+					}
+					return out, nil
+				}()
+				if queryErr != nil {
+					return res, queryErr
 				}
-				if rErr := tRows.Err(); rErr != nil {
-					_ = tRows.Close()
-					return res, rErr
-				}
-				_ = tRows.Close()
 			}
 
 			skipThisTask := false
@@ -1226,18 +1235,24 @@ func (s *Store) PruneArchivedTasks(workspaceID, olderThanDate string) (int, int,
 		args = append(args, cutoff)
 	}
 
-	rows, err := s.db.Query("SELECT rel_dir FROM ws_tasks WHERE "+where, args...)
+	relDirs, err := func() ([]string, error) {
+		rows, qErr := s.db.QueryContext(context.Background(), "SELECT rel_dir FROM ws_tasks WHERE "+where, args...)
+		if qErr != nil {
+			return nil, qErr
+		}
+		defer func() { _ = rows.Close() }()
+		var dirs []string
+		for rows.Next() {
+			var rd string
+			if scanErr := rows.Scan(&rd); scanErr == nil && rd != "" {
+				dirs = append(dirs, rd)
+			}
+		}
+		return dirs, rows.Err()
+	}()
 	if err != nil {
 		return 0, 0, err
 	}
-	var relDirs []string
-	for rows.Next() {
-		var rd string
-		if scanErr := rows.Scan(&rd); scanErr == nil && rd != "" {
-			relDirs = append(relDirs, rd)
-		}
-	}
-	_ = rows.Close()
 	if len(relDirs) == 0 {
 		return 0, 0, nil
 	}
@@ -1284,18 +1299,24 @@ func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	rows, err := s.db.Query(`SELECT id FROM ws_workspaces WHERE source_mode = 'local'`)
+	stale, err := func() ([]string, error) {
+		rows, qErr := s.db.QueryContext(context.Background(), `SELECT id FROM ws_workspaces WHERE source_mode = 'local'`)
+		if qErr != nil {
+			return nil, qErr
+		}
+		defer func() { _ = rows.Close() }()
+		var out []string
+		for rows.Next() {
+			var id string
+			if scanErr := rows.Scan(&id); scanErr == nil && !activeLocalIDs[id] {
+				out = append(out, id)
+			}
+		}
+		return out, rows.Err()
+	}()
 	if err != nil {
 		return err
 	}
-	var stale []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err == nil && !activeLocalIDs[id] {
-			stale = append(stale, id)
-		}
-	}
-	_ = rows.Close()
 	if len(stale) == 0 {
 		return nil
 	}
@@ -1948,7 +1969,7 @@ func (s *Store) ReadDocument(workspaceID, kind, relPath string) (*DocResponse, e
 		WHERE workspace_id = ? AND kind = ? AND rel_path = ?
 	`, workspaceID, normKind, normPath).Scan(&doc.Title, &doc.Content, &doc.SizeBytes)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, os.ErrNotExist
 		}
 		return nil, err

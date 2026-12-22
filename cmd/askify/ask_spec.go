@@ -309,7 +309,7 @@ type askJSONInput struct {
 func readAskJSONInput(specPath string, stdin io.Reader) (*askJSONInput, string, error) {
 	var raw []byte
 	var err error
-	baseDir := ""
+	var baseDir string
 
 	if strings.TrimSpace(specPath) == "-" {
 		raw, err = io.ReadAll(io.LimitReader(stdin, 2*1024*1024))

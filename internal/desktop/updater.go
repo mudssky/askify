@@ -235,12 +235,6 @@ func (c *Controller) initSelfBinaryInfo() {
 	}
 }
 
-func (c *Controller) updateStateCopy() UpdateState {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.updateState
-}
-
 func (c *Controller) setUpdateState(st UpdateState) {
 	c.mu.Lock()
 	c.updateState = st

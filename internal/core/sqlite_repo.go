@@ -286,16 +286,19 @@ func (r *SQLiteRepository) SearchItemIDs(query string) (map[string]bool, error) 
 
 	// 1. 尝试 FTS5 前缀匹配（适合英文标识符、项目名、ID 前缀）
 	if ftsExpr := buildFTSQuery(q); ftsExpr != "" {
-		rows, err := r.db.Query(`SELECT id FROM items_fts WHERE items_fts MATCH ?`, ftsExpr)
-		if err == nil {
+		func() {
+			rows, err := r.db.QueryContext(context.Background(), `SELECT id FROM items_fts WHERE items_fts MATCH ?`, ftsExpr)
+			if err != nil {
+				return
+			}
+			defer func() { _ = rows.Close() }()
 			for rows.Next() {
 				var id string
 				if rows.Scan(&id) == nil {
 					hits[id] = true
 				}
 			}
-			_ = rows.Close()
-		}
+		}()
 	}
 
 	// 2. 结合大小写不敏感的 LIKE 子串匹配，确保中文词组和符号子串精准命中
@@ -308,17 +311,20 @@ func (r *SQLiteRepository) SearchItemIDs(query string) (map[string]bool, error) 
 			args = append(args, "%"+escapeLike(tok)+"%")
 		}
 		sqlStr := `SELECT id FROM items WHERE ` + strings.Join(clauses, ` AND `)
-		rows, err := r.db.Query(sqlStr, args...)
-		if err != nil {
-			return nil, fmt.Errorf("search items: %w", err)
-		}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil {
-				hits[id] = true
+		if err := func() error {
+			rows, qErr := r.db.QueryContext(context.Background(), sqlStr, args...)
+			if qErr != nil {
+				return fmt.Errorf("search items: %w", qErr)
 			}
-		}
-		if err := rows.Close(); err != nil {
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var id string
+				if rows.Scan(&id) == nil {
+					hits[id] = true
+				}
+			}
+			return rows.Err()
+		}(); err != nil {
 			return nil, err
 		}
 	}
@@ -356,7 +362,7 @@ func parsePreferenceObject(raw json.RawMessage) (map[string]any, error) {
 	}
 	var obj map[string]any
 	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
-		return nil, fmt.Errorf("%w: preferences must be a JSON object: %v", ErrInvalidInput, err)
+		return nil, fmt.Errorf("%w: preferences must be a JSON object: %w", ErrInvalidInput, err)
 	}
 	if obj == nil {
 		return nil, fmt.Errorf("%w: preferences must be a non-null JSON object", ErrInvalidInput)
