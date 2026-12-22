@@ -308,7 +308,11 @@ export function WindowsNotifyBridgeSection({
             style={{ background: statusPillColor.bg, color: statusPillColor.fg }}
           >
             {status?.running
-              ? t('winNotifyBridge.runningBadge')
+              ? status.listen_mode === 'event'
+                ? t('winNotifyBridge.runningEventBadge')
+                : status.listen_mode === 'poll'
+                  ? t('winNotifyBridge.runningPollBadge')
+                  : t('winNotifyBridge.runningBadge')
               : t(`winNotifyBridge.access.${accessStatus}`)}
           </span>
         </div>

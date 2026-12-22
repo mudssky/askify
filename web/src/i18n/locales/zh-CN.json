@@ -2502,6 +2502,8 @@
     "dndActiveUntilDesc": "勿扰生效至 {{until}}，期间真实接管到的系统通知会被静默不弹窗（模拟测试仍可预览浮窗）。",
     "disableDndBtn": "立即关闭勿扰",
     "runningBadge": "监听中",
+    "runningEventBadge": "监听中 · 事件回调",
+    "runningPollBadge": "监听中 · 轮询兜底",
     "enabled": "已开启接管",
     "disabled": "已关闭（原生）",
     "access": {

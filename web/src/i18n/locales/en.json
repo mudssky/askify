@@ -2502,6 +2502,8 @@
     "dndActiveUntilDesc": "DND active until {{until}} — real captured notifications are silenced without popups (simulation still previews popups).",
     "disableDndBtn": "Turn Off DND",
     "runningBadge": "Listening",
+    "runningEventBadge": "Listening · Event-driven",
+    "runningPollBadge": "Listening · Poll fallback",
     "enabled": "Takeover On",
     "disabled": "Off (Native)",
     "access": {

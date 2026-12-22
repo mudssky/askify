@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -29,6 +30,9 @@ var (
 	kernel32DLL                    = syscall.NewLazyDLL("kernel32.dll")
 	procGetCurrentPackageFullNam   = kernel32DLL.NewProc("GetCurrentPackageFullName")
 	procRtlMoveMemory              = kernel32DLL.NewProc("RtlMoveMemory")
+	procGetProcessHeap             = kernel32DLL.NewProc("GetProcessHeap")
+	procHeapAlloc                  = kernel32DLL.NewProc("HeapAlloc")
+	procHeapFree                   = kernel32DLL.NewProc("HeapFree")
 	procOpenProcess                = kernel32DLL.NewProc("OpenProcess")
 	procCloseHandle                = kernel32DLL.NewProc("CloseHandle")
 	procQueryFullProcessImageNameW = kernel32DLL.NewProc("QueryFullProcessImageNameW")
@@ -77,13 +81,33 @@ var (
 		Data1: 0x00000036, Data2: 0x0000, Data3: 0x0000,
 		Data4: [8]byte{0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46},
 	}
+	// IUnknown
+	iidIUnknown = winGUID{
+		Data1: 0x00000000, Data2: 0x0000, Data3: 0x0000,
+		Data4: [8]byte{0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46},
+	}
+	// IAgileObject (marker interface telling WinRT MTA our handler is free-threaded)
+	iidIAgileObject = winGUID{
+		Data1: 0x94ea2b94, Data2: 0xe9cc, Data3: 0x49e0,
+		Data4: [8]byte{0xc0, 0xff, 0xee, 0x64, 0xca, 0x8f, 0x5b, 0x90},
+	}
+	// ITypedEventHandler<UserNotificationListener, UserNotificationChangedEventArgs>
+	// Verified via RFC 4122 UUIDv5 PIID: 10242902-b897-5507-9922-2c0a7d34464d
+	iidNotificationChangedHandler = winGUID{
+		Data1: 0x10242902, Data2: 0xb897, Data3: 0x5507,
+		Data4: [8]byte{0x99, 0x22, 0x2c, 0x0a, 0x7d, 0x34, 0x46, 0x4d},
+	}
 )
 
 const (
 	roInitMultithreaded = 1
 	hrOK                = 0
 	hrFalse             = 1
+	hrNoInterface       = 0x80004002
+	hrFail              = 0x80004005
 	hrRPCChangedMode    = 0x80010106
+
+	heapZeroMemory = 0x00000008
 
 	appModelErrorNoPackage  = 15700
 	errorInsufficientBuffer = 122
@@ -256,6 +280,319 @@ func (p *windowsWinRTNotifyProvider) RemoveNotification(id uint32) error {
 		}
 		return nil
 	})
+}
+
+// GetNotificationByID 通过 IUserNotificationListener::GetNotification (slot 11) 按 ID 单条直取通知，
+// 配合 NotificationChanged 事件回调实现 O(1) 低开销读取，无需遍历全量操作中心列表。
+func (p *windowsWinRTNotifyProvider) GetNotificationByID(_ context.Context, id uint32) (core.WindowsCapturedNotification, bool, error) {
+	if _, packaged := currentPackageFullName(); !packaged {
+		return core.WindowsCapturedNotification{}, false, errors.New("unpackaged process cannot query notification")
+	}
+	var result core.WindowsCapturedNotification
+	var found bool
+	err := withWinRT(func() error {
+		listener, err := getCurrentUserNotificationListener()
+		if err != nil {
+			return err
+		}
+		defer comRelease(listener)
+
+		var userNotif unsafe.Pointer
+		// IUserNotificationListener::GetNotification (slot 11)
+		hr := comCall(listener, 11, uintptr(id), uintptr(unsafe.Pointer(&userNotif)))
+		if hrFailed(hr) {
+			return fmt.Errorf("GetNotification(%d) failed: 0x%08x", id, uint32(hr))
+		}
+		if userNotif == nil {
+			return nil
+		}
+		defer comRelease(userNotif)
+		parsed, ok := extractUserNotification(userNotif)
+		if ok {
+			result = parsed
+			found = true
+		}
+		return nil
+	})
+	return result, found, err
+}
+
+// SubscribeNotifications 订阅 WinRT IUserNotificationListener::NotificationChanged 事件，
+// 在独立 MTA 常驻线程上保持监听器与回调令牌生命周期，彻底消除高频轮询唤醒。
+func (p *windowsWinRTNotifyProvider) SubscribeNotifications(
+	ctx context.Context,
+	onChange func(desktop.WindowsNotifyChangeEvent),
+) (func(), error) {
+	if _, packaged := currentPackageFullName(); !packaged {
+		return nil, errors.New("unpackaged process cannot subscribe NotificationChanged")
+	}
+	if onChange == nil {
+		return nil, errors.New("onChange callback is nil")
+	}
+
+	readyCh := make(chan error, 1)
+	unsubCh := make(chan struct{})
+	doneCh := make(chan struct{})
+
+	go func() {
+		defer close(doneCh)
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		hr, _, _ := procRoInitialize.Call(uintptr(roInitMultithreaded))
+		shouldUninit := hr == hrOK || hr == hrFalse
+		if !shouldUninit && uint32(hr) != hrRPCChangedMode {
+			readyCh <- fmt.Errorf("RoInitialize failed: 0x%08x", uint32(hr))
+			return
+		}
+		if shouldUninit {
+			defer procRoUninitialize.Call()
+		}
+
+		listener, err := getCurrentUserNotificationListener()
+		if err != nil {
+			readyCh <- err
+			return
+		}
+		defer comRelease(listener)
+
+		handlerAddr, handleID, err := allocWinNotifyEventHandler(onChange)
+		if err != nil {
+			readyCh <- err
+			return
+		}
+
+		var token int64
+		// IUserNotificationListener::NotificationChanged (slot 8)
+		regHR := comCall(listener, 8, handlerAddr, uintptr(unsafe.Pointer(&token)))
+		if hrFailed(regHR) {
+			closeWinNotifyEventHandler(handleID)
+			_ = comCallAddr(handlerAddr, 2) // Release initial ref
+			readyCh <- fmt.Errorf("add_NotificationChanged failed: 0x%08x", uint32(regHR))
+			return
+		}
+
+		readyCh <- nil
+
+		select {
+		case <-unsubCh:
+		case <-ctx.Done():
+		}
+
+		// IUserNotificationListener::RemoveNotificationChanged (slot 9)
+		_ = comCall(listener, 9, uintptr(token))
+		closeWinNotifyEventHandler(handleID)
+		_ = comCallAddr(handlerAddr, 2) // Release initial ref
+	}()
+
+	if err := <-readyCh; err != nil {
+		<-doneCh
+		return nil, err
+	}
+
+	var unsubOnce sync.Once
+	unsubscribe := func() {
+		unsubOnce.Do(func() {
+			close(unsubCh)
+			<-doneCh
+		})
+	}
+	return unsubscribe, nil
+}
+
+type winNotifyHandlerEntry struct {
+	refCount int32
+	closed   bool
+	onChange func(desktop.WindowsNotifyChangeEvent)
+}
+
+var (
+	winNotifyVtblOnce sync.Once
+	winNotifyVtblAddr uintptr
+
+	winNotifyHandlersMu sync.Mutex
+	winNotifyNextID     uintptr = 1
+	winNotifyHandlers           = make(map[uintptr]*winNotifyHandlerEntry)
+)
+
+func ensureWinNotifyHandlerVtbl() (uintptr, error) {
+	winNotifyVtblOnce.Do(func() {
+		heap, _, _ := procGetProcessHeap.Call()
+		if heap == 0 {
+			return
+		}
+		ptrSize := unsafe.Sizeof(uintptr(0))
+		mem, _, _ := procHeapAlloc.Call(heap, heapZeroMemory, 4*ptrSize)
+		if mem == 0 {
+			return
+		}
+		slots := [4]uintptr{
+			syscall.NewCallback(winNotifyHandlerQueryInterface),
+			syscall.NewCallback(winNotifyHandlerAddRef),
+			syscall.NewCallback(winNotifyHandlerRelease),
+			syscall.NewCallback(winNotifyHandlerInvoke),
+		}
+		_, _, _ = procRtlMoveMemory.Call(mem, uintptr(unsafe.Pointer(&slots[0])), 4*ptrSize)
+		winNotifyVtblAddr = mem
+	})
+	if winNotifyVtblAddr == 0 {
+		return 0, errors.New("allocate WinRT event handler vtable failed")
+	}
+	return winNotifyVtblAddr, nil
+}
+
+func allocWinNotifyEventHandler(onChange func(desktop.WindowsNotifyChangeEvent)) (uintptr, uintptr, error) {
+	vtbl, err := ensureWinNotifyHandlerVtbl()
+	if err != nil {
+		return 0, 0, err
+	}
+	heap, _, _ := procGetProcessHeap.Call()
+	if heap == 0 {
+		return 0, 0, errors.New("GetProcessHeap failed")
+	}
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	objAddr, _, _ := procHeapAlloc.Call(heap, heapZeroMemory, 2*ptrSize)
+	if objAddr == 0 {
+		return 0, 0, errors.New("HeapAlloc COM handler failed")
+	}
+
+	winNotifyHandlersMu.Lock()
+	id := winNotifyNextID
+	winNotifyNextID++
+	winNotifyHandlers[id] = &winNotifyHandlerEntry{
+		refCount: 1,
+		onChange: onChange,
+	}
+	winNotifyHandlersMu.Unlock()
+
+	objFields := [2]uintptr{vtbl, id}
+	_, _, _ = procRtlMoveMemory.Call(objAddr, uintptr(unsafe.Pointer(&objFields[0])), 2*ptrSize)
+	return objAddr, id, nil
+}
+
+func closeWinNotifyEventHandler(id uintptr) {
+	winNotifyHandlersMu.Lock()
+	if entry, ok := winNotifyHandlers[id]; ok {
+		entry.closed = true
+		entry.onChange = nil
+	}
+	winNotifyHandlersMu.Unlock()
+}
+
+func readHandlerID(thisAddr uintptr) uintptr {
+	if thisAddr == 0 {
+		return 0
+	}
+	var id uintptr
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	_, _, _ = procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&id)), thisAddr+ptrSize, ptrSize)
+	return id
+}
+
+func winNotifyHandlerQueryInterface(thisAddr, riidAddr, ppvAddr uintptr) uintptr {
+	if ppvAddr == 0 {
+		return hrFail
+	}
+	var zero uintptr
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	if riidAddr == 0 {
+		_, _, _ = procRtlMoveMemory.Call(ppvAddr, uintptr(unsafe.Pointer(&zero)), ptrSize)
+		return hrNoInterface
+	}
+	var guid winGUID
+	_, _, _ = procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&guid)), riidAddr, unsafe.Sizeof(guid))
+	if guid == iidIUnknown || guid == iidIAgileObject || guid == iidNotificationChangedHandler {
+		_, _, _ = procRtlMoveMemory.Call(ppvAddr, uintptr(unsafe.Pointer(&thisAddr)), ptrSize)
+		winNotifyHandlerAddRef(thisAddr)
+		return hrOK
+	}
+	_, _, _ = procRtlMoveMemory.Call(ppvAddr, uintptr(unsafe.Pointer(&zero)), ptrSize)
+	return hrNoInterface
+}
+
+func winNotifyHandlerAddRef(thisAddr uintptr) uintptr {
+	id := readHandlerID(thisAddr)
+	winNotifyHandlersMu.Lock()
+	defer winNotifyHandlersMu.Unlock()
+	entry, ok := winNotifyHandlers[id]
+	if !ok {
+		return 1
+	}
+	entry.refCount++
+	return uintptr(entry.refCount)
+}
+
+func winNotifyHandlerRelease(thisAddr uintptr) uintptr {
+	id := readHandlerID(thisAddr)
+	winNotifyHandlersMu.Lock()
+	entry, ok := winNotifyHandlers[id]
+	if !ok {
+		winNotifyHandlersMu.Unlock()
+		return 0
+	}
+	entry.refCount--
+	rem := entry.refCount
+	if rem <= 0 {
+		delete(winNotifyHandlers, id)
+	}
+	winNotifyHandlersMu.Unlock()
+	if rem <= 0 && thisAddr != 0 {
+		if heap, _, _ := procGetProcessHeap.Call(); heap != 0 {
+			_, _, _ = procHeapFree.Call(heap, 0, thisAddr)
+		}
+		return 0
+	}
+	return uintptr(rem)
+}
+
+func winNotifyHandlerInvoke(thisAddr, _senderAddr, argsAddr uintptr) uintptr {
+	id := readHandlerID(thisAddr)
+	winNotifyHandlersMu.Lock()
+	entry := winNotifyHandlers[id]
+	var cb func(desktop.WindowsNotifyChangeEvent)
+	if entry != nil && !entry.closed {
+		cb = entry.onChange
+	}
+	winNotifyHandlersMu.Unlock()
+	if cb == nil {
+		return hrOK
+	}
+
+	var changeKind int32
+	var notifID uint32
+	if argsAddr != 0 {
+		// IUserNotificationChangedEventArgs::get_ChangeKind (slot 6): 0 = Added, 1 = Removed
+		_ = comCallAddr(argsAddr, 6, uintptr(unsafe.Pointer(&changeKind)))
+		// IUserNotificationChangedEventArgs::get_UserNotificationId (slot 7)
+		_ = comCallAddr(argsAddr, 7, uintptr(unsafe.Pointer(&notifID)))
+	}
+	cb(desktop.WindowsNotifyChangeEvent{
+		Added:          changeKind == 0,
+		NotificationID: notifID,
+	})
+	return hrOK
+}
+
+func comCallAddr(objAddr uintptr, slot int, args ...uintptr) uintptr {
+	if objAddr == 0 {
+		return hrFail
+	}
+	var vtblAddr uintptr
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	_, _, _ = procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&vtblAddr)), objAddr, ptrSize)
+	if vtblAddr == 0 {
+		return hrFail
+	}
+	var fnAddr uintptr
+	_, _, _ = procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&fnAddr)), vtblAddr+uintptr(slot)*ptrSize, ptrSize)
+	if fnAddr == 0 {
+		return hrFail
+	}
+	callArgs := make([]uintptr, 0, len(args)+1)
+	callArgs = append(callArgs, objAddr)
+	callArgs = append(callArgs, args...)
+	ret, _, _ := syscall.SyscallN(fnAddr, callArgs...)
+	return ret
 }
 
 func (p *windowsWinRTNotifyProvider) RegisterPackage(ctx context.Context) (string, error) {

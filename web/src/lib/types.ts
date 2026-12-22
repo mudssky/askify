@@ -873,6 +873,7 @@ export interface WindowsNotifyBridgeStatus {
   package_full_name?: string
   access_status: WindowsNotifyAccessStatus
   running: boolean
+  listen_mode?: 'event' | 'poll' | string
   last_error?: string
   config: WindowsNotifyBridgeConfig
   discovered_apps: WindowsNotifyDiscoveredApp[]

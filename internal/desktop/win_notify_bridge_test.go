@@ -362,3 +362,137 @@ func TestWindowsNotifyBridgeLifecyclePrivacyAndGatewayAPI(t *testing.T) {
 		t.Fatalf("expected activatedApp=Chrome, got %q", gotAct)
 	}
 }
+
+type fakeEventWinNotifyProvider struct {
+	fakeWinNotifyProvider
+	subErr     error
+	onChange   func(WindowsNotifyChangeEvent)
+	unsubCount int
+	byIDCalls  int
+	listCalls  int
+	byIDItems  map[uint32]core.WindowsCapturedNotification
+}
+
+func (f *fakeEventWinNotifyProvider) ListNotifications(ctx context.Context) ([]core.WindowsCapturedNotification, error) {
+	f.mu.Lock()
+	f.listCalls++
+	f.mu.Unlock()
+	return f.fakeWinNotifyProvider.ListNotifications(ctx)
+}
+
+func (f *fakeEventWinNotifyProvider) SubscribeNotifications(_ context.Context, onChange func(WindowsNotifyChangeEvent)) (func(), error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.subErr != nil {
+		return nil, f.subErr
+	}
+	f.onChange = onChange
+	return func() {
+		f.mu.Lock()
+		f.unsubCount++
+		f.onChange = nil
+		f.mu.Unlock()
+	}, nil
+}
+
+func (f *fakeEventWinNotifyProvider) GetNotificationByID(_ context.Context, id uint32) (core.WindowsCapturedNotification, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.byIDCalls++
+	n, ok := f.byIDItems[id]
+	return n, ok, nil
+}
+
+func TestWindowsNotifyBridgeEventDrivenSubscription(t *testing.T) {
+	popupsCh := make(chan PopupEvent, 8)
+	ctrl := NewController(Options{
+		ConfigPath: filepath.Join(t.TempDir(), "config.json"),
+		DataDir:    t.TempDir(),
+		OnPopup:    func(ev PopupEvent) { popupsCh <- ev },
+	})
+
+	provider := &fakeEventWinNotifyProvider{
+		fakeWinNotifyProvider: fakeWinNotifyProvider{
+			status: WindowsNotifyProviderStatus{
+				Supported:       true,
+				Packaged:        true,
+				PackageFullName: "Mudssky.Askify_0.4.2.0_x64__test",
+				AccessStatus:    WinNotifyAccessAllowed,
+			},
+		},
+		byIDItems: map[uint32]core.WindowsCapturedNotification{
+			501: {
+				ID:      501,
+				AppID:   "Orca",
+				AppName: "Orca",
+				Title:   "Agent 任务完成",
+				Body:    "PR 已生成",
+			},
+		},
+	}
+
+	cfg := core.DefaultWindowsNotifyBridgeConfig()
+	cfg.Enabled = true
+	cfg.Mode = core.WinNotifyModeWhitelist
+	cfg.AllowedApps = []string{"Orca"}
+
+	bridge := newWinNotifyBridge(ctrl, provider, cfg)
+	ctx := t.Context()
+	bridge.Start(ctx)
+
+	// 等待事件订阅就绪（listen_mode=event）
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if bridge.Status().ListenMode == "event" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := bridge.Status().ListenMode; got != "event" {
+		t.Fatalf("expected listen_mode=event, got %q", got)
+	}
+
+	// 主动推送 Added 事件：应走 GetNotificationByID 单条直取并立即弹浮窗，不再触发额外 ListNotifications
+	provider.mu.Lock()
+	cb := provider.onChange
+	listBefore := provider.listCalls
+	provider.mu.Unlock()
+	if cb == nil {
+		t.Fatal("expected non-nil onChange callback")
+	}
+	cb(WindowsNotifyChangeEvent{Added: true, NotificationID: 501})
+
+	select {
+	case ev := <-popupsCh:
+		if ev.Title != "Agent 任务完成" || ev.SourceAppName != "Orca" {
+			t.Fatalf("unexpected event-driven popup: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for event-driven popup")
+	}
+
+	provider.mu.Lock()
+	byIDCalls := provider.byIDCalls
+	listAfter := provider.listCalls
+	provider.mu.Unlock()
+	if byIDCalls != 1 || listAfter != listBefore {
+		t.Fatalf("expected O(1) GetNotificationByID=1 and no extra ListNotifications (%d -> %d), got byID=%d", listBefore, listAfter, byIDCalls)
+	}
+
+	// Removed 事件不应触发弹窗
+	cb(WindowsNotifyChangeEvent{Added: false, NotificationID: 501})
+	select {
+	case ev := <-popupsCh:
+		t.Fatalf("did not expect popup on Removed event: %+v", ev)
+	case <-time.After(80 * time.Millisecond):
+	}
+
+	// Stop 应立刻触发 unsubscribe 释放 COM 事件令牌
+	bridge.Stop()
+	provider.mu.Lock()
+	unsubCount := provider.unsubCount
+	provider.mu.Unlock()
+	if unsubCount != 1 {
+		t.Fatalf("expected unsubscribe called once on Stop, got %d", unsubCount)
+	}
+}

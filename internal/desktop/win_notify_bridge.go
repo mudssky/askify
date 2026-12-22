@@ -53,6 +53,19 @@ type WindowsNotifyAppActivator interface {
 	ActivateApp(appID, appName string) error
 }
 
+// WindowsNotifyChangeEvent 描述一次由操作系统事件回调主动推送的通知变更信号。
+type WindowsNotifyChangeEvent struct {
+	Added          bool
+	NotificationID uint32
+}
+
+// WindowsNotifyEventSubscriber 为可选平台能力接口，通过 WinRT NotificationChanged
+// 事件回调实现零轮询低功耗推送；若订阅不可用则自动回退低频轮询。
+type WindowsNotifyEventSubscriber interface {
+	SubscribeNotifications(ctx context.Context, onChange func(WindowsNotifyChangeEvent)) (unsubscribe func(), err error)
+	GetNotificationByID(ctx context.Context, id uint32) (core.WindowsCapturedNotification, bool, error)
+}
+
 var capturedHTTPURLPattern = regexp.MustCompile(`https?://[^\s<>"'()\]\[{}]+`)
 
 func extractFirstHTTPURL(parts ...string) string {
@@ -106,6 +119,7 @@ type WindowsNotifyBridgeStatus struct {
 	PackageFullName string                         `json:"package_full_name,omitempty"`
 	AccessStatus    WindowsNotifyAccessStatus      `json:"access_status"`
 	Running         bool                           `json:"running"`
+	ListenMode      string                         `json:"listen_mode,omitempty"`
 	LastError       string                         `json:"last_error,omitempty"`
 	Config          core.WindowsNotifyBridgeConfig `json:"config"`
 	DiscoveredApps  []WindowsNotifyDiscoveredApp   `json:"discovered_apps"`
@@ -114,9 +128,10 @@ type WindowsNotifyBridgeStatus struct {
 }
 
 const (
-	winNotifyPollInterval = 500 * time.Millisecond
-	winNotifyMaxRecent    = 40
-	winNotifyMaxApps      = 80
+	winNotifyFallbackPollInterval   = 2 * time.Second
+	winNotifyEventReconcileInterval = 30 * time.Second
+	winNotifyMaxRecent              = 40
+	winNotifyMaxApps                = 80
 )
 
 type winNotifyBridge struct {
@@ -128,6 +143,7 @@ type winNotifyBridge struct {
 	cfg            core.WindowsNotifyBridgeConfig
 	providerStatus WindowsNotifyProviderStatus
 	running        bool
+	listenMode     string
 	seeded         bool
 	seenIDs        map[uint32]struct{}
 	dedupeAt       map[string]time.Time
@@ -304,6 +320,10 @@ func (b *winNotifyBridge) Status() WindowsNotifyBridgeStatus {
 	st := b.providerStatus
 	cfg := b.cfg.Clone()
 	running := b.running
+	listenMode := ""
+	if running {
+		listenMode = b.listenMode
+	}
 	stats := b.stats
 	apps := make([]WindowsNotifyDiscoveredApp, 0, len(b.discoveredApps))
 	for _, app := range b.discoveredApps {
@@ -325,6 +345,7 @@ func (b *winNotifyBridge) Status() WindowsNotifyBridgeStatus {
 		PackageFullName: st.PackageFullName,
 		AccessStatus:    st.AccessStatus,
 		Running:         running,
+		ListenMode:      listenMode,
 		LastError:       st.LastError,
 		Config:          cfg,
 		DiscoveredApps:  apps,
@@ -334,19 +355,114 @@ func (b *winNotifyBridge) Status() WindowsNotifyBridgeStatus {
 }
 
 func (b *winNotifyBridge) runLoop(ctx context.Context, stopCh <-chan struct{}, doneCh chan<- struct{}) {
-	defer close(doneCh)
+	defer func() {
+		b.mu.Lock()
+		b.listenMode = ""
+		b.mu.Unlock()
+		close(doneCh)
+	}()
+
+	// 启动先做一次存量快照 seed，防止回放历史旧通知轰炸桌面
 	b.pollOnce(ctx)
 
-	ticker := time.NewTicker(winNotifyPollInterval)
+	if sub, ok := b.provider.(WindowsNotifyEventSubscriber); ok {
+		eventCh := make(chan WindowsNotifyChangeEvent, 64)
+		resyncCh := make(chan struct{}, 1)
+
+		unsub, err := sub.SubscribeNotifications(ctx, func(ev WindowsNotifyChangeEvent) {
+			select {
+			case eventCh <- ev:
+			default:
+				// 突发大量回调时合并为一次增量对账，绝不阻塞系统 RPC 回调线程
+				select {
+				case resyncCh <- struct{}{}:
+				default:
+				}
+			}
+		})
+		if err == nil && unsub != nil {
+			defer unsub()
+			b.mu.Lock()
+			b.listenMode = "event"
+			b.mu.Unlock()
+
+			// 30s 低频兜底对账：正常情况下完全靠 WinRT NotificationChanged 毫秒级推送，
+			// 仅在 WpnUserService 重启等极端场景下由兜底对账补齐，平时零轮询唤醒。
+			reconcileTicker := time.NewTicker(winNotifyEventReconcileInterval)
+			defer reconcileTicker.Stop()
+			for {
+				select {
+				case <-stopCh:
+					return
+				case <-ctx.Done():
+					return
+				case ev := <-eventCh:
+					b.handleChangeEvent(ctx, sub, ev)
+				case <-resyncCh:
+					b.pollOnce(ctx)
+				case <-reconcileTicker.C:
+					b.pollOnce(ctx)
+				}
+			}
+		}
+	}
+
+	b.mu.Lock()
+	b.listenMode = "poll"
+	b.mu.Unlock()
+
+	ticker := time.NewTicker(winNotifyFallbackPollInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-stopCh:
 			return
+		case <-ctx.Done():
+			return
 		case <-ticker.C:
 			b.pollOnce(ctx)
 		}
 	}
+}
+
+func (b *winNotifyBridge) handleChangeEvent(ctx context.Context, sub WindowsNotifyEventSubscriber, ev WindowsNotifyChangeEvent) {
+	if !ev.Added {
+		if ev.NotificationID != 0 {
+			b.mu.Lock()
+			delete(b.seenIDs, ev.NotificationID)
+			b.mu.Unlock()
+		}
+		return
+	}
+	if ev.NotificationID == 0 {
+		b.pollOnce(ctx)
+		return
+	}
+	b.mu.Lock()
+	if _, seen := b.seenIDs[ev.NotificationID]; seen {
+		b.mu.Unlock()
+		return
+	}
+	b.mu.Unlock()
+
+	fetchCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	notif, ok, err := sub.GetNotificationByID(fetchCtx, ev.NotificationID)
+	if err != nil || !ok {
+		// 若单条直取失败（极少数场景通知刚被替换/ID 尚未就绪），退回一次增量全量拉取确保不漏抓
+		b.pollOnce(ctx)
+		return
+	}
+
+	b.mu.Lock()
+	if _, seen := b.seenIDs[notif.ID]; seen {
+		b.mu.Unlock()
+		return
+	}
+	b.seenIDs[notif.ID] = struct{}{}
+	b.mu.Unlock()
+
+	b.ProcessCaptured(ctx, notif, false)
 }
 
 func (b *winNotifyBridge) pollOnce(ctx context.Context) {
