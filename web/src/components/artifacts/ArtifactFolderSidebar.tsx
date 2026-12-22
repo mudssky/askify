@@ -236,8 +236,8 @@ export function ArtifactFolderSidebar({
           onDrop={(e) => handleDrop(e, node.path, false)}
           className="group relative flex items-center rounded-md border transition-colors"
           style={{
-            paddingLeft: `${6 + depth * 14}px`,
-            paddingRight: '4px',
+            paddingLeft: `${0.35 + depth * 0.9}rem`,
+            paddingRight: '0.25rem',
             borderColor: isDragOver ? 'var(--askify-accent)' : 'transparent',
             background: isActive || isDragOver ? 'var(--askify-accent-soft)' : 'transparent',
             color: isActive ? 'var(--askify-accent)' : 'var(--askify-text)',
@@ -247,14 +247,14 @@ export function ArtifactFolderSidebar({
             type="button"
             onClick={() => toggleExpand(node.path)}
             aria-label={isExpanded ? t('common.collapse') : t('common.expand')}
-            className={`inline-flex h-5 w-4 shrink-0 items-center justify-center rounded ${
+            className={`inline-flex h-6 w-5 shrink-0 items-center justify-center rounded ${
               hasChildren ? 'opacity-70 hover:opacity-100' : 'pointer-events-none opacity-0'
             }`}
           >
             {isExpanded ? (
-              <ChevronDown className="h-3 w-3" />
+              <ChevronDown className="h-3.5 w-3.5" />
             ) : (
-              <ChevronRight className="h-3 w-3" />
+              <ChevronRight className="h-3.5 w-3.5" />
             )}
           </button>
 
@@ -262,19 +262,19 @@ export function ArtifactFolderSidebar({
             type="button"
             onClick={() => onSelectScope({ kind: 'folder', path: node.path })}
             title={node.path}
-            className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-1 text-left text-xs"
+            className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 text-left text-[0.93rem]"
             style={{ fontWeight: isActive ? 600 : 400 }}
           >
             {isExpanded && hasChildren ? (
-              <FolderOpen className="h-3.5 w-3.5 shrink-0 opacity-85" />
+              <FolderOpen className="h-4 w-4 shrink-0 opacity-85" />
             ) : (
-              <Folder className="h-3.5 w-3.5 shrink-0 opacity-85" />
+              <Folder className="h-4 w-4 shrink-0 opacity-85" />
             )}
             <span className="truncate">{node.name}</span>
           </button>
 
           <span
-            className="font-mono-tabular shrink-0 pr-1 text-[0.7rem] group-hover:hidden"
+            className="font-mono-tabular shrink-0 pr-1.5 text-[0.79rem] group-hover:hidden"
             style={{ color: isActive ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
           >
             {node.count}
@@ -286,30 +286,30 @@ export function ArtifactFolderSidebar({
               onClick={() => openCreateDialog(node.path)}
               title={t('artifactLibrary.folders.newSubfolderTitle')}
               aria-label={t('artifactLibrary.folders.newSubfolderTitle')}
-              className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-100"
+              className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-100"
               style={{ color: 'var(--askify-muted)' }}
             >
-              <FolderPlus className="h-3 w-3" />
+              <FolderPlus className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={() => openRenameDialog(node.path)}
               title={t('artifactLibrary.folders.renameTitle')}
               aria-label={t('artifactLibrary.folders.renameTitle')}
-              className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-100"
+              className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-100"
               style={{ color: 'var(--askify-muted)' }}
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={() => openDeleteDialog(node.path, node.count)}
               title={t('artifactLibrary.folders.deleteTitle')}
               aria-label={t('artifactLibrary.folders.deleteTitle')}
-              className="inline-flex h-5 w-5 items-center justify-center rounded hover:opacity-100"
+              className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-100"
               style={{ color: 'var(--askify-negative)' }}
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -330,21 +330,21 @@ export function ArtifactFolderSidebar({
     <>
       <aside
         aria-label={t('artifactLibrary.folders.sidebarAria')}
-        className="flex w-[236px] shrink-0 flex-col border-r"
+        className="flex w-[17.5rem] shrink-0 flex-col border-r"
         style={{
           borderColor: 'var(--askify-border)',
           background: 'var(--askify-raised)',
         }}
       >
         <div
-          className="flex h-[41px] shrink-0 items-center justify-between border-b px-3"
+          className="flex h-[2.85rem] shrink-0 items-center justify-between border-b px-3"
           style={{ borderColor: 'var(--askify-rule)' }}
         >
           <span
-            className="flex items-center gap-1.5 text-xs font-semibold"
+            className="flex items-center gap-2 text-[0.93rem] font-semibold"
             style={{ color: 'var(--askify-text)' }}
           >
-            <Folder className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+            <Folder className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
             <span>{t('artifactLibrary.folders.sidebarTitle')}</span>
           </span>
           {onClose && (
@@ -353,18 +353,18 @@ export function ArtifactFolderSidebar({
               onClick={onClose}
               title={t('artifactLibrary.folders.collapseSidebarTitle')}
               aria-label={t('artifactLibrary.folders.collapseSidebarTitle')}
-              className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-80"
+              className="inline-flex h-7 w-7 items-center justify-center rounded hover:opacity-80"
               style={{ color: 'var(--askify-muted)' }}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
           {/* 系统视图区 */}
           <div
-            className="px-2 pb-1 text-[0.7rem] font-semibold uppercase tracking-wide"
+            className="px-2 pb-1.5 text-[0.79rem] font-semibold uppercase tracking-wide"
             style={{ color: 'var(--askify-muted)' }}
           >
             {t('artifactLibrary.folders.viewsHeading')}
@@ -373,17 +373,17 @@ export function ArtifactFolderSidebar({
           <button
             type="button"
             onClick={() => onSelectScope({ kind: 'all' })}
-            className="mb-0.5 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+            className="mb-0.5 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.93rem] transition-colors"
             style={{
               background: isAllActive ? 'var(--askify-accent-soft)' : 'transparent',
               color: isAllActive ? 'var(--askify-accent)' : 'var(--askify-text)',
               fontWeight: isAllActive ? 600 : 400,
             }}
           >
-            <Layers className="h-3.5 w-3.5 shrink-0 opacity-85" />
+            <Layers className="h-4 w-4 shrink-0 opacity-85" />
             <span className="min-w-0 flex-1 truncate">{t('artifactLibrary.folders.allItems')}</span>
             <span
-              className="font-mono-tabular text-[0.7rem]"
+              className="font-mono-tabular text-[0.79rem]"
               style={{ color: isAllActive ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
             >
               {totalCount}
@@ -398,8 +398,8 @@ export function ArtifactFolderSidebar({
             onDrop={(e) => handleDrop(e, '__review__', true)}
             className="mb-0.5 flex items-center rounded-md border transition-colors"
             style={{
-              paddingLeft: '4px',
-              paddingRight: '6px',
+              paddingLeft: '0.25rem',
+              paddingRight: '0.45rem',
               borderColor:
                 dragTarget === '__review__' && dragDenied ? 'var(--askify-warning)' : 'transparent',
               background:
@@ -415,29 +415,29 @@ export function ArtifactFolderSidebar({
               type="button"
               onClick={() => toggleExpand('__review__')}
               aria-label={reviewExpanded ? t('common.collapse') : t('common.expand')}
-              className={`inline-flex h-5 w-4 shrink-0 items-center justify-center rounded ${
+              className={`inline-flex h-6 w-5 shrink-0 items-center justify-center rounded ${
                 reviewProjects.length > 0
                   ? 'opacity-70 hover:opacity-100'
                   : 'pointer-events-none opacity-0'
               }`}
             >
               {reviewExpanded ? (
-                <ChevronDown className="h-3 w-3" />
+                <ChevronDown className="h-3.5 w-3.5" />
               ) : (
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               )}
             </button>
             <button
               type="button"
               onClick={() => onSelectScope({ kind: 'review' })}
-              className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-xs"
+              className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-[0.93rem]"
               style={{ fontWeight: isReviewRootActive ? 600 : 400 }}
             >
-              <Inbox className="h-3.5 w-3.5 shrink-0 opacity-85" />
+              <Inbox className="h-4 w-4 shrink-0 opacity-85" />
               <span className="truncate">{t('artifactLibrary.folders.reviewAuto')}</span>
             </button>
             <span
-              className="mr-1 shrink-0 rounded border px-1 py-0 text-[0.62rem]"
+              className="mr-1.5 shrink-0 rounded border px-1.5 py-0 text-[0.72rem]"
               style={{
                 borderColor: 'var(--askify-border)',
                 background: 'var(--askify-surface)',
@@ -447,7 +447,7 @@ export function ArtifactFolderSidebar({
               {t('artifactLibrary.folders.systemBadge')}
             </span>
             <span
-              className="font-mono-tabular shrink-0 text-[0.7rem]"
+              className="font-mono-tabular shrink-0 text-[0.79rem]"
               style={{ color: isReviewRootActive ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
             >
               {reviewTotal}
@@ -455,7 +455,7 @@ export function ArtifactFolderSidebar({
           </div>
 
           {reviewExpanded && reviewProjects.length > 0 && (
-            <div className="mb-1 space-y-0.5 pl-5">
+            <div className="mb-1.5 space-y-0.5 pl-6">
               {reviewProjects.map((proj) => {
                 const projKey = proj.name
                 const projLabel = proj.name || t('artifactLibrary.folders.defaultProject')
@@ -465,17 +465,17 @@ export function ArtifactFolderSidebar({
                     key={projKey || '__default__'}
                     type="button"
                     onClick={() => onSelectScope({ kind: 'review', project: projKey })}
-                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors"
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.88rem] transition-colors"
                     style={{
                       background: isProjActive ? 'var(--askify-accent-soft)' : 'transparent',
                       color: isProjActive ? 'var(--askify-accent)' : 'var(--askify-text)',
                       fontWeight: isProjActive ? 600 : 400,
                     }}
                   >
-                    <Tag className="h-3 w-3 shrink-0 opacity-70" />
+                    <Tag className="h-3.5 w-3.5 shrink-0 opacity-70" />
                     <span className="min-w-0 flex-1 truncate">{projLabel}</span>
                     <span
-                      className="font-mono-tabular text-[0.7rem]"
+                      className="font-mono-tabular text-[0.79rem]"
                       style={{
                         color: isProjActive ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       }}
@@ -494,7 +494,7 @@ export function ArtifactFolderSidebar({
             onDragOver={(e) => handleDragOver(e, '__unfiled__', false)}
             onDragLeave={() => handleDragLeave('__unfiled__')}
             onDrop={(e) => handleDrop(e, '', false)}
-            className="mb-2 rounded-md border transition-colors"
+            className="mb-2.5 rounded-md border transition-colors"
             style={{
               borderColor:
                 dragTarget === '__unfiled__' && !dragDenied
@@ -509,18 +509,18 @@ export function ArtifactFolderSidebar({
             <button
               type="button"
               onClick={() => onSelectScope({ kind: 'unfiled' })}
-              className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-xs"
+              className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[0.93rem]"
               style={{
                 color: isUnfiledActive ? 'var(--askify-accent)' : 'var(--askify-text)',
                 fontWeight: isUnfiledActive ? 600 : 400,
               }}
             >
-              <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              <Folder className="h-4 w-4 shrink-0 opacity-70" />
               <span className="min-w-0 flex-1 truncate">
                 {t('artifactLibrary.folders.unfiled')}
               </span>
               <span
-                className="font-mono-tabular text-[0.7rem]"
+                className="font-mono-tabular text-[0.79rem]"
                 style={{ color: isUnfiledActive ? 'var(--askify-accent)' : 'var(--askify-muted)' }}
               >
                 {unfiledCount}
@@ -529,9 +529,9 @@ export function ArtifactFolderSidebar({
           </div>
 
           {/* 我的目录区 */}
-          <div className="mb-1 flex items-center justify-between px-2 pt-1">
+          <div className="mb-1.5 flex items-center justify-between px-2 pt-1">
             <span
-              className="text-[0.7rem] font-semibold uppercase tracking-wide"
+              className="text-[0.79rem] font-semibold uppercase tracking-wide"
               style={{ color: 'var(--askify-muted)' }}
             >
               {t('artifactLibrary.folders.myFoldersHeading')}
@@ -539,17 +539,17 @@ export function ArtifactFolderSidebar({
             <button
               type="button"
               onClick={() => openCreateDialog('')}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.72rem] font-semibold transition-colors hover:opacity-85"
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.82rem] font-semibold transition-colors hover:opacity-85"
               style={{ color: 'var(--askify-accent)' }}
             >
-              <FolderPlus className="h-3 w-3" />
+              <FolderPlus className="h-3.5 w-3.5" />
               <span>{t('artifactLibrary.folders.newBtn')}</span>
             </button>
           </div>
 
           {folderTree.length === 0 ? (
             <div
-              className="rounded-md border border-dashed px-2.5 py-3 text-center text-[0.72rem]"
+              className="rounded-md border border-dashed px-3 py-3.5 text-center text-[0.82rem] leading-relaxed"
               style={{
                 borderColor: 'var(--askify-border)',
                 color: 'var(--askify-muted)',
