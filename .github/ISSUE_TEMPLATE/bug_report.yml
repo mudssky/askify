@@ -1,0 +1,52 @@
+name: Bug Report
+description: Report a bug in askify (server, CLI, WebUI, or desktop client)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! Please include enough detail to reproduce it cleanly.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Server / HTTP API / MCP
+        - CLI (`askify`)
+        - WebUI (`web/`)
+        - Desktop Client (Windows / macOS)
+        - Adapters (Workspace / Task Source)
+        - Documentation / Build
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version & OS
+      description: Output of `askify --version` and your OS / browser
+      placeholder: "e.g. askify 0.3.0 / Ubuntu 24.04 / Windows 11 / macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior vs. expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Run `askify serve`
+        2. Run `askify ask ...`
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs or Screenshots
+      description: Please redact any tokens, private hostnames, or personal paths before pasting.
+      render: text

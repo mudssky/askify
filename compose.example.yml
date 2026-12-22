@@ -1,0 +1,49 @@
+# Example self-hosted Docker Compose deployment for askify.
+# Usage:
+#   cp compose.example.yml compose.yml
+#   docker compose up -d --build
+#
+# When listening on 0.0.0.0:4173, askify requires an access token.
+# Set ASKIFY_TOKEN below or let askify auto-generate one in /data/config.json.
+
+services:
+  askify:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: "0.3.0-dev"
+    image: askify:local
+    container_name: askify
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4173:4173"
+    environment:
+      ASKIFY_LISTEN: "0.0.0.0:4173"
+      ASKIFY_DATA_DIR: "/data"
+      ASKIFY_CONFIG_DIR: "/data"
+      # Recommended for LAN / reverse-proxy access (replace with a strong random token):
+      # ASKIFY_TOKEN: "replace-with-a-random-token"
+      # Optional: external public URL used for deep links and desktop copy-link actions:
+      # ASKIFY_PUBLIC_URL: "https://askify.example.com"
+      # Optional: S3-compatible object storage (MinIO / RustFS / R2 / OSS) for presigned direct uploads:
+      # ASKIFY_STORAGE_DRIVER: "s3"
+      # ASKIFY_S3_ENDPOINT: "http://minio:9000"
+      # ASKIFY_S3_PUBLIC_ENDPOINT: "https://s3.example.com"
+      # ASKIFY_S3_REGION: "us-east-1"
+      # ASKIFY_S3_BUCKET: "askify"
+      # ASKIFY_S3_ACCESS_KEY: "replace-me"
+      # ASKIFY_S3_SECRET_KEY: "replace-me"
+      # ASKIFY_S3_FORCE_PATH_STYLE: "true"
+      # ASKIFY_S3_DIRECT_UPLOAD: "true"
+    volumes:
+      - askify_data:/data
+    healthcheck:
+      test: ["CMD", "/app/askify", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  askify_data:

@@ -2,7 +2,7 @@ version: '3'
 
 vars:
   VERSION:
-    sh: git describe --tags --always --dirty 2>/dev/null || echo "0.2.0-dev"
+    sh: git describe --tags --always --dirty 2>/dev/null || echo "0.3.0-dev"
 
 tasks:
   web:build:

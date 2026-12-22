@@ -693,3 +693,19 @@ func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
 		t.Fatalf("expected auto acceptance options on compare ask, got %+v", cmpItem.Ask.Options)
 	}
 }
+
+func TestCLIVersionCommand(t *testing.T) {
+	orig := version
+	version = "0.4.0-test"
+	t.Cleanup(func() { version = orig })
+
+	for _, flagArg := range []string{"-v", "--version", "version"} {
+		var outBuf, errBuf bytes.Buffer
+		if err := runCLI([]string{flagArg}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf}); err != nil {
+			t.Fatalf("runCLI(%q) failed: %v", flagArg, err)
+		}
+		if got := strings.TrimSpace(outBuf.String()); got != "askify 0.4.0-test" {
+			t.Fatalf("runCLI(%q) = %q, want %q", flagArg, got, "askify 0.4.0-test")
+		}
+	}
+}

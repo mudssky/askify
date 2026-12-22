@@ -2,53 +2,69 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-**A standalone human-in-the-loop review desk and centralized notification hub for multi-agent coding workflows (CLI: `askify`).**
+**A standalone human-in-the-loop review desk and centralized Ask/notification hub for multi-agent AI workflows (CLI: `askify`).**
 
-Give coding agents running across multiple terminals and machines (Claude Code, Codex, OpenCode, and more) a single human-first **visual comparison & decision desk**, a **non-intrusive yet impossible-to-miss desktop notification hub**, and **eye-friendly long-form reading** with bilingual (`en` / `zh-CN`) UI support.
+Give AI agents running across terminals, desktops, or remote servers (Claude Code, Codex, OpenCode, or any MCP/CLI-enabled agent) a single human-first **visual comparison & decision desk**, a **non-intrusive desktop quick-reply hub**, and **eye-friendly long-form reading** with bilingual (`en` / `zh-CN`) UI support.
+
+Built for software engineers and anyone running multiple AI agents in parallel who wants one calm place to answer agent questions, compare drafts, and sign off on visual output.
 
 > Single Go binary · Zero CGO · Agent-agnostic · Web + Wails v3 Desktop share 100% of the same frontend · [MIT License](LICENSE)
 
 ---
 
+## Which Package Should I Download?
+
+`askify` publishes two complementary artifacts under the same version on every release, plus a multi-arch Docker image:
+
+| Artifact | Role | Best For |
+| --- | --- | --- |
+| **Askify Desktop** (`askify-desktop-windows-amd64.exe` / `askify-desktop-darwin-arm64.app.tar.gz`) | System tray + AlwaysOnTop quick-reply popup + built-in local server | Your daily Windows / macOS computer (works standalone out of the box, or connects to a remote `askify serve` hub) |
+| **`askify` CLI & Server** (`askify_<ver>_<os>_<arch>.tar.gz` / `.zip`) | Terminal CLI (`ask` / `push` / `notify` / `wait` / `mcp`) + headless server (`serve`) | Every machine running AI agents (local, WSL, remote Linux servers — supports Linux/macOS/Windows on amd64 & arm64) |
+| **Docker Image** (`ghcr.io/mudssky/askify`, `linux/amd64` + `linux/arm64`) | Self-hosted central control plane | Always-on LAN / Tailscale / NAS / cloud hub via [`compose.example.yml`](compose.example.yml) |
+
+---
+
 ## Why askify?
 
-When you run multiple coding agents in parallel across terminals or remote machines, the real bottleneck is rarely code generation—it is **the last mile of human handoff and visual sign-off**:
+When you run multiple AI agents in parallel across windows or machines, the real bottleneck is rarely generation speed—it is **the last mile of human handoff and visual sign-off**:
 
-- **Hard to compare visual & interactive output**: Before/after screenshots, multiple UI drafts, and interactive HTML prototypes scatter across directories and temp ports without a structured way to send precise feedback back to the agent.
-- **Terminal prompts get buried, while one-way notifications lack action**: Agents block silently in background terminals waiting for decisions, whereas plain OS notifications disappear without a clearable inbox.
-- **Terminal walls of text cause eye strain**: Reviewing long architecture specs and Markdown plans on high-contrast dark terminals for hours is exhausting.
-- **Constant context switching**: Jumping back into terminals to remember what an agent was doing breaks flow.
+- **Hard to compare visual & interactive output**: Before/after screenshots, multiple UI or design drafts, and interactive HTML prototypes scatter across directories without a structured way to send precise feedback back to the agent.
+- **Prompts get buried, while one-way notifications lack action**: Agents block silently waiting for decisions, whereas plain OS notifications disappear without a clearable inbox.
+- **High-contrast terminal walls of text cause eye strain**: Reviewing long plans, specs, and Markdown reports in dense terminal windows for hours is exhausting.
+- **Constant context switching**: Jumping back across sessions to remember what each agent was asking breaks flow.
 
-`askify` brings **structured Ask cards**, **side-by-side / wipe visual comparison**, **AlwaysOnTop desktop quick-reply popups**, **an Artifact Library**, and **a read-only multi-source Task & Roadmap board** into one calm workspace.
+`askify` brings **structured Ask cards**, **side-by-side / wipe visual comparison**, **image bounding-box annotations**, **configurable AlwaysOnTop desktop routing & popups**, **a unified Artifact Library**, and **a multi-source Task & Roadmap board** into one calm workspace.
 
 ---
 
 ## Core Highlights
 
-### 1. Visual Comparison & Interactive Review UI
+### 1. Visual Comparison, Image Annotations & Interactive Review UI
 - **5 comparison modes**: Grid Gallery (2/3 columns), Flip, Vertical Snap, Horizontal Gallery, and 1v1 PK with **interactive Wipe slider** (`←/→` to navigate, `1–5` to switch views).
-- **Rich heterogeneous previews**: Images (with zoom/pan/1:1/rotate/backdrop lightbox), multi-viewport HTML prototypes (`Full` / `1280` / `820` / `390`), Markdown (GFM, KaTeX math, Mermaid diagrams via Pele), Code syntax highlighting, PDF, CSV/TSV/XLSX tables, and lazy-loaded `.docx` / `.pptx` viewers.
+- **Bounding-box image annotations**: Draw numbered boxes (`1 / 2 / 3`) directly on screenshots to send structured coordinates and composited annotated PNGs back to your agent.
+- **Rich heterogeneous previews & true fullscreen**: Images (zoom/pan/1:1/rotate/backdrop lightbox), multi-viewport HTML prototypes (`Full` / `1280` / `820` / `390`), `100vw × 100vh` true fullscreen preview with native Fullscreen API, Markdown (GFM, KaTeX math, Mermaid diagrams), Code syntax highlighting, PDF, CSV/TSV/XLSX tables, and lazy-loaded `.docx` / `.pptx` viewers.
+- **Unified Artifact Library**: Centralized gallery (auto-loading stream) and detail table (server-paginated) with cross-item comparison and one-click jump back to the originating Ask.
 - **Built-in conversation context**: Automatically displays recent agent conversation turns alongside the review card.
 
-### 2. Centralized Notification Hub & Desktop Quick-Reply
+### 2. Centralized Notification Hub & Configurable Desktop Window Routing
 - **Blocking queue vs. one-way notices**: Decisions use `askify ask` / `askify push --wait` in a clearable pending queue; progress alerts use `askify notify` without cluttering pending counts.
-- **Wails v3 AlwaysOnTop popup overlay**: Frameless edge-positioned popup with 9-grid placement, keyboard quick-reply (`↑/↓` + `Enter`, `1–9`), multi-device exclusive popup routing, lock-screen auto-mute, and local DND controls.
-- **Content-addressed local disk cache & self-updater**: SHA-256 LRU cache with HTTP `Range` (206) support and background desktop self-updates.
+- **Smart window routing & GPU entrance motion (Wails v3)**: Automatically route short text-only questions to a compact AlwaysOnTop quick-reply popup (`↑/↓` + `Enter`, `1–9`) while opening rich prototypes/comparisons directly in a maximized desktop window or browser tab, with tray-anchored GPU entrance animations and 3 one-click presets in Settings.
+- **Multi-device harmony**: Exclusive multi-device popup routing, lock-screen auto-mute, local DND controls, SHA-256 LRU local disk cache (HTTP `Range` 206), and background desktop self-updates.
 
 ### 3. Eye-Friendly Themes & Bilingual UI (`en` / `zh-CN`)
-- **Three built-in themes**: `sheet` (crisp light), `sepia` (warm paper for long reading), and `darkroom` (low-glare dark), with customizable accent colors, font scale, typography, and reading width.
-- **Bilingual out of the box**: Instant English & Simplified Chinese switching in the top bar and Settings, synced across Web and desktop popups via `i18next` + `react-i18next`.
+- **Three built-in themes**: `sepia` (warm paper for long reading), `sheet` (crisp light), and `darkroom` (low-glare dark), with customizable accent colors, font scale, typography, reading width, and anti-flash desktop startup.
+- **Bilingual out of the box**: Instant English & Simplified Chinese switching synced across Web and desktop popups via `i18next` + `react-i18next`.
 
-### 4. Agent-Agnostic Integration (CLI + MCP)
-- **Zero framework lock-in**: Works with Claude Code, Codex, OpenCode, or custom scripts via CLI (`askify`), Streamable HTTP `/mcp`, or the lightweight discovery Skill in [`skills/askify/SKILL.md`](skills/askify/SKILL.md).
+### 4. Agent-Agnostic Integration (CLI + MCP) & Task/Roadmap Board
+- **Zero framework lock-in**: Works with Claude Code, Codex, OpenCode, or custom scripts via CLI (`askify`), Streamable HTTP `/mcp` (plus stdio bridge), or the discovery Skill in [`skills/askify/SKILL.md`](skills/askify/SKILL.md).
 - **Proxy-safe segmented long-polling**: `askify ask` / `askify wait` uses 25-second segments with auto-reconnect to survive reverse proxies.
-- **Multi-source Task & Roadmap Board (optional)**: Read-only sync for local FernFlow / Trellis workspaces plus GitLab, GitHub, Gitea, and Forgejo Issues, alongside built-in writable roadmaps and tasks.
+- **Multi-source Task & Roadmap Board (optional)**: Read-only sync for local FernFlow / Trellis workspaces plus GitLab, GitHub, Gitea, and Forgejo Issues, alongside built-in writable roadmaps, milestones, and Task ↔ Ask ↔ Artifact version binding.
 
 ---
 
 ## 5-Minute Quick Start
 
-### 1. Build and start the server
+### Option A: Run from Source (Single Binary, Zero CGO)
 
 ```bash
 # Build single binary with embedded React frontend (pure Go, zero CGO)
@@ -61,9 +77,24 @@ make build
 ./askify serve --listen 0.0.0.0:4173
 ```
 
-Open `http://127.0.0.1:4173` in your browser (or add `?embed=1` for frameless sidebar embedding and `?lang=en|zh-CN` to force UI language).
+Open `http://127.0.0.1:4173` in your browser (add `?embed=1` for frameless sidebar embedding or `?lang=en|zh-CN` to force UI language).
 
-### 2. Try core CLI workflows
+### Option B: Run with Docker Compose
+
+```bash
+cp compose.example.yml compose.yml
+docker compose up -d --build
+```
+
+### Try the 3-Minute Offline Demo
+
+With `./askify serve` running locally, push 4 self-contained showcase items (a structured Ask, a Before/After SVG comparison, an interactive HTML prototype, and a Notify alert):
+
+```bash
+./scripts/demo.sh
+```
+
+### Core CLI Workflows
 
 ```bash
 # 1) Ask a structured question (blocks until answered and returns JSON)
@@ -82,14 +113,14 @@ Open `http://127.0.0.1:4173` in your browser (or add `?embed=1` for frameless si
 ./askify notify "Build succeeded" -m "Desktop packages are ready" --level success --project askify
 ```
 
-### 3. Connect your coding agent
+### Connect Your AI Agent
 
 ```bash
 ./askify guide          # Print concise agent cheat-sheet
 ./askify guide snippet  # Print 2-line prompt snippet for AGENTS.md / CLAUDE.md
 ```
 
-### 4. Build desktop clients (Wails v3.1.0)
+### Build Desktop Clients (Wails v3.1.0)
 
 ```bash
 # Windows x64 (pure Go cross-compilation, zero CGO)
@@ -103,16 +134,6 @@ make desktop-mac
 
 ---
 
-## Contributing Translations (i18n PR Guide)
-
-`askify` ships with English (`en`, fallback) and Simplified Chinese (`zh-CN`). Adding a new locale (such as `zh-TW`, `ja`, `ko`, etc.) takes just 3 steps:
-
-1. Copy [`web/src/i18n/locales/en.json`](web/src/i18n/locales/en.json) to `web/src/i18n/locales/<locale>.json` and translate the values while keeping all `{{placeholder}}` variable names intact.
-2. Register the locale in [`web/src/i18n/index.ts`](web/src/i18n/index.ts) (`SUPPORTED_LOCALES`, `LOCALE_OPTIONS`, `normalizeLocale`, and `resources`).
-3. Run `cd web && pnpm test && pnpm typecheck` — automated tests verify 100% key parity and placeholder consistency across all locales.
-
----
-
 ## Architecture Overview
 
 ```text
@@ -120,10 +141,18 @@ make desktop-mac
                 │                                                              ▼
 Scripts/Shell ──┴── CLI (ask / push / notify / wait / sync) ─── HTTP API ──▶ [ askify serve ]
                                                                                ▲
-Coding Agents ───── MCP (/mcp Streamable HTTP + stdio bridge) ─────────────────┘
+AI Agents ───────── MCP (/mcp Streamable HTTP + stdio bridge) ─────────────────┘
                                                                                │
                              SQLite WAL + FTS5 / Local Blobs or S3 Direct ◀────┘
 ```
+
+---
+
+## Contributing, Security & Changelog
+
+- **Contributing & i18n Guide**: See [`CONTRIBUTING.md`](CONTRIBUTING.md) (`make qa` + `make desktop-check` + automated i18n parity tests).
+- **Security Policy**: See [`SECURITY.md`](SECURITY.md) for private vulnerability reporting and our security model.
+- **Changelog**: See [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

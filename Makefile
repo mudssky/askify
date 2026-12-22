@@ -1,6 +1,6 @@
-.PHONY: web-build build desktop-win desktop-mac test test-go test-web fmt-check lint lint-go lint-web qa clean
+.PHONY: web-build build desktop-win desktop-mac desktop-check test test-go test-web fmt-check lint lint-go lint-web qa clean
 
-VERSION ?= 0.2.0-dev
+VERSION ?= 0.3.0-dev
 LINT_BASE_REV ?=
 
 web-build:
@@ -8,7 +8,7 @@ web-build:
 	touch web/dist/.gitkeep
 
 build: web-build
-	CGO_ENABLED=0 go build -o askify ./cmd/askify
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o askify ./cmd/askify
 
 desktop-win: web-build
 	mkdir -p dist
@@ -17,7 +17,11 @@ desktop-win: web-build
 		-o ../dist/askify-desktop-windows-amd64.exe .
 
 desktop-mac: web-build
-	bash desktop/scripts/build-macos-app.sh
+	VERSION="$(VERSION)" bash desktop/scripts/build-macos-app.sh
+
+desktop-check:
+	mkdir -p web/dist && touch web/dist/.gitkeep
+	cd desktop && go mod verify && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -o /dev/null .
 
 fmt-check:
 	golangci-lint fmt --diff

@@ -22,8 +22,9 @@ COPY web/embed.go ./web/embed.go
 COPY --from=web-builder /src/web/dist ./web/dist
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
+ARG VERSION=0.3.0-dev
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/askify ./cmd/askify
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/askify ./cmd/askify
 
 FROM ${RUNTIME_IMAGE} AS runtime
 RUN apk add --no-cache ca-certificates tzdata \

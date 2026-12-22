@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strconv"
@@ -640,21 +642,19 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 检查精确静态资源文件；未命中时回落至 SPA 入口 index.html。
+	// 检查精确静态资源文件；未命中时回落至预压缩 .gz 副本，最后回落至 SPA 入口 index.html。
 	if f, err := s.webFS.Open(reqPath); err == nil {
 		info, statErr := f.Stat()
 		_ = f.Close()
 		if statErr == nil && !info.IsDir() {
-			switch {
-			case strings.HasPrefix(reqPath, "assets/"):
-				// Vite 产出的 /assets/* 均带内容哈希，允许浏览器与桌面网关强缓存 1 年。
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			case strings.HasSuffix(strings.ToLower(reqPath), ".html"):
-				w.Header().Set("Cache-Control", "no-cache")
-			default:
-				w.Header().Set("Cache-Control", "public, max-age=3600")
-			}
+			setStaticCacheControl(w, reqPath)
 			http.FileServer(http.FS(s.webFS)).ServeHTTP(w, r)
+			return
+		}
+	}
+	if !strings.HasSuffix(reqPath, ".gz") {
+		if gzBytes, err := fs.ReadFile(s.webFS, reqPath+".gz"); err == nil {
+			servePrecompressedAsset(w, r, reqPath, gzBytes)
 			return
 		}
 	}
@@ -664,6 +664,99 @@ func (s *Server) handleWebUI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveHTMLWithETag(w, r, s.indexHTML, s.indexETag)
+}
+
+func setStaticCacheControl(w http.ResponseWriter, reqPath string) {
+	switch {
+	case strings.HasPrefix(reqPath, "assets/"):
+		// Vite 产出的 /assets/* 均带内容哈希，允许浏览器与桌面网关强缓存 1 年。
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	case strings.HasSuffix(strings.ToLower(reqPath), ".html"):
+		w.Header().Set("Cache-Control", "no-cache")
+	default:
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
+}
+
+func servePrecompressedAsset(w http.ResponseWriter, r *http.Request, reqPath string, gzBytes []byte) {
+	setStaticCacheControl(w, reqPath)
+	w.Header().Set("Content-Type", contentTypeForStaticPath(reqPath))
+	w.Header().Add("Vary", "Accept-Encoding")
+
+	if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(len(gzBytes)))
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			//nolint:gosec // G705: serves read-only precompressed build artifact from embed.FS
+			_, _ = w.Write(gzBytes)
+		}
+		return
+	}
+
+	// 兼容不携带 Accept-Encoding: gzip 的极简客户端：现场透明解压返回明文。
+	gr, err := gzip.NewReader(bytes.NewReader(gzBytes))
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "invalid embedded gzip asset")
+		return
+	}
+	defer func() { _ = gr.Close() }()
+	plain, err := io.ReadAll(gr)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "decompress embedded asset failed")
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(plain)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		//nolint:gosec // G705: serves read-only embedded build artifact from embed.FS
+		_, _ = w.Write(plain)
+	}
+}
+
+func contentTypeForStaticPath(reqPath string) string {
+	ext := strings.ToLower(path.Ext(reqPath))
+	switch ext {
+	case ".js", ".mjs":
+		return "text/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".svg":
+		return "image/svg+xml"
+	}
+	if ct := mime.TypeByExtension(ext); ct != "" {
+		return ct
+	}
+	return "application/octet-stream"
+}
+
+func acceptsGzip(headerVal string) bool {
+	for part := range strings.SplitSeq(headerVal, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		name, params, hasParams := strings.Cut(part, ";")
+		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			continue
+		}
+		if !hasParams {
+			return true
+		}
+		qZero := false
+		for param := range strings.SplitSeq(params, ";") {
+			k, v, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if ok && strings.EqualFold(strings.TrimSpace(k), "q") {
+				if q, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && q <= 0 {
+					qZero = true
+				}
+			}
+		}
+		if !qZero {
+			return true
+		}
+	}
+	return false
 }
 
 func serveHTMLWithETag(w http.ResponseWriter, r *http.Request, data []byte, etag string) {

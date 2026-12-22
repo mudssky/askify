@@ -1,0 +1,319 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 0.4.0-rc.1)"
+        required: true
+        type: string
+      publish_release:
+        description: "Create a draft GitHub Release (keep false for dry-run builds)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: "0"
+  GOTOOLCHAIN: local
+
+jobs:
+  build-web:
+    name: Build Embedded Web UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            ver="${INPUT_VERSION#v}"
+            tag="v${ver}"
+          else
+            tag="${REF_NAME}"
+            ver="${REF_NAME#v}"
+          fi
+          case "${ver}" in
+            ""|*[!A-Za-z0-9.+-]*)
+              echo "Invalid version: ${ver}" >&2
+              exit 1
+              ;;
+          esac
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install & build frontend
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          touch dist/.gitkeep
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  build-cli:
+    name: Build CLI (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+          - goos: linux
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+          - goos: darwin
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+          - goos: darwin
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+          - goos: windows
+            goarch: amd64
+            ext: ".exe"
+            archive: zip
+          - goos: windows
+            goarch: arm64
+            ext: ".exe"
+            archive: zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Cross-compile askify binary
+        env:
+          VERSION: ${{ needs.build-web.outputs.version }}
+          TARGET_OS: ${{ matrix.goos }}
+          TARGET_ARCH: ${{ matrix.goarch }}
+          BIN_EXT: ${{ matrix.ext }}
+          ARCHIVE_FMT: ${{ matrix.archive }}
+        run: |
+          mkdir -p release-out staging
+          CGO_ENABLED=0 GOOS="${TARGET_OS}" GOARCH="${TARGET_ARCH}" \
+            go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+            -o "staging/askify${BIN_EXT}" ./cmd/askify
+          cp LICENSE README.md README.zh-CN.md staging/
+          base="askify_${VERSION}_${TARGET_OS}_${TARGET_ARCH}"
+          if [ "${ARCHIVE_FMT}" = "zip" ]; then
+            (cd staging && zip -qr "../release-out/${base}.zip" .)
+          else
+            tar -czf "release-out/${base}.tar.gz" -C staging .
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-cli-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: release-out/*
+          if-no-files-found: error
+          retention-days: 1
+
+  build-desktop-windows:
+    name: Build Desktop (windows/amd64)
+    needs: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Cross-compile Windows desktop client
+        env:
+          VERSION: ${{ needs.build-web.outputs.version }}
+        run: |
+          mkdir -p release-out
+          (
+            cd desktop
+            CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+              -tags production \
+              -trimpath \
+              -ldflags="-H windowsgui -s -w -X main.version=${VERSION}" \
+              -o "../release-out/askify-desktop-windows-amd64.exe" .
+          )
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-windows-amd64
+          path: release-out/*
+          if-no-files-found: error
+          retention-days: 1
+
+  build-desktop-macos:
+    name: Build Desktop (darwin/arm64)
+    needs: build-web
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Build and ad-hoc sign Askify.app
+        env:
+          VERSION: ${{ needs.build-web.outputs.version }}
+          SKIP_WEB_BUILD: "1"
+        run: |
+          bash desktop/scripts/build-macos-app.sh
+          mkdir -p release-out
+          tar -czf "release-out/askify-desktop-darwin-arm64.app.tar.gz" -C desktop/build/bin Askify.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-darwin-arm64
+          path: release-out/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Generate SHA256SUMS & Publish Release
+    needs: [build-web, build-cli, build-desktop-windows, build-desktop-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist-release
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist-release
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: askify-release-bundle
+          path: dist-release/*
+          retention-days: 7
+
+      - name: Create GitHub Release
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build-web.outputs.tag }}
+          VERSION: ${{ needs.build-web.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          flags="--generate-notes --draft"
+          case "${VERSION}" in
+            *-*) flags="${flags} --prerelease" ;;
+          esac
+          # shellcheck disable=SC2086
+          gh release create "${TAG}" dist-release/* --title "askify ${TAG}" ${flags}
+
+  publish-docker:
+    name: Build & Push Multi-Arch Docker Image (GHCR)
+    needs: build-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute Docker tags
+        id: docker_meta
+        env:
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build-web.outputs.version }}
+          TAG: ${{ needs.build-web.outputs.tag }}
+        run: |
+          repo_lc="$(printf '%s' "${REPO}" | tr '[:upper:]' '[:lower:]')"
+          tags="ghcr.io/${repo_lc}:${TAG},ghcr.io/${repo_lc}:${VERSION}"
+          case "${VERSION}" in
+            *-*) ;;
+            *) tags="${tags},ghcr.io/${repo_lc}:latest" ;;
+          esac
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push multi-arch container image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' || inputs.publish_release == true }}
+          tags: ${{ steps.docker_meta.outputs.tags }}
+          build-args: |
+            VERSION=${{ needs.build-web.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
