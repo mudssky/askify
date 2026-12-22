@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { filterAnnotationsForAsset, resolveCandidateAnnotationRef } from '../lib/annotations'
 import { resolveCandidateUrl } from '../lib/api'
 import type { FullscreenSwitchSlide } from '../lib/fullscreenHud'
+import type { InteractiveBridgeSubmission } from '../lib/interactiveBridge'
 import type {
   Candidate,
   CanvasWellTone,
@@ -53,6 +54,11 @@ interface CompareStageProps {
   onToggleEliminate: (candidateId: string) => void
   onCanvasToneChange: (tone: CanvasWellTone) => void
   onToggleImmersive: () => void
+  onInteractiveSubmit?: (
+    submission: InteractiveBridgeSubmission,
+    candidate: Candidate,
+  ) => Promise<void>
+  onSaveCandidateToArtifacts?: (candidate: Candidate) => Promise<void>
 }
 
 export function CompareStage({
@@ -71,6 +77,8 @@ export function CompareStage({
   onToggleEliminate,
   onCanvasToneChange,
   onToggleImmersive,
+  onInteractiveSubmit,
+  onSaveCandidateToArtifacts,
 }: CompareStageProps) {
   const { t } = useTranslation()
   const candidates = item.candidates ?? []
@@ -590,6 +598,16 @@ export function CompareStage({
                   annotations={getCandidateAnnotations(candidates[0])}
                   readOnlyAnnotations={readOnlyAnnotations}
                   onAnnotate={getCandidateAnnotateHandler(candidates[0])}
+                  onBridgeSubmit={
+                    onInteractiveSubmit
+                      ? (sub) => onInteractiveSubmit(sub, candidates[0])
+                      : undefined
+                  }
+                  onSaveToArtifacts={
+                    onSaveCandidateToArtifacts && candidates[0].ref_type === 'blob'
+                      ? () => onSaveCandidateToArtifacts(candidates[0])
+                      : undefined
+                  }
                 />
               </div>
               {candidates[0].note && (
@@ -724,6 +742,11 @@ export function CompareStage({
                   annotations={getCandidateAnnotations(currentFlipCandidate)}
                   readOnlyAnnotations={readOnlyAnnotations}
                   onAnnotate={getCandidateAnnotateHandler(currentFlipCandidate)}
+                  onBridgeSubmit={
+                    onInteractiveSubmit
+                      ? (sub) => onInteractiveSubmit(sub, currentFlipCandidate)
+                      : undefined
+                  }
                 />
               </div>
 
@@ -790,6 +813,9 @@ export function CompareStage({
                     annotations={getCandidateAnnotations(cand)}
                     readOnlyAnnotations={readOnlyAnnotations}
                     onAnnotate={getCandidateAnnotateHandler(cand)}
+                    onBridgeSubmit={
+                      onInteractiveSubmit ? (sub) => onInteractiveSubmit(sub, cand) : undefined
+                    }
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -829,6 +855,9 @@ export function CompareStage({
                     annotations={getCandidateAnnotations(cand)}
                     readOnlyAnnotations={readOnlyAnnotations}
                     onAnnotate={getCandidateAnnotateHandler(cand)}
+                    onBridgeSubmit={
+                      onInteractiveSubmit ? (sub) => onInteractiveSubmit(sub, cand) : undefined
+                    }
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1098,6 +1127,11 @@ export function CompareStage({
                             annotations={getCandidateAnnotations(cand)}
                             readOnlyAnnotations={readOnlyAnnotations}
                             onAnnotate={getCandidateAnnotateHandler(cand)}
+                            onBridgeSubmit={
+                              onInteractiveSubmit
+                                ? (sub) => onInteractiveSubmit(sub, cand)
+                                : undefined
+                            }
                           />
                         </div>
                       </div>

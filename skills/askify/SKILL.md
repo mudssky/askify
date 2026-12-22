@@ -34,4 +34,6 @@ description: >-
    - 先运行 `askify guide share` 获取分享命令与受众风格卡；面对非技术决策人默认采用 `eli5` 大白话风格改写标题与选项（禁绝技术黑话），再通过 `askify ask --share vote|signoff` 或 `askify share create` 输出免密直达链接与可选提取码。
 6. **收到回执 JSON 后**：
    - 若 `decision == "discuss"`（用户点了「回到对话聊聊」），说明选项不满意或理解有偏差，**立即暂停动工并回到聊天窗口澄清**；
-   - 其他终态（`answered` / `approved` / `changes_requested` / `timeout_auto`）按 `answers`、`winner`、`comment` 继续执行。
+   - 其他终态（`answered` / `approved` / `changes_requested` / `timeout_auto`）按 `answers`、`winner`、`comment` 及交互微应用回传的 `data` 继续执行。
+7. **交互式调参 / 批量筛选 / 快捷键打标 / What-if 试算微应用**：
+   - 遇到自然语言或普通单选难以表达的连续调参、50+ 行数据筛选或批量打标场景，运行 `askify guide bridge` 获取极简桥接片段，通过 `askify push --file ./tool.html --wait` 推送并在页面内调 `window.askify.submit(payload, summary)` 回传结构化 JSON。

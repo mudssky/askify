@@ -39,6 +39,7 @@ import {
 } from './lib/annotations'
 import {
   checkDesktopUpdate,
+  createArtifact,
   type DesktopMainWindowAction,
   deleteNotice,
   fetchDesktopStatus,
@@ -2315,6 +2316,39 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             onToggleEliminate={toggleEliminate}
             onCanvasToneChange={setCanvasTone}
             onToggleImmersive={() => setImmersive((v) => !v)}
+            onInteractiveSubmit={
+              selectedItem.status === 'pending'
+                ? async (submission, cand) => {
+                    await handleSubmitFeedback({
+                      decision: submission.decision,
+                      answered_by: 'human',
+                      winner: cand.id || winnerId || undefined,
+                      comment: submission.summary || comment.trim() || undefined,
+                      data: submission.payload,
+                    })
+                  }
+                : undefined
+            }
+            onSaveCandidateToArtifacts={async (cand) => {
+              try {
+                await createArtifact({
+                  title: selectedItem.title || cand.label || cand.id,
+                  description: selectedItem.summary || cand.note || undefined,
+                  kind: 'html',
+                  ref_type: cand.ref_type,
+                  ref: cand.ref,
+                  filename: cand.label || undefined,
+                  project: selectedItem.project || undefined,
+                  tags: ['micro-app'],
+                })
+                emitToast(t('prototype.savedToArtifactsToast'), 'positive')
+              } catch (err: unknown) {
+                emitToast(
+                  err instanceof Error ? err.message : t('prototype.saveToArtifactsFailed'),
+                  'negative',
+                )
+              }
+            }}
           />
         </Suspense>
         <DecisionBar

@@ -120,6 +120,21 @@ export function DecisionBar({
               “{item.feedback.comment}”
             </span>
           )}
+          {item.feedback.data && Object.keys(item.feedback.data).length > 0 && (
+            <span
+              className="font-mono-tabular rounded border px-2 py-0.5 text-[0.75rem]"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-accent)',
+              }}
+              title={JSON.stringify(item.feedback.data, null, 2)}
+            >
+              {t('decisionBar.structuredDataBadge', {
+                count: Object.keys(item.feedback.data).length,
+              })}
+            </span>
+          )}
         </div>
 
         <button

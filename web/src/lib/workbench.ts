@@ -414,5 +414,8 @@ export function buildCopyableDirective(item: Item): string {
   if (fb.comment) {
     parts.push(t('workbench.receiptComment', { comment: fb.comment }))
   }
+  if (fb.data && Object.keys(fb.data).length > 0) {
+    parts.push(t('workbench.receiptData', { data: JSON.stringify(fb.data) }))
+  }
   return parts.join('\n')
 }

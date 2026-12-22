@@ -66,7 +66,8 @@
     "receiptWinner": "胜出方案: {{label}} ({{id}})",
     "receiptSelected": "已选选项: {{options}}",
     "receiptEliminated": "已排除: {{ids}}",
-    "receiptComment": "意见: {{comment}}"
+    "receiptComment": "意见: {{comment}}",
+    "receiptData": "结构化回执: {{data}}"
   },
   "syncLookback": {
     "preset7d": "最近 7 天",
@@ -428,6 +429,7 @@
   "decisionBar": {
     "copiedDirectiveToast": "已复制结构化回执指令到剪贴板",
     "winner": "胜出: {{winner}}",
+    "structuredDataBadge": "已回传结构化数据（{{count}} 项）",
     "copiedReceipt": "已复制回执",
     "copyDirective": "复制指令",
     "placeholderEmbed": "写下批注或直接拍板…",
@@ -481,6 +483,11 @@
     "emptyContent": "（空内容）",
     "viewportFull": "铺满",
     "openNewTab": "新标签打开",
+    "bridgeSubmittedToast": "已提交微应用回执",
+    "bridgeSubmitFailed": "微应用回执提交失败",
+    "saveToArtifacts": "收藏微工具",
+    "savedToArtifactsToast": "已收藏到产物库",
+    "saveToArtifactsFailed": "收藏到产物库失败",
     "invalidWebRef": "无效网页引用：{{ref}}"
   },
   "media": {

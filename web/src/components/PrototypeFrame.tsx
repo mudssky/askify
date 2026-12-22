@@ -1,4 +1,5 @@
 import {
+  BookmarkPlus,
   Code2,
   ExternalLink,
   Eye,
@@ -10,10 +11,22 @@ import {
   Smartphone,
   Tablet,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as i18nT } from '../i18n'
 import { fetchAssetText, resolveCandidateUrl } from '../lib/api'
+import { emitToast } from '../lib/clipboard'
+import {
+  collectHostThemeSnapshot,
+  generateBridgeNonce,
+  type InteractiveBridgeSubmission,
+  isBridgeReadyMessage,
+  parseBridgeSubmitMessage,
+  postBridgeAck,
+  postBridgeInit,
+  postBridgeTheme,
+  syncSameOriginBridgeHelper,
+} from '../lib/interactiveBridge'
 import { canToggleSourceView, inferSourceViewerFilename } from '../lib/sourcePreview'
 import type { Candidate, CanvasWellTone, ImageAnnotation, Item, ViewportPreset } from '../lib/types'
 import { inferCandidateMediaKind } from '../lib/workbench'
@@ -85,6 +98,10 @@ interface PrototypeFrameProps {
   annotations?: ImageAnnotation[]
   readOnlyAnnotations?: boolean
   onAnnotate?: () => void
+  /** 微应用双向桥接回调（仅 pending 工作台条目传入，非 pending / 产物库 / 公开分享自动降级只读） */
+  onBridgeSubmit?: (submission: InteractiveBridgeSubmission) => Promise<void>
+  /** 可选：将当前微应用/原型一键收藏到产物库 */
+  onSaveToArtifacts?: () => Promise<void>
 }
 
 const VIEWPORT_WIDTHS: Record<ViewportPreset, string> = {
@@ -106,6 +123,8 @@ export function PrototypeFrame({
   annotations,
   readOnlyAnnotations = false,
   onAnnotate,
+  onBridgeSubmit,
+  onSaveToArtifacts,
 }: PrototypeFrameProps) {
   const { t } = useTranslation()
   const mediaKind = inferCandidateMediaKind(item, candidate)
@@ -113,6 +132,15 @@ export function PrototypeFrame({
   const [viewport, setViewport] = useState<ViewportPreset>('full')
   const [showSource, setShowSource] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [savingArtifact, setSavingArtifact] = useState(false)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const bridgeNonceRef = useRef<string>(generateBridgeNonce())
+  const bridgeSubmittingRef = useRef(false)
+  const onBridgeSubmitRef = useRef(onBridgeSubmit)
+  onBridgeSubmitRef.current = onBridgeSubmit
+  const bridgeReadonly = item.status !== 'pending' || !onBridgeSubmit
+  const bridgeReadonlyRef = useRef(bridgeReadonly)
+  bridgeReadonlyRef.current = bridgeReadonly
   const [textContent, setTextContent] = useState<string>(
     candidate.ref_type === 'inline' ? candidate.ref : '',
   )
@@ -140,13 +168,137 @@ export function PrototypeFrame({
     ref: candidate.ref,
   })
 
-  // 切换条目或候选时重置为默认渲染视图，避免跨条目停留在源码态
+  // 切换条目或候选时重置为默认渲染视图与新的桥接 nonce，避免跨条目停留在源码态或复用旧会话凭证
   useEffect(() => {
     void item.id
     void candidate.id
     void assetUrl
     setShowSource(false)
+    bridgeNonceRef.current = generateBridgeNonce()
+    bridgeSubmittingRef.current = false
   }, [item.id, candidate.id, assetUrl])
+
+  const bridgeEnabled = interactive && !showSource && Boolean(assetUrl) && mediaKind === 'iframe'
+
+  const syncBridgeToIframe = useCallback(() => {
+    const win = iframeRef.current?.contentWindow
+    if (!win) {
+      return
+    }
+    const snapshot = collectHostThemeSnapshot()
+    const ctx = {
+      nonce: bridgeNonceRef.current,
+      itemId: item.id,
+      candidateId: candidate.id,
+      readonly: bridgeReadonlyRef.current,
+      snapshot,
+    }
+    syncSameOriginBridgeHelper(win, ctx)
+    postBridgeInit(win, ctx)
+  }, [item.id, candidate.id])
+
+  // 监听微应用 postMessage（askify:ready / askify:submit）并实时同步宿主 --askify-* 主题变量
+  useEffect(() => {
+    if (!bridgeEnabled) {
+      return
+    }
+    const handleMessage = (event: MessageEvent) => {
+      const iframeWin = iframeRef.current?.contentWindow
+      if (!iframeWin || event.source !== iframeWin) {
+        return
+      }
+      if (isBridgeReadyMessage(event.data)) {
+        syncBridgeToIframe()
+        return
+      }
+      const parsed = parseBridgeSubmitMessage(event.data, bridgeNonceRef.current)
+      if (!parsed) {
+        return
+      }
+      if (!parsed.ok) {
+        postBridgeAck(iframeWin, bridgeNonceRef.current, {
+          ok: false,
+          error: parsed.error,
+          requestId: parsed.requestId,
+        })
+        return
+      }
+      if (bridgeReadonlyRef.current || !onBridgeSubmitRef.current) {
+        postBridgeAck(iframeWin, bridgeNonceRef.current, {
+          ok: false,
+          error: 'readonly',
+          requestId: parsed.submission.requestId,
+        })
+        return
+      }
+      if (bridgeSubmittingRef.current) {
+        postBridgeAck(iframeWin, bridgeNonceRef.current, {
+          ok: false,
+          error: 'already_submitting',
+          requestId: parsed.submission.requestId,
+        })
+        return
+      }
+      bridgeSubmittingRef.current = true
+      void onBridgeSubmitRef
+        .current(parsed.submission)
+        .then(() => {
+          postBridgeAck(iframeWin, bridgeNonceRef.current, {
+            ok: true,
+            requestId: parsed.submission.requestId,
+          })
+          emitToast(i18nT('prototype.bridgeSubmittedToast'), 'positive')
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : i18nT('prototype.bridgeSubmitFailed')
+          postBridgeAck(iframeWin, bridgeNonceRef.current, {
+            ok: false,
+            error: msg,
+            requestId: parsed.submission.requestId,
+          })
+          emitToast(msg, 'negative')
+        })
+        .finally(() => {
+          bridgeSubmittingRef.current = false
+        })
+    }
+
+    window.addEventListener('message', handleMessage)
+
+    const rootEl = document.documentElement
+    const observer = new MutationObserver(() => {
+      const iframeWin = iframeRef.current?.contentWindow
+      if (!iframeWin) {
+        return
+      }
+      const snapshot = collectHostThemeSnapshot(rootEl)
+      syncSameOriginBridgeHelper(iframeWin, {
+        nonce: bridgeNonceRef.current,
+        itemId: item.id,
+        candidateId: candidate.id,
+        readonly: bridgeReadonlyRef.current,
+        snapshot,
+      })
+      postBridgeTheme(iframeWin, bridgeNonceRef.current, snapshot)
+    })
+    observer.observe(rootEl, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class', 'style'],
+    })
+
+    return () => {
+      window.removeEventListener('message', handleMessage)
+      observer.disconnect()
+    }
+  }, [bridgeEnabled, item.id, candidate.id, syncBridgeToIframe])
+
+  // 当条目从 pending 转为终态时同步更新微应用只读状态
+  useEffect(() => {
+    void bridgeReadonly
+    if (bridgeEnabled) {
+      syncBridgeToIframe()
+    }
+  }, [bridgeEnabled, bridgeReadonly, syncBridgeToIframe])
 
   // Markdown 与 Code 总是拉取正文；HTML 原型与 SVG 仅在用户主动切换「源码」时按需拉取
   const needsTextFetch =
@@ -509,6 +661,28 @@ export function PrototypeFrame({
             {canViewSource && (
               <RenderedSourceToggle showSource={showSource} onChange={setShowSource} />
             )}
+            {onSaveToArtifacts && !compact && (
+              <button
+                type="button"
+                disabled={savingArtifact}
+                onClick={() => {
+                  if (savingArtifact) {
+                    return
+                  }
+                  setSavingArtifact(true)
+                  void onSaveToArtifacts().finally(() => setSavingArtifact(false))
+                }}
+                className="font-mono-tabular inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[0.79rem] transition-opacity hover:opacity-85 disabled:opacity-50"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-raised)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                <BookmarkPlus className="h-3 w-3" style={{ color: 'var(--askify-accent)' }} />
+                <span>{t('prototype.saveToArtifacts')}</span>
+              </button>
+            )}
             {showViewportBar && !compact && assetUrl && (
               <a
                 href={assetUrl}
@@ -535,8 +709,10 @@ export function PrototypeFrame({
         <div className="flex flex-1 items-stretch justify-center overflow-auto p-0">
           {assetUrl ? (
             <iframe
+              ref={iframeRef}
               title={candidate.label}
               src={assetUrl}
+              onLoad={bridgeEnabled ? syncBridgeToIframe : undefined}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
               className="h-full border-0 bg-white transition-[width] duration-150"
               style={{

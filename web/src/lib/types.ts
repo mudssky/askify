@@ -212,6 +212,7 @@ export interface Feedback {
   starred?: string[]
   eliminated?: string[]
   comment?: string
+  data?: Record<string, unknown>
   decided_at?: string
 }
 

@@ -504,6 +504,9 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 	if fbCopy.Eliminated != nil {
 		fbCopy.Eliminated = append([]string(nil), fbCopy.Eliminated...)
 	}
+	if fbCopy.Data != nil {
+		fbCopy.Data = RedactFeedbackData(fbCopy.Data)
+	}
 	next.Status = fb.Decision
 	next.Feedback = &fbCopy
 	next.Draft = nil

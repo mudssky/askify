@@ -248,6 +248,7 @@ type Feedback struct {
 	Starred     []string                  `json:"starred,omitempty"`
 	Eliminated  []string                  `json:"eliminated,omitempty"`
 	Comment     string                    `json:"comment,omitempty"`
+	Data        map[string]any            `json:"data,omitempty"`
 	DecidedAt   time.Time                 `json:"decided_at"`
 }
 
@@ -339,6 +340,9 @@ func (it *Item) Clone() *Item {
 		}
 		if it.Feedback.Eliminated != nil {
 			fbCopy.Eliminated = append([]string(nil), it.Feedback.Eliminated...)
+		}
+		if it.Feedback.Data != nil {
+			fbCopy.Data = CloneFeedbackData(it.Feedback.Data)
 		}
 		cp.Feedback = &fbCopy
 	}

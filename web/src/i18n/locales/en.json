@@ -66,7 +66,8 @@
     "receiptWinner": "Winner: {{label}} ({{id}})",
     "receiptSelected": "Selected: {{options}}",
     "receiptEliminated": "Eliminated: {{ids}}",
-    "receiptComment": "Comment: {{comment}}"
+    "receiptComment": "Comment: {{comment}}",
+    "receiptData": "Structured data: {{data}}"
   },
   "syncLookback": {
     "preset7d": "Last 7 days",
@@ -428,6 +429,7 @@
   "decisionBar": {
     "copiedDirectiveToast": "Copied structured receipt directive to clipboard",
     "winner": "Winner: {{winner}}",
+    "structuredDataBadge": "Structured data ({{count}} fields)",
     "copiedReceipt": "Receipt copied",
     "copyDirective": "Copy directive",
     "placeholderEmbed": "Write a comment or make a decision…",
@@ -481,6 +483,11 @@
     "emptyContent": "(Empty content)",
     "viewportFull": "Full",
     "openNewTab": "Open in new tab",
+    "bridgeSubmittedToast": "Interactive submission sent",
+    "bridgeSubmitFailed": "Failed to submit interactive payload",
+    "saveToArtifacts": "Save tool",
+    "savedToArtifactsToast": "Saved to Artifact Library",
+    "saveToArtifactsFailed": "Failed to save to Artifact Library",
     "invalidWebRef": "Invalid web reference: {{ref}}"
   },
   "media": {

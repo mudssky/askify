@@ -45,3 +45,17 @@
 
 - 交互原型：`docs/prototypes/06-v0.6-generative-ui/24-generative-ui-popup-and-workbench.html`（已推送至 `ask-20261222-012` 评审并收敛优先级）。
 - 重点参考生态：`modelcontextprotocol/ext-apps`（MCP Apps 沙箱与 JSON-RPC 桥接标准）、`vercel-labs/json-render`、`a2ui-project/a2ui`（后两者留作远期声明式路线参考）。
+
+## Delivery & Evidence
+- **后端结构化回执与自动脱敏 (`internal/core`)**: `Feedback` 新增 `Data map[string]any` (`json:"data,omitempty"`)，`Store.SubmitFeedback` 落盘前自动深拷贝并通过 `RedactFeedbackData` 将敏感键（`password`/`token`/`secret`/`api_key`/`credential`/`authorization`/`cookie` 等）脱敏为 `***`，持久化于 SQLite `feedback_json`。
+- **前端双向桥接运行时 (`web/src/lib/interactiveBridge.ts`, `PrototypeFrame.tsx`, `CompareStage.tsx`, `DecisionBar.tsx`, `App.tsx`)**:
+  - 实现 `askify.bridge.v1` 受控 `postMessage` 协议（每挂载独立 `nonce`、`event.source` 严格校验、256KB 负载护栏、只读态自动拦截、零 Token 暴露）；
+  - 同源沙箱自动注入零样板 `window.askify.submit(payload, summary, opts)` 与 `--askify-*` 21 项主题 CSS 变量，并通过 `MutationObserver` 实时推送 `askify:theme` 随 Sepia/Sheet/Darkroom 换肤；
+  - 工作台 `CompareStage` / `PrototypeFrame` 接入 `onInteractiveSubmit` 直连 `POST /api/items/{id}/feedback`（立即唤醒阻塞中的 `askify push --wait` / MCP），并补齐「收藏微工具」一键沉淀到产物库入口与 `DecisionBar` 结构化回执展示/指令复制。
+- **CLI Guide & Skill**: `cmd/askify/guide.go` 新增 `askify guide bridge`（含 4 类场景、极简接入片段与纯 `postMessage` 契约），`skills/askify/SKILL.md` 精简补充触发指引。
+- **Verification**:
+  - `go test -race ./internal/core/... ./internal/server/... ./cmd/askify/...`：全部 PASS（含 `TestSubmitFeedbackDataRedactionAndPersistence`）
+  - `golangci-lint run --allow-parallel-runners --new-from-rev=HEAD ./...`：`0 issues`
+  - `pnpm --dir web exec biome check ... && pnpm --dir web typecheck && pnpm --dir web test`：30 个测试文件 / 129 项测试全部 PASS（含 `interactiveBridge.test.ts` 与零硬编码中文守卫）。
+- 规范：复用既有单控制面回执契约与双语 i18n 规范，无新增跨模块规范变更。
+

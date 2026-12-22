@@ -103,6 +103,8 @@ const guidePush = `askify push — 推送截图、HTML 原型目录、Markdown �
   --serve-assets           超大文件免上传：在 CLI 进程内起临时 Range HTTP 服务，随 --wait 结束自动关闭
   --local-ref              仅同机使用：跳过上传，改用受控本地只读路径代理
 
+交互微应用双向回传：运行 askify guide bridge 查看 window.askify.submit(payload, summary) 协议与主题变量
+
 manifest.json 极简结构（2..N 多方案对比）：
   {"candidates":[{"id":"a","label":"方案 A","ref":"./a.png"},{"id":"b","label":"方案 B","ref":"./b.html"}]}`
 
@@ -216,15 +218,43 @@ const guideProfile = `askify profile — 命名服务端实例档案管理（CLI
   - 不指定 --profile 时自动沿用项目 .askify.json（如 {"profile":"work"}，不落明文 Token）或全局默认实例；
   - 临时跨推另一实例时，在任意命令前后加 --profile <键名|别名>（例如 --profile 公司 或 --profile work）。`
 
+const guideBridge = `askify guide bridge — 双向交互微应用桥接协议（Askify Interactive Bridge v1）
+
+适用 4 类高 ROI 场景（自然语言/普通单选难以替代）：
+  1. 视觉 / 动效 / 主题实时调参板（拖拽预览后把精确 CSS/Token JSON 回传改代码）
+  2. 批量数据 / 评测结果交互筛选器（本地排序过滤 50~200 行数据并回传勾选 ID 数组）
+  3. 批量素材快捷键打标 / 复核台（1/2/3 与 J/K 极速打标后打包提交）
+  4. What-if 试算器 & 交互式原理演练（改参数看曲线跳动并确认最终参数）
+
+用法：
+  askify push --title "圆角与阴影调参台" --file ./tuner.html --wait
+
+页面内极简接入（同源 HTML 自动注入 window.askify 与 --askify-* 主题变量，零样板）：
+  <style>
+    body { background: var(--askify-ground); color: var(--askify-text); font-family: var(--askify-font-sans); }
+    button { background: var(--askify-accent); color: var(--askify-accent-fg); }
+  </style>
+  <script>
+    async function confirmParams() {
+      await window.askify.submit({ radius: 12, blur: 8 }, '确认圆角 12px、模糊 8px');
+    }
+  </script>
+
+纯 postMessage 协议（跨源 URL 同样可用）：
+  - 宿主在加载后发送 { type: 'askify:init', nonce, theme, vars, readonly }（页面亦可发 { type: 'askify:ready' } 主动拉取）；
+  - 主题切换时宿主实时推送 { type: 'askify:theme', nonce, theme, vars }；
+  - 页面提交 { type: 'askify:submit', nonce, payload, summary, decision? }，宿主回传 { type: 'askify:ack', ok, error? }；
+  - 提交成功后结构化 JSON 写入回执的 feedback.data（敏感键自动脱敏为 ***），立即唤醒阻塞中的 askify push --wait。`
+
 func runGuide(args []string, ioSet cliIO) error {
 	topic := ""
 	for _, arg := range args {
 		if arg == "-h" || arg == "--help" {
-			fmt.Fprintln(ioSet.out, "用法: askify guide [ask|push|artifact|profile|task|notify|wait|snippet]")
+			fmt.Fprintln(ioSet.out, "用法: askify guide [ask|push|bridge|artifact|profile|task|notify|wait|snippet]")
 			return nil
 		}
 		if strings.HasPrefix(arg, "-") {
-			return fmt.Errorf("unknown flag %q (用法: askify guide [ask|push|artifact|profile|task|notify|wait|snippet])", arg)
+			return fmt.Errorf("unknown flag %q (用法: askify guide [ask|push|bridge|artifact|profile|task|notify|wait|snippet])", arg)
 		}
 		if topic == "" {
 			topic = strings.ToLower(strings.TrimSpace(arg))
@@ -240,6 +270,9 @@ func runGuide(args []string, ioSet cliIO) error {
 		return nil
 	case "push":
 		fmt.Fprintln(ioSet.out, guidePush)
+		return nil
+	case "bridge", "microapp", "ui":
+		fmt.Fprintln(ioSet.out, guideBridge)
 		return nil
 	case "artifact", "artifacts":
 		fmt.Fprintln(ioSet.out, guideArtifact)
