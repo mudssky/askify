@@ -286,3 +286,52 @@ func TestDesktopRestartSelfAndGatewayEndpoint(t *testing.T) {
 		t.Fatal("expected OnRequestRestart to fire after RestartSelf")
 	}
 }
+
+func TestSyncMacOSBundleInfoPlist(t *testing.T) {
+	tmp := t.TempDir()
+	appBundle := filepath.Join(tmp, "Askify.app")
+	macosDir := filepath.Join(appBundle, "Contents", "MacOS")
+	if err := os.MkdirAll(macosDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exePath := filepath.Join(macosDir, "askify")
+	if err := os.WriteFile(exePath, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plistPath := filepath.Join(appBundle, "Contents", "Info.plist")
+	samplePlist := `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleShortVersionString</key>
+  <string>0.2.0</string>
+  <key>CFBundleVersion</key>
+  <string>0.2.0</string>
+</dict>
+</plist>
+`
+	if err := os.WriteFile(plistPath, []byte(samplePlist), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	gotBundle, updated := syncMacOSBundleInfoPlist(exePath, "0.3.0-dev-abc1234-190500")
+	if !updated || gotBundle != appBundle {
+		t.Fatalf("expected updated=true bundle=%q, got updated=%v bundle=%q", appBundle, updated, gotBundle)
+	}
+	data, err := os.ReadFile(plistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	if strings.Contains(content, "<string>0.2.0</string>") {
+		t.Fatalf("expected old version replaced, got:\n%s", content)
+	}
+	if strings.Count(content, "<string>0.3.0-dev-abc1234-190500</string>") != 2 {
+		t.Fatalf("expected both plist version fields updated, got:\n%s", content)
+	}
+
+	// 非 .app 路径应静默跳过
+	plainExe := filepath.Join(tmp, "askify-desktop-darwin-arm64")
+	if b, ok := syncMacOSBundleInfoPlist(plainExe, "0.4.0"); ok || b != "" {
+		t.Fatalf("expected non-bundle binary skipped, got bundle=%q ok=%v", b, ok)
+	}
+}

@@ -7,17 +7,68 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var (
+	plistShortVersionRe = regexp.MustCompile(`(<key>CFBundleShortVersionString</key>\s*<string>)([^<]*)(</string>)`)
+	plistBundleVerRe    = regexp.MustCompile(`(<key>CFBundleVersion</key>\s*<string>)([^<]*)(</string>)`)
+)
+
+// syncMacOSBundleInfoPlist 当可执行文件位于 *.app/Contents/MacOS/ 内时，
+// 同步更新同级 Contents/Info.plist 的 CFBundleShortVersionString 与 CFBundleVersion，
+// 返回所属 .app 根路径以及是否实际修改了 plist。
+func syncMacOSBundleInfoPlist(exePath, newVersion string) (string, bool) {
+	ver := strings.TrimSpace(newVersion)
+	if ver == "" {
+		return "", false
+	}
+	macosDir := filepath.Dir(filepath.Clean(exePath))
+	if filepath.Base(macosDir) != "MacOS" {
+		return "", false
+	}
+	contentsDir := filepath.Dir(macosDir)
+	if filepath.Base(contentsDir) != "Contents" {
+		return "", false
+	}
+	appBundle := filepath.Dir(contentsDir)
+	if !strings.HasSuffix(strings.ToLower(appBundle), ".app") {
+		return "", false
+	}
+	plistPath := filepath.Join(contentsDir, "Info.plist")
+	raw, err := os.ReadFile(plistPath)
+	if err != nil {
+		return "", false
+	}
+	escaped := html.EscapeString(ver)
+	orig := string(raw)
+	updated := plistShortVersionRe.ReplaceAllString(orig, "${1}"+escaped+"${3}")
+	updated = plistBundleVerRe.ReplaceAllString(updated, "${1}"+escaped+"${3}")
+	if updated == orig {
+		return appBundle, false
+	}
+	tmpPlist := plistPath + ".tmp"
+	if err := os.WriteFile(tmpPlist, []byte(updated), 0o600); err != nil { // #nosec G703 -- derived from executable's own .app/Contents/Info.plist
+		_ = os.Remove(tmpPlist)
+		return appBundle, false
+	}
+	if err := os.Rename(tmpPlist, plistPath); err != nil {
+		_ = os.Remove(tmpPlist)
+		return appBundle, false
+	}
+	return appBundle, true
+}
 
 // UpdateStatus 描述桌面端自动更新的生命周期状态。
 type UpdateStatus string
@@ -599,6 +650,16 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		return fail(fmt.Errorf("替换新版程序失败，已自动回滚: %w", err))
 	}
 	cleanupTmp = false
+
+	// macOS .app bundle 内自更新后同步刷新 Info.plist 版本号（并刷新 ad-hoc 签名），
+	// 避免菜单栏「关于」与 Finder 简介继续显示旧版 CFBundleShortVersionString。
+	if runtime.GOOS == "darwin" {
+		if appBundle, updated := syncMacOSBundleInfoPlist(exePath, rel.Version); updated {
+			signCtx, signCancel := context.WithTimeout(ctx, 15*time.Second)
+			_ = exec.CommandContext(signCtx, "codesign", "--force", "--deep", "--sign", "-", appBundle).Run()
+			signCancel()
+		}
+	}
 
 	launchArgs := append(stripWaitPIDArgs(os.Args[1:]), "--wait-pid", strconv.Itoa(os.Getpid()))
 	if err := c.launchSelfProcess(exePath, launchArgs, spawnFn); err != nil {
