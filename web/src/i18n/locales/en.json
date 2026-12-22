@@ -1253,7 +1253,13 @@
       "autoSnapshotToggle": "Auto-snapshot",
       "localFilesModeZeroCopy": "Current mode: Same-machine zero-copy (click 'Save Snapshot' in Artifact Library anytime to persist)",
       "localFilesModeSnapshot": "Current mode: Automatically snapshot local path artifacts to Blob/OSS upon push",
-      "localFilesSavedToast": "Local file artifact policy saved"
+      "localFilesSavedToast": "Local file artifact policy saved",
+      "mcpGroupsTitle": "Default Exposed MCP Tool Groups",
+      "mcpGroupsDesc": "All groups are enabled by default. Disable unused groups to trim agent context, or override per client via ?groups=core,artifacts.",
+      "mcpGroupsSavedToast": "MCP tool group policy saved",
+      "mcpGroupCore": "Core Ask & Notify (core · 6)",
+      "mcpGroupArtifacts": "Artifact Library (artifacts · 2)",
+      "mcpGroupTasks": "Tasks & Roadmaps (tasks · 9)"
     },
     "desktop": {
       "connTitle": "Desktop Connection & Local Cache",

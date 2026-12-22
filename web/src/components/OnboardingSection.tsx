@@ -33,14 +33,17 @@ import type {
   DesktopOnboardingStatus,
   DesktopStatus,
   HealthStatus,
+  MCPToolGroupsConfig,
 } from '../lib/types'
 
 export interface OnboardingSectionProps {
   health: HealthStatus | null
   desktopStatus?: DesktopStatus | null
   autoSnapshotLocalFiles: boolean
+  mcpToolGroups: MCPToolGroupsConfig
   savingMode?: boolean
   onToggleAutoSnapshot: (next: boolean) => Promise<void>
+  onUpdateMCPToolGroups: (next: MCPToolGroupsConfig) => Promise<void>
 }
 
 type WritableMCPClient = 'claude_code' | 'codex' | 'cursor' | 'claude_desktop'
@@ -62,8 +65,10 @@ export function OnboardingSection({
   health,
   desktopStatus,
   autoSnapshotLocalFiles,
+  mcpToolGroups,
   savingMode = false,
   onToggleAutoSnapshot,
+  onUpdateMCPToolGroups,
 }: OnboardingSectionProps) {
   const { t } = useTranslation()
   const isDesktop = Boolean(desktopStatus)
@@ -678,6 +683,55 @@ export function OnboardingSection({
               ? t('settingsView.onboarding.localFilesModeSnapshot')
               : t('settingsView.onboarding.localFilesModeZeroCopy')}
           </div>
+        </div>
+      </div>
+
+      {/* MCP 工具分组开关（持久化至 /api/mode，同时支持 ?groups=... 客户端覆盖） */}
+      <div
+        className="mt-3 rounded-lg border p-3 text-xs"
+        style={{
+          borderColor: 'var(--askify-border)',
+          background: 'var(--askify-raised)',
+        }}
+      >
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+            <span>{t('settingsView.onboarding.mcpGroupsTitle')}</span>
+          </span>
+        </div>
+        <p
+          className="mb-2.5 text-[0.74rem] leading-relaxed"
+          style={{ color: 'var(--askify-muted)' }}
+        >
+          {t('settingsView.onboarding.mcpGroupsDesc')}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          {(
+            [
+              ['core', 'settingsView.onboarding.mcpGroupCore'],
+              ['artifacts', 'settingsView.onboarding.mcpGroupArtifacts'],
+              ['tasks', 'settingsView.onboarding.mcpGroupTasks'],
+            ] as const
+          ).map(([key, labelKey]) => (
+            <label key={key} className="inline-flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={mcpToolGroups[key]}
+                disabled={savingMode}
+                onChange={(e) =>
+                  void onUpdateMCPToolGroups({
+                    ...mcpToolGroups,
+                    [key]: e.target.checked,
+                  })
+                }
+                className="h-3.5 w-3.5 accent-[var(--askify-accent)]"
+              />
+              <span className="text-[0.76rem] font-medium" style={{ color: 'var(--askify-text)' }}>
+                {t(labelKey)}
+              </span>
+            </label>
+          ))}
         </div>
       </div>
     </section>

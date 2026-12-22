@@ -57,6 +57,7 @@ import type {
   DesktopWindowMotionStyle,
   DesktopWindowSplitPolicy,
   HealthStatus,
+  MCPToolGroupsConfig,
   ModeConfig,
   QueueOrder,
   QuietHoursConfig,
@@ -701,6 +702,22 @@ export function SettingsView({
     }
   }
 
+  const persistMCPToolGroups = async (nextGroups: MCPToolGroupsConfig) => {
+    const prevDraft = draft
+    const nextConfig: ModeConfig = {
+      ...draft,
+      mcp_tool_groups: nextGroups,
+    }
+    setDraft(nextConfig)
+    try {
+      await onSaveMode(nextConfig)
+      emitToast(t('settingsView.onboarding.mcpGroupsSavedToast'), 'positive')
+    } catch (err) {
+      setDraft(prevDraft)
+      emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
+    }
+  }
+
   const persistShareDefaults = async (nextDefaults: ShareDefaultsConfig, toastMessage?: string) => {
     const prevDraft = draft
     const nextConfig: ModeConfig = {
@@ -972,8 +989,10 @@ export function SettingsView({
               health={health}
               desktopStatus={desktopStatus}
               autoSnapshotLocalFiles={Boolean(draft.auto_snapshot_local_files)}
+              mcpToolGroups={draft.mcp_tool_groups ?? { core: true, artifacts: true, tasks: true }}
               savingMode={saving}
               onToggleAutoSnapshot={persistAutoSnapshotLocalFiles}
+              onUpdateMCPToolGroups={persistMCPToolGroups}
             />
 
             {/* 桌面壳专属：连接模式与本地磁盘缓存（与主设置页统一融合，不再割裂到独立页面） */}

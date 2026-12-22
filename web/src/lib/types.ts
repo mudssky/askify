@@ -303,6 +303,12 @@ export interface ShareDefaultsConfig {
   signoff_label?: string
 }
 
+export interface MCPToolGroupsConfig {
+  core: boolean
+  artifacts: boolean
+  tasks: boolean
+}
+
 export interface ModeConfig {
   default_mode: RoutingMode
   project_modes?: Record<string, RoutingMode>
@@ -313,6 +319,7 @@ export interface ModeConfig {
   sounds?: Record<string, SoundAsset>
   quiet_hours?: QuietHoursConfig
   share_defaults?: ShareDefaultsConfig
+  mcp_tool_groups?: MCPToolGroupsConfig
 }
 
 export interface HealthStatus {

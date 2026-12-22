@@ -558,7 +558,7 @@ export async function testWebMCPConnection(): Promise<DesktopMCPTestResult> {
       credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
-        Accept: 'application/json',
+        Accept: 'application/json, text/event-stream',
       },
       body: JSON.stringify(payload),
     })

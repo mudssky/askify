@@ -1253,7 +1253,13 @@
       "autoSnapshotToggle": "自动转存快照",
       "localFilesModeZeroCopy": "当前模式：同机零拷贝直连（随时可在产物详情点击「转存快照」按需持久化）",
       "localFilesModeSnapshot": "当前模式：推送本地路径时自动上传转存为 Blob/OSS 持久化快照",
-      "localFilesSavedToast": "本地文件产物策略已保存"
+      "localFilesSavedToast": "本地文件产物策略已保存",
+      "mcpGroupsTitle": "MCP 默认暴露工具分组",
+      "mcpGroupsDesc": "默认全开；可按需关闭低频工具组减少 Agent 上下文开销，也可在单个客户端 URL 上追加 ?groups=core,artifacts 按需覆盖。",
+      "mcpGroupsSavedToast": "MCP 工具分组策略已保存",
+      "mcpGroupCore": "核心审阅与通知 (core · 6)",
+      "mcpGroupArtifacts": "产物库管理 (artifacts · 2)",
+      "mcpGroupTasks": "任务与路线图 (tasks · 9)"
     },
     "desktop": {
       "connTitle": "桌面端连接与本地缓存",
