@@ -7,29 +7,38 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mudssky/askify/internal/core"
 )
 
 func TestResolveMCPClientConfigPath(t *testing.T) {
-	p, err := resolveMCPClientConfigPath("claude_desktop", "darwin", "/Users/alice", "", "")
+	p, err := resolveMCPClientConfigPath("claude_desktop", "darwin", "/Users/alice", "", "", "")
 	if err != nil || p != "/Users/alice/Library/Application Support/Claude/claude_desktop_config.json" {
 		t.Fatalf("darwin claude_desktop unexpected: %q err=%v", p, err)
 	}
-	p, err = resolveMCPClientConfigPath("claude_desktop", "linux", "/home/alice", "", "/home/alice/.cfg")
+	p, err = resolveMCPClientConfigPath("claude_desktop", "linux", "/home/alice", "", "/home/alice/.cfg", "")
 	if err != nil || p != "/home/alice/.cfg/Claude/claude_desktop_config.json" {
 		t.Fatalf("linux claude_desktop unexpected: %q err=%v", p, err)
 	}
-	p, err = resolveMCPClientConfigPath("cursor", "linux", "/home/alice", "", "")
+	p, err = resolveMCPClientConfigPath("cursor", "linux", "/home/alice", "", "", "")
 	if err != nil || p != "/home/alice/.cursor/mcp.json" {
 		t.Fatalf("cursor unexpected: %q err=%v", p, err)
 	}
-	p, err = resolveMCPClientConfigPath("claude_code", "linux", "/home/alice", "", "")
+	p, err = resolveMCPClientConfigPath("claude_code", "linux", "/home/alice", "", "", "")
 	if err != nil || p != "/home/alice/.claude.json" {
 		t.Fatalf("claude_code unexpected: %q err=%v", p, err)
 	}
-	if _, err := resolveMCPClientConfigPath("unknown", "linux", "/home/alice", "", ""); err == nil {
+	p, err = resolveMCPClientConfigPath("codex", "linux", "/home/alice", "", "", "")
+	if err != nil || p != "/home/alice/.codex/config.toml" {
+		t.Fatalf("codex default unexpected: %q err=%v", p, err)
+	}
+	p, err = resolveMCPClientConfigPath("codex", "linux", "/home/alice", "", "", "/tmp/custom-codex")
+	if err != nil || p != "/tmp/custom-codex/config.toml" {
+		t.Fatalf("codex CODEX_HOME unexpected: %q err=%v", p, err)
+	}
+	if _, err := resolveMCPClientConfigPath("unknown", "linux", "/home/alice", "", "", ""); err == nil {
 		t.Fatal("expected error for unknown client")
 	}
 }
@@ -157,5 +166,54 @@ func TestWriteMCPClientConfig_WithBackup(t *testing.T) {
 	updated, err := os.ReadFile(cursorPath)
 	if err != nil || !hasAskifyMCPServer(updated) {
 		t.Fatalf("expected askify in written file: %q err=%v", string(updated), err)
+	}
+}
+
+func TestMergeAndWriteCodexMCPConfig(t *testing.T) {
+	existing := []byte(`# user comment
+model = "gpt-5.4"
+
+[mcp_servers.askify]
+url = "http://old.example/mcp"
+
+[mcp_servers.askify.http_headers]
+Authorization = "Bearer old"
+
+[mcp_servers.github]
+url = "https://api.githubcopilot.com/mcp/"
+`)
+	merged := mergeCodexMCPServerConfig(existing, "http://askify.internal", "tok-abc")
+	text := string(merged)
+	if !hasAskifyCodexMCPServer(merged) {
+		t.Fatalf("expected askify codex section detected: %s", text)
+	}
+	if !strings.Contains(text, `# user comment`) || !strings.Contains(text, `[mcp_servers.github]`) {
+		t.Fatalf("expected existing comments and github server preserved: %s", text)
+	}
+	if strings.Contains(text, "old.example") || strings.Contains(text, "Bearer old") {
+		t.Fatalf("expected stale askify block replaced cleanly: %s", text)
+	}
+	if !strings.Contains(text, `url = "http://askify.internal/mcp"`) || !strings.Contains(text, `Authorization = "Bearer tok-abc"`) {
+		t.Fatalf("expected new askify url & auth header: %s", text)
+	}
+
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("CODEX_HOME", "")
+	ctrl := &Controller{
+		mode:      core.DesktopModeRemote,
+		targetURL: "http://askify.internal",
+		token:     "tok-abc",
+	}
+	res, err := ctrl.WriteMCPClientConfig(context.Background(), "codex", "http")
+	if err != nil {
+		t.Fatalf("WriteMCPClientConfig codex failed: %v", err)
+	}
+	if !res.OK || res.ConfigPath != filepath.Join(fakeHome, ".codex", "config.toml") {
+		t.Fatalf("unexpected codex write result: %+v", res)
+	}
+	written, err := os.ReadFile(res.ConfigPath)
+	if err != nil || !hasAskifyCodexMCPServer(written) {
+		t.Fatalf("expected written codex config: %q err=%v", string(written), err)
 	}
 }

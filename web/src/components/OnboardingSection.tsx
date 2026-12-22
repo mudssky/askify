@@ -22,6 +22,7 @@ import {
 import { copyToClipboard, emitToast } from '../lib/clipboard'
 import {
   buildClaudeCodeCLIAddCommand,
+  buildCodexCLIAddCommand,
   buildMCPConfigSnippet,
   normalizeOnboardingServerUrl,
   type OnboardingClientTab,
@@ -42,12 +43,15 @@ export interface OnboardingSectionProps {
   onToggleAutoSnapshot: (next: boolean) => Promise<void>
 }
 
+type WritableMCPClient = 'claude_code' | 'codex' | 'cursor' | 'claude_desktop'
+
 const CLIENT_TABS: readonly {
   id: OnboardingClientTab
-  writableClient?: 'claude_code' | 'cursor' | 'claude_desktop'
+  writableClient?: WritableMCPClient
   transport?: 'http' | 'stdio'
 }[] = [
   { id: 'claude_code', writableClient: 'claude_code', transport: 'http' },
+  { id: 'codex', writableClient: 'codex', transport: 'http' },
   { id: 'cursor', writableClient: 'cursor', transport: 'http' },
   { id: 'claude_desktop', writableClient: 'claude_desktop', transport: 'stdio' },
   { id: 'http' },
@@ -133,6 +137,15 @@ export function OnboardingSection({
     [effectiveServerUrl, authRequired],
   )
 
+  const codexAddCommand = useMemo(
+    () =>
+      buildCodexCLIAddCommand({
+        serverUrl: effectiveServerUrl,
+        authRequired,
+      }),
+    [effectiveServerUrl, authRequired],
+  )
+
   const activeTabDef = CLIENT_TABS.find((item) => item.id === activeTab)
   const activeClientStatus = onboardingStatus?.clients.find(
     (c) => c.id === activeTabDef?.writableClient,
@@ -181,10 +194,7 @@ export function OnboardingSection({
     }
   }
 
-  const handleWriteMCP = async (
-    client: 'claude_code' | 'cursor' | 'claude_desktop',
-    transport?: 'http' | 'stdio',
-  ) => {
+  const handleWriteMCP = async (client: WritableMCPClient, transport?: 'http' | 'stdio') => {
     setWritingClient(client)
     try {
       const res = await writeDesktopMCPConfig(client, transport)
@@ -453,7 +463,11 @@ export function OnboardingSection({
               ) : (
                 <Copy className="h-3.5 w-3.5" />
               )}
-              <span>{t('settingsView.onboarding.copyJsonBtn')}</span>
+              <span>
+                {activeTab === 'codex'
+                  ? t('settingsView.onboarding.copyTomlBtn')
+                  : t('settingsView.onboarding.copyJsonBtn')}
+              </span>
             </button>
           </div>
         </div>
@@ -469,14 +483,16 @@ export function OnboardingSection({
           {snippet}
         </pre>
 
-        {activeTab === 'claude_code' && (
+        {(activeTab === 'claude_code' || activeTab === 'codex') && (
           <div
             className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs"
             style={{ borderColor: 'var(--askify-border)' }}
           >
             <div className="min-w-0 flex-1">
               <div className="mb-1 text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
-                {t('settingsView.onboarding.claudeCliQuickLabel')}
+                {activeTab === 'codex'
+                  ? t('settingsView.onboarding.codexCliQuickLabel')
+                  : t('settingsView.onboarding.claudeCliQuickLabel')}
               </div>
               <code
                 className="font-mono-tabular block overflow-x-auto whitespace-nowrap rounded border px-2 py-1 text-[0.72rem]"
@@ -485,12 +501,17 @@ export function OnboardingSection({
                   background: 'var(--askify-surface)',
                 }}
               >
-                {claudeAddCommand}
+                {activeTab === 'codex' ? codexAddCommand : claudeAddCommand}
               </code>
             </div>
             <button
               type="button"
-              onClick={() => void handleCopy('claude-cli', claudeAddCommand)}
+              onClick={() =>
+                void handleCopy(
+                  activeTab === 'codex' ? 'codex-cli' : 'claude-cli',
+                  activeTab === 'codex' ? codexAddCommand : claudeAddCommand,
+                )
+              }
               className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs transition-opacity hover:opacity-85"
               style={{
                 borderColor: 'var(--askify-control)',
@@ -498,7 +519,7 @@ export function OnboardingSection({
                 color: 'var(--askify-text)',
               }}
             >
-              {copiedKey === 'claude-cli' ? (
+              {copiedKey === (activeTab === 'codex' ? 'codex-cli' : 'claude-cli') ? (
                 <Check className="h-3 w-3" />
               ) : (
                 <Copy className="h-3 w-3" />
@@ -565,45 +586,49 @@ export function OnboardingSection({
               )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-2">
             {isDesktop && (
-              <button
-                type="button"
-                disabled={installingCLI}
-                onClick={() => void handleInstallCLI()}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                style={{
-                  borderColor: 'var(--askify-accent)',
-                  background: 'var(--askify-accent-soft)',
-                  color: 'var(--askify-accent)',
-                }}
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>
-                  {installingCLI
-                    ? t('settingsView.onboarding.cliInstallingBtn')
-                    : t('settingsView.onboarding.cliInstallBtn')}
-                </span>
-              </button>
+              <div>
+                <button
+                  type="button"
+                  disabled={installingCLI}
+                  onClick={() => void handleInstallCLI()}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                  style={{
+                    borderColor: 'var(--askify-accent)',
+                    background: 'var(--askify-accent-soft)',
+                    color: 'var(--askify-accent)',
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    {installingCLI
+                      ? t('settingsView.onboarding.cliInstallingBtn')
+                      : t('settingsView.onboarding.cliInstallBtn')}
+                  </span>
+                </button>
+              </div>
             )}
             <div
-              className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-md border px-2 py-1"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5"
               style={{
                 borderColor: 'var(--askify-border)',
                 background: 'var(--askify-surface)',
               }}
             >
-              <code className="font-mono-tabular truncate text-[0.72rem]">{npmInstallCmd}</code>
+              <code className="font-mono-tabular overflow-x-auto whitespace-nowrap text-[0.72rem]">
+                {npmInstallCmd}
+              </code>
               <button
                 type="button"
                 onClick={() => void handleCopy('npm-cli', npmInstallCmd)}
-                className="shrink-0 opacity-75 hover:opacity-100"
+                className="inline-flex shrink-0 items-center gap-1 opacity-75 transition-opacity hover:opacity-100"
                 title={t('common.copy')}
               >
                 {copiedKey === 'npm-cli' ? (
-                  <Check className="h-3 w-3" />
+                  <Check className="h-3.5 w-3.5" />
                 ) : (
-                  <Copy className="h-3 w-3" />
+                  <Copy className="h-3.5 w-3.5" />
                 )}
               </button>
             </div>

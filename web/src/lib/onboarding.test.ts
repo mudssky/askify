@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildClaudeCodeCLIAddCommand,
+  buildCodexCLIAddCommand,
   buildMCPConfigSnippet,
   normalizeOnboardingServerUrl,
 } from './onboarding'
@@ -60,5 +61,32 @@ describe('onboarding MCP config helpers', () => {
         authRequired: false,
       }),
     ).toBe('claude mcp add --transport http askify "http://127.0.0.1:8787/mcp"')
+  })
+
+  it('builds Codex TOML snippets and codex mcp add command cleanly', () => {
+    expect(
+      buildMCPConfigSnippet('codex', {
+        serverUrl: 'http://127.0.0.1:8787',
+        authRequired: false,
+      }),
+    ).toBe('[mcp_servers.askify]\nurl = "http://127.0.0.1:8787/mcp"')
+
+    expect(
+      buildMCPConfigSnippet('codex', {
+        serverUrl: 'http://askify.internal/',
+        authRequired: true,
+      }),
+    ).toBe(
+      '[mcp_servers.askify]\nurl = "http://askify.internal/mcp"\nhttp_headers = { Authorization = "Bearer <YOUR_ASKIFY_TOKEN>" }',
+    )
+
+    expect(
+      buildCodexCLIAddCommand({
+        serverUrl: 'http://askify.internal',
+        authRequired: true,
+      }),
+    ).toBe(
+      'codex mcp add askify --url "http://askify.internal/mcp" --bearer-token-env-var ASKIFY_TOKEN',
+    )
   })
 })

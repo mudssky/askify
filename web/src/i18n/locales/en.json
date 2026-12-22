@@ -279,7 +279,7 @@
     },
     "sec-onboarding": {
       "label": "Connect AI Assistants",
-      "keywords": "mcp cli claude cursor onboarding install setup config connection test local file snapshot path"
+      "keywords": "mcp cli claude codex openai cursor onboarding install setup config connection test local file snapshot path toml"
     },
     "sec-desktop-conn": {
       "label": "Connection & Cache",
@@ -1205,7 +1205,7 @@
     },
     "onboarding": {
       "title": "Connect Your AI Assistants (MCP & CLI)",
-      "desc": "Generate ready-to-use MCP configs for Claude Code, Cursor, and Claude Desktop with live connection testing. Desktop builds also support one-click safe config merge (with backup) and on-demand CLI installation.",
+      "desc": "Generate ready-to-use MCP configs for Claude Code, Codex, Cursor, and Claude Desktop with live connection testing. Desktop builds also support one-click safe config merge (with backup) and on-demand CLI installation.",
       "endpointLabel": "Active MCP Endpoint",
       "testMcpBtn": "Test MCP Connection",
       "testingBtn": "Testing…",
@@ -1220,9 +1220,12 @@
       "writeSuccessToast": "Safely merged into: {{path}}",
       "writeFailedToast": "Failed to write config file",
       "copyJsonBtn": "Copy Config JSON",
+      "copyTomlBtn": "Copy Config TOML",
       "claudeCliQuickLabel": "Or run this one-liner in your terminal for Claude Code:",
+      "codexCliQuickLabel": "Or run this one-liner in your terminal for Codex (export ASKIFY_TOKEN first if auth is enabled):",
       "tabs": {
         "claude_code": "Claude Code",
+        "codex": "Codex",
         "cursor": "Cursor",
         "claude_desktop": "Claude Desktop",
         "http": "Streamable HTTP",
@@ -1230,6 +1233,7 @@
       },
       "tabHints": {
         "claude_code": "Recommended Streamable HTTP config for Claude Code (~/.claude.json)",
+        "codex": "Merge TOML table into OpenAI Codex config (~/.codex/config.toml)",
         "cursor": "Merge into Cursor global MCP configuration (~/.cursor/mcp.json)",
         "claude_desktop": "Connect Claude Desktop via local `askify mcp` stdio bridge (auto-uploads local files to remote servers)",
         "http": "Works with any MCP client supporting Streamable HTTP transport",

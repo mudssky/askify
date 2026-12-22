@@ -279,7 +279,7 @@
     },
     "sec-onboarding": {
       "label": "接入 AI 助手",
-      "keywords": "mcp cli claude cursor 引导 安装 接入 配置 连通性 测试 本地文件 快照 转存 path"
+      "keywords": "mcp cli claude codex openai cursor 引导 安装 接入 配置 连通性 测试 本地文件 快照 转存 path toml"
     },
     "sec-desktop-conn": {
       "label": "连接与缓存",
@@ -1205,7 +1205,7 @@
     },
     "onboarding": {
       "title": "接入你的 AI 助手（MCP & CLI）",
-      "desc": "一步生成 Claude Code、Cursor、Claude Desktop 等客户端的 MCP 配置并实测连通性；桌面端支持无损备份后一键写入配置与按需安装 askify CLI。",
+      "desc": "一步生成 Claude Code、Codex、Cursor、Claude Desktop 等客户端的 MCP 配置并实测连通性；桌面端支持无损备份后一键写入配置与按需安装 askify CLI。",
       "endpointLabel": "当前 MCP 端点",
       "testMcpBtn": "测试 MCP 连通性",
       "testingBtn": "探测中…",
@@ -1220,9 +1220,12 @@
       "writeSuccessToast": "已无损合并写入：{{path}}",
       "writeFailedToast": "写入配置文件失败",
       "copyJsonBtn": "复制配置 JSON",
+      "copyTomlBtn": "复制配置 TOML",
       "claudeCliQuickLabel": "或在终端执行快捷命令接入 Claude Code：",
+      "codexCliQuickLabel": "或在终端执行快捷命令接入 Codex（开启 Token 时需先导出环境变量 ASKIFY_TOKEN）：",
       "tabs": {
         "claude_code": "Claude Code",
+        "codex": "Codex",
         "cursor": "Cursor",
         "claude_desktop": "Claude Desktop",
         "http": "Streamable HTTP",
@@ -1230,6 +1233,7 @@
       },
       "tabHints": {
         "claude_code": "推荐直接通过 Streamable HTTP 接入 Claude Code（~/.claude.json）",
+        "codex": "将 TOML 配置段合并至 OpenAI Codex 配置文件（~/.codex/config.toml）",
         "cursor": "将配置合并至 Cursor 全局 MCP 文件（~/.cursor/mcp.json）",
         "claude_desktop": "通过本机 askify mcp stdio 桥接接入 Claude Desktop（自动支持跨机文件上传）",
         "http": "适用于任何支持 Streamable HTTP 协议的 MCP 客户端",

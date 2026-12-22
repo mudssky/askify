@@ -518,7 +518,7 @@ export async function fetchDesktopOnboardingStatus(): Promise<DesktopOnboardingS
 }
 
 export async function writeDesktopMCPConfig(
-  client: 'claude_desktop' | 'cursor' | 'claude_code',
+  client: 'claude_desktop' | 'cursor' | 'claude_code' | 'codex',
   transport?: 'http' | 'stdio',
 ): Promise<DesktopMCPWriteResult> {
   return requestJSON<DesktopMCPWriteResult>('/_desktop/api/onboarding/mcp-write', {

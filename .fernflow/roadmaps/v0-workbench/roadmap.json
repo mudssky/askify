@@ -78,6 +78,7 @@
       "tasks": [
         "12-22-frontend-router-query-and-artifact-paths",
         "12-22-go-stack-cobra-chi-and-mcp-sdk",
+        "12-22-custom-settings-presets-management",
         "12-22-playwright-e2e-regression-suite",
         "12-21-praise-coach-emotional-feedback",
         "12-22-promo-video-production",

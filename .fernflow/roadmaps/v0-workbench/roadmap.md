@@ -48,6 +48,7 @@ v0.4 开源 MVP 首发与 Simplify 治理之后的架构底座进阶、生态扩
 
 - **前端路由与数据层升级 + 产物路径层级（`12-22-frontend-router-query-and-artifact-paths`）**：渐进引入 **TanStack Router**（类型安全嵌套路径与筛选搜索参数，向后兼容历史 `?tab=...` 深链）与 **TanStack Query**（对接 SSE 事件精准失效、收敛手写 fetch/syncTick 样板），同步落地产物虚拟目录路径层级（`folder_path`）与 `/shares` 集中管理子页；
 - **Go 底座升级：Cobra CLI、chi/v5 安全分域与官方 MCP SDK（`12-22-go-stack-cobra-chi-and-mcp-sdk`）**：将 20+ CLI 子命令迁至 `cobra`、用 `chi/v5` 在路由树层面物理隔离公开分享域/Webhook 域/主 Token 域、`/mcp` 迁至官方 `modelcontextprotocol/go-sdk` 并同步落地 **MCP 工具分组开关**（`core` / `artifacts` / `tasks` + `/mcp?groups=...` 覆盖）；
+- **设置页用户自定义预设体系（`12-22-custom-settings-presets-management`）**：在 Simplify 治理与前后端底座升级之后，为分享默认策略与桌面窗口路由补齐「内置预设只读 + 用户自建/覆盖更新/重命名/删除自定义预设」的通用预设管理能力；
 - **Playwright 核心流程 E2E 回归与截图统一（`12-22-playwright-e2e-regression-suite`）**：建立真实浏览器 E2E 回归护栏，并替代手写 CDP 截图脚本；
 - **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染；
 - **宣传演示视频制作与宣发（`12-22-promo-video-production`）**：待可分享投票、夸夸师等高传播爆点齐备后统一录制剪辑 PV 与宣发素材；

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -116,8 +117,9 @@ func (c *Controller) OnboardingStatusSnapshot(ctx context.Context) OnboardingSta
 	homeDir, _ := os.UserHomeDir()
 	appDataDir := os.Getenv("APPDATA")
 	xdgConfigDir := os.Getenv("XDG_CONFIG_HOME")
+	codexHomeDir := os.Getenv("CODEX_HOME")
 
-	clients := make([]MCPClientStatus, 0, 3)
+	clients := make([]MCPClientStatus, 0, 4)
 	defs := []struct {
 		id   string
 		name string
@@ -125,9 +127,10 @@ func (c *Controller) OnboardingStatusSnapshot(ctx context.Context) OnboardingSta
 		{id: "claude_desktop", name: "Claude Desktop"},
 		{id: "cursor", name: "Cursor"},
 		{id: "claude_code", name: "Claude Code"},
+		{id: "codex", name: "Codex"},
 	}
 	for _, d := range defs {
-		cfgPath, err := resolveMCPClientConfigPath(d.id, runtime.GOOS, homeDir, appDataDir, xdgConfigDir)
+		cfgPath, err := resolveMCPClientConfigPath(d.id, runtime.GOOS, homeDir, appDataDir, xdgConfigDir, codexHomeDir)
 		st := MCPClientStatus{
 			ID:         d.id,
 			Name:       d.name,
@@ -137,7 +140,11 @@ func (c *Controller) OnboardingStatusSnapshot(ctx context.Context) OnboardingSta
 		if st.Supported {
 			if raw, readErr := os.ReadFile(cfgPath); readErr == nil { // #nosec G304 -- path derived from fixed client allowlist
 				st.FileExists = true
-				st.Configured = hasAskifyMCPServer(raw)
+				if d.id == "codex" {
+					st.Configured = hasAskifyCodexMCPServer(raw)
+				} else {
+					st.Configured = hasAskifyMCPServer(raw)
+				}
 			}
 		}
 		clients = append(clients, st)
@@ -153,7 +160,7 @@ func (c *Controller) OnboardingStatusSnapshot(ctx context.Context) OnboardingSta
 	}
 }
 
-func resolveMCPClientConfigPath(clientID, goos, homeDir, appDataDir, xdgConfigDir string) (string, error) {
+func resolveMCPClientConfigPath(clientID, goos, homeDir, appDataDir, xdgConfigDir, codexHomeDir string) (string, error) {
 	if strings.TrimSpace(homeDir) == "" {
 		return "", errors.New("cannot resolve user home directory")
 	}
@@ -179,9 +186,73 @@ func resolveMCPClientConfigPath(clientID, goos, homeDir, appDataDir, xdgConfigDi
 		return filepath.Join(homeDir, ".cursor", "mcp.json"), nil
 	case "claude_code":
 		return filepath.Join(homeDir, ".claude.json"), nil
+	case "codex":
+		base := strings.TrimSpace(codexHomeDir)
+		if base == "" {
+			base = filepath.Join(homeDir, ".codex")
+		}
+		return filepath.Join(base, "config.toml"), nil
 	default:
 		return "", fmt.Errorf("unsupported mcp client %q", clientID)
 	}
+}
+
+func isCodexAskifyTableHeader(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "[") {
+		return false
+	}
+	closeIdx := strings.IndexByte(trimmed, ']')
+	if closeIdx <= 1 {
+		return false
+	}
+	header := strings.TrimSpace(trimmed[1:closeIdx])
+	return header == "mcp_servers.askify" ||
+		header == `mcp_servers."askify"` ||
+		strings.HasPrefix(header, "mcp_servers.askify.") ||
+		strings.HasPrefix(header, `mcp_servers."askify".`)
+}
+
+func hasAskifyCodexMCPServer(raw []byte) bool {
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if isCodexAskifyTableHeader(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeCodexMCPServerConfig 无损合并 ~/.codex/config.toml 中的 [mcp_servers.askify] 段，保留其余配置与注释。
+func mergeCodexMCPServerConfig(existing []byte, serverURL, token string) []byte {
+	normalized := strings.ReplaceAll(string(existing), "\r\n", "\n")
+	var kept []string
+	if strings.TrimSpace(normalized) != "" {
+		inAskifyBlock := false
+		for line := range strings.SplitSeq(normalized, "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "[") && strings.Contains(trimmed, "]") {
+				inAskifyBlock = isCodexAskifyTableHeader(trimmed)
+			}
+			if !inAskifyBlock {
+				kept = append(kept, line)
+			}
+		}
+		for len(kept) > 0 && strings.TrimSpace(kept[len(kept)-1]) == "" {
+			kept = kept[:len(kept)-1]
+		}
+	}
+
+	var out strings.Builder
+	if len(kept) > 0 {
+		out.WriteString(strings.Join(kept, "\n"))
+		out.WriteString("\n\n")
+	}
+	out.WriteString("[mcp_servers.askify]\n")
+	out.WriteString("url = " + strconv.Quote(strings.TrimRight(serverURL, "/")+"/mcp") + "\n")
+	if token != "" {
+		out.WriteString("http_headers = { Authorization = " + strconv.Quote("Bearer "+token) + " }\n")
+	}
+	return []byte(out.String())
 }
 
 func hasAskifyMCPServer(raw []byte) bool {
@@ -263,7 +334,7 @@ func (c *Controller) WriteMCPClientConfig(ctx context.Context, clientID, transpo
 	if err != nil {
 		return MCPWriteResult{}, err
 	}
-	cfgPath, err := resolveMCPClientConfigPath(clientID, runtime.GOOS, homeDir, os.Getenv("APPDATA"), os.Getenv("XDG_CONFIG_HOME"))
+	cfgPath, err := resolveMCPClientConfigPath(clientID, runtime.GOOS, homeDir, os.Getenv("APPDATA"), os.Getenv("XDG_CONFIG_HOME"), os.Getenv("CODEX_HOME"))
 	if err != nil {
 		return MCPWriteResult{}, err
 	}
@@ -274,7 +345,6 @@ func (c *Controller) WriteMCPClientConfig(ctx context.Context, clientID, transpo
 		cliCmd = cliStatus.Path
 	}
 
-	entry, resolvedTransport := buildMCPServerEntry(clientID, transport, serverURL, token, cliCmd)
 	var existing []byte
 	var backupPath string
 	if raw, readErr := os.ReadFile(cfgPath); readErr == nil { // #nosec G304 -- allowlisted client config path
@@ -283,9 +353,20 @@ func (c *Controller) WriteMCPClientConfig(ctx context.Context, clientID, transpo
 		return MCPWriteResult{}, fmt.Errorf("read %s: %w", cfgPath, readErr)
 	}
 
-	merged, err := mergeMCPServerConfig(existing, entry)
-	if err != nil {
-		return MCPWriteResult{}, err
+	var (
+		merged            []byte
+		resolvedTransport string
+	)
+	if clientID == "codex" {
+		merged = mergeCodexMCPServerConfig(existing, serverURL, token)
+		resolvedTransport = "http"
+	} else {
+		var entry map[string]any
+		entry, resolvedTransport = buildMCPServerEntry(clientID, transport, serverURL, token, cliCmd)
+		merged, err = mergeMCPServerConfig(existing, entry)
+		if err != nil {
+			return MCPWriteResult{}, err
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o750); err != nil {
 		return MCPWriteResult{}, fmt.Errorf("mkdir %s: %w", filepath.Dir(cfgPath), err)

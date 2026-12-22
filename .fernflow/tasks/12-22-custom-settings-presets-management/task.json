@@ -1,0 +1,58 @@
+{
+  "id": "custom-settings-presets-management",
+  "name": "custom-settings-presets-management",
+  "title": "设置页用户自定义预设体系（内置只读 + 自建/更新/重命名/删除）",
+  "description": "在分享默认策略与桌面窗口路由等预设场景下，保持内置预设只读作为安全基线，同时支持用户将当前微调组合另存为命名自定义预设，并支持一键切换、覆盖更新、重命名、删除与跨设备同步",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "current_phase": 0,
+  "next_action": [
+    {
+      "phase": 1,
+      "action": "design"
+    },
+    {
+      "phase": 2,
+      "action": "implement"
+    },
+    {
+      "phase": 3,
+      "action": "verify"
+    }
+  ],
+  "relatedFiles": [
+    "internal/core/types.go",
+    "internal/core/store.go",
+    "web/src/lib/shareDefaults.ts",
+    "web/src/components/ShareDefaultsSection.tsx",
+    "web/src/lib/windowMotion.ts",
+    "web/src/components/WindowRoutingPreview.tsx",
+    "web/src/components/SettingsView.tsx"
+  ],
+  "notes": "用户确认排期在 Simplify 代码治理与 v0.5 前后端底座升级完成之后统一落地，避免在底座迁移前重复改造状态与偏好存储结构。",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-pre-launch-code-simplify-and-hygiene",
+        "12-22-frontend-router-query-and-artifact-paths",
+        "12-22-go-stack-cobra-chi-and-mcp-sdk"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-5-frontend-arch-and-e2e"
+    }
+  }
+}
