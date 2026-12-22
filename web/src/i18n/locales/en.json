@@ -2570,7 +2570,8 @@
     "statsSummary": "Taken over {{taken}} · Redacted {{redacted}} · Synced {{forwarded}}",
     "tagRedacted": "Redacted",
     "tagForwarded": "Synced to Hub",
-    "syncToNoticeCenterLabel": "Record non-sensitive taken-over notifications in Askify Notice Center & History"
+    "syncToNoticeCenterLabel": "Record non-sensitive taken-over notifications in Askify Notice Center & History",
+    "refreshPackageBtn": "Refresh Package & Icon"
   },
   "share": {
     "shareBtn": "Share",

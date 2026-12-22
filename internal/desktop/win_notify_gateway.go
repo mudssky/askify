@@ -84,7 +84,7 @@ func (g *gatewayServer) handleWindowsNotifyRegisterPackage(w http.ResponseWriter
 		Status          WindowsNotifyBridgeStatus `json:"status"`
 	}{
 		OK:              true,
-		RestartRequired: !st.Packaged,
+		RestartRequired: !st.Packaged || (pkgFullName != "" && !strings.EqualFold(st.PackageFullName, pkgFullName)),
 		PackageFullName: pkgFullName,
 		Status:          st,
 	})

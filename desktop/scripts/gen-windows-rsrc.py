@@ -40,8 +40,8 @@ def generate_ico_and_logos() -> tuple[list[dict], bytes]:
         )
         ico_bytes = ico_path.read_bytes()
 
-    # Also generate spec-sized Sparse Package PNG logos (44x44, 50x50, 150x150)
-    for size in (44, 50, 150):
+    # Also generate spec-sized Sparse Package PNG logos (24, 32, 44, 48, 50, 150)
+    for size in (24, 32, 44, 48, 50, 150):
         out_png = ROOT / "assets" / f"win-logo-{size}.png"
         subprocess.run(
             [

@@ -114,7 +114,7 @@ type WindowsNotifyBridgeStatus struct {
 }
 
 const (
-	winNotifyPollInterval = 1200 * time.Millisecond
+	winNotifyPollInterval = 500 * time.Millisecond
 	winNotifyMaxRecent    = 40
 	winNotifyMaxApps      = 80
 )
@@ -407,6 +407,9 @@ func (b *winNotifyBridge) ProcessCaptured(ctx context.Context, notif core.Window
 	if strings.TrimSpace(notif.AppName) == "" {
 		notif.AppName = strings.TrimSpace(notif.AppID)
 	}
+	if strings.TrimSpace(notif.AppName) == "" {
+		notif.AppName = core.UnidentifiedWinAppName
+	}
 
 	b.mu.Lock()
 	cfg := b.cfg.Clone()
@@ -543,7 +546,7 @@ func (b *winNotifyBridge) trackDiscoveredAppLocked(n core.WindowsCapturedNotific
 		key = strings.ToLower(strings.TrimSpace(n.AppName))
 	}
 	if key == "" {
-		return
+		key = strings.ToLower(core.UnidentifiedWinAppName)
 	}
 	nowStr := b.now().UTC().Format(time.RFC3339)
 	app, ok := b.discoveredApps[key]
@@ -557,6 +560,9 @@ func (b *winNotifyBridge) trackDiscoveredAppLocked(n core.WindowsCapturedNotific
 		}
 		if app.AppName == "" {
 			app.AppName = app.AppID
+		}
+		if app.AppName == "" {
+			app.AppName = core.UnidentifiedWinAppName
 		}
 		b.discoveredApps[key] = app
 	}

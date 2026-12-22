@@ -2570,7 +2570,8 @@
     "statsSummary": "已接管 {{taken}} · 已脱敏 {{redacted}} · 已同步 {{forwarded}}",
     "tagRedacted": "已脱敏",
     "tagForwarded": "已同步中心",
-    "syncToNoticeCenterLabel": "将接管的非敏感通知写入 Askify 通知中心与通知记录（顶栏铃铛和历史页可回溯）"
+    "syncToNoticeCenterLabel": "将接管的非敏感通知写入 Askify 通知中心与通知记录（顶栏铃铛和历史页可回溯）",
+    "refreshPackageBtn": "刷新包与图标"
   },
   "share": {
     "shareBtn": "分享投票",

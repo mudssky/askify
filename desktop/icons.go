@@ -5,8 +5,17 @@ import _ "embed"
 //go:embed assets/appicon.png
 var appIconPNG []byte
 
+//go:embed assets/win-logo-24.png
+var winLogo24PNG []byte
+
+//go:embed assets/win-logo-32.png
+var winLogo32PNG []byte
+
 //go:embed assets/win-logo-44.png
 var winLogo44PNG []byte
+
+//go:embed assets/win-logo-48.png
+var winLogo48PNG []byte
 
 //go:embed assets/win-logo-50.png
 var winLogo50PNG []byte

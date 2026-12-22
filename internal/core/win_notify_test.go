@@ -133,4 +133,19 @@ func TestEvaluateWindowsNotificationPrivacyAndFilters(t *testing.T) {
 	if !resCustom.TakeOver || !resCustom.Redacted || resCustom.DisplayBody != RedactedSensitivePlaceholder {
 		t.Fatalf("expected custom keyword redaction, got %+v", resCustom)
 	}
+
+	// 6. 未打包 Win32 / Electron 应用 AppInfo 为空时，兜底通过标题匹配白名单（如 Orca）
+	orcaCfg := def.Clone()
+	orcaCfg.Enabled = true
+	orcaCfg.Mode = WinNotifyModeWhitelist
+	orcaCfg.AllowedApps = []string{"Orca"}
+	resUnidentified := EvaluateWindowsNotification(orcaCfg, WindowsCapturedNotification{
+		ID:      9,
+		AppName: UnidentifiedWinAppName,
+		Title:   "Orca · Agent 任务已完成",
+		Body:    "点击查看结果",
+	})
+	if !resUnidentified.TakeOver {
+		t.Fatalf("expected unidentified Win32 app matching title rule to be taken over, got %+v", resUnidentified)
+	}
 }

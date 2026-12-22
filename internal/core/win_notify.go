@@ -34,6 +34,8 @@ const (
 	MaxWinNotifyDedupeSeconds = 600
 	// RedactedSensitivePlaceholder 命中敏感验证码/口令规则时替代原正文的脱敏提示。
 	RedactedSensitivePlaceholder = "••••••（已隐藏敏感验证码或口令内容）"
+	// UnidentifiedWinAppName 当未打包 Win32 / Electron 应用的 WinRT AppInfo 返回为空时的兜底来源名。
+	UnidentifiedWinAppName = "Windows Desktop App"
 )
 
 // WindowsNotifyBridgeConfig 保存本机 Windows 系统通知接管与隐私护栏配置（仅本机生效，绝不跨设备同步）。
@@ -233,8 +235,14 @@ func EvaluateWindowsNotification(cfg WindowsNotifyBridgeConfig, notif WindowsCap
 	}
 
 	mode := cfg.EffectiveMode()
+	// 部分未打包 Win32 / Electron 应用在 WinRT UserNotificationListener 中 AppInfo 为空，
+	// 兜底用通知标题参与规则匹配，便于用户按应用名（如 Orca）精确加白。
+	fallbackTitle := ""
+	if strings.TrimSpace(notif.AppID) == "" && (strings.TrimSpace(notif.AppName) == "" || strings.EqualFold(strings.TrimSpace(notif.AppName), UnidentifiedWinAppName)) {
+		fallbackTitle = title
+	}
 	if mode == WinNotifyModeWhitelist {
-		if !matchesWinAppRule(notif.AppID, notif.AppName, cfg.AllowedApps) {
+		if !matchesWinAppRuleWithFallback(notif.AppID, notif.AppName, fallbackTitle, cfg.AllowedApps) {
 			return WindowsNotifyDecision{
 				TakeOver:     false,
 				SkipReason:   "not_in_whitelist",
@@ -242,7 +250,7 @@ func EvaluateWindowsNotification(cfg WindowsNotifyBridgeConfig, notif WindowsCap
 				DisplayBody:  body,
 			}
 		}
-	} else if matchesWinAppRule(notif.AppID, notif.AppName, cfg.BlockedApps) {
+	} else if matchesWinAppRuleWithFallback(notif.AppID, notif.AppName, fallbackTitle, cfg.BlockedApps) {
 		return WindowsNotifyDecision{
 			TakeOver:     false,
 			SkipReason:   "blocked_app",
@@ -311,11 +319,16 @@ func detectSensitiveNotification(title, body string, customKeywords []string) (s
 }
 
 func matchesWinAppRule(appID, appName string, rules []string) bool {
+	return matchesWinAppRuleWithFallback(appID, appName, "", rules)
+}
+
+func matchesWinAppRuleWithFallback(appID, appName, fallbackTitle string, rules []string) bool {
 	if len(rules) == 0 {
 		return false
 	}
 	idLow := strings.ToLower(strings.TrimSpace(appID))
 	nameLow := strings.ToLower(strings.TrimSpace(appName))
+	titleLow := strings.ToLower(strings.TrimSpace(fallbackTitle))
 	for _, rule := range rules {
 		r := strings.ToLower(strings.TrimSpace(rule))
 		if r == "" {
@@ -328,6 +341,9 @@ func matchesWinAppRule(appID, appName string, rules []string) bool {
 			return true
 		}
 		if nameLow != "" && (nameLow == r || strings.Contains(nameLow, r)) {
+			return true
+		}
+		if titleLow != "" && strings.Contains(titleLow, r) {
 			return true
 		}
 	}

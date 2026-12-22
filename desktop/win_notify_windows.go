@@ -270,9 +270,12 @@ func (p *windowsWinRTNotifyProvider) RegisterPackage(ctx context.Context) (strin
 	exeName := filepath.Base(exePath)
 
 	sparseDir := filepath.Join(installDir, "sparse-pkg")
-	assetsDir := filepath.Join(sparseDir, "assets")
-	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
-		return "", fmt.Errorf("创建 sparse-pkg 目录失败: %w", err)
+	sparseAssetsDir := filepath.Join(sparseDir, "assets")
+	externalAssetsDir := filepath.Join(installDir, "assets")
+	for _, dir := range []string{sparseAssetsDir, externalAssetsDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", fmt.Errorf("创建图标资源目录失败: %w", err)
+		}
 	}
 	logoFiles := []struct {
 		name string
@@ -280,15 +283,23 @@ func (p *windowsWinRTNotifyProvider) RegisterPackage(ctx context.Context) (strin
 	}{
 		{name: "StoreLogo.png", data: winLogo50PNG},
 		{name: "Square44x44Logo.png", data: winLogo44PNG},
+		{name: "Square44x44Logo.targetsize-24_altform-unplated.png", data: winLogo24PNG},
+		{name: "Square44x44Logo.targetsize-32_altform-unplated.png", data: winLogo32PNG},
+		{name: "Square44x44Logo.targetsize-48_altform-unplated.png", data: winLogo48PNG},
 		{name: "Square150x150Logo.png", data: winLogo150PNG},
 		{name: "appicon.png", data: appIconPNG},
 	}
-	for _, lf := range logoFiles {
-		if len(lf.data) == 0 {
-			continue
-		}
-		if err := os.WriteFile(filepath.Join(assetsDir, lf.name), lf.data, 0o644); err != nil {
-			return "", fmt.Errorf("写入应用图标 %s 失败: %w", lf.name, err)
+	// Windows 11 的 Add-AppxPackage 在校验时读取 manifest 目录(sparse-pkg\assets)，
+	// 而任务栏壳层渲染 AllowExternalContent 的 Sparse Package 时按 ExternalLocation(installDir\assets) 解析，
+	// 两处同步写入同一套 unplated targetsize 图标即可彻底避免灰块占位。
+	for _, dir := range []string{sparseAssetsDir, externalAssetsDir} {
+		for _, lf := range logoFiles {
+			if len(lf.data) == 0 {
+				continue
+			}
+			if err := os.WriteFile(filepath.Join(dir, lf.name), lf.data, 0o644); err != nil {
+				return "", fmt.Errorf("写入应用图标 %s 失败: %w", lf.name, err)
+			}
 		}
 	}
 
@@ -468,6 +479,7 @@ func candidateProcessStems(appID, appName string) []string {
 		{match: []string{"telegram"}, stems: []string{"telegram"}},
 		{match: []string{"discord"}, stems: []string{"discord"}},
 		{match: []string{"visual studio code", "vscode"}, stems: []string{"code"}},
+		{match: []string{"orca"}, stems: []string{"orca"}},
 		{match: []string{"windowsterminal", "windows terminal"}, stems: []string{"windowsterminal"}},
 	}
 	for _, rule := range aliasRules {

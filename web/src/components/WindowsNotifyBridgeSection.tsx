@@ -536,20 +536,60 @@ export function WindowsNotifyBridgeSection({
               })}
             </span>
           </div>
-          <button
-            type="button"
-            disabled={pkgBusy}
-            onClick={() => void handleUnregisterPackage()}
-            className="inline-flex h-6 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-opacity hover:opacity-80 disabled:opacity-40"
-            style={{
-              borderColor: 'var(--askify-border)',
-              background: 'var(--askify-surface)',
-              color: 'var(--askify-muted)',
-            }}
-          >
-            <Trash2 className="h-3 w-3" />
-            <span>{t('winNotifyBridge.unregisterBtn')}</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {restartNeeded ? (
+              <button
+                type="button"
+                disabled={restarting}
+                onClick={() => void handleRestartDesktop()}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-2 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <RotateCw className={`h-3 w-3 ${restarting ? 'animate-spin' : ''}`} />
+                <span>
+                  {restarting
+                    ? t('winNotifyBridge.restartingBtn')
+                    : t('winNotifyBridge.restartNowBtn')}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={pkgBusy}
+                onClick={() => void handleRegisterPackage()}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-opacity hover:opacity-80 disabled:opacity-40"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                <RefreshCw className={`h-3 w-3 ${pkgBusy ? 'animate-spin' : ''}`} />
+                <span>
+                  {pkgBusy
+                    ? t('winNotifyBridge.registeringBtn')
+                    : t('winNotifyBridge.refreshPackageBtn')}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={pkgBusy}
+              onClick={() => void handleUnregisterPackage()}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-opacity hover:opacity-80 disabled:opacity-40"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
+              }}
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>{t('winNotifyBridge.unregisterBtn')}</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -875,7 +915,9 @@ export function WindowsNotifyBridgeSection({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold">{rec.app_name}</span>
+                    <span className="font-semibold" title={rec.app_id || rec.app_name}>
+                      {rec.app_name}
+                    </span>
                     <span className="truncate">{rec.title}</span>
                     {rec.redacted && (
                       <span
@@ -900,7 +942,19 @@ export function WindowsNotifyBridgeSection({
                       </span>
                     )}
                     {!rec.taken_over && (
-                      <span className="opacity-65">({rec.skip_reason || 'skipped'})</span>
+                      <>
+                        <span className="opacity-65">({rec.skip_reason || 'skipped'})</span>
+                        {rec.skip_reason === 'not_in_whitelist' && (rec.app_id || rec.app_name) && (
+                          <button
+                            type="button"
+                            onClick={() => handleQuickAddApp(rec.app_id || rec.app_name, 'allowed')}
+                            className="underline"
+                            style={{ color: 'var(--askify-accent)' }}
+                          >
+                            {t('winNotifyBridge.quickAllow')}
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                   {rec.body && (
