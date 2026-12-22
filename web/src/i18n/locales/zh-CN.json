@@ -486,6 +486,7 @@
   "media": {
     "zoomPreview": "放大预览",
     "fullscreenPreview": "全屏预览",
+    "download": "下载",
     "newTab": "新标签",
     "closeEsc": "关闭 (Esc)",
     "exitFullscreenEsc": "退出全屏 (Esc)",
@@ -1200,6 +1201,8 @@
     "copyDirectLink": "复制直链",
     "deepLink": "深链",
     "newTab": "新标签",
+    "download": "下载",
+    "downloadTitle": "导出到本地（目录原型自动打包为 .zip）",
     "inCompare": "已加入对比",
     "addCompare": "加入对比",
     "pinned": "已置顶",

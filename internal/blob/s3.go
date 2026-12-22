@@ -7,12 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -274,15 +276,18 @@ func (s *S3Store) PutArchive(ctx context.Context, name string, r io.Reader, maxB
 
 	id := "d-" + hashHex[:32]
 	entryFile := ""
+	relPaths := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.RelPath == "index.html" {
 			entryFile = "index.html"
 		}
+		relPaths = append(relPaths, entry.RelPath)
 		key := s.objectKey(id, path.Join("files", entry.RelPath))
 		if err := s.putObject(ctx, key, entry.ContentType, entry.Data); err != nil {
 			return nil, fmt.Errorf("upload archive entry %s: %w", entry.RelPath, err)
 		}
 	}
+	slices.Sort(relPaths)
 	if entryFile == "" && len(entries) > 0 {
 		entryFile = entries[0].RelPath
 	}
@@ -294,6 +299,7 @@ func (s *S3Store) PutArchive(ctx context.Context, name string, r io.Reader, maxB
 		ContentType: "text/html; charset=utf-8",
 		Size:        totalSize,
 		EntryFile:   entryFile,
+		Files:       relPaths,
 	}
 	metaBytes, err := json.Marshal(meta)
 	if err != nil {
@@ -362,6 +368,116 @@ func (s *S3Store) Open(ctx context.Context, id, subPath string) (io.ReadCloser, 
 		ct = DetectContentType(cleanSub, nil)
 	}
 	return rc, ct, sz, nil
+}
+
+// ListArchiveFiles 返回归档型 Blob 内部全部有序相对路径（优先读取 meta.Files，兼容存量归档调用 S3 ListObjectsV2）。
+func (s *S3Store) ListArchiveFiles(ctx context.Context, id string) ([]string, error) {
+	meta, err := s.Stat(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if meta.Kind != KindArchive {
+		return nil, fmt.Errorf("%w: blob %s is not an archive", ErrInvalidBlob, id)
+	}
+	if len(meta.Files) > 0 {
+		out := slices.Clone(meta.Files)
+		slices.Sort(out)
+		return out, nil
+	}
+
+	prefix := strings.TrimPrefix(s.objectKey(id, "files"), "/") + "/"
+	keys, err := s.listObjectsV2(ctx, prefix)
+	if err != nil {
+		return nil, err
+	}
+	rels := make([]string, 0, len(keys))
+	for _, key := range keys {
+		rel, ok := strings.CutPrefix(strings.TrimPrefix(key, "/"), prefix)
+		if !ok || rel == "" || strings.HasSuffix(rel, "/") {
+			continue
+		}
+		cleanRel, cleanErr := CleanSubPath(rel)
+		if cleanErr != nil || cleanRel == "" {
+			continue
+		}
+		rels = append(rels, cleanRel)
+	}
+	slices.Sort(rels)
+	return rels, nil
+}
+
+type s3ListBucketResult struct {
+	IsTruncated           bool   `xml:"IsTruncated"`
+	NextContinuationToken string `xml:"NextContinuationToken"`
+	Contents              []struct {
+		Key string `xml:"Key"`
+	} `xml:"Contents"`
+}
+
+func (s *S3Store) listObjectsV2(ctx context.Context, prefix string) ([]string, error) {
+	basePath := strings.TrimRight(s.endpoint.Path, "/")
+	normHost := normalizeS3Host(s.endpoint.Scheme, s.endpoint.Host)
+	canonicalURI := basePath + "/"
+	hostHeader := s.bucket + "." + normHost
+	if s.forcePathStyle {
+		canonicalURI = basePath + "/" + url.PathEscape(s.bucket)
+		hostHeader = normHost
+	}
+
+	var keys []string
+	token := ""
+	for {
+		params := [][2]string{
+			{"list-type", "2"},
+			{"prefix", prefix},
+		}
+		if token != "" {
+			params = append(params, [2]string{"continuation-token", token})
+		}
+		slices.SortFunc(params, func(a, b [2]string) int {
+			return strings.Compare(a[0], b[0])
+		})
+		parts := make([]string, 0, len(params))
+		for _, kv := range params {
+			parts = append(parts, awsURIEscape(kv[0])+"="+awsURIEscape(kv[1]))
+		}
+		canonicalQuery := strings.Join(parts, "&")
+		rawURL := fmt.Sprintf("%s://%s%s?%s", s.endpoint.Scheme, hostHeader, canonicalURI, canonicalQuery)
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, http.NoBody)
+		if err != nil {
+			return nil, err
+		}
+		req.Host = hostHeader
+		s.signV4WithQuery(req, canonicalURI, canonicalQuery, hostHeader, sha256Hex(nil), time.Now().UTC())
+
+		resp, err := s.client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("s3 list %s: %w", prefix, err)
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("s3 list read %s: %w", prefix, readErr)
+		}
+		if resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("s3 list %s returned %d: %s", prefix, resp.StatusCode, strings.TrimSpace(string(body)))
+		}
+		var parsed s3ListBucketResult
+		if err := xml.Unmarshal(body, &parsed); err != nil {
+			return nil, fmt.Errorf("decode s3 list response: %w", err)
+		}
+		for _, item := range parsed.Contents {
+			if item.Key != "" {
+				keys = append(keys, item.Key)
+			}
+		}
+		if !parsed.IsTruncated || parsed.NextContinuationToken == "" {
+			break
+		}
+		token = parsed.NextContinuationToken
+	}
+	return keys, nil
 }
 
 func (s *S3Store) objectKey(id, suffix string) string {
@@ -475,6 +591,10 @@ func (s *S3Store) getObject(ctx context.Context, key string) (io.ReadCloser, str
 
 // signV4 实现标准 AWS Signature Version 4 请求签名，零外部依赖即可对接 RustFS / 阿里云 OSS / R2 / MinIO。
 func (s *S3Store) signV4(req *http.Request, canonicalURI, hostHeader, payloadHash string, now time.Time) {
+	s.signV4WithQuery(req, canonicalURI, "", hostHeader, payloadHash, now)
+}
+
+func (s *S3Store) signV4WithQuery(req *http.Request, canonicalURI, canonicalQuery, hostHeader, payloadHash string, now time.Time) {
 	amzDate := now.Format("20060102T150405Z")
 	dateStamp := now.Format("20060102")
 
@@ -487,7 +607,7 @@ func (s *S3Store) signV4(req *http.Request, canonicalURI, hostHeader, payloadHas
 	canonicalRequest := strings.Join([]string{
 		req.Method,
 		canonicalURI,
-		"", // canonical query string
+		canonicalQuery,
 		canonicalHeaders,
 		signedHeaders,
 		payloadHash,

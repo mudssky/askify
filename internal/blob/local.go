@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -96,10 +97,12 @@ func (s *LocalStore) PutArchive(_ context.Context, name string, r io.Reader, max
 	}
 
 	entryFile := ""
+	relPaths := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.RelPath == "index.html" {
 			entryFile = "index.html"
 		}
+		relPaths = append(relPaths, entry.RelPath)
 		target := filepath.Join(filesRoot, filepath.FromSlash(entry.RelPath))
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return nil, fmt.Errorf("mkdir archive subpath: %w", err)
@@ -108,6 +111,7 @@ func (s *LocalStore) PutArchive(_ context.Context, name string, r io.Reader, max
 			return nil, fmt.Errorf("write archive entry %s: %w", entry.RelPath, err)
 		}
 	}
+	slices.Sort(relPaths)
 	if entryFile == "" && len(entries) > 0 {
 		entryFile = entries[0].RelPath
 	}
@@ -119,6 +123,7 @@ func (s *LocalStore) PutArchive(_ context.Context, name string, r io.Reader, max
 		ContentType: "text/html; charset=utf-8",
 		Size:        totalSize,
 		EntryFile:   entryFile,
+		Files:       relPaths,
 	}
 	if err := writeMetaFile(filepath.Join(dir, "meta.json"), meta); err != nil {
 		return nil, err
@@ -203,6 +208,54 @@ func (s *LocalStore) Open(ctx context.Context, id, subPath string) (io.ReadClose
 		return nil, "", 0, ErrNotFound
 	}
 	return f, DetectContentType(cleanSub, nil), info.Size(), nil
+}
+
+// ListArchiveFiles 返回归档型 Blob 内部全部有序相对路径（优先读取 meta.Files，兼容存量归档扫描 files/）。
+func (s *LocalStore) ListArchiveFiles(ctx context.Context, id string) ([]string, error) {
+	meta, err := s.Stat(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if meta.Kind != KindArchive {
+		return nil, fmt.Errorf("%w: blob %s is not an archive", ErrInvalidBlob, id)
+	}
+	if len(meta.Files) > 0 {
+		out := slices.Clone(meta.Files)
+		slices.Sort(out)
+		return out, nil
+	}
+
+	filesRoot := filepath.Join(s.root, id, "files")
+	var rels []string
+	walkErr := filepath.WalkDir(filesRoot, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		rel, relErr := filepath.Rel(filesRoot, p)
+		if relErr != nil {
+			return relErr
+		}
+		cleanRel, cleanErr := CleanSubPath(filepath.ToSlash(rel))
+		if cleanErr != nil {
+			return cleanErr
+		}
+		if cleanRel == "" {
+			return nil
+		}
+		rels = append(rels, cleanRel)
+		return nil
+	})
+	if walkErr != nil {
+		if errors.Is(walkErr, os.ErrNotExist) {
+			return nil, ErrNotFound
+		}
+		return nil, walkErr
+	}
+	slices.Sort(rels)
+	return rels, nil
 }
 
 func writeMetaFile(path string, meta *Meta) error {

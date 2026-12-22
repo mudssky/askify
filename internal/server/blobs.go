@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -189,6 +190,11 @@ func (s *Server) handleBlobRead(w http.ResponseWriter, r *http.Request) {
 		writeBlobError(w, err)
 		return
 	}
+	download := parseBoolDefault(r.URL.Query().Get("download"), false)
+	if download && meta.Kind == blob.KindArchive && subPath == "" {
+		s.serveBlobArchiveDownload(w, r, meta, meta.Filename, r.URL.Query().Get("format"))
+		return
+	}
 	if meta.Kind == blob.KindArchive && subPath == "" && !strings.HasSuffix(r.URL.Path, "/") {
 		// 目录型 HTML 原型缺尾部斜杠时 302 补齐，确保 HTML 内部相对路径资源正确解析。
 		http.Redirect(w, r, r.URL.Path+"/", http.StatusFound)
@@ -206,7 +212,17 @@ func (s *Server) handleBlobRead(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", contentType)
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	if download {
+		name := filepath.Base(subPath)
+		if subPath == "" || name == "." || name == "/" {
+			name = firstNonEmpty(meta.Filename, blobID)
+		}
+		setAttachmentHeader(w, name)
+		w.Header().Set(headerArtifactArchive, "false")
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+	}
 	if rs, ok := rc.(io.ReadSeeker); ok {
 		name := subPath
 		if name == "" {

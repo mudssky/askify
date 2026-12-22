@@ -97,7 +97,8 @@
         "12-22-generative-ui-protocol-and-renderer",
         "12-22-interactive-explainer-and-multifile-bundle",
         "12-22-cli-multi-skill-management",
-        "12-22-named-server-profiles-and-switcher"
+        "12-22-named-server-profiles-and-switcher",
+        "12-22-artifact-download-and-cross-instance-copy"
       ]
     },
     {

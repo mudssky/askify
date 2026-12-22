@@ -37,12 +37,13 @@ var (
 
 // Meta 描述已上传资产的元数据。
 type Meta struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"` // "file" | "archive"
-	Filename    string `json:"filename,omitempty"`
-	ContentType string `json:"content_type,omitempty"`
-	Size        int64  `json:"size"`
-	EntryFile   string `json:"entry_file,omitempty"`
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"` // "file" | "archive"
+	Filename    string   `json:"filename,omitempty"`
+	ContentType string   `json:"content_type,omitempty"`
+	Size        int64    `json:"size"`
+	EntryFile   string   `json:"entry_file,omitempty"`
+	Files       []string `json:"files,omitempty"`
 }
 
 // Store 抽象上传资产存储后端（Local 本地目录 / S3 兼容 RustFS·阿里云 OSS）。
@@ -53,6 +54,11 @@ type Store interface {
 	Stat(ctx context.Context, id string) (*Meta, error)
 	// Open 打开单文件或目录资产下的指定子路径；返回数据流、Content-Type 与大小。
 	Open(ctx context.Context, id, subPath string) (rc io.ReadCloser, contentType string, size int64, err error)
+}
+
+// ArchiveLister 供归档型 Blob（KindArchive）列举内部全部相对文件路径，用于整包导出为 zip / tar.gz。
+type ArchiveLister interface {
+	ListArchiveFiles(ctx context.Context, id string) ([]string, error)
 }
 
 // PresignResult 描述服务端签发给 CLI 的直传预签名信息。

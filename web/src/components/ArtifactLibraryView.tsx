@@ -5,6 +5,7 @@ import {
   Check,
   Columns2,
   Copy,
+  Download,
   ExternalLink,
   Folder,
   Layers,
@@ -2213,6 +2214,25 @@ export function ArtifactLibraryView({
                           <ExternalLink className="h-3 w-3" />
                           <span>{t('artifactLibrary.newTab')}</span>
                         </button>
+                      )}
+
+                      {selectedEntry.ref_type !== 'url' && (
+                        <a
+                          href={`/api/artifacts/${encodeURIComponent(selectedEntry.id)}/download?format=zip`}
+                          download={
+                            selectedEntry.filename || selectedEntry.title || selectedEntry.id
+                          }
+                          title={t('artifactLibrary.downloadTitle')}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>{t('artifactLibrary.download')}</span>
+                        </a>
                       )}
 
                       {isArtifactComparable(selectedEntry) && (

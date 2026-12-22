@@ -486,6 +486,7 @@
   "media": {
     "zoomPreview": "Zoom",
     "fullscreenPreview": "Fullscreen",
+    "download": "Download",
     "newTab": "New tab",
     "closeEsc": "Close (Esc)",
     "exitFullscreenEsc": "Exit fullscreen (Esc)",
@@ -1200,6 +1201,8 @@
     "copyDirectLink": "Direct link",
     "deepLink": "Deep link",
     "newTab": "New tab",
+    "download": "Download",
+    "downloadTitle": "Export locally (directory prototypes are packaged as .zip)",
     "inCompare": "In compare",
     "addCompare": "Compare",
     "pinned": "Pinned",

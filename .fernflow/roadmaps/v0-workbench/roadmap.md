@@ -68,6 +68,9 @@ v0.4 开源 MVP 首发与 Simplify 治理之后的架构底座进阶、生态扩
   - 通过 `skills/catalog.json` + `go:embed` 将官方多 Skill（`core` 必装 + `optional` 选装）离线打入单二进制，沉淀纯 Go 共享包 `internal/skills/` 与 `askify skill list|install|update|uninstall` 子命令，支持多宿主相对软链、哈希漂移检测与本地修改保护，零硬编码扩展未来第 3..N 个 Skill。
 - **桌面端与 CLI 共享命名实例档案与一键切换（`12-22-named-server-profiles-and-switcher`）**：
   - 在 `config.json` 扩展 `profiles` + `active_profile`（不指定 `--profile` 时 100% 兼容既有默认配置），支持项目 `.askify.json` 引用档案名零明文 Token、CLI `--profile <name|label>` 与 `askify profile` 管理，以及桌面托盘/顶栏/设置页一键热切换（单活跃连接，避免公私实例数据串库与隐私泄漏）。
+- **产物统一导出下载与跨实例定向复制（`12-22-artifact-download-and-cross-instance-copy`）**：
+  - 补齐服务端 `GET /api/artifacts/{id}/download` 统一导出（单文件直下、目录原型按 `zip`/`tar.gz` 打包、inline 文本导出为 `.md`/`.txt`）与 Web UI 产物库/预览头部一键下载；
+  - 新增 CLI `askify artifact download/pull <id>` 与 `askify artifact copy/cp <id...> --to <profile>`（按显式 ID 跨实例无损搬运并支持 `--folder` 与 `--share readonly`，坚持「按需显式复制、不做全库自动同步」隐私边界）。
 
 ## v1-0-team-collab
 

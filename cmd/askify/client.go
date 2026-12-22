@@ -181,13 +181,25 @@ func (c *apiClient) uploadSingleFile(ctx context.Context, filePath string, size 
 	if err != nil {
 		return nil, fmt.Errorf("read file %s: %w", filePath, err)
 	}
+	filename := filepath.Base(filePath)
+	return c.uploadSingleFileBytes(ctx, filename, blob.DetectContentType(filename, data), data, force)
+}
+
+func (c *apiClient) uploadSingleFileBytes(ctx context.Context, filename, contentType string, data []byte, force bool) (*blob.Meta, error) {
+	if !force && c.maxFileBytes > 0 && int64(len(data)) > c.maxFileBytes {
+		return nil, fmt.Errorf("file %s (%.1f MB) exceeds limit (%d MB); pass --force-upload to upload anyway",
+			filename, float64(len(data))/(1024*1024), c.maxFileBytes/(1024*1024))
+	}
+
 	sum := sha256.Sum256(data)
 	shaHex := hex.EncodeToString(sum[:])
-	filename := filepath.Base(filePath)
-	ct := blob.DetectContentType(filename, data)
+	ct := strings.TrimSpace(contentType)
+	if ct == "" {
+		ct = blob.DetectContentType(filename, data)
+	}
 
 	var presign clientPresignResp
-	err = c.doJSON(ctx, http.MethodPost, "/api/blobs/presign", map[string]any{
+	err := c.doJSON(ctx, http.MethodPost, "/api/blobs/presign", map[string]any{
 		"sha256":       shaHex,
 		"filename":     filename,
 		"content_type": ct,

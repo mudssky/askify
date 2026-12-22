@@ -570,8 +570,8 @@ func (g *gatewayServer) handleBlobProxy(w http.ResponseWriter, r *http.Request) 
 	blobID := r.PathValue("blobId")
 	subPath := r.PathValue("subpath")
 
-	// 本机内嵌 + 本地磁盘 BlobStore 无需二次磁盘拷贝；不合法 ID 或无尾斜杠的目录归档根路径直接透传（保留 302 跳转）。
-	if (localKind == LocalKindEmbedded && blobDriver == "local") || blob.ValidateBlobID(blobID) != nil {
+	// 本机内嵌 + 本地磁盘 BlobStore 无需二次磁盘拷贝；不合法 ID、显式下载请求（保留 Content-Disposition 与 ?format=）或无尾斜杠目录归档直接透传。
+	if (localKind == LocalKindEmbedded && blobDriver == "local") || blob.ValidateBlobID(blobID) != nil || strings.TrimSpace(r.URL.Query().Get("download")) != "" {
 		g.proxyTo(w, r, targetURL, token)
 		return
 	}

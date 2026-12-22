@@ -138,6 +138,8 @@ const guideArtifact = `askify artifact / share — 统一产物中心（非阻�
   askify artifact push ./report.md --title "压测报告" --task tsk-20261221-001 --final
   askify artifact push --url https://example.com/demo --title "在线预览" --issue owner/repo#42
   askify artifact list --roadmap v1 --milestone m1 --json
+  askify artifact download art-20261221-001 -o ./out/
+  askify artifact copy art-20261221-001 --to work --folder /demos --share readonly
   askify artifact delete art-20261221-001
 
 适用边界：

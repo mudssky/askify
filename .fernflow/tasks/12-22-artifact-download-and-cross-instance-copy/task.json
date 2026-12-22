@@ -1,0 +1,31 @@
+{
+  "id": "artifact-download-and-cross-instance-copy",
+  "name": "artifact-download-and-cross-instance-copy",
+  "title": "产物统一导出下载与跨实例定向复制（Server + Web UI + CLI）",
+  "description": "打通服务端产物统一导出下载（单文件/目录归档 zip·tar.gz/inline 文本）、Web UI 产物库与媒体预览一键下载，以及 CLI askify artifact download/pull 与 askify artifact copy --to <profile>（可选 --share readonly）跨实例定向搬运",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": "2026-12-22",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-6-generative-ui"
+    }
+  }
+}

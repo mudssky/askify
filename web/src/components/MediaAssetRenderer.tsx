@@ -46,6 +46,35 @@ function ViewerLoadingFallback({ label }: { label: string }) {
   )
 }
 
+function buildMediaDownloadUrl(url: string): string {
+  const rawMatch = /^\/api\/artifacts\/([^/]+)\/raw\/?$/.exec(url)
+  if (rawMatch) {
+    return `/api/artifacts/${rawMatch[1]}/download?format=zip`
+  }
+  if (url.startsWith('/api/blobs/')) {
+    return url.includes('?') ? `${url}&download=1` : `${url}?download=1`
+  }
+  return url
+}
+
+function triggerInlineTextDownload(content: string, label: string, kind: string, mime?: string) {
+  const isMarkdown = kind === 'markdown' || (mime ?? '').toLowerCase().includes('markdown')
+  const ext = isMarkdown ? '.md' : '.txt'
+  const safeBase = (label || 'artifact').replace(/[\\/:*?"<>|]/g, '-').trim() || 'artifact'
+  const filename = /\.[a-z0-9]{1,8}$/i.test(safeBase) ? safeBase : `${safeBase}${ext}`
+  const blob = new Blob([content], {
+    type: mime || (isMarkdown ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8'),
+  })
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+}
+
 export interface MediaFullscreenSwitch {
   items: FullscreenSwitchSlide[]
   activeIndex: number
@@ -253,6 +282,32 @@ export function MediaAssetRenderer({
     kind === 'code' ||
     kind === 'markdown'
 
+  const canDownloadAsset = asset.ref_type !== 'url' && (Boolean(url) || asset.ref_type === 'inline')
+  const downloadHref = url ? buildMediaDownloadUrl(url) : ''
+  const downloadButton = !canDownloadAsset ? null : asset.ref_type === 'inline' ? (
+    <button
+      type="button"
+      onClick={() => triggerInlineTextDownload(asset.content ?? '', label, kind, asset.mime)}
+      className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
+      style={{ color: 'var(--askify-muted)' }}
+      title={t('media.download')}
+    >
+      <Download className="h-3 w-3" />
+      <span>{t('media.download')}</span>
+    </button>
+  ) : (
+    <a
+      href={downloadHref}
+      download={label}
+      className="inline-flex items-center gap-1 text-[0.75rem] hover:underline"
+      style={{ color: 'var(--askify-muted)' }}
+      title={t('media.download')}
+    >
+      <Download className="h-3 w-3" />
+      <span>{t('media.download')}</span>
+    </a>
+  )
+
   const headerBar = hideHeader ? null : (
     <div
       className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
@@ -303,6 +358,7 @@ export function MediaAssetRenderer({
               <Maximize2 className="h-3 w-3" />
               {t('media.zoomPreview')}
             </button>
+            {downloadButton}
           </div>
         ) : (
           <>
@@ -321,6 +377,7 @@ export function MediaAssetRenderer({
                 {t('media.fullscreenPreview')}
               </button>
             )}
+            {downloadButton}
             {url && (
               <a
                 href={url}

@@ -84,6 +84,10 @@ func runArtifact(args []string, ioSet cliIO) error {
 		return runArtifactPush(rest, ioSet)
 	case "list", "ls":
 		return runArtifactList(rest, ioSet)
+	case "download", "pull":
+		return runArtifactDownload(rest, ioSet)
+	case "copy", "cp":
+		return runArtifactCopy(rest, ioSet)
 	case "delete", "rm", "remove":
 		return runArtifactDelete(rest, ioSet)
 	default:
@@ -110,6 +114,8 @@ func printArtifactUsage(w io.Writer) {
   askify artifact list [--kind KIND] [--source-group standalone|review|note]
                        [--project NAME] [--tag TAG] [--adopted adopted|rejected|pending|standalone]
                        [--q KEYWORD] [--pinned] [--flat] [--limit N] [--json]
+  askify artifact download <artifact-id> [-o PATH] [--archive] [--format zip|tar.gz] [--json]
+  askify artifact copy <artifact-id...> --to <profile|url> [--from PROFILE] [--folder PATH] [--share readonly] [--json]
   askify artifact delete <artifact-id>`)
 }
 
