@@ -35,4 +35,23 @@
 - [x] `desktop/win_notify_windows.go` & `win_notify_other.go`：零 CGO 纯 Go WinRT `UserNotificationListener`（`GetCurrentPackageFullName` / `GetAccessStatus` / `RequestAccessAsync` / `GetNotificationsAsync` / `RemoveNotification` / `ms-settings:privacy-notifications`），macOS/Linux 返回 `nil`
 - [x] `desktop/build/windows/AppxManifest.xml`、`askify-desktop.exe.manifest` 与 `desktop/scripts/register-windows-sparse-package.ps1`：本地 Sparse Package 一键注册/查询/卸载脚本
 - [x] `web/src/components/WindowsNotifyBridgeSection.tsx`：Windows 桌面端设置页管理卡片（权限状态、Sparse Package 注册引导、白/黑名单、敏感脱敏、模拟测试、已发现应用一键加白与近期脱敏流水）与中英双语对齐
-- [ ] Windows 实机（`ser6pro`）注册 Sparse Package 并完成 `UserNotificationListener` 真实接管验收
+- [x] Windows 实机（`ser6pro`）注册 Sparse Package 并完成 `UserNotificationListener` 真实接管验收
+
+## Delivery & Verification
+
+- **实际交付提交**：
+  - `3f76b05`：初始 Windows 系统通知接管引擎、本地网关、零 CGO WinRT Provider、Sparse Package 模板与设置页卡片；
+  - `2cebc53` / `41dbb5b`：桌面端内置一键 Sparse Package 注册/移除与重启引导、PE 内嵌 `RT_MANIFEST`（`rsrc_windows_amd64.syso`）及设置目录索引 `sec-desktop-win-notify`；
+  - `a34929c` / `beacc2a`：修复本机接管与模拟预览被前台/跨设备路由静默拦截的问题，增加本机勿扰提醒横幅与一键关闭勿扰；
+  - `de3eae9`：非敏感接管通知默认入 Askify 通知中心（源主机 SSE 回显抑制防二次弹窗）、点击浮窗打开链接或激活来源应用、重编 PE 图标（ID 1/3）与 `WM_SETICON`、修复 Windows 托盘中英双语与 `&` 转义；
+  - `a210044`：补全 24/32/48 `altform-unplated` 图标并同步写入外部位置目录与清单版本递增（增加「刷新包与图标」按钮）、兼容空 `AppInfo` 应用（如 Orca）捕获与流水一键 `+ 允许`；
+  - `537e080`：升级为真正零 CGO WinRT `NotificationChanged` 事件回调订阅 + `O(1)` `GetNotificationByID`（平时零轮询、30s 低频对账、失败自动降级 2s 轮询）并在设置页展示「监听中 · 事件回调 / 轮询兜底」。
+- **验证证据**：
+  - 自动化测试：`go test -race -count=1 ./internal/desktop/...`、`go test ./internal/core/...`、Windows 交叉 `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./... && go build -tags production`、前端 `biome check` 与 `vitest run`（24 files / 106 tests）均通过；
+  - 线上部署：`ser8` 容器 `askify-app-1` 运行 `askify:local-537e080-141445`（`healthy`），Windows 桌面端自更新包发布为 `0.3.0-dev-537e080-141445`；
+  - 实机验收（`ser6pro`，2026-12-22）：用户实机确认更新后任务栏图标正常显示，事件回调系统通知接管工作正常。
+- **方案差异与说明**：
+  - 按实机体验迭代，非敏感接管通知调整为默认写入 Askify 通知中心与历史记录（可在设置页取消勾选切回纯本机模式），而 2FA 验证码与敏感词仍强制脱敏并绝对禁止外传；
+  - 浏览器 Web Push 点击受 Windows 平台私有激活令牌边界限制，点击后优先打开正文提取的 `http(s)://` 链接，否则切回来源应用窗口。
+- **规范**：无需更新 — 项目尚未初始化 `.fernflow/spec` 目录（且当前策略 `collaborative.updateSpec=ask`）；后续若初始化规范目录，可将 Windows Sparse Package PE 清单/图标（ID 1/3 + `altform-unplated`）与零 CGO WinRT COM 堆对象回调约束沉淀为工程规范。
+
