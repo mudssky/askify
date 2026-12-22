@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Askify · 原型 T — 可分享 Ask 投票（底特律分支统计 / 安全码 / 二维码 / 拍板模式）</title>
+<style>
+  :root, [data-theme="sepia"] {
+    --ground: #f1ece2;
+    --surface: #fdfbf6;
+    --raised: #f6f2e9;
+    --well: #ebe4d6;
+    --border: #dfd6c5;
+    --border-strong: #c9bca5;
+    --text: #262018;
+    --muted: #6f6456;
+    --accent: #1f6f54;
+    --accent-soft: rgba(31, 111, 84, 0.12);
+    --accent-fg: #fdfbf6;
+    --seal: #9a5514;
+    --seal-soft: rgba(154, 85, 20, 0.12);
+    --danger: #b42d2d;
+    --detroit-line: #1f6f54;
+    --shadow: 0 14px 36px rgba(38, 32, 24, 0.08);
+  }
+  [data-theme="sheet"] {
+    --ground: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --well: #e9eff4;
+    --border: #e1e7ec;
+    --border-strong: #c8d2dc;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-soft: rgba(27, 108, 128, 0.11);
+    --accent-fg: #ffffff;
+    --seal: #92400e;
+    --seal-soft: rgba(146, 64, 14, 0.11);
+    --danger: #c4242a;
+    --detroit-line: #1b6c80;
+    --shadow: 0 14px 36px rgba(19, 21, 24, 0.07);
+  }
+  [data-theme="darkroom"] {
+    --ground: #0e1013;
+    --surface: #15181d;
+    --raised: #1c2028;
+    --well: #090b0e;
+    --border: rgba(255,255,255,0.09);
+    --border-strong: rgba(255,255,255,0.18);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-soft: rgba(52, 211, 153, 0.15);
+    --accent-fg: #071410;
+    --seal: #f59e0b;
+    --seal-soft: rgba(245, 158, 11, 0.15);
+    --danger: #f87171;
+    --detroit-line: #34d399;
+    --shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--ground); color: var(--text); line-height: 1.55;
+    min-height: 100vh;
+  }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+  /* Prototype Control Bar */
+  .proto-bar {
+    position: sticky; top: 0; z-index: 40;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .proto-left { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .proto-title { font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--raised); border: 1px solid var(--border); gap: 2px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 5px 11px;
+    border-radius: 7px; cursor: pointer; font-weight: 500;
+  }
+  .seg button.active { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+
+  .stage { max-width: 1180px; margin: 0 auto; padding: 22px 20px 56px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* Common cards & controls */
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .sub-card {
+    background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600;
+    padding: 3px 9px; border-radius: 99px;
+  }
+  .pill-accent { background: var(--accent-soft); color: var(--accent); }
+  .pill-seal { background: var(--seal-soft); color: var(--seal); }
+  .pill-muted { background: var(--raised); border: 1px solid var(--border); color: var(--muted); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer;
+  }
+  .btn:hover { background: var(--raised); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  .btn-primary:hover { opacity: 0.92; background: var(--accent); }
+  .btn-seal { background: var(--seal); border-color: var(--seal); color: #fff; }
+  .btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+
+  /* View 1: Owner Share Config + Workbench Summary */
+  .owner-grid { display: grid; grid-template-columns: 430px 1fr; gap: 20px; align-items: start; }
+  .form-row { margin-bottom: 12px; }
+  .form-row label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+  .input, select {
+    width: 100%; height: 34px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 13px;
+  }
+  .check-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 6px 0; }
+  .share-link-box {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
+    background: var(--well); border: 1px solid var(--border-strong); font-size: 12px; margin-top: 10px;
+  }
+  .qr-wrap {
+    margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--raised); border: 1px solid var(--border);
+    display: flex; align-items: center; gap: 14px;
+  }
+  .qr-svg { width: 92px; height: 92px; background: #fff; padding: 6px; border-radius: 8px; border: 1px solid var(--border); flex-shrink: 0; }
+
+  .guard-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 11px 14px; border-radius: 10px; background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    font-size: 12.5px; margin-bottom: 16px;
+  }
+  .seal-banner {
+    padding: 13px 15px; border-radius: 11px; margin-bottom: 16px;
+    background: var(--seal-soft); border: 1.5px solid var(--seal);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .seal-stamp {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px;
+    border: 1.5px solid var(--seal); color: var(--seal); font-weight: 800; font-size: 12px;
+    letter-spacing: 0.04em; transform: rotate(-2deg);
+  }
+
+  /* Detroit Flowchart vs Editorial Bars */
+  .detroit-tree { display: flex; flex-direction: column; gap: 10px; position: relative; padding-left: 24px; }
+  .detroit-tree::before {
+    content: ""; position: absolute; left: 9px; top: 14px; bottom: 14px; width: 2px;
+    background: linear-gradient(180deg, var(--detroit-line), color-mix(in srgb, var(--detroit-line) 25%, transparent));
+  }
+  .dt-node {
+    position: relative; background: var(--raised); border: 1px solid var(--border);
+    border-radius: 11px; padding: 12px 14px; transition: all 180ms;
+  }
+  .dt-node::before {
+    content: ""; position: absolute; left: -20px; top: 50%; width: 12px; height: 12px;
+    transform: translateY(-50%) rotate(45deg); background: var(--surface); border: 2px solid var(--border-strong);
+  }
+  .dt-node.leading { border-color: var(--accent); background: color-mix(in srgb, var(--surface) 88%, var(--accent)); }
+  .dt-node.leading::before { background: var(--accent); border-color: var(--accent); }
+  .dt-node.mine { box-shadow: 0 0 0 2px var(--accent-soft); }
+  .dt-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .dt-pct { font-size: 18px; font-weight: 800; color: var(--accent); }
+  .dt-bar-track { height: 7px; border-radius: 99px; background: var(--well); overflow: hidden; }
+  .dt-bar-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+  /* Editorial Bars Style */
+  .ed-list { display: flex; flex-direction: column; gap: 10px; }
+  .ed-row {
+    position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); padding: 12px 14px;
+  }
+  .ed-bg {
+    position: absolute; inset: 0 auto 0 0; background: var(--accent-soft);
+    transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none;
+  }
+  .ed-content { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+  /* Comments feed */
+  .comment-item {
+    padding: 9px 11px; border-radius: 8px; background: var(--raised); border: 1px solid var(--border);
+    font-size: 12.5px; margin-top: 8px;
+  }
+
+  /* View 2: Guest Public Voting Page */
+  .guest-shell { max-width: 760px; margin: 0 auto; }
+  .gate-card { max-width: 420px; margin: 36px auto; text-align: center; }
+  .opt-vote-btn {
+    width: 100%; text-align: left; padding: 14px 16px; border-radius: 12px;
+    border: 1.5px solid var(--border); background: var(--raised); color: var(--text);
+    cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    margin-bottom: 10px; transition: all 140ms;
+  }
+  .opt-vote-btn:hover { border-color: var(--accent); }
+  .opt-vote-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+  /* View 3: Mobile Leader Sign-off Simulator */
+  .phone-wrap { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .phone-frame {
+    width: 390px; max-width: 100%; border-radius: 30px; border: 6px solid var(--border-strong);
+    background: var(--ground); overflow: hidden; box-shadow: var(--shadow);
+  }
+  .phone-notch {
+    height: 28px; background: var(--surface); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
+    font-size: 11px; color: var(--muted);
+  }
+  .phone-body { padding: 16px; }
+  .praise-toast {
+    margin-top: 12px; padding: 11px 13px; border-radius: 10px;
+    background: var(--accent-soft); border: 1px solid var(--accent);
+    font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  @media (max-width: 900px) {
+    .owner-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="proto-bar">
+  <div class="proto-left">
+    <span class="proto-title">
+      <span class="pill pill-accent mono">原型 T</span>
+      <span>可分享 Ask 投票 &amp; 访问安全治理</span>
+    </span>
+    <div class="seg" id="view-tabs">
+      <button class="active" data-view="v-owner">① 所有者工作台 &amp; 分享弹窗</button>
+      <button data-view="v-guest">② 访客公开投票页 (/s/k9x2m)</button>
+      <button data-view="v-leader">③ 手机扫码拍板模式 (Sign-off)</button>
+    </div>
+  </div>
+  <div class="proto-left">
+    <div class="seg" id="reveal-style-tabs" title="对比两种底特律投票统计风格">
+      <button class="active" data-rstyle="detroit">风格 A · 底特律分支树</button>
+      <button data-rstyle="editorial">风格 B · 杂志进度条</button>
+    </div>
+    <div class="seg" id="theme-tabs">
+      <button class="active" data-theme-set="sepia">暖纸</button>
+      <button data-theme-set="sheet">浅纸</button>
+      <button data-theme-set="darkroom">暗房</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage">
+  <!-- VIEW 1: Owner Share Modal + Main Workbench Summary -->
+  <section class="view active" id="v-owner">
+    <div class="owner-grid">
+      <!-- Left: Create & Manage Share Link -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <strong style="font-size:15.5px;">分享这条 Ask 征集意见</strong>
+          <span class="pill pill-accent mono" id="global-mode-pill">局域网宽松模式</span>
+        </div>
+
+        <div class="form-row">
+          <label>分享模式</label>
+          <div class="seg" style="width:100%;" id="share-mode-seg">
+            <button class="active" data-smode="vote" style="flex:1;">普通征集投票</button>
+            <button data-smode="signoff" style="flex:1;">拍板模式（Sign-off）</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>全局部署安全模式（设置页可切）</label>
+          <select id="cfg-global-mode">
+            <option value="lan">局域网 / Tailscale 模式（默认免口令）</option>
+            <option value="public">公网安全模式（严格隔离管理 API + IP 限流）</option>
+          </select>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-row">
+            <label>单链接安全码（留空免密）</label>
+            <input class="input mono" id="cfg-passcode" value="2026" placeholder="4-8 位安全码" />
+          </div>
+          <div class="form-row">
+            <label>最大访问次数</label>
+            <select id="cfg-max-visits">
+              <option value="1">1 次（阅后即焚）</option>
+              <option value="5">5 次</option>
+              <option value="10" selected>10 次</option>
+              <option value="50">50 次</option>
+              <option value="0">不限</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-row">
+            <label>有效期（TTL）</label>
+            <select id="cfg-ttl">
+              <option value="1h">1 小时</option>
+              <option value="24h" selected>24 小时</option>
+              <option value="7d">7 天</option>
+              <option value="forever">永久有效</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>重复投票策略</label>
+            <select id="cfg-revote">
+              <option value="overwrite" selected>允许改票覆盖（推荐）</option>
+              <option value="lock">严格单次锁定</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="check-row">
+          <span>投票后再揭晓百分比（防羊群效应）</span>
+          <input type="checkbox" id="cfg-blind" checked />
+        </div>
+        <div class="check-row">
+          <span>拍板后触发夸夸师联动卡片（默认静音）</span>
+          <input type="checkbox" id="cfg-praise" checked />
+        </div>
+
+        <div class="share-link-box mono">
+          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="share-url-txt">https://askify.example.com/s/k9x2m</span>
+          <button class="btn" style="height:26px;padding:0 10px;font-size:11.5px;" id="copy-link-btn">复制</button>
+        </div>
+
+        <div class="qr-wrap">
+          <svg class="qr-svg" viewBox="0 0 21 21" aria-label="Local SVG QR Code">
+            <rect width="21" height="21" fill="#ffffff"/>
+            <g fill="#131518">
+              <path d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3z"/>
+              <path d="M13 1h7v7h-7zM14 2v5h5V2zM15 3h3v3h-3z"/>
+              <path d="M1 13h7v7H1zM2 14v5h5v-5zM3 15h3v3H3z"/>
+              <rect x="9" y="2" width="1" height="2"/><rect x="11" y="1" width="1" height="3"/>
+              <rect x="9" y="6" width="3" height="1"/><rect x="2" y="9" width="2" height="1"/>
+              <rect x="6" y="9" width="4" height="2"/><rect x="12" y="9" width="2" height="2"/>
+              <rect x="16" y="9" width="3" height="1"/><rect x="10" y="12" width="3" height="2"/>
+              <rect x="14" y="12" width="2" height="3"/><rect x="18" y="12" width="2" height="2"/>
+              <rect x="9" y="16" width="2" height="4"/><rect x="13" y="16" width="3" height="1"/>
+              <rect x="17" y="16" width="3" height="4"/><rect x="12" y="18" width="4" height="2"/>
+            </g>
+          </svg>
+          <div style="font-size:12.5px;">
+            <strong style="display:block;margin-bottom:3px;">本地零外链二维码</strong>
+            <div style="color:var(--muted);margin-bottom:6px;" class="mono" id="qr-meta">已访问 4 / 10 次 · 安全码 2026</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn" style="height:26px;font-size:11.5px;padding:0 9px;" id="jump-guest-btn">模拟访客打开 ↗</button>
+              <button class="btn btn-danger" style="height:26px;font-size:11.5px;padding:0 9px;" id="revoke-btn">一键吊销</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Owner Main Workbench Card with Isolated Vote Summary -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;">
+          <div>
+            <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+              <span class="pill pill-accent mono">ask-20261222-005</span>
+              <span class="pill pill-muted">等待你本人回复 Agent</span>
+            </div>
+            <h2 style="font-size:19px;">Askify 官网首屏视觉方案选型（S1 / S2 / S3）</h2>
+          </div>
+          <span class="mono" style="font-size:12px;color:var(--muted);" id="owner-total-votes">共 12 票 · 4 人留言</span>
+        </div>
+
+        <!-- Hard Isolation Guarantee Banner -->
+        <div class="guard-banner">
+          <span>🛡️ <strong>决策隔离保护</strong>：下方访客投票仅写入独立 <code class="mono">share_votes</code> 表，<strong>绝不自动回复或唤醒 Agent</strong>，最终仍由你本人拍板。</span>
+          <span class="mono" style="color:var(--accent);font-weight:700;">只供参考</span>
+        </div>
+
+        <!-- Leader Sign-off Seal (shown once signed in View 3) -->
+        <div class="seal-banner" id="owner-seal-banner" style="display:none;">
+          <div>
+            <div style="font-size:13.5px;font-weight:700;color:var(--seal);margin-bottom:2px;" id="owner-seal-title"></div>
+            <div style="font-size:12.5px;color:var(--muted);" id="owner-seal-note"></div>
+          </div>
+          <span class="seal-stamp mono">APPROVED · 最终拍板</span>
+        </div>
+
+        <!-- Live Voting Breakdown (Detroit Tree or Editorial Bars) -->
+        <div id="owner-results"></div>
+
+        <!-- Guest Suggestions -->
+        <div style="margin-top:16px;">
+          <div class="mono" style="font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px;">访客文字建议</div>
+          <div id="owner-comments"></div>
+        </div>
+
+        <!-- Owner's REAL Final Decision to Agent -->
+        <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+          <span style="font-size:12.5px;color:var(--muted);" id="agent-reply-state">Agent 正在终端阻塞等待你本人的最终回执…</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" id="adopt-top-btn">按最高票回复 Agent</button>
+            <button class="btn btn-primary" id="owner-final-btn">我本人确认并唤醒 Agent ✓</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: Guest Public Voting Page (/s/k9x2m) -->
+  <section class="view" id="v-guest">
+    <div class="guest-shell">
+      <!-- Passcode Gate -->
+      <div class="card gate-card" id="guest-gate">
+        <span class="pill pill-accent mono" style="margin-bottom:12px;">受安全码保护的只读分享页</span>
+        <h2 style="font-size:20px;margin-bottom:6px;">输入安全码查看方案并投票</h2>
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:16px;">该链接仅授权访问单条 Ask 审阅页，无法访问工作台其他内容。（演示安全码：<strong class="mono" id="gate-hint-code">2026</strong>）</p>
+        <div style="display:flex;gap:8px;">
+          <input class="input mono" id="gate-input" placeholder="输入安全码（如 2026）" value="2026" />
+          <button class="btn btn-primary" id="gate-unlock-btn">进入</button>
+        </div>
+        <div id="gate-err" style="font-size:12px;color:var(--danger);margin-top:8px;min-height:18px;"></div>
+      </div>
+
+      <!-- Revoked State -->
+      <div class="card gate-card" id="guest-revoked" style="display:none;">
+        <h2 style="font-size:20px;margin-bottom:8px;">此分享链接已失效或被所有者吊销</h2>
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px;">如需继续参与投票，请联系分享者重新生成或续期链接。</p>
+        <button class="btn" id="unrevoke-btn">（演示用）恢复链接有效</button>
+      </div>
+
+      <!-- Unlocked Public Voting View -->
+      <div class="card" id="guest-main" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill pill-accent mono">Askify · 公开投票</span>
+            <span class="mono" style="font-size:12px;color:var(--muted);" id="guest-visit-chip">剩余访问 6 次</span>
+          </div>
+          <span class="mono" style="font-size:11.5px;color:var(--muted);" id="guest-fp-chip">防重保护：签名 Cookie + 加盐指纹 Hash</span>
+        </div>
+
+        <h1 style="font-size:22px;margin-bottom:6px;">Askify 官网首屏视觉方案选型（S1 / S2 / S3）</h1>
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:18px;">请选出你最喜欢的一套方案，投票后立即揭晓《底特律：变人》式全员分支选择比例！</p>
+
+        <!-- Vote Options -->
+        <div id="guest-vote-form">
+          <div id="guest-options"></div>
+          <div style="display:grid;grid-template-columns:160px 1fr;gap:10px;margin:12px 0;">
+            <input class="input" id="guest-name" placeholder="你的称呼（可选，默认匿名）" value="林同学" />
+            <input class="input" id="guest-note" placeholder="补充一句建议（可选）" value="暖纸首屏很有辨识度，互动剧场很加分！" />
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:var(--muted);" id="guest-policy-hint">已开启「投票后揭晓比例」· 支持改票覆盖</span>
+            <button class="btn btn-primary" id="guest-submit-btn">提交我的选择并揭晓比例 →</button>
+          </div>
+        </div>
+
+        <!-- Detroit Reveal Stage -->
+        <div id="guest-reveal" style="margin-top:20px;display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <div>
+              <strong style="font-size:16px;" id="guest-reveal-headline">你与 62% 的参与者做出了相同选择</strong>
+              <div class="mono" style="font-size:12px;color:var(--muted);" id="guest-reveal-sub">分支统计实时更新 · 你的投票已同步到所有者工作台</div>
+            </div>
+            <button class="btn" id="guest-revote-btn" style="height:30px;font-size:12px;">修改我的选择</button>
+          </div>
+          <div id="guest-results"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: Mobile Leader Sign-off Mode -->
+  <section class="view" id="v-leader">
+    <div class="phone-wrap">
+      <div class="phone-frame">
+        <div class="phone-notch mono">
+          <span>09:41</span>
+          <span>askify · 拍板模式</span>
+          <span>5G 100%</span>
+        </div>
+        <div class="phone-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span class="pill pill-seal mono">最终拍板 · Sign-off</span>
+            <span class="mono" style="font-size:11px;color:var(--muted);">安全码已验 · 限 3 次</span>
+          </div>
+          <h2 style="font-size:17px;line-height:1.35;margin-bottom:6px;">官网首屏视觉方案最终拍板</h2>
+          <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">当前同事投票参考：<strong>S1 暖纸编辑部</strong> 领先（58%）。请选择最终采纳方案并盖章：</p>
+
+          <div id="leader-options"></div>
+
+          <div class="form-row" style="margin-top:10px;">
+            <label>拍板人 / 简短批示（可选）</label>
+            <input class="input" id="leader-note" value="就定 S1 暖纸方案，本周先把官网上线！" />
+          </div>
+
+          <button class="btn btn-seal" id="leader-sign-btn" style="width:100%;height:42px;font-size:14px;">确认拍板并盖章 ✓</button>
+
+          <div id="leader-signed-box" style="display:none;margin-top:14px;">
+            <div class="seal-banner" style="margin-bottom:0;">
+              <div>
+                <strong style="color:var(--seal);font-size:13px;" id="leader-signed-choice"></strong>
+                <div style="font-size:12px;color:var(--muted);" id="leader-signed-msg"></div>
+              </div>
+              <span class="seal-stamp mono">APPROVED</span>
+            </div>
+
+            <div class="praise-toast" id="leader-praise-box">
+              <span>🎉 <strong>夸夸师联动（可选）</strong>：拍板干净利落，团队立刻全速推进！</span>
+              <button class="btn" style="height:26px;padding:0 8px;font-size:11px;" id="mute-praise-btn">🔇 已静音</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:380px;">
+        <span class="pill pill-seal mono" style="margin-bottom:10px;">拍板模式（Sign-off）设计要点</span>
+        <h3 style="font-size:16px;margin-bottom:8px;">专为微信 / 手机浏览器扫码 10 秒拍板优化</h3>
+        <ul style="font-size:13.5px;color:var(--muted);padding-left:18px;display:flex;flex-direction:column;gap:8px;">
+          <li><strong>高权限独立签章</strong>：拍板结果会同步到「视角 ① 所有者主工作台」顶部以独立签章卡片呈现，不淹没在普通票数里；</li>
+          <li><strong>默认安全护栏</strong>：推荐勾选安全码 + 访问次数上限（如 3 次）+ 手机二维码；</li>
+          <li><strong>克制夸夸师联动</strong>：默认静音，不突兀外放声音，尊重办公室场合；</li>
+          <li><strong>依然不自动代回复 Agent</strong>：拍板后由你在工作台一键确认再唤醒终端 Agent。</li>
+        </ul>
+        <button class="btn btn-primary" style="margin-top:14px;width:100%;" id="back-to-owner-btn">切回视角 ① 查看同步后的签章 →</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const state = {
+    revealStyle: 'detroit', // 'detroit' | 'editorial'
+    revoked: false,
+    unlocked: false,
+    visits: 4,
+    myVoteKey: null,
+    leaderChoice: 's1',
+    leaderSigned: null,
+    options: [
+      { key: 's1', label: '方案 S1 · 暖纸编辑部（居中大留白 + 三合一互动剧场）', votes: 7 },
+      { key: 's2', label: '方案 S2 · 首屏即玩虚拟桌面（5:7 分屏 + 托盘动效）', votes: 3 },
+      { key: 's3', label: '方案 S3 · 瑞士极净图录（1px 网格 + 编号流）', votes: 2 },
+    ],
+    comments: [
+      { who: '陈设计', choice: 'S1', text: '暖纸首屏太有记忆点了，在一堆黑紫 AI 网站里一眼就能记住。' },
+      { who: '匿名同事', choice: 'S2', text: 'S2 右侧虚拟桌面很直观，可以把托盘动效也融入 S1。' },
+      { who: '阿哲', choice: 'S1', text: '三合一互动剧场很稳，手机上排版也会比左右分屏舒服。' },
+    ],
+  };
+
+  function totalVotes() {
+    return state.options.reduce((sum, o) => sum + o.votes, 0);
+  }
+
+  function renderBreakdown(containerEl, highlightKey) {
+    const total = Math.max(1, totalVotes());
+    const maxV = Math.max(...state.options.map(o => o.votes));
+    if (state.revealStyle === 'detroit') {
+      containerEl.innerHTML = `<div class="detroit-tree">${state.options.map((o, idx) => {
+        const pct = Math.round((o.votes / total) * 100);
+        const leading = o.votes === maxV && o.votes > 0;
+        const mine = highlightKey === o.key;
+        return `
+          <div class="dt-node ${leading ? 'leading' : ''} ${mine ? 'mine' : ''}">
+            <div class="dt-top">
+              <div>
+                <span class="mono" style="font-size:11px;color:var(--muted);">BRANCH 0${idx + 1}</span>
+                <div style="font-weight:600;font-size:13.5px;">${o.label} ${mine ? '<span class="pill pill-accent" style="margin-left:6px;">你的选择</span>' : ''}</div>
+              </div>
+              <div style="text-align:right;white-space:nowrap;">
+                <span class="dt-pct mono">${pct}%</span>
+                <div class="mono" style="font-size:11px;color:var(--muted);">${o.votes} 票</div>
+              </div>
+            </div>
+            <div class="dt-bar-track"><div class="dt-bar-fill" style="width:${pct}%"></div></div>
+          </div>`;
+      }).join('')}</div>`;
+    } else {
+      containerEl.innerHTML = `<div class="ed-list">${state.options.map(o => {
+        const pct = Math.round((o.votes / total) * 100);
+        const mine = highlightKey === o.key;
+        return `
+          <div class="ed-row">
+            <div class="ed-bg" style="width:${pct}%"></div>
+            <div class="ed-content">
+              <div style="font-size:13.5px;font-weight:${mine ? 700 : 500};">${o.label} ${mine ? '<span class="pill pill-accent" style="margin-left:6px;">你的选择</span>' : ''}</div>
+              <div class="mono" style="white-space:nowrap;"><strong>${pct}%</strong> <span style="color:var(--muted);font-size:12px;">(${o.votes}票)</span></div>
+            </div>
+          </div>`;
+      }).join('')}</div>`;
+    }
+  }
+
+  function renderAll() {
+    const total = totalVotes();
+    document.getElementById('owner-total-votes').textContent = `共 ${total} 票 · ${state.comments.length} 条建议`;
+    renderBreakdown(document.getElementById('owner-results'), state.myVoteKey);
+
+    document.getElementById('owner-comments').innerHTML = state.comments.map(c => `
+      <div class="comment-item">
+        <div style="display:flex;justify-content:space-between;margin-bottom:2px;">
+          <strong>${c.who}</strong>
+          <span class="pill pill-muted mono">投给 ${c.choice}</span>
+        </div>
+        <div style="color:var(--muted);">${c.text}</div>
+      </div>`).join('');
+
+    // Owner sign-off banner
+    const sb = document.getElementById('owner-seal-banner');
+    if (state.leaderSigned) {
+      sb.style.display = 'flex';
+      document.getElementById('owner-seal-title').textContent = `最终拍板：${state.leaderSigned.label}`;
+      document.getElementById('owner-seal-note').textContent = `批示：${state.leaderSigned.note}`;
+    } else {
+      sb.style.display = 'none';
+    }
+
+    // QR meta & passcode hint
+    const code = document.getElementById('cfg-passcode').value.trim();
+    const maxV = Number(document.getElementById('cfg-max-visits').value);
+    document.getElementById('qr-meta').textContent =
+      `已访问 ${state.visits} / ${maxV === 0 ? '不限' : maxV + ' 次'} · ${code ? '安全码 ' + code : '免安全码'}${state.revoked ? ' · 已吊销' : ''}`;
+    document.getElementById('gate-hint-code').textContent = code || '(无需安全码)';
+    document.getElementById('guest-visit-chip').textContent = maxV === 0 ? '不限访问次数' : `剩余访问 ${Math.max(0, maxV - state.visits)} 次`;
+
+    // Guest gate visibility
+    if (state.revoked) {
+      document.getElementById('guest-revoked').style.display = 'block';
+      document.getElementById('guest-gate').style.display = 'none';
+      document.getElementById('guest-main').style.display = 'none';
+    } else if (code && !state.unlocked) {
+      document.getElementById('guest-revoked').style.display = 'none';
+      document.getElementById('guest-gate').style.display = 'block';
+      document.getElementById('guest-main').style.display = 'none';
+    } else {
+      document.getElementById('guest-revoked').style.display = 'none';
+      document.getElementById('guest-gate').style.display = 'none';
+      document.getElementById('guest-main').style.display = 'block';
+    }
+
+    // Guest options
+    const locked = state.myVoteKey && document.getElementById('cfg-revote').value === 'lock';
+    document.getElementById('guest-options').innerHTML = state.options.map(o => `
+      <button type="button" class="opt-vote-btn ${state.myVoteKey === o.key ? 'selected' : ''}" data-gopt="${o.key}" ${locked ? 'disabled style="opacity:0.65;cursor:not-allowed;"' : ''}>
+        <span style="font-size:13.5px;font-weight:600;">${o.label}</span>
+        <span class="mono" style="font-size:12px;color:var(--accent);">${state.myVoteKey === o.key ? '已选中 ✓' : '选它'}</span>
+      </button>`).join('');
+    document.querySelectorAll('[data-gopt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (locked) return;
+        state.pendingPick = btn.dataset.gopt;
+        document.querySelectorAll('[data-gopt]').forEach(b => b.classList.toggle('selected', b === btn));
+      });
+    });
+
+    const blind = document.getElementById('cfg-blind').checked;
+    const revoteMode = document.getElementById('cfg-revote').value;
+    document.getElementById('guest-policy-hint').textContent =
+      `${blind ? '已开启「投票后揭晓比例」' : '比例始终可见'} · ${revoteMode === 'overwrite' ? '支持改票覆盖' : '单次提交即锁定'}`;
+
+    const revealEl = document.getElementById('guest-reveal');
+    if (state.myVoteKey || !blind) {
+      revealEl.style.display = 'block';
+      if (state.myVoteKey) {
+        const chosen = state.options.find(o => o.key === state.myVoteKey);
+        const pct = Math.round((chosen.votes / Math.max(1, total)) * 100);
+        document.getElementById('guest-reveal-headline').textContent = `你与 ${pct}% 的参与者选择了同一分支`;
+        document.getElementById('guest-revote-btn').style.display = revoteMode === 'overwrite' ? 'inline-flex' : 'none';
+      } else {
+        document.getElementById('guest-reveal-headline').textContent = '实时分支选择统计（始终可见模式）';
+        document.getElementById('guest-revote-btn').style.display = 'none';
+      }
+      renderBreakdown(document.getElementById('guest-results'), state.myVoteKey);
+    } else {
+      revealEl.style.display = 'none';
+    }
+
+    // Leader mobile options
+    document.getElementById('leader-options').innerHTML = state.options.map(o => `
+      <button type="button" class="opt-vote-btn ${state.leaderChoice === o.key ? 'selected' : ''}" data-lopt="${o.key}" style="padding:10px 12px;margin-bottom:8px;">
+        <span style="font-size:12.5px;font-weight:600;">${o.label}</span>
+      </button>`).join('');
+    document.querySelectorAll('[data-lopt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.leaderChoice = btn.dataset.lopt;
+        renderAll();
+      });
+    });
+    document.getElementById('leader-praise-box').style.display = document.getElementById('cfg-praise').checked ? 'flex' : 'none';
+  }
+
+  // Navigation & Theme & Reveal Style
+  function switchView(id) {
+    document.querySelectorAll('#view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === id));
+  }
+  document.querySelectorAll('#view-tabs button').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+  document.querySelectorAll('#theme-tabs button').forEach(b => b.addEventListener('click', () => {
+    document.documentElement.setAttribute('data-theme', b.dataset.themeSet);
+    document.querySelectorAll('#theme-tabs button').forEach(x => x.classList.toggle('active', x === b));
+  }));
+  document.querySelectorAll('#reveal-style-tabs button').forEach(b => b.addEventListener('click', () => {
+    state.revealStyle = b.dataset.rstyle;
+    document.querySelectorAll('#reveal-style-tabs button').forEach(x => x.classList.toggle('active', x === b));
+    renderAll();
+  }));
+
+  // Owner controls
+  document.querySelectorAll('#share-mode-seg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#share-mode-seg button').forEach(x => x.classList.toggle('active', x === b));
+    if (b.dataset.smode === 'signoff') {
+      document.getElementById('cfg-max-visits').value = '5';
+      document.getElementById('share-url-txt').textContent = 'https://askify.example.com/s/sign-7p4q';
+    } else {
+      document.getElementById('cfg-max-visits').value = '10';
+      document.getElementById('share-url-txt').textContent = 'https://askify.example.com/s/k9x2m';
+    }
+    renderAll();
+  }));
+  document.getElementById('cfg-global-mode').addEventListener('change', (e) => {
+    document.getElementById('global-mode-pill').textContent = e.target.value === 'public' ? '公网严格安全模式' : '局域网宽松模式';
+  });
+  ['cfg-passcode', 'cfg-max-visits', 'cfg-revote', 'cfg-blind', 'cfg-praise'].forEach(id => {
+    document.getElementById(id).addEventListener('change', renderAll);
+    document.getElementById(id).addEventListener('input', renderAll);
+  });
+  document.getElementById('copy-link-btn').addEventListener('click', (e) => {
+    navigator.clipboard?.writeText(document.getElementById('share-url-txt').textContent).catch(() => {});
+    e.target.textContent = '已复制 ✓';
+    setTimeout(() => e.target.textContent = '复制', 1300);
+  });
+  document.getElementById('jump-guest-btn').addEventListener('click', () => switchView('v-guest'));
+  document.getElementById('revoke-btn').addEventListener('click', () => { state.revoked = !state.revoked; renderAll(); });
+  document.getElementById('unrevoke-btn').addEventListener('click', () => { state.revoked = false; renderAll(); });
+
+  // Owner real reply to Agent
+  document.getElementById('adopt-top-btn').addEventListener('click', () => {
+    const top = [...state.options].sort((a, b) => b.votes - a.votes)[0];
+    document.getElementById('agent-reply-state').textContent = `✓ 你本人已采纳最高票「${top.key.toUpperCase()}」并唤醒 Agent 继续执行！`;
+  });
+  document.getElementById('owner-final-btn').addEventListener('click', () => {
+    document.getElementById('agent-reply-state').textContent = '✓ 你本人已提交最终回执，后台 Agent 已收到 JSON 并恢复执行！';
+  });
+
+  // Guest unlock & vote
+  document.getElementById('gate-unlock-btn').addEventListener('click', () => {
+    const want = document.getElementById('cfg-passcode').value.trim();
+    const got = document.getElementById('gate-input').value.trim();
+    if (got !== want) {
+      document.getElementById('gate-err').textContent = '安全码不正确，请重试（防爆破限流保护中）';
+      return;
+    }
+    document.getElementById('gate-err').textContent = '';
+    state.unlocked = true;
+    state.visits += 1;
+    renderAll();
+  });
+  document.getElementById('guest-submit-btn').addEventListener('click', () => {
+    const pick = state.pendingPick || 's1';
+    if (state.myVoteKey && document.getElementById('cfg-revote').value === 'lock') return;
+    if (state.myVoteKey) {
+      const prev = state.options.find(o => o.key === state.myVoteKey);
+      if (prev && prev.votes > 0) prev.votes -= 1;
+    }
+    const next = state.options.find(o => o.key === pick);
+    if (next) next.votes += 1;
+    state.myVoteKey = pick;
+    const note = document.getElementById('guest-note').value.trim();
+    const who = document.getElementById('guest-name').value.trim() || '匿名访客';
+    if (note) {
+      state.comments.unshift({ who, choice: pick.toUpperCase(), text: note });
+      document.getElementById('guest-note').value = '';
+    }
+    renderAll();
+  });
+  document.getElementById('guest-revote-btn').addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // Leader sign-off
+  document.getElementById('leader-sign-btn').addEventListener('click', () => {
+    const chosen = state.options.find(o => o.key === state.leaderChoice) || state.options[0];
+    const note = document.getElementById('leader-note').value.trim() || '同意推进';
+    state.leaderSigned = { key: chosen.key, label: chosen.label, note };
+    document.getElementById('leader-signed-box').style.display = 'block';
+    document.getElementById('leader-signed-choice').textContent = `已拍板：${chosen.label}`;
+    document.getElementById('leader-signed-msg').textContent = `批示：${note}`;
+    renderAll();
+  });
+  let muted = true;
+  document.getElementById('mute-praise-btn').addEventListener('click', (e) => {
+    muted = !muted;
+    e.target.textContent = muted ? '🔇 已静音' : '🔊 已开启';
+  });
+  document.getElementById('back-to-owner-btn').addEventListener('click', () => switchView('v-owner'));
+
+  renderAll();
+</script>
+</body>
+</html>

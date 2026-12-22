@@ -9,9 +9,15 @@
 
 ## 2. 分期概览
 
-- **Phase 1**：`auth_mode=multi-user` 开关、OIDC / ForwardAuth + 个人 PAT、队列按 `owner_user_id` 隔离、基于 `core.Repository` 的 PostgreSQL 实现；
-- **Phase 2**：审阅转交（`--reviewer`）、项目可见性、受权限保护的团队共享链接；
-- **Phase 3**：脱敏后的组织级 HITL 决策漏斗、多模型胜出率与 Spec 效能洞察导出。
+- **Phase 1（用户模式与个人默认模式自然共存）**：
+  - `auth_mode=multi-user` 开关，支持导入用户列表与按需配置 **钉钉 / 企微 / 飞书 / OIDC / ForwardAuth** 登录 + 个人 PAT；
+  - **桌面端自动适配（默认单人零登录）**：桌面端本机模式始终零登录；连接远端服时通过 `GET /api/health` 探测 `auth_mode`，仅当远端开启 `multi-user` 时向导切换为「系统浏览器授权（钉钉/OIDC → 回调桌面本地回环网关 `/_desktop/auth/callback` 签发设备令牌）或粘贴个人 PAT」，桌面壳零第三方登录 SDK 膨胀，且多设备互斥弹窗与 SSE 自动按 `user_id` 隔离；
+  - **单人体验与多用户自然共存**：每条 Ask 绑定定向归属与可见对象（`owner_user_id` + 可选 `reviewer_user_ids` / `visible_user_ids`），日常个人提问默认仅本人可见、他人看不到，无需维护两套割裂模式；
+  - 基于 `core.Repository` 按需切换 PostgreSQL 后端。
+- **Phase 2（定向选人拍板与受控共享）**：
+  - 审阅转交（`--reviewer`）与「指定某人拍板」（直接从已配置的用户列表点选指定人，权限级隔离确保他人打不开，无需在匿名模式下靠设备指纹硬凑鉴权）；
+  - 项目可见性与受身份保护的共享链接。
+- **Phase 3**：脱敏后的交互漏斗、多模型胜出率与 Spec 效能洞察导出。
 
 ## 3. Status
 

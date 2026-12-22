@@ -34,8 +34,8 @@
 - **全屏沉浸模式增强：全屏内无缝切方案与防遮挡 HUD（`12-22-fullscreen-immersive-switching-and-hud` · P1）**：支持在真全屏（含原生 Fullscreen API）内直接切换同组其他方案/原型而不中断沉浸，并重构易遮挡右上角按钮的悬浮控制条（默认换位/收起展开 + 可拖拽避让）；
 - **外部入口与通知**：Webhook / Windows 系统通知接管，以及基于 Orca `worker-panel` 的侧边栏轻插件接入；
 - **DSH 生态接入与模块复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）**：沉淀轻量 SDK/CLI、统一事件总线与可嵌入路由三类无 UI 耦合原语，支撑 DSH 以薄插件完成通知/Ask 桥接、多方案赛马对比评审、独立面板聚合与跨端桌宠联动；
-- **可分享 Ask 投票与访问安全治理（`12-21-shareable-ask-voting-and-access-control`）**：支持把 Ask / 对比方案一键生成分享链接与二维码，呈现《底特律：变人》式分支百分比统计（不篡改本人对 Agent 的真实回复），配套局域网/公网安全模式、安全码、单链接访问次数上限、分层防重复投票与领导拍板模式；
-- **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染及 GitHub Catalog 社区收录，后续可与领导拍板模式和 DSH 桌宠联动；
+- **可分享 Ask 投票与访问安全治理（`12-21-shareable-ask-voting-and-access-control`）**：支持把 Ask / 对比方案一键生成分享链接与二维码，呈现《底特律：变人》式分支百分比统计（不篡改本人对 Agent 的真实回复），配套局域网/公网安全模式、安全码、单链接访问次数上限、分层防重复投票与拍板模式（Sign-off）；
+- **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染及 GitHub Catalog 社区收录，后续可与拍板模式和 DSH 桌宠联动；
 - **全产品微动效体系统一打磨（`12-22-product-wide-motion-polish` · 发布前打磨）**：待核心功能与生态进一步完善后，统一梳理模态框、抽屉、下拉菜单与状态反馈的微动效曲线与 `reduced-motion` 降级策略；
 - **开源仓库工程基建与自动化发布（`12-22-oss-engineering-readiness`）**：先行补齐社区合规文档（`CONTRIBUTING.md` / `SECURITY.md` / `CHANGELOG.md` / Issue 与 PR 模板）、统一 CLI/桌面端版本注入、CI 桌面构建门禁、GitHub Release 跨平台自动发布流水线、Docker Compose 示例与离线快速体验脚本，并对齐中英文 README；
 - **接入体验、MCP 可控与零成本分发（新增三项协作任务）**：

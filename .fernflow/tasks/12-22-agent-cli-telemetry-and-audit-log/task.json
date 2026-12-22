@@ -1,0 +1,36 @@
+{
+  "id": "agent-cli-telemetry-and-audit-log",
+  "name": "agent-cli-telemetry-and-audit-log",
+  "title": "Agent CLI/MCP 使用遥测与敏感操作审计日志（远期）",
+  "description": "优先落地本地可关闭、零正文采集的 Agent CLI/MCP 调用遥测以优化参数与引导；远期面向企业级补齐桌面/Web 敏感操作（Token 轮换、让渡选择权拍板、分享吊销、删除等）审计日志",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "cmd/askify/main.go",
+    "internal/server/mcp.go",
+    "internal/core/sqlite_repo.go"
+  ],
+  "notes": "放到远期路线图：优先做 Agent 侧 CLI/MCP 遥测用于产品迭代优化，人类端仅对敏感操作做企业级审计留痕",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v1-0-team-collab"
+    }
+  }
+}
