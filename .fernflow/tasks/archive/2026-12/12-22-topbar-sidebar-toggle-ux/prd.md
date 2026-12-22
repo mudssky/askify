@@ -107,10 +107,11 @@
 - [x] 消除侧栏切换过程中顶栏按钮的横向位移（2A 固定徽标 + 固定 `26×26px` 按钮）
 - [x] 移除 `hidden` 态突兀的「侧栏」文字，落地 `SidebarStateIcon.tsx`（1C + `rail` 3 微点 + `reduced-motion` 降级）、动态 Tooltip 与 `Ctrl/Cmd+B` 快捷键
 - [x] 落地 `formatCount.ts` / `formatCount.test.ts`，统一侧栏与顶栏队列计数缩略与 hover 完整数字，并升级 `TaskRefBadge.tsx` 为不裁切的居中 Portal 弹窗
-- [ ] 发布最新 WebUI / 桌面端并在真机（Windows / macOS 无边框）验收连点、快捷键与弹窗手感
+- [x] 发布最新 WebUI / 桌面端并在真机（Windows / macOS 无边框）验收连点、快捷键与弹窗手感
 
 ---
 
 ## Status
 
-- 当前阶段：`in_progress`（前端代码与单测 `tsc + vitest 20/20 (88 tests) + pnpm build` 已全绿，待合并部署后真机验收归档）。
+- 当前阶段：`completed`（所有实现、单测 `AppTopBar.test.ts` / `formatCount.test.ts` 均已合入上线，用户已确认真机验收通过并授权归档）。
+- 规范：无需更新 — 项目尚未初始化 `.fernflow/spec` 目录。
