@@ -30,6 +30,8 @@ description: >-
    - 仅需单向后台进度提醒/告警（不需要用户回复）时，才按需使用 `askify notify`（支持 `--dedupe-key` 折叠去重）或 MCP 工具 `askify_notify`。
 4. **正在推进明确任务或 Issue 时顺手绑定上下文**：
    - 调用 `askify ask` 或 `askify artifact push` 时优先附带 `--task <任务ID>`（内置 `tsk-*` 会自动反查工作区与标题）或 `--issue <owner/repo#N|URL>`（亦可用环境变量 `ASKIFY_TASK` / `FERNFLOW_TASK` 兜底），让审阅记录与产物自动汇总进任务时间线。
-5. **收到回执 JSON 后**：
+5. **对外发投票或请人拍板（产品 / 负责人 / 客户）**：
+   - 先运行 `askify guide share` 获取分享命令与受众风格卡；面对非技术决策人默认采用 `eli5` 大白话风格改写标题与选项（禁绝技术黑话），再通过 `askify ask --share vote|signoff` 或 `askify share create` 输出免密直达链接与可选提取码。
+6. **收到回执 JSON 后**：
    - 若 `decision == "discuss"`（用户点了「回到对话聊聊」），说明选项不满意或理解有偏差，**立即暂停动工并回到聊天窗口澄清**；
    - 其他终态（`answered` / `approved` / `changes_requested` / `timeout_auto`）按 `answers`、`winner`、`comment` 继续执行。

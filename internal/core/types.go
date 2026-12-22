@@ -519,6 +519,7 @@ const (
 	EventDesktopRoutingChanged   EventType = "desktop_routing.changed"
 	EventTaskSourceSyncRequested EventType = "task_source.sync_requested"
 	EventTaskSourceSyncProgress  EventType = "task_source.sync_progress"
+	EventShareUpdated            EventType = "share.updated"
 )
 
 // NoticeLevel 定义单向非阻塞通知的视觉与紧急程度级别。
@@ -668,6 +669,7 @@ type Event struct {
 	DesktopRouting    *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
 	SyncRequest       *TaskSourceSyncRequest       `json:"sync_request,omitempty"`
 	SyncProgress      *SyncProgressEvent           `json:"sync_progress,omitempty"`
+	ShareItemID       string                       `json:"share_item_id,omitempty"`
 	Timestamp         time.Time                    `json:"timestamp"`
 }
 

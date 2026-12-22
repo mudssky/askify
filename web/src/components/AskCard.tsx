@@ -10,6 +10,7 @@ import {
   Pause,
   Pencil,
   PictureInPicture2,
+  Share2,
   ShieldAlert,
   Sparkles,
   X,
@@ -65,6 +66,7 @@ import type {
   TaskRef,
 } from '../lib/types'
 import { matchSubmitShortcut, resolveNumericShortcutIndex } from '../lib/workbench'
+import { AskShareSummaryPanel } from './AskShareBar'
 import { ImageAnnotatorModal } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
@@ -113,6 +115,7 @@ export function AskCard({
   const [answers, setAnswers] = useState<AskAnswersMap>(initState.answers)
   const [focusedOptIndex, setFocusedOptIndex] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
+  const [shareModalOpen, setShareModalOpen] = useState(false)
   const [localTone, setLocalTone] = useState<CanvasWellTone>(canvasTone)
   const [timeoutPaused, setTimeoutPaused] = useState(Boolean(item.ask?.timeout_paused))
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -1026,6 +1029,20 @@ export function AskCard({
                     })}
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setShareModalOpen(true)}
+                  title={t('share.shareBtnTitle')}
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 font-medium transition-opacity hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{t('share.shareBtn')}</span>
+                </button>
                 {isDesktopShell && !isTerminal && (
                   <button
                     type="button"
@@ -1700,6 +1717,13 @@ export function AskCard({
                 </button>
               </div>
             )}
+
+            <AskShareSummaryPanel
+              itemId={item.id}
+              itemTitle={item.title}
+              shareModalOpen={shareModalOpen}
+              onCloseShareModal={() => setShareModalOpen(false)}
+            />
           </div>
         </div>
 

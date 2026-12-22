@@ -47,7 +47,7 @@ func authMiddleware(token string, next http.Handler) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" || strings.HasPrefix(r.URL.Path, "/api/webhooks/") {
+		if r.URL.Path == "/api/health" || strings.HasPrefix(r.URL.Path, "/api/webhooks/") || isPublicShareRoute(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -79,6 +79,25 @@ func authMiddleware(token string, next http.Handler) http.Handler {
 
 		writeUnauthorized(w, r)
 	})
+}
+
+// isPublicShareRoute 严格限定公开分享域白名单（绕过主工作台 Token 鉴权，改走独立分享码与安全码校验）：
+// 仅放行独立分享入口 /s/{code}、公开分享 API /api/share/{code}/*，以及加载公开页必需的只读静态构建资产。
+// 主工作台 /、/api/items/*、/api/shares/*（管理接口）、/api/blobs/*、/api/assets/*、/mcp 等一律保持强制主 Token 校验。
+func isPublicShareRoute(r *http.Request) bool {
+	p := r.URL.Path
+	if strings.HasPrefix(p, "/api/share/") {
+		return true
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if strings.HasPrefix(p, "/s/") && len(p) > len("/s/") {
+			return true
+		}
+		if strings.HasPrefix(p, "/assets/") || p == "/favicon.svg" || p == "/favicon.ico" {
+			return true
+		}
+	}
+	return false
 }
 
 func hasValidCredentials(r *http.Request, expected string) bool {

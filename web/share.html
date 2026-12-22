@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1f6f54" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Askify · 方案投票与拍板</title>
+    <script>
+      !(() => {
+        try {
+          const bg = { sheet: '#f3f6f8', sepia: '#f1ece2', darkroom: '#0e1013' }
+          const saved = localStorage.getItem('askify-share:theme')
+          const t = saved === 'sheet' || saved === 'darkroom' || saved === 'sepia' ? saved : 'sepia'
+          const root = document.documentElement
+          root.setAttribute('data-theme', t)
+          root.style.backgroundColor = bg[t] || bg.sepia
+          root.style.colorScheme = t === 'darkroom' ? 'dark' : 'light'
+        } catch (_e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/share-main.tsx"></script>
+  </body>
+</html>

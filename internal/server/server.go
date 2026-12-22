@@ -57,12 +57,16 @@ type Server struct {
 	indexETag       string
 	popupHTML       []byte
 	popupETag       string
+	shareHTML       []byte
+	shareETag       string
 	webFS           fs.FS
 	releasesDir     string
 	releaseHashes   releaseHashCache
 	desktopDevices  *desktopDeviceRegistry
 	notifications   *notificationHub
 	syncProgress    *syncProgressHub
+	shareLimiter    *shareRateLimiter
+	publicURL       string
 	mux             *http.ServeMux
 	handler         http.Handler
 }
@@ -87,6 +91,8 @@ func New(opts Options) *Server {
 		indexETag string
 		popupHTML []byte
 		popupETag string
+		shareHTML []byte
+		shareETag string
 	)
 	if opts.WebFS != nil {
 		if b, err := fs.ReadFile(opts.WebFS, "index.html"); err == nil {
@@ -99,12 +105,21 @@ func New(opts Options) *Server {
 			sum := sha256.Sum256(b)
 			popupETag = hex.EncodeToString(sum[:8])
 		}
-		if len(indexHTML) > 0 || len(popupHTML) > 0 {
+		if b, err := fs.ReadFile(opts.WebFS, "share.html"); err == nil {
+			shareHTML = b
+			sum := sha256.Sum256(b)
+			shareETag = hex.EncodeToString(sum[:8])
+		}
+		if len(indexHTML) > 0 || len(popupHTML) > 0 || len(shareHTML) > 0 {
 			h := sha256.New()
 			h.Write(indexHTML)
 			if len(popupHTML) > 0 {
 				h.Write([]byte{0})
 				h.Write(popupHTML)
+			}
+			if len(shareHTML) > 0 {
+				h.Write([]byte{0})
+				h.Write(shareHTML)
 			}
 			uiHash = hex.EncodeToString(h.Sum(nil)[:6])
 		}
@@ -125,10 +140,14 @@ func New(opts Options) *Server {
 		indexETag:       indexETag,
 		popupHTML:       popupHTML,
 		popupETag:       popupETag,
+		shareHTML:       shareHTML,
+		shareETag:       shareETag,
 		webFS:           opts.WebFS,
 		releasesDir:     strings.TrimSpace(opts.ReleasesDir),
 		desktopDevices:  newDesktopDeviceRegistry(),
 		syncProgress:    newSyncProgressHub(),
+		shareLimiter:    newShareRateLimiter(),
+		publicURL:       strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
 		mux:             http.NewServeMux(),
 	}
 	s.notifications = newNotificationHub(
@@ -294,6 +313,26 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/desktop/devices/heartbeat", s.handleDesktopDeviceHeartbeat)
 	s.mux.HandleFunc("GET /api/desktop/devices", s.handleListDesktopDevices)
 	s.mux.HandleFunc("PUT /api/desktop/popup-routing", s.handleUpdateDesktopPopupRouting)
+
+	// 可分享 Ask 投票链接与访问安全治理：管理端接口（强制主 Token 鉴权）+ 公开分享域（独立短码/安全码隔离）。
+	s.mux.HandleFunc("POST /api/shares", s.handleCreateShareLink)
+	s.mux.HandleFunc("GET /api/shares", s.handleListShareLinks)
+	s.mux.HandleFunc("POST /api/shares/{id}/revoke", s.handleRevokeShareLink)
+	s.mux.HandleFunc("GET /api/shares/{id}/votes", s.handleListShareVotesByShare)
+	s.mux.HandleFunc("GET /api/items/{id}/shares", s.handleListItemShares)
+	s.mux.HandleFunc("GET /api/items/{id}/share-summary", s.handleGetItemShareSummary)
+	s.mux.HandleFunc("GET /api/items/{id}/share-votes", s.handleListItemShareVotes)
+	s.mux.HandleFunc("GET /api/share-devices", s.handleListVoterDeviceAliases)
+	s.mux.HandleFunc("PUT /api/share-devices/{fpHash}", s.handleUpsertVoterDeviceAlias)
+	s.mux.HandleFunc("DELETE /api/share-devices/{fpHash}", s.handleDeleteVoterDeviceAlias)
+
+	s.mux.HandleFunc("GET /s/{code}", s.handlePublicSharePage)
+	s.mux.HandleFunc("GET /s/{code}/", s.handlePublicSharePage)
+	s.mux.HandleFunc("GET /api/share/{code}", s.handlePublicShareGet)
+	s.mux.HandleFunc("POST /api/share/{code}/unlock", s.handlePublicShareUnlock)
+	s.mux.HandleFunc("POST /api/share/{code}/vote", s.handlePublicShareVote)
+	s.mux.HandleFunc("GET /api/share/{code}/media/{assetId}", s.handlePublicShareMedia)
+	s.mux.HandleFunc("GET /api/share/{code}/media/{assetId}/{subpath...}", s.handlePublicShareMedia)
 
 	// Streamable HTTP MCP 端点（由 mcp.go 实现）。
 	s.mux.HandleFunc("POST /mcp", s.handleMCPPost)

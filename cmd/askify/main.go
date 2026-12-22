@@ -81,7 +81,7 @@ func runCLI(args []string, ioSet cliIO) error {
 	case "artifact", "artifacts":
 		return runArtifact(rest, ioSet)
 	case "share":
-		return runArtifactPush(rest, ioSet)
+		return runShare(rest, ioSet)
 	case "notify":
 		return runNotify(rest, ioSet)
 	case "list":
@@ -390,38 +390,45 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag      string
-		tokenFlag       string
-		configFlag      string
-		jsonSpecFlag    string
-		questionFlag    string
-		summaryFlag     string
-		projectFlag     string
-		sourceFlag      string
-		priorityFlag    string
-		batchFlag       string
-		sessionKeyFlag  string
-		optionsFlag     stringSliceFlag
-		filesFlag       stringSliceFlag
-		beforeFlag      string
-		afterFlag       string
-		multiSelect     bool
-		allowText       bool
-		requireHuman    bool
-		noWait          bool
-		timeoutFlag     string
-		autoTimeoutFlag string
-		onTimeoutFlag   string
-		localRefFlag    bool
-		serveAssets     bool
-		serveHostFlag   string
-		forceUpload     bool
-		sessionFlag     string
-		agentFlag       string
-		noSession       bool
-		sessionTurns    int
-		taskFlag        string
-		issueFlag       string
+		serverFlag        string
+		tokenFlag         string
+		configFlag        string
+		jsonSpecFlag      string
+		questionFlag      string
+		summaryFlag       string
+		projectFlag       string
+		sourceFlag        string
+		priorityFlag      string
+		batchFlag         string
+		sessionKeyFlag    string
+		optionsFlag       stringSliceFlag
+		filesFlag         stringSliceFlag
+		beforeFlag        string
+		afterFlag         string
+		multiSelect       bool
+		allowText         bool
+		requireHuman      bool
+		noWait            bool
+		timeoutFlag       string
+		autoTimeoutFlag   string
+		onTimeoutFlag     string
+		localRefFlag      bool
+		serveAssets       bool
+		serveHostFlag     string
+		forceUpload       bool
+		sessionFlag       string
+		agentFlag         string
+		noSession         bool
+		sessionTurns      int
+		taskFlag          string
+		issueFlag         string
+		shareModeFlag     string
+		shareLabelFlag    string
+		sharePasscodeFlag string
+		shareTTLFlag      string
+		shareMaxVisits    int
+		shareOneTime      bool
+		shareDelegate     bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -457,6 +464,13 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.StringVar(&agentFlag, "agent", "", "提示来源 Agent（claude|codex|omp|pi|dsh|zcode）")
 	fs.BoolVar(&noSession, "no-session", false, "禁用自动附带最近 Agent 会话上下文")
 	fs.IntVar(&sessionTurns, "session-turns", 6, "自动摘取最近多少轮会话上下文")
+	fs.StringVar(&shareModeFlag, "share", "", "创建 Ask 后顺手生成公开分享链接（vote|signoff）")
+	fs.StringVar(&shareLabelFlag, "share-label", "", "拍板场景标签（如 产品确认 / 设计定稿）")
+	fs.StringVar(&sharePasscodeFlag, "share-passcode", "", "可选安全码（留空免密；auto 自动生成 4 位提取码）")
+	fs.StringVar(&shareTTLFlag, "share-ttl", "24h", "分享链接有效期（如 1h / 24h / 7d / 0）")
+	fs.IntVar(&shareMaxVisits, "share-max-visits", 0, "分享链接访问次数兜底上限（0 不限）")
+	fs.BoolVar(&shareOneTime, "share-onetime", false, "拍板 1 次后自动锁定链接")
+	fs.BoolVar(&shareDelegate, "share-delegate", false, "拍板后直接让渡选择权唤醒 Agent")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "json": true, "spec": true,
@@ -465,6 +479,7 @@ func runAsk(args []string, ioSet cliIO) error {
 		"batch": true, "session-key": true, "o": true, "option": true, "file": true,
 		"before": true, "after": true, "timeout": true, "auto-timeout": true, "on-timeout": true,
 		"serve-host": true, "session": true, "agent": true, "session-turns": true,
+		"share": true, "share-label": true, "share-passcode": true, "share-ttl": true, "share-max-visits": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -698,7 +713,32 @@ func runAsk(args []string, ioSet cliIO) error {
 	}
 	syncNearestWorkspaceBestEffort(client)
 
+	var shareResp *cliShareLinkResp
+	if strings.TrimSpace(shareModeFlag) != "" {
+		shareReq, sErr := buildShareCreateReq(
+			item.ID, shareModeFlag, shareLabelFlag, sharePasscodeFlag,
+			shareMaxVisits, shareTTLFlag, shareOneTime, false, shareDelegate, false, false,
+		)
+		if sErr != nil {
+			return sErr
+		}
+		shareResp, err = client.createShareLink(ctx, shareReq)
+		if err != nil {
+			return fmt.Errorf("item %s created, but create share link failed: %w", item.ID, err)
+		}
+		fmt.Fprintf(ioSet.err, "share link (%s): %s\n", shareResp.Mode, shareResp.DirectURL)
+		if shareResp.Passcode != "" {
+			fmt.Fprintf(ioSet.err, "share passcode: %s (base: %s)\n", shareResp.Passcode, shareResp.ShareURL)
+		}
+	}
+
 	if noWait || item.Status.IsTerminal() {
+		if shareResp != nil {
+			return writePrettyJSON(ioSet.out, map[string]any{
+				"item":  item,
+				"share": shareResp,
+			})
+		}
 		return writePrettyJSON(ioSet.out, item)
 	}
 

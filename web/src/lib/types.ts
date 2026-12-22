@@ -1251,6 +1251,7 @@ export interface ServerEvent {
     | 'artifact.created'
     | 'artifact.updated'
     | 'artifact.deleted'
+    | 'share.updated'
   item?: Item
   mode?: ModeConfig
   preferences?: UserPreferencesRecord
@@ -1262,5 +1263,6 @@ export interface ServerEvent {
   sync_progress?: SyncProgressEvent
   artifact?: StandaloneArtifact
   artifact_id?: string
+  share_item_id?: string
   timestamp: string
 }

@@ -1298,6 +1298,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           setArtifactSyncTick((v) => v + 1)
           return
         }
+        if (ev.type === 'share.updated') {
+          window.dispatchEvent(
+            new CustomEvent('askify:share-updated', { detail: ev.share_item_id ?? '' }),
+          )
+          return
+        }
         if ((ev.type === 'item.created' || ev.type === 'item.updated') && ev.item) {
           const incoming = ev.item
           setItems((prev) => upsertItem(prev, incoming, modeRef.current.queue))

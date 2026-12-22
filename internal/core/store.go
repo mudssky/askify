@@ -43,6 +43,11 @@ type Store struct {
 	artifactSeqByDay         map[string]int
 	noticeSeqByDay           map[string]int
 	notices                  []*Notice
+	shareLinks               map[string]*ShareLink
+	shareCodeIndex           map[string]string
+	shareVotes               map[string]*ShareVote
+	deviceAliases            map[string]*VoterDeviceAlias
+	shareInstanceSalt        string
 	mode                     ModeConfig
 	bus                      *EventBus
 	onModeSave               func(ModeConfig) error
@@ -105,6 +110,10 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		seqByDay:         make(map[string]int),
 		artifactSeqByDay: make(map[string]int),
 		noticeSeqByDay:   make(map[string]int),
+		shareLinks:       make(map[string]*ShareLink),
+		shareCodeIndex:   make(map[string]string),
+		shareVotes:       make(map[string]*ShareVote),
+		deviceAliases:    make(map[string]*VoterDeviceAlias),
 		mode:             mode.Clone(),
 		bus:              NewEventBus(),
 		onModeSave:       opts.OnModeSave,
@@ -194,6 +203,44 @@ func (s *Store) loadInitial(_ string) error {
 		cp := n.Clone()
 		s.notices = append(s.notices, cp)
 		s.trackNoticeIDSequence(cp.ID)
+	}
+
+	defaultSalt, err := randomHex(32)
+	if err != nil {
+		return fmt.Errorf("generate share instance salt: %w", err)
+	}
+	instSalt, err := s.repo.GetOrCreateShareMeta("instance_share_salt", defaultSalt)
+	if err != nil {
+		return err
+	}
+	s.shareInstanceSalt = instSalt
+
+	loadedLinks, err := s.repo.LoadAllShareLinks()
+	if err != nil {
+		return err
+	}
+	for _, l := range loadedLinks {
+		cp := l.Clone()
+		s.shareLinks[cp.ID] = cp
+		s.shareCodeIndex[cp.ShortCode] = cp.ID
+	}
+
+	loadedVotes, err := s.repo.LoadAllShareVotes()
+	if err != nil {
+		return err
+	}
+	for _, v := range loadedVotes {
+		cp := v.Clone()
+		s.shareVotes[cp.ID] = cp
+	}
+
+	loadedAliases, err := s.repo.LoadAllDeviceAliases()
+	if err != nil {
+		return err
+	}
+	for _, a := range loadedAliases {
+		cp := a.Clone()
+		s.deviceAliases[cp.DeviceFPHash] = cp
 	}
 	return nil
 }

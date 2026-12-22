@@ -38,6 +38,22 @@ type Repository interface {
 	DeleteNotice(id string) error
 	// DeleteNotices 批量清理通知记录（readOnly=true 时仅删除已读记录），返回删除条数。
 	DeleteNotices(readOnly bool) (int, error)
+	// GetOrCreateShareMeta 读取或初始化分享模块内部元数据键值（如实例级私有设备指纹盐值）。
+	GetOrCreateShareMeta(key, defaultValue string) (string, error)
+	// LoadAllShareLinks 加载全部分享链接记录。
+	LoadAllShareLinks() ([]*ShareLink, error)
+	// UpsertShareLink 写入或更新单条分享链接记录。
+	UpsertShareLink(link *ShareLink) error
+	// LoadAllShareVotes 加载全部分享投票与拍板记录。
+	LoadAllShareVotes() ([]*ShareVote, error)
+	// UpsertShareVote 写入或更新单条投票/拍板记录。
+	UpsertShareVote(vote *ShareVote) error
+	// LoadAllDeviceAliases 加载全部匿名设备别名标注记录。
+	LoadAllDeviceAliases() ([]*VoterDeviceAlias, error)
+	// UpsertDeviceAlias 写入或更新单条设备别名标注。
+	UpsertDeviceAlias(alias *VoterDeviceAlias) error
+	// DeleteDeviceAlias 删除指定设备指纹的别名标注。
+	DeleteDeviceAlias(deviceFPHash string) error
 	// Close 释放底层数据库连接资源。
 	Close() error
 }

@@ -104,6 +104,38 @@ func (r *SQLiteRepository) initSchema() error {
 		`CREATE INDEX IF NOT EXISTS idx_notices_last_seen ON notices(last_seen_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_notices_read_seen ON notices(read, last_seen_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_notices_group_key ON notices(group_key, last_seen_at DESC);`,
+		`CREATE TABLE IF NOT EXISTS share_meta (
+			key   TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS share_links (
+			id          TEXT PRIMARY KEY,
+			short_code  TEXT UNIQUE NOT NULL,
+			target_kind TEXT NOT NULL,
+			target_id   TEXT NOT NULL,
+			payload     TEXT NOT NULL,
+			created_at  TEXT NOT NULL,
+			updated_at  TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_share_links_target ON share_links(target_kind, target_id);`,
+		`CREATE TABLE IF NOT EXISTS share_votes (
+			id             TEXT PRIMARY KEY,
+			share_id       TEXT NOT NULL,
+			item_id        TEXT NOT NULL,
+			voter_key_hash TEXT NOT NULL,
+			device_fp_hash TEXT NOT NULL DEFAULT '',
+			role           TEXT NOT NULL DEFAULT 'voter',
+			payload        TEXT NOT NULL,
+			created_at     TEXT NOT NULL,
+			updated_at     TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_share_votes_item ON share_votes(item_id, updated_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_share_votes_share ON share_votes(share_id, updated_at DESC);`,
+		`CREATE TABLE IF NOT EXISTS voter_device_aliases (
+			device_fp_hash TEXT PRIMARY KEY,
+			payload        TEXT NOT NULL,
+			updated_at     TEXT NOT NULL
+		);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := r.db.Exec(stmt); err != nil {
@@ -686,6 +718,360 @@ func (r *SQLiteRepository) DeleteNotices(readOnly bool) (int, error) {
 	}
 	affected, _ := res.RowsAffected()
 	return int(affected), nil
+}
+
+// GetOrCreateShareMeta 读取或初始化分享模块内部元数据键值（如实例私有设备指纹盐值）。
+func (r *SQLiteRepository) GetOrCreateShareMeta(key, defaultValue string) (string, error) {
+	k := strings.TrimSpace(key)
+	if k == "" {
+		return "", fmt.Errorf("%w: share meta key is empty", ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var val string
+	err := r.db.QueryRowContext(context.Background(), `SELECT value FROM share_meta WHERE key = ?`, k).Scan(&val)
+	if err == nil {
+		return val, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("query share_meta %s: %w", k, err)
+	}
+	if _, err := r.db.ExecContext(context.Background(), `INSERT INTO share_meta (key, value) VALUES (?, ?)`, k, defaultValue); err != nil {
+		return "", fmt.Errorf("insert share_meta %s: %w", k, err)
+	}
+	return defaultValue, nil
+}
+
+// LoadAllShareLinks 从 SQLite 加载全部分享链接记录。
+func (r *SQLiteRepository) LoadAllShareLinks() ([]*ShareLink, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM share_links ORDER BY created_at ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query share_links: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []*ShareLink
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("scan share_link: %w", err)
+		}
+		var rec storedShareLink
+		if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+			return nil, fmt.Errorf("decode share_link: %w", err)
+		}
+		out = append(out, rec.toDomain())
+	}
+	return out, rows.Err()
+}
+
+// storedShareLink 负责将包含敏感内部字段（PasscodeHash/Salt，对外 JSON 已隐去）的 ShareLink 完整序列化落盘。
+type storedShareLink struct {
+	ID                    string          `json:"id"`
+	ShortCode             string          `json:"short_code"`
+	TargetKind            ShareTargetKind `json:"target_kind"`
+	TargetID              string          `json:"target_id"`
+	Mode                  ShareMode       `json:"mode"`
+	SignoffLabel          string          `json:"signoff_label,omitempty"`
+	HasPasscode           bool            `json:"has_passcode"`
+	PasscodeHash          string          `json:"passcode_hash,omitempty"`
+	Salt                  string          `json:"salt,omitempty"`
+	MaxVisits             int             `json:"max_visits"`
+	VisitCount            int             `json:"visit_count"`
+	OneTimeLock           bool            `json:"one_time_lock"`
+	DelegateDecision      bool            `json:"delegate_decision"`
+	AllowRevote           bool            `json:"allow_revote"`
+	ShowResultsBeforeVote bool            `json:"show_results_before_vote"`
+	ExpiresAt             *time.Time      `json:"expires_at,omitempty"`
+	RevokedAt             *time.Time      `json:"revoked_at,omitempty"`
+	LockedAt              *time.Time      `json:"locked_at,omitempty"`
+	CreatedAt             time.Time       `json:"created_at"`
+	UpdatedAt             time.Time       `json:"updated_at"`
+}
+
+func storedShareLinkFromDomain(l *ShareLink) storedShareLink {
+	return storedShareLink{
+		ID:                    l.ID,
+		ShortCode:             l.ShortCode,
+		TargetKind:            l.TargetKind,
+		TargetID:              l.TargetID,
+		Mode:                  l.Mode,
+		SignoffLabel:          l.SignoffLabel,
+		HasPasscode:           l.HasPasscode,
+		PasscodeHash:          l.PasscodeHash,
+		Salt:                  l.Salt,
+		MaxVisits:             l.MaxVisits,
+		VisitCount:            l.VisitCount,
+		OneTimeLock:           l.OneTimeLock,
+		DelegateDecision:      l.DelegateDecision,
+		AllowRevote:           l.AllowRevote,
+		ShowResultsBeforeVote: l.ShowResultsBeforeVote,
+		ExpiresAt:             l.ExpiresAt,
+		RevokedAt:             l.RevokedAt,
+		LockedAt:              l.LockedAt,
+		CreatedAt:             l.CreatedAt,
+		UpdatedAt:             l.UpdatedAt,
+	}
+}
+
+func (s storedShareLink) toDomain() *ShareLink {
+	return &ShareLink{
+		ID:                    s.ID,
+		ShortCode:             s.ShortCode,
+		TargetKind:            s.TargetKind,
+		TargetID:              s.TargetID,
+		Mode:                  s.Mode,
+		SignoffLabel:          s.SignoffLabel,
+		HasPasscode:           s.HasPasscode,
+		PasscodeHash:          s.PasscodeHash,
+		Salt:                  s.Salt,
+		MaxVisits:             s.MaxVisits,
+		VisitCount:            s.VisitCount,
+		OneTimeLock:           s.OneTimeLock,
+		DelegateDecision:      s.DelegateDecision,
+		AllowRevote:           s.AllowRevote,
+		ShowResultsBeforeVote: s.ShowResultsBeforeVote,
+		ExpiresAt:             s.ExpiresAt,
+		RevokedAt:             s.RevokedAt,
+		LockedAt:              s.LockedAt,
+		CreatedAt:             s.CreatedAt,
+		UpdatedAt:             s.UpdatedAt,
+	}
+}
+
+// UpsertShareLink 原子写入或更新单条分享链接。
+func (r *SQLiteRepository) UpsertShareLink(link *ShareLink) error {
+	if link == nil || strings.TrimSpace(link.ID) == "" {
+		return fmt.Errorf("%w: share link is empty", ErrInvalidInput)
+	}
+	payload, err := json.Marshal(storedShareLinkFromDomain(link))
+	if err != nil {
+		return fmt.Errorf("marshal share_link %s: %w", link.ID, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err = r.db.ExecContext(context.Background(), `
+		INSERT INTO share_links (id, short_code, target_kind, target_id, payload, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			short_code  = excluded.short_code,
+			target_kind = excluded.target_kind,
+			target_id   = excluded.target_id,
+			payload     = excluded.payload,
+			updated_at  = excluded.updated_at
+	`,
+		link.ID,
+		link.ShortCode,
+		string(link.TargetKind),
+		link.TargetID,
+		string(payload),
+		link.CreatedAt.UTC().Format(time.RFC3339Nano),
+		link.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return fmt.Errorf("upsert share_link %s: %w", link.ID, err)
+	}
+	return nil
+}
+
+type storedShareVote struct {
+	ID            string                    `json:"id"`
+	ShareID       string                    `json:"share_id"`
+	ItemID        string                    `json:"item_id"`
+	VoterKeyHash  string                    `json:"voter_key_hash"`
+	DeviceFPHash  string                    `json:"device_fp_hash,omitempty"`
+	DeviceShortID string                    `json:"device_short_id,omitempty"`
+	VoterLabel    string                    `json:"voter_label,omitempty"`
+	Role          string                    `json:"role"`
+	Answers       map[string]QuestionAnswer `json:"answers,omitempty"`
+	Note          string                    `json:"note,omitempty"`
+	IPHash        string                    `json:"ip_hash,omitempty"`
+	UASummary     string                    `json:"ua_summary,omitempty"`
+	RevoteCount   int                       `json:"revote_count"`
+	CreatedAt     time.Time                 `json:"created_at"`
+	UpdatedAt     time.Time                 `json:"updated_at"`
+}
+
+func storedShareVoteFromDomain(v *ShareVote) storedShareVote {
+	return storedShareVote{
+		ID:            v.ID,
+		ShareID:       v.ShareID,
+		ItemID:        v.ItemID,
+		VoterKeyHash:  v.VoterKeyHash,
+		DeviceFPHash:  v.DeviceFPHash,
+		DeviceShortID: v.DeviceShortID,
+		VoterLabel:    v.VoterLabel,
+		Role:          v.Role,
+		Answers:       v.Answers,
+		Note:          v.Note,
+		IPHash:        v.IPHash,
+		UASummary:     v.UASummary,
+		RevoteCount:   v.RevoteCount,
+		CreatedAt:     v.CreatedAt,
+		UpdatedAt:     v.UpdatedAt,
+	}
+}
+
+func (s storedShareVote) toDomain() *ShareVote {
+	return &ShareVote{
+		ID:            s.ID,
+		ShareID:       s.ShareID,
+		ItemID:        s.ItemID,
+		VoterKeyHash:  s.VoterKeyHash,
+		DeviceFPHash:  s.DeviceFPHash,
+		DeviceShortID: s.DeviceShortID,
+		VoterLabel:    s.VoterLabel,
+		Role:          s.Role,
+		Answers:       s.Answers,
+		Note:          s.Note,
+		IPHash:        s.IPHash,
+		UASummary:     s.UASummary,
+		RevoteCount:   s.RevoteCount,
+		CreatedAt:     s.CreatedAt,
+		UpdatedAt:     s.UpdatedAt,
+	}
+}
+
+// LoadAllShareVotes 加载全部公开投票与拍板记录。
+func (r *SQLiteRepository) LoadAllShareVotes() ([]*ShareVote, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM share_votes ORDER BY created_at ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query share_votes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []*ShareVote
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("scan share_vote: %w", err)
+		}
+		var rec storedShareVote
+		if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+			return nil, fmt.Errorf("decode share_vote: %w", err)
+		}
+		out = append(out, rec.toDomain())
+	}
+	return out, rows.Err()
+}
+
+// UpsertShareVote 写入或更新单条投票/拍板记录。
+func (r *SQLiteRepository) UpsertShareVote(vote *ShareVote) error {
+	if vote == nil || strings.TrimSpace(vote.ID) == "" {
+		return fmt.Errorf("%w: share vote is empty", ErrInvalidInput)
+	}
+	payload, err := json.Marshal(storedShareVoteFromDomain(vote))
+	if err != nil {
+		return fmt.Errorf("marshal share_vote %s: %w", vote.ID, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err = r.db.ExecContext(context.Background(), `
+		INSERT INTO share_votes (id, share_id, item_id, voter_key_hash, device_fp_hash, role, payload, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			device_fp_hash = excluded.device_fp_hash,
+			role           = excluded.role,
+			payload        = excluded.payload,
+			updated_at     = excluded.updated_at
+	`,
+		vote.ID,
+		vote.ShareID,
+		vote.ItemID,
+		vote.VoterKeyHash,
+		vote.DeviceFPHash,
+		vote.Role,
+		string(payload),
+		vote.CreatedAt.UTC().Format(time.RFC3339Nano),
+		vote.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return fmt.Errorf("upsert share_vote %s: %w", vote.ID, err)
+	}
+	return nil
+}
+
+// LoadAllDeviceAliases 加载全部匿名设备指纹别名标注。
+func (r *SQLiteRepository) LoadAllDeviceAliases() ([]*VoterDeviceAlias, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM voter_device_aliases ORDER BY updated_at DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("query voter_device_aliases: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []*VoterDeviceAlias
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("scan voter_device_alias: %w", err)
+		}
+		var rec VoterDeviceAlias
+		if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+			return nil, fmt.Errorf("decode voter_device_alias: %w", err)
+		}
+		out = append(out, &rec)
+	}
+	return out, rows.Err()
+}
+
+// UpsertDeviceAlias 写入或更新设备指纹别名标注。
+func (r *SQLiteRepository) UpsertDeviceAlias(alias *VoterDeviceAlias) error {
+	if alias == nil || strings.TrimSpace(alias.DeviceFPHash) == "" {
+		return fmt.Errorf("%w: device alias is empty", ErrInvalidInput)
+	}
+	payload, err := json.Marshal(alias)
+	if err != nil {
+		return fmt.Errorf("marshal voter_device_alias: %w", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err = r.db.ExecContext(context.Background(), `
+		INSERT INTO voter_device_aliases (device_fp_hash, payload, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(device_fp_hash) DO UPDATE SET
+			payload    = excluded.payload,
+			updated_at = excluded.updated_at
+	`,
+		alias.DeviceFPHash,
+		string(payload),
+		alias.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return fmt.Errorf("upsert voter_device_alias: %w", err)
+	}
+	return nil
+}
+
+// DeleteDeviceAlias 删除指定设备指纹别名标注。
+func (r *SQLiteRepository) DeleteDeviceAlias(deviceFPHash string) error {
+	target := strings.TrimSpace(deviceFPHash)
+	if target == "" {
+		return fmt.Errorf("%w: device_fp_hash is empty", ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	res, err := r.db.ExecContext(context.Background(), `DELETE FROM voter_device_aliases WHERE device_fp_hash = ?`, target)
+	if err != nil {
+		return fmt.Errorf("delete voter_device_alias: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: device alias %s", ErrNotFound, target)
+	}
+	return nil
 }
 
 // Close 关闭底层 SQLite 连接。

@@ -35,7 +35,7 @@ const guideOverview = `askify (askify) Agent 极简操作卡（统一以 askify 
 - answers: 结构化题目回执 { "<q_id>": { "selected": [...], "note": "..." } }
 - winner / comment: 比选胜出项与可选总评备注
 
-按主题细查：askify guide ask | push | artifact | notify | wait | snippet`
+按主题细查：askify guide ask | push | share | artifact | notify | wait | snippet`
 
 const guideAsk = `askify ask — 统一提问、连问与异构富媒体验收入口（支持 CLI 快捷模式与 JSON 模式）
 
@@ -168,6 +168,40 @@ const guideTask = `askify task / roadmap / milestone / workspace — 内置原�
 
 说明：内置系统严格与本地 FernFlow/Trellis 及外部 GitLab/GitHub/Gitea 只读采集源隔离，写入只读工作区会返回 403。`
 
+const guideShare = `askify share — 对外投票、拍板链接与受众文案风格卡（厚 CLI · 薄 Skill）
+
+1. 高频命令：
+  # 一步发问并生成免密一次性拍板链接（推荐发给指定决策人）
+  askify ask "<标题>" -o "a:方案 A（推荐）" -o "b:方案 B" --share signoff --share-label "产品确认" --no-wait
+
+  # 生成带百度网盘风格 4 位字母数字提取码的群投票链接（返回免输 #code= 直达链接与分离提取码）
+  askify share create <item-id> --mode vote --passcode auto --max-visits 50 --ttl 24h
+
+  # 让渡选择权（拍板后直接唤醒终端 Agent，自动 1 次拍板锁定）
+  askify share create <item-id> --mode signoff --label "最终拍板" --delegate --ttl 24h
+
+  # 查看投票汇总与设备明细 / 吊销链接
+  askify share list --item <item-id>
+  askify share votes <item-id>
+  askify share revoke <share-id>
+
+2. 对外拍板受众文案风格指南（发给非技术人员前，务必按受众重写标题、摘要与选项）：
+  [eli5 · 默认拍板推荐：假设对方零技术背景 / 像给 5 岁孩童讲清楚]
+  - 严禁出现技术黑话与缩写（不要写 SQLite / WAL / SSE / CGO / JWT / DTO / 重构 / 鉴权中间件等）；
+  - 摘要严格用 3 句大白话写清：① 用生活类比说明我们在做什么；② 各方案在「效果 / 耗时 / 风险」上的直观差别；③ 为什么推荐某一项；
+  - 每个选项只写「选它以后你会看到什么变化」，确保非技术人员 30 秒扫完就能直接点选拍板。
+
+  [product · 产品 / 设计协作]
+  - 聚焦用户操作路径、界面直观差异、边界体验与上线节奏，优先附带截图或可点 HTML 原型。
+
+  [client · 外部客户 / 甲方验收]
+  - 聚焦可见交付成果、改前/改后对比图与明确验收项，保持克制清晰、零内部项目代号。
+
+  [tech · 技术同行评审]
+  - 保留架构取舍、数据一致性、安全边界与长期维护成本分析。`
+
+const guideTopicShare = "share"
+
 func runGuide(args []string, ioSet cliIO) error {
 	topic := ""
 	for _, arg := range args {
@@ -193,8 +227,11 @@ func runGuide(args []string, ioSet cliIO) error {
 	case "push":
 		fmt.Fprintln(ioSet.out, guidePush)
 		return nil
-	case "artifact", "artifacts", "share":
+	case "artifact", "artifacts":
 		fmt.Fprintln(ioSet.out, guideArtifact)
+		return nil
+	case guideTopicShare, "vote", "signoff":
+		fmt.Fprintln(ioSet.out, guideShare)
 		return nil
 	case "notify":
 		fmt.Fprintln(ioSet.out, guideNotify)
