@@ -328,6 +328,8 @@ export interface ArtifactQueryParams {
   adopted?: string[]
   roadmaps?: string[]
   milestones?: string[]
+  folder?: string
+  folderExact?: boolean
   taskId?: string
   workspaceId?: string
   externalRef?: string
@@ -366,6 +368,12 @@ export async function fetchArtifacts(
   }
   if (params.milestones && params.milestones.length > 0) {
     qs.set('milestone', params.milestones.join(','))
+  }
+  if (params.folder?.trim()) {
+    qs.set('folder', params.folder.trim())
+  }
+  if (params.folderExact) {
+    qs.set('folder_exact', '1')
   }
   if (params.taskId?.trim()) {
     qs.set('task_id', params.taskId.trim())
@@ -419,8 +427,42 @@ export async function fetchArtifacts(
       tags: data.facets?.tags ?? [],
       roadmaps: data.facets?.roadmaps ?? [],
       milestones: data.facets?.milestones ?? [],
+      folders: data.facets?.folders ?? [],
+      unfiled_count: data.facets?.unfiled_count ?? 0,
+      review_projects: data.facets?.review_projects ?? [],
     },
   }
+}
+
+export async function createArtifactFolder(path: string): Promise<{ path: string }> {
+  return requestJSON<{ path: string }>('/api/artifact-folders', {
+    method: 'POST',
+    body: JSON.stringify({ path }),
+  })
+}
+
+export async function renameArtifactFolder(
+  from: string,
+  to: string,
+): Promise<{ from: string; to: string; moved_folders: number; moved_artifacts: number }> {
+  return requestJSON<{ from: string; to: string; moved_folders: number; moved_artifacts: number }>(
+    '/api/artifact-folders',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ from, to }),
+    },
+  )
+}
+
+export async function deleteArtifactFolder(
+  path: string,
+): Promise<{ path: string; removed_folders: number; moved_artifacts: number }> {
+  return requestJSON<{ path: string; removed_folders: number; moved_artifacts: number }>(
+    `/api/artifact-folders?path=${encodeURIComponent(path)}`,
+    {
+      method: 'DELETE',
+    },
+  )
 }
 
 export async function updateItemTaskRef(

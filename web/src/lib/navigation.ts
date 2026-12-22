@@ -7,6 +7,7 @@ export interface AppRoute {
   tab: AppTab
   itemId?: string | null
   artifactId?: string | null
+  artifactFolder?: string
   wsId?: string
   wsSub?: WorkspaceSubTab
 }
@@ -44,7 +45,10 @@ export function normalizeAppRoute(route: AppRoute): AppRoute {
   }
   if (route.tab === 'artifacts') {
     const artifactId = route.artifactId?.trim() || null
-    return artifactId ? { tab: 'artifacts', artifactId } : { tab: 'artifacts', artifactId: null }
+    const artifactFolder = route.artifactFolder?.trim() || undefined
+    return artifactFolder
+      ? { tab: 'artifacts', artifactId, artifactFolder }
+      : { tab: 'artifacts', artifactId }
   }
   if (route.tab === 'workspaces') {
     const wsId = route.wsId?.trim() || undefined
@@ -70,7 +74,10 @@ export function routesEqual(
     return (na.itemId ?? null) === (nb.itemId ?? null)
   }
   if (na.tab === 'artifacts') {
-    return (na.artifactId ?? null) === (nb.artifactId ?? null)
+    return (
+      (na.artifactId ?? null) === (nb.artifactId ?? null) &&
+      (na.artifactFolder ?? '') === (nb.artifactFolder ?? '')
+    )
   }
   if (na.tab === 'workspaces') {
     return (na.wsId ?? '') === (nb.wsId ?? '') && (na.wsSub ?? 'tasks') === (nb.wsSub ?? 'tasks')
@@ -109,7 +116,14 @@ export function parseAppRouteFromLocation(pathname: string, search = ''): AppRou
       return normalizeAppRoute({ tab: 'workbench', itemId: segs[1] ?? null })
     }
     if (head === 'artifacts') {
-      return normalizeAppRoute({ tab: 'artifacts', artifactId: segs[1] ?? null })
+      const folderRaw = search
+        ? new URLSearchParams(search).get('folder')?.trim() || undefined
+        : undefined
+      return normalizeAppRoute({
+        tab: 'artifacts',
+        artifactId: segs[1] ?? null,
+        artifactFolder: folderRaw,
+      })
     }
     if (head === 'workspaces') {
       const wsId = segs[1] || undefined
@@ -134,13 +148,14 @@ export function parseAppRouteFromSearch(search: string): AppRoute {
   const tabRaw = (params.get('tab') ?? '').trim().toLowerCase()
   const itemRaw = params.get('item')?.trim() || null
   const artifactRaw = params.get('artifact')?.trim() || null
+  const folderRaw = params.get('folder')?.trim() || undefined
   const wsRaw = params.get('ws')?.trim() || undefined
   const subRaw = (params.get('sub') ?? '').trim().toLowerCase()
 
   let tab: AppTab = 'workbench'
   if (isValidAppTab(tabRaw)) {
     tab = tabRaw
-  } else if (artifactRaw && !itemRaw) {
+  } else if ((artifactRaw || folderRaw) && !itemRaw) {
     tab = 'artifacts'
   } else if (wsRaw && !itemRaw) {
     tab = 'workspaces'
@@ -150,6 +165,7 @@ export function parseAppRouteFromSearch(search: string): AppRoute {
     tab,
     itemId: tab === 'workbench' ? itemRaw : null,
     artifactId: tab === 'artifacts' ? artifactRaw : null,
+    artifactFolder: tab === 'artifacts' ? folderRaw : undefined,
     wsId: tab === 'workspaces' ? wsRaw : undefined,
     wsSub: tab === 'workspaces' && isValidWorkspaceSubTab(subRaw) ? subRaw : undefined,
   })
@@ -192,16 +208,18 @@ export function buildAppRoutePath(route: AppRoute, preserveSearch?: string): str
       break
   }
 
-  if (!preserveSearch) {
-    return path
-  }
   const kept = new URLSearchParams()
-  const existing = new URLSearchParams(preserveSearch)
-  for (const keepKey of ['embed', 'theme', 'lang']) {
-    const v = existing.get(keepKey)
-    if (v) {
-      kept.set(keepKey, v)
+  if (preserveSearch) {
+    const existing = new URLSearchParams(preserveSearch)
+    for (const keepKey of ['embed', 'theme', 'lang']) {
+      const v = existing.get(keepKey)
+      if (v) {
+        kept.set(keepKey, v)
+      }
     }
+  }
+  if (norm.tab === 'artifacts' && norm.artifactFolder) {
+    kept.set('folder', norm.artifactFolder)
   }
   const qs = kept.toString()
   return qs ? `${path}?${qs}` : path

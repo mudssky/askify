@@ -32,6 +32,11 @@ describe('navigation semantic route & history helpers', () => {
       tab: 'artifacts',
       artifactId: 'art-20261221-001',
     })
+    expect(parseAppRouteFromLocation('/artifacts', '?folder=prototypes/homepage')).toEqual({
+      tab: 'artifacts',
+      artifactId: null,
+      artifactFolder: 'prototypes/homepage',
+    })
     expect(parseAppRouteFromLocation('/history')).toEqual({ tab: 'history' })
     expect(parseAppRouteFromLocation('/shares')).toEqual({ tab: 'shares' })
     expect(parseAppRouteFromLocation('/settings')).toEqual({ tab: 'settings' })
@@ -42,6 +47,13 @@ describe('navigation semantic route & history helpers', () => {
     expect(buildAppRoutePath({ tab: 'shares' })).toBe('/shares')
     expect(buildAppRoutePath({ tab: 'artifacts', artifactId: null })).toBe('/artifacts')
     expect(buildAppRoutePath({ tab: 'artifacts', artifactId: 'art-1' })).toBe('/artifacts/art-1')
+    expect(
+      buildAppRoutePath({
+        tab: 'artifacts',
+        artifactId: null,
+        artifactFolder: 'prototypes/homepage',
+      }),
+    ).toBe('/artifacts?folder=prototypes%2Fhomepage')
     expect(buildAppRoutePath({ tab: 'workspaces', wsId: 'askify', wsSub: 'tasks' })).toBe(
       '/workspaces/askify',
     )

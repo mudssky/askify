@@ -287,12 +287,17 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(
     initialUrlRoute.artifactId ?? null,
   )
+  const [selectedArtifactFolder, setSelectedArtifactFolder] = useState<string | undefined>(
+    initialUrlRoute.artifactFolder,
+  )
   const [artifactNavTarget, setArtifactNavTarget] = useState<{
     artifactId: string | null
+    artifactFolder?: string
     seq: number
   }>({
     artifactId: initialUrlRoute.artifactId ?? null,
-    seq: initialUrlRoute.artifactId ? 1 : 0,
+    artifactFolder: initialUrlRoute.artifactFolder,
+    seq: initialUrlRoute.artifactId || initialUrlRoute.artifactFolder ? 1 : 0,
   })
   const [artifactSyncTick, setArtifactSyncTick] = useState(0)
   const [artifactTotal, setArtifactTotal] = useState(0)
@@ -307,6 +312,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       wsId: initialMainTab === 'workspaces' ? initialUrlRoute.wsId : undefined,
       wsSub: initialMainTab === 'workspaces' ? initialUrlRoute.wsSub : undefined,
       artifactId: initialMainTab === 'artifacts' ? (initialUrlRoute.artifactId ?? null) : null,
+      artifactFolder: initialMainTab === 'artifacts' ? initialUrlRoute.artifactFolder : undefined,
     }),
   )
   const [backgroundSuspended, setBackgroundSuspended] = useState(false)
@@ -446,9 +452,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       }))
     } else if (route.tab === 'artifacts') {
       const nextArtifactId = route.artifactId ?? null
+      const nextFolder = route.artifactFolder
       setSelectedArtifactId(nextArtifactId)
+      setSelectedArtifactFolder(nextFolder)
       setArtifactNavTarget((prev) => ({
         artifactId: nextArtifactId,
+        artifactFolder: nextFolder,
         seq: prev.seq + 1,
       }))
     }
@@ -521,12 +530,14 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (activeTabRef.current !== 'artifacts') {
         return
       }
+      const curHist = navHistoryRef.current
+      const curEntry = curHist.entries[curHist.index]
+      const currentFolder = curEntry?.tab === 'artifacts' ? curEntry.artifactFolder : undefined
       const nextRoute: AppRoute = {
         tab: 'artifacts',
         artifactId,
+        artifactFolder: currentFolder,
       }
-      const curHist = navHistoryRef.current
-      const curEntry = curHist.entries[curHist.index]
       if (curEntry?.tab === 'artifacts' && (curEntry.artifactId ?? null) === artifactId) {
         return
       }
@@ -537,6 +548,29 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         setNavHistory((prev) => pushNavHistory(prev, nextRoute))
         syncBrowserUrl(nextRoute, false)
       }
+    },
+    [syncBrowserUrl],
+  )
+
+  const handleArtifactFolderChange = useCallback(
+    (artifactFolder?: string) => {
+      const clean = artifactFolder?.trim() || undefined
+      setSelectedArtifactFolder((prev) => (prev === clean ? prev : clean))
+      if (activeTabRef.current !== 'artifacts') {
+        return
+      }
+      const curHist = navHistoryRef.current
+      const curEntry = curHist.entries[curHist.index]
+      const nextRoute: AppRoute = {
+        tab: 'artifacts',
+        artifactId: curEntry?.tab === 'artifacts' ? (curEntry.artifactId ?? null) : null,
+        artifactFolder: clean,
+      }
+      if (curEntry?.tab === 'artifacts' && (curEntry.artifactFolder ?? '') === (clean ?? '')) {
+        return
+      }
+      setNavHistory((prev) => pushNavHistory(prev, nextRoute))
+      syncBrowserUrl(nextRoute, false)
     },
     [syncBrowserUrl],
   )
@@ -1591,10 +1625,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return {
         tab: 'artifacts',
         artifactId: selectedArtifactId,
+        artifactFolder: selectedArtifactFolder,
       }
     }
     return { tab: activeTab }
-  }, [activeTab, selectedId, wsRoute.wsId, wsRoute.subTab, selectedArtifactId])
+  }, [
+    activeTab,
+    selectedId,
+    wsRoute.wsId,
+    wsRoute.subTab,
+    selectedArtifactId,
+    selectedArtifactFolder,
+  ])
 
   const resolvedWebLink = useMemo(
     () =>
@@ -1719,9 +1761,38 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       const segs: BreadcrumbSegment[] = [
         {
           label: t('app.navArtifacts'),
-          onClick: () => navigateToRoute({ tab: 'artifacts', artifactId: null }),
+          onClick: () =>
+            navigateToRoute({ tab: 'artifacts', artifactId: null, artifactFolder: undefined }),
         },
       ]
+      if (selectedArtifactFolder) {
+        if (selectedArtifactFolder === '__unfiled__') {
+          segs.push({
+            label: t('artifactLibrary.folders.unfiled'),
+            onClick: () =>
+              navigateToRoute({
+                tab: 'artifacts',
+                artifactId: null,
+                artifactFolder: '__unfiled__',
+              }),
+          })
+        } else {
+          const parts = selectedArtifactFolder.split('/').filter(Boolean)
+          parts.forEach((seg, idx) => {
+            const subPath = parts.slice(0, idx + 1).join('/')
+            segs.push({
+              label: seg,
+              mono: true,
+              onClick: () =>
+                navigateToRoute({
+                  tab: 'artifacts',
+                  artifactId: null,
+                  artifactFolder: subPath,
+                }),
+            })
+          })
+        }
+      }
       if (selectedArtifactId) {
         segs.push({ label: selectedArtifactId, mono: true })
       }
@@ -1753,7 +1824,16 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return [{ label: t('app.navShares') }]
     }
     return [{ label: t('app.navSettings') }]
-  }, [activeTab, selectedItem, hostFilter, wsRoute, selectedArtifactId, navigateToRoute, t])
+  }, [
+    activeTab,
+    selectedItem,
+    hostFilter,
+    wsRoute,
+    selectedArtifactId,
+    selectedArtifactFolder,
+    navigateToRoute,
+    t,
+  ])
 
   // 全局快捷键：Ctrl/Cmd+K 命令面板，Ctrl/Cmd+L 复制 Web 链接，Alt+←/→ 通用历史导航，
   // ? 快捷键面板，Q 队列抽屉，F 漫画沉浸，Esc 退出沉浸，A 快速通过，C / R 聚焦批注框
@@ -2651,6 +2731,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               <Suspense fallback={<StageChunkFallback label={t('app.loadingArtifacts')} />}>
                 <LazyArtifactLibraryView
                   externalArtifactId={artifactNavTarget.artifactId}
+                  externalFolder={artifactNavTarget.artifactFolder}
                   externalNavSeq={artifactNavTarget.seq}
                   syncVersion={artifactSyncTick}
                   isDesktopShell={isDesktopShell}
@@ -2658,6 +2739,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   canvasTone={canvasTone}
                   onCanvasToneChange={setCanvasTone}
                   onSelectArtifactRoute={handleArtifactRouteChange}
+                  onSelectFolderRoute={handleArtifactFolderChange}
                   onJumpToItem={handleJumpToArtifactItem}
                   onJumpToTask={handleJumpToTask}
                   onTotalChange={setArtifactTotal}

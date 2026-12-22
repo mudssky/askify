@@ -1125,6 +1125,12 @@ export type ArtifactAdoptionStatus = 'adopted' | 'rejected' | 'pending' | 'stand
 
 export type ArtifactSortOrder = 'newest' | 'oldest' | 'size_desc' | 'refs_desc'
 
+export interface ArtifactFolder {
+  path: string
+  created_at: string
+  updated_at: string
+}
+
 export interface StandaloneArtifact {
   id: string
   title: string
@@ -1137,6 +1143,7 @@ export interface StandaloneArtifact {
   mime?: string
   size?: number
   project?: string
+  folder_path?: string
   host?: string
   source?: string
   tags?: string[]
@@ -1161,6 +1168,7 @@ export interface CreateArtifactPayload {
   mime?: string
   size?: number
   project?: string
+  folder_path?: string
   host?: string
   source?: string
   tags?: string[]
@@ -1177,6 +1185,7 @@ export interface UpdateArtifactPayload {
   pinned?: boolean
   final?: boolean
   project?: string
+  folder_path?: string
   task_ref?: TaskRef
   clear_task_ref?: boolean
 }
@@ -1217,6 +1226,7 @@ export interface ArtifactEntry {
   size?: number
   preview_url?: string
   project?: string
+  folder_path?: string
   host?: string
   source?: string
   source_group: ArtifactSourceGroup | string
@@ -1253,6 +1263,9 @@ export interface ArtifactFacets {
   tags: ArtifactFacetCount[]
   roadmaps?: ArtifactFacetCount[]
   milestones?: ArtifactFacetCount[]
+  folders?: ArtifactFacetCount[]
+  unfiled_count?: number
+  review_projects?: ArtifactFacetCount[]
 }
 
 export interface ArtifactListResult {

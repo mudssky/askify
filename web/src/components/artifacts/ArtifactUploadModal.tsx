@@ -1,7 +1,8 @@
-import { Upload, X } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { FolderUp, Upload, X } from 'lucide-react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createArtifact, uploadBlobFile } from '../../lib/api'
+import { extractRelativeDir, joinFolderPath, normalizeFolderPath } from '../../lib/artifactFolders'
 import { formatBytes } from '../../lib/artifacts'
 import { emitToast } from '../../lib/clipboard'
 import type { StandaloneArtifact } from '../../lib/types'
@@ -9,15 +10,27 @@ import { ModalShell } from '../ui'
 
 export interface ArtifactUploadModalProps {
   open: boolean
+  defaultFolder?: string
+  availableFolders?: string[]
   onClose: () => void
   onCreated: (created: StandaloneArtifact) => Promise<void> | void
 }
 
-export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUploadModalProps) {
+export function ArtifactUploadModal({
+  open,
+  defaultFolder = '',
+  availableFolders = [],
+  onClose,
+  onCreated,
+}: ArtifactUploadModalProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
-  const [uploadMode, setUploadMode] = useState<'file' | 'url' | 'inline'>('file')
+  const [uploadMode, setUploadMode] = useState<'file' | 'folder' | 'url' | 'inline'>('file')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadFolderFiles, setUploadFolderFiles] = useState<File[]>([])
+  const [preserveSubdirs, setPreserveSubdirs] = useState(true)
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null)
+  const [uploadFolderPath, setUploadFolderPath] = useState(defaultFolder)
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadDesc, setUploadDesc] = useState('')
   const [uploadProject, setUploadProject] = useState('')
@@ -28,6 +41,15 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const folderInputRef = useRef<HTMLInputElement | null>(null)
+
+  const bindFolderInputRef = useCallback((el: HTMLInputElement | null) => {
+    folderInputRef.current = el
+    if (el) {
+      el.setAttribute('webkitdirectory', '')
+      el.setAttribute('directory', '')
+    }
+  }, [])
 
   const [prevOpen, setPrevOpen] = useState(open)
   if (prevOpen !== open) {
@@ -35,6 +57,10 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
     if (open) {
       setUploadMode('file')
       setUploadFile(null)
+      setUploadFolderFiles([])
+      setPreserveSubdirs(true)
+      setBatchProgress(null)
+      setUploadFolderPath(normalizeFolderPath(defaultFolder))
       setUploadTitle('')
       setUploadDesc('')
       setUploadProject('')
@@ -52,9 +78,49 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
       .split(/[,，]/)
       .map((s) => s.trim())
       .filter(Boolean)
+    const baseFolder = normalizeFolderPath(uploadFolderPath)
 
     setUploading(true)
     try {
+      if (uploadMode === 'folder') {
+        if (uploadFolderFiles.length === 0) {
+          setUploadError(t('artifactLibrary.folders.errSelectFolderFiles'))
+          return
+        }
+        let lastCreated: StandaloneArtifact | null = null
+        setBatchProgress({ done: 0, total: uploadFolderFiles.length })
+        for (let idx = 0; idx < uploadFolderFiles.length; idx += 1) {
+          const f = uploadFolderFiles[idx]
+          const relDir = preserveSubdirs ? extractRelativeDir(f.webkitRelativePath) : ''
+          const targetFolder = joinFolderPath(baseFolder, relDir)
+          const blobMeta = await uploadBlobFile(f)
+          lastCreated = await createArtifact({
+            title: f.name,
+            description: uploadDesc.trim() || undefined,
+            ref_type: 'blob',
+            ref: blobMeta.id,
+            filename: blobMeta.filename || f.name,
+            mime: blobMeta.content_type || f.type || undefined,
+            size: blobMeta.size || f.size,
+            project: uploadProject.trim() || undefined,
+            folder_path: targetFolder || undefined,
+            tags: parsedTags.length > 0 ? parsedTags : undefined,
+            pinned: uploadPinned,
+            source: 'web',
+          })
+          setBatchProgress({ done: idx + 1, total: uploadFolderFiles.length })
+        }
+        emitToast(
+          t('artifactLibrary.folders.toastBatchUploaded', { count: uploadFolderFiles.length }),
+          'positive',
+        )
+        onClose()
+        if (lastCreated) {
+          await onCreated(lastCreated)
+        }
+        return
+      }
+
       let created: StandaloneArtifact
       if (uploadMode === 'file') {
         if (!uploadFile) {
@@ -71,6 +137,7 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
           mime: blobMeta.content_type || uploadFile.type || undefined,
           size: blobMeta.size || uploadFile.size,
           project: uploadProject.trim() || undefined,
+          folder_path: baseFolder || undefined,
           tags: parsedTags.length > 0 ? parsedTags : undefined,
           pinned: uploadPinned,
           source: 'web',
@@ -88,6 +155,7 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
           ref_type: 'url',
           ref: cleanUrl,
           project: uploadProject.trim() || undefined,
+          folder_path: baseFolder || undefined,
           tags: parsedTags.length > 0 ? parsedTags : undefined,
           pinned: uploadPinned,
           source: 'web',
@@ -104,6 +172,7 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
           ref_type: 'inline',
           content: uploadInline,
           project: uploadProject.trim() || undefined,
+          folder_path: baseFolder || undefined,
           tags: parsedTags.length > 0 ? parsedTags : undefined,
           pinned: uploadPinned,
           source: 'web',
@@ -117,6 +186,7 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
       setUploadError(err instanceof Error ? err.message : t('artifactLibrary.errPushFailed'))
     } finally {
       setUploading(false)
+      setBatchProgress(null)
     }
   }
 
@@ -158,14 +228,45 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
       </div>
 
       <div className="space-y-3 p-4 text-xs">
+        {/* 目标虚拟目录（默认继承当前浏览目录） */}
+        <div className="space-y-1">
+          <label
+            htmlFor={`${idPrefix}-folder`}
+            className="block font-medium"
+            style={{ color: 'var(--askify-muted)' }}
+          >
+            {t('artifactLibrary.folders.targetFolderLabel')}
+          </label>
+          <input
+            id={`${idPrefix}-folder`}
+            list={`${idPrefix}-folder-list`}
+            type="text"
+            value={uploadFolderPath}
+            onChange={(e) => setUploadFolderPath(e.target.value)}
+            placeholder={t('artifactLibrary.folders.targetFolderPlaceholder')}
+            className="font-mono-tabular h-8 w-full rounded-md border px-2.5 outline-none"
+            style={{
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
+            }}
+          />
+          <datalist id={`${idPrefix}-folder-list`}>
+            {availableFolders.map((fp) => (
+              <option key={fp} value={fp} />
+            ))}
+          </datalist>
+        </div>
+
         {/* 来源形态切换 */}
         <div
-          className="grid grid-cols-3 rounded-lg p-0.5"
+          className="grid grid-cols-4 rounded-lg p-0.5"
           style={{ background: 'var(--askify-raised)' }}
         >
           {(
             [
               ['file', 'artifactLibrary.modeFile'],
+              ['folder', 'artifactLibrary.folders.modeFolder'],
               ['url', 'artifactLibrary.modeUrl'],
               ['inline', 'artifactLibrary.modeInline'],
             ] as const
@@ -187,6 +288,68 @@ export function ArtifactUploadModal({ open, onClose, onCreated }: ArtifactUpload
             )
           })}
         </div>
+
+        {uploadMode === 'folder' && (
+          <div className="space-y-2">
+            <input
+              ref={bindFolderInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                const picked = Array.from(e.target.files ?? [])
+                setUploadFolderFiles(picked)
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => folderInputRef.current?.click()}
+              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-5 text-center transition-colors hover:opacity-90"
+              style={{
+                borderColor:
+                  uploadFolderFiles.length > 0 ? 'var(--askify-accent)' : 'var(--askify-control)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-text)',
+              }}
+            >
+              <FolderUp className="h-5 w-5" style={{ color: 'var(--askify-accent)' }} />
+              <span className="font-medium">
+                {uploadFolderFiles.length > 0
+                  ? t('artifactLibrary.folders.selectedFolderSummary', {
+                      count: uploadFolderFiles.length,
+                      size: formatBytes(
+                        uploadFolderFiles.reduce((acc, file) => acc + file.size, 0),
+                      ),
+                    })
+                  : t('artifactLibrary.folders.selectFolderPrompt')}
+              </span>
+              <span className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
+                {t('artifactLibrary.folders.selectFolderHint')}
+              </span>
+            </button>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={preserveSubdirs}
+                onChange={(e) => setPreserveSubdirs(e.target.checked)}
+              />
+              <span style={{ color: 'var(--askify-text)' }}>
+                {t('artifactLibrary.folders.preserveSubdirsLabel')}
+              </span>
+            </label>
+            {batchProgress && (
+              <div
+                className="font-mono-tabular text-[0.75rem]"
+                style={{ color: 'var(--askify-accent)' }}
+              >
+                {t('artifactLibrary.folders.batchProgress', {
+                  done: batchProgress.done,
+                  total: batchProgress.total,
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {uploadMode === 'file' && (
           <div>
