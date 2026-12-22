@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronUp,
   GitBranch,
+  Maximize2,
+  Minimize2,
   Pencil,
   PlugZap,
   Plus,
@@ -13,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { t as i18nT } from '../i18n'
 import {
@@ -110,6 +113,7 @@ export function TaskSourcesSection({
   const [loading, setLoading] = useState(true)
 
   const [editing, setEditing] = useState(false)
+  const [modalFullscreen, setModalFullscreen] = useState(false)
   const [draft, setDraft] = useState<TaskSourceFormDraft>(() => createDefaultTaskSourceDraft())
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [showMapping, setShowMapping] = useState(false)
@@ -146,6 +150,7 @@ export function TaskSourcesSection({
     setTestResult(null)
     setShowAdvanced(false)
     setShowMapping(false)
+    setModalFullscreen(false)
     setEditing(true)
   }
 
@@ -174,13 +179,35 @@ export function TaskSourcesSection({
         0,
     )
     setShowMapping(hasCustomMap)
+    setModalFullscreen(false)
     setEditing(true)
   }
 
-  const closeForm = () => {
+  const closeForm = useCallback(() => {
     setEditing(false)
+    setModalFullscreen(false)
     setTestResult(null)
-  }
+  }, [])
+
+  // Esc 快捷键：全屏时先退出全屏，非全屏时关闭弹窗（提交/测试中忽略以防误关）
+  useEffect(() => {
+    if (!editing) {
+      return
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || saving || testing) {
+        return
+      }
+      e.preventDefault()
+      if (modalFullscreen) {
+        setModalFullscreen(false)
+      } else {
+        closeForm()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [editing, saving, testing, modalFullscreen, closeForm])
 
   const handleTestConnection = async () => {
     const errMsg = validateTaskSourceDraft(draft, false)
@@ -628,698 +655,816 @@ export function TaskSourcesSection({
             </div>
           )}
 
-          {/* 新增 / 编辑数据源表单 */}
-          {editing && (
-            <div
-              className="mt-3 space-y-3 rounded-lg border p-3.5 text-xs"
-              style={{ borderColor: 'var(--askify-accent)', background: 'var(--askify-raised)' }}
-            >
-              <div className="flex items-center justify-between">
-                <div className="font-semibold" style={{ color: 'var(--askify-text)' }}>
-                  {draft.id
-                    ? t('taskSourcesView.formEditTitle')
-                    : t('taskSourcesView.formAddTitle')}
-                </div>
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  aria-label={t('taskSourcesView.closeFormAria')}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded hover:opacity-80"
-                  style={{ color: 'var(--askify-muted)' }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    className="mb-1 block text-[0.79rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    {t('taskSourcesView.fieldPlatform')}
-                  </label>
-                  <select
-                    value={draft.kind}
-                    disabled={Boolean(draft.id)}
-                    onChange={(e) => {
-                      const nextKind = e.target.value as TaskSourceKind
-                      setDraft((d) => ({
-                        ...d,
-                        kind: nextKind,
-                        baseUrl:
-                          nextKind === 'github' && !d.baseUrl.trim()
-                            ? 'https://github.com'
-                            : d.kind === 'github' && d.baseUrl.trim() === 'https://github.com'
-                              ? ''
-                              : d.baseUrl,
-                      }))
-                    }}
-                    className="h-8 w-full rounded-md border px-2 text-xs outline-none disabled:opacity-60"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  >
-                    {PLATFORM_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.kind}
-                        value={opt.kind}
-                        disabled={!supportedKinds.includes(opt.kind)}
-                      >
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                    {t(currentPlatform.hintKey)}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    className="mb-1 block text-[0.79rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    {t('taskSourcesView.fieldDisplayName')}
-                  </label>
-                  <input
-                    type="text"
-                    value={draft.name}
-                    onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                    placeholder={t(currentPlatform.namePlaceholderKey)}
-                    className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    className="mb-1 block text-[0.79rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    {t('taskSourcesView.fieldBaseUrl')}
-                  </label>
-                  <input
-                    type="url"
-                    value={draft.baseUrl}
-                    onChange={(e) => setDraft((d) => ({ ...d, baseUrl: e.target.value }))}
-                    placeholder={t(currentPlatform.baseUrlPlaceholderKey)}
-                    className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    className="mb-1 block text-[0.79rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    {t(currentPlatform.tokenLabelKey)}
-                  </label>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={draft.token}
-                    onChange={(e) => setDraft((d) => ({ ...d, token: e.target.value }))}
-                    placeholder={
-                      draft.hasExistingToken
-                        ? t('taskSourcesView.tokenKeepExistingPlaceholder')
-                        : t(currentPlatform.tokenPlaceholderKey)
-                    }
-                    className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* 拉取范围 */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    {t('taskSourcesView.fieldScopeLabel')}
-                  </span>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={draft.scopeAll}
-                      onChange={(e) => {
-                        const checked = e.target.checked
-                        setDraft((d) => ({
-                          ...d,
-                          scopeAll: checked,
-                          scopeAssignedToMe: checked ? false : d.scopeAssignedToMe || true,
-                          scopeCreatedByMe: checked ? false : d.scopeCreatedByMe,
-                        }))
-                        if (checked) {
-                          setShowAdvanced(true)
-                        }
-                      }}
-                    />
-                    <span
-                      style={{
-                        color: draft.scopeAll ? 'var(--askify-accent)' : 'var(--askify-text)',
-                        fontWeight: draft.scopeAll ? 600 : 400,
-                      }}
-                    >
-                      {t('taskSourcesView.scopeAllOption')}
-                    </span>
-                  </label>
-                  <label
-                    className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={draft.scopeAll}
-                      checked={!draft.scopeAll && draft.scopeAssignedToMe}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, scopeAssignedToMe: e.target.checked }))
-                      }
-                    />
-                    <span>{t('taskSourcesView.scopeAssignedOption')}</span>
-                  </label>
-                  <label
-                    className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={draft.scopeAll}
-                      checked={!draft.scopeAll && draft.scopeCreatedByMe}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, scopeCreatedByMe: e.target.checked }))
-                      }
-                    />
-                    <span>{t('taskSourcesView.scopeCreatedOption')}</span>
-                  </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={draft.enabled}
-                      onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))}
-                    />
-                    <span>{t('taskSourcesView.enableAutoSync')}</span>
-                  </label>
-                </div>
-                {draft.scopeAll && (
-                  <div className="text-[0.79rem]" style={{ color: 'var(--askify-accent)' }}>
-                    {t('taskSourcesView.scopeAllHintPrefix')}
-                    <code className="font-mono-tabular">team/app-a, team/app-b</code>
-                    {t('taskSourcesView.scopeAllHintSuffix')}
-                  </div>
-                )}
-              </div>
-
-              {/* 可折叠：高级范围与同步参数 */}
+          {/* 新增 / 编辑数据源弹窗（居中 Portal，不走遮罩点击关闭防误触丢草稿，右上角支持全屏图标切换） */}
+          {editing &&
+            typeof document !== 'undefined' &&
+            createPortal(
               <div
-                className="rounded-md border"
-                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+                className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/45 backdrop-blur-[1.5px] ${
+                  modalFullscreen ? 'p-0' : 'p-4'
+                }`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={
+                  draft.id ? t('taskSourcesView.formEditTitle') : t('taskSourcesView.formAddTitle')
+                }
               >
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced((v) => !v)}
-                  className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
-                >
-                  <span>{t('taskSourcesView.advancedToggle')}</span>
-                  {showAdvanced ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                {showAdvanced && (
-                  <div
-                    className="grid grid-cols-1 gap-3 border-t p-3 sm:grid-cols-2"
-                    style={{ borderColor: 'var(--askify-rule)' }}
-                  >
-                    <div>
-                      <label
-                        className="mb-1 block text-[0.79rem]"
-                        style={{ color: 'var(--askify-muted)' }}
-                      >
-                        {t('taskSourcesView.fieldProjects')}
-                      </label>
-                      <input
-                        type="text"
-                        value={draft.projectIdsText}
-                        onChange={(e) =>
-                          setDraft((d) => ({ ...d, projectIdsText: e.target.value }))
-                        }
-                        placeholder={t(currentPlatform.projectPlaceholderKey)}
-                        className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
-                        style={{
-                          borderColor: 'var(--askify-control)',
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-text)',
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        className="mb-1 block text-[0.79rem]"
-                        style={{ color: 'var(--askify-muted)' }}
-                      >
-                        {t(currentPlatform.groupLabelKey)}
-                      </label>
-                      <input
-                        type="text"
-                        value={draft.groupIdsText}
-                        onChange={(e) => setDraft((d) => ({ ...d, groupIdsText: e.target.value }))}
-                        placeholder={t(currentPlatform.groupPlaceholderKey)}
-                        className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
-                        style={{
-                          borderColor: 'var(--askify-control)',
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-text)',
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        className="mb-1 block text-[0.79rem]"
-                        style={{ color: 'var(--askify-muted)' }}
-                      >
-                        {t('taskSourcesView.fieldFilterLabels')}
-                      </label>
-                      <input
-                        type="text"
-                        value={draft.filterLabelsText}
-                        onChange={(e) =>
-                          setDraft((d) => ({ ...d, filterLabelsText: e.target.value }))
-                        }
-                        placeholder={t('taskSourcesView.filterLabelsPlaceholder')}
-                        className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
-                        style={{
-                          borderColor: 'var(--askify-control)',
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-text)',
-                        }}
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.fieldClosedDays')}
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={365}
-                          value={draft.includeClosedDays}
-                          onChange={(e) =>
-                            setDraft((d) => ({
-                              ...d,
-                              includeClosedDays: Number(e.target.value) || 0,
-                            }))
-                          }
-                          className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.fieldPollInterval')}
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={86400}
-                          value={draft.pollIntervalSeconds}
-                          onChange={(e) => {
-                            const raw = e.target.value.trim()
-                            setDraft((d) => ({
-                              ...d,
-                              pollIntervalSeconds: raw === '' ? 0 : Math.max(0, Number(raw) || 0),
-                            }))
-                          }}
-                          className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {POLL_INTERVAL_PRESETS.map((preset) => {
-                            const active = draft.pollIntervalSeconds === preset.seconds
-                            return (
-                              <button
-                                key={preset.seconds}
-                                type="button"
-                                onClick={() =>
-                                  setDraft((d) => ({ ...d, pollIntervalSeconds: preset.seconds }))
-                                }
-                                className="rounded border px-1.5 py-0.5 text-[0.72rem] transition-colors"
-                                style={{
-                                  borderColor: active
-                                    ? 'var(--askify-accent)'
-                                    : 'var(--askify-border)',
-                                  background: active
-                                    ? 'var(--askify-accent-soft)'
-                                    : 'var(--askify-surface)',
-                                  color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                                }}
-                              >
-                                {preset.label}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 sm:col-span-2">
-                      <input
-                        type="checkbox"
-                        checked={draft.includeSystemNotes}
-                        onChange={(e) =>
-                          setDraft((d) => ({ ...d, includeSystemNotes: e.target.checked }))
-                        }
-                      />
-                      <span>{t('taskSourcesView.includeSystemNotes')}</span>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* 可折叠：标签 → 看板状态/优先级映射规则 */}
-              <div
-                className="rounded-md border"
-                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowMapping((v) => !v)}
-                  className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Tag className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
-                    <span>{t('taskSourcesView.mappingToggle')}</span>
-                  </span>
-                  {showMapping ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                {showMapping && (
-                  <div
-                    className="space-y-3 border-t p-3"
-                    style={{ borderColor: 'var(--askify-rule)' }}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
-                      <span style={{ color: 'var(--askify-muted)' }}>
-                        {t('taskSourcesView.mappingHintPrefix')}
-                        <code className="font-mono-tabular">status::doing</code>
-                        {t('taskSourcesView.mappingHintSuffix')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft((d) => applyDefaultMappingToDraft(d, defaultMapping))
-                        }
-                        className="rounded border px-2 py-0.5 text-[0.79rem] hover:opacity-85"
-                        style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-accent)',
-                        }}
-                      >
-                        {t('taskSourcesView.fillDefaultMapping')}
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapTodoLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.statusTodoText}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, statusTodoText: e.target.value }))
-                          }
-                          placeholder={t('taskSourcesView.mapTodoPlaceholder')}
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapInProgressLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.statusInProgressText}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, statusInProgressText: e.target.value }))
-                          }
-                          placeholder={t('taskSourcesView.mapInProgressPlaceholder')}
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapBlockedLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.statusBlockedText}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, statusBlockedText: e.target.value }))
-                          }
-                          placeholder={t('taskSourcesView.mapBlockedPlaceholder')}
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapCompletedLabel')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.statusCompletedText}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, statusCompletedText: e.target.value }))
-                          }
-                          placeholder={t('taskSourcesView.mapCompletedPlaceholder')}
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapP0Label')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.priorityP0Text}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, priorityP0Text: e.target.value }))
-                          }
-                          placeholder="p0, urgent"
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapP1Label')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.priorityP1Text}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, priorityP1Text: e.target.value }))
-                          }
-                          placeholder="p1, high"
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapP2Label')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.priorityP2Text}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, priorityP2Text: e.target.value }))
-                          }
-                          placeholder="p2, medium"
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="mb-1 block text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {t('taskSourcesView.mapP3Label')}
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.priorityP3Text}
-                          onChange={(e) =>
-                            setDraft((d) => ({ ...d, priorityP3Text: e.target.value }))
-                          }
-                          placeholder="p3, low"
-                          className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 连接测试结果反馈条 */}
-              {testResult && (
                 <div
-                  className="flex items-center gap-2 rounded-md px-3 py-2 text-xs"
+                  className={`flex flex-col overflow-hidden border shadow-2xl ${
+                    modalFullscreen
+                      ? 'h-full w-full rounded-none'
+                      : 'max-h-[86vh] w-full max-w-2xl rounded-2xl'
+                  }`}
                   style={{
-                    background: testResult.ok
-                      ? 'var(--askify-positive-bg)'
-                      : 'var(--askify-negative-bg)',
-                    color: testResult.ok ? 'var(--askify-positive)' : 'var(--askify-negative)',
-                  }}
-                >
-                  {testResult.ok ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>{testResult.message}</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={testing || saving}
-                  onClick={() => void handleTestConnection()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:opacity-85 disabled:opacity-50"
-                  style={{
-                    borderColor: 'var(--askify-control)',
+                    borderColor: 'var(--askify-border)',
                     background: 'var(--askify-surface)',
                     color: 'var(--askify-text)',
                   }}
                 >
-                  <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
-                  <span>
-                    {testing ? t('taskSourcesView.testing') : t('taskSourcesView.testConnection')}
-                  </span>
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={closeForm}
-                    className="h-8 rounded-md border px-3 text-xs"
+                  {/* 吸顶头部 */}
+                  <div
+                    className="flex shrink-0 items-center justify-between gap-2 border-b px-5 py-3.5"
                     style={{
-                      borderColor: 'var(--askify-border)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-muted)',
+                      borderColor: 'var(--askify-rule)',
+                      background: 'var(--askify-raised)',
                     }}
                   >
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving || testing}
-                    onClick={() => void handleSave()}
-                    className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity disabled:opacity-50"
-                    style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
+                    <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                      <GitBranch
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: 'var(--askify-accent)' }}
+                      />
+                      <span className="truncate">
+                        {draft.id
+                          ? t('taskSourcesView.formEditTitle')
+                          : t('taskSourcesView.formAddTitle')}
+                      </span>
+                      {draft.id && (
+                        <span
+                          className="font-mono-tabular shrink-0 rounded-full border px-2 py-0.5 text-[0.72rem] font-normal"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
+                          }}
+                        >
+                          {draft.id}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setModalFullscreen((v) => !v)}
+                        title={
+                          modalFullscreen
+                            ? t('workspaceView.drawer.exitFullscreen')
+                            : t('workspaceView.drawer.fullscreen')
+                        }
+                        aria-label={
+                          modalFullscreen
+                            ? t('workspaceView.drawer.exitFullscreen')
+                            : t('workspaceView.drawer.fullscreen')
+                        }
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-opacity hover:opacity-85"
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-muted)',
+                        }}
+                      >
+                        {modalFullscreen ? (
+                          <Minimize2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <Maximize2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving || testing}
+                        onClick={closeForm}
+                        aria-label={t('taskSourcesView.closeFormAria')}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-opacity hover:opacity-85 disabled:opacity-40"
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-muted)',
+                        }}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 可滚动表单主体 */}
+                  <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-5 text-xs">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {t('taskSourcesView.fieldPlatform')}
+                        </label>
+                        <select
+                          value={draft.kind}
+                          disabled={Boolean(draft.id)}
+                          onChange={(e) => {
+                            const nextKind = e.target.value as TaskSourceKind
+                            setDraft((d) => ({
+                              ...d,
+                              kind: nextKind,
+                              baseUrl:
+                                nextKind === 'github' && !d.baseUrl.trim()
+                                  ? 'https://github.com'
+                                  : d.kind === 'github' && d.baseUrl.trim() === 'https://github.com'
+                                    ? ''
+                                    : d.baseUrl,
+                            }))
+                          }}
+                          className="h-8 w-full rounded-md border px-2 text-xs outline-none disabled:opacity-60"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        >
+                          {PLATFORM_OPTIONS.map((opt) => (
+                            <option
+                              key={opt.kind}
+                              value={opt.kind}
+                              disabled={!supportedKinds.includes(opt.kind)}
+                            >
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <div
+                          className="mt-1 text-[0.75rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {t(currentPlatform.hintKey)}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {t('taskSourcesView.fieldDisplayName')}
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.name}
+                          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                          placeholder={t(currentPlatform.namePlaceholderKey)}
+                          className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {t('taskSourcesView.fieldBaseUrl')}
+                        </label>
+                        <input
+                          type="url"
+                          value={draft.baseUrl}
+                          onChange={(e) => setDraft((d) => ({ ...d, baseUrl: e.target.value }))}
+                          placeholder={t(currentPlatform.baseUrlPlaceholderKey)}
+                          className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          className="mb-1 block text-[0.79rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {t(currentPlatform.tokenLabelKey)}
+                        </label>
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          value={draft.token}
+                          onChange={(e) => setDraft((d) => ({ ...d, token: e.target.value }))}
+                          placeholder={
+                            draft.hasExistingToken
+                              ? t('taskSourcesView.tokenKeepExistingPlaceholder')
+                              : t(currentPlatform.tokenPlaceholderKey)
+                          }
+                          className="font-mono-tabular h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* 拉取范围 */}
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <span className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
+                          {t('taskSourcesView.fieldScopeLabel')}
+                        </span>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={draft.scopeAll}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setDraft((d) => ({
+                                ...d,
+                                scopeAll: checked,
+                                scopeAssignedToMe: checked ? false : d.scopeAssignedToMe || true,
+                                scopeCreatedByMe: checked ? false : d.scopeCreatedByMe,
+                              }))
+                              if (checked) {
+                                setShowAdvanced(true)
+                              }
+                            }}
+                          />
+                          <span
+                            style={{
+                              color: draft.scopeAll ? 'var(--askify-accent)' : 'var(--askify-text)',
+                              fontWeight: draft.scopeAll ? 600 : 400,
+                            }}
+                          >
+                            {t('taskSourcesView.scopeAllOption')}
+                          </span>
+                        </label>
+                        <label
+                          className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={draft.scopeAll}
+                            checked={!draft.scopeAll && draft.scopeAssignedToMe}
+                            onChange={(e) =>
+                              setDraft((d) => ({ ...d, scopeAssignedToMe: e.target.checked }))
+                            }
+                          />
+                          <span>{t('taskSourcesView.scopeAssignedOption')}</span>
+                        </label>
+                        <label
+                          className={`inline-flex items-center gap-1.5 ${draft.scopeAll ? 'opacity-45' : 'cursor-pointer'}`}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={draft.scopeAll}
+                            checked={!draft.scopeAll && draft.scopeCreatedByMe}
+                            onChange={(e) =>
+                              setDraft((d) => ({ ...d, scopeCreatedByMe: e.target.checked }))
+                            }
+                          />
+                          <span>{t('taskSourcesView.scopeCreatedOption')}</span>
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={draft.enabled}
+                            onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))}
+                          />
+                          <span>{t('taskSourcesView.enableAutoSync')}</span>
+                        </label>
+                      </div>
+                      {draft.scopeAll && (
+                        <div className="text-[0.79rem]" style={{ color: 'var(--askify-accent)' }}>
+                          {t('taskSourcesView.scopeAllHintPrefix')}
+                          <code className="font-mono-tabular">team/app-a, team/app-b</code>
+                          {t('taskSourcesView.scopeAllHintSuffix')}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 可折叠：高级范围与同步参数 */}
+                    <div
+                      className="rounded-md border"
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvanced((v) => !v)}
+                        className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
+                      >
+                        <span>{t('taskSourcesView.advancedToggle')}</span>
+                        {showAdvanced ? (
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      {showAdvanced && (
+                        <div
+                          className="grid grid-cols-1 gap-3 border-t p-3 sm:grid-cols-2"
+                          style={{ borderColor: 'var(--askify-rule)' }}
+                        >
+                          <div>
+                            <label
+                              className="mb-1 block text-[0.79rem]"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
+                              {t('taskSourcesView.fieldProjects')}
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.projectIdsText}
+                              onChange={(e) =>
+                                setDraft((d) => ({ ...d, projectIdsText: e.target.value }))
+                              }
+                              placeholder={t(currentPlatform.projectPlaceholderKey)}
+                              className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
+                              style={{
+                                borderColor: 'var(--askify-control)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-text)',
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              className="mb-1 block text-[0.79rem]"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
+                              {t(currentPlatform.groupLabelKey)}
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.groupIdsText}
+                              onChange={(e) =>
+                                setDraft((d) => ({ ...d, groupIdsText: e.target.value }))
+                              }
+                              placeholder={t(currentPlatform.groupPlaceholderKey)}
+                              className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
+                              style={{
+                                borderColor: 'var(--askify-control)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-text)',
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              className="mb-1 block text-[0.79rem]"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
+                              {t('taskSourcesView.fieldFilterLabels')}
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.filterLabelsText}
+                              onChange={(e) =>
+                                setDraft((d) => ({ ...d, filterLabelsText: e.target.value }))
+                              }
+                              placeholder={t('taskSourcesView.filterLabelsPlaceholder')}
+                              className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
+                              style={{
+                                borderColor: 'var(--askify-control)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-text)',
+                              }}
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.fieldClosedDays')}
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={365}
+                                value={draft.includeClosedDays}
+                                onChange={(e) =>
+                                  setDraft((d) => ({
+                                    ...d,
+                                    includeClosedDays: Number(e.target.value) || 0,
+                                  }))
+                                }
+                                className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.fieldPollInterval')}
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={86400}
+                                value={draft.pollIntervalSeconds}
+                                onChange={(e) => {
+                                  const raw = e.target.value.trim()
+                                  setDraft((d) => ({
+                                    ...d,
+                                    pollIntervalSeconds:
+                                      raw === '' ? 0 : Math.max(0, Number(raw) || 0),
+                                  }))
+                                }}
+                                className="font-mono-tabular h-8 w-full rounded-md border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {POLL_INTERVAL_PRESETS.map((preset) => {
+                                  const active = draft.pollIntervalSeconds === preset.seconds
+                                  return (
+                                    <button
+                                      key={preset.seconds}
+                                      type="button"
+                                      onClick={() =>
+                                        setDraft((d) => ({
+                                          ...d,
+                                          pollIntervalSeconds: preset.seconds,
+                                        }))
+                                      }
+                                      className="rounded border px-1.5 py-0.5 text-[0.72rem] transition-colors"
+                                      style={{
+                                        borderColor: active
+                                          ? 'var(--askify-accent)'
+                                          : 'var(--askify-border)',
+                                        background: active
+                                          ? 'var(--askify-accent-soft)'
+                                          : 'var(--askify-surface)',
+                                        color: active
+                                          ? 'var(--askify-accent)'
+                                          : 'var(--askify-muted)',
+                                      }}
+                                    >
+                                      {preset.label}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 sm:col-span-2">
+                            <input
+                              type="checkbox"
+                              checked={draft.includeSystemNotes}
+                              onChange={(e) =>
+                                setDraft((d) => ({ ...d, includeSystemNotes: e.target.checked }))
+                              }
+                            />
+                            <span>{t('taskSourcesView.includeSystemNotes')}</span>
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 可折叠：标签 → 看板状态/优先级映射规则 */}
+                    <div
+                      className="rounded-md border"
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setShowMapping((v) => !v)}
+                        className="flex w-full items-center justify-between px-3 py-2 text-left text-[0.82rem] font-medium"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Tag className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+                          <span>{t('taskSourcesView.mappingToggle')}</span>
+                        </span>
+                        {showMapping ? (
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      {showMapping && (
+                        <div
+                          className="space-y-3 border-t p-3"
+                          style={{ borderColor: 'var(--askify-rule)' }}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[0.79rem]">
+                            <span style={{ color: 'var(--askify-muted)' }}>
+                              {t('taskSourcesView.mappingHintPrefix')}
+                              <code className="font-mono-tabular">status::doing</code>
+                              {t('taskSourcesView.mappingHintSuffix')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((d) => applyDefaultMappingToDraft(d, defaultMapping))
+                              }
+                              className="rounded border px-2 py-0.5 text-[0.79rem] hover:opacity-85"
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-accent)',
+                              }}
+                            >
+                              {t('taskSourcesView.fillDefaultMapping')}
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapTodoLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.statusTodoText}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, statusTodoText: e.target.value }))
+                                }
+                                placeholder={t('taskSourcesView.mapTodoPlaceholder')}
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapInProgressLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.statusInProgressText}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, statusInProgressText: e.target.value }))
+                                }
+                                placeholder={t('taskSourcesView.mapInProgressPlaceholder')}
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapBlockedLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.statusBlockedText}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, statusBlockedText: e.target.value }))
+                                }
+                                placeholder={t('taskSourcesView.mapBlockedPlaceholder')}
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapCompletedLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.statusCompletedText}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, statusCompletedText: e.target.value }))
+                                }
+                                placeholder={t('taskSourcesView.mapCompletedPlaceholder')}
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapP0Label')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.priorityP0Text}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, priorityP0Text: e.target.value }))
+                                }
+                                placeholder="p0, urgent"
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapP1Label')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.priorityP1Text}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, priorityP1Text: e.target.value }))
+                                }
+                                placeholder="p1, high"
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapP2Label')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.priorityP2Text}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, priorityP2Text: e.target.value }))
+                                }
+                                placeholder="p2, medium"
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                className="mb-1 block text-[0.79rem]"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {t('taskSourcesView.mapP3Label')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.priorityP3Text}
+                                onChange={(e) =>
+                                  setDraft((d) => ({ ...d, priorityP3Text: e.target.value }))
+                                }
+                                placeholder="p3, low"
+                                className="font-mono-tabular h-7 w-full rounded border px-2 text-xs outline-none"
+                                style={{
+                                  borderColor: 'var(--askify-control)',
+                                  background: 'var(--askify-raised)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 吸底操作栏（含连接测试反馈） */}
+                  <div
+                    className="shrink-0 space-y-2.5 border-t px-5 py-3"
+                    style={{
+                      borderColor: 'var(--askify-rule)',
+                      background: 'var(--askify-raised)',
+                    }}
                   >
-                    {saving ? t('common.saving') : t('taskSourcesView.saveSource')}
-                  </button>
+                    {testResult && (
+                      <div
+                        className="flex items-center gap-2 rounded-md px-3 py-2 text-xs"
+                        style={{
+                          background: testResult.ok
+                            ? 'var(--askify-positive-bg)'
+                            : 'var(--askify-negative-bg)',
+                          color: testResult.ok
+                            ? 'var(--askify-positive)'
+                            : 'var(--askify-negative)',
+                        }}
+                      >
+                        {testResult.ok ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
+                        )}
+                        <span>{testResult.message}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={testing || saving}
+                        onClick={() => void handleTestConnection()}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
+                        }}
+                      >
+                        <PlugZap
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--askify-accent)' }}
+                        />
+                        <span>
+                          {testing
+                            ? t('taskSourcesView.testing')
+                            : t('taskSourcesView.testConnection')}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={saving || testing}
+                          onClick={closeForm}
+                          className="h-8 rounded-md border px-3 text-xs disabled:opacity-50"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        >
+                          {t('common.cancel')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving || testing}
+                          onClick={() => void handleSave()}
+                          className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity disabled:opacity-50"
+                          style={{
+                            background: 'var(--askify-accent)',
+                            color: 'var(--askify-accent-fg)',
+                          }}
+                        >
+                          {saving ? t('common.saving') : t('taskSourcesView.saveSource')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </div>,
+              document.body,
+            )}
         </>
       )}
     </section>
