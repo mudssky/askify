@@ -1,0 +1,2674 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Askify 原型 23 · 产物中心虚拟目录与轻量云盘（方案 2）</title>
+<style>
+  :root {
+    --font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --radius-sm: 6px;
+    --radius-md: 9px;
+    --radius-lg: 12px;
+  }
+
+  html[data-theme="sepia"] {
+    --ground: #f1ece2;
+    --surface: #fdfbf6;
+    --raised: #f6f2e9;
+    --active: #e9e2d3;
+    --canvas-well: #f3eee3;
+    --border: #e2dacb;
+    --rule: #ede6d9;
+    --control: #cfc5b4;
+    --text: #262018;
+    --muted: #706556;
+    --accent: #1f6f54;
+    --accent-fg: #fdfbf6;
+    --accent-soft: #e3f1eb;
+    --secondary: #2f70bb;
+    --positive: #1f6f54;
+    --positive-bg: #e3f1eb;
+    --warning: #9a5514;
+    --warning-bg: #fbf0e1;
+    --negative: #b42d2d;
+    --negative-bg: #fceaea;
+    --shadow-sm: 0 1px 2px rgba(38, 32, 24, 0.05);
+    --shadow-lg: 0 14px 36px rgba(38, 32, 24, 0.14);
+  }
+
+  html[data-theme="sheet"] {
+    --ground: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --active: #e8eef2;
+    --canvas-well: #f4f6f8;
+    --border: #e3e8ec;
+    --rule: #eef1f4;
+    --control: #cdd4db;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-fg: #ffffff;
+    --accent-soft: #e6f2f5;
+    --secondary: #2f70bb;
+    --positive: #1e7b4f;
+    --positive-bg: #e3f7ec;
+    --warning: #92400e;
+    --warning-bg: #fef6e4;
+    --negative: #c4242a;
+    --negative-bg: #fdecec;
+    --shadow-sm: 0 1px 2px rgba(19, 21, 24, 0.05);
+    --shadow-lg: 0 14px 36px rgba(19, 21, 24, 0.14);
+  }
+
+  html[data-theme="darkroom"] {
+    --ground: #0e1013;
+    --surface: #15181d;
+    --raised: #1b1f26;
+    --active: #242a33;
+    --canvas-well: #0a0c0f;
+    --border: rgba(255, 255, 255, 0.09);
+    --rule: rgba(255, 255, 255, 0.06);
+    --control: rgba(255, 255, 255, 0.16);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-fg: #062117;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --secondary: #60a5fa;
+    --positive: #34d399;
+    --positive-bg: rgba(52, 211, 153, 0.14);
+    --warning: #f59e0b;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --negative: #f87171;
+    --negative-bg: rgba(248, 113, 113, 0.15);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.55);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: var(--font-sans);
+    background: var(--ground);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .mono { font-family: var(--font-mono); }
+
+  /* 整体页面布局：顶部原型拍板控制栏 + 下方 Askify 应用外壳 */
+  .page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* 原型评审控制栏 */
+  .proto-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 7px 14px;
+    background: #171a20;
+    color: #e6ebf2;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .proto-bar-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .proto-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px;
+    border-radius: 99px;
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 0.01em;
+  }
+  .proto-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 2px;
+    border-radius: 99px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .proto-ctrl-lbl {
+    font-size: 11px;
+    color: #9ca3af;
+    padding: 0 6px 0 8px;
+    white-space: nowrap;
+  }
+  .proto-pill {
+    border: 0;
+    background: transparent;
+    color: #cbd5e1;
+    padding: 3px 9px;
+    border-radius: 99px;
+    font-size: 11px;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .proto-pill:hover { color: #ffffff; }
+  .proto-pill.active {
+    background: #ffffff;
+    color: #13161c;
+    font-weight: 600;
+  }
+  .proto-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .proto-arch-btn {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .proto-arch-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+  /* Askify 主壳：40px 融合顶栏 */
+  .app-shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--ground);
+  }
+  .topbar {
+    height: 40px;
+    padding: 0 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: linear-gradient(145deg, #278767, #15513d);
+    color: #fdfbf6;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 12px;
+    flex-shrink: 0;
+    box-shadow: var(--shadow-sm);
+  }
+  .app-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .app-nav-item {
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    color: var(--muted);
+    border: 0;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .app-nav-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .app-nav-item .count-dot {
+    font-size: 10.5px;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: var(--raised);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .app-nav-item.active .count-dot {
+    background: var(--surface);
+    color: var(--accent);
+    border-color: transparent;
+  }
+
+  /* TanStack Router 实时语义深链条 */
+  .url-preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 99px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    max-width: 440px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .url-preview strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .url-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--positive);
+    flex-shrink: 0;
+  }
+
+  /* 产物中心主体三栏 */
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* 左栏：虚拟目录树 */
+  .sidebar {
+    width: 248px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    transition: width 0.18s ease, opacity 0.15s ease;
+    overflow: hidden;
+  }
+  .sidebar.collapsed {
+    width: 0;
+    border-right-width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sidebar-head {
+    padding: 10px 12px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--rule);
+  }
+  .sidebar-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .tree-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 8px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .tree-add-mini {
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .tree-add-mini:hover { background: var(--accent-soft); }
+
+  .tree-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    user-select: none;
+    color: var(--text);
+    position: relative;
+    transition: background 0.12s ease, border-color 0.12s ease;
+    border: 1px solid transparent;
+    margin-bottom: 1px;
+  }
+  .tree-item:hover { background: var(--raised); }
+  .tree-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .tree-item.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .tree-item.drag-denied {
+    border-color: var(--warning);
+    background: var(--warning-bg);
+  }
+  .tree-caret {
+    width: 14px;
+    height: 14px;
+    display: inline-grid;
+    place-items: center;
+    color: var(--muted);
+    flex-shrink: 0;
+    border-radius: 3px;
+    font-size: 10px;
+  }
+  .tree-caret:hover { background: var(--active); color: var(--text); }
+  .tree-caret.placeholder { visibility: hidden; }
+  .tree-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    color: var(--muted);
+  }
+  .tree-item.active .tree-icon { color: var(--accent); }
+  .tree-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+  .sys-tag {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .tree-count {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .tree-item.active .tree-count { color: var(--accent); }
+  .tree-actions {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    margin-left: 2px;
+  }
+  .tree-item:hover .tree-actions { display: inline-flex; }
+  .tree-item:hover .tree-count.hide-on-hover { display: none; }
+  .tree-act-btn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    display: inline-grid;
+    place-items: center;
+    font-size: 11px;
+  }
+  .tree-act-btn:hover { background: var(--active); color: var(--text); }
+  .tree-act-btn.danger:hover { background: var(--negative-bg); color: var(--negative); }
+
+  .sidebar-foot {
+    padding: 10px 12px;
+    border-top: 1px solid var(--rule);
+    background: var(--raised);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .storage-meter {
+    height: 5px;
+    background: var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+    margin: 5px 0;
+  }
+  .storage-meter-fill {
+    height: 100%;
+    width: 34%;
+    background: var(--accent);
+    border-radius: 99px;
+  }
+
+  /* 中栏主区 */
+  .main-pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* 面包屑与操作条 */
+  .path-bar {
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .path-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .icon-btn {
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+  .icon-btn:hover { background: var(--raised); border-color: var(--control); }
+  .icon-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .btn-primary {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn-primary:hover { opacity: 0.92; }
+
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .crumb {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 3px 6px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .crumb:hover { background: var(--raised); color: var(--text); }
+  .crumb.current { color: var(--text); font-weight: 700; }
+  .crumb-sep { color: var(--control); font-size: 12px; }
+
+  .path-right {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  /* 筛选行 + 系统目录提示横幅 */
+  .filter-bar {
+    padding: 8px 16px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .filter-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .search-box {
+    height: 28px;
+    width: 210px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    outline: none;
+  }
+  .search-box:focus { border-color: var(--accent); }
+  .chip {
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .chip:hover { color: var(--text); border-color: var(--control); }
+  .chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .view-seg {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    gap: 2px;
+  }
+  .view-seg button {
+    border: 0;
+    background: transparent;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .view-seg button.active {
+    background: var(--active);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .system-banner {
+    margin: 12px 16px 0;
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+  }
+  .system-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+  .system-banner strong { color: var(--text); }
+
+  /* 内容滚动区 */
+  .content-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px 28px;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* 子文件夹卡片（网盘体验） */
+  .folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .folder-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+    box-shadow: var(--shadow-sm);
+  }
+  .folder-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  .folder-card.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .folder-card-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .folder-card-icon.sys {
+    background: var(--warning-bg);
+    color: var(--warning);
+  }
+  .folder-card-meta { min-width: 0; flex: 1; }
+  .folder-card-name {
+    font-weight: 600;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .folder-card-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* 产物画廊网格 */
+  .artifact-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+    gap: 12px;
+  }
+  .artifact-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+  }
+  .artifact-card:hover {
+    border-color: var(--control);
+    transform: translateY(-1px);
+  }
+  .artifact-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .card-thumb {
+    height: 126px;
+    background: var(--canvas-well);
+    border-bottom: 1px solid var(--rule);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+  .card-badges {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+  }
+  .pill-tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .pill-tag.review {
+    background: var(--warning-bg);
+    border-color: transparent;
+    color: var(--warning);
+  }
+  .pill-tag.proto {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  .drag-hint {
+    position: absolute;
+    bottom: 6px;
+    right: 8px;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.52);
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.14s ease;
+  }
+  .artifact-card[draggable="true"]:hover .drag-hint { opacity: 1; }
+
+  .card-body {
+    padding: 10px 12px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1;
+  }
+  .card-title {
+    font-weight: 600;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .card-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .path-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--raised);
+    color: var(--muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 表格视图 */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th {
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--raised);
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--raised); }
+  tbody tr.selected { background: var(--accent-soft); }
+
+  /* 空状态 */
+  .empty-box {
+    background: var(--surface);
+    border: 1px dashed var(--control);
+    border-radius: var(--radius-lg);
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty-box h3 { font-size: 14px; color: var(--text); margin-bottom: 6px; }
+  .empty-actions {
+    margin-top: 14px;
+    display: inline-flex;
+    gap: 8px;
+  }
+
+  /* 右栏检查器 */
+  .inspector {
+    width: 332px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .inspector.hidden { display: none; }
+  .inspector-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .inspector-preview {
+    height: 162px;
+    border-radius: var(--radius-md);
+    background: var(--canvas-well);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    overflow: hidden;
+  }
+  .field-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field-lbl {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .select-input {
+    height: 32px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--raised);
+    font-size: 12.5px;
+    outline: none;
+  }
+  .select-input:focus { border-color: var(--accent); }
+  .kv-card {
+    background: var(--raised);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .kv-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .kv-k { color: var(--muted); flex-shrink: 0; }
+  .kv-v {
+    color: var(--text);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .arch-callout {
+    border-radius: var(--radius-md);
+    padding: 10px 11px;
+    background: var(--accent-soft);
+    border: 1px solid transparent;
+    font-size: 11.5px;
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .arch-callout strong { color: var(--accent); }
+
+  /* 弹窗（上传 / 新建目录 / 架构说明） */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(15, 18, 24, 0.54);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 620px;
+    max-height: 88vh;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-card.narrow { max-width: 440px; }
+  .modal-head {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-head h2 { font-size: 14.5px; font-weight: 700; }
+  .modal-body {
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .modal-foot {
+    padding: 11px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--raised);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .upload-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .upload-tab {
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--raised);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .upload-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .dropzone {
+    border: 1.5px dashed var(--control);
+    border-radius: var(--radius-lg);
+    background: var(--raised);
+    padding: 20px;
+    text-align: center;
+  }
+  .preview-tree {
+    text-align: left;
+    margin-top: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    font-size: 11.5px;
+  }
+  .preview-tree-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .preview-tree-row:last-child { border-bottom: 0; }
+
+  .text-input {
+    height: 34px;
+    width: 100%;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--raised);
+    outline: none;
+  }
+  .text-input:focus { border-color: var(--accent); }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed;
+    bottom: 18px;
+    right: 20px;
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    background: #171a20;
+    color: #f8fafc;
+    padding: 9px 14px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    box-shadow: var(--shadow-lg);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    animation: fadeUp 0.18s ease;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .arch-table {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .arch-table th, .arch-table td {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  /* 迷你 SVG 缩略图样式 */
+  .mock-wire {
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .mock-line { height: 6px; border-radius: 3px; background: var(--active); }
+  .mock-line.accent { background: var(--accent); opacity: 0.72; }
+  .mock-line.short { width: 48%; }
+  .mock-line.mid { width: 74%; }
+  .mock-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; flex: 1; }
+  .mock-box { border-radius: 4px; background: var(--raised); border: 1px solid var(--rule); }
+</style>
+</head>
+<body>
+<div class="page">
+  <!-- 原型评审控制栏：用于拍板 3 个关键交互细节 -->
+  <div class="proto-bar">
+    <div class="proto-bar-left">
+      <span class="proto-badge">原型 23 · 方案 2（SQLite 虚拟目录 + SHA-256 去重 Blob）</span>
+
+      <div class="proto-ctrl" title="拍板点 A：系统固定「审阅自动归集」目录的组织方式">
+        <span class="proto-ctrl-lbl">A 审阅目录</span>
+        <button class="proto-pill active" id="opt-a1" onclick="setOpt('reviewGroupByProject', true)">按项目分子目录（推荐）</button>
+        <button class="proto-pill" id="opt-a2" onclick="setOpt('reviewGroupByProject', false)">单层平铺</button>
+      </div>
+
+      <div class="proto-ctrl" title="拍板点 B：进入产物中心时左侧目录树的初始展开态">
+        <span class="proto-ctrl-lbl">B 目录树</span>
+        <button class="proto-pill active" id="opt-b1" onclick="setOpt('sidebarOpen', true)">宽屏默认展开</button>
+        <button class="proto-pill" id="opt-b2" onclick="setOpt('sidebarOpen', false)">默认收起</button>
+      </div>
+
+      <div class="proto-ctrl" title="拍板点 C：点击目录后主区呈现方式">
+        <span class="proto-ctrl-lbl">C 钻取模式</span>
+        <button class="proto-pill active" id="opt-c1" onclick="setOpt('driveDrillMode', true)">云盘分层（子目录卡片+当前层）</button>
+        <button class="proto-pill" id="opt-c2" onclick="setOpt('driveDrillMode', false)">递归平铺全部子项</button>
+      </div>
+    </div>
+
+    <div class="proto-bar-right">
+      <div class="proto-ctrl">
+        <span class="proto-ctrl-lbl">皮肤</span>
+        <button class="proto-pill active" id="theme-sepia" onclick="setTheme('sepia')">暖纸</button>
+        <button class="proto-pill" id="theme-sheet" onclick="setTheme('sheet')">浅纸</button>
+        <button class="proto-pill" id="theme-darkroom" onclick="setTheme('darkroom')">暗房</button>
+      </div>
+      <button class="proto-arch-btn" onclick="openArchModal()">⚙ 架构与数据模型说明</button>
+    </div>
+  </div>
+
+  <!-- Askify 应用外壳 -->
+  <div class="app-shell">
+    <!-- 40px 融合顶栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark">A</div>
+        <nav class="app-nav">
+          <button class="app-nav-item" type="button" onclick="toast('当前原型聚焦「产物库」的虚拟目录与轻量云盘升级')">工作台 <span class="count-dot">2</span></button>
+          <button class="app-nav-item" type="button" onclick="toast('历史记录保持不变')">历史</button>
+          <button class="app-nav-item active" type="button">产物库 <span class="count-dot" id="top-total-count">0</span></button>
+          <button class="app-nav-item" type="button" onclick="toast('工作区保持不变')">工作区</button>
+          <button class="app-nav-item" type="button" onclick="toast('分享中心保持不变')">分享</button>
+          <button class="app-nav-item" type="button" onclick="toast('设置页保持不变')">设置</button>
+        </nav>
+      </div>
+
+      <!-- 实时反映 TanStack Router 深链 URL -->
+      <div class="url-preview mono" title="与 TanStack Router 路由查询参数实时同步，刷新/分享直达当前目录">
+        <span class="url-dot"></span>
+        <span>askify.internal</span><strong id="route-url">/artifacts</strong>
+      </div>
+    </header>
+
+    <!-- 三栏工作面 -->
+    <div class="workspace">
+      <!-- 左侧虚拟目录树 -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-head">
+          <span class="sidebar-title">
+            <span>📁</span>
+            <span>产物目录</span>
+          </span>
+          <button class="tree-act-btn" title="收起目录树" onclick="setOpt('sidebarOpen', false)">◧</button>
+        </div>
+
+        <div class="sidebar-scroll" id="sidebar-tree"></div>
+
+        <div class="sidebar-foot">
+          <div style="display:flex;justify-content:space-between;">
+            <span>S3 / 本地去重存储</span>
+            <strong class="mono" style="color:var(--text);">48.6 MB</strong>
+          </div>
+          <div class="storage-meter"><div class="storage-meter-fill"></div></div>
+          <div>底层按 <span class="mono">SHA-256</span> 去重 · 重命名目录零搬迁</div>
+        </div>
+      </aside>
+
+      <!-- 中栏：面包屑 + 工具栏 + 子文件夹 + 产物列表 -->
+      <main class="main-pane">
+        <div class="path-bar">
+          <div class="path-left">
+            <button class="icon-btn" id="toggle-sidebar-btn" onclick="setOpt('sidebarOpen', !state.sidebarOpen)" title="展开或收起目录树">
+              <span>◧</span><span>目录</span>
+            </button>
+            <nav class="breadcrumbs" id="breadcrumbs"></nav>
+          </div>
+          <div class="path-right">
+            <button class="icon-btn" id="new-subfolder-btn" onclick="openNewFolderModal(currentParentForNewFolder())">
+              <span>+</span><span>新建目录</span>
+            </button>
+            <button class="btn-primary" onclick="openUploadModal()">
+              <span>↑</span><span id="upload-cta-text">上传到此目录</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-left">
+            <input class="search-box" id="search-input" type="search" placeholder="搜索标题、文件名、SHA-256…" oninput="state.search=this.value; renderAll();" />
+            <button class="chip active" data-kind="all" onclick="setKindFilter('all', this)">全部类型</button>
+            <button class="chip" data-kind="prototype" onclick="setKindFilter('prototype', this)">HTML 原型</button>
+            <button class="chip" data-kind="image" onclick="setKindFilter('image', this)">截图 / 图片</button>
+            <button class="chip" data-kind="markdown" onclick="setKindFilter('markdown', this)">Markdown</button>
+            <button class="chip" data-kind="file" onclick="setKindFilter('file', this)">文档 / 压缩包</button>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="scope-summary" style="font-size:11.5px;color:var(--muted);"></span>
+            <div class="view-seg">
+              <button id="view-gallery" class="active" onclick="setViewMode('gallery')">画廊</button>
+              <button id="view-table" onclick="setViewMode('table')">表格</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="system-banner-slot"></div>
+
+        <div class="content-scroll" id="content-scroll"></div>
+      </main>
+
+      <!-- 右栏：产物检查器 -->
+      <aside class="inspector hidden" id="inspector">
+        <div class="inspector-head">
+          <strong style="font-size:13px;">产物详情</strong>
+          <button class="tree-act-btn" onclick="selectArtifact(null)" title="关闭详情">✕</button>
+        </div>
+        <div class="inspector-body" id="inspector-body"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- 上传弹窗（演示单文件 / 本地文件夹批量导入 / HTML原型整包 / URL / Markdown） -->
+<div class="modal-backdrop" id="upload-modal" onclick="if(event.target===this) closeUploadModal()">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>上传产物 / 导入文件夹</h2>
+      <button class="tree-act-btn" onclick="closeUploadModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-box">
+        <label class="field-lbl">存放目录（默认继承当前浏览的用户目录）</label>
+        <select class="select-input" id="upload-target-folder"></select>
+        <div id="upload-target-hint" style="font-size:11px;color:var(--muted);"></div>
+      </div>
+
+      <div class="field-box">
+        <label class="field-lbl">上传形态</label>
+        <div class="upload-tabs">
+          <button class="upload-tab active" data-utab="folder-batch" onclick="setUploadTab('folder-batch')">📂 批量导入本地文件夹（保留子目录）</button>
+          <button class="upload-tab" data-utab="proto-bundle" onclick="setUploadTab('proto-bundle')">🧩 静态 HTML 原型整包</button>
+          <button class="upload-tab" data-utab="single-file" onclick="setUploadTab('single-file')">📄 单文件 / 多文件</button>
+          <button class="upload-tab" data-utab="url" onclick="setUploadTab('url')">🔗 URL 书签</button>
+          <button class="upload-tab" data-utab="markdown" onclick="setUploadTab('markdown')">📝 Markdown 笔记</button>
+        </div>
+      </div>
+
+      <div id="upload-tab-body"></div>
+    </div>
+    <div class="modal-foot">
+      <span style="font-size:11.5px;color:var(--muted);" id="upload-foot-hint">支持 S3 Presigned PUT 直传与 SHA-256 秒传去重</span>
+      <div style="display:flex;gap:8px;">
+        <button class="icon-btn" onclick="closeUploadModal()">取消</button>
+        <button class="btn-primary" onclick="confirmMockUpload()" id="upload-submit-btn">确认导入</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 新建/重命名目录弹窗 -->
+<div class="modal-backdrop" id="folder-modal" onclick="if(event.target===this) closeFolderModal()">
+  <div class="modal-card narrow">
+    <div class="modal-head">
+      <h2 id="folder-modal-title">新建虚拟目录</h2>
+      <button class="tree-act-btn" onclick="closeFolderModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-box">
+        <label class="field-lbl" id="folder-modal-lbl">目录路径（支持多级，如 prototypes/v0.5）</label>
+        <input class="text-input mono" id="folder-modal-input" placeholder="例如：prototypes/landing-v2" />
+        <div style="font-size:11px;color:var(--muted);" id="folder-modal-help"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span style="font-size:11px;color:var(--muted);">纯 SQLite 元数据操作，毫秒级生效</span>
+      <div style="display:flex;gap:8px;">
+        <button class="icon-btn" onclick="closeFolderModal()">取消</button>
+        <button class="btn-primary" onclick="confirmFolderModal()">确定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 删除目录确认弹窗 -->
+<div class="modal-backdrop" id="delete-folder-modal" onclick="if(event.target===this) closeDeleteFolderModal()">
+  <div class="modal-card narrow">
+    <div class="modal-head">
+      <h2>删除目录</h2>
+      <button class="tree-act-btn" onclick="closeDeleteFolderModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="delete-folder-desc" style="font-size:13px;line-height:1.6;"></div>
+      <div class="arch-callout">
+        <strong>安全保护：</strong>删除虚拟目录<strong>不会删除</strong>里面的产物文件和底层 Blob，目录内产物会自动移到「未归类」（或上一级目录），随时可重新整理。
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span></span>
+      <div style="display:flex;gap:8px;">
+        <button class="icon-btn" onclick="closeDeleteFolderModal()">取消</button>
+        <button class="btn-primary" style="background:var(--negative);color:#fff;" onclick="confirmDeleteFolder()">确认仅删目录</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 架构说明弹窗 -->
+<div class="modal-backdrop" id="arch-modal" onclick="if(event.target===this) closeArchModal()">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>方案 2 架构映射：虚拟目录 vs 底层 Blob</h2>
+      <button class="tree-act-btn" onclick="closeArchModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="arch-callout">
+        <strong>核心原则：</strong>不把目录结构硬编码成 S3 Bucket 物理目录，而是用 <strong>SQLite 虚拟目录表（<span class="mono">artifact_folders</span>）+ 产物字段（<span class="mono">folder_path</span>）</strong> 承载逻辑层级，底层统一走 <strong>SHA-256 内容寻址 Blob</strong>。
+      </div>
+      <table class="arch-table">
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>方案 2 做法</th>
+            <th>带来的收益</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>审阅自动归集</strong></td>
+            <td>系统固定只读视图（来源为 <span class="mono">review / note</span>），自动按项目归集</td>
+            <td>Agent 推送的截图/临时对比不会污染你的个人目录</td>
+          </tr>
+          <tr>
+            <td><strong>我的目录</strong></td>
+            <td><span class="mono">artifact_folders</span> 存路径（支持空目录）+ <span class="mono">standalone_artifacts.folder_path</span></td>
+            <td>重命名/移动目录只需改 SQLite 字段，毫秒级完成，S3 零拷贝</td>
+          </tr>
+          <tr>
+            <td><strong>本地与 S3 一致性</strong></td>
+            <td>本地磁盘与 RustFS/S3 共用同一套 SHA-256 去重 Blob 键</td>
+            <td>跨驱动切换、预签名直传、桌面端三层本地缓存 100% 复用</td>
+          </tr>
+          <tr>
+            <td><strong>非文件产物兼容</strong></td>
+            <td>URL 书签、Markdown 笔记、HTML 原型整包均可放进任意目录</td>
+            <td>统一管理知识与素材，不局限于物理文件</td>
+          </tr>
+          <tr>
+            <td><strong>路由深链同步</strong></td>
+            <td>同步到 TanStack Router：<span class="mono">/artifacts?folder=prototypes/homepage</span></td>
+            <td>浏览器前进/后退、刷新页面、复制链接都直达当前目录</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="modal-foot">
+      <span style="font-size:11.5px;color:var(--muted);">对应任务：12-22-frontend-router-query-and-artifact-paths · Batch 3</span>
+      <button class="btn-primary" onclick="closeArchModal()">知道了</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script>
+// 初始虚拟目录（包含一个空目录 archive，展示空目录可持久留存）
+const initialFolders = [
+  'prototypes',
+  'prototypes/homepage',
+  'prototypes/mobile-app',
+  'specs',
+  'specs/v0.5-arch',
+  'assets',
+  'assets/brand-icons',
+  'assets/screenshots',
+  'archive'
+];
+
+// 初始产物数据：区分 source = 'review'（系统审阅自动归集）与 'standalone'（我的目录 / 未归类）
+const initialArtifacts = [
+  {
+    id: 'art-101',
+    title: '官网首页 · 暖纸编辑部原型',
+    filename: 'site-editorial-warm.tar.gz',
+    kind: 'prototype',
+    source: 'standalone',
+    folderPath: 'prototypes/homepage',
+    project: 'askify',
+    size: '1.8 MB',
+    sha256: '9f4a81c2e7b3',
+    updatedAt: '今天 14:20',
+    desc: '静态 HTML 原型整包，内置桌面/平板/手机多视口预览。'
+  },
+  {
+    id: 'art-102',
+    title: '官网首屏 · 虚拟桌面互动原型',
+    filename: 'site-split-playground.tar.gz',
+    kind: 'prototype',
+    source: 'standalone',
+    folderPath: 'prototypes/homepage',
+    project: 'askify',
+    size: '2.1 MB',
+    sha256: '3c82b10d44a9',
+    updatedAt: '今天 11:05',
+    desc: '首屏模拟桌面与 Askify 弹窗联动演示。'
+  },
+  {
+    id: 'art-103',
+    title: '移动端审阅卡片手势草案',
+    filename: 'mobile-card-swipe.html',
+    kind: 'prototype',
+    source: 'standalone',
+    folderPath: 'prototypes/mobile-app',
+    project: 'askify',
+    size: '342 KB',
+    sha256: '7e10fa9821cd',
+    updatedAt: '昨天 21:40',
+    desc: '单文件可交互原型，演示手机端左右滑动快选。'
+  },
+  {
+    id: 'art-104',
+    title: 'v0.5 前端路由与虚拟目录规格书',
+    filename: 'v0.5-router-and-folders.md',
+    kind: 'markdown',
+    source: 'standalone',
+    folderPath: 'specs/v0.5-arch',
+    project: 'askify',
+    size: '28 KB',
+    sha256: 'a442c01f98e2',
+    updatedAt: '今天 15:10',
+    desc: '涵盖 TanStack Query/Router 升级与 artifact_folders 表设计。'
+  },
+  {
+    id: 'art-105',
+    title: 'Askify 桌面端应用图标套件 (PNG/ICO)',
+    filename: 'askify-appicon-1024.png',
+    kind: 'image',
+    source: 'standalone',
+    folderPath: 'assets/brand-icons',
+    project: 'askify',
+    size: '186 KB',
+    sha256: '51bd902e66a0',
+    updatedAt: '今天 13:54',
+    desc: '含 24/32/44/50/150/1024 多尺寸透明底图标资源。'
+  },
+  {
+    id: 'art-106',
+    title: 'Windows 通知接管实机验收截图',
+    filename: 'win-notify-ser6pro.png',
+    kind: 'image',
+    source: 'standalone',
+    folderPath: 'assets/screenshots',
+    project: 'askify',
+    size: '412 KB',
+    sha256: 'b829ee1047c3',
+    updatedAt: '今天 14:32',
+    desc: 'WinRT NotificationChanged 事件回调模式实机截图。'
+  },
+  {
+    id: 'art-107',
+    title: 'MCP Go SDK 迁移对比备忘',
+    filename: 'mcp-sdk-notes.md',
+    kind: 'markdown',
+    source: 'standalone',
+    folderPath: '',
+    project: 'askify',
+    size: '14 KB',
+    sha256: '66f102aa89d1',
+    updatedAt: '今天 12:18',
+    desc: '临时随手上传的笔记，尚未整理进「我的目录」。'
+  },
+  {
+    id: 'art-108',
+    title: 'Q4 架构评审幻灯片.pdf',
+    filename: 'q4-arch-review.pdf',
+    kind: 'file',
+    source: 'standalone',
+    folderPath: '',
+    project: 'agent-bench',
+    size: '6.4 MB',
+    sha256: 'c209f87143b5',
+    updatedAt: '昨天 18:10',
+    desc: '上传时未指定目录，自动落在「未归类」。'
+  },
+  // 以下 4 条来自 Ask 审阅自动归集（系统固定区域）
+  {
+    id: 'rev-201',
+    title: '[Ask #148] 顶栏与侧栏折叠图标验收图',
+    filename: 'before-after-sidebar.png',
+    kind: 'image',
+    source: 'review',
+    folderPath: '',
+    project: 'askify',
+    askId: 'ask-148',
+    size: '520 KB',
+    sha256: 'd1948a2011ef',
+    updatedAt: '今天 09:42',
+    desc: '来自 Ask 审阅自动归集，点击可回跳原提问卡片。'
+  },
+  {
+    id: 'rev-202',
+    title: '[Ask #145] 桌面窗口入场动效原型预览',
+    filename: 'window-motion-preview.html',
+    kind: 'prototype',
+    source: 'review',
+    folderPath: '',
+    project: 'askify',
+    askId: 'ask-145',
+    size: '47 KB',
+    sha256: 'e0411c992b3a',
+    updatedAt: '今天 08:51',
+    desc: '来自 Ask 审阅自动归集，只读呈现以防误删审阅历史。'
+  },
+  {
+    id: 'rev-203',
+    title: '[Ask #139] Orca Worktree 看板暗色对比图',
+    filename: 'orca-board-dark.png',
+    kind: 'image',
+    source: 'review',
+    folderPath: '',
+    project: 'orca',
+    askId: 'ask-139',
+    size: '680 KB',
+    sha256: 'f219aa7730c8',
+    updatedAt: '昨天 22:15',
+    desc: '来自 Orca 项目并行 Agent 推送的视觉对比图。'
+  },
+  {
+    id: 'rev-204',
+    title: '[Ask #132] 官网首屏排版对比方案',
+    filename: 'hero-layout-compare.png',
+    kind: 'image',
+    source: 'review',
+    folderPath: '',
+    project: 'landing-site',
+    askId: 'ask-132',
+    size: '495 KB',
+    sha256: '81bc334901aa',
+    updatedAt: '昨天 16:08',
+    desc: '来自 landing-site 项目的审阅归集。'
+  }
+];
+
+const state = {
+  // 三个拍板交互项
+  reviewGroupByProject: true,
+  sidebarOpen: true,
+  driveDrillMode: true,
+  theme: 'sepia',
+
+  // 导航态：
+  // scope = 'all' | 'review' | 'review-project' | 'unfiled' | 'my-root' | 'folder'
+  scope: 'all',
+  activeFolder: '',      // scope === 'folder' 时的用户目录路径
+  activeReviewProj: '',  // scope === 'review-project' 时的项目名
+  expanded: new Set(['__review__', 'prototypes', 'specs', 'assets']),
+
+  kindFilter: 'all',
+  search: '',
+  viewMode: 'gallery',
+  selectedId: null,
+
+  folders: [...initialFolders],
+  artifacts: initialArtifacts.map(a => ({ ...a })),
+
+  // 弹窗状态
+  uploadTab: 'folder-batch',
+  folderModalMode: 'create', // 'create' | 'rename'
+  folderModalOrigin: '',
+  deletingFolder: '',
+  draggingArtifactId: null
+};
+
+function toast(msg) {
+  const wrap = document.getElementById('toast-wrap');
+  const div = document.createElement('div');
+  div.className = 'toast';
+  div.textContent = msg;
+  wrap.appendChild(div);
+  setTimeout(() => {
+    div.style.opacity = '0';
+    div.style.transition = 'opacity 0.2s ease';
+    setTimeout(() => div.remove(), 220);
+  }, 2600);
+}
+
+function setTheme(t) {
+  state.theme = t;
+  document.documentElement.setAttribute('data-theme', t);
+  ['sepia', 'sheet', 'darkroom'].forEach(k => {
+    document.getElementById('theme-' + k).classList.toggle('active', k === t);
+  });
+}
+
+function setOpt(key, val) {
+  state[key] = val;
+  if (key === 'reviewGroupByProject' && !val && state.scope === 'review-project') {
+    state.scope = 'review';
+    state.activeReviewProj = '';
+  }
+  syncProtoBar();
+  renderAll();
+}
+
+function syncProtoBar() {
+  document.getElementById('opt-a1').classList.toggle('active', state.reviewGroupByProject);
+  document.getElementById('opt-a2').classList.toggle('active', !state.reviewGroupByProject);
+  document.getElementById('opt-b1').classList.toggle('active', state.sidebarOpen);
+  document.getElementById('opt-b2').classList.toggle('active', !state.sidebarOpen);
+  document.getElementById('opt-c1').classList.toggle('active', state.driveDrillMode);
+  document.getElementById('opt-c2').classList.toggle('active', !state.driveDrillMode);
+  document.getElementById('sidebar').classList.toggle('collapsed', !state.sidebarOpen);
+  document.getElementById('toggle-sidebar-btn').classList.toggle('active', state.sidebarOpen);
+}
+
+function setKindFilter(kind, btn) {
+  state.kindFilter = kind;
+  document.querySelectorAll('.filter-bar .chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  renderMainContent();
+}
+
+function setViewMode(mode) {
+  state.viewMode = mode;
+  document.getElementById('view-gallery').classList.toggle('active', mode === 'gallery');
+  document.getElementById('view-table').classList.toggle('active', mode === 'table');
+  renderMainContent();
+}
+
+function normalizePath(p) {
+  return String(p || '')
+    .replace(/\\/g, '/')
+    .split('/')
+    .map(s => s.trim())
+    .filter(s => s && s !== '.' && s !== '..')
+    .join('/');
+}
+
+function ensureFolderAndParents(path) {
+  const clean = normalizePath(path);
+  if (!clean) return;
+  const parts = clean.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const sub = parts.slice(0, i).join('/');
+    if (!state.folders.includes(sub)) state.folders.push(sub);
+  }
+  state.folders.sort();
+}
+
+function getReviewProjects() {
+  const map = new Map();
+  state.artifacts.filter(a => a.source === 'review').forEach(a => {
+    const p = a.project || '默认项目';
+    map.set(p, (map.get(p) || 0) + 1);
+  });
+  return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+function countInFolder(folderPath, recursive = true) {
+  return state.artifacts.filter(a => {
+    if (a.source !== 'standalone') return false;
+    if (!a.folderPath) return false;
+    if (recursive) {
+      return a.folderPath === folderPath || a.folderPath.startsWith(folderPath + '/');
+    }
+    return a.folderPath === folderPath;
+  }).length;
+}
+
+function getDirectChildFolders(parentPath) {
+  const prefix = parentPath ? parentPath + '/' : '';
+  const set = new Set();
+  state.folders.forEach(f => {
+    if (parentPath) {
+      if (!f.startsWith(prefix)) return;
+      const rest = f.slice(prefix.length);
+      const first = rest.split('/')[0];
+      if (first) set.add(prefix + first);
+    } else {
+      const first = f.split('/')[0];
+      if (first) set.add(first);
+    }
+  });
+  return Array.from(set).sort();
+}
+
+function navigate(scope, payload = '') {
+  state.scope = scope;
+  if (scope === 'folder') {
+    state.activeFolder = payload;
+    state.activeReviewProj = '';
+    // 自动展开祖先目录
+    const parts = payload.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      state.expanded.add(parts.slice(0, i).join('/'));
+    }
+  } else if (scope === 'review-project') {
+    state.activeReviewProj = payload;
+    state.activeFolder = '';
+    state.expanded.add('__review__');
+  } else {
+    state.activeFolder = '';
+    state.activeReviewProj = '';
+  }
+  renderAll();
+}
+
+function updateRoutePreview() {
+  let url = '/artifacts';
+  if (state.scope === 'review') url = '/artifacts?source=review';
+  else if (state.scope === 'review-project') url = `/artifacts?source=review&project=${encodeURIComponent(state.activeReviewProj)}`;
+  else if (state.scope === 'unfiled') url = '/artifacts?folder=__unfiled__';
+  else if (state.scope === 'my-root') url = '/artifacts?source=standalone';
+  else if (state.scope === 'folder') url = `/artifacts?folder=${state.activeFolder}`;
+  if (state.selectedId) url += (url.includes('?') ? '&' : '?') + `selected=${state.selectedId}`;
+  document.getElementById('route-url').textContent = url;
+}
+
+function currentParentForNewFolder() {
+  return state.scope === 'folder' ? state.activeFolder : '';
+}
+
+function renderSidebarTree() {
+  const wrap = document.getElementById('sidebar-tree');
+  const totalAll = state.artifacts.length;
+  const reviewList = state.artifacts.filter(a => a.source === 'review');
+  const unfiledCount = state.artifacts.filter(a => a.source === 'standalone' && !a.folderPath).length;
+  const standaloneTotal = state.artifacts.filter(a => a.source === 'standalone').length;
+  const reviewProjs = getReviewProjects();
+
+  let html = '';
+
+  // 快捷视图
+  html += `<div class="tree-sec-head"><span>视图</span></div>`;
+  html += `
+    <div class="tree-item ${state.scope === 'all' ? 'active' : ''}" onclick="navigate('all')">
+      <span class="tree-caret placeholder">▸</span>
+      <span class="tree-icon">✦</span>
+      <span class="tree-label">全部产物</span>
+      <span class="tree-count">${totalAll}</span>
+    </div>
+  `;
+
+  // 系统固定：审阅自动归集
+  const reviewExpanded = state.expanded.has('__review__');
+  const hasReviewChildren = state.reviewGroupByProject && reviewProjs.length > 0;
+  html += `
+    <div class="tree-item ${state.scope === 'review' ? 'active' : ''}"
+      onclick="navigate('review')"
+      ondragover="onFolderDragOver(event, '__review__', true)"
+      ondragleave="onFolderDragLeave(event)"
+      ondrop="onFolderDrop(event, '__review__', true)">
+      <span class="tree-caret ${hasReviewChildren ? '' : 'placeholder'}" onclick="event.stopPropagation(); toggleExpand('__review__')">${reviewExpanded ? '▾' : '▸'}</span>
+      <span class="tree-icon">📥</span>
+      <span class="tree-label">审阅自动归集</span>
+      <span class="sys-tag">系统</span>
+      <span class="tree-count">${reviewList.length}</span>
+    </div>
+  `;
+
+  if (hasReviewChildren && reviewExpanded) {
+    reviewProjs.forEach(([proj, cnt]) => {
+      const isActive = state.scope === 'review-project' && state.activeReviewProj === proj;
+      html += `
+        <div class="tree-item ${isActive ? 'active' : ''}" style="padding-left:28px;"
+          onclick="navigate('review-project', '${escapeAttr(proj)}')"
+          ondragover="onFolderDragOver(event, '__review__', true)"
+          ondragleave="onFolderDragLeave(event)"
+          ondrop="onFolderDrop(event, '__review__', true)">
+          <span class="tree-caret placeholder">▸</span>
+          <span class="tree-icon">🏷</span>
+          <span class="tree-label">${escapeHtml(proj)}</span>
+          <span class="tree-count">${cnt}</span>
+        </div>
+      `;
+    });
+  }
+
+  // 未归类
+  html += `
+    <div class="tree-item ${state.scope === 'unfiled' ? 'active' : ''}"
+      onclick="navigate('unfiled')"
+      ondragover="onFolderDragOver(event, '', false)"
+      ondragleave="onFolderDragLeave(event)"
+      ondrop="onFolderDrop(event, '', false)">
+      <span class="tree-caret placeholder">▸</span>
+      <span class="tree-icon">🗂</span>
+      <span class="tree-label">未归类</span>
+      <span class="tree-count">${unfiledCount}</span>
+    </div>
+  `;
+
+  // 我的目录区
+  html += `
+    <div class="tree-sec-head" style="margin-top:8px;">
+      <span style="cursor:pointer;" onclick="navigate('my-root')">我的目录 (${standaloneTotal})</span>
+      <button class="tree-add-mini" onclick="openNewFolderModal('')">+ 新建</button>
+    </div>
+  `;
+
+  function renderNode(folderPath, depth) {
+    const children = getDirectChildFolders(folderPath);
+    const hasChildren = children.length > 0;
+    const isExpanded = state.expanded.has(folderPath);
+    const isActive = state.scope === 'folder' && state.activeFolder === folderPath;
+    const name = folderPath.split('/').pop();
+    const cnt = countInFolder(folderPath, true);
+    const pad = 8 + depth * 16;
+
+    html += `
+      <div class="tree-item ${isActive ? 'active' : ''}" style="padding-left:${pad}px;"
+        onclick="navigate('folder', '${escapeAttr(folderPath)}')"
+        ondragover="onFolderDragOver(event, '${escapeAttr(folderPath)}', false)"
+        ondragleave="onFolderDragLeave(event)"
+        ondrop="onFolderDrop(event, '${escapeAttr(folderPath)}', false)">
+        <span class="tree-caret ${hasChildren ? '' : 'placeholder'}" onclick="event.stopPropagation(); toggleExpand('${escapeAttr(folderPath)}')">${isExpanded ? '▾' : '▸'}</span>
+        <span class="tree-icon">${isExpanded && hasChildren ? '📂' : '📁'}</span>
+        <span class="tree-label" title="${escapeAttr(folderPath)}">${escapeHtml(name)}</span>
+        <span class="tree-count hide-on-hover">${cnt}</span>
+        <span class="tree-actions" onclick="event.stopPropagation()">
+          <button class="tree-act-btn" title="新建子目录" onclick="openNewFolderModal('${escapeAttr(folderPath)}')">+</button>
+          <button class="tree-act-btn" title="重命名" onclick="openRenameFolderModal('${escapeAttr(folderPath)}')">✎</button>
+          <button class="tree-act-btn danger" title="删除目录" onclick="openDeleteFolderModal('${escapeAttr(folderPath)}')">✕</button>
+        </span>
+      </div>
+    `;
+    if (hasChildren && isExpanded) {
+      children.forEach(c => renderNode(c, depth + 1));
+    }
+  }
+
+  const topFolders = getDirectChildFolders('');
+  topFolders.forEach(f => renderNode(f, 0));
+
+  wrap.innerHTML = html;
+  document.getElementById('top-total-count').textContent = totalAll;
+}
+
+function toggleExpand(key) {
+  if (state.expanded.has(key)) state.expanded.delete(key);
+  else state.expanded.add(key);
+  renderSidebarTree();
+}
+
+function renderBreadcrumbs() {
+  const nav = document.getElementById('breadcrumbs');
+  const items = [];
+
+  if (state.scope === 'all') {
+    items.push({ label: '全部产物', current: true });
+  } else if (state.scope === 'review') {
+    items.push({ label: '全部产物', fn: "navigate('all')" });
+    items.push({ label: '审阅自动归集', current: true });
+  } else if (state.scope === 'review-project') {
+    items.push({ label: '审阅自动归集', fn: "navigate('review')" });
+    items.push({ label: state.activeReviewProj, current: true });
+  } else if (state.scope === 'unfiled') {
+    items.push({ label: '我的目录', fn: "navigate('my-root')" });
+    items.push({ label: '未归类', current: true });
+  } else if (state.scope === 'my-root') {
+    items.push({ label: '我的目录', current: true });
+  } else if (state.scope === 'folder') {
+    items.push({ label: '我的目录', fn: "navigate('my-root')" });
+    const parts = state.activeFolder.split('/');
+    parts.forEach((seg, idx) => {
+      const p = parts.slice(0, idx + 1).join('/');
+      items.push({
+        label: seg,
+        fn: idx === parts.length - 1 ? null : `navigate('folder', '${escapeAttr(p)}')`,
+        current: idx === parts.length - 1
+      });
+    });
+  }
+
+  nav.innerHTML = items.map((it, i) => {
+    const sep = i > 0 ? `<span class="crumb-sep">/</span>` : '';
+    if (it.current) return `${sep}<span class="crumb current">${escapeHtml(it.label)}</span>`;
+    return `${sep}<button class="crumb" onclick="${it.fn}">${escapeHtml(it.label)}</button>`;
+  }).join('');
+
+  // 更新上传按钮文案
+  const cta = document.getElementById('upload-cta-text');
+  if (state.scope === 'folder') cta.textContent = `上传到 /${state.activeFolder.split('/').pop()}`;
+  else if (state.scope === 'review' || state.scope === 'review-project') cta.textContent = '上传到我的目录';
+  else cta.textContent = '上传产物 / 文件夹';
+}
+
+function getFilteredArtifacts() {
+  let list = state.artifacts.slice();
+
+  if (state.scope === 'review') {
+    list = list.filter(a => a.source === 'review');
+  } else if (state.scope === 'review-project') {
+    list = list.filter(a => a.source === 'review' && (a.project || '默认项目') === state.activeReviewProj);
+  } else if (state.scope === 'unfiled') {
+    list = list.filter(a => a.source === 'standalone' && !a.folderPath);
+  } else if (state.scope === 'my-root') {
+    list = list.filter(a => a.source === 'standalone');
+    if (state.driveDrillMode) {
+      // 云盘分层模式：根目录展示子文件夹卡片 + 未归类文件
+      list = list.filter(a => !a.folderPath);
+    }
+  } else if (state.scope === 'folder') {
+    list = list.filter(a => a.source === 'standalone');
+    if (state.driveDrillMode) {
+      list = list.filter(a => a.folderPath === state.activeFolder);
+    } else {
+      list = list.filter(a => a.folderPath === state.activeFolder || a.folderPath.startsWith(state.activeFolder + '/'));
+    }
+  }
+
+  if (state.kindFilter !== 'all') {
+    list = list.filter(a => a.kind === state.kindFilter);
+  }
+
+  const q = state.search.trim().toLowerCase();
+  if (q) {
+    list = list.filter(a =>
+      a.title.toLowerCase().includes(q) ||
+      a.filename.toLowerCase().includes(q) ||
+      (a.folderPath || '').toLowerCase().includes(q) ||
+      a.sha256.toLowerCase().includes(q)
+    );
+  }
+  return list;
+}
+
+function renderSystemBanner() {
+  const slot = document.getElementById('system-banner-slot');
+  if (state.scope === 'review' || state.scope === 'review-project') {
+    slot.innerHTML = `
+      <div class="system-banner">
+        <div class="system-banner-left">
+          <span>📥</span>
+          <span><strong>审阅自动归集（系统固定目录）</strong>：由 Ask / Push 审阅卡片自动留存，与「我的目录」天然隔离，不打乱你的个人归档。</span>
+        </div>
+        <span class="sys-tag">${state.reviewGroupByProject ? '按项目自动分组' : '单层平铺'}</span>
+      </div>
+    `;
+  } else if (state.scope === 'all') {
+    slot.innerHTML = `
+      <div class="system-banner">
+        <div class="system-banner-left">
+          <span>💡</span>
+          <span>试试直接<strong>拖拽任意「我的目录」卡片</strong>放到左侧文件夹里，或点右上角<strong>「上传产物 / 文件夹」</strong>演练整目录导入。</span>
+        </div>
+        <span class="sys-tag">可拖拽归类</span>
+      </div>
+    `;
+  } else {
+    slot.innerHTML = '';
+  }
+}
+
+function renderThumbVisual(art) {
+  if (art.kind === 'prototype') {
+    return `
+      <div class="mock-wire">
+        <div style="display:flex;gap:4px;align-items:center;">
+          <span style="width:6px;height:6px;border-radius:99px;background:var(--negative);opacity:0.65;"></span>
+          <span style="width:6px;height:6px;border-radius:99px;background:var(--warning);opacity:0.65;"></span>
+          <span style="width:6px;height:6px;border-radius:99px;background:var(--positive);opacity:0.65;"></span>
+          <div class="mock-line short" style="margin-left:6px;height:5px;"></div>
+        </div>
+        <div class="mock-line accent mid"></div>
+        <div class="mock-grid2">
+          <div class="mock-box"></div>
+          <div class="mock-box" style="background:var(--accent-soft);"></div>
+        </div>
+      </div>
+    `;
+  }
+  if (art.kind === 'image') {
+    return `
+      <div class="mock-wire" style="justify-content:center;align-items:center;background:linear-gradient(135deg, var(--accent-soft), var(--raised));">
+        <svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+          <rect x="4" y="8" width="40" height="32" rx="6" stroke="currentColor" stroke-width="2" style="color:var(--accent)"/>
+          <circle cx="17" cy="19" r="3.5" fill="currentColor" style="color:var(--accent)"/>
+          <path d="M8 34L18 24L25 30L31 23L40 34" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)"/>
+        </svg>
+      </div>
+    `;
+  }
+  if (art.kind === 'markdown') {
+    return `
+      <div class="mock-wire">
+        <div class="mock-line accent short"></div>
+        <div class="mock-line"></div>
+        <div class="mock-line mid"></div>
+        <div class="mock-line"></div>
+        <div class="mock-line short"></div>
+      </div>
+    `;
+  }
+  return `
+    <div class="mock-wire" style="justify-content:center;align-items:center;">
+      <div class="mono" style="font-size:16px;font-weight:700;color:var(--muted);">PDF / FILE</div>
+    </div>
+  `;
+}
+
+function kindLabel(kind) {
+  return { prototype: 'HTML 原型', image: '图片', markdown: 'Markdown', file: '文件' }[kind] || kind;
+}
+
+function renderMainContent() {
+  const scroll = document.getElementById('content-scroll');
+  const artifacts = getFilteredArtifacts();
+  let html = '';
+
+  // 在云盘分层模式下，展示当前层级的子文件夹卡片
+  let childFolders = [];
+  if (state.driveDrillMode && !state.search.trim()) {
+    if (state.scope === 'folder') {
+      childFolders = getDirectChildFolders(state.activeFolder).map(p => ({
+        type: 'user',
+        path: p,
+        name: p.split('/').pop(),
+        count: countInFolder(p, true)
+      }));
+    } else if (state.scope === 'my-root') {
+      childFolders = getDirectChildFolders('').map(p => ({
+        type: 'user',
+        path: p,
+        name: p,
+        count: countInFolder(p, true)
+      }));
+    } else if (state.scope === 'review' && state.reviewGroupByProject) {
+      childFolders = getReviewProjects().map(([proj, cnt]) => ({
+        type: 'review-project',
+        path: proj,
+        name: proj,
+        count: cnt
+      }));
+    }
+  }
+
+  document.getElementById('scope-summary').textContent =
+    (childFolders.length > 0 ? `${childFolders.length} 个子目录 · ` : '') + `${artifacts.length} 项产物`;
+
+  if (childFolders.length > 0) {
+    html += `<div class="section-label"><span>子目录 (${childFolders.length})</span><span style="font-weight:400;text-transform:none;">点击进入 · 可直接把卡片拖进目录</span></div>`;
+    html += `<div class="folder-grid">`;
+    childFolders.forEach(cf => {
+      if (cf.type === 'user') {
+        html += `
+          <div class="folder-card"
+            onclick="navigate('folder', '${escapeAttr(cf.path)}')"
+            ondragover="onFolderDragOver(event, '${escapeAttr(cf.path)}', false)"
+            ondragleave="onFolderDragLeave(event)"
+            ondrop="onFolderDrop(event, '${escapeAttr(cf.path)}', false)">
+            <div class="folder-card-icon">📁</div>
+            <div class="folder-card-meta">
+              <div class="folder-card-name">${escapeHtml(cf.name)}</div>
+              <div class="folder-card-sub">${cf.count} 项产物${cf.count === 0 ? ' · 空目录' : ''}</div>
+            </div>
+          </div>
+        `;
+      } else {
+        html += `
+          <div class="folder-card" onclick="navigate('review-project', '${escapeAttr(cf.path)}')">
+            <div class="folder-card-icon sys">📥</div>
+            <div class="folder-card-meta">
+              <div class="folder-card-name">${escapeHtml(cf.name)}</div>
+              <div class="folder-card-sub">${cf.count} 项审阅归集</div>
+            </div>
+          </div>
+        `;
+      }
+    });
+    html += `</div>`;
+  }
+
+  if (artifacts.length === 0) {
+    if (childFolders.length === 0) {
+      html += `
+        <div class="empty-box">
+          <h3>${state.scope === 'folder' ? `目录 /${escapeHtml(state.activeFolder)} 当前为空` : '当前筛选下暂无产物'}</h3>
+          <p>${state.scope === 'folder' ? '空目录已持久化保存在 SQLite 的 artifact_folders 表中，你可以随时上传文件或拖拽产物进来。' : '试试切换目录、清空搜索词，或上传新产物。'}</p>
+          <div class="empty-actions">
+            ${state.scope === 'folder' ? `<button class="icon-btn" onclick="openNewFolderModal('${escapeAttr(state.activeFolder)}')">+ 新建子目录</button>` : ''}
+            <button class="btn-primary" onclick="openUploadModal()">↑ 上传到此目录</button>
+          </div>
+        </div>
+      `;
+    } else {
+      html += `<div class="section-label"><span>当前层文件 (0)</span></div><div style="font-size:12px;color:var(--muted);padding:4px 2px;">当前目录的产物都在上方子目录里（可切换顶部「C 钻取模式 → 递归平铺」一次查看所有子项）。</div>`;
+    }
+    scroll.innerHTML = html;
+    return;
+  }
+
+  html += `<div class="section-label"><span>${state.scope === 'my-root' && state.driveDrillMode ? '根目录未归类产物' : '产物列表'} (${artifacts.length})</span></div>`;
+
+  if (state.viewMode === 'gallery') {
+    html += `<div class="artifact-grid">`;
+    artifacts.forEach(art => {
+      const isSel = state.selectedId === art.id;
+      const canDrag = art.source === 'standalone';
+      const pathBadge = art.source === 'review'
+        ? `📥 审阅自动归集 / ${art.project}`
+        : (art.folderPath ? `📁 ${art.folderPath}` : '🗂 未归类');
+      html += `
+        <div class="artifact-card ${isSel ? 'selected' : ''}"
+          draggable="${canDrag ? 'true' : 'false'}"
+          ondragstart="onArtifactDragStart(event, '${art.id}')"
+          onclick="selectArtifact('${art.id}')">
+          <div class="card-thumb">
+            ${renderThumbVisual(art)}
+            <div class="card-badges">
+              <span class="pill-tag ${art.kind === 'prototype' ? 'proto' : ''}">${kindLabel(art.kind)}</span>
+              ${art.source === 'review' ? `<span class="pill-tag review">审阅归集</span>` : ''}
+            </div>
+            ${canDrag ? `<span class="drag-hint">拖拽到左侧目录归类</span>` : ''}
+          </div>
+          <div class="card-body">
+            <div class="card-title" title="${escapeAttr(art.title)}">${escapeHtml(art.title)}</div>
+            <div><span class="path-pill mono">${escapeHtml(pathBadge)}</span></div>
+            <div class="card-sub">
+              <span>${escapeHtml(art.size)}</span>
+              <span>${escapeHtml(art.updatedAt)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+    html += `</div>`;
+  } else {
+    html += `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>标题 / 文件名</th>
+              <th>类型</th>
+              <th>逻辑目录</th>
+              <th>大小</th>
+              <th>Blob SHA-256</th>
+              <th>更新时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${artifacts.map(art => {
+              const isSel = state.selectedId === art.id;
+              const pathBadge = art.source === 'review'
+                ? `审阅自动归集 / ${art.project}`
+                : (art.folderPath || '未归类');
+              return `
+                <tr class="${isSel ? 'selected' : ''}"
+                  draggable="${art.source === 'standalone' ? 'true' : 'false'}"
+                  ondragstart="onArtifactDragStart(event, '${art.id}')"
+                  onclick="selectArtifact('${art.id}')">
+                  <td>
+                    <div style="font-weight:600;">${escapeHtml(art.title)}</div>
+                    <div class="mono" style="font-size:11px;color:var(--muted);">${escapeHtml(art.filename)}</div>
+                  </td>
+                  <td><span class="pill-tag ${art.kind === 'prototype' ? 'proto' : ''}">${kindLabel(art.kind)}</span></td>
+                  <td><span class="path-pill mono">${escapeHtml(pathBadge)}</span></td>
+                  <td>${escapeHtml(art.size)}</td>
+                  <td class="mono" style="font-size:11px;color:var(--muted);">${escapeHtml(art.sha256)}</td>
+                  <td style="color:var(--muted);">${escapeHtml(art.updatedAt)}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  scroll.innerHTML = html;
+}
+
+function selectArtifact(id) {
+  state.selectedId = id;
+  renderMainContent();
+  renderInspector();
+  updateRoutePreview();
+}
+
+function renderInspector() {
+  const pane = document.getElementById('inspector');
+  const body = document.getElementById('inspector-body');
+  const art = state.artifacts.find(a => a.id === state.selectedId);
+  if (!art) {
+    pane.classList.add('hidden');
+    return;
+  }
+  pane.classList.remove('hidden');
+
+  let folderControl = '';
+  if (art.source === 'review') {
+    folderControl = `
+      <div class="field-box">
+        <label class="field-lbl">所属位置（系统自动归集）</label>
+        <div class="kv-card">
+          <div class="kv-row"><span class="kv-k">固定区域</span><span class="kv-v">📥 审阅自动归集</span></div>
+          <div class="kv-row"><span class="kv-k">来源项目</span><span class="kv-v mono">${escapeHtml(art.project)}</span></div>
+          <div class="kv-row"><span class="kv-k">关联提问</span><span class="kv-v mono">${escapeHtml(art.askId || 'ask-148')}</span></div>
+        </div>
+        <button class="icon-btn" style="margin-top:4px;justify-content:center;" onclick="copyReviewToMyFolder('${art.id}')">
+          ＋ 收藏副本到「我的目录」
+        </button>
+      </div>
+    `;
+  } else {
+    const opts = [
+      `<option value="" ${!art.folderPath ? 'selected' : ''}>🗂 未归类</option>`,
+      ...state.folders.map(f => `<option value="${escapeAttr(f)}" ${art.folderPath === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`)
+    ].join('');
+    folderControl = `
+      <div class="field-box">
+        <label class="field-lbl">所属虚拟目录（即时修改，底层 Blob 零拷贝）</label>
+        <select class="select-input mono" onchange="moveArtifactFolder('${art.id}', this.value)">
+          ${opts}
+        </select>
+      </div>
+    `;
+  }
+
+  body.innerHTML = `
+    <div class="inspector-preview">${renderThumbVisual(art)}</div>
+    <div>
+      <div style="font-size:15px;font-weight:700;margin-bottom:4px;">${escapeHtml(art.title)}</div>
+      <div style="font-size:12px;color:var(--muted);">${escapeHtml(art.desc)}</div>
+    </div>
+
+    ${folderControl}
+
+    <div class="kv-card">
+      <div class="kv-row"><span class="kv-k">文件名</span><span class="kv-v mono">${escapeHtml(art.filename)}</span></div>
+      <div class="kv-row"><span class="kv-k">产物类型</span><span class="kv-v">${kindLabel(art.kind)}</span></div>
+      <div class="kv-row"><span class="kv-k">大小</span><span class="kv-v">${escapeHtml(art.size)}</span></div>
+      <div class="kv-row"><span class="kv-k">物理 Blob Key</span><span class="kv-v mono">blobs/${escapeHtml(art.sha256.slice(0,2))}/${escapeHtml(art.sha256)}</span></div>
+    </div>
+
+    <div class="arch-callout">
+      <strong>逻辑与物理分离：</strong>无论你怎么调整目录路径或重命名文件夹，物理存储键始终是 <span class="mono">blobs/${escapeHtml(art.sha256.slice(0,2))}/${escapeHtml(art.sha256)}</span>，分享链接与桌面端缓存全部继续有效。
+    </div>
+
+    <div style="display:flex;gap:8px;">
+      <button class="btn-primary" style="flex:1;justify-content:center;" onclick="toast('已复制只读分享链接（模拟）')">分享只读链接</button>
+      ${art.source === 'review'
+        ? `<button class="icon-btn" onclick="toast('将跳转到原 Ask 卡片：${escapeAttr(art.askId || '')}')">回跳原 Ask ↗</button>`
+        : `<button class="icon-btn" onclick="toast('已打开全屏预览（模拟）')">全屏预览</button>`}
+    </div>
+  `;
+}
+
+function moveArtifactFolder(artId, newFolder) {
+  const art = state.artifacts.find(a => a.id === artId);
+  if (!art || art.source !== 'standalone') return;
+  art.folderPath = normalizePath(newFolder);
+  toast(art.folderPath ? `已移动到 /${art.folderPath}` : '已移至「未归类」');
+  renderAll();
+}
+
+function copyReviewToMyFolder(artId) {
+  const src = state.artifacts.find(a => a.id === artId);
+  if (!src) return;
+  const targetFolder = 'assets/screenshots';
+  ensureFolderAndParents(targetFolder);
+  const copy = {
+    ...src,
+    id: 'art-' + Math.floor(200 + Math.random() * 800),
+    title: src.title.replace(/^\[Ask #\d+\]\s*/, '') + '（收藏）',
+    source: 'standalone',
+    folderPath: targetFolder,
+    updatedAt: '刚刚',
+    desc: `复用同一 SHA-256 Blob（${src.sha256}，零重复占用空间），归档至「我的目录」。`
+  };
+  state.artifacts.unshift(copy);
+  toast(`已零拷贝收藏到 /${targetFolder}（复用同一 SHA-256）`);
+  navigate('folder', targetFolder);
+  selectArtifact(copy.id);
+}
+
+// 拖拽交互
+function onArtifactDragStart(ev, artId) {
+  state.draggingArtifactId = artId;
+  ev.dataTransfer.setData('text/plain', artId);
+  ev.dataTransfer.effectAllowed = 'move';
+}
+function onFolderDragOver(ev, targetPath, isSystem) {
+  ev.preventDefault();
+  ev.currentTarget.classList.add(isSystem ? 'drag-denied' : 'drag-over');
+}
+function onFolderDragLeave(ev) {
+  ev.currentTarget.classList.remove('drag-over', 'drag-denied');
+}
+function onFolderDrop(ev, targetPath, isSystem) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove('drag-over', 'drag-denied');
+  const artId = ev.dataTransfer.getData('text/plain') || state.draggingArtifactId;
+  state.draggingArtifactId = null;
+  if (!artId) return;
+  if (isSystem) {
+    toast('「审阅自动归集」由系统按 Ask 自动管理，不能手动拖入哦');
+    return;
+  }
+  moveArtifactFolder(artId, targetPath);
+}
+
+// 目录增删改弹窗
+function openNewFolderModal(parentPath) {
+  state.folderModalMode = 'create';
+  state.folderModalOrigin = parentPath || '';
+  document.getElementById('folder-modal-title').textContent = parentPath ? `在 /${parentPath} 下新建子目录` : '新建虚拟目录';
+  document.getElementById('folder-modal-lbl').textContent = parentPath ? '子目录名称（可含多级 /）' : '目录路径（支持多级，如 prototypes/v0.5）';
+  const input = document.getElementById('folder-modal-input');
+  input.value = parentPath ? parentPath + '/' : '';
+  document.getElementById('folder-modal-help').textContent = '支持直接输入多级路径，父级目录会自动一并创建。';
+  document.getElementById('folder-modal').classList.add('open');
+  setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 30);
+}
+
+function openRenameFolderModal(folderPath) {
+  state.folderModalMode = 'rename';
+  state.folderModalOrigin = folderPath;
+  document.getElementById('folder-modal-title').textContent = `重命名目录 /${folderPath}`;
+  document.getElementById('folder-modal-lbl').textContent = '新的完整目录路径';
+  const input = document.getElementById('folder-modal-input');
+  input.value = folderPath;
+  const affected = countInFolder(folderPath, true);
+  document.getElementById('folder-modal-help').textContent = `会同步更新所有子目录与 ${affected} 项产物的 folder_path（底层 Blob 零拷贝）。`;
+  document.getElementById('folder-modal').classList.add('open');
+  setTimeout(() => input.select(), 30);
+}
+
+function closeFolderModal() {
+  document.getElementById('folder-modal').classList.remove('open');
+}
+
+function confirmFolderModal() {
+  const raw = document.getElementById('folder-modal-input').value;
+  const clean = normalizePath(raw);
+  if (!clean) {
+    toast('请输入有效的目录名称');
+    return;
+  }
+  if (state.folderModalMode === 'create') {
+    ensureFolderAndParents(clean);
+    closeFolderModal();
+    toast(`已创建目录 /${clean}`);
+    navigate('folder', clean);
+  } else {
+    const oldPath = state.folderModalOrigin;
+    if (clean === oldPath) { closeFolderModal(); return; }
+    // 更新目录表与产物路径
+    const newFolders = new Set();
+    state.folders.forEach(f => {
+      if (f === oldPath) newFolders.add(clean);
+      else if (f.startsWith(oldPath + '/')) newFolders.add(clean + f.slice(oldPath.length));
+      else newFolders.add(f);
+    });
+    state.folders = Array.from(newFolders);
+    ensureFolderAndParents(clean);
+    state.artifacts.forEach(a => {
+      if (a.source !== 'standalone') return;
+      if (a.folderPath === oldPath) a.folderPath = clean;
+      else if (a.folderPath.startsWith(oldPath + '/')) a.folderPath = clean + a.folderPath.slice(oldPath.length);
+    });
+    closeFolderModal();
+    toast(`已将 /${oldPath} 重命名为 /${clean}`);
+    navigate('folder', clean);
+  }
+}
+
+function openDeleteFolderModal(folderPath) {
+  state.deletingFolder = folderPath;
+  const affected = countInFolder(folderPath, true);
+  const subCount = state.folders.filter(f => f.startsWith(folderPath + '/')).length;
+  document.getElementById('delete-folder-desc').innerHTML =
+    `确认删除虚拟目录 <strong class="mono">/${escapeHtml(folderPath)}</strong>` +
+    (subCount > 0 ? ` 及其 <strong>${subCount}</strong> 个子目录` : '') +
+    `？其中 <strong>${affected}</strong> 项产物将被安全移至「未归类」。`;
+  document.getElementById('delete-folder-modal').classList.add('open');
+}
+
+function closeDeleteFolderModal() {
+  document.getElementById('delete-folder-modal').classList.remove('open');
+}
+
+function confirmDeleteFolder() {
+  const target = state.deletingFolder;
+  state.folders = state.folders.filter(f => f !== target && !f.startsWith(target + '/'));
+  state.artifacts.forEach(a => {
+    if (a.source !== 'standalone') return;
+    if (a.folderPath === target || a.folderPath.startsWith(target + '/')) {
+      a.folderPath = '';
+    }
+  });
+  closeDeleteFolderModal();
+  toast(`已删除目录 /${target}，原有产物已安全移回「未归类」`);
+  if (state.scope === 'folder' && (state.activeFolder === target || state.activeFolder.startsWith(target + '/'))) {
+    navigate('unfiled');
+  } else {
+    renderAll();
+  }
+}
+
+// 上传弹窗
+function openUploadModal() {
+  const sel = document.getElementById('upload-target-folder');
+  const defaultFolder = state.scope === 'folder' ? state.activeFolder : '';
+  sel.innerHTML = [
+    `<option value="" ${!defaultFolder ? 'selected' : ''}>🗂 未归类（根目录）</option>`,
+    ...state.folders.map(f => `<option value="${escapeAttr(f)}" ${defaultFolder === f ? 'selected' : ''}>📁 ${escapeHtml(f)}</option>`)
+  ].join('');
+  document.getElementById('upload-target-hint').textContent =
+    (state.scope === 'review' || state.scope === 'review-project')
+      ? '提示：当前在「审阅自动归集」只读区，手动上传默认落入「我的目录 / 未归类」。'
+      : '上传后将自动归入上方所选虚拟目录；批量导入文件夹时会自动拼接子目录。';
+  setUploadTab(state.uploadTab);
+  document.getElementById('upload-modal').classList.add('open');
+}
+
+function closeUploadModal() {
+  document.getElementById('upload-modal').classList.remove('open');
+}
+
+function setUploadTab(tab) {
+  state.uploadTab = tab;
+  document.querySelectorAll('.upload-tab').forEach(b => b.classList.toggle('active', b.dataset.utab === tab));
+  const body = document.getElementById('upload-tab-body');
+  const btn = document.getElementById('upload-submit-btn');
+
+  if (tab === 'folder-batch') {
+    btn.textContent = '模拟批量导入 4 个文件';
+    body.innerHTML = `
+      <div class="dropzone">
+        <div style="font-size:13.5px;font-weight:700;margin-bottom:4px;">选择本地文件夹（浏览器 <span class="mono">webkitdirectory</span>）</div>
+        <div style="font-size:12px;color:var(--muted);">每个文件作为独立产物上传，自动保留相对子目录结构</div>
+        <div class="preview-tree">
+          <div style="font-weight:600;margin-bottom:6px;color:var(--accent);">模拟已选本地目录：design-kit-v2/（4 个文件）</div>
+          <div class="preview-tree-row"><span class="mono">design-kit-v2/tokens.md</span><span class="pill-tag">Markdown · 12 KB</span></div>
+          <div class="preview-tree-row"><span class="mono">design-kit-v2/icons/tray-light.png</span><span class="pill-tag">图片 · 8 KB</span></div>
+          <div class="preview-tree-row"><span class="mono">design-kit-v2/icons/tray-dark.png</span><span class="pill-tag">图片 · 8 KB</span></div>
+          <div class="preview-tree-row"><span class="mono">design-kit-v2/spec/checklist.pdf</span><span class="pill-tag">文件 · 420 KB</span></div>
+        </div>
+      </div>
+    `;
+  } else if (tab === 'proto-bundle') {
+    btn.textContent = '模拟上传 HTML 原型整包';
+    body.innerHTML = `
+      <div class="dropzone">
+        <div style="font-size:13.5px;font-weight:700;margin-bottom:4px;">静态 HTML 原型目录（打包为单个可预览产物）</div>
+        <div style="font-size:12px;color:var(--muted);">适合含 index.html + JS/CSS 的多文件前端原型，直接支持桌面/平板/手机多视口沙箱预览</div>
+        <div class="preview-tree">
+          <div class="preview-tree-row"><span class="mono">checkout-v2/index.html + assets/*</span><span class="pill-tag proto">打包为 1 份原型</span></div>
+        </div>
+      </div>
+    `;
+  } else if (tab === 'single-file') {
+    btn.textContent = '模拟上传文件';
+    body.innerHTML = `
+      <div class="field-box">
+        <label class="field-lbl">模拟文件名</label>
+        <input class="text-input" id="mock-single-name" value="architecture-diagram-v2.png" />
+      </div>
+    `;
+  } else if (tab === 'url') {
+    btn.textContent = '保存 URL 书签';
+    body.innerHTML = `
+      <div class="field-box">
+        <label class="field-lbl">链接地址</label>
+        <input class="text-input mono" id="mock-url-val" value="https://tanstack.com/router/latest" />
+      </div>
+    `;
+  } else {
+    btn.textContent = '保存 Markdown 笔记';
+    body.innerHTML = `
+      <div class="field-box">
+        <label class="field-lbl">笔记标题</label>
+        <input class="text-input" id="mock-md-title" value="v0.5 虚拟目录评审结论" />
+      </div>
+    `;
+  }
+}
+
+function confirmMockUpload() {
+  const baseFolder = normalizePath(document.getElementById('upload-target-folder').value);
+  const join = (sub) => normalizePath(baseFolder ? `${baseFolder}/${sub}` : sub);
+
+  if (state.uploadTab === 'folder-batch') {
+    const batch = [
+      { title: 'tokens.md', filename: 'tokens.md', kind: 'markdown', sub: 'design-kit-v2', size: '12 KB' },
+      { title: 'tray-light.png', filename: 'tray-light.png', kind: 'image', sub: 'design-kit-v2/icons', size: '8 KB' },
+      { title: 'tray-dark.png', filename: 'tray-dark.png', kind: 'image', sub: 'design-kit-v2/icons', size: '8 KB' },
+      { title: 'checklist.pdf', filename: 'checklist.pdf', kind: 'file', sub: 'design-kit-v2/spec', size: '420 KB' }
+    ];
+    batch.forEach((b, i) => {
+      const fp = join(b.sub);
+      ensureFolderAndParents(fp);
+      state.artifacts.unshift({
+        id: 'art-batch-' + Date.now() + '-' + i,
+        title: b.title,
+        filename: b.filename,
+        kind: b.kind,
+        source: 'standalone',
+        folderPath: fp,
+        project: 'askify',
+        size: b.size,
+        sha256: Math.random().toString(16).slice(2, 14),
+        updatedAt: '刚刚',
+        desc: '通过本地文件夹批量导入，自动保留相对子目录结构。'
+      });
+    });
+    const dest = join('design-kit-v2');
+    closeUploadModal();
+    toast(`已批量导入 4 个文件并创建子目录 /${dest}`);
+    state.expanded.add(dest);
+    navigate('folder', dest);
+    return;
+  }
+
+  let item;
+  if (state.uploadTab === 'proto-bundle') {
+    item = {
+      id: 'art-' + Date.now(),
+      title: 'Checkout v2 静态 HTML 原型',
+      filename: 'checkout-v2.tar.gz',
+      kind: 'prototype',
+      source: 'standalone',
+      folderPath: baseFolder,
+      project: 'askify',
+      size: '1.3 MB',
+      sha256: Math.random().toString(16).slice(2, 14),
+      updatedAt: '刚刚',
+      desc: '整包上传的静态 HTML 原型，支持直接沙箱交互预览。'
+    };
+  } else if (state.uploadTab === 'single-file') {
+    const fn = document.getElementById('mock-single-name')?.value.trim() || 'demo.png';
+    item = {
+      id: 'art-' + Date.now(),
+      title: fn,
+      filename: fn,
+      kind: 'image',
+      source: 'standalone',
+      folderPath: baseFolder,
+      project: 'askify',
+      size: '264 KB',
+      sha256: Math.random().toString(16).slice(2, 14),
+      updatedAt: '刚刚',
+      desc: '单文件上传产物。'
+    };
+  } else if (state.uploadTab === 'url') {
+    const u = document.getElementById('mock-url-val')?.value.trim() || 'https://example.com';
+    item = {
+      id: 'art-' + Date.now(),
+      title: 'TanStack Router 文档书签',
+      filename: u,
+      kind: 'file',
+      source: 'standalone',
+      folderPath: baseFolder,
+      project: 'askify',
+      size: 'URL',
+      sha256: 'url-bookmark',
+      updatedAt: '刚刚',
+      desc: '非文件类 URL 产物同样可放进虚拟目录统一整理。'
+    };
+  } else {
+    const t = document.getElementById('mock-md-title')?.value.trim() || 'Markdown 笔记';
+    item = {
+      id: 'art-' + Date.now(),
+      title: t,
+      filename: 'notes.md',
+      kind: 'markdown',
+      source: 'standalone',
+      folderPath: baseFolder,
+      project: 'askify',
+      size: '4 KB',
+      sha256: Math.random().toString(16).slice(2, 14),
+      updatedAt: '刚刚',
+      desc: '在线编写的 Markdown 产物。'
+    };
+  }
+
+  state.artifacts.unshift(item);
+  closeUploadModal();
+  toast(baseFolder ? `已上传到 /${baseFolder}` : '已上传到「未归类」');
+  if (baseFolder) navigate('folder', baseFolder);
+  else navigate('unfiled');
+  selectArtifact(item.id);
+}
+
+function openArchModal() { document.getElementById('arch-modal').classList.add('open'); }
+function closeArchModal() { document.getElementById('arch-modal').classList.remove('open'); }
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+}
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/'/g, "\\'");
+}
+
+function renderAll() {
+  syncProtoBar();
+  renderSidebarTree();
+  renderBreadcrumbs();
+  renderSystemBanner();
+  renderMainContent();
+  renderInspector();
+  updateRoutePreview();
+}
+
+renderAll();
+</script>
+</body>
+</html>
