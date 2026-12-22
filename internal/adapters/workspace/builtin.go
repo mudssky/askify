@@ -56,6 +56,7 @@ type BuiltinTaskDetail struct {
 
 // CreateBuiltinWorkspaceRequest 创建内置原生可写工作区的请求负载。
 type CreateBuiltinWorkspaceRequest struct {
+	OwnerUserID string `json:"-"`
 	ID          string `json:"id"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -440,9 +441,9 @@ func (s *Store) CreateBuiltinWorkspace(req CreateBuiltinWorkspaceRequest, now ti
 	}
 
 	if _, err := s.db.Exec(`
-		INSERT INTO ws_workspaces (id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at)
-		VALUES (?, ?, ?, '', '', ?, 'builtin', '', 'builtin', ?, ?, ?)
-	`, id, name, desc, string(FrameworkBuiltin), ts, ts, ts); err != nil {
+		INSERT INTO ws_workspaces (id, owner_user_id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, '', '', ?, 'builtin', '', 'builtin', ?, ?, ?)
+	`, id, strings.TrimSpace(req.OwnerUserID), name, desc, string(FrameworkBuiltin), ts, ts, ts); err != nil {
 		return nil, fmt.Errorf("insert builtin workspace: %w", err)
 	}
 	return s.getWorkspaceLocked(id)
@@ -1830,6 +1831,14 @@ func (r *Registry) notifyBuiltinChanged(wsID string, tasksUpserted, tasksDeleted
 		res.WorkspacesCreated = 1
 	}
 	r.notifyChanged(res, "builtin", "")
+}
+
+// ClaimLegacyBuiltinWorkspaces 将历史未归属的内置工作区归属到首个管理员。
+func (r *Registry) ClaimLegacyBuiltinWorkspaces(adminUserID string) error {
+	if r == nil || r.store == nil {
+		return nil
+	}
+	return r.store.ClaimLegacyBuiltinWorkspaces(adminUserID)
 }
 
 func (r *Registry) CreateBuiltinWorkspace(req CreateBuiltinWorkspaceRequest) (*WorkspaceSummary, error) {

@@ -221,6 +221,7 @@ func runServe(args []string, ioSet cliIO) error {
 		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		Token:           activeToken,
+		Auth:            cfg.Auth,
 		Version:         version,
 		WebFS:           webFS,
 		ReleasesDir:     releasesDir,
@@ -256,14 +257,18 @@ func runServe(args []string, ioSet cliIO) error {
 	fmt.Fprintf(ioSet.err, "  config: %s\n", cfgPath)
 	fmt.Fprintf(ioSet.err, "  mode:   %s (queue=%s, auto_advance=%v)\n",
 		cfg.Mode.DefaultMode, cfg.Mode.Queue.Order, cfg.Mode.Queue.AutoAdvance)
-	if activeToken != "" {
+	switch {
+	case cfg.Auth.IsMultiUser():
+		fmt.Fprintf(ioSet.err, "  auth:   multi-user (dingtalk=%v)\n", cfg.Auth.DingTalk.IsConfigured())
+		fmt.Fprintf(ioSet.err, "  open:   %s/\n", strings.TrimRight(publicBase, "/"))
+	case activeToken != "":
 		if tokenGenerated {
 			fmt.Fprintf(ioSet.err, "  auth:   enabled (generated token persisted to %s)\n", cfgPath)
 		} else {
 			fmt.Fprintf(ioSet.err, "  auth:   enabled (non-loopback or --token)\n")
 		}
 		fmt.Fprintf(ioSet.err, "  open:   %s/\n", strings.TrimRight(publicBase, "/"))
-	} else {
+	default:
 		fmt.Fprintf(ioSet.err, "  auth:   disabled (loopback only)\n")
 		fmt.Fprintf(ioSet.err, "  open:   http://%s/\n", ln.Addr().String())
 	}

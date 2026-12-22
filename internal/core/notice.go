@@ -153,13 +153,14 @@ func parseClockMinutes(raw string) (int, error) {
 
 // NoticeListFilter 定义查询通知收件箱时的筛选与分页参数。
 type NoticeListFilter struct {
-	Query   string      `json:"q,omitempty"`
-	Level   NoticeLevel `json:"level,omitempty"`
-	Source  string      `json:"source,omitempty"`
-	Project string      `json:"project,omitempty"`
-	Unread  *bool       `json:"unread,omitempty"`
-	Limit   int         `json:"limit,omitempty"`
-	Offset  int         `json:"offset,omitempty"`
+	OwnerUserID string      `json:"-"`
+	Query       string      `json:"q,omitempty"`
+	Level       NoticeLevel `json:"level,omitempty"`
+	Source      string      `json:"source,omitempty"`
+	Project     string      `json:"project,omitempty"`
+	Unread      *bool       `json:"unread,omitempty"`
+	Limit       int         `json:"limit,omitempty"`
+	Offset      int         `json:"offset,omitempty"`
 }
 
 // NoticeListResult 是通知列表查询的统一分页响应结构。
@@ -189,6 +190,9 @@ func BuildNoticeGroupKey(dedupeKey, source, project, title string) (cleanDedupeK
 
 func matchesNoticeFilter(n *Notice, f NoticeListFilter) bool {
 	if n == nil {
+		return false
+	}
+	if !OwnerMatches(n.OwnerUserID, f.OwnerUserID) {
 		return false
 	}
 	if f.Level != "" && n.Level != f.Level {

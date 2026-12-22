@@ -13,6 +13,7 @@ import (
 const desktopDeviceOnlineTTL = 90 * time.Second
 
 type desktopDeviceRecord struct {
+	userID       string
 	deviceID     string
 	name         string
 	os           string
@@ -56,7 +57,20 @@ type desktopPopupRoutingUpdateRequest struct {
 	ActiveDeviceName string                       `json:"active_device_name,omitempty"`
 }
 
+func desktopDeviceKey(userID, deviceID string) string {
+	u := strings.TrimSpace(userID)
+	d := strings.TrimSpace(deviceID)
+	if u == "" {
+		return d
+	}
+	return u + "::" + d
+}
+
 func (r *desktopDeviceRegistry) heartbeat(req desktopHeartbeatRequest, now time.Time) bool {
+	return r.heartbeatForUser("", req, now)
+}
+
+func (r *desktopDeviceRegistry) heartbeatForUser(userID string, req desktopHeartbeatRequest, now time.Time) bool {
 	id := strings.TrimSpace(req.DeviceID)
 	if id == "" {
 		return false
@@ -80,7 +94,8 @@ func (r *desktopDeviceRegistry) heartbeat(req desktopHeartbeatRequest, now time.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	prev, existed := r.devices[id]
+	key := desktopDeviceKey(userID, id)
+	prev, existed := r.devices[key]
 	changed := !existed ||
 		prev.name != name ||
 		prev.dndActive != req.DNDActive ||
@@ -88,7 +103,8 @@ func (r *desktopDeviceRegistry) heartbeat(req desktopHeartbeatRequest, now time.
 		prev.locked != req.Locked ||
 		!prev.lastActiveAt.Equal(activeAt)
 
-	r.devices[id] = &desktopDeviceRecord{
+	r.devices[key] = &desktopDeviceRecord{
+		userID:       strings.TrimSpace(userID),
 		deviceID:     id,
 		name:         name,
 		os:           strings.TrimSpace(req.OS),
@@ -102,17 +118,31 @@ func (r *desktopDeviceRegistry) heartbeat(req desktopHeartbeatRequest, now time.
 	// 定期清理长时间离线的陈旧条目（>24h）
 	staleCutoff := now.Add(-24 * time.Hour)
 	for k, rec := range r.devices {
-		if k != id && rec.lastSeenAt.Before(staleCutoff) {
+		if k != key && rec.lastSeenAt.Before(staleCutoff) {
 			delete(r.devices, k)
 		}
 	}
 	return changed
 }
 
-func (r *desktopDeviceRegistry) deviceNameByID(id string) string {
+func (r *desktopDeviceRegistry) removeUser(userID string) {
+	u := strings.TrimSpace(userID)
+	if u == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, rec := range r.devices {
+		if rec.userID == u {
+			delete(r.devices, k)
+		}
+	}
+}
+
+func (r *desktopDeviceRegistry) deviceNameByIDForUser(userID, id string) string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if rec, ok := r.devices[strings.TrimSpace(id)]; ok {
+	if rec, ok := r.devices[desktopDeviceKey(userID, id)]; ok {
 		return rec.name
 	}
 	return ""
@@ -133,7 +163,12 @@ func (r *desktopDeviceRegistry) activeOnlineCount(now time.Time) int {
 
 // snapshot 计算当前在线桌面端清单及最终生效的弹窗接收设备（effective_device_id）。
 func (r *desktopDeviceRegistry) snapshot(cfg core.DesktopPopupRoutingConfig, now time.Time) core.DesktopPopupRoutingSnapshot {
+	return r.snapshotForUser("", cfg, now)
+}
+
+func (r *desktopDeviceRegistry) snapshotForUser(userID string, cfg core.DesktopPopupRoutingConfig, now time.Time) core.DesktopPopupRoutingSnapshot {
 	mode := cfg.EffectiveMode()
+	targetUser := strings.TrimSpace(userID)
 
 	r.mu.RLock()
 	devices := make([]core.DesktopDeviceInfo, 0, len(r.devices))
@@ -141,6 +176,9 @@ func (r *desktopDeviceRegistry) snapshot(cfg core.DesktopPopupRoutingConfig, now
 	activeName := strings.TrimSpace(cfg.ActiveDeviceName)
 
 	for _, rec := range r.devices {
+		if targetUser != "" && rec.userID != targetUser {
+			continue
+		}
 		online := now.Sub(rec.lastSeenAt) <= r.ttl
 		if !online {
 			continue
@@ -205,12 +243,12 @@ func (r *desktopDeviceRegistry) snapshot(cfg core.DesktopPopupRoutingConfig, now
 	}
 }
 
-func (s *Server) desktopRoutingSnapshot() core.DesktopPopupRoutingSnapshot {
+func (s *Server) desktopRoutingSnapshotForUser(userID string) core.DesktopPopupRoutingSnapshot {
 	cfg := s.store.GetDesktopPopupRouting()
-	return s.desktopDevices.snapshot(cfg, time.Now().UTC())
+	return s.desktopDevices.snapshotForUser(userID, cfg, time.Now().UTC())
 }
 
-func (s *Server) publishDesktopRouting(snap core.DesktopPopupRoutingSnapshot) {
+func (s *Server) publishDesktopRouting(ownerUserID string, snap core.DesktopPopupRoutingSnapshot) {
 	if s.store == nil {
 		return
 	}
@@ -218,6 +256,7 @@ func (s *Server) publishDesktopRouting(snap core.DesktopPopupRoutingSnapshot) {
 	cp.Devices = append([]core.DesktopDeviceInfo(nil), snap.Devices...)
 	s.store.Bus().Publish(core.Event{
 		Type:           core.EventDesktopRoutingChanged,
+		OwnerUserID:    strings.TrimSpace(ownerUserID),
 		DesktopRouting: &cp,
 		Timestamp:      time.Now().UTC(),
 	})
@@ -234,21 +273,22 @@ func (s *Server) handleDesktopDeviceHeartbeat(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	ownerID := s.ownerScopeFromRequest(r)
 	now := time.Now().UTC()
 	cfg := s.store.GetDesktopPopupRouting()
-	prevSnap := s.desktopDevices.snapshot(cfg, now)
-	changed := s.desktopDevices.heartbeat(req, now)
-	nextSnap := s.desktopDevices.snapshot(cfg, now)
+	prevSnap := s.desktopDevices.snapshotForUser(ownerID, cfg, now)
+	changed := s.desktopDevices.heartbeatForUser(ownerID, req, now)
+	nextSnap := s.desktopDevices.snapshotForUser(ownerID, cfg, now)
 
-	// 设备上下线、勿扰/锁屏状态变化或活跃接收设备切换时，广播 SSE 通知全部桌面端即时同步
+	// 设备上下线、勿扰/锁屏状态变化或活跃接收设备切换时，广播 SSE 通知该用户的桌面端即时同步
 	if changed || prevSnap.EffectiveDeviceID != nextSnap.EffectiveDeviceID {
-		s.publishDesktopRouting(nextSnap)
+		s.publishDesktopRouting(ownerID, nextSnap)
 	}
 	writeJSON(w, http.StatusOK, nextSnap)
 }
 
 func (s *Server) handleListDesktopDevices(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.desktopRoutingSnapshot())
+	writeJSON(w, http.StatusOK, s.desktopRoutingSnapshotForUser(s.ownerScopeFromRequest(r)))
 }
 
 func (s *Server) handleUpdateDesktopPopupRouting(w http.ResponseWriter, r *http.Request) {
@@ -261,10 +301,11 @@ func (s *Server) handleUpdateDesktopPopupRouting(w http.ResponseWriter, r *http.
 		writeJSONError(w, http.StatusBadRequest, "invalid popup routing mode")
 		return
 	}
+	ownerID := s.ownerScopeFromRequest(r)
 	activeID := strings.TrimSpace(req.ActiveDeviceID)
 	activeName := strings.TrimSpace(req.ActiveDeviceName)
 	if activeID != "" && activeName == "" {
-		activeName = s.desktopDevices.deviceNameByID(activeID)
+		activeName = s.desktopDevices.deviceNameByIDForUser(ownerID, activeID)
 	}
 
 	updatedCfg, err := s.store.SetDesktopPopupRouting(core.DesktopPopupRoutingConfig{
@@ -276,7 +317,7 @@ func (s *Server) handleUpdateDesktopPopupRouting(w http.ResponseWriter, r *http.
 		writeStoreError(w, err)
 		return
 	}
-	snap := s.desktopDevices.snapshot(updatedCfg, time.Now().UTC())
-	s.publishDesktopRouting(snap)
+	snap := s.desktopDevices.snapshotForUser(ownerID, updatedCfg, time.Now().UTC())
+	s.publishDesktopRouting(ownerID, snap)
 	writeJSON(w, http.StatusOK, snap)
 }

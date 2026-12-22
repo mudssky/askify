@@ -86,12 +86,13 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 	s.mu.Lock()
 	quietSuppressed := s.mode.QuietHours.ShouldSuppressNotice(level, now)
 
-	// 查找可折叠的既有通知：
+	// 查找可折叠的既有通知（仅在同归属用户内折叠，绝不跨用户合并）：
 	// - 显式 dedupe_key：匹配最新一条同 groupKey；
 	// - 未显式指定 dedupe_key：仅匹配最近 DefaultNoticeAutoMergeWindow（10 分钟）内同 (source, project, title)。
+	ownerID := strings.TrimSpace(req.OwnerUserID)
 	matchIdx := -1
 	for i, cand := range slices.Backward(s.notices) {
-		if cand == nil || cand.GroupKey != groupKey {
+		if cand == nil || cand.GroupKey != groupKey || strings.TrimSpace(cand.OwnerUserID) != ownerID {
 			continue
 		}
 		if explicitDedupe || now.Sub(cand.LastSeenAt) <= DefaultNoticeAutoMergeWindow {
@@ -108,6 +109,7 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 	)
 
 	input := noticeWriteInput{
+		ownerUserID:     ownerID,
 		title:           title,
 		body:            body,
 		level:           level,
@@ -132,7 +134,7 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 		return nil, opErr
 	}
 
-	unread := s.countUnreadNoticesLocked()
+	unread := s.countUnreadNoticesForUserLocked(ownerID)
 	localSuppressor := s.shouldSuppressLocalAlert
 	s.mu.Unlock()
 
@@ -142,6 +144,7 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 
 	s.bus.Publish(Event{
 		Type:              evType,
+		OwnerUserID:       result.OwnerUserID,
 		Notice:            result.Clone(),
 		NoticeID:          result.ID,
 		NoticeUnreadCount: &unread,
@@ -175,6 +178,7 @@ func (s *Store) ConsumeDeferredUnreadNotices() []*Notice {
 }
 
 type noticeWriteInput struct {
+	ownerUserID     string
 	title           string
 	body            string
 	level           NoticeLevel
@@ -237,6 +241,7 @@ func (s *Store) foldNoticeLocked(matchIdx int, in noticeWriteInput) (*Notice, bo
 func (s *Store) insertNoticeLocked(in noticeWriteInput) (*Notice, bool, error) {
 	n := &Notice{
 		ID:              s.nextNoticeIDLocked(in.now),
+		OwnerUserID:     in.ownerUserID,
 		Title:           in.title,
 		Body:            in.body,
 		Level:           in.level,
@@ -287,7 +292,7 @@ func (s *Store) QueryNotices(filter NoticeListFilter) NoticeListResult {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	unread := s.countUnreadNoticesLocked()
+	unread := s.countUnreadNoticesForUserLocked(filter.OwnerUserID)
 	matched := make([]*Notice, 0, len(s.notices))
 	for _, n := range slices.Backward(s.notices) {
 		if matchesNoticeFilter(n, filter) {
@@ -366,12 +371,13 @@ func (s *Store) MarkNoticeRead(id string, read bool) (*Notice, int, error) {
 		}
 	}
 	s.notices[idx] = updated
-	unread := s.countUnreadNoticesLocked()
+	unread := s.countUnreadNoticesForUserLocked(updated.OwnerUserID)
 	cloned := updated.Clone()
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
 		Type:              EventNoticeRead,
+		OwnerUserID:       cloned.OwnerUserID,
 		Notice:            cloned.Clone(),
 		NoticeID:          cloned.ID,
 		NoticeUnreadCount: &unread,
@@ -445,12 +451,14 @@ func (s *Store) DeleteNotice(id string) (int, error) {
 			return 0, err
 		}
 	}
+	deletedOwner := s.notices[idx].OwnerUserID
 	s.notices = append(s.notices[:idx], s.notices[idx+1:]...)
-	unread := s.countUnreadNoticesLocked()
+	unread := s.countUnreadNoticesForUserLocked(deletedOwner)
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
 		Type:              EventNoticeDeleted,
+		OwnerUserID:       deletedOwner,
 		NoticeID:          target,
 		NoticeUnreadCount: &unread,
 		Timestamp:         now,

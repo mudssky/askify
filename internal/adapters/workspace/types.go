@@ -31,6 +31,7 @@ const (
 // WorkspaceSummary 描述单个已同步工作区的轻量摘要（用于列表与切换器）。
 type WorkspaceSummary struct {
 	ID            string        `json:"id"`
+	OwnerUserID   string        `json:"owner_user_id,omitempty"`
 	Name          string        `json:"name"`
 	Description   string        `json:"description,omitempty"`
 	RelPath       string        `json:"rel_path,omitempty"`

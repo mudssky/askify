@@ -212,6 +212,7 @@ func (s *Store) initSchema() error {
 	}{
 		{"repo_key", "TEXT NOT NULL DEFAULT ''"},
 		{"description", "TEXT NOT NULL DEFAULT ''"},
+		{"owner_user_id", "TEXT NOT NULL DEFAULT ''"},
 		{"created_at", "TEXT NOT NULL DEFAULT ''"},
 		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
 	} {
@@ -1356,7 +1357,7 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 
 	rows, err := s.db.Query(`
 		SELECT
-			w.id, w.name, w.description, w.rel_path, w.repo_key, w.kind, w.data_dir_name, w.source_host, w.source_mode, w.last_synced_at, w.created_at, w.updated_at,
+			w.id, w.owner_user_id, w.name, w.description, w.rel_path, w.repo_key, w.kind, w.data_dir_name, w.source_host, w.source_mode, w.last_synced_at, w.created_at, w.updated_at,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 0) AS active_tasks,
 			(SELECT COUNT(*) FROM ws_tasks t WHERE t.workspace_id = w.id AND t.archived = 1) AS archived_tasks,
 			(SELECT COUNT(*) FROM ws_specs s WHERE s.workspace_id = w.id) AS spec_count,
@@ -1380,7 +1381,7 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 		var ws WorkspaceSummary
 		var kindStr string
 		if err := rows.Scan(
-			&ws.ID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
+			&ws.ID, &ws.OwnerUserID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
 			&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt, &ws.CreatedAt, &ws.UpdatedAt,
 			&ws.ActiveTasks, &ws.ArchivedTasks, &ws.SpecCount, &ws.RoadmapCount, &ws.EventCount,
 		); err != nil {
@@ -1985,11 +1986,11 @@ func (s *Store) getWorkspaceLocked(workspaceID string) (*WorkspaceSummary, error
 	var ws WorkspaceSummary
 	var kindStr string
 	err := s.db.QueryRow(`
-		SELECT id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at
+		SELECT id, owner_user_id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at
 		FROM ws_workspaces
 		WHERE id = ?
 	`, strings.TrimSpace(workspaceID)).Scan(
-		&ws.ID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
+		&ws.ID, &ws.OwnerUserID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
 		&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt, &ws.CreatedAt, &ws.UpdatedAt,
 	)
 	if err != nil {
@@ -2000,6 +2001,22 @@ func (s *Store) getWorkspaceLocked(workspaceID string) (*WorkspaceSummary, error
 	}
 	ws.Kind = FrameworkKind(kindStr)
 	return &ws, nil
+}
+
+// ClaimLegacyBuiltinWorkspaces 将历史未归属的内置工作区迁移认领给首个管理员。
+func (s *Store) ClaimLegacyBuiltinWorkspaces(adminUserID string) error {
+	uid := strings.TrimSpace(adminUserID)
+	if uid == "" || uid == "default" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.ExecContext(
+		context.Background(),
+		`UPDATE ws_workspaces SET owner_user_id = ? WHERE kind = 'builtin' AND (owner_user_id = '' OR owner_user_id = 'default')`,
+		uid,
+	)
+	return err
 }
 
 func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode, error) {

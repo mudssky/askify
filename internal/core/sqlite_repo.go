@@ -156,7 +156,7 @@ func (r *SQLiteRepository) initSchema() error {
 			return fmt.Errorf("init sqlite schema: %w", err)
 		}
 	}
-	return nil
+	return r.initAuthSchema()
 }
 
 // Driver 返回 "sqlite"。
@@ -631,16 +631,18 @@ func (r *SQLiteRepository) LoadAllArtifactFolders() ([]*ArtifactFolder, error) {
 		if err := rows.Scan(&p, &rawCreated, &rawUpdated); err != nil {
 			return nil, fmt.Errorf("scan artifact_folder: %w", err)
 		}
-		norm, err := NormalizeArtifactFolderPath(p)
+		ownerID, rawPath := ParseScopedFolderKey(p)
+		norm, err := NormalizeArtifactFolderPath(rawPath)
 		if err != nil || norm == "" {
 			continue
 		}
 		createdAt, _ := time.Parse(time.RFC3339Nano, rawCreated)
 		updatedAt, _ := time.Parse(time.RFC3339Nano, rawUpdated)
 		out = append(out, &ArtifactFolder{
-			Path:      norm,
-			CreatedAt: createdAt,
-			UpdatedAt: updatedAt,
+			OwnerUserID: ownerID,
+			Path:        norm,
+			CreatedAt:   createdAt,
+			UpdatedAt:   updatedAt,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -661,6 +663,7 @@ func (r *SQLiteRepository) UpsertArtifactFolder(f *ArtifactFolder) error {
 	if norm == "" {
 		return fmt.Errorf("%w: artifact folder path is empty", ErrInvalidInput)
 	}
+	dbKey := ScopedFolderKey(f.OwnerUserID, norm)
 	createdAt := f.CreatedAt
 	if createdAt.IsZero() {
 		createdAt = time.Now().UTC()
@@ -678,27 +681,29 @@ func (r *SQLiteRepository) UpsertArtifactFolder(f *ArtifactFolder) error {
 		VALUES (?, ?, ?)
 		ON CONFLICT(path) DO UPDATE SET
 			updated_at = excluded.updated_at
-	`, norm, createdAt.UTC().Format(time.RFC3339Nano), updatedAt.UTC().Format(time.RFC3339Nano))
+	`, dbKey, createdAt.UTC().Format(time.RFC3339Nano), updatedAt.UTC().Format(time.RFC3339Nano))
 	if err != nil {
-		return fmt.Errorf("upsert artifact_folder %s: %w", norm, err)
+		return fmt.Errorf("upsert artifact_folder %s: %w", dbKey, err)
 	}
 	return nil
 }
 
-// DeleteArtifactFolder 按路径删除单个虚拟目录记录（不存在时静默幂等返回 nil）。
+// DeleteArtifactFolder 按路径或作用域键删除单个虚拟目录记录（不存在时静默幂等返回 nil）。
 func (r *SQLiteRepository) DeleteArtifactFolder(rawPath string) error {
-	norm, err := NormalizeArtifactFolderPath(rawPath)
+	ownerID, innerPath := ParseScopedFolderKey(rawPath)
+	norm, err := NormalizeArtifactFolderPath(innerPath)
 	if err != nil {
 		return err
 	}
 	if norm == "" {
 		return fmt.Errorf("%w: artifact folder path is empty", ErrInvalidInput)
 	}
+	dbKey := ScopedFolderKey(ownerID, norm)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if _, err := r.db.ExecContext(context.Background(), `DELETE FROM artifact_folders WHERE path = ?`, norm); err != nil {
-		return fmt.Errorf("delete artifact_folder %s: %w", norm, err)
+	if _, err := r.db.ExecContext(context.Background(), `DELETE FROM artifact_folders WHERE path = ?`, dbKey); err != nil {
+		return fmt.Errorf("delete artifact_folder %s: %w", dbKey, err)
 	}
 	return nil
 }

@@ -42,9 +42,10 @@ const ArtifactFolderUnfiled = "__unfiled__"
 
 // ArtifactFolder 表示持久化在 SQLite 中的逻辑虚拟目录（允许空目录留存）。
 type ArtifactFolder struct {
-	Path      string    `json:"path"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	OwnerUserID string    `json:"owner_user_id,omitempty"`
+	Path        string    `json:"path"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // NormalizeArtifactFolderPath 规范化并校验虚拟目录路径（允许空字符串表示未归类）。
@@ -102,6 +103,7 @@ func ArtifactFolderAncestors(cleanPath string) []string {
 // StandaloneArtifact 表示由 Agent 或用户非阻塞直推到产物中心的独立产物（不进入待审队列）。
 type StandaloneArtifact struct {
 	ID          string            `json:"id"`
+	OwnerUserID string            `json:"owner_user_id,omitempty"`
 	Title       string            `json:"title"`
 	Description string            `json:"description,omitempty"`
 	Kind        string            `json:"kind"` // image | html | markdown | code | video | audio | model | url | file
@@ -147,6 +149,7 @@ func (a *StandaloneArtifact) Clone() *StandaloneArtifact {
 
 // CreateArtifactRequest 创建独立产物时的输入契约。
 type CreateArtifactRequest struct {
+	OwnerUserID string            `json:"-"`
 	Title       string            `json:"title"`
 	Description string            `json:"description,omitempty"`
 	Kind        string            `json:"kind,omitempty"`
@@ -243,6 +246,7 @@ type ArtifactEntry struct {
 
 // ArtifactFilter 定义统一产物管理中心的多维筛选与排序参数。
 type ArtifactFilter struct {
+	OwnerUserID      string
 	Kinds            []string
 	SourceGroups     []string
 	Projects         []string

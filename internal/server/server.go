@@ -43,6 +43,8 @@ type Options struct {
 	WebFS               fs.FS
 	ReleasesDir         string
 	PublicURL           string
+	Auth                core.AuthConfig
+	AuthRepo            core.AuthRepository
 	Notifications       core.NotificationHubConfig
 	OnNotificationsSave func(core.NotificationHubConfig) error
 }
@@ -58,6 +60,9 @@ type Server struct {
 	maxFileBytes      int64
 	maxArchiveBytes   int64
 	token             string
+	authCfg           core.AuthConfig
+	authRepo          core.AuthRepository
+	dingTalk          *dingTalkOAuthManager
 	version           string
 	bootID            string
 	uiHash            string
@@ -136,6 +141,13 @@ func New(opts Options) *Server {
 		}
 	}
 
+	authRepo := opts.AuthRepo
+	if authRepo == nil && opts.Store != nil {
+		if a := opts.Store.Auth(); a != nil {
+			authRepo = a
+		}
+	}
+
 	s := &Server{
 		store:             opts.Store,
 		blobs:             opts.Blobs,
@@ -146,6 +158,9 @@ func New(opts Options) *Server {
 		maxFileBytes:      maxFile,
 		maxArchiveBytes:   maxArchive,
 		token:             strings.TrimSpace(opts.Token),
+		authCfg:           opts.Auth.Clone(),
+		authRepo:          authRepo,
+		dingTalk:          newDingTalkOAuthManager(),
 		version:           ver,
 		bootID:            strconv.FormatInt(time.Now().UTC().UnixNano(), 10),
 		uiHash:            uiHash,
@@ -202,6 +217,7 @@ func New(opts Options) *Server {
 		})
 	}
 
+	s.bootstrapMultiUserAdmin()
 	s.initMCP()
 	s.registerRoutes()
 	s.handler = s.router
@@ -222,7 +238,30 @@ func (s *Server) StartNotificationHub(ctx context.Context) {
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	mode := s.store.GetMode()
-	pending := len(s.store.ListItems(core.ListFilter{Status: string(core.StatusPending)}))
+	pending := 0
+	unreadNotices := 0
+	workspaceCount := 0
+	needsSetup := false
+
+	if s.isMultiUser() {
+		hasUsers, _ := s.authRepo.HasAnyUsers(r.Context())
+		needsSetup = !hasUsers
+		if id, ok := s.resolveMultiUserIdentity(r); ok {
+			pending = len(s.store.ListItems(core.ListFilter{
+				OwnerUserID: id.UserID,
+				Status:      string(core.StatusPending),
+			}))
+			unreadNotices = s.store.UnreadNoticeCountForUser(id.UserID)
+			workspaceCount = len(s.visibleWorkspacesForIdentity(id)) //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+		}
+	} else {
+		pending = len(s.store.ListItems(core.ListFilter{Status: string(core.StatusPending)}))
+		unreadNotices = s.store.UnreadNoticeCount()
+		if s.workspaces != nil {
+			workspaceCount = s.workspaces.Count() //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+		}
+	}
+
 	blobDriver := "none"
 	directUpload := false
 	if s.blobs != nil {
@@ -231,11 +270,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			directUpload = true
 		}
 	}
-	workspaceCount := 0
-	if s.workspaces != nil {
-		workspaceCount = s.workspaces.Count()
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"ok":                  true,
 		"version":             s.version,
 		"boot_id":             s.bootID,
@@ -243,19 +278,35 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"mode":                mode.DefaultMode,
 		"queue_order":         mode.Queue.Order,
 		"pending_count":       pending,
-		"unread_notice_count": s.store.UnreadNoticeCount(),
-		"auth_required":       s.token != "",
+		"unread_notice_count": unreadNotices,
+		"auth_required":       s.isMultiUser() || s.token != "",
+		"auth_mode":           s.authModeLabel(),
+		"needs_setup":         needsSetup,
 		"db_driver":           s.store.DBDriver(),
 		"blob_driver":         blobDriver,
 		"direct_upload":       directUpload,
 		"workspace_count":     workspaceCount,
-	})
+	}
+	if providers := s.authProviders(); len(providers) > 0 {
+		payload["auth_providers"] = providers
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) requireOwnedItem(w http.ResponseWriter, r *http.Request, id string) (*core.Item, bool) {
+	item, ok := s.store.GetItem(id)
+	if !ok || !core.OwnerMatches(item.OwnerUserID, s.ownerScopeFromRequest(r)) {
+		writeJSONError(w, http.StatusNotFound, "item not found")
+		return nil, false
+	}
+	return item, true
 }
 
 func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	uncollected := q.Get("uncollected") == "1" || strings.EqualFold(q.Get("uncollected"), "true")
 	items := s.store.ListItems(core.ListFilter{
+		OwnerUserID:     s.ownerScopeFromRequest(r),
 		Status:          q.Get("status"),
 		Project:         q.Get("project"),
 		Host:            q.Get("host"),
@@ -289,10 +340,11 @@ func (s *Server) handleCollectItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	items, err := s.store.CollectItems(core.ListFilter{
-		SessionKey: req.SessionKey,
-		Batch:      req.Batch,
-		Project:    req.Project,
-		Host:       req.Host,
+		OwnerUserID: s.ownerScopeFromRequest(r),
+		SessionKey:  req.SessionKey,
+		Batch:       req.Batch,
+		Project:     req.Project,
+		Host:        req.Host,
 	}, !req.Peek)
 	if err != nil {
 		writeStoreError(w, err)
@@ -310,6 +362,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	req.OwnerUserID = s.ownerScopeFromRequest(r)
 	req.TaskRef = s.enrichTaskRef(req.TaskRef)
 	if strings.TrimSpace(req.Project) == "" && req.TaskRef != nil && req.TaskRef.WorkspaceID != "" {
 		req.Project = req.TaskRef.WorkspaceID
@@ -324,9 +377,8 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	item, ok := s.store.GetItem(id)
+	item, ok := s.requireOwnedItem(w, r, id)
 	if !ok {
-		writeJSONError(w, http.StatusNotFound, "item not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
@@ -334,6 +386,9 @@ func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if _, ok := s.requireOwnedItem(w, r, id); !ok {
+		return
+	}
 	var fb core.Feedback
 	if err := decodeJSONBody(r, &fb); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -354,6 +409,9 @@ type escalateRequest struct {
 
 func (s *Server) handleEscalateItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if _, ok := s.requireOwnedItem(w, r, id); !ok {
+		return
+	}
 	var req escalateRequest
 	if r.Body != nil {
 		_ = decodeJSONBody(r, &req)
@@ -368,6 +426,9 @@ func (s *Server) handleEscalateItem(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePauseItemTimeout(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if _, ok := s.requireOwnedItem(w, r, id); !ok {
+		return
+	}
 	item, err := s.store.PauseItemTimeout(id)
 	if err != nil {
 		writeStoreError(w, err)
@@ -378,6 +439,9 @@ func (s *Server) handlePauseItemTimeout(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleSaveItemDraft(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if _, ok := s.requireOwnedItem(w, r, id); !ok {
+		return
+	}
 	var draft core.AskDraft
 	if err := decodeJSONBody(r, &draft); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -393,6 +457,9 @@ func (s *Server) handleSaveItemDraft(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleWaitItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if _, ok := s.requireOwnedItem(w, r, id); !ok {
+		return
+	}
 	ctx := r.Context()
 
 	if rawTimeout := strings.TrimSpace(r.URL.Query().Get("timeout")); rawTimeout != "" && rawTimeout != "0" {
@@ -433,7 +500,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	ch, unsub := s.store.Bus().Subscribe(64)
+	ch, unsub := s.store.Bus().SubscribeForUser(s.ownerScopeFromRequest(r), 64)
 	defer unsub()
 
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("role")), "edge") {
@@ -492,9 +559,12 @@ func (s *Server) handleSetMode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
-// resolvePreferenceUserID 返回当前请求归属的用户标识。
-// 单人模式默认返回 core.DefaultUserID；V3 引入多用户认证后在此读取认证上下文即可平滑隔离。
-func resolvePreferenceUserID(_ *http.Request) string {
+// resolvePreferenceUserID 返回当前请求归属的用户标识：
+// 单人模式返回 core.DefaultUserID；多用户模式自动读取认证上下文中的 UserID 实现按人隔离。
+func resolvePreferenceUserID(r *http.Request) string {
+	if id, ok := identityFromRequest(r); ok && id.UserID != "" {
+		return id.UserID
+	}
 	return core.DefaultUserID
 }
 

@@ -126,6 +126,7 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 	id := s.nextArtifactIDLocked(now)
 	a := &StandaloneArtifact{
 		ID:          id,
+		OwnerUserID: strings.TrimSpace(req.OwnerUserID),
 		Title:       title,
 		Description: strings.TrimSpace(req.Description),
 		Kind:        kind,
@@ -154,7 +155,7 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		return nil, err
 	}
 	if folderPath != "" {
-		if err := s.ensureArtifactFoldersLocked(folderPath, now); err != nil {
+		if err := s.ensureArtifactFoldersForUserLocked(a.OwnerUserID, folderPath, now); err != nil {
 			s.mu.Unlock()
 			return nil, err
 		}
@@ -164,10 +165,11 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
-		Type:       EventArtifactCreated,
-		Artifact:   cloned.Clone(),
-		ArtifactID: cloned.ID,
-		Timestamp:  now,
+		Type:        EventArtifactCreated,
+		OwnerUserID: cloned.OwnerUserID,
+		Artifact:    cloned.Clone(),
+		ArtifactID:  cloned.ID,
+		Timestamp:   now,
 	})
 	return cloned, nil
 }
@@ -284,7 +286,7 @@ func (s *Store) UpdateArtifact(id string, req UpdateArtifactRequest) (*Standalon
 		return nil, err
 	}
 	if next.FolderPath != "" {
-		if err := s.ensureArtifactFoldersLocked(next.FolderPath, now); err != nil {
+		if err := s.ensureArtifactFoldersForUserLocked(next.OwnerUserID, next.FolderPath, now); err != nil {
 			s.mu.Unlock()
 			return nil, err
 		}
@@ -310,10 +312,12 @@ func (s *Store) DeleteArtifact(id string) error {
 	}
 	now := s.now().UTC()
 	s.mu.Lock()
-	if _, ok := s.artifacts[target]; !ok {
+	existing, ok := s.artifacts[target]
+	if !ok {
 		s.mu.Unlock()
 		return fmt.Errorf("%w: artifact %s", ErrNotFound, target)
 	}
+	ownerID := existing.OwnerUserID
 	if err := s.repo.DeleteArtifact(target); err != nil {
 		s.mu.Unlock()
 		return err
@@ -322,9 +326,10 @@ func (s *Store) DeleteArtifact(id string) error {
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
-		Type:       EventArtifactDeleted,
-		ArtifactID: target,
-		Timestamp:  now,
+		Type:        EventArtifactDeleted,
+		OwnerUserID: ownerID,
+		ArtifactID:  target,
+		Timestamp:   now,
 	})
 	return nil
 }
@@ -415,15 +420,21 @@ func (s *Store) ListArtifacts(filter ArtifactFilter, resolver ArtifactBlobResolv
 	s.mu.RLock()
 	standalone := make([]*StandaloneArtifact, 0, len(s.artifacts))
 	for _, a := range s.artifacts {
-		standalone = append(standalone, a.Clone())
+		if OwnerMatches(a.OwnerUserID, filter.OwnerUserID) {
+			standalone = append(standalone, a.Clone())
+		}
 	}
 	items := make([]*Item, 0, len(s.items))
 	for _, it := range s.items {
-		items = append(items, it.Clone())
+		if OwnerMatches(it.OwnerUserID, filter.OwnerUserID) {
+			items = append(items, it.Clone())
+		}
 	}
 	knownFolders := make([]string, 0, len(s.artifactFolders))
-	for p := range s.artifactFolders {
-		knownFolders = append(knownFolders, p)
+	for _, f := range s.artifactFolders {
+		if f != nil && OwnerMatches(f.OwnerUserID, filter.OwnerUserID) {
+			knownFolders = append(knownFolders, f.Path)
+		}
 	}
 	s.mu.RUnlock()
 

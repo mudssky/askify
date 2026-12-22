@@ -45,6 +45,9 @@ func (s *Server) handleGetNotificationConfig(w http.ResponseWriter, _ *http.Requ
 }
 
 func (s *Server) handleUpdateDeliveryPolicy(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -79,6 +82,9 @@ type inboundTokenInput struct {
 }
 
 func (s *Server) handleCreateInboundToken(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -136,6 +142,9 @@ func (s *Server) handleCreateInboundToken(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleUpdateInboundToken(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -186,6 +195,9 @@ func (s *Server) handleUpdateInboundToken(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleRotateInboundToken(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -223,6 +235,9 @@ func (s *Server) handleRotateInboundToken(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleDeleteInboundToken(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -249,6 +264,9 @@ type outboundChannelInput struct {
 }
 
 func (s *Server) handleCreateOutboundChannel(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -298,6 +316,9 @@ func (s *Server) handleCreateOutboundChannel(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleUpdateOutboundChannel(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return
@@ -351,6 +372,9 @@ func (s *Server) handleUpdateOutboundChannel(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleDeleteOutboundChannel(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.notifications == nil {
 		writeJSONError(w, http.StatusServiceUnavailable, "notification hub unavailable")
 		return

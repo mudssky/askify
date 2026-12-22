@@ -161,6 +161,7 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filter := core.ArtifactFilter{
+		OwnerUserID:      s.ownerScopeFromRequest(r),
 		Kinds:            splitCSVQuery(q["kind"]),
 		SourceGroups:     splitCSVQuery(q["source_group"]),
 		Projects:         splitCSVQuery(q["project"]),
@@ -360,6 +361,7 @@ func (s *Server) handleCreateArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.OwnerUserID = s.ownerScopeFromRequest(r)
 	req.TaskRef = s.enrichTaskRef(req.TaskRef)
 	if strings.TrimSpace(req.Project) == "" && req.TaskRef != nil && req.TaskRef.WorkspaceID != "" {
 		req.Project = req.TaskRef.WorkspaceID
@@ -377,10 +379,41 @@ func (s *Server) handleCreateArtifact(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, buildArtifactCreateResponse(created))
 }
 
+func (s *Server) requireOwnedStandaloneArtifact(w http.ResponseWriter, r *http.Request, id string) (*core.StandaloneArtifact, bool) {
+	a, ok := s.store.GetStandaloneArtifact(id)
+	if !ok || !core.OwnerMatches(a.OwnerUserID, s.ownerScopeFromRequest(r)) {
+		writeJSONError(w, http.StatusNotFound, "artifact not found")
+		return nil, false
+	}
+	return a, true
+}
+
 // handleGetArtifact 按产物 ID、standalone_id、occurrence_id 或 blob_id 查询单条聚合详情。
 func (s *Server) handleGetArtifact(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	dedup := parseBoolDefault(r.URL.Query().Get("dedup"), true)
+	ownerScope := s.ownerScopeFromRequest(r)
+	if ownerScope != "" {
+		res := s.store.ListArtifacts(core.ArtifactFilter{
+			OwnerUserID: ownerScope,
+			Dedup:       dedup,
+			Limit:       2000,
+		}, s.artifactBlobResolver(r.Context()))
+		for _, entry := range res.Artifacts {
+			if entry.ID == id || entry.StandaloneID == id || entry.BlobID == id {
+				writeJSON(w, http.StatusOK, entry)
+				return
+			}
+			for _, ref := range entry.References {
+				if ref.OccurrenceID == id || ref.StandaloneID == id {
+					writeJSON(w, http.StatusOK, entry)
+					return
+				}
+			}
+		}
+		writeJSONError(w, http.StatusNotFound, "artifact not found")
+		return
+	}
 	entry, ok := s.store.GetArtifact(id, dedup, s.artifactBlobResolver(r.Context()))
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "artifact not found")
@@ -392,6 +425,9 @@ func (s *Server) handleGetArtifact(w http.ResponseWriter, r *http.Request) {
 // handleUpdateArtifact 更新独立产物的标题、说明、标签、项目或置顶状态。
 func (s *Server) handleUpdateArtifact(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedStandaloneArtifact(w, r, id); !ok {
+		return
+	}
 	var req core.UpdateArtifactRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -418,6 +454,9 @@ func (s *Server) handleUpdateArtifact(w http.ResponseWriter, r *http.Request) {
 // handleDeleteArtifact 删除单条独立直推产物记录。
 func (s *Server) handleDeleteArtifact(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedStandaloneArtifact(w, r, id); !ok {
+		return
+	}
 	if err := s.store.DeleteArtifact(id); err != nil {
 		switch {
 		case errors.Is(err, core.ErrNotFound):
@@ -441,9 +480,8 @@ func (s *Server) handleArtifactRaw(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	subPath := r.PathValue("subpath")
 
-	a, ok := s.store.GetStandaloneArtifact(id)
+	a, ok := s.requireOwnedStandaloneArtifact(w, r, id)
 	if !ok {
-		writeJSONError(w, http.StatusNotFound, "artifact not found")
 		return
 	}
 	if a.RefType != core.RefPath || strings.TrimSpace(a.Ref) == "" {
@@ -470,9 +508,8 @@ func (s *Server) handleArtifactRaw(w http.ResponseWriter, r *http.Request) {
 // handleSnapshotArtifact 将一条 ref_type=path 的独立产物按需转存为持久化的 Blob/OSS 快照。
 func (s *Server) handleSnapshotArtifact(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
-	a, ok := s.store.GetStandaloneArtifact(id)
+	a, ok := s.requireOwnedStandaloneArtifact(w, r, id)
 	if !ok {
-		writeJSONError(w, http.StatusNotFound, "artifact not found")
 		return
 	}
 	if a.RefType == core.RefBlob {
@@ -513,9 +550,9 @@ func (s *Server) handleSnapshotArtifact(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, buildArtifactCreateResponse(updated))
 }
 
-// handleListArtifactFolders 返回全部虚拟目录列表（含空目录与产物关联目录）。
-func (s *Server) handleListArtifactFolders(w http.ResponseWriter, _ *http.Request) {
-	folders := s.store.ListArtifactFolders()
+// handleListArtifactFolders 返回当前用户的全部虚拟目录列表（含空目录与产物关联目录）。
+func (s *Server) handleListArtifactFolders(w http.ResponseWriter, r *http.Request) {
+	folders := s.store.ListArtifactFoldersForUser(s.ownerScopeFromRequest(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"folders": folders,
 	})
@@ -530,7 +567,7 @@ func (s *Server) handleCreateArtifactFolder(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	folder, err := s.store.CreateArtifactFolder(req.Path)
+	folder, err := s.store.CreateArtifactFolderForUser(s.ownerScopeFromRequest(r), req.Path)
 	if err != nil {
 		if errors.Is(err, core.ErrInvalidInput) {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -552,7 +589,7 @@ func (s *Server) handleRenameArtifactFolder(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	movedFolders, movedArtifacts, err := s.store.RenameArtifactFolder(req.From, req.To)
+	movedFolders, movedArtifacts, err := s.store.RenameArtifactFolderForUser(s.ownerScopeFromRequest(r), req.From, req.To)
 	if err != nil {
 		switch {
 		case errors.Is(err, core.ErrNotFound):
@@ -587,7 +624,7 @@ func (s *Server) handleDeleteArtifactFolder(w http.ResponseWriter, r *http.Reque
 		}
 		target = req.Path
 	}
-	removedFolders, movedArtifacts, err := s.store.DeleteArtifactFolder(target)
+	removedFolders, movedArtifacts, err := s.store.DeleteArtifactFolderForUser(s.ownerScopeFromRequest(r), target)
 	if err != nil {
 		switch {
 		case errors.Is(err, core.ErrNotFound):

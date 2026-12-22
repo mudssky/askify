@@ -11,10 +11,11 @@ import (
 func (s *Server) handleListNotices(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	filter := core.NoticeListFilter{
-		Query:   strings.TrimSpace(q.Get("q")),
-		Level:   core.NoticeLevel(strings.ToLower(strings.TrimSpace(q.Get("level")))),
-		Source:  strings.TrimSpace(q.Get("source")),
-		Project: strings.TrimSpace(q.Get("project")),
+		OwnerUserID: s.ownerScopeFromRequest(r),
+		Query:       strings.TrimSpace(q.Get("q")),
+		Level:       core.NoticeLevel(strings.ToLower(strings.TrimSpace(q.Get("level")))),
+		Source:      strings.TrimSpace(q.Get("source")),
+		Project:     strings.TrimSpace(q.Get("project")),
 	}
 	if filter.Level != "" && !filter.Level.IsValid() {
 		writeJSONError(w, http.StatusBadRequest, "invalid level filter (want info|success|warn|error)")
@@ -54,6 +55,7 @@ func (s *Server) handleCreateNotice(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	req.OwnerUserID = s.ownerScopeFromRequest(r)
 	notice, err := s.store.CreateNotice(req)
 	if err != nil {
 		writeStoreError(w, err)
@@ -64,6 +66,10 @@ func (s *Server) handleCreateNotice(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMarkNoticeRead(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if existing, ok := s.store.GetNotice(id); !ok || !core.OwnerMatches(existing.OwnerUserID, s.ownerScopeFromRequest(r)) {
+		writeJSONError(w, http.StatusNotFound, "notice not found")
+		return
+	}
 	readVal := true
 	if r.ContentLength != 0 {
 		var body struct {
@@ -89,7 +95,9 @@ func (s *Server) handleMarkNoticeRead(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMarkAllNoticesRead(w http.ResponseWriter, r *http.Request) {
-	var filter core.NoticeListFilter
+	filter := core.NoticeListFilter{
+		OwnerUserID: s.ownerScopeFromRequest(r),
+	}
 	if r.ContentLength != 0 {
 		var body struct {
 			Level   core.NoticeLevel `json:"level"`
@@ -121,6 +129,10 @@ func (s *Server) handleMarkAllNoticesRead(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleDeleteNotice(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if existing, ok := s.store.GetNotice(id); !ok || !core.OwnerMatches(existing.OwnerUserID, s.ownerScopeFromRequest(r)) {
+		writeJSONError(w, http.StatusNotFound, "notice not found")
+		return
+	}
 	unread, err := s.store.DeleteNotice(id)
 	if err != nil {
 		writeStoreError(w, err)
@@ -138,7 +150,7 @@ func (s *Server) handleDeleteNotice(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleClearNotices(w http.ResponseWriter, r *http.Request) {
 	raw := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("read_only")))
 	readOnly := raw == "1" || raw == "true" || raw == "yes"
-	removed, unread, err := s.store.ClearNotices(readOnly)
+	removed, unread, err := s.store.ClearNoticesForUser(s.ownerScopeFromRequest(r), readOnly)
 	if err != nil {
 		writeStoreError(w, err)
 		return

@@ -78,6 +78,9 @@ func (s *Server) handleListTaskSources(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateTaskSource(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.taskSources == nil {
 		writeJSONError(w, http.StatusNotFound, "task source manager is not configured")
 		return
@@ -98,6 +101,9 @@ func (s *Server) handleCreateTaskSource(w http.ResponseWriter, r *http.Request) 
 const workspaceSourceModeExternal = "external"
 
 func (s *Server) handleUpdateTaskSource(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.taskSources == nil {
 		writeJSONError(w, http.StatusNotFound, "task source manager is not configured")
 		return
@@ -132,6 +138,9 @@ func (s *Server) handleUpdateTaskSource(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleDeleteTaskSource(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.taskSources == nil {
 		writeJSONError(w, http.StatusNotFound, "task source manager is not configured")
 		return

@@ -136,11 +136,26 @@ type shareLinkWithURL struct {
 
 // --- 管理端接口（严格受主工作台 authMiddleware Token 保护） ---
 
+func (s *Server) requireOwnedShareLink(w http.ResponseWriter, r *http.Request, shareID string) (*core.ShareLink, bool) {
+	link, ok := s.store.GetShareLinkByID(shareID)
+	if !ok || !core.OwnerMatches(link.OwnerUserID, s.ownerScopeFromRequest(r)) {
+		writeJSONError(w, http.StatusNotFound, "share link not found")
+		return nil, false
+	}
+	return link, true
+}
+
 func (s *Server) handleCreateShareLink(w http.ResponseWriter, r *http.Request) {
 	var req core.CreateShareLinkRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	ownerScope := s.ownerScopeFromRequest(r)
+	if ownerScope != "" && (req.TargetKind == "" || req.TargetKind == core.ShareTargetAsk) {
+		if _, ok := s.requireOwnedItem(w, r, strings.TrimSpace(req.TargetID)); !ok {
+			return
+		}
 	}
 	if req.TargetKind == core.ShareTargetTask {
 		if status, msg := s.validateTaskShareRequest(req.TargetID); status != 0 {
@@ -148,6 +163,7 @@ func (s *Server) handleCreateShareLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	req.OwnerUserID = ownerScope
 	res, err := s.store.CreateShareLink(req)
 	if err != nil {
 		writeStoreError(w, err)
@@ -164,8 +180,9 @@ func (s *Server) handleListShareLinks(w http.ResponseWriter, r *http.Request) {
 	modeFilter := strings.ToLower(strings.TrimSpace(q.Get("mode")))
 	keyword := strings.ToLower(strings.TrimSpace(q.Get("q")))
 
+	ownerScope := s.ownerScopeFromRequest(r)
 	now := time.Now().UTC()
-	links := s.store.ListShareLinks(kind, targetID)
+	links := s.store.ListShareLinksForUser(ownerScope, kind, targetID)
 	out := make([]shareLinkWithURL, 0, len(links))
 	for _, l := range links {
 		if modeFilter != "" && modeFilter != shareFilterAll && string(l.Mode) != modeFilter {
@@ -182,7 +199,7 @@ func (s *Server) handleListShareLinks(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"shares":   out,
-		"overview": s.store.GetShareCenterOverview(),
+		"overview": s.store.GetShareCenterOverviewForUser(ownerScope),
 	})
 }
 
@@ -208,8 +225,11 @@ func matchesShareKeyword(item shareLinkWithURL, keyword string) bool {
 
 func (s *Server) handleListItemShares(w http.ResponseWriter, r *http.Request) {
 	itemID := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedItem(w, r, itemID); !ok {
+		return
+	}
 	now := time.Now().UTC()
-	links := s.store.ListShareLinks(core.ShareTargetAsk, itemID)
+	links := s.store.ListShareLinksForUser(s.ownerScopeFromRequest(r), core.ShareTargetAsk, itemID)
 	out := make([]shareLinkWithURL, 0, len(links))
 	for _, l := range links {
 		out = append(out, s.decorateShareLink(r.Context(), r, l, "", now))
@@ -222,11 +242,17 @@ func (s *Server) handleListItemShares(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetItemShareSummary(w http.ResponseWriter, r *http.Request) {
 	itemID := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedItem(w, r, itemID); !ok {
+		return
+	}
 	writeJSON(w, http.StatusOK, s.store.GetItemShareSummary(itemID))
 }
 
 func (s *Server) handleListItemShareVotes(w http.ResponseWriter, r *http.Request) {
 	itemID := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedItem(w, r, itemID); !ok {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		shareJSONKeySummary: s.store.GetItemShareSummary(itemID),
 		"votes":             s.store.ListItemShareVotes(itemID),
@@ -235,9 +261,8 @@ func (s *Server) handleListItemShareVotes(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleListShareVotesByShare(w http.ResponseWriter, r *http.Request) {
 	shareID := strings.TrimSpace(r.PathValue("id"))
-	link, ok := s.store.GetShareLinkByID(shareID)
+	link, ok := s.requireOwnedShareLink(w, r, shareID)
 	if !ok {
-		writeJSONError(w, http.StatusNotFound, "share link not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -249,6 +274,9 @@ func (s *Server) handleListShareVotesByShare(w http.ResponseWriter, r *http.Requ
 
 func (s *Server) handleRevokeShareLink(w http.ResponseWriter, r *http.Request) {
 	shareID := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedShareLink(w, r, shareID); !ok {
+		return
+	}
 	link, err := s.store.RevokeShareLink(shareID)
 	if err != nil {
 		writeStoreError(w, err)

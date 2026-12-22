@@ -37,6 +37,34 @@ func (s *Server) visibleWorkspaces() []workspace.WorkspaceSummary {
 	return out
 }
 
+// visibleWorkspacesForIdentity 按多用户隔离边界过滤工作区列表：
+// - 单人模式：返回全部可见工作区；
+// - 多用户模式：builtin 工作区严格按 OwnerUserID 归属隔离；本地挂载/外部源仅管理员可见，避免新成员工作区被他人仓库污染。
+func (s *Server) visibleWorkspacesForIdentity(id RequestIdentity) []workspace.WorkspaceSummary {
+	all := s.visibleWorkspaces()
+	if !s.isMultiUser() {
+		return all
+	}
+	out := make([]workspace.WorkspaceSummary, 0, len(all))
+	for _, ws := range all {
+		if ws.Kind == workspace.FrameworkBuiltin {
+			if core.OwnerMatches(ws.OwnerUserID, id.UserID) {
+				out = append(out, ws)
+			}
+			continue
+		}
+		if id.Role == core.UserRoleAdmin {
+			out = append(out, ws)
+		}
+	}
+	return out
+}
+
+func (s *Server) visibleWorkspacesForRequest(r *http.Request) []workspace.WorkspaceSummary {
+	id, _ := identityFromRequest(r)
+	return s.visibleWorkspacesForIdentity(id)
+}
+
 type workspaceListResponse struct {
 	Workspaces []workspace.WorkspaceSummary `json:"workspaces"`
 	Count      int                          `json:"count"`
@@ -62,7 +90,7 @@ type deleteWorkspaceResponse struct {
 }
 
 func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
-	list := s.visibleWorkspaces() //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+	list := s.visibleWorkspacesForRequest(r) //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
 	writeJSON(w, http.StatusOK, workspaceListResponse{
 		Workspaces: list,
 		Count:      len(list),
@@ -79,10 +107,16 @@ func (s *Server) handleGetWorkspaceMounts(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
+	id, _ := identityFromRequest(r)
+	editable := !s.isMultiUser() || id.Role == core.UserRoleAdmin
+	mounts := s.workspaces.Mounts()
+	if !editable {
+		mounts = []core.WorkspaceMount{}
+	}
 	writeJSON(w, http.StatusOK, workspaceMountsResponse{
-		Mounts:      s.workspaces.Mounts(),
+		Mounts:      mounts,
 		Configured:  true,
-		Editable:    true,
+		Editable:    editable,
 		EnvOverride: s.workspacesFromEnv,
 	})
 }
@@ -92,6 +126,9 @@ type updateWorkspaceMountsRequest struct {
 }
 
 func (s *Server) handlePutWorkspaceMounts(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.workspaces == nil {
 		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
 		return
@@ -154,6 +191,9 @@ func (s *Server) handlePutWorkspaceMounts(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
 	if s.workspaces == nil {
 		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
 		return

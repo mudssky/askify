@@ -273,6 +273,7 @@ type SessionContext struct {
 // Item 是核心数据契约（持久化至 SQLite，支持跨机回看），统一承载单展示、多对比与 Ask 提问卡。
 type Item struct {
 	ID           string          `json:"id"`
+	OwnerUserID  string          `json:"owner_user_id,omitempty"`
 	Kind         ItemKind        `json:"kind"`
 	Title        string          `json:"title"`
 	Summary      string          `json:"summary,omitempty"`
@@ -355,6 +356,7 @@ func (it *Item) Clone() *Item {
 
 // CreateItemRequest 是创建新待审/提问条目时的输入负载。
 type CreateItemRequest struct {
+	OwnerUserID  string          `json:"-"`
 	Kind         ItemKind        `json:"kind"`
 	Title        string          `json:"title"`
 	Summary      string          `json:"summary,omitempty"`
@@ -674,6 +676,7 @@ func (l NoticeLevel) IsValid() bool {
 // Notice 表示不进入审阅 pending 队列的单向轻量通知（持久化于 SQLite，支持折叠计数、已读状态与免打扰推迟标记）。
 type Notice struct {
 	ID              string      `json:"id"`
+	OwnerUserID     string      `json:"owner_user_id,omitempty"`
 	Title           string      `json:"title"`
 	Body            string      `json:"body,omitempty"`
 	Level           NoticeLevel `json:"level"`
@@ -711,14 +714,15 @@ func (n *Notice) Clone() *Notice {
 
 // CreateNoticeRequest 是创建单向非阻塞通知时的输入负载。
 type CreateNoticeRequest struct {
-	Title     string      `json:"title"`
-	Body      string      `json:"body,omitempty"`
-	Level     NoticeLevel `json:"level,omitempty"`
-	Project   string      `json:"project,omitempty"`
-	Host      string      `json:"host,omitempty"`
-	Source    string      `json:"source,omitempty"`
-	URL       string      `json:"url,omitempty"`
-	DedupeKey string      `json:"dedupe_key,omitempty"`
+	OwnerUserID string      `json:"-"`
+	Title       string      `json:"title"`
+	Body        string      `json:"body,omitempty"`
+	Level       NoticeLevel `json:"level,omitempty"`
+	Project     string      `json:"project,omitempty"`
+	Host        string      `json:"host,omitempty"`
+	Source      string      `json:"source,omitempty"`
+	URL         string      `json:"url,omitempty"`
+	DedupeKey   string      `json:"dedupe_key,omitempty"`
 }
 
 // WorkspaceUpdate 描述一次工作区增量同步的脱敏变更摘要（不携带文档正文或本地绝对路径）。
@@ -786,6 +790,7 @@ func (r *UserPreferencesRecord) Clone() *UserPreferencesRecord {
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
 	Type              EventType                    `json:"type"`
+	OwnerUserID       string                       `json:"-"`
 	Item              *Item                        `json:"item,omitempty"`
 	Artifact          *StandaloneArtifact          `json:"artifact,omitempty"`
 	ArtifactID        string                       `json:"artifact_id,omitempty"`
@@ -805,6 +810,7 @@ type Event struct {
 
 // ListFilter 定义查询条目列表时的过滤与全文检索条件。
 type ListFilter struct {
+	OwnerUserID     string
 	Status          string
 	Project         string
 	Host            string

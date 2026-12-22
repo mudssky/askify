@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
 func (s *Server) writeBuiltinError(w http.ResponseWriter, err error) {
@@ -32,6 +33,23 @@ func (s *Server) requireWorkspaces(w http.ResponseWriter) bool {
 	return true
 }
 
+func (s *Server) requireOwnedBuiltinWorkspace(w http.ResponseWriter, r *http.Request, wsID string) bool {
+	if !s.isMultiUser() {
+		return true
+	}
+	ownerScope := s.ownerScopeFromRequest(r)
+	for _, ws := range s.workspaces.List() {
+		if ws.ID == wsID {
+			if ws.Kind == workspace.FrameworkBuiltin && !core.OwnerMatches(ws.OwnerUserID, ownerScope) {
+				writeJSONError(w, http.StatusNotFound, "workspace not found")
+				return false
+			}
+			return true
+		}
+	}
+	return true
+}
+
 func (s *Server) handleCreateBuiltinWorkspace(w http.ResponseWriter, r *http.Request) {
 	if !s.requireWorkspaces(w) {
 		return
@@ -41,6 +59,7 @@ func (s *Server) handleCreateBuiltinWorkspace(w http.ResponseWriter, r *http.Req
 		writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
 		return
 	}
+	req.OwnerUserID = s.ownerScopeFromRequest(r)
 	ws, err := s.workspaces.CreateBuiltinWorkspace(req)
 	if err != nil {
 		s.writeBuiltinError(w, err)
@@ -54,6 +73,9 @@ func (s *Server) handleUpdateBuiltinWorkspace(w http.ResponseWriter, r *http.Req
 		return
 	}
 	wsID := strings.TrimSpace(r.PathValue("id"))
+	if !s.requireOwnedBuiltinWorkspace(w, r, wsID) { //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+		return
+	}
 	var req workspace.UpdateBuiltinWorkspaceRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid json: "+err.Error())
@@ -72,6 +94,9 @@ func (s *Server) handleDeleteBuiltinWorkspace(w http.ResponseWriter, r *http.Req
 		return
 	}
 	wsID := strings.TrimSpace(r.PathValue("id"))
+	if !s.requireOwnedBuiltinWorkspace(w, r, wsID) { //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+		return
+	}
 	if err := s.workspaces.DeleteBuiltinWorkspace(wsID); err != nil {
 		s.writeBuiltinError(w, err)
 		return

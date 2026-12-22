@@ -241,6 +241,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			proj = resolvedTaskRef.WorkspaceID
 		}
 		item, err := s.store.CreateItem(core.CreateItemRequest{
+			OwnerUserID:  s.ownerScopeFromContext(ctx),
 			Kind:         core.KindAsk,
 			Title:        title,
 			Summary:      args.Summary,
@@ -311,6 +312,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			kind = inferKindFromCandidates(args.Candidates)
 		}
 		item, err := s.store.CreateItem(core.CreateItemRequest{
+			OwnerUserID:  s.ownerScopeFromContext(ctx),
 			Kind:         kind,
 			Title:        args.Title,
 			Summary:      args.Summary,
@@ -343,12 +345,13 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
 		}
 		items := s.store.ListItems(core.ListFilter{
-			Status:     args.Status,
-			Project:    args.Project,
-			Kind:       args.Kind,
-			SessionKey: args.SessionKey,
-			Batch:      args.Batch,
-			Query:      args.Query,
+			OwnerUserID: s.ownerScopeFromContext(ctx),
+			Status:      args.Status,
+			Project:     args.Project,
+			Kind:        args.Kind,
+			SessionKey:  args.SessionKey,
+			Batch:       args.Batch,
+			Query:       args.Query,
 		})
 		return map[string]any{
 			"items": items,
@@ -451,6 +454,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if err := s.prepareCreateArtifactRequest(ctx, &args.CreateArtifactRequest); err != nil {
 			return map[string]string{"error": err.Error()}, true
 		}
+		args.OwnerUserID = s.ownerScopeFromContext(ctx)
 		created, err := s.store.CreateArtifact(args.CreateArtifactRequest)
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -487,6 +491,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			qTaskRef = s.enrichTaskRef(core.ParseTaskRefString(args.Task, false))
 		}
 		res := s.store.ListArtifacts(core.ArtifactFilter{
+			OwnerUserID:      s.ownerScopeFromContext(ctx),
 			Kinds:            splitCSVQuery([]string{args.Kind}),
 			SourceGroups:     splitCSVQuery([]string{args.SourceGroup}),
 			Projects:         splitCSVQuery([]string{args.Project}),
@@ -523,7 +528,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if ref == nil {
 			return map[string]string{"error": "task_id, external_ref, or url is required"}, true
 		}
-		return s.store.ListTaskLinks(ref, s.artifactBlobResolver(ctx), s.artifactTaskMetaResolver()), false
+		return s.store.GetTaskLinksForUser(s.ownerScopeFromContext(ctx), ref, s.artifactBlobResolver(ctx), s.artifactTaskMetaResolver()), false
 
 	case "askify_workspace_create":
 		if s.workspaces == nil {
@@ -533,6 +538,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
 		}
+		args.OwnerUserID = s.ownerScopeFromContext(ctx)
 		ws, err := s.workspaces.CreateBuiltinWorkspace(args)
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -702,14 +708,15 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			src = "mcp"
 		}
 		notice, err := s.store.CreateNotice(core.CreateNoticeRequest{
-			Title:     args.Title,
-			Body:      args.Body,
-			Level:     core.NoticeLevel(args.Level),
-			Project:   args.Project,
-			Host:      args.Host,
-			Source:    src,
-			URL:       args.URL,
-			DedupeKey: args.DedupeKey,
+			OwnerUserID: s.ownerScopeFromContext(ctx),
+			Title:       args.Title,
+			Body:        args.Body,
+			Level:       core.NoticeLevel(args.Level),
+			Project:     args.Project,
+			Host:        args.Host,
+			Source:      src,
+			URL:         args.URL,
+			DedupeKey:   args.DedupeKey,
 		})
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true

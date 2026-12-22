@@ -64,6 +64,7 @@ var (
 // ShareLink 表示单条受控公开分享链接的元数据与访问治理配置。
 type ShareLink struct {
 	ID                    string          `json:"id"`
+	OwnerUserID           string          `json:"owner_user_id,omitempty"`
 	ShortCode             string          `json:"short_code"`
 	TargetKind            ShareTargetKind `json:"target_kind"`
 	TargetID              string          `json:"target_id"`
@@ -134,6 +135,7 @@ func (l *ShareLink) InactiveReason(now time.Time) string {
 
 // CreateShareLinkRequest 定义创建公开分享链接的请求参数。
 type CreateShareLinkRequest struct {
+	OwnerUserID           string          `json:"-"`
 	TargetKind            ShareTargetKind `json:"target_kind"`
 	TargetID              string          `json:"target_id"`
 	Title                 string          `json:"title,omitempty"`
@@ -609,6 +611,7 @@ func buildNewShareLink(
 	}
 	link := &ShareLink{
 		ID:                    "shr-" + idSuffix,
+		OwnerUserID:           strings.TrimSpace(req.OwnerUserID),
 		ShortCode:             code,
 		TargetKind:            kind,
 		TargetID:              targetID,

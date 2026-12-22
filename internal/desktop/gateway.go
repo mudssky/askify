@@ -83,6 +83,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_desktop/setup", gw.handleSetupPage)
+	mux.HandleFunc("GET /_desktop/auth/callback", gw.handleAuthCallback)
 	mux.HandleFunc("GET /_desktop/status", gw.handleStatus)
 	mux.HandleFunc("POST /_desktop/connect", gw.handleConnect)
 	mux.HandleFunc("POST /_desktop/cache/clear", gw.handleCacheClear)
@@ -156,6 +157,36 @@ func (g *gatewayServer) handleSetupPage(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(renderSetupPage(g.ctrl.Snapshot())))
+}
+
+func (g *gatewayServer) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	if !strings.HasPrefix(token, core.PersonalTokenPrefix) {
+		http.Error(w, "invalid personal access token", http.StatusBadRequest)
+		return
+	}
+	targetServer := strings.TrimSpace(r.URL.Query().Get("server"))
+	if targetServer == "" {
+		snap := g.ctrl.Snapshot()
+		targetServer = strings.TrimSpace(snap.RemoteURL)
+	}
+	if targetServer == "" {
+		http.Error(w, "remote server is not configured", http.StatusBadRequest)
+		return
+	}
+	if err := g.ctrl.SwitchToRemote(r.Context(), targetServer, token, true); err != nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Askify Desktop</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:24px;color:#131518"><h2>桌面端授权连接失败</h2><p>%s</p></body></html>`, html.EscapeString(err.Error()))
+		return
+	}
+	display := strings.TrimSpace(r.URL.Query().Get("display_name"))
+	if display == "" {
+		display = strings.TrimSpace(r.URL.Query().Get("username"))
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Askify Desktop</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:24px;color:#131518;background:#f4f2ee"><h2>桌面端登录成功</h2><p>已为账号 <strong>%s</strong> 签发设备令牌并自动连接远端工作台。你现在可以关闭此浏览器标签页并回到 Askify 桌面端。</p></body></html>`, html.EscapeString(display))
 }
 
 func (g *gatewayServer) handleStatus(w http.ResponseWriter, r *http.Request) {

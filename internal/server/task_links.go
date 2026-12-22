@@ -102,6 +102,9 @@ func resolveTaskRefInput(ref *core.TaskRef, taskStr, issueStr string) *core.Task
 // handleUpdateItemTaskRef 支持对已有 Ask / Push 条目事后补绑、改绑或解绑任务/Issue。
 func (s *Server) handleUpdateItemTaskRef(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedItem(w, r, id); !ok {
+		return
+	}
 	var req updateItemTaskRefRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -134,6 +137,6 @@ func (s *Server) handleGetTaskLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enriched := s.enrichTaskRef(queryRef)
-	res := s.store.ListTaskLinks(enriched, s.artifactBlobResolver(r.Context()), s.artifactTaskMetaResolver())
+	res := s.store.GetTaskLinksForUser(s.ownerScopeFromRequest(r), enriched, s.artifactBlobResolver(r.Context()), s.artifactTaskMetaResolver())
 	writeJSON(w, http.StatusOK, res)
 }

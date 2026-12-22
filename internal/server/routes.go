@@ -13,25 +13,27 @@ import (
 // 4. 主工作台 Token 域（r.Group + requireTokenMiddleware）：/api/*、/mcp、SPA 主页面。
 func (s *Server) registerRoutes() {
 	r := s.router
-	authGuard := requireTokenMiddleware(s.token)
+	authGuard := s.authMiddleware()
 
-	// 1. 探活与公开页必需静态资产（免主 Token）
+	// 1. 探活、公开认证入口与公开页必需静态资产（免主 Token）
 	r.Group(func(pub chi.Router) {
 		getAndHead(pub, "/api/health", s.handleHealth)
 		getAndHead(pub, "/assets/*", s.handleWebUI)
 		getAndHead(pub, "/favicon.svg", s.handleWebUI)
 		getAndHead(pub, "/favicon.ico", s.handleWebUI)
+		s.registerPublicAuthRoutes(pub)
 	})
 
-	// 2. 公开分享域（免主 Token，走独立分享短码与安全码校验）
+	// 2. 公开分享域（免主 Token，走独立分享短码与安全码校验，多用户模式下匿名访客同样 100% 可用）
 	s.registerPublicShareRoutes(r)
 
 	// 3. Webhook 独立令牌域（免主 Token，走只写 whk_* / topic 鉴权）
 	s.registerWebhookRoutes(r)
 
-	// 4. 主工作台 Token 域（物理中间件组强制校验主 Token）
+	// 4. 主工作台认证域（单人模式校验主 Token，多用户模式校验个人 PAT 或 Web Session）
 	r.Group(func(authed chi.Router) {
 		authed.Use(authGuard)
+		s.registerProtectedAuthRoutes(authed)
 		s.registerCoreAPIRoutes(authed)
 		s.registerMCPRoutes(authed)
 		getAndHead(authed, "/", s.handleWebUI)
@@ -40,11 +42,44 @@ func (s *Server) registerRoutes() {
 		getAndHead(authed, "/index.html", s.handleWebUI)
 	})
 
-	// 未命中明确路由时仍强制经由主 Token 鉴权（防止未授权探查 /api/* 路径或未授权打开 SPA 深链）
+	// 未命中明确路由时仍强制经由认证中间件（防止未授权探查 /api/*，多用户浏览器深链由 SPA 接管登录态）
 	r.NotFound(authGuard(http.HandlerFunc(s.handleWebUI)).ServeHTTP)
 	r.MethodNotAllowed(authGuard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	})).ServeHTTP)
+}
+
+func (s *Server) registerPublicAuthRoutes(pub chi.Router) {
+	pub.Route("/api/auth", func(ar chi.Router) {
+		ar.Get("/status", s.handleAuthStatus)
+		ar.Post("/setup", s.handleAuthSetup)
+		ar.Post("/login", s.handleAuthLogin)
+		ar.Post("/logout", s.handleAuthLogout)
+		ar.Get("/invite/{code}", s.handleAuthGetInvite)
+		ar.Post("/register", s.handleAuthRegister)
+		ar.Get("/dingtalk/start", s.handleDingTalkStart)
+		ar.Get("/dingtalk/callback", s.handleDingTalkCallback)
+	})
+}
+
+func (s *Server) registerProtectedAuthRoutes(r chi.Router) {
+	r.Route("/api/me", func(mr chi.Router) {
+		mr.Get("/", s.handleGetMe)
+		mr.Patch("/", s.handleUpdateMe)
+		mr.Get("/tokens", s.handleListMyTokens)
+		mr.Post("/tokens", s.handleCreateMyToken)
+		mr.Delete("/tokens/{id}", s.handleRevokeMyToken)
+	})
+	r.Route("/api/admin", func(ar chi.Router) {
+		ar.Get("/users", s.handleAdminListUsers)
+		ar.Post("/users", s.handleAdminCreateUser)
+		ar.Post("/users/import", s.handleAdminImportUsers)
+		ar.Patch("/users/{id}", s.handleAdminUpdateUser)
+		ar.Post("/users/{id}/revoke", s.handleAdminRevokeUser)
+		ar.Get("/invites", s.handleAdminListInvites)
+		ar.Post("/invites", s.handleAdminCreateInvite)
+		ar.Delete("/invites/{id}", s.handleAdminRevokeInvite)
+	})
 }
 
 func getAndHead(r chi.Router, pattern string, fn http.HandlerFunc) {

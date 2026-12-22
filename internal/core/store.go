@@ -208,7 +208,7 @@ func (s *Store) loadInitial(_ string) error {
 			continue
 		}
 		cp := *f
-		s.artifactFolders[cp.Path] = &cp
+		s.artifactFolders[ScopedFolderKey(cp.OwnerUserID, cp.Path)] = &cp
 	}
 
 	loadedNotices, err := s.repo.LoadAllNotices()
@@ -333,6 +333,7 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 	priority := resolvePriority(req.Priority, req.Kind, project, s.mode.Queue)
 	item := &Item{
 		ID:           s.nextIDLocked(now),
+		OwnerUserID:  strings.TrimSpace(req.OwnerUserID),
 		Kind:         req.Kind,
 		Title:        title,
 		Summary:      req.Summary,
@@ -377,6 +378,7 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 
 	s.bus.Publish(Event{
 		Type:          EventItemCreated,
+		OwnerUserID:   out.OwnerUserID,
 		Item:          out.Clone(),
 		SuppressAlert: suppressAlert,
 		Timestamp:     now,
@@ -838,6 +840,9 @@ func (s *Store) ListItems(filter ListFilter) []*Item {
 
 	result := make([]*Item, 0, len(s.items))
 	for _, item := range s.items {
+		if !OwnerMatches(item.OwnerUserID, filter.OwnerUserID) {
+			continue
+		}
 		if searchHits != nil && !searchHits[item.ID] {
 			continue
 		}
