@@ -1,5 +1,4 @@
 import {
-  Activity,
   AlertTriangle,
   Archive,
   BarChart3,
@@ -7,7 +6,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Columns3,
-  ExternalLink,
   FileText,
   Flag,
   FolderGit2,
@@ -16,12 +14,9 @@ import {
   Layers,
   List,
   Map as MapIcon,
-  Maximize2,
-  Minimize2,
   Plus,
   RefreshCw,
   Search,
-  Share2,
   SlidersHorizontal,
   Tag,
   X,
@@ -71,11 +66,8 @@ import {
   filterTasksMulti,
   filterTaskTreeMulti,
   flattenTaskTree,
-  formatBytesCompact,
   formatTaskTimestamp,
-  getEffectiveTaskSource,
   getSourceDisplayLabel,
-  getSpecUniqueKey,
   getTaskUniqueKey,
   groupTasksIntoKanbanColumns,
   groupTasksIntoLabelColumns,
@@ -83,7 +75,6 @@ import {
   isAggregateWorkspace,
   isSafeExternalUrl,
   isSyncProgressRunning,
-  type KanbanColumnKey,
   LOCAL_WORKSPACES_ID,
   loadPersistedWorkspaceFilters,
   loadTaskBoardPrefs,
@@ -103,24 +94,29 @@ import {
   type TaskFilterState,
   type WorkspacePartition,
 } from '../lib/workspace'
-import {
-  BuiltinCreateModal,
-  type BuiltinModalMode,
-  BuiltinTaskDrawerControls,
-} from './BuiltinWorkspaceModals'
-import { MarkdownView } from './MarkdownView'
-import { PaginationBar } from './PaginationBar'
+import { BuiltinCreateModal, type BuiltinModalMode } from './BuiltinWorkspaceModals'
 import { RoadmapView } from './RoadmapView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
 import { ShareLinkModal } from './ShareLinkModal'
 import { SyncLookbackPicker } from './SyncLookbackPicker'
-import { TaskLinksSection } from './TaskLinksSection'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
-
-type ObserverSubTab = 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
-type TaskScopeTab = 'active' | 'archived'
-type TaskLayoutMode = 'list' | 'kanban'
+import { WorkspaceDetailDrawer } from './workspace/WorkspaceDetailDrawer'
+import { WorkspaceSpecsTab } from './workspace/WorkspaceSpecsTab'
+import { WorkspaceTelemetryTab } from './workspace/WorkspaceTelemetryTab'
+import {
+  type DrawerContext,
+  frameworkBadgeLabel,
+  getTaskStatusLabel,
+  KANBAN_COLUMN_ACCENT,
+  type ObserverSubTab,
+  shortDocLabel,
+  statusBadgeColors,
+  TaskExternalLinkButton,
+  type TaskLayoutMode,
+  type TaskScopeTab,
+  TaskSourceBadge,
+} from './workspace/workspaceBadges'
 
 interface WorkspaceViewProps {
   workspaces: WorkspaceSummary[]
@@ -135,83 +131,6 @@ interface WorkspaceViewProps {
   onRouteChange?: (info: { wsId: string; wsName: string; subTab: ObserverSubTab }) => void
   onJumpToItem?: (itemId: string) => void
   onJumpToArtifact?: (artifactId: string) => void
-}
-
-interface DrawerContext {
-  kind: 'task' | 'spec' | 'roadmap'
-  workspaceId: string
-  workspaceName?: string
-  title?: string
-  task?: WorkspaceTaskNode
-  docPaths: string[]
-  activePath: string
-}
-
-type SpecIssueKey = 'oversized' | 'template_stub' | 'unverified' | 'stale_verified'
-
-const SPEC_ISSUE_KEYS: ReadonlySet<string> = new Set<SpecIssueKey>([
-  'oversized',
-  'template_stub',
-  'unverified',
-  'stale_verified',
-])
-
-function isSpecIssueKey(issue: string): issue is SpecIssueKey {
-  return SPEC_ISSUE_KEYS.has(issue)
-}
-
-function getTaskStatusLabel(status: string): string {
-  return TASK_STATUS_LABEL_MAP[status.toLowerCase()] ?? TASK_STATUS_LABEL_MAP[status] ?? status
-}
-
-const KANBAN_COLUMN_ACCENT: Record<KanbanColumnKey, string> = {
-  todo: 'var(--askify-warning)',
-  in_progress: 'var(--askify-accent)',
-  blocked: 'var(--askify-negative)',
-  completed: 'var(--askify-positive)',
-}
-
-function statusBadgeColors(status: string): { bg: string; fg: string } {
-  switch (status.toLowerCase()) {
-    case 'in_progress':
-    case 'doing':
-      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
-    case 'blocked':
-      return { bg: 'var(--askify-negative-bg)', fg: 'var(--askify-negative)' }
-    case 'completed':
-    case 'done':
-      return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
-    case 'planning':
-    case 'todo':
-    case 'review':
-      return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
-    default:
-      return { bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
-  }
-}
-
-function frameworkBadgeLabel(kind: WorkspaceSummary['kind']): string {
-  return getSourceDisplayLabel(kind)
-}
-
-function sourceBadgeStyle(sourceKind?: string): { bg: string; fg: string } {
-  switch ((sourceKind ?? '').trim().toLowerCase()) {
-    case 'gitlab':
-      return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
-    case 'gitea':
-      return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
-    case 'github':
-      return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
-    default:
-      return { bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
-  }
-}
-
-function shortDocLabel(docPath: string, taskRelDir?: string): string {
-  if (taskRelDir && docPath.startsWith(`${taskRelDir}/`)) {
-    return docPath.slice(taskRelDir.length + 1)
-  }
-  return docPath.split('/').pop() ?? docPath
 }
 
 /**
@@ -366,7 +285,7 @@ export function WorkspaceView({
       wsName,
       subTab: effectiveSubTab,
     })
-  }, [onRouteChange, selectedWsId, effectiveSubTab, workspaces, t, i18n.language])
+  }, [onRouteChange, selectedWsId, effectiveSubTab, workspaces, t])
   const [days, setDays] = useState<number>(90)
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null)
@@ -406,7 +325,6 @@ export function WorkspaceView({
   const [eventQuery, setEventQuery] = useState('')
   const [eventPage, setEventPage] = useState(1)
   const [eventPageSize, setEventPageSize] = useState(24)
-  const eventsScrollRef = useRef<HTMLDivElement | null>(null)
 
   // 半屏抽屉 / 全屏铺满可切换文档抽屉（Drawer）
   const [drawerCtx, setDrawerCtx] = useState<DrawerContext | null>(null)
@@ -712,31 +630,57 @@ export function WorkspaceView({
   }, [loadEvents, effectiveSubTab])
 
   // SSE workspace.updated 增量静默刷新：不闪 Loading、不关闭抽屉、不重置筛选条件
+  const sseRefreshRef = useRef({
+    selectedWsId,
+    changedWorkspaceIds,
+    effectiveSubTab,
+    taskScope,
+    drawerCtx,
+    loadOverview,
+    loadArchivedTasks,
+    loadEvents,
+    closeDrawer,
+    t,
+  })
+  sseRefreshRef.current = {
+    selectedWsId,
+    changedWorkspaceIds,
+    effectiveSubTab,
+    taskScope,
+    drawerCtx,
+    loadOverview,
+    loadArchivedTasks,
+    loadEvents,
+    closeDrawer,
+    t,
+  }
+
   useEffect(() => {
     if (workspaceVersion <= 0) {
       return
     }
-    if (!shouldRefreshWorkspace(selectedWsId, changedWorkspaceIds)) {
+    const cur = sseRefreshRef.current
+    if (!shouldRefreshWorkspace(cur.selectedWsId, cur.changedWorkspaceIds)) {
       return
     }
-    void loadOverview(true)
-    if (effectiveSubTab === 'tasks' && taskScope === 'archived') {
-      void loadArchivedTasks(true)
+    void cur.loadOverview(true)
+    if (cur.effectiveSubTab === 'tasks' && cur.taskScope === 'archived') {
+      void cur.loadArchivedTasks(true)
     }
-    if (effectiveSubTab === 'telemetry') {
-      void loadEvents(true)
+    if (cur.effectiveSubTab === 'telemetry') {
+      void cur.loadEvents(true)
     }
+    const curDrawer = cur.drawerCtx
     if (
-      drawerCtx &&
-      drawerCtx.activePath &&
-      shouldRefreshWorkspace(drawerCtx.workspaceId, changedWorkspaceIds)
+      curDrawer?.activePath &&
+      shouldRefreshWorkspace(curDrawer.workspaceId, cur.changedWorkspaceIds)
     ) {
       void (async () => {
         try {
           const doc = await fetchWorkspaceDoc(
-            drawerCtx.workspaceId,
-            drawerCtx.kind,
-            drawerCtx.activePath,
+            curDrawer.workspaceId,
+            curDrawer.kind,
+            curDrawer.activePath,
           )
           setActiveDoc(doc)
           setDocError(null)
@@ -744,26 +688,26 @@ export function WorkspaceView({
           const msg = err instanceof Error ? err.message : ''
           // 远端删除工单后其文档投影会被同步移除，收到 404 时自动关闭抽屉并给出清晰提示
           if (
-            drawerCtx.kind === 'task' &&
-            drawerCtx.task?.external_id &&
+            curDrawer.kind === 'task' &&
+            curDrawer.task?.external_id &&
             (msg.includes('404') || msg.toLowerCase().includes('not found'))
           ) {
-            closeDrawer()
+            cur.closeDrawer()
             emitToast(
-              t('workspaceView.toast.issueDeletedRemotely', { id: drawerCtx.task.external_id }),
+              cur.t('workspaceView.toast.issueDeletedRemotely', {
+                id: curDrawer.task.external_id,
+              }),
               'info',
             )
           }
         }
       })()
     }
-    // 仅在 workspaceVersion 递增时触发静默增量刷新，避免因筛选条件变化导致重复拉取
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceVersion])
 
   // 当看板/归档数据因单条刷新或 SSE 增量更新而变化时，同步更新已打开抽屉内的任务元数据与文档标签页
   useEffect(() => {
-    if (!drawerCtx || drawerCtx.kind !== 'task' || !drawerCtx.task) {
+    if (drawerCtx?.kind !== 'task' || !drawerCtx.task) {
       return
     }
     const targetKey = getTaskUniqueKey(drawerCtx.task)
@@ -1191,10 +1135,10 @@ export function WorkspaceView({
     return active
   }, [overview, taskScope, archiveTasks])
 
-  const taskFacets = useMemo(
-    () => collectTaskFilterFacets(facetSourceTasks),
-    [facetSourceTasks, i18n.language],
-  )
+  const taskFacets = useMemo(() => {
+    void i18n.language
+    return collectTaskFilterFacets(facetSourceTasks)
+  }, [facetSourceTasks, i18n.language])
 
   const filteredActiveTasks = useMemo(() => {
     if (!overview) {
@@ -1212,21 +1156,22 @@ export function WorkspaceView({
   }, [overview, taskFilter])
 
   const kanbanColumns = useMemo(() => {
+    void i18n.language
     if (!overview) {
       return []
     }
     return groupTasksIntoKanbanColumns(overview.tasks ?? [], taskFilter)
   }, [overview, taskFilter, i18n.language])
 
-  const labelKanbanColumns = useMemo(
-    () => groupTasksIntoLabelColumns(filteredActiveTasks, boardPrefs.customLabelColumns),
-    [filteredActiveTasks, boardPrefs.customLabelColumns, i18n.language],
-  )
+  const labelKanbanColumns = useMemo(() => {
+    void i18n.language
+    return groupTasksIntoLabelColumns(filteredActiveTasks, boardPrefs.customLabelColumns)
+  }, [filteredActiveTasks, boardPrefs.customLabelColumns, i18n.language])
 
-  const activeFilterChips = useMemo(
-    () => buildActiveFilterChips(taskFilter),
-    [taskFilter, i18n.language],
-  )
+  const activeFilterChips = useMemo(() => {
+    void i18n.language
+    return buildActiveFilterChips(taskFilter)
+  }, [taskFilter, i18n.language])
   const filtersActive = useMemo(() => hasActiveTaskFilters(taskFilter), [taskFilter])
 
   const sourceSelectOptions = useMemo<SearchableSelectOption[]>(
@@ -1476,7 +1421,7 @@ export function WorkspaceView({
       })
     }
     return items
-  }, [partitionWorkspacesList, effectivePartition, workspaceTotals, t, i18n.language])
+  }, [partitionWorkspacesList, effectivePartition, workspaceTotals, t])
 
   if (workspaces.length === 0) {
     return (
@@ -1522,11 +1467,6 @@ export function WorkspaceView({
       partitionWorkspacesList.find((w) => w.id === selectedWsId) ??
       partitionWorkspacesList[0])
   const tel = overview?.telemetry
-  const dailyTrend = tel?.daily_trend ?? []
-  const byAction = tel?.by_action ?? []
-  const byHost = tel?.by_host ?? []
-  const byError = tel?.by_error ?? []
-  const zeroHitDirs = tel?.zero_hit_dirs ?? []
   const availableArchiveMonths =
     archiveMonths.length > 0 ? archiveMonths : (overview?.task_stats.archive_months ?? [])
   const activeTaskCount =
@@ -1573,44 +1513,11 @@ export function WorkspaceView({
     )
   }
 
-  const renderSourceBadge = (node: WorkspaceTaskNode) => {
-    const src = getEffectiveTaskSource(node)
-    const st = sourceBadgeStyle(src)
-    return (
-      <span
-        className="font-mono-tabular shrink-0 rounded px-1.5 py-0.5 text-[0.72rem] font-medium"
-        style={{ background: st.bg, color: st.fg }}
-      >
-        {getSourceDisplayLabel(src)}
-      </span>
-    )
-  }
+  const renderSourceBadge = (node: WorkspaceTaskNode) => <TaskSourceBadge node={node} />
 
-  const renderExternalLinkBtn = (url?: string, compact = true) => {
-    if (!isSafeExternalUrl(url)) {
-      return null
-    }
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        title={t('workspaceView.card.openExternalTitle')}
-        className={`inline-flex shrink-0 items-center gap-1 rounded border transition-colors hover:opacity-85 ${
-          compact ? 'px-1.5 py-0.5 text-[0.75rem]' : 'h-7 px-2.5 text-xs'
-        }`}
-        style={{
-          borderColor: 'var(--askify-control)',
-          background: 'var(--askify-surface)',
-          color: 'var(--askify-accent)',
-        }}
-      >
-        <ExternalLink className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
-        <span>{t('workspaceView.card.externalLink')}</span>
-      </a>
-    )
-  }
+  const renderExternalLinkBtn = (url?: string, compact = true) => (
+    <TaskExternalLinkButton url={url} compact={compact} />
+  )
 
   const renderKanbanTaskCard = (node: WorkspaceTaskNode, showStatusPill = false) => {
     const hasDocs = (node.docs?.length ?? 0) > 0
@@ -1626,6 +1533,12 @@ export function WorkspaceView({
       <article
         key={taskKey}
         onClick={() => openTaskDrawer(node)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            openTaskDrawer(node)
+          }
+        }}
         className="askify-density-card cursor-pointer rounded-lg border p-3 transition-colors hover:opacity-95"
         style={{
           borderColor: selected ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -2295,14 +2208,7 @@ export function WorkspaceView({
                                 return (
                                   <div
                                     key={ws.id}
-                                    className="flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors"
-                                    style={{ background: 'transparent' }}
-                                    onMouseEnter={(e) => {
-                                      e.currentTarget.style.background = 'var(--askify-raised)'
-                                    }}
-                                    onMouseLeave={(e) => {
-                                      e.currentTarget.style.background = 'transparent'
-                                    }}
+                                    className="flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors hover:bg-[var(--askify-raised)]"
                                   >
                                     <button
                                       type="button"
@@ -3344,9 +3250,15 @@ export function WorkspaceView({
                       drawerCtx.task !== undefined &&
                       getTaskUniqueKey(drawerCtx.task) === taskKey
                     return (
-                      <div
+                      <article
                         key={taskKey}
                         onClick={() => openTaskDrawer(node)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            openTaskDrawer(node)
+                          }
+                        }}
                         className="askify-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                         style={{
                           borderColor: 'var(--askify-rule)',
@@ -3509,7 +3421,7 @@ export function WorkspaceView({
                             </button>
                           ))}
                         </div>
-                      </div>
+                      </article>
                     )
                   })
                 )}
@@ -3554,9 +3466,15 @@ export function WorkspaceView({
                         drawerCtx.task !== undefined &&
                         getTaskUniqueKey(drawerCtx.task) === key
                       return (
-                        <div
+                        <article
                           key={key}
                           onClick={() => openTaskDrawer(node)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              openTaskDrawer(node)
+                            }
+                          }}
                           className="askify-density-row flex cursor-pointer flex-col gap-1.5 border-b px-4 py-3 transition-colors hover:opacity-95"
                           style={{
                             borderColor: 'var(--askify-rule)',
@@ -3689,7 +3607,7 @@ export function WorkspaceView({
                               </button>
                             ))}
                           </div>
-                        </div>
+                        </article>
                       )
                     })}
 
@@ -3737,1185 +3655,128 @@ export function WorkspaceView({
             onJumpToMilestoneTasks={handleJumpToMilestoneTasks}
           />
         ) : effectiveSubTab === 'specs' ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {/* Spec 健康概览 KPI 条 */}
-            <div
-              className="grid grid-cols-3 gap-px border-b sm:grid-cols-6"
-              style={{ background: 'var(--askify-border)', borderColor: 'var(--askify-border)' }}
-            >
-              {[
-                [
-                  'total',
-                  t('workspaceView.specs.kpiTotal'),
-                  `${overview.specs.summary.total}`,
-                  t('workspaceView.specs.kpiActiveSub', { count: overview.specs.summary.active }),
-                ],
-                [
-                  'size',
-                  t('workspaceView.specs.kpiSize'),
-                  formatBytesCompact(overview.specs.summary.total_bytes),
-                  t('workspaceView.specs.kpiLinesSub', {
-                    count: overview.specs.summary.total_lines,
-                  }),
-                ],
-                [
-                  'oversized',
-                  t('workspaceView.specs.kpiOversizedStub'),
-                  `${overview.specs.summary.oversized_count} / ${overview.specs.summary.stub_count}`,
-                  t('workspaceView.specs.kpiOversizedStubSub'),
-                ],
-                [
-                  'legacy',
-                  t('workspaceView.specs.kpiLegacy'),
-                  `${overview.specs.summary.legacy_count ?? 0}`,
-                  t('workspaceView.specs.kpiLegacySub'),
-                ],
-                [
-                  'zombie',
-                  t('workspaceView.specs.kpiZombie'),
-                  `${overview.specs.summary.zombie_count}`,
-                  overview.specs.has_telemetry
-                    ? t('workspaceView.specs.kpiZombieZeroHit')
-                    : t('workspaceView.specs.kpiZombieNoTelemetry'),
-                ],
-                [
-                  'fragile',
-                  t('workspaceView.specs.kpiFragile'),
-                  `${overview.specs.summary.fragile_count}`,
-                  t('workspaceView.specs.kpiFragileSub'),
-                ],
-              ].map(([id, label, val, sub]) => (
-                <div
-                  key={id}
-                  className="px-3 py-2.5"
-                  style={{ background: 'var(--askify-raised)' }}
-                >
-                  <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                    {label}
-                  </div>
-                  <div
-                    className="font-mono-tabular mt-0.5 text-sm font-semibold"
-                    style={{ color: 'var(--askify-text)' }}
-                  >
-                    {val}
-                  </div>
-                  <div
-                    className="font-mono-tabular text-[0.75rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    {sub}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Spec 榜单单选切换 + 搜索 */}
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-              style={{ borderColor: 'var(--askify-border)' }}
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ['all', overview.specs.summary.total],
-                    [
-                      'issues',
-                      (overview.specs.docs ?? []).filter((d) => (d.issues?.length ?? 0) > 0).length,
-                    ],
-                    ['legacy', overview.specs.summary.legacy_count ?? 0],
-                    ['zombie', overview.specs.summary.zombie_count],
-                    ['fragile', overview.specs.summary.fragile_count],
-                    ['hot', overview.specs.hot_specs?.length ?? 0],
-                  ] as const
-                ).map(([tabKey, count]) => {
-                  const active = specTab === tabKey
-                  return (
-                    <button
-                      key={tabKey}
-                      type="button"
-                      onClick={() => setSpecTab(tabKey)}
-                      className="font-mono-tabular rounded-full border px-2.5 py-0.5 text-[0.82rem] transition-colors"
-                      style={{
-                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
-                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      {t(`workspaceView.specs.tabs.${tabKey}`, { count })}
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="relative w-56">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                  style={{ color: 'var(--askify-muted)' }}
-                />
-                <input
-                  type="search"
-                  value={specQuery}
-                  onChange={(e) => setSpecQuery(e.target.value)}
-                  placeholder={t('workspaceView.specs.searchPlaceholder')}
-                  className="h-7 w-full rounded-md border pl-8 pr-2.5 text-xs outline-none"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-text)',
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto">
-              {filteredSpecs.length === 0 ? (
-                <div
-                  className="flex h-48 flex-col items-center justify-center gap-1.5 text-xs"
-                  style={{ color: 'var(--askify-muted)' }}
-                >
-                  <CheckCircle2 className="h-5 w-5" style={{ color: 'var(--askify-positive)' }} />
-                  <span>{t('workspaceView.specs.empty')}</span>
-                </div>
-              ) : (
-                filteredSpecs.map((doc) => {
-                  const specKey = getSpecUniqueKey(doc)
-                  const isSelected =
-                    drawerCtx?.kind === 'spec' &&
-                    drawerCtx.activePath === doc.rel_path &&
-                    drawerCtx.workspaceId === (doc.workspace_id || selectedWsId)
-                  return (
-                    <button
-                      key={specKey}
-                      type="button"
-                      onClick={() => openSpecDrawer(doc)}
-                      className="askify-density-row flex w-full items-start justify-between gap-3 border-b px-4 py-2.5 text-left transition-colors hover:opacity-90"
-                      style={{
-                        borderColor: 'var(--askify-rule)',
-                        background: isSelected ? 'var(--askify-accent-soft)' : 'transparent',
-                      }}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {inAggregateMode && doc.workspace_name && (
-                            <span
-                              className="font-mono-tabular inline-flex max-w-[160px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.72rem]"
-                              style={{
-                                borderColor: 'var(--askify-border)',
-                                background: 'var(--askify-raised)',
-                                color: 'var(--askify-accent)',
-                              }}
-                            >
-                              <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
-                              <span className="truncate">{doc.workspace_name}</span>
-                            </span>
-                          )}
-                          <span
-                            className="truncate text-[0.93rem] font-medium"
-                            style={{ color: 'var(--askify-text)' }}
-                          >
-                            {doc.title}
-                          </span>
-                          <span
-                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                            style={{
-                              background:
-                                doc.status === 'active'
-                                  ? 'var(--askify-positive-bg)'
-                                  : 'var(--askify-raised)',
-                              color:
-                                doc.status === 'active'
-                                  ? 'var(--askify-positive)'
-                                  : 'var(--askify-muted)',
-                            }}
-                          >
-                            {doc.status}
-                          </span>
-                          {doc.legacy_format && (
-                            <span
-                              className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
-                              style={{
-                                borderColor: 'var(--askify-border)',
-                                background: 'var(--askify-raised)',
-                                color: 'var(--askify-muted)',
-                              }}
-                              title={t('workspaceView.specs.legacyTitle')}
-                            >
-                              {t('workspaceView.specs.legacyBadge')}
-                            </span>
-                          )}
-                          {(doc.issues ?? []).map((issue) => (
-                            <span
-                              key={issue}
-                              className="rounded px-1.5 py-0.5 text-[0.75rem] font-medium"
-                              style={{
-                                background:
-                                  issue === 'oversized' || issue === 'stale_verified'
-                                    ? 'var(--askify-negative-bg)'
-                                    : 'var(--askify-warning-bg)',
-                                color:
-                                  issue === 'oversized' || issue === 'stale_verified'
-                                    ? 'var(--askify-negative)'
-                                    : 'var(--askify-warning)',
-                              }}
-                            >
-                              {isSpecIssueKey(issue)
-                                ? t(`workspaceView.specs.issues.${issue}`)
-                                : issue}
-                            </span>
-                          ))}
-                        </div>
-                        <div
-                          className="font-mono-tabular mt-0.5 truncate text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {doc.rel_path}
-                          {doc.last_verified
-                            ? t('workspaceView.specs.verifiedSuffix', { date: doc.last_verified })
-                            : ''}
-                        </div>
-                      </div>
-
-                      <div
-                        className="font-mono-tabular shrink-0 text-right text-[0.79rem]"
-                        style={{ color: 'var(--askify-muted)' }}
-                      >
-                        <div>
-                          {t('workspaceView.specs.linesAndSize', {
-                            lines: doc.line_count,
-                            size: formatBytesCompact(doc.size_bytes),
-                          })}
-                        </div>
-                        <div className="mt-0.5">
-                          {t('workspaceView.specs.hits', { count: doc.hit_count ?? 0 })}
-                          {doc.stale_hits
-                            ? t('workspaceView.specs.staleHitsSuffix', { count: doc.stale_hits })
-                            : ''}
-                        </div>
-                      </div>
-                    </button>
-                  )
-                })
-              )}
-            </div>
-          </div>
+          <WorkspaceSpecsTab
+            specs={overview.specs}
+            specTab={specTab}
+            onSpecTabChange={setSpecTab}
+            specQuery={specQuery}
+            onSpecQueryChange={setSpecQuery}
+            filteredSpecs={filteredSpecs}
+            drawerCtx={drawerCtx}
+            selectedWsId={selectedWsId}
+            inAggregateMode={inAggregateMode}
+            onOpenSpecDrawer={openSpecDrawer}
+          />
         ) : (
-          /* 调用统计与原始事件下钻（所有数组均做空值安全保护） */
-          <div className="flex-1 overflow-y-auto px-5 py-4">
-            <div className="mx-auto max-w-5xl space-y-5">
-              {/* 时间窗切换 */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold">
-                  <Activity className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                  <span>{t('workspaceView.telemetry.title')}</span>
-                </div>
-                <div
-                  className="inline-flex items-center rounded-md border p-0.5 text-[0.82rem]"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-raised)',
-                  }}
-                >
-                  {(
-                    [
-                      [7, t('workspaceView.telemetry.range7d')],
-                      [30, t('workspaceView.telemetry.range30d')],
-                      [90, t('workspaceView.telemetry.range90d')],
-                      [0, t('common.all')],
-                    ] as const
-                  ).map(([d, label]) => {
-                    const active = days === d
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setDays(d)}
-                        className="rounded px-2 py-0.5 transition-colors"
-                        style={{
-                          background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                          color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                          fontWeight: active ? 600 : 400,
-                        }}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* 核心指标卡片 */}
-              <div
-                className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-5"
-                style={{ background: 'var(--askify-border)', borderColor: 'var(--askify-border)' }}
-              >
-                {[
-                  [
-                    'total',
-                    t('workspaceView.telemetry.kpiTotalCalls'),
-                    `${tel?.total_events ?? 0}`,
-                    t('workspaceView.telemetry.kpiSuccessSub', { count: tel?.success_events ?? 0 }),
-                  ],
-                  [
-                    'rate',
-                    t('workspaceView.telemetry.kpiSuccessRate'),
-                    (tel?.total_events ?? 0) > 0 ? `${tel?.success_rate ?? 0}%` : '—',
-                    t('workspaceView.telemetry.kpiFailSub', { count: tel?.error_events ?? 0 }),
-                  ],
-                  [
-                    'duration',
-                    t('workspaceView.telemetry.kpiDuration'),
-                    `${tel?.avg_duration_ms ?? 0}ms`,
-                    `P95 ${tel?.p95_duration_ms ?? 0}ms`,
-                  ],
-                  [
-                    'truncated',
-                    t('workspaceView.telemetry.kpiTruncated'),
-                    `${tel?.truncated_count ?? 0}`,
-                    t('workspaceView.telemetry.kpiTruncatedSub'),
-                  ],
-                  [
-                    'zeroHit',
-                    t('workspaceView.telemetry.kpiZeroHit'),
-                    `${tel?.zero_hit_count ?? 0}`,
-                    t('workspaceView.telemetry.kpiZeroHitSub'),
-                  ],
-                ].map(([id, label, val, sub]) => (
-                  <div key={id} className="p-3" style={{ background: 'var(--askify-raised)' }}>
-                    <div className="text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
-                      {label}
-                    </div>
-                    <div className="font-mono-tabular mt-1 text-base font-semibold">{val}</div>
-                    <div
-                      className="font-mono-tabular text-[0.79rem]"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {sub}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* 按日调用趋势 */}
-              {dailyTrend.length > 0 && (
-                <section
-                  className="rounded-xl border p-4"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                  }}
-                >
-                  <div className="mb-3 flex items-center justify-between text-xs font-semibold">
-                    <span>{t('workspaceView.telemetry.dailyTrendTitle')}</span>
-                    <span
-                      className="font-mono-tabular font-normal"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('workspaceView.telemetry.activeDaysCount', { count: dailyTrend.length })}
-                    </span>
-                  </div>
-                  <div className="flex h-24 items-end gap-1.5 overflow-x-auto pb-1">
-                    {(() => {
-                      const maxVal = Math.max(1, ...dailyTrend.map((pt) => pt.total))
-                      return dailyTrend.map((pt) => {
-                        const pct = Math.max(8, Math.round((pt.total / maxVal) * 100))
-                        return (
-                          <div
-                            key={pt.date}
-                            className="flex min-w-[28px] flex-1 flex-col items-center gap-1"
-                            title={t('workspaceView.telemetry.dailyBarTitle', {
-                              date: pt.date,
-                              total: pt.total,
-                              errors: pt.errors,
-                            })}
-                          >
-                            <div className="flex h-16 w-full items-end justify-center">
-                              <div
-                                className="w-full max-w-[24px] rounded-t"
-                                style={{
-                                  height: `${pct}%`,
-                                  background:
-                                    pt.errors > 0
-                                      ? 'var(--askify-warning)'
-                                      : 'var(--askify-accent)',
-                                }}
-                              />
-                            </div>
-                            <span
-                              className="font-mono-tabular text-[0.72rem]"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              {pt.date.slice(5)}
-                            </span>
-                          </div>
-                        )
-                      })
-                    })()}
-                  </div>
-                </section>
-              )}
-
-              {/* 命令动作分布 + 宿主 / 错误 / 零命中目录 */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <section
-                  className="rounded-xl border p-4"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                  }}
-                >
-                  <div className="mb-2.5 text-xs font-semibold">
-                    {t('workspaceView.telemetry.byActionTitle')}
-                  </div>
-                  {byAction.length === 0 ? (
-                    <div
-                      className="py-6 text-center text-xs"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('workspaceView.telemetry.noEvents')}
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {byAction.slice(0, 12).map((act) => (
-                        <button
-                          key={act.key}
-                          type="button"
-                          onClick={() =>
-                            setEventActionFilter((cur) => (cur === act.key ? '' : act.key))
-                          }
-                          className="flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors"
-                          style={{
-                            borderColor:
-                              eventActionFilter === act.key
-                                ? 'var(--askify-accent)'
-                                : 'var(--askify-rule)',
-                            background:
-                              eventActionFilter === act.key
-                                ? 'var(--askify-accent-soft)'
-                                : 'var(--askify-raised)',
-                          }}
-                        >
-                          <span className="font-mono-tabular font-medium">{act.key}</span>
-                          <span
-                            className="font-mono-tabular text-[0.79rem]"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {t('workspaceView.telemetry.actionStat', {
-                              count: act.count,
-                              avgMs: act.avg_ms,
-                            })}
-                            {act.errors > 0
-                              ? t('workspaceView.telemetry.actionErrorsSuffix', {
-                                  errors: act.errors,
-                                })
-                              : ''}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                <section
-                  className="space-y-4 rounded-xl border p-4"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                  }}
-                >
-                  <div>
-                    <div className="mb-2 text-xs font-semibold">
-                      {t('workspaceView.telemetry.byHostTitle')}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {byHost.length === 0 ? (
-                        <span className="text-xs" style={{ color: 'var(--askify-muted)' }}>
-                          {t('workspaceView.telemetry.noData')}
-                        </span>
-                      ) : (
-                        byHost.map((h) => (
-                          <span
-                            key={h.name}
-                            className="font-mono-tabular rounded-md border px-2 py-1 text-[0.82rem]"
-                            style={{
-                              borderColor: 'var(--askify-border)',
-                              background: 'var(--askify-raised)',
-                            }}
-                          >
-                            {h.name}: {h.count}
-                            {h.errors
-                              ? t('workspaceView.telemetry.hostErrorsSuffix', { errors: h.errors })
-                              : ''}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  {byError.length > 0 && (
-                    <div>
-                      <div className="mb-2 flex items-center gap-1 text-xs font-semibold">
-                        <AlertTriangle
-                          className="h-3.5 w-3.5"
-                          style={{ color: 'var(--askify-negative)' }}
-                        />
-                        <span>{t('workspaceView.telemetry.topErrorsTitle')}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {byError.map((er) => (
-                          <span
-                            key={er.name}
-                            className="font-mono-tabular rounded-md px-2 py-1 text-[0.82rem]"
-                            style={{
-                              background: 'var(--askify-negative-bg)',
-                              color: 'var(--askify-negative)',
-                            }}
-                          >
-                            {er.name} × {er.count}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {zeroHitDirs.length > 0 && (
-                    <div>
-                      <div className="mb-2 text-xs font-semibold">
-                        {t('workspaceView.telemetry.zeroHitDirsTitle')}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {zeroHitDirs.map((dir) => (
-                          <span
-                            key={dir.name}
-                            className="font-mono-tabular rounded-md px-2 py-1 text-[0.82rem]"
-                            style={{
-                              background: 'var(--askify-warning-bg)',
-                              color: 'var(--askify-warning)',
-                            }}
-                          >
-                            {dir.name} × {dir.count}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </section>
-              </div>
-
-              {/* 脱敏原始事件下钻表 */}
-              <section
-                className="rounded-xl border"
-                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-              >
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
-                  style={{ borderColor: 'var(--askify-border)' }}
-                >
-                  <div className="text-xs font-semibold">
-                    {t('workspaceView.telemetry.eventsTitle')}{' '}
-                    <span
-                      className="font-mono-tabular font-normal"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('workspaceView.telemetry.eventsCountSummary', {
-                        shown: events.length,
-                        total: eventsTotal,
-                      })}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {eventActionFilter && (
-                      <button
-                        type="button"
-                        onClick={() => setEventActionFilter('')}
-                        className="font-mono-tabular inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.79rem]"
-                        style={{
-                          background: 'var(--askify-accent-soft)',
-                          color: 'var(--askify-accent)',
-                        }}
-                      >
-                        <span>action: {eventActionFilter}</span>
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={eventOnlyFail}
-                        onChange={(e) => setEventOnlyFail(e.target.checked)}
-                      />
-                      <span>{t('workspaceView.telemetry.onlyFailLabel')}</span>
-                    </label>
-                    <input
-                      type="search"
-                      value={eventQuery}
-                      onChange={(e) => setEventQuery(e.target.value)}
-                      placeholder={t('workspaceView.telemetry.searchEventsPlaceholder')}
-                      className="h-7 w-44 rounded-md border px-2 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div ref={eventsScrollRef} className="max-h-96 overflow-y-auto">
-                  {eventsLoading ? (
-                    <div
-                      className="py-8 text-center text-xs"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('workspaceView.telemetry.loadingEvents')}
-                    </div>
-                  ) : events.length === 0 ? (
-                    <div
-                      className="py-8 text-center text-xs"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('workspaceView.telemetry.noMatchingEvents')}
-                    </div>
-                  ) : (
-                    events.map((ev) => (
-                      <div
-                        key={`${ev.workspace_id ?? ''}:${ev.event_id || `${ev.ts}-${ev.action}`}`}
-                        className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-                        style={{ borderColor: 'var(--askify-rule)' }}
-                      >
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{
-                              background: ev.ok
-                                ? 'var(--askify-positive)'
-                                : 'var(--askify-negative)',
-                            }}
-                          />
-                          {renderWorkspaceOriginChip(ev.workspace_id, ev.workspace_name)}
-                          <span className="font-mono-tabular font-medium">
-                            {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
-                          </span>
-                          {ev.host && (
-                            <span
-                              className="font-mono-tabular text-[0.79rem]"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              @{ev.host}
-                            </span>
-                          )}
-                          {ev.task_id && (
-                            <span
-                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                              style={{
-                                background: 'var(--askify-raised)',
-                                color: 'var(--askify-accent)',
-                              }}
-                            >
-                              {ev.task_id}
-                            </span>
-                          )}
-                          {!ev.ok && (ev.error_code || ev.error_type) && (
-                            <span
-                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                              style={{
-                                background: 'var(--askify-negative-bg)',
-                                color: 'var(--askify-negative)',
-                              }}
-                            >
-                              {ev.error_code || ev.error_type}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          className="font-mono-tabular flex items-center gap-3 text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          <span>{Math.round(ev.duration_ms)}ms</span>
-                          <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-                <PaginationBar
-                  page={eventPage}
-                  pageSize={eventPageSize}
-                  total={eventsTotal}
-                  currentCount={events.length}
-                  loading={eventsLoading}
-                  pageSizes={[24, 48, 100]}
-                  onPageChange={(nextPage) => {
-                    setEventPage(nextPage)
-                    eventsScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-                  }}
-                  onPageSizeChange={setEventPageSize}
-                />
-              </section>
-            </div>
-          </div>
+          <WorkspaceTelemetryTab
+            telemetry={tel}
+            days={days}
+            onDaysChange={setDays}
+            events={events}
+            eventsTotal={eventsTotal}
+            eventsLoading={eventsLoading}
+            eventPage={eventPage}
+            eventPageSize={eventPageSize}
+            onEventPageChange={setEventPage}
+            onEventPageSizeChange={setEventPageSize}
+            eventOnlyFail={eventOnlyFail}
+            onEventOnlyFailChange={setEventOnlyFail}
+            eventActionFilter={eventActionFilter}
+            onEventActionFilterChange={setEventActionFilter}
+            eventQuery={eventQuery}
+            onEventQueryChange={setEventQuery}
+            renderWorkspaceOriginChip={renderWorkspaceOriginChip}
+          />
         )}
       </div>
 
-      {/* 右侧覆盖式文档抽屉（Drawer）：默认 50vw 半屏，点击「全屏」直接 100vw × 100vh 铺满整个视口 */}
-      {drawerCtx && (
-        <div className="fixed inset-0 z-40 flex justify-end">
-          {!drawerFullscreen && (
-            <div
-              aria-hidden="true"
-              onClick={closeDrawer}
-              className="absolute inset-0 bg-black/35 backdrop-blur-[1px]"
-            />
-          )}
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('workspaceView.drawer.ariaLabel')}
-            className={`relative z-10 flex h-screen min-h-0 flex-col transition-[width] duration-150 ${
-              drawerFullscreen ? 'w-screen border-0 shadow-none' : 'border-l shadow-2xl'
-            }`}
-            style={{
-              width: drawerFullscreen ? '100vw' : 'min(94vw, max(50vw, 520px))',
-              maxWidth: drawerFullscreen ? '100vw' : '94vw',
-              height: '100vh',
-              borderColor: 'var(--askify-border)',
-              background: 'var(--askify-surface)',
-            }}
-          >
-            {/* 抽屉头：标题 + 任务元信息 + 全屏铺满切换 + 关闭 */}
-            <header
-              className={`flex shrink-0 items-start justify-between gap-3 border-b py-3.5 ${
-                drawerFullscreen ? 'px-6 lg:px-10' : 'px-5'
-              }`}
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  {drawerCtx.task && renderSourceBadge(drawerCtx.task)}
-                  {drawerCtx.workspaceName && (
-                    <span
-                      className="font-mono-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[0.75rem]"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-accent)',
-                      }}
-                    >
-                      <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
-                      <span>{drawerCtx.workspaceName}</span>
-                    </span>
-                  )}
-                  {drawerCtx.task && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
-                      style={{
-                        background: statusBadgeColors(drawerCtx.task.status).bg,
-                        color: statusBadgeColors(drawerCtx.task.status).fg,
-                      }}
-                    >
-                      {getTaskStatusLabel(drawerCtx.task.status)}
-                    </span>
-                  )}
-                  {drawerCtx.task?.external_id && (
-                    <span
-                      className="font-mono-tabular text-xs"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {drawerCtx.task.external_id}
-                    </span>
-                  )}
-                  {drawerCtx.task?.archived && (
-                    <span
-                      className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-muted)',
-                      }}
-                    >
-                      {drawerCtx.task.archive_month
-                        ? t('workspaceView.drawer.archivedBadge', {
-                            month: drawerCtx.task.archive_month,
-                          })
-                        : t('workspaceView.drawer.archivedBadgePlain')}
-                    </span>
-                  )}
-                  <h2
-                    className="truncate text-sm font-semibold"
-                    style={{ color: 'var(--askify-text)' }}
-                  >
-                    {drawerCtx.task
-                      ? drawerCtx.task.title
-                      : (drawerCtx.title ??
-                        activeDoc?.title ??
-                        (drawerCtx.kind === 'roadmap'
-                          ? t('workspaceView.drawer.roadmapDocPreview')
-                          : t('workspaceView.drawer.specDocPreview')))}
-                  </h2>
-                </div>
-
-                <div
-                  className="font-mono-tabular flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.79rem]"
-                  style={{ color: 'var(--askify-muted)' }}
-                >
-                  {drawerCtx.activePath && (
-                    <span>
-                      {drawerCtx.kind}:{drawerCtx.activePath}
-                    </span>
-                  )}
-                  {activeDoc && <span>{formatBytesCompact(activeDoc.size_bytes)}</span>}
-                  {drawerCtx.task?.author && (
-                    <span>
-                      {t('workspaceView.drawer.author', { author: drawerCtx.task.author })}
-                    </span>
-                  )}
-                  {drawerCtx.task?.assignee && (
-                    <span>
-                      {t('workspaceView.drawer.assignee', { assignee: drawerCtx.task.assignee })}
-                    </span>
-                  )}
-                  {drawerCtx.task?.milestone && (
-                    <span>
-                      {t('workspaceView.drawer.milestone', { milestone: drawerCtx.task.milestone })}
-                    </span>
-                  )}
-                  {drawerCtx.task?.created_at && (
-                    <span>
-                      {t('workspaceView.drawer.created', {
-                        time: formatTaskTimestamp(drawerCtx.task.created_at),
-                      })}
-                    </span>
-                  )}
-                  {drawerCtx.task?.updated_at && (
-                    <span>
-                      {t('workspaceView.drawer.updated', {
-                        time: formatTaskTimestamp(drawerCtx.task.updated_at),
-                      })}
-                    </span>
-                  )}
-                  {drawerCtx.task?.completed_at && (
-                    <span>
-                      {t('workspaceView.drawer.completed', {
-                        time: formatTaskTimestamp(drawerCtx.task.completed_at),
-                      })}
-                    </span>
-                  )}
-                </div>
-
-                {drawerCtx.task && (drawerCtx.task.labels?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    {(drawerCtx.task.labels ?? []).map((lb) => (
-                      <span
-                        key={lb}
-                        className="inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[0.75rem]"
-                        style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-surface)',
-                          color: 'var(--askify-text)',
-                        }}
-                      >
-                        <Tag className="h-2.5 w-2.5 opacity-70" />
-                        <span>{lb}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                {drawerCtx.kind === 'task' && drawerCtx.task && (
-                  <button
-                    type="button"
-                    disabled={refreshingDrawerTask}
-                    onClick={() => void handleRefreshDrawerTask()}
-                    title={
-                      drawerCtx.task.external_id
-                        ? t('workspaceView.drawer.refreshExternalTitle', {
-                            id: drawerCtx.task.external_id,
-                          })
-                        : t('workspaceView.drawer.refreshLocalTitle')
-                    }
-                    className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors hover:opacity-90 disabled:opacity-50"
-                    style={{
-                      borderColor: refreshingDrawerTask
-                        ? 'var(--askify-accent)'
-                        : 'var(--askify-control)',
-                      background: refreshingDrawerTask
-                        ? 'var(--askify-accent-soft)'
-                        : 'var(--askify-surface)',
-                      color: refreshingDrawerTask ? 'var(--askify-accent)' : 'var(--askify-text)',
-                    }}
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${refreshingDrawerTask ? 'animate-spin' : ''}`}
-                    />
-                    <span className="hidden sm:inline">
-                      {refreshingDrawerTask
-                        ? t('workspaceView.drawer.refreshing')
-                        : drawerCtx.task.external_id
-                          ? t('workspaceView.drawer.refreshThisIssue')
-                          : t('common.refresh')}
-                    </span>
-                  </button>
-                )}
-                {renderExternalLinkBtn(drawerCtx.task?.external_url, false)}
-                {drawerCtx.kind === 'task' &&
-                  drawerCtx.task &&
-                  !['github', 'gitlab', 'gitea'].includes(
-                    (drawerCtx.task.source_kind ?? '').toLowerCase(),
-                  ) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (drawerCtx.task) {
-                          setShareTaskTarget({
-                            id: drawerCtx.task.id,
-                            title: drawerCtx.task.title,
-                          })
-                        }
-                      }}
-                      title={t('share.shareTaskBtn')}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity hover:opacity-85"
-                      style={{
-                        borderColor: 'var(--askify-accent)',
-                        background: 'var(--askify-accent-soft)',
-                        color: 'var(--askify-accent)',
-                      }}
-                    >
-                      <Share2 className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">{t('share.shareTaskBtn')}</span>
-                    </button>
-                  )}
-                <button
-                  type="button"
-                  onClick={() => setDrawerFullscreen((v) => !v)}
-                  title={
-                    drawerFullscreen
-                      ? t('workspaceView.drawer.exitFullscreenTitle')
-                      : t('workspaceView.drawer.enterFullscreenTitle')
-                  }
-                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors"
-                  style={{
-                    borderColor: drawerFullscreen
-                      ? 'var(--askify-accent)'
-                      : 'var(--askify-control)',
-                    background: drawerFullscreen
-                      ? 'var(--askify-accent-soft)'
-                      : 'var(--askify-surface)',
-                    color: drawerFullscreen ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                    fontWeight: drawerFullscreen ? 600 : 400,
-                  }}
-                >
-                  {drawerFullscreen ? (
-                    <Minimize2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {drawerFullscreen
-                      ? t('workspaceView.drawer.exitFullscreen')
-                      : t('workspaceView.drawer.fullscreen')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={closeDrawer}
-                  title={t('workspaceView.drawer.closeTitle')}
-                  aria-label={t('workspaceView.drawer.closeAria')}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-muted)',
-                  }}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </header>
-
-            {drawerCtx.kind === 'task' &&
-              drawerCtx.task &&
-              (drawerCtx.task.source_kind === 'builtin' || effectivePartition === 'builtin') && (
-                <BuiltinTaskDrawerControls
-                  task={drawerCtx.task}
-                  activeDocName={
-                    drawerCtx.activePath
-                      ? shortDocLabel(
-                          drawerCtx.activePath,
-                          drawerCtx.task.rel_dir || drawerCtx.task.dir_name,
-                        )
-                      : null
-                  }
-                  activeDocContent={activeDoc?.content ?? ''}
-                  onTaskUpdated={(detail) => {
-                    const updatedTask = detail.task
-                    const nextDocs = detail.docs.map((d) => d.rel_path)
-                    setDrawerCtx((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            task: updatedTask,
-                            docPaths: nextDocs,
-                          }
-                        : prev,
-                    )
-                    emitToast(
-                      t('workspaceView.toast.taskUpdated', { id: updatedTask.id }),
-                      'positive',
-                    )
-                    void onRefreshWorkspaces()
-                    if (selectedWsId) {
-                      void loadOverview(true)
-                    }
-                  }}
-                  onTaskDeleted={() => {
-                    emitToast(t('workspaceView.toast.taskDeleted'), 'info')
-                    closeDrawer()
-                    void onRefreshWorkspaces()
-                    if (selectedWsId) {
-                      void loadOverview(true)
-                    }
-                  }}
-                  onDocSaved={(docName, content) => {
-                    const baseDir = drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name || ''
-                    const fullRel = baseDir ? `${baseDir}/${docName}` : docName
-                    setDrawerCtx((prev) => {
-                      if (!prev) {
-                        return prev
-                      }
-                      const nextPaths = prev.docPaths.includes(fullRel)
-                        ? prev.docPaths
-                        : [...prev.docPaths, fullRel]
-                      return { ...prev, docPaths: nextPaths, activePath: fullRel }
-                    })
-                    setActiveDoc({
-                      workspace_id: drawerCtx.workspaceId,
-                      kind: 'task',
-                      rel_path: fullRel,
-                      title: docName,
-                      content,
-                      size_bytes: content.length,
-                    })
-                    emitToast(t('workspaceView.toast.docSaved', { name: docName }), 'positive')
-                    if (selectedWsId) {
-                      void loadOverview(true)
-                    }
-                  }}
-                  onDocDeleted={(docName) => {
-                    const baseDir = drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name || ''
-                    const fullRel = baseDir ? `${baseDir}/${docName}` : docName
-                    setDrawerCtx((prev) => {
-                      if (!prev) {
-                        return prev
-                      }
-                      const nextPaths = prev.docPaths.filter((p) => p !== fullRel)
-                      return {
-                        ...prev,
-                        docPaths: nextPaths,
-                        activePath: nextPaths[0] ?? null,
-                      }
-                    })
-                    setActiveDoc(null)
-                    emitToast(t('workspaceView.toast.docDeleted', { name: docName }), 'info')
-                    if (selectedWsId) {
-                      void loadOverview(true)
-                    }
-                  }}
-                />
-              )}
-
-            {/* 若任务有多篇 Markdown 文档，顶部提供标签页快速切换（含 research/*.md） */}
-            {drawerCtx.docPaths.length > 1 && (
-              <div
-                className={`flex shrink-0 items-center gap-1.5 overflow-x-auto border-b py-2 ${
-                  drawerFullscreen ? 'px-6 lg:px-10' : 'px-5'
-                }`}
-                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-              >
-                {drawerCtx.docPaths.map((docPath) => {
-                  const active = docPath === drawerCtx.activePath
-                  const taskBase = drawerCtx.task?.rel_dir || drawerCtx.task?.dir_name
-                  return (
-                    <button
-                      key={docPath}
-                      type="button"
-                      onClick={() => switchDrawerDoc(docPath)}
-                      className="font-mono-tabular inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 text-[0.82rem] transition-colors"
-                      style={{
-                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
-                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      <FileText className="h-3 w-3" />
-                      <span>{shortDocLabel(docPath, taskBase)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* 抽屉正文区：吃满剩余高度，全屏时充分舒展宽度 */}
-            <div
-              className={`min-h-0 flex-1 overflow-y-auto ${
-                drawerFullscreen ? 'px-6 py-6 lg:px-14' : 'px-6 py-5'
-              }`}
-            >
-              {drawerCtx.task?.description && drawerCtx.docPaths.length === 0 ? (
-                <div className="space-y-3">
-                  <div className="text-xs font-semibold" style={{ color: 'var(--askify-muted)' }}>
-                    {t('workspaceView.drawer.descOnlyHeading')}
-                  </div>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--askify-text)' }}>
-                    {drawerCtx.task.description}
-                  </p>
-                </div>
-              ) : docLoading ? (
-                <div
-                  className="flex h-40 items-center justify-center text-xs"
-                  style={{ color: 'var(--askify-muted)' }}
-                >
-                  {t('workspaceView.drawer.loadingDoc')}
-                </div>
-              ) : docError ? (
-                <div
-                  className="rounded-lg border p-4 text-xs"
-                  style={{
-                    borderColor: 'var(--askify-negative)',
-                    background: 'var(--askify-negative-bg)',
-                    color: 'var(--askify-negative)',
-                  }}
-                >
-                  {docError}
-                </div>
-              ) : activeDoc ? (
-                <MarkdownView
-                  content={activeDoc.content}
-                  flavor={
-                    drawerCtx.task?.source_kind?.toLowerCase() === 'gitlab' ? 'gitlab' : 'default'
-                  }
-                />
-              ) : (
-                <div className="py-12 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
-                  {t('workspaceView.drawer.noPreviewableDoc')}
-                </div>
-              )}
-
-              {drawerCtx.kind === 'task' && drawerCtx.task && (
-                <TaskLinksSection
-                  task={drawerCtx.task}
-                  workspaceId={drawerCtx.workspaceId}
-                  onJumpToItem={onJumpToItem}
-                  onJumpToArtifact={onJumpToArtifact}
-                />
-              )}
-            </div>
-          </aside>
-        </div>
-      )}
+      <WorkspaceDetailDrawer
+        drawerCtx={drawerCtx}
+        drawerFullscreen={drawerFullscreen}
+        onToggleFullscreen={() => setDrawerFullscreen((v) => !v)}
+        onClose={closeDrawer}
+        effectivePartition={effectivePartition}
+        activeDoc={activeDoc}
+        docLoading={docLoading}
+        docError={docError}
+        refreshingDrawerTask={refreshingDrawerTask}
+        onRefreshDrawerTask={() => void handleRefreshDrawerTask()}
+        onSwitchDoc={switchDrawerDoc}
+        onShareTask={setShareTaskTarget}
+        onBuiltinTaskUpdated={(detail) => {
+          const updatedTask = detail.task
+          const nextDocs = detail.docs.map((d) => d.rel_path)
+          setDrawerCtx((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  task: updatedTask,
+                  docPaths: nextDocs,
+                }
+              : prev,
+          )
+          emitToast(t('workspaceView.toast.taskUpdated', { id: updatedTask.id }), 'positive')
+          void onRefreshWorkspaces()
+          if (selectedWsId) {
+            void loadOverview(true)
+          }
+        }}
+        onBuiltinTaskDeleted={() => {
+          emitToast(t('workspaceView.toast.taskDeleted'), 'info')
+          closeDrawer()
+          void onRefreshWorkspaces()
+          if (selectedWsId) {
+            void loadOverview(true)
+          }
+        }}
+        onBuiltinDocSaved={(docName, content) => {
+          const baseDir = drawerCtx?.task?.rel_dir || drawerCtx?.task?.dir_name || ''
+          const fullRel = baseDir ? `${baseDir}/${docName}` : docName
+          setDrawerCtx((prev) => {
+            if (!prev) {
+              return prev
+            }
+            const nextPaths = prev.docPaths.includes(fullRel)
+              ? prev.docPaths
+              : [...prev.docPaths, fullRel]
+            return { ...prev, docPaths: nextPaths, activePath: fullRel }
+          })
+          setActiveDoc({
+            workspace_id: drawerCtx?.workspaceId ?? '',
+            kind: 'task',
+            rel_path: fullRel,
+            title: docName,
+            content,
+            size_bytes: content.length,
+          })
+          emitToast(t('workspaceView.toast.docSaved', { name: docName }), 'positive')
+          if (selectedWsId) {
+            void loadOverview(true)
+          }
+        }}
+        onBuiltinDocDeleted={(docName) => {
+          const baseDir = drawerCtx?.task?.rel_dir || drawerCtx?.task?.dir_name || ''
+          const fullRel = baseDir ? `${baseDir}/${docName}` : docName
+          setDrawerCtx((prev) => {
+            if (!prev) {
+              return prev
+            }
+            const nextPaths = prev.docPaths.filter((p) => p !== fullRel)
+            return {
+              ...prev,
+              docPaths: nextPaths,
+              activePath: nextPaths[0] ?? '',
+            }
+          })
+          setActiveDoc(null)
+          emitToast(t('workspaceView.toast.docDeleted', { name: docName }), 'info')
+          if (selectedWsId) {
+            void loadOverview(true)
+          }
+        }}
+        onJumpToItem={onJumpToItem}
+        onJumpToArtifact={onJumpToArtifact}
+      />
 
       {shareTaskTarget && (
         <ShareLinkModal
