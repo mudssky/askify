@@ -244,16 +244,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   // 方案 I 默认：54px 图标轨 + 队列默认收起，支持在外观设置中自定义启动默认侧栏形态
   const [navState, setNavState] = useState<NavRailState>(() => appearance.defaultNavState)
   const [queueOpen, setQueueOpen] = useState(false)
-  const initialMainTab = useMemo<MainTab>(
-    () =>
-      resolveInitialMainTab(
-        runtimeEnv.initialTab ??
-          (initialUrlRoute.wsId ? 'workspaces' : initialUrlRoute.artifactId ? 'artifacts' : null),
-        runtimeEnv.initialItemId,
-        loadPersistedViewState(),
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+  const [initialMainTab] = useState<MainTab>(() =>
+    resolveInitialMainTab(
+      runtimeEnv.initialTab ??
+        (initialUrlRoute.wsId ? 'workspaces' : initialUrlRoute.artifactId ? 'artifacts' : null),
+      runtimeEnv.initialItemId,
+      loadPersistedViewState(),
+    ),
   )
   const [activeTab, setActiveTab] = useState<MainTab>(initialMainTab)
   const [wsRoute, setWsRoute] = useState<{
@@ -758,7 +755,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   // 将服务端同步回来的跨端偏好应用到本地状态（保留本机静音开关，且不触发回声写回）
   const applyServerPreferencesRecord = useCallback(
     (rec: UserPreferencesRecord | null | undefined) => {
-      if (!rec || !rec.exists || !rec.preferences) {
+      if (!rec?.exists || !rec.preferences) {
         return
       }
       if (rec.version > 0 && rec.version < prefVersionRef.current) {
@@ -1056,7 +1053,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
       }
     },
-    [applyServerPreferencesRecord, refreshWorkspaces],
+    [applyServerPreferencesRecord, refreshRecentNotices, refreshWorkspaces, syncBrowserUrl],
   )
 
   // 初始数据加载
@@ -1227,7 +1224,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           return
         }
         if (ev.type === 'task_source.sync_progress' && ev.sync_progress) {
-          setSyncProgressItems((prev) => upsertSyncProgressEvent(prev, ev.sync_progress!))
+          const progress = ev.sync_progress
+          setSyncProgressItems((prev) => upsertSyncProgressEvent(prev, progress))
           return
         }
         if ((ev.type === 'notice.created' || ev.type === 'notice.updated') && ev.notice) {
@@ -1259,11 +1257,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
         if (ev.type === 'notice.read') {
           if (ev.notice) {
+            const readNotice = ev.notice
             setRecentNotices((prev) =>
-              updateNoticeReadInList(prev, ev.notice!.id, Boolean(ev.notice!.read)),
+              updateNoticeReadInList(prev, readNotice.id, Boolean(readNotice.read)),
             )
           } else if (ev.notice_id) {
-            setRecentNotices((prev) => updateNoticeReadInList(prev, ev.notice_id!, true))
+            const noticeId = ev.notice_id
+            setRecentNotices((prev) => updateNoticeReadInList(prev, noticeId, true))
           } else {
             setRecentNotices((prev) => markAllNoticesReadInList(prev))
           }
@@ -1275,7 +1275,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
         if (ev.type === 'notice.deleted') {
           if (ev.notice_id) {
-            setRecentNotices((prev) => removeNoticeInList(prev, ev.notice_id!))
+            const noticeId = ev.notice_id
+            setRecentNotices((prev) => removeNoticeInList(prev, noticeId))
           } else {
             void refreshRecentNotices()
           }
@@ -1357,7 +1358,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       },
     )
     return unsub
-  }, [syncAll, scheduleWorkspaceRefresh])
+  }, [applyServerPreferencesRecord, refreshRecentNotices, syncAll, scheduleWorkspaceRefresh])
 
   // 标签页切回前台或网络恢复时静默补齐，彻底告别手动 F5 刷新
   useEffect(() => {
@@ -1408,6 +1409,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   )
 
   useEffect(() => {
+    void searchQuery
+    void hostFilter
     setHistoryVisibleCount(HISTORY_BATCH_SIZE)
     historyScrollRef.current?.scrollTo({ top: 0 })
   }, [searchQuery, hostFilter])
@@ -1439,11 +1442,16 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     () => items.find((it) => it.id === selectedId) ?? null,
     [items, selectedId],
   )
+  const selectedItemRef = useRef(selectedItem)
+  selectedItemRef.current = selectedItem
+  const selectedItemId = selectedItem?.id ?? null
 
   // 切换条目时恢复或重置局部草稿状态
   useEffect(() => {
+    void selectedItemId
+    const cur = selectedItemRef.current
     setCompareAnnotatorTarget(null)
-    if (!selectedItem) {
+    if (!cur) {
       setWinnerId('')
       setStarredIds([])
       setEliminatedIds([])
@@ -1451,24 +1459,20 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       setItemAnnotations([])
       return
     }
-    if (selectedItem.feedback) {
-      setWinnerId(selectedItem.feedback.winner ?? '')
-      setStarredIds(selectedItem.feedback.starred ?? [])
-      setEliminatedIds(selectedItem.feedback.eliminated ?? [])
-      setComment(selectedItem.feedback.comment ?? '')
-      setItemAnnotations(selectedItem.feedback.annotations ?? [])
+    if (cur.feedback) {
+      setWinnerId(cur.feedback.winner ?? '')
+      setStarredIds(cur.feedback.starred ?? [])
+      setEliminatedIds(cur.feedback.eliminated ?? [])
+      setComment(cur.feedback.comment ?? '')
+      setItemAnnotations(cur.feedback.annotations ?? [])
     } else {
-      setWinnerId(
-        selectedItem.candidates && selectedItem.candidates.length === 1
-          ? selectedItem.candidates[0].id
-          : '',
-      )
+      setWinnerId(cur.candidates && cur.candidates.length === 1 ? cur.candidates[0].id : '')
       setStarredIds([])
       setEliminatedIds([])
       setComment('')
       setItemAnnotations([])
     }
-  }, [selectedItem?.id])
+  }, [selectedItemId])
 
   const handleSubmitFeedback = useCallback(
     async (feedback: Feedback) => {
@@ -3123,7 +3127,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
       {/* 不打断当前审阅的新消息轻提示胶囊（仅纯 WebUI 展示，7 秒自动淡出，悬停暂停） */}
       {!isDesktopShell && incomingToast && (
-        <div
+        <output
           onMouseEnter={() => setIncomingToastHovered(true)}
           onMouseLeave={() => setIncomingToastHovered(false)}
           className="fixed bottom-16 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs shadow-sm"
@@ -3159,7 +3163,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           >
             {t('app.incomingLater')}
           </button>
-        </div>
+        </output>
       )}
       {/* 全局瞬时轻提示 Toast（复制成功等反馈） */}
       {toast && (
