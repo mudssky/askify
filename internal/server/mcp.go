@@ -430,6 +430,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Adopted     string `json:"adopted"`
 			Roadmap     string `json:"roadmap"`
 			Milestone   string `json:"milestone"`
+			FolderPath  string `json:"folder_path"`
+			FolderExact bool   `json:"folder_exact"`
 			Task        string `json:"task"`
 			Query       string `json:"query"`
 			Dedup       *bool  `json:"dedup"`
@@ -456,6 +458,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			Adopted:          splitCSVQuery([]string{args.Adopted}),
 			Roadmaps:         splitCSVQuery([]string{args.Roadmap}),
 			Milestones:       splitCSVQuery([]string{args.Milestone}),
+			FolderPath:       strings.TrimSpace(args.FolderPath),
+			FolderExact:      args.FolderExact,
 			TaskRef:          qTaskRef,
 			Query:            strings.TrimSpace(args.Query),
 			Dedup:            dedup,
@@ -908,6 +912,7 @@ func mcpToolDefinitions() []map[string]any {
 					"content":     map[string]any{"type": "string", "description": "当 ref_type=inline 时的内联内容"},
 					"filename":    map[string]any{"type": "string"},
 					"project":     map[string]any{"type": "string"},
+					"folder_path": map[string]any{"type": "string", "description": "可选虚拟目录路径，如 prototypes/homepage（自动创建各级父目录）"},
 					"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 					"pinned":      map[string]any{"type": "boolean"},
 					"snapshot":    map[string]any{"type": "boolean", "description": "当 ref_type=path 时是否自动转存为 Blob/OSS 快照"},
@@ -923,6 +928,8 @@ func mcpToolDefinitions() []map[string]any {
 					"kind":         map[string]any{"type": "string"},
 					"source_group": map[string]any{"type": "string", "description": "standalone|review|note"},
 					"project":      map[string]any{"type": "string"},
+					"folder_path":  map[string]any{"type": "string", "description": "按虚拟目录过滤（如 prototypes/homepage 或 __unfiled__）"},
+					"folder_exact": map[string]any{"type": "boolean", "description": "仅匹配当前层目录（默认 false 递归含子目录）"},
 					"tag":          map[string]any{"type": "string"},
 					"adopted":      map[string]any{"type": "string", "description": "adopted|rejected|pending|standalone"},
 					"query":        map[string]any{"type": "string"},

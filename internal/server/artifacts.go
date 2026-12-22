@@ -154,6 +154,11 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	folderParam := strings.TrimSpace(q.Get("folder"))
+	if folderParam == "" {
+		folderParam = strings.TrimSpace(q.Get("folder_path"))
+	}
+
 	filter := core.ArtifactFilter{
 		Kinds:            splitCSVQuery(q["kind"]),
 		SourceGroups:     splitCSVQuery(q["source_group"]),
@@ -162,6 +167,8 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 		Adopted:          splitCSVQuery(q["adopted"]),
 		Roadmaps:         splitCSVQuery(q["roadmap"]),
 		Milestones:       splitCSVQuery(q["milestone"]),
+		FolderPath:       folderParam,
+		FolderExact:      parseBoolDefault(q.Get("folder_exact"), false),
 		TaskRef:          queryTaskRef,
 		Query:            strings.TrimSpace(q.Get("q")),
 		Since:            since,
@@ -502,4 +509,103 @@ func (s *Server) handleSnapshotArtifact(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, buildArtifactCreateResponse(updated))
+}
+
+// handleListArtifactFolders 返回全部虚拟目录列表（含空目录与产物关联目录）。
+func (s *Server) handleListArtifactFolders(w http.ResponseWriter, _ *http.Request) {
+	folders := s.store.ListArtifactFolders()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"folders": folders,
+	})
+}
+
+// handleCreateArtifactFolder 创建持久化虚拟目录（支持多级路径自动建父目录）。
+func (s *Server) handleCreateArtifactFolder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	folder, err := s.store.CreateArtifactFolder(req.Path)
+	if err != nil {
+		if errors.Is(err, core.ErrInvalidInput) {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, folder)
+}
+
+// handleRenameArtifactFolder 级联重命名虚拟目录及其子目录与归属产物的逻辑路径。
+func (s *Server) handleRenameArtifactFolder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	movedFolders, movedArtifacts, err := s.store.RenameArtifactFolder(req.From, req.To)
+	if err != nil {
+		switch {
+		case errors.Is(err, core.ErrNotFound):
+			writeJSONError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, core.ErrInvalidInput):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	toNorm, _ := core.NormalizeArtifactFolderPath(req.To)
+	fromNorm, _ := core.NormalizeArtifactFolderPath(req.From)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"from":            fromNorm,
+		"to":              toNorm,
+		"moved_folders":   movedFolders,
+		"moved_artifacts": movedArtifacts,
+	})
+}
+
+// handleDeleteArtifactFolder 删除虚拟目录（及其子目录），并将原目录内产物安全移回未归类。
+func (s *Server) handleDeleteArtifactFolder(w http.ResponseWriter, r *http.Request) {
+	target := strings.TrimSpace(r.URL.Query().Get("path"))
+	if target == "" && r.ContentLength > 0 {
+		var req struct {
+			Path string `json:"path"`
+		}
+		if err := decodeJSONBody(r, &req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		target = req.Path
+	}
+	removedFolders, movedArtifacts, err := s.store.DeleteArtifactFolder(target)
+	if err != nil {
+		switch {
+		case errors.Is(err, core.ErrNotFound):
+			writeJSONError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, core.ErrInvalidInput):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	norm, _ := core.NormalizeArtifactFolderPath(target)
+	type deleteFolderResponse struct {
+		Path           string `json:"path"`
+		RemovedFolders int    `json:"removed_folders"`
+		MovedArtifacts int    `json:"moved_artifacts"`
+	}
+	writeJSON(w, http.StatusOK, deleteFolderResponse{
+		Path:           norm,
+		RemovedFolders: removedFolders,
+		MovedArtifacts: movedArtifacts,
+	})
 }

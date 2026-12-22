@@ -147,11 +147,13 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&descFlag, "desc", "", "产物简要说明")
 	fs.StringVar(&descFlag, "description", "", "同 --desc")
 	var (
-		taskFlag  string
-		issueFlag string
-		finalFlag bool
+		taskFlag   string
+		issueFlag  string
+		folderFlag string
+		finalFlag  bool
 	)
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
+	fs.StringVar(&folderFlag, "folder", "", "虚拟目录路径（如 prototypes/homepage）")
 	fs.StringVar(&taskFlag, "task", "", "关联内置或本地任务 ID（如 tsk-20261221-001）")
 	fs.StringVar(&issueFlag, "issue", "", "关联外部 Issue 编号或链接（如 owner/repo#42）")
 	fs.StringVar(&hostFlag, "host", "", "覆盖来源主机名（默认读取本机主机名）")
@@ -167,7 +169,7 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "file": true,
 		"url": true, "inline": true, "title": true, "desc": true,
-		"description": true, flagNameProject: true, flagNameTask: true, "issue": true,
+		"description": true, flagNameProject: true, "folder": true, flagNameTask: true, "issue": true,
 		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
@@ -215,6 +217,7 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 		Description: strings.TrimSpace(descFlag),
 		Kind:        strings.TrimSpace(kindFlag),
 		Project:     strings.TrimSpace(projectFlag),
+		FolderPath:  strings.TrimSpace(folderFlag),
 		Host:        host,
 		Source:      strings.TrimSpace(sourceFlag),
 		Tags:        core.NormalizeArtifactTags(tagsFlags),
@@ -340,15 +343,19 @@ func runArtifactList(args []string, ioSet cliIO) error {
 	fs.Var(&projectFlags, "project", "按项目筛选")
 	fs.Var(&tagFlags, "tag", "按标签筛选")
 	var (
-		roadmapFlags   stringSliceFlag
-		milestoneFlags stringSliceFlag
-		taskFilterFlag string
-		finalOnlyFlag  bool
+		roadmapFlags    stringSliceFlag
+		milestoneFlags  stringSliceFlag
+		taskFilterFlag  string
+		folderFilter    string
+		folderExactFlag bool
+		finalOnlyFlag   bool
 	)
 	fs.Var(&adoptedFlags, "adopted", "按采纳态筛选（adopted|rejected|pending|standalone）")
 	fs.Var(&roadmapFlags, "roadmap", "按所属路线图 ID 筛选")
 	fs.Var(&milestoneFlags, "milestone", "按所属里程碑 ID 筛选")
 	fs.StringVar(&taskFilterFlag, "task", "", "按关联任务 ID 筛选")
+	fs.StringVar(&folderFilter, "folder", "", "按虚拟目录路径筛选（含 __unfiled__）")
+	fs.BoolVar(&folderExactFlag, "folder-exact", false, "仅匹配当前层目录（不递归子目录）")
 	fs.StringVar(&queryFlag, "q", "", "关键词检索")
 	fs.BoolVar(&pinnedFlag, "pinned", false, "仅查看置顶产物")
 	fs.BoolVar(&finalOnlyFlag, "final", false, "仅查看定稿产物")
@@ -361,7 +368,7 @@ func runArtifactList(args []string, ioSet cliIO) error {
 		"server": true, "token": true, "config": true, flagNameKind: true,
 		"source-group": true, flagNameProject: true, "tag": true, "adopted": true,
 		flagNameRoadmap: true, flagNameMilestone: true, flagNameTask: true,
-		"q": true, "sort": true, "limit": true,
+		"folder": true, "q": true, "sort": true, "limit": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -391,6 +398,12 @@ func runArtifactList(args []string, ioSet cliIO) error {
 	}
 	if strings.TrimSpace(taskFilterFlag) != "" {
 		q.Set("task_id", strings.TrimSpace(taskFilterFlag))
+	}
+	if strings.TrimSpace(folderFilter) != "" {
+		q.Set("folder", strings.TrimSpace(folderFilter))
+	}
+	if folderExactFlag {
+		q.Set("folder_exact", "1")
 	}
 	if strings.TrimSpace(queryFlag) != "" {
 		q.Set("q", strings.TrimSpace(queryFlag))

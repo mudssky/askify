@@ -36,6 +36,7 @@ type Store struct {
 	ownsRepo                 bool
 	items                    map[string]*Item
 	artifacts                map[string]*StandaloneArtifact
+	artifactFolders          map[string]*ArtifactFolder
 	waiters                  map[string]chan struct{}
 	timeoutTimers            map[string]*time.Timer
 	seqByDay                 map[string]int
@@ -107,6 +108,7 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		ownsRepo:         ownsRepo,
 		items:            make(map[string]*Item),
 		artifacts:        make(map[string]*StandaloneArtifact),
+		artifactFolders:  make(map[string]*ArtifactFolder),
 		waiters:          make(map[string]chan struct{}),
 		timeoutTimers:    make(map[string]*time.Timer),
 		seqByDay:         make(map[string]int),
@@ -195,6 +197,18 @@ func (s *Store) loadInitial(_ string) error {
 		cp := a.Clone()
 		s.artifacts[cp.ID] = cp
 		s.trackArtifactIDSequence(cp.ID)
+	}
+
+	loadedFolders, err := s.repo.LoadAllArtifactFolders()
+	if err != nil {
+		return err
+	}
+	for _, f := range loadedFolders {
+		if f == nil || f.Path == "" {
+			continue
+		}
+		cp := *f
+		s.artifactFolders[cp.Path] = &cp
 	}
 
 	loadedNotices, err := s.repo.LoadAllNotices()

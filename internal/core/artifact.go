@@ -37,6 +37,68 @@ const (
 	ArtifactAdoptionStandalone = "standalone"
 )
 
+// ArtifactFolderUnfiled 是按目录筛选“未归类独立产物”的保留查询值。
+const ArtifactFolderUnfiled = "__unfiled__"
+
+// ArtifactFolder 表示持久化在 SQLite 中的逻辑虚拟目录（允许空目录留存）。
+type ArtifactFolder struct {
+	Path      string    `json:"path"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// NormalizeArtifactFolderPath 规范化并校验虚拟目录路径（允许空字符串表示未归类）。
+func NormalizeArtifactFolderPath(raw string) (string, error) {
+	trimmed := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	if trimmed == "" || trimmed == "/" {
+		return "", nil
+	}
+	parts := strings.Split(trimmed, "/")
+	clean := make([]string, 0, len(parts))
+	for _, seg := range parts {
+		s := strings.TrimSpace(seg)
+		if s == "" {
+			continue
+		}
+		if s == "." || s == ".." {
+			return "", fmt.Errorf("%w: folder path cannot contain relative segment %q", ErrInvalidInput, s)
+		}
+		if strings.HasPrefix(s, "__") && strings.HasSuffix(s, "__") {
+			return "", fmt.Errorf("%w: folder segment %q is reserved", ErrInvalidInput, s)
+		}
+		for _, r := range s {
+			if r < 0x20 || r == 0x7f {
+				return "", fmt.Errorf("%w: folder path contains control character", ErrInvalidInput)
+			}
+		}
+		clean = append(clean, s)
+	}
+	if len(clean) == 0 {
+		return "", nil
+	}
+	if len(clean) > 10 {
+		return "", fmt.Errorf("%w: folder path depth exceeds limit (10)", ErrInvalidInput)
+	}
+	joined := strings.Join(clean, "/")
+	if len(joined) > 240 {
+		return "", fmt.Errorf("%w: folder path exceeds 240 bytes", ErrInvalidInput)
+	}
+	return joined, nil
+}
+
+// ArtifactFolderAncestors 返回规范目录路径从顶层到自身的各级路径（含自身）。
+func ArtifactFolderAncestors(cleanPath string) []string {
+	if cleanPath == "" {
+		return nil
+	}
+	parts := strings.Split(cleanPath, "/")
+	out := make([]string, 0, len(parts))
+	for i := 1; i <= len(parts); i++ {
+		out = append(out, strings.Join(parts[:i], "/"))
+	}
+	return out
+}
+
 // StandaloneArtifact 表示由 Agent 或用户非阻塞直推到产物中心的独立产物（不进入待审队列）。
 type StandaloneArtifact struct {
 	ID          string            `json:"id"`
@@ -50,6 +112,7 @@ type StandaloneArtifact struct {
 	Mime        string            `json:"mime,omitempty"`
 	Size        int64             `json:"size,omitempty"`
 	Project     string            `json:"project,omitempty"`
+	FolderPath  string            `json:"folder_path,omitempty"`
 	Host        string            `json:"host,omitempty"`
 	Source      string            `json:"source,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
@@ -94,6 +157,7 @@ type CreateArtifactRequest struct {
 	Mime        string            `json:"mime,omitempty"`
 	Size        int64             `json:"size,omitempty"`
 	Project     string            `json:"project,omitempty"`
+	FolderPath  string            `json:"folder_path,omitempty"`
 	Host        string            `json:"host,omitempty"`
 	Source      string            `json:"source,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
@@ -104,7 +168,7 @@ type CreateArtifactRequest struct {
 	Meta        map[string]string `json:"meta,omitempty"`
 }
 
-// UpdateArtifactRequest 更新独立产物标题、说明、标签、置顶、定稿或任务绑定状态。
+// UpdateArtifactRequest 更新独立产物标题、说明、标签、置顶、定稿、所属虚拟目录或任务绑定状态。
 type UpdateArtifactRequest struct {
 	Title        *string   `json:"title,omitempty"`
 	Description  *string   `json:"description,omitempty"`
@@ -112,6 +176,7 @@ type UpdateArtifactRequest struct {
 	Pinned       *bool     `json:"pinned,omitempty"`
 	Final        *bool     `json:"final,omitempty"`
 	Project      *string   `json:"project,omitempty"`
+	FolderPath   *string   `json:"folder_path,omitempty"`
 	TaskRef      *TaskRef  `json:"task_ref,omitempty"`
 	ClearTaskRef bool      `json:"clear_task_ref,omitempty"`
 }
@@ -154,6 +219,7 @@ type ArtifactEntry struct {
 	Size           int64               `json:"size,omitempty"`
 	PreviewURL     string              `json:"preview_url,omitempty"`
 	Project        string              `json:"project,omitempty"`
+	FolderPath     string              `json:"folder_path,omitempty"`
 	Host           string              `json:"host,omitempty"`
 	Source         string              `json:"source,omitempty"`
 	SourceGroup    string              `json:"source_group"`
@@ -184,6 +250,9 @@ type ArtifactFilter struct {
 	Adopted          []string
 	Roadmaps         []string
 	Milestones       []string
+	FolderPath       string
+	FolderExact      bool
+	KnownFolders     []string
 	TaskRef          *TaskRef
 	Query            string
 	Since            *time.Time
@@ -203,17 +272,20 @@ type ArtifactFacetCount struct {
 	Count int    `json:"count"`
 }
 
-// ArtifactFacets 为顶栏分类 Chip 与筛选器提供精准聚合计数。
+// ArtifactFacets 为顶栏分类 Chip、筛选器与左侧虚拟目录树提供精准聚合计数。
 type ArtifactFacets struct {
-	TotalAll      int                  `json:"total_all"`
-	TotalBytes    int64                `json:"total_bytes"`
-	ByKind        map[string]int       `json:"by_kind"`
-	BySourceGroup map[string]int       `json:"by_source_group"`
-	ByAdopted     map[string]int       `json:"by_adopted"`
-	Projects      []ArtifactFacetCount `json:"projects"`
-	Tags          []ArtifactFacetCount `json:"tags"`
-	Roadmaps      []ArtifactFacetCount `json:"roadmaps"`
-	Milestones    []ArtifactFacetCount `json:"milestones"`
+	TotalAll       int                  `json:"total_all"`
+	TotalBytes     int64                `json:"total_bytes"`
+	ByKind         map[string]int       `json:"by_kind"`
+	BySourceGroup  map[string]int       `json:"by_source_group"`
+	ByAdopted      map[string]int       `json:"by_adopted"`
+	Projects       []ArtifactFacetCount `json:"projects"`
+	Tags           []ArtifactFacetCount `json:"tags"`
+	Roadmaps       []ArtifactFacetCount `json:"roadmaps"`
+	Milestones     []ArtifactFacetCount `json:"milestones"`
+	Folders        []ArtifactFacetCount `json:"folders"`
+	UnfiledCount   int                  `json:"unfiled_count"`
+	ReviewProjects []ArtifactFacetCount `json:"review_projects"`
 }
 
 // ArtifactListResult 是 GET /api/artifacts 的统一返回结构。
@@ -252,6 +324,7 @@ type artifactOccurrence struct {
 	Size         int64
 	PreviewURL   string
 	Project      string
+	FolderPath   string
 	Host         string
 	Source       string
 	SourceGroup  string
@@ -808,6 +881,7 @@ func buildAllArtifactEntries(
 			Size:         sa.Size,
 			PreviewURL:   previewURL,
 			Project:      sa.Project,
+			FolderPath:   sa.FolderPath,
 			Host:         sa.Host,
 			Source:       sa.Source,
 			SourceGroup:  ArtifactSourceStandalone,
@@ -891,6 +965,7 @@ func buildAllArtifactEntries(
 				Size:           o.Size,
 				PreviewURL:     o.PreviewURL,
 				Project:        o.Project,
+				FolderPath:     o.FolderPath,
 				Host:           o.Host,
 				Source:         o.Source,
 				SourceGroup:    o.SourceGroup,
@@ -948,6 +1023,7 @@ func buildAllArtifactEntries(
 				Size:           o.Size,
 				PreviewURL:     o.PreviewURL,
 				Project:        o.Project,
+				FolderPath:     o.FolderPath,
 				Host:           o.Host,
 				Source:         o.Source,
 				SourceGroup:    o.SourceGroup,
@@ -994,6 +1070,12 @@ func buildAllArtifactEntries(
 			if strings.TrimSpace(o.Description) != "" {
 				existing.Description = o.Description
 			}
+			if existing.FolderPath == "" && o.FolderPath != "" {
+				existing.FolderPath = o.FolderPath
+			}
+		}
+		if existing.FolderPath == "" && o.FolderPath != "" {
+			existing.FolderPath = o.FolderPath
 		}
 		if existing.Project == "" && o.Project != "" {
 			existing.Project = o.Project
@@ -1093,6 +1175,7 @@ func artifactMatchesSearch(e ArtifactEntry, tokens []string) bool {
 	add(e.Mime)
 	add(e.Kind)
 	add(e.Project)
+	add(e.FolderPath)
 	add(e.Host)
 	add(e.PrimaryItemID)
 	add(e.PrimaryItem)
@@ -1218,6 +1301,64 @@ func resolveEntryTaskMeta(e *ArtifactEntry, resolver ArtifactTaskMetaResolver) {
 	}
 }
 
+func artifactHasStandalone(e ArtifactEntry) bool {
+	if e.StandaloneID != "" || strings.EqualFold(e.SourceGroup, ArtifactSourceStandalone) {
+		return true
+	}
+	for _, ref := range e.References {
+		if ref.StandaloneID != "" || strings.EqualFold(ref.SourceGroup, ArtifactSourceStandalone) {
+			return true
+		}
+	}
+	return false
+}
+
+func artifactHasReview(e ArtifactEntry) bool {
+	if strings.EqualFold(e.SourceGroup, ArtifactSourceReview) || strings.EqualFold(e.SourceGroup, ArtifactSourceNote) {
+		return true
+	}
+	for _, ref := range e.References {
+		if strings.EqualFold(ref.SourceGroup, ArtifactSourceReview) || strings.EqualFold(ref.SourceGroup, ArtifactSourceNote) {
+			return true
+		}
+	}
+	return false
+}
+
+func artifactMatchesFolder(e ArtifactEntry, targetFolder string, exact bool) bool {
+	if targetFolder == "" {
+		return true
+	}
+	if !artifactHasStandalone(e) {
+		return false
+	}
+	if targetFolder == ArtifactFolderUnfiled {
+		return strings.TrimSpace(e.FolderPath) == ""
+	}
+	fp := strings.TrimSpace(e.FolderPath)
+	if fp == "" {
+		return false
+	}
+	if exact {
+		return fp == targetFolder
+	}
+	return fp == targetFolder || strings.HasPrefix(fp, targetFolder+"/")
+}
+
+func sortFolderFacetCounts(m map[string]int) []ArtifactFacetCount {
+	if len(m) == 0 {
+		return []ArtifactFacetCount{}
+	}
+	out := make([]ArtifactFacetCount, 0, len(m))
+	for name, count := range m {
+		out = append(out, ArtifactFacetCount{Name: name, Count: count})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
 // BuildArtifactList 聚合独立产物与审阅/提问投影产物，执行多维筛选、统计 facets 并分页返回。
 func BuildArtifactList(
 	standalone []*StandaloneArtifact,
@@ -1241,6 +1382,13 @@ func BuildArtifactList(
 	milestoneSet := toLowerSet(filter.Milestones)
 	queryTokens := strings.Fields(strings.ToLower(strings.TrimSpace(filter.Query)))
 
+	targetFolder := strings.TrimSpace(filter.FolderPath)
+	if targetFolder != "" && targetFolder != ArtifactFolderUnfiled {
+		if norm, err := NormalizeArtifactFolderPath(targetFolder); err == nil {
+			targetFolder = norm
+		}
+	}
+
 	facets := ArtifactFacets{
 		ByKind:        map[string]int{},
 		BySourceGroup: map[string]int{},
@@ -1250,9 +1398,48 @@ func BuildArtifactList(
 	tagCounts := map[string]int{}
 	roadmapCounts := map[string]int{}
 	milestoneCounts := map[string]int{}
+	folderCounts := map[string]int{}
+	reviewProjectCounts := map[string]int{}
+
+	// 预先注册所有持久化虚拟目录及其祖先，确保空目录在左侧目录树中稳定呈现
+	for _, rawF := range filter.KnownFolders {
+		norm, err := NormalizeArtifactFolderPath(rawF)
+		if err != nil || norm == "" {
+			continue
+		}
+		for _, anc := range ArtifactFolderAncestors(norm) {
+			if _, exists := folderCounts[anc]; !exists {
+				folderCounts[anc] = 0
+			}
+		}
+	}
 
 	var matched []ArtifactEntry
 	for _, e := range all {
+		// 先为左树累计全局目录分布与审阅按项目归集分布（不受当前目录/来源过滤影响）
+		if artifactHasStandalone(e) {
+			fp := strings.TrimSpace(e.FolderPath)
+			if fp == "" {
+				facets.UnfiledCount++
+			} else {
+				for _, anc := range ArtifactFolderAncestors(fp) {
+					folderCounts[anc]++
+				}
+			}
+		}
+		if artifactHasReview(e) {
+			proj := strings.TrimSpace(e.Project)
+			if proj == "" {
+				for _, ref := range e.References {
+					if (strings.EqualFold(ref.SourceGroup, ArtifactSourceReview) || strings.EqualFold(ref.SourceGroup, ArtifactSourceNote)) && strings.TrimSpace(ref.Project) != "" {
+						proj = strings.TrimSpace(ref.Project)
+						break
+					}
+				}
+			}
+			reviewProjectCounts[proj]++
+		}
+
 		if filter.PinnedOnly && !e.Pinned {
 			continue
 		}
@@ -1277,6 +1464,7 @@ func BuildArtifactList(
 		okProject := artifactMatchesProjects(e, projectSet)
 		okTag := artifactMatchesTags(e, tagSet)
 		okAdopted := artifactMatchesAdopted(e, adoptedSet)
+		okFolder := artifactMatchesFolder(e, targetFolder, filter.FolderExact)
 		okRoadmap := len(roadmapSet) == 0
 		if !okRoadmap {
 			_, okRoadmap = roadmapSet[strings.ToLower(e.Roadmap)]
@@ -1287,33 +1475,33 @@ func BuildArtifactList(
 		}
 
 		// 计算交叉 facets：每个维度排除自身筛选，让顶栏 Chip 和下拉计数器始终自然响应其他筛选器
-		if okSource && okProject && okTag && okAdopted && okRoadmap && okMilestone {
+		if okSource && okProject && okTag && okAdopted && okFolder && okRoadmap && okMilestone {
 			facets.TotalAll++
 			facets.TotalBytes += e.Size
 			facets.ByKind[e.Kind]++
 		}
-		if okKind && okProject && okTag && okAdopted && okRoadmap && okMilestone {
+		if okKind && okProject && okTag && okAdopted && okFolder && okRoadmap && okMilestone {
 			facets.BySourceGroup[e.SourceGroup]++
 		}
-		if okKind && okSource && okProject && okTag && okRoadmap && okMilestone {
+		if okKind && okSource && okProject && okTag && okFolder && okRoadmap && okMilestone {
 			facets.ByAdopted[e.Adopted]++
 		}
-		if okKind && okSource && okTag && okAdopted && okRoadmap && okMilestone && strings.TrimSpace(e.Project) != "" {
+		if okKind && okSource && okTag && okAdopted && okFolder && okRoadmap && okMilestone && strings.TrimSpace(e.Project) != "" {
 			projectCounts[e.Project]++
 		}
-		if okKind && okSource && okProject && okAdopted && okRoadmap && okMilestone {
+		if okKind && okSource && okProject && okAdopted && okFolder && okRoadmap && okMilestone {
 			for _, t := range e.Tags {
 				tagCounts[t]++
 			}
 		}
-		if okKind && okSource && okProject && okTag && okAdopted && okMilestone && e.Roadmap != "" {
+		if okKind && okSource && okProject && okTag && okAdopted && okFolder && okMilestone && e.Roadmap != "" {
 			roadmapCounts[e.Roadmap]++
 		}
-		if okKind && okSource && okProject && okTag && okAdopted && okRoadmap && e.Milestone != "" {
+		if okKind && okSource && okProject && okTag && okAdopted && okFolder && okRoadmap && e.Milestone != "" {
 			milestoneCounts[e.Milestone]++
 		}
 
-		if okKind && okSource && okProject && okTag && okAdopted && okRoadmap && okMilestone {
+		if okKind && okSource && okProject && okTag && okAdopted && okFolder && okRoadmap && okMilestone {
 			matched = append(matched, e)
 		}
 	}
@@ -1352,6 +1540,8 @@ func BuildArtifactList(
 	facets.Tags = sortFacetCounts(tagCounts)
 	facets.Roadmaps = sortFacetCounts(roadmapCounts)
 	facets.Milestones = sortFacetCounts(milestoneCounts)
+	facets.Folders = sortFolderFacetCounts(folderCounts)
+	facets.ReviewProjects = sortFacetCounts(reviewProjectCounts)
 
 	total := len(matched)
 	offset := filter.Offset

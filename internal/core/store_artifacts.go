@@ -116,6 +116,11 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		source = "cli"
 	}
 
+	folderPath, err := NormalizeArtifactFolderPath(req.FolderPath)
+	if err != nil {
+		return nil, err
+	}
+
 	now := s.now().UTC()
 	s.mu.Lock()
 	id := s.nextArtifactIDLocked(now)
@@ -131,6 +136,7 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		Mime:        mime,
 		Size:        req.Size,
 		Project:     strings.TrimSpace(req.Project),
+		FolderPath:  folderPath,
 		Host:        strings.TrimSpace(req.Host),
 		Source:      source,
 		Tags:        NormalizeArtifactTags(req.Tags),
@@ -146,6 +152,12 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 	if err := s.repo.UpsertArtifact(a); err != nil {
 		s.mu.Unlock()
 		return nil, err
+	}
+	if folderPath != "" {
+		if err := s.ensureArtifactFoldersLocked(folderPath, now); err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
 	}
 	s.artifacts[a.ID] = a
 	cloned := a.Clone()
@@ -244,6 +256,14 @@ func (s *Store) UpdateArtifact(id string, req UpdateArtifactRequest) (*Standalon
 	if req.Project != nil {
 		next.Project = strings.TrimSpace(*req.Project)
 	}
+	if req.FolderPath != nil {
+		fp, err := NormalizeArtifactFolderPath(*req.FolderPath)
+		if err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
+		next.FolderPath = fp
+	}
 	if req.Tags != nil {
 		next.Tags = NormalizeArtifactTags(*req.Tags)
 	}
@@ -262,6 +282,12 @@ func (s *Store) UpdateArtifact(id string, req UpdateArtifactRequest) (*Standalon
 	if err := s.repo.UpsertArtifact(next); err != nil {
 		s.mu.Unlock()
 		return nil, err
+	}
+	if next.FolderPath != "" {
+		if err := s.ensureArtifactFoldersLocked(next.FolderPath, now); err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
 	}
 	s.artifacts[target] = next
 	cloned := next.Clone()
@@ -395,9 +421,251 @@ func (s *Store) ListArtifacts(filter ArtifactFilter, resolver ArtifactBlobResolv
 	for _, it := range s.items {
 		items = append(items, it.Clone())
 	}
+	knownFolders := make([]string, 0, len(s.artifactFolders))
+	for p := range s.artifactFolders {
+		knownFolders = append(knownFolders, p)
+	}
 	s.mu.RUnlock()
 
+	filter.KnownFolders = knownFolders
 	return BuildArtifactList(standalone, items, filter, resolver)
+}
+
+func (s *Store) ensureArtifactFoldersLocked(cleanPath string, now time.Time) error {
+	for _, anc := range ArtifactFolderAncestors(cleanPath) {
+		if _, exists := s.artifactFolders[anc]; exists {
+			continue
+		}
+		f := &ArtifactFolder{
+			Path:      anc,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if err := s.repo.UpsertArtifactFolder(f); err != nil {
+			return err
+		}
+		s.artifactFolders[anc] = f
+	}
+	return nil
+}
+
+// ListArtifactFolders 返回全部已注册虚拟目录（含空目录与独立产物引用的各级目录，按路径升序）。
+func (s *Store) ListArtifactFolders() []ArtifactFolder {
+	s.mu.RLock()
+	seen := make(map[string]ArtifactFolder, len(s.artifactFolders))
+	for p, f := range s.artifactFolders {
+		if f != nil {
+			seen[p] = *f
+		}
+	}
+	for _, a := range s.artifacts {
+		if a == nil || a.FolderPath == "" {
+			continue
+		}
+		for _, anc := range ArtifactFolderAncestors(a.FolderPath) {
+			if _, ok := seen[anc]; !ok {
+				seen[anc] = ArtifactFolder{
+					Path:      anc,
+					CreatedAt: a.CreatedAt,
+					UpdatedAt: a.UpdatedAt,
+				}
+			}
+		}
+	}
+	s.mu.RUnlock()
+
+	out := make([]ArtifactFolder, 0, len(seen))
+	for _, f := range seen {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Path < out[j].Path
+	})
+	return out
+}
+
+// CreateArtifactFolder 创建持久化虚拟目录（自动补齐各级父目录，支持空目录留存）。
+func (s *Store) CreateArtifactFolder(rawPath string) (*ArtifactFolder, error) {
+	cleanPath, err := NormalizeArtifactFolderPath(rawPath)
+	if err != nil {
+		return nil, err
+	}
+	if cleanPath == "" {
+		return nil, fmt.Errorf("%w: folder path is required", ErrInvalidInput)
+	}
+	now := s.now().UTC()
+	s.mu.Lock()
+	if err := s.ensureArtifactFoldersLocked(cleanPath, now); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	cp := *s.artifactFolders[cleanPath]
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventArtifactUpdated,
+		Timestamp: now,
+	})
+	return &cp, nil
+}
+
+func (s *Store) collectFolderSubtreeLocked(root string) ([]string, []*StandaloneArtifact) {
+	prefix := root + "/"
+	var folders []string
+	for p := range s.artifactFolders {
+		if p == root || strings.HasPrefix(p, prefix) {
+			folders = append(folders, p)
+		}
+	}
+	sort.Strings(folders)
+	var arts []*StandaloneArtifact
+	for _, a := range s.artifacts {
+		if a == nil || a.FolderPath == "" {
+			continue
+		}
+		if a.FolderPath == root || strings.HasPrefix(a.FolderPath, prefix) {
+			arts = append(arts, a)
+		}
+	}
+	return folders, arts
+}
+
+func (s *Store) cleanupRenamedFoldersLocked(oldFolders []string, newPath string) error {
+	keepAnc := make(map[string]struct{})
+	for _, anc := range ArtifactFolderAncestors(newPath) {
+		keepAnc[anc] = struct{}{}
+	}
+	for _, src := range oldFolders {
+		if _, keep := keepAnc[src]; keep {
+			continue
+		}
+		if err := s.repo.DeleteArtifactFolder(src); err != nil {
+			return err
+		}
+		delete(s.artifactFolders, src)
+	}
+	return nil
+}
+
+// RenameArtifactFolder 级联重命名虚拟目录及其子目录与归属产物的逻辑路径（底层 Blob 零拷贝）。
+func (s *Store) RenameArtifactFolder(oldRaw, newRaw string) (int, int, error) {
+	oldPath, err := NormalizeArtifactFolderPath(oldRaw)
+	if err != nil {
+		return 0, 0, err
+	}
+	newPath, err := NormalizeArtifactFolderPath(newRaw)
+	if err != nil {
+		return 0, 0, err
+	}
+	if oldPath == "" || newPath == "" {
+		return 0, 0, fmt.Errorf("%w: both source and target folder paths are required", ErrInvalidInput)
+	}
+	if oldPath == newPath {
+		return 0, 0, nil
+	}
+	if strings.HasPrefix(newPath, oldPath+"/") {
+		return 0, 0, fmt.Errorf("%w: cannot move folder into its own descendant", ErrInvalidInput)
+	}
+
+	now := s.now().UTC()
+	s.mu.Lock()
+	affectedFolders, affectedArtifacts := s.collectFolderSubtreeLocked(oldPath)
+	if len(affectedFolders) == 0 && len(affectedArtifacts) == 0 {
+		s.mu.Unlock()
+		return 0, 0, fmt.Errorf("%w: folder %s", ErrNotFound, oldPath)
+	}
+	if err := s.ensureArtifactFoldersLocked(newPath, now); err != nil {
+		s.mu.Unlock()
+		return 0, 0, err
+	}
+
+	movedFolders := 0
+	for _, src := range affectedFolders {
+		dst := newPath + src[len(oldPath):]
+		if err := s.ensureArtifactFoldersLocked(dst, now); err != nil {
+			s.mu.Unlock()
+			return 0, 0, err
+		}
+		movedFolders++
+	}
+
+	movedArtifacts := 0
+	for _, a := range affectedArtifacts {
+		next := a.Clone()
+		next.FolderPath = newPath + a.FolderPath[len(oldPath):]
+		next.UpdatedAt = now
+		if err := s.repo.UpsertArtifact(next); err != nil {
+			s.mu.Unlock()
+			return 0, 0, err
+		}
+		if err := s.ensureArtifactFoldersLocked(next.FolderPath, now); err != nil {
+			s.mu.Unlock()
+			return 0, 0, err
+		}
+		s.artifacts[next.ID] = next
+		movedArtifacts++
+	}
+
+	if err := s.cleanupRenamedFoldersLocked(affectedFolders, newPath); err != nil {
+		s.mu.Unlock()
+		return 0, 0, err
+	}
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventArtifactUpdated,
+		Timestamp: now,
+	})
+	return movedFolders, movedArtifacts, nil
+}
+
+// DeleteArtifactFolder 删除虚拟目录及其子目录记录，并将目录内独立产物安全移回未归类（绝不删除底层产物与 Blob）。
+func (s *Store) DeleteArtifactFolder(rawPath string) (int, int, error) {
+	target, err := NormalizeArtifactFolderPath(rawPath)
+	if err != nil {
+		return 0, 0, err
+	}
+	if target == "" {
+		return 0, 0, fmt.Errorf("%w: folder path is required", ErrInvalidInput)
+	}
+
+	now := s.now().UTC()
+	s.mu.Lock()
+	affectedFolders, affectedArtifacts := s.collectFolderSubtreeLocked(target)
+	if len(affectedFolders) == 0 && len(affectedArtifacts) == 0 {
+		s.mu.Unlock()
+		return 0, 0, fmt.Errorf("%w: folder %s", ErrNotFound, target)
+	}
+
+	movedArtifacts := 0
+	for _, a := range affectedArtifacts {
+		next := a.Clone()
+		next.FolderPath = ""
+		next.UpdatedAt = now
+		if err := s.repo.UpsertArtifact(next); err != nil {
+			s.mu.Unlock()
+			return 0, 0, err
+		}
+		s.artifacts[next.ID] = next
+		movedArtifacts++
+	}
+
+	removedFolders := 0
+	for _, p := range affectedFolders {
+		if err := s.repo.DeleteArtifactFolder(p); err != nil {
+			s.mu.Unlock()
+			return 0, 0, err
+		}
+		delete(s.artifactFolders, p)
+		removedFolders++
+	}
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventArtifactUpdated,
+		Timestamp: now,
+	})
+	return removedFolders, movedArtifacts, nil
 }
 
 // GetArtifact 按产物 ID、standalone_id、occurrence_id 或 blob_id 获取单条产物聚合详情。

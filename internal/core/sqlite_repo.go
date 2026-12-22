@@ -89,6 +89,11 @@ func (r *SQLiteRepository) initSchema() error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_created ON standalone_artifacts(created_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_project ON standalone_artifacts(project);`,
+		`CREATE TABLE IF NOT EXISTS artifact_folders (
+			path       TEXT PRIMARY KEY,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);`,
 		`CREATE TABLE IF NOT EXISTS notices (
 			id           TEXT PRIMARY KEY,
 			level        TEXT NOT NULL DEFAULT 'info',
@@ -605,6 +610,95 @@ func (r *SQLiteRepository) DeleteArtifact(id string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%w: artifact %s", ErrNotFound, target)
+	}
+	return nil
+}
+
+// LoadAllArtifactFolders 从 SQLite 加载全部虚拟目录记录。
+func (r *SQLiteRepository) LoadAllArtifactFolders() ([]*ArtifactFolder, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.QueryContext(context.Background(), `SELECT path, created_at, updated_at FROM artifact_folders ORDER BY path ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query artifact_folders: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*ArtifactFolder
+	for rows.Next() {
+		var p, rawCreated, rawUpdated string
+		if err := rows.Scan(&p, &rawCreated, &rawUpdated); err != nil {
+			return nil, fmt.Errorf("scan artifact_folder: %w", err)
+		}
+		norm, err := NormalizeArtifactFolderPath(p)
+		if err != nil || norm == "" {
+			continue
+		}
+		createdAt, _ := time.Parse(time.RFC3339Nano, rawCreated)
+		updatedAt, _ := time.Parse(time.RFC3339Nano, rawUpdated)
+		out = append(out, &ArtifactFolder{
+			Path:      norm,
+			CreatedAt: createdAt,
+			UpdatedAt: updatedAt,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate artifact_folders: %w", err)
+	}
+	return out, nil
+}
+
+// UpsertArtifactFolder 写入或更新虚拟目录记录。
+func (r *SQLiteRepository) UpsertArtifactFolder(f *ArtifactFolder) error {
+	if f == nil {
+		return fmt.Errorf("%w: artifact folder is nil", ErrInvalidInput)
+	}
+	norm, err := NormalizeArtifactFolderPath(f.Path)
+	if err != nil {
+		return err
+	}
+	if norm == "" {
+		return fmt.Errorf("%w: artifact folder path is empty", ErrInvalidInput)
+	}
+	createdAt := f.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	updatedAt := f.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = createdAt
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err = r.db.ExecContext(context.Background(), `
+		INSERT INTO artifact_folders (path, created_at, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(path) DO UPDATE SET
+			updated_at = excluded.updated_at
+	`, norm, createdAt.UTC().Format(time.RFC3339Nano), updatedAt.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return fmt.Errorf("upsert artifact_folder %s: %w", norm, err)
+	}
+	return nil
+}
+
+// DeleteArtifactFolder 按路径删除单个虚拟目录记录（不存在时静默幂等返回 nil）。
+func (r *SQLiteRepository) DeleteArtifactFolder(rawPath string) error {
+	norm, err := NormalizeArtifactFolderPath(rawPath)
+	if err != nil {
+		return err
+	}
+	if norm == "" {
+		return fmt.Errorf("%w: artifact folder path is empty", ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if _, err := r.db.ExecContext(context.Background(), `DELETE FROM artifact_folders WHERE path = ?`, norm); err != nil {
+		return fmt.Errorf("delete artifact_folder %s: %w", norm, err)
 	}
 	return nil
 }

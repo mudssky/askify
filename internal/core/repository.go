@@ -30,6 +30,12 @@ type Repository interface {
 	UpsertArtifact(artifact *StandaloneArtifact) error
 	// DeleteArtifact 删除单条独立直推产物记录（不存在返回 ErrNotFound）。
 	DeleteArtifact(id string) error
+	// LoadAllArtifactFolders 加载全部持久化虚拟目录记录。
+	LoadAllArtifactFolders() ([]*ArtifactFolder, error)
+	// UpsertArtifactFolder 写入或更新单个虚拟目录记录。
+	UpsertArtifactFolder(folder *ArtifactFolder) error
+	// DeleteArtifactFolder 按规范路径删除单个虚拟目录记录。
+	DeleteArtifactFolder(path string) error
 	// LoadAllNotices 加载全部持久化单向通知记录。
 	LoadAllNotices() ([]*Notice, error)
 	// UpsertNotice 原子写入或更新单条通知记录（含折叠计数、已读与免打扰标记）。

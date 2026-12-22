@@ -152,6 +152,14 @@ func (s *Server) registerArtifactAndAssetRoutes(r chi.Router) {
 		ar.Delete("/{id}", s.handleDeleteArtifact)
 	})
 
+	// 产物虚拟目录管理（SQLite 逻辑目录 CRUD，支持空目录与零拷贝级联重命名）。
+	r.Route("/api/artifact-folders", func(fr chi.Router) {
+		fr.Get("/", s.handleListArtifactFolders)
+		fr.Post("/", s.handleCreateArtifactFolder)
+		fr.Patch("/", s.handleRenameArtifactFolder)
+		fr.Delete("/", s.handleDeleteArtifactFolder)
+	})
+
 	// 上传资产通道（支持 S3/RustFS 预签名直传、服务端本地目录上传与受控读取）。
 	r.Route("/api/blobs", func(br chi.Router) {
 		br.Post("/", s.handleBlobUpload)
