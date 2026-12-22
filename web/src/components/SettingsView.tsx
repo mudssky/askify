@@ -280,7 +280,7 @@ export function SettingsView({
   const fileInputRefs = useRef<Partial<Record<SoundCue, HTMLInputElement | null>>>({})
 
   const allSettingsSections = useMemo(
-    () => getAvailableSettingsSections(Boolean(desktopStatus)),
+    () => getAvailableSettingsSections(Boolean(desktopStatus), desktopStatus?.platform),
     [desktopStatus],
   )
 

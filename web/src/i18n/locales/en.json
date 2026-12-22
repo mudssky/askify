@@ -328,6 +328,10 @@
     "sec-prompt": {
       "label": "Agent Templates",
       "keywords": "template prompt askify agent claude codex copy instruction"
+    },
+    "sec-desktop-win-notify": {
+      "label": "Windows Notifications",
+      "keywords": "windows system notification takeover toast action center sparse package whitelist blacklist redact otp 2fa winrt"
     }
   },
   "viewers": {

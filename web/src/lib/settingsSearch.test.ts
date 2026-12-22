@@ -6,12 +6,18 @@ import {
 } from './settingsSearch'
 
 describe('settings search helpers', () => {
-  it('excludes desktop-only sections in browser mode and includes them in desktop mode', () => {
+  it('excludes desktop-only sections in browser mode and includes windows-only section only on Windows desktop', () => {
     const webSecs = getAvailableSettingsSections(false)
-    const desktopSecs = getAvailableSettingsSections(true)
+    const macSecs = getAvailableSettingsSections(true, 'darwin')
+    const winSecs = getAvailableSettingsSections(true, 'windows')
     expect(webSecs.some((s) => s.id === 'sec-desktop-memory')).toBe(false)
-    expect(desktopSecs.some((s) => s.id === 'sec-desktop-memory')).toBe(true)
-    expect(desktopSecs.length).toBeGreaterThan(webSecs.length)
+    expect(macSecs.some((s) => s.id === 'sec-desktop-memory')).toBe(true)
+    expect(macSecs.some((s) => s.id === 'sec-desktop-win-notify')).toBe(false)
+    expect(winSecs.some((s) => s.id === 'sec-desktop-win-notify')).toBe(true)
+    expect(winSecs.length).toBe(macSecs.length + 1)
+    expect(filterSettingsSections(winSecs, 'sparse').map((s) => s.id)).toEqual([
+      'sec-desktop-win-notify',
+    ])
   })
 
   it('groups visible settings sections in page scroll order and omits empty groups', () => {

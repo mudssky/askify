@@ -23,9 +23,6 @@ import (
 //go:embed build/windows/AppxManifest.xml
 var embeddedSparseAppxManifest string
 
-//go:embed build/windows/askify-desktop.exe.manifest
-var embeddedExeManifest []byte
-
 const sparsePackageName = "Mudssky.Askify"
 
 var (
@@ -272,10 +269,8 @@ func (p *windowsWinRTNotifyProvider) RegisterPackage(ctx context.Context) (strin
 		return "", fmt.Errorf("写入 AppxManifest.xml 失败: %w", err)
 	}
 
-	exeManifestPath := exePath + ".manifest"
-	if err := os.WriteFile(exeManifestPath, embeddedExeManifest, 0o644); err != nil {
-		return "", fmt.Errorf("写入旁挂 %s 失败: %w", filepath.Base(exeManifestPath), err)
-	}
+	// PE 资源表已通过 rsrc_windows_amd64.syso 内嵌完整 RT_MANIFEST（含 msix.v1），清理旧版遗留外部旁挂文件避免缓存干扰
+	_ = os.Remove(exePath + ".manifest")
 
 	psScript := fmt.Sprintf(
 		"$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "+

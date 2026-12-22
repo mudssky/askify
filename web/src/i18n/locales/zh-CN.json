@@ -328,6 +328,10 @@
     "sec-prompt": {
       "label": "Agent 模板",
       "keywords": "模板 提示词 复制 指令"
+    },
+    "sec-desktop-win-notify": {
+      "label": "Windows 通知接管",
+      "keywords": "windows 系统通知 接管 toast 操作中心 sparse package 白名单 黑名单 脱敏 验证码 winrt"
     }
   },
   "viewers": {

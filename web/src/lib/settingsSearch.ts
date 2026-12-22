@@ -4,6 +4,7 @@ export type SettingsSectionId =
   | 'sec-overview'
   | 'sec-desktop-conn'
   | 'sec-desktop-popup'
+  | 'sec-desktop-win-notify'
   | 'sec-desktop-memory'
   | 'sec-theme'
   | 'sec-typography'
@@ -26,6 +27,7 @@ export interface SettingsSectionMeta {
   scope: SettingsSectionScope
   label: string
   desktopOnly?: boolean
+  windowsOnly?: boolean
   keywords: readonly string[]
 }
 
@@ -56,12 +58,14 @@ function makeSection(
   group: SettingsSectionGroup,
   scope: SettingsSectionScope,
   desktopOnly?: boolean,
+  windowsOnly?: boolean,
 ): SettingsSectionMeta {
   return {
     id,
     group,
     scope,
     ...(desktopOnly ? { desktopOnly: true } : {}),
+    ...(windowsOnly ? { windowsOnly: true } : {}),
     get label() {
       return t(`settingsSearch.${id}.label`)
     },
@@ -78,6 +82,7 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   makeSection('sec-overview', 'overview', 'readonly'),
   makeSection('sec-desktop-conn', 'desktop', 'local', true),
   makeSection('sec-desktop-popup', 'desktop', 'local', true),
+  makeSection('sec-desktop-win-notify', 'desktop', 'local', true, true),
   makeSection('sec-desktop-memory', 'desktop', 'local', true),
   makeSection('sec-theme', 'general', 'synced'),
   makeSection('sec-typography', 'general', 'synced'),
@@ -92,10 +97,21 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
 ]
 
 /**
- * 返回当前环境（桌面壳 vs 浏览器）下可见的设置区块列表。
+ * 返回当前环境（桌面壳 vs 浏览器，以及操作系统平台）下可见的设置区块列表。
  */
-export function getAvailableSettingsSections(isDesktop: boolean): SettingsSectionMeta[] {
-  return SETTINGS_SECTIONS_CATALOG.filter((sec) => isDesktop || !sec.desktopOnly)
+export function getAvailableSettingsSections(
+  isDesktop: boolean,
+  platform?: string,
+): SettingsSectionMeta[] {
+  return SETTINGS_SECTIONS_CATALOG.filter((sec) => {
+    if (sec.desktopOnly && !isDesktop) {
+      return false
+    }
+    if (sec.windowsOnly && platform !== 'windows') {
+      return false
+    }
+    return true
+  })
 }
 
 /**
