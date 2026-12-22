@@ -108,7 +108,9 @@ export function AskCard({
 }: AskCardProps) {
   const { t } = useTranslation()
   const isTerminal = item.status !== 'pending'
-  const initState = useMemo(() => initAskSessionState(item), [item.id])
+  const itemRef = useRef(item)
+  itemRef.current = item
+  const [initState] = useState(() => initAskSessionState(item))
 
   const questions = useMemo(() => initAskSessionState(item).questions, [item])
   const [qIndex, setQIndex] = useState(initState.currentIndex)
@@ -146,15 +148,19 @@ export function AskCard({
   const handleToneChange = onCanvasToneChange ?? setLocalTone
 
   // 切换条目或收到终态回执 / 外部弹窗草稿同步时刷新作答状态（跳过本组件刚保存的草稿回声，避免页面闪烁重置）
+  const draftUpdatedAt = item.draft?.updated_at
   useEffect(() => {
+    void item.id
+    void item.status
+    const curItem = itemRef.current
     if (
-      item.draft?.updated_at &&
+      draftUpdatedAt &&
       lastSavedDraftAtRef.current &&
-      item.draft.updated_at === lastSavedDraftAtRef.current
+      draftUpdatedAt === lastSavedDraftAtRef.current
     ) {
       return
     }
-    const next = initAskSessionState(item)
+    const next = initAskSessionState(curItem)
     setAnswers(next.answers)
     const targetQIdx = initialQuestionId
       ? next.questions.findIndex((q) => q.id === initialQuestionId)
@@ -165,9 +171,9 @@ export function AskCard({
     setPreviewImage(null)
     setAnnotatorTarget(null)
     setRightPaneTab('media')
-    setTimeoutPaused(Boolean(item.ask?.timeout_paused))
+    setTimeoutPaused(Boolean(curItem.ask?.timeout_paused))
     pauseSentRef.current = null
-  }, [item.id, item.status, item.draft?.updated_at, initialQuestionId])
+  }, [item.id, item.status, draftUpdatedAt, initialQuestionId])
 
   // 服务端通过 SSE 更新 timeout_paused 时同步前端状态
   useEffect(() => {
@@ -312,6 +318,8 @@ export function AskCard({
 
   // Note 输入框随文本内容自动撑高（84px ~ 320px），避免超过 3 行就出现局促滚动条
   useEffect(() => {
+    void activeAns.note
+    void activeQ?.id
     const el = noteInputRef.current
     if (!el) {
       return
@@ -917,7 +925,7 @@ export function AskCard({
   const totalTimeoutMs = Math.max(1000, (item.ask?.timeout_seconds ?? 0) * 1000 || leftMs || 1000)
 
   const rightMediaBlockCount =
-    (focusedPreviews.length > 0 ? focusedPreviews.length : 0) +
+    Math.max(0, focusedPreviews.length) +
     (beforeAfterCandidates.length > 0 ? 1 : 0) +
     mixedAttachments.length
   const singlePrimaryRightMedia = rightMediaBlockCount === 1
@@ -1399,8 +1407,8 @@ export function AskCard({
 
             {/* 逐题 Note 备注框（支持 Ctrl+V 粘贴截图、拖拽或按钮上传图片/文件） */}
             {activeQ && allowFreeText && (
-              <div
-                className="mt-3"
+              <fieldset
+                className="m-0 mt-3 border-0 p-0"
                 onDragOver={(e) => {
                   if (isTerminal) {
                     return
@@ -1538,10 +1546,11 @@ export function AskCard({
                       const url = resolveMediaAssetUrl(item.id, att)
                       const isImg = (att.kind ?? '').toLowerCase() === 'image'
                       const label = att.label || att.ref || t('askCard.attachmentFallback')
+                      const attKey = `${att.ref ?? ''}:${att.label ?? ''}:${url}`
                       if (isImg && url) {
                         return (
                           <div
-                            key={`${att.ref ?? att.label ?? idx}-${idx}`}
+                            key={attKey}
                             className="group relative h-[38px] w-[56px] shrink-0 overflow-hidden rounded-md border"
                             style={{
                               borderColor: 'var(--askify-border)',
@@ -1596,7 +1605,7 @@ export function AskCard({
                       }
                       return (
                         <div
-                          key={`${att.ref ?? att.label ?? idx}-${idx}`}
+                          key={attKey}
                           className="flex h-[38px] max-w-[168px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs"
                           style={{
                             borderColor: 'var(--askify-border)',
@@ -1632,7 +1641,7 @@ export function AskCard({
                     })}
                   </div>
                 )}
-              </div>
+              </fieldset>
             )}
 
             {/* 底部动作栏 / 终态回执状态条 */}
@@ -1844,7 +1853,7 @@ export function AskCard({
                       )
                       return (
                         <MediaAssetRenderer
-                          key={`focused-opt-preview-${idx}`}
+                          key={`focused-opt-preview-${focusedOpt?.key ?? ''}-${asset.ref ?? asset.label ?? asset.content?.slice(0, 24) ?? ''}`}
                           item={item}
                           asset={asset}
                           canvasTone={effectiveTone}
@@ -1992,7 +2001,7 @@ export function AskCard({
                         : undefined
                       return (
                         <MediaAssetRenderer
-                          key={`att-${idx}-${asset.ref ?? asset.label ?? idx}`}
+                          key={`att-${asset.ref ?? asset.label ?? imgUrl ?? asset.content?.slice(0, 24) ?? ''}`}
                           item={item}
                           asset={asset}
                           canvasTone={effectiveTone}
