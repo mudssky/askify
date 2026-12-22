@@ -82,9 +82,10 @@ func main() {
 
 	var ctrl *desktop.Controller
 	ctrl = desktop.NewController(desktop.Options{
-		ConfigPath: configFlag,
-		DataDir:    dataDirFlag,
-		Version:    version,
+		ConfigPath:        configFlag,
+		DataDir:           dataDirFlag,
+		Version:           version,
+		WinNotifyProvider: newPlatformWinNotifyProvider(),
 		OnStateChange: func(snap desktop.Snapshot) {
 			if tc := trayCtrl.Load(); tc != nil {
 				tc.Update(snap)

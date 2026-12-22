@@ -566,9 +566,19 @@ func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
 		t.Fatalf("unexpected default popup config: %+v", def)
 	}
 	var merged DesktopConfig
-	mergeDesktop(&merged, DesktopConfig{PopupMode: PopupModeAlways, NotifyPopupPosition: PopupPosBottomRight})
+	mergeDesktop(&merged, DesktopConfig{PopupMode: PopupModeAlways, NotifyPopupPosition: PopupPosBottomRight}, nil)
 	if merged.EffectivePopupMode() != PopupModeAlways || merged.EffectiveNotifyPopupPosition() != PopupPosBottomRight {
 		t.Fatalf("unexpected merged popup config: %+v", merged)
+	}
+	mergeDesktop(&merged, DesktopConfig{
+		WindowsNotifyBridge: WindowsNotifyBridgeConfig{
+			Enabled:     true,
+			Mode:        WinNotifyModeWhitelist,
+			AllowedApps: []string{"Slack"},
+		},
+	}, json.RawMessage(`{"windows_notify_bridge":{"enabled":true}}`))
+	if !merged.WindowsNotifyBridge.Enabled || len(merged.WindowsNotifyBridge.AllowedApps) != 1 {
+		t.Fatalf("unexpected merged windows_notify_bridge config: %+v", merged.WindowsNotifyBridge)
 	}
 }
 

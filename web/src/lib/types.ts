@@ -817,6 +817,68 @@ export interface NotificationConfigResponse {
   outbound: OutboundChannelView[]
 }
 
+export type WindowsNotifyFilterMode = 'whitelist' | 'blacklist'
+
+export type WindowsNotifyAccessStatus =
+  'unsupported' | 'unpackaged' | 'unspecified' | 'allowed' | 'denied'
+
+export interface WindowsNotifyBridgeConfig {
+  enabled: boolean
+  mode: WindowsNotifyFilterMode
+  allowed_apps?: string[]
+  blocked_apps?: string[]
+  forward_to_hub_apps?: string[]
+  remove_from_action_center?: boolean
+  redact_sensitive?: boolean
+  custom_redact_keywords?: string[]
+  dedupe_window_seconds?: number
+}
+
+export interface WindowsNotifyDiscoveredApp {
+  app_id?: string
+  app_name: string
+  seen_count: number
+  taken_over_count: number
+  skipped_count: number
+  last_seen_at: string
+}
+
+export interface WindowsNotifyRecentRecord {
+  id: number
+  app_id?: string
+  app_name: string
+  title: string
+  body?: string
+  taken_over: boolean
+  forwarded: boolean
+  redacted: boolean
+  deduped?: boolean
+  skip_reason?: string
+  captured_at: string
+}
+
+export interface WindowsNotifyBridgeStats {
+  captured_total: number
+  taken_over_total: number
+  forwarded_total: number
+  redacted_total: number
+  deduped_total: number
+  skipped_total: number
+}
+
+export interface WindowsNotifyBridgeStatus {
+  supported: boolean
+  packaged: boolean
+  package_full_name?: string
+  access_status: WindowsNotifyAccessStatus
+  running: boolean
+  last_error?: string
+  config: WindowsNotifyBridgeConfig
+  discovered_apps: WindowsNotifyDiscoveredApp[]
+  recent: WindowsNotifyRecentRecord[]
+  stats: WindowsNotifyBridgeStats
+}
+
 export interface OutboundDeliveryResult {
   ok: boolean
   status_code?: number

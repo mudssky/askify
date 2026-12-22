@@ -570,7 +570,15 @@
     "shortcutsHint": "+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转"
   },
   "datePicker": {
-    "weekdays": ["一", "二", "三", "四", "五", "六", "日"],
+    "weekdays": [
+      "一",
+      "二",
+      "三",
+      "四",
+      "五",
+      "六",
+      "日"
+    ],
     "monthYear": "{{year}} 年 {{month}} 月",
     "prevMonth": "上个月",
     "nextMonth": "下个月",
@@ -2477,5 +2485,65 @@
     "inboundSavedToast": "进站令牌配置已更新",
     "inboundRotatedToast": "进站令牌已轮换，请更新外部系统配置",
     "inboundDeletedToast": "已删除进站令牌"
+  },
+  "winNotifyBridge": {
+    "title": "Windows 系统通知接管",
+    "desc": "通过官方 WinRT UserNotificationListener 接管指定 Windows 应用的系统 Toast，用 Askify 自绘浮窗统一呈现并过滤刷屏与敏感内容（关闭总开关后瞬间恢复 Windows 原生行为）。",
+    "privacyGuardrail": "隐私红线：捕获到的其他应用通知默认仅在本机消费，绝不自动上传到中心服务端；命中 2FA 验证码或自定义敏感词时自动隐藏正文预览并强制禁止外传。",
+    "runningBadge": "监听中",
+    "enabled": "已开启接管",
+    "disabled": "已关闭（原生）",
+    "access": {
+      "unsupported": "当前平台不支持",
+      "unpackaged": "需注册 Sparse Package",
+      "unspecified": "尚未授权",
+      "allowed": "已授权",
+      "denied": "已被系统拒绝"
+    },
+    "unpackagedTitle": "需先为 Askify 注册本地 Sparse Package 包身份",
+    "unpackagedDesc": "Windows 要求进程具备包身份才可调用官方 UserNotificationListener API（免上架商店、免付费证书，且兼容桌面端原地自更新）。在 PowerShell 执行下方命令后重启 Askify 即可：",
+    "permissionNeededTitle": "尚未获得 Windows 通知访问权限",
+    "permissionNeededDesc": "点击「申请权限」弹出系统授权框，或在 Windows 设置 → 隐私和安全性 → 通知中允许 Askify 访问。",
+    "requestAccessBtn": "申请通知访问权限",
+    "openWindowsSettingsBtn": "打开 Windows 通知设置",
+    "modes": {
+      "whitelist": {
+        "title": "白名单模式（推荐）",
+        "desc": "仅接管下方显式列出的应用通知，其余应用保持 Windows 原生行为，隐私最克制。"
+      },
+      "blacklist": {
+        "title": "全量接管 + 黑名单排除",
+        "desc": "接管除黑名单静音应用外的全部 Windows 通知，在桌面端统一替换原生 Toast 视觉。"
+      }
+    },
+    "allowedAppsLabel": "接管应用白名单（应用名或 AppUserModelId，逗号分隔）",
+    "allowedAppsPlaceholder": "如：Slack, Outlook, GitHub, Cursor",
+    "blockedAppsLabel": "静音排除黑名单（逗号分隔）",
+    "blockedAppsPlaceholder": "如：WeChat, CloudMusic",
+    "forwardAppsLabel": "允许同步到中心通知流的应用白名单（默认留空 = 仅本机消费，绝不上传）",
+    "forwardAppsPlaceholder": "仅在希望跨设备同步时填写，如：GitHub, Outlook",
+    "customKeywordsLabel": "自定义敏感脱敏关键词（逗号分隔，已内置常见 2FA/验证码规则）",
+    "customKeywordsPlaceholder": "如：工资条, 银行卡",
+    "dedupeSecondsLabel": "同应用高频刷屏折叠冷却（秒，0-600）",
+    "removeOriginalLabel": "接管后自动从 Windows 操作中心移除原通知（避免双份重复提示）",
+    "redactSensitiveLabel": "自动隐藏 2FA 验证码 / 动态口令预览正文（同时强制禁止上传中心服）",
+    "simNormalBtn": "模拟普通通知",
+    "simOtpBtn": "模拟验证码脱敏",
+    "simNormalTitle": "CI 流水线提醒",
+    "simNormalBody": "Windows 通知接管联调测试消息",
+    "simOtpTitle": "安全登录验证码 849201",
+    "simOtpBody": "您的动态验证码为 849201，5 分钟内有效",
+    "simTakenOverToast": "模拟通知已接管并在本地浮窗展示",
+    "simRedactedToast": "已触发敏感验证码脱敏（正文已隐藏且未外传）",
+    "simSkippedToast": "当前规则已跳过该通知（原因：{{reason}}）",
+    "saveRulesBtn": "保存接管规则",
+    "savedToast": "Windows 通知接管配置已保存（仅本机生效）",
+    "discoveredAppsTitle": "近期捕获到的来源应用（点击一键加入规则）",
+    "quickAllow": "+ 加白",
+    "quickBlock": "+ 加黑",
+    "recentTitle": "本机近期捕获流水（仅内存留痕 · 已脱敏）",
+    "statsSummary": "已接管 {{taken}} · 已脱敏 {{redacted}} · 已同步 {{forwarded}}",
+    "tagRedacted": "已脱敏",
+    "tagForwarded": "已同步中心"
   }
 }

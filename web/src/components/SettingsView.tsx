@@ -108,6 +108,7 @@ import { InterfaceAppearancePreview, TypographyReadingPreview } from './Appearan
 import { NotificationHubSection } from './NotificationHubSection'
 import { TaskSourcesSection } from './TaskSourcesSection'
 import { WindowRoutingPreview } from './WindowRoutingPreview'
+import { WindowsNotifyBridgeSection } from './WindowsNotifyBridgeSection'
 
 interface SettingsViewProps {
   mode: ModeConfig
@@ -2290,6 +2291,12 @@ export function SettingsView({
                     </div>
                   )}
                 </section>
+
+                {/* Windows 系统通知接管（仅 Windows 桌面端渲染，本机隐私优先） */}
+                <WindowsNotifyBridgeSection
+                  platform={desktopStatus.platform}
+                  scopeBadge={renderScopeBadge('local')}
+                />
 
                 {/* 后台内存策略（默认常驻不释放，供内存吃紧的设备按需开启） */}
                 <section

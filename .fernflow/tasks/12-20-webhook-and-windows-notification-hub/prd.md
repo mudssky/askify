@@ -25,7 +25,14 @@
   - **白名单 / 黑名单 + 关键词脱敏**：支持屏蔽敏感字段（如 2FA 验证码隐藏预览正文）、静音噪声应用、复用折叠防刷屏；
   - **一键开关与即时回退**：桌面设置页提供总开关与权限检测，关闭接管后立即恢复 Windows 原生行为。
 
-## Open Questions (待开工前确认)
+## Design Decisions & Acceptance Criteria
 
-1. 默认接管模式采用「白名单 + 仅本机接管」（推荐）还是「全量接管 + 黑名单过滤」？
-2. Sparse Package 本地注册脚本与桌面自更新机制如何协同保持包身份稳定？
+1. **默认模式**：采用「默认关闭 + 白名单优先 + 仅本机就地消费 + 2FA 验证码自动脱敏且强制拦截外传」，绝不默认将第三方应用通知上传至中心服务端；
+2. **包身份与自更新协同**：采用「本地 Sparse Package（`desktop/build/windows/AppxManifest.xml` + `desktop/scripts/register-windows-sparse-package.ps1`）+ 旁挂 `<exe>.manifest`」方案，免上架商店、免付费证书，且只要安装目录与可执行文件名保持不变，Askify 桌面端原地自更新后包身份持续有效。
+
+- [x] `internal/core/win_notify.go`：Windows 通知接管配置模型、Askify 自身防环路过滤、白/黑名单过滤、2FA/验证码与自定义关键词敏感脱敏、隐私转发红线裁决及单元测试
+- [x] `internal/desktop/win_notify_bridge.go` & `win_notify_gateway.go`：跨平台无 CGO 接管控制器、存量通知 seed 防轰炸、高频刷屏冷却去重、本机自绘浮窗展示、显式白名单才转发中心服及 `/_desktop/api/windows-notify/*` 本地网关接口与竞态测试
+- [x] `desktop/win_notify_windows.go` & `win_notify_other.go`：零 CGO 纯 Go WinRT `UserNotificationListener`（`GetCurrentPackageFullName` / `GetAccessStatus` / `RequestAccessAsync` / `GetNotificationsAsync` / `RemoveNotification` / `ms-settings:privacy-notifications`），macOS/Linux 返回 `nil`
+- [x] `desktop/build/windows/AppxManifest.xml`、`askify-desktop.exe.manifest` 与 `desktop/scripts/register-windows-sparse-package.ps1`：本地 Sparse Package 一键注册/查询/卸载脚本
+- [x] `web/src/components/WindowsNotifyBridgeSection.tsx`：Windows 桌面端设置页管理卡片（权限状态、Sparse Package 注册引导、白/黑名单、敏感脱敏、模拟测试、已发现应用一键加白与近期脱敏流水）与中英双语对齐
+- [ ] Windows 实机（`ser6pro`）注册 Sparse Package 并完成 `UserNotificationListener` 真实接管验收

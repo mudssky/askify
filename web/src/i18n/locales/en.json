@@ -570,7 +570,15 @@
     "shortcutsHint": "+/- Zoom · 0 Fit · 1 Actual · R Rotate · H Flip"
   },
   "datePicker": {
-    "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    "weekdays": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun"
+    ],
     "monthYear": "{{year}}-{{month}}",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
@@ -2477,5 +2485,65 @@
     "inboundSavedToast": "Inbound token updated",
     "inboundRotatedToast": "Token rotated — update your external sender",
     "inboundDeletedToast": "Inbound token deleted"
+  },
+  "winNotifyBridge": {
+    "title": "Windows Notification Takeover",
+    "desc": "Capture selected Windows app toasts via the official WinRT UserNotificationListener API and render them through Askify's floating popup with spam & privacy filters (turning off restores native Windows behavior instantly).",
+    "privacyGuardrail": "Privacy guardrail: Captured notifications from other apps stay strictly local on this device by default and are never uploaded to the central server. 2FA/OTP codes are automatically redacted and blocked from forwarding.",
+    "runningBadge": "Listening",
+    "enabled": "Takeover On",
+    "disabled": "Off (Native)",
+    "access": {
+      "unsupported": "Unsupported OS",
+      "unpackaged": "Sparse Package Required",
+      "unspecified": "Permission Not Granted",
+      "allowed": "Authorized",
+      "denied": "Access Denied"
+    },
+    "unpackagedTitle": "Register a local Sparse Package identity first",
+    "unpackagedDesc": "Windows requires package identity to access the official UserNotificationListener API (no Microsoft Store or paid cert required; survives Askify desktop in-place self-updates). Run in PowerShell and restart Askify:",
+    "permissionNeededTitle": "Windows notification access not granted yet",
+    "permissionNeededDesc": "Click Request Access to prompt Windows, or allow Askify under Windows Settings → Privacy & security → Notifications.",
+    "requestAccessBtn": "Request Access",
+    "openWindowsSettingsBtn": "Open Windows Settings",
+    "modes": {
+      "whitelist": {
+        "title": "Whitelist Mode (Recommended)",
+        "desc": "Only capture apps explicitly listed below; all other apps keep native Windows toasts."
+      },
+      "blacklist": {
+        "title": "Capture All + Blacklist",
+        "desc": "Take over all Windows notifications except muted apps in your blocklist."
+      }
+    },
+    "allowedAppsLabel": "Allowed apps whitelist (App name or AppUserModelId, comma-separated)",
+    "allowedAppsPlaceholder": "e.g. Slack, Outlook, GitHub, Cursor",
+    "blockedAppsLabel": "Muted apps blocklist (comma-separated)",
+    "blockedAppsPlaceholder": "e.g. WeChat, Spotify",
+    "forwardAppsLabel": "Apps allowed to sync to central hub (empty by default = local-only, never uploaded)",
+    "forwardAppsPlaceholder": "Opt-in only, e.g. GitHub, Outlook",
+    "customKeywordsLabel": "Custom sensitive redaction keywords (comma-separated; 2FA/OTP built-in)",
+    "customKeywordsPlaceholder": "e.g. payroll, bank card",
+    "dedupeSecondsLabel": "Spam collapse cooldown per app (seconds, 0-600)",
+    "removeOriginalLabel": "Remove taken-over notifications from Windows Action Center (prevent duplicates)",
+    "redactSensitiveLabel": "Auto-hide 2FA / OTP body previews (and strictly block central hub forwarding)",
+    "simNormalBtn": "Simulate Normal",
+    "simOtpBtn": "Simulate OTP Redact",
+    "simNormalTitle": "CI Pipeline Alert",
+    "simNormalBody": "Windows notification takeover test message",
+    "simOtpTitle": "Security verification code 849201",
+    "simOtpBody": "Your one-time verification code is 849201, valid for 5 minutes",
+    "simTakenOverToast": "Simulated notification taken over locally",
+    "simRedactedToast": "Sensitive OTP redacted locally and blocked from forwarding",
+    "simSkippedToast": "Notification skipped by current rules ({{reason}})",
+    "saveRulesBtn": "Save Rules",
+    "savedToast": "Windows notification takeover settings saved (local only)",
+    "discoveredAppsTitle": "Recently observed source apps (click to add to rules)",
+    "quickAllow": "+ Allow",
+    "quickBlock": "+ Block",
+    "recentTitle": "Local capture log (in-memory only · redacted)",
+    "statsSummary": "Taken over {{taken}} · Redacted {{redacted}} · Synced {{forwarded}}",
+    "tagRedacted": "Redacted",
+    "tagForwarded": "Synced to Hub"
   }
 }

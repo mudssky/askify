@@ -256,6 +256,8 @@ type DesktopConfig struct {
 	LocalListen          string                      `json:"local_listen,omitempty"`
 	// GatewayPort 指定桌面端本地回环网关首选端口（默认 41740），用于保住 WebView2 跨重启 HTTP 缓存；占用时自动回退随机端口。
 	GatewayPort int `json:"gateway_port,omitempty"`
+	// WindowsNotifyBridge 保存 Windows 桌面端系统通知接管、应用白/黑名单与隐私脱敏配置（仅本机生效）。
+	WindowsNotifyBridge WindowsNotifyBridgeConfig `json:"windows_notify_bridge,omitzero"`
 }
 
 // EffectiveDNDActive 判断本机勿扰模式在给定时刻是否仍处于生效状态（支持持续勿扰与定时截止自动恢复）。
@@ -449,6 +451,7 @@ func DefaultDesktopConfig() DesktopConfig {
 		PopupIdleRelease:     &popupIdleRelease,
 		LocalListen:          DefaultListenAddr,
 		GatewayPort:          DefaultDesktopGatewayPort,
+		WindowsNotifyBridge:  DefaultWindowsNotifyBridgeConfig(),
 	}
 }
 
@@ -709,8 +712,8 @@ func mergeConfigFile(dst *Config, path string) error {
 	if _, ok := raw["storage"]; ok {
 		mergeStorage(&dst.Storage, layer.Storage)
 	}
-	if _, ok := raw["desktop"]; ok {
-		mergeDesktop(&dst.Desktop, layer.Desktop)
+	if rawDesktop, ok := raw["desktop"]; ok {
+		mergeDesktop(&dst.Desktop, layer.Desktop, rawDesktop)
 	}
 	if rawMode, ok := raw["mode"]; ok {
 		mergeMode(&dst.Mode, layer.Mode, rawMode)
@@ -718,7 +721,7 @@ func mergeConfigFile(dst *Config, path string) error {
 	return nil
 }
 
-func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
+func mergeDesktop(dst *DesktopConfig, src DesktopConfig, rawDesktop json.RawMessage) {
 	if src.Mode != "" {
 		dst.Mode = src.Mode
 	}
@@ -776,6 +779,12 @@ func mergeDesktop(dst *DesktopConfig, src DesktopConfig) {
 	}
 	if src.GatewayPort >= 1 && src.GatewayPort <= 65535 {
 		dst.GatewayPort = src.GatewayPort
+	}
+	var fields map[string]json.RawMessage
+	if len(rawDesktop) > 0 && json.Unmarshal(rawDesktop, &fields) == nil {
+		if _, ok := fields["windows_notify_bridge"]; ok {
+			dst.WindowsNotifyBridge = src.WindowsNotifyBridge.Clone()
+		}
 	}
 }
 
@@ -1000,6 +1009,7 @@ func normalizeConfig(cfg *Config) {
 	if cfg.Desktop.GatewayPort <= 0 || cfg.Desktop.GatewayPort > 65535 {
 		cfg.Desktop.GatewayPort = DefaultDesktopGatewayPort
 	}
+	cfg.Desktop.WindowsNotifyBridge = cfg.Desktop.WindowsNotifyBridge.Clone()
 	if !cfg.Mode.DefaultMode.IsValid() {
 		cfg.Mode.DefaultMode = ModeManual
 	}

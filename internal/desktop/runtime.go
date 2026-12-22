@@ -184,6 +184,7 @@ type Options struct {
 	OnMemoryPolicyChanged func()
 	OnRequestRestart      func()
 	OnStateChange         func(snap Snapshot)
+	WinNotifyProvider     WindowsNotifyProvider
 }
 
 type embeddedBackend struct {
@@ -276,6 +277,8 @@ type Controller struct {
 	lastActiveReportedAt time.Time
 	remoteRouting        *core.DesktopPopupRoutingSnapshot
 	heartbeatStop        chan struct{}
+	winNotifyProvider    WindowsNotifyProvider
+	winNotify            *winNotifyBridge
 }
 
 // NewController 创建一个新的桌面运行时控制器实例。
@@ -311,6 +314,7 @@ func NewController(opts Options) *Controller {
 		onMemoryPolicyChanged: opts.OnMemoryPolicyChanged,
 		onRequestRestart:      opts.OnRequestRestart,
 		onStateChange:         opts.OnStateChange,
+		winNotifyProvider:     opts.WinNotifyProvider,
 		desktopClients:        make(map[chan DesktopClientEvent]struct{}),
 		mainWindowState:       WindowStateActive,
 		popupWindowState:      WindowStateReleased,
@@ -348,6 +352,8 @@ func (c *Controller) Start(ctx context.Context) error {
 	identityGenerated := c.ensureDeviceIdentityLocked()
 	devID := c.cfg.Desktop.DeviceID
 	devName := c.cfg.Desktop.DeviceName
+	winBridge := newWinNotifyBridge(c, c.winNotifyProvider, cfg.Desktop.WindowsNotifyBridge)
+	c.winNotify = winBridge
 	c.mu.Unlock()
 
 	if identityGenerated {
@@ -405,6 +411,7 @@ func (c *Controller) Start(ctx context.Context) error {
 
 	c.startAutoUpdateLoop()
 	c.startHeartbeatLoop()
+	winBridge.Start(ctx)
 	return nil
 }
 
@@ -421,8 +428,13 @@ func (c *Controller) Shutdown(ctx context.Context) error {
 	watcher := c.watcher
 	gw := c.gateway
 	emb := c.embedded
+	winBridge := c.winNotify
 	c.embedded = nil
 	c.mu.Unlock()
+
+	if winBridge != nil {
+		winBridge.Stop()
+	}
 
 	if watcher != nil {
 		watcher.Stop()

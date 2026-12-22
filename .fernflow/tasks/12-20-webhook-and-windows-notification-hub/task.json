@@ -3,7 +3,7 @@
   "name": "webhook-and-windows-notification-hub",
   "title": "Windows 系统通知接管与过滤（WinRT + Sparse Package）",
   "description": "优先在 Windows 桌面端基于 WinRT UserNotificationListener 与 Sparse Package 实现系统通知受控监听、白名单过滤与统一自绘浮窗接管；明确 macOS 不做跨应用通知接管",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

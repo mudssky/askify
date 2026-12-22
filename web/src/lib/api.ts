@@ -51,6 +51,9 @@ import type {
   UpdateArtifactPayload,
   UploadedBlobMeta,
   UserPreferencesRecord,
+  WindowsNotifyBridgeConfig,
+  WindowsNotifyBridgeStatus,
+  WindowsNotifyRecentRecord,
   WorkspaceDocResponse,
   WorkspaceOverview,
   WorkspaceRoadmap,
@@ -852,6 +855,63 @@ export async function applyDesktopUpdate(): Promise<DesktopStatus> {
     method: 'POST',
     body: JSON.stringify({}),
   })
+}
+
+export async function fetchWindowsNotifyStatus(): Promise<WindowsNotifyBridgeStatus | null> {
+  try {
+    const resp = await fetch('/_desktop/api/windows-notify', {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!resp.ok) {
+      return null
+    }
+    return (await resp.json()) as WindowsNotifyBridgeStatus
+  } catch {
+    return null
+  }
+}
+
+export async function updateWindowsNotifyConfig(
+  cfg: WindowsNotifyBridgeConfig,
+): Promise<WindowsNotifyBridgeStatus> {
+  return requestJSON<WindowsNotifyBridgeStatus>('/_desktop/api/windows-notify/config', {
+    method: 'PUT',
+    body: JSON.stringify(cfg),
+  })
+}
+
+export async function requestWindowsNotifyAccess(): Promise<
+  WindowsNotifyBridgeStatus & { error?: string }
+> {
+  return requestJSON<WindowsNotifyBridgeStatus & { error?: string }>(
+    '/_desktop/api/windows-notify/request-access',
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
+}
+
+export async function openWindowsNotifySettings(): Promise<{ ok: boolean }> {
+  return requestJSON<{ ok: boolean }>('/_desktop/api/windows-notify/open-settings', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function testWindowsNotifyCapture(payload: {
+  app_name: string
+  title: string
+  body?: string
+}): Promise<{ record: WindowsNotifyRecentRecord; status: WindowsNotifyBridgeStatus }> {
+  return requestJSON<{ record: WindowsNotifyRecentRecord; status: WindowsNotifyBridgeStatus }>(
+    '/_desktop/api/windows-notify/test',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  )
 }
 
 export async function fetchMode(): Promise<ModeConfig> {
