@@ -56,7 +56,7 @@ function ensureLanguagesRegistered() {
   hljs.registerLanguage('yml', yaml)
 }
 
-function inferHighlightLang(filename?: string, mime?: string): string | undefined {
+export function inferHighlightLang(filename?: string, mime?: string): string | undefined {
   const ext = extractFileExtension(filename)
   switch (ext) {
     case '.go':
@@ -120,7 +120,13 @@ function inferHighlightLang(filename?: string, mime?: string): string | undefine
   if (lowerMime.includes('javascript')) {
     return 'javascript'
   }
-  if (lowerMime.includes('xml')) {
+  if (lowerMime.includes('css')) {
+    return 'css'
+  }
+  if (lowerMime.includes('markdown')) {
+    return 'markdown'
+  }
+  if (lowerMime.includes('html') || lowerMime.includes('xml') || lowerMime.includes('svg')) {
     return 'xml'
   }
   return undefined

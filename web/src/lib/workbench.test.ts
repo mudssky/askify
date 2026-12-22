@@ -165,6 +165,15 @@ describe('workbench core logic', () => {
         note: 'shot.png',
       }),
     ).toBe('image')
+    expect(
+      inferCandidateMediaKind(makeItem({ kind: 'markdown' }), {
+        id: 'c3',
+        label: 'routes.go',
+        ref_type: 'blob',
+        ref: 'f-go1234',
+        note: 'routes.go',
+      }),
+    ).toBe('code')
   })
 
   it('sorts multi-agent queue consistently with backend priority_fifo & boost_escalated', () => {

@@ -17,12 +17,13 @@ import { detectOfficeSubkind } from '../lib/artifacts'
 import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
 import type { FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type { ImageViewerItem } from '../lib/imageViewer'
+import { canToggleSourceView, inferSourceViewerFilename } from '../lib/sourcePreview'
 import type { CanvasWellTone, ImageAnnotation, Item, MediaAsset } from '../lib/types'
 import { FullscreenHud } from './FullscreenHud'
 import { AnnotationOverlayBoxes } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
-import { PrototypeFrame } from './PrototypeFrame'
+import { PrototypeFrame, RenderedSourceToggle } from './PrototypeFrame'
 
 const LazyCodeViewer = lazy(() =>
   import('./viewers/CodeViewer').then((m) => ({ default: m.CodeViewer })),
@@ -64,6 +65,8 @@ interface MediaAssetRendererProps {
   hideHeader?: boolean
   /** 内部嵌套在全屏容器内渲染切换后的异构媒体正文时，不套外层边框与二级全屏弹层 */
   fullscreenBodyOnly?: boolean
+  /** 全屏悬浮 HUD 统一接管「渲染 ↔ 源码」状态时传入 */
+  controlledShowSource?: boolean
   /** 可选：全屏模式内可无缝切换的同组方案/附件/产物列表 */
   fullscreenSwitch?: MediaFullscreenSwitch
   /** 可选：所属图片组画廊列表（传入后灯箱支持左右连续翻看同组图片） */
@@ -92,6 +95,7 @@ export function MediaAssetRenderer({
   fillHeight = false,
   hideHeader = false,
   fullscreenBodyOnly = false,
+  controlledShowSource,
   fullscreenSwitch,
   galleryImages,
   galleryIndex = 0,
@@ -108,6 +112,8 @@ export function MediaAssetRenderer({
   )
   const [loadingText, setLoadingText] = useState(false)
   const [textError, setTextError] = useState<string | null>(null)
+  const [showSource, setShowSource] = useState(false)
+  const [siblingShowSource, setSiblingShowSource] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const [localFullscreenIdx, setLocalFullscreenIdx] = useState(0)
@@ -168,7 +174,41 @@ export function MediaAssetRenderer({
     }
   }, [fullscreenOpen, closeFullscreen])
 
-  const needsTextFetch = (kind === 'markdown' || kind === 'code') && asset.ref_type !== 'inline'
+  // 统一承载 HTML / Markdown / 同源 SVG 的「渲染 ↔ 源码」切换（含产物库右侧紧凑检查器与全屏态）
+  const canViewSource =
+    (kind === 'html' || kind === 'markdown' || kind === 'image') &&
+    canToggleSourceView({
+      kind,
+      refType: asset.ref_type,
+      url: url || undefined,
+      filename: asset.label,
+      mime: asset.mime,
+      ref: asset.ref,
+    })
+
+  const sourceFilename = inferSourceViewerFilename({
+    kind,
+    refType: asset.ref_type,
+    url: url || undefined,
+    filename: asset.label,
+    mime: asset.mime,
+    ref: asset.ref,
+  })
+
+  useEffect(() => {
+    void kind
+    void url
+    void asset.ref
+    setShowSource(false)
+  }, [kind, url, asset.ref])
+
+  const effectiveShowSource = controlledShowSource ?? showSource
+
+  const needsTextFetch =
+    (kind === 'markdown' ||
+      kind === 'code' ||
+      ((kind === 'html' || kind === 'image') && effectiveShowSource && canViewSource)) &&
+    asset.ref_type !== 'inline'
 
   useEffect(() => {
     if (!needsTextFetch) {
@@ -222,6 +262,7 @@ export function MediaAssetRenderer({
         {label}
       </span>
       <div className="flex items-center gap-2">
+        {canViewSource && <RenderedSourceToggle showSource={showSource} onChange={setShowSource} />}
         <span
           className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
           style={{
@@ -316,8 +357,32 @@ export function MediaAssetRenderer({
 
     const handleSelectFullscreenIndex = (nextIdx: number) => {
       setLocalFullscreenIdx(nextIdx)
+      setSiblingShowSource(false)
       fullscreenSwitch?.onSelectIndex?.(nextIdx)
     }
+
+    const activeFsAsset = switchedToSibling && activeSlide?.asset ? activeSlide.asset : asset
+    const activeFsKind = (activeFsAsset.kind ?? 'file').toLowerCase()
+    const activeFsCanSource =
+      (activeFsKind === 'html' || activeFsKind === 'markdown' || activeFsKind === 'image') &&
+      canToggleSourceView({
+        kind: activeFsKind,
+        refType: activeFsAsset.ref_type,
+        url: effectiveNewTabUrl || undefined,
+        filename: activeFsAsset.label,
+        mime: activeFsAsset.mime,
+        ref: activeFsAsset.ref,
+      })
+    const activeFsShowSource = switchedToSibling ? siblingShowSource : showSource
+    const handleToggleFsSource = activeFsCanSource
+      ? () => {
+          if (switchedToSibling) {
+            setSiblingShowSource((prev) => !prev)
+          } else {
+            setShowSource((prev) => !prev)
+          }
+        }
+      : undefined
 
     return (
       <div
@@ -336,6 +401,8 @@ export function MediaAssetRenderer({
           onSelectIndex={switchItems.length > 1 ? handleSelectFullscreenIndex : undefined}
           onPickCurrent={fullscreenSwitch?.onPickCurrent}
           currentPicked={fullscreenSwitch?.currentPicked}
+          showSource={activeFsShowSource}
+          onToggleSource={handleToggleFsSource}
           supportsNativeFullscreen={supportsNativeFs}
           nativeFullscreen={nativeFullscreen}
           onToggleNativeFullscreen={toggleNativeFullscreen}
@@ -351,6 +418,7 @@ export function MediaAssetRenderer({
               asset={activeSlide.asset}
               canvasTone={canvasTone}
               fullscreenBodyOnly
+              controlledShowSource={siblingShowSource}
             />
           ) : (
             body
@@ -360,21 +428,47 @@ export function MediaAssetRenderer({
     )
   }
 
-  if (kind === 'image') {
-    const imageFullBody = (
-      <div
-        className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4"
-        style={{ background: 'var(--askify-canvas-well)' }}
-      >
-        {url ? (
-          <img src={url} alt={label} className="block max-h-full max-w-full object-contain" />
-        ) : (
-          <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
-            {t('media.imageUnavailable')}
-          </div>
-        )}
+  const renderSourceViewer = (isFull: boolean) =>
+    loadingText ? (
+      <div className="p-4 text-xs" style={{ color: 'var(--askify-muted)' }}>
+        {t('prototype.readingContent')}
       </div>
+    ) : textError ? (
+      <div className="p-4 text-xs" style={{ color: 'var(--askify-negative)' }}>
+        {textError}
+      </div>
+    ) : (
+      <Suspense fallback={<ViewerLoadingFallback label={t('media.loadingHighlight')} />}>
+        <LazyCodeViewer
+          content={textContent}
+          filename={sourceFilename}
+          mime={asset.mime}
+          compact={isFull ? false : compact}
+          fillHeight={isFull || fillHeight}
+        />
+      </Suspense>
     )
+
+  if (kind === 'image') {
+    const imageFullBody =
+      effectiveShowSource && canViewSource ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {renderSourceViewer(true)}
+        </div>
+      ) : (
+        <div
+          className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4"
+          style={{ background: 'var(--askify-canvas-well)' }}
+        >
+          {url ? (
+            <img src={url} alt={label} className="block max-h-full max-w-full object-contain" />
+          ) : (
+            <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
+              {t('media.imageUnavailable')}
+            </div>
+          )}
+        </div>
+      )
     if (fullscreenBodyOnly) {
       return imageFullBody
     }
@@ -389,39 +483,45 @@ export function MediaAssetRenderer({
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
-          <div
-            className={
-              fillHeight
-                ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3'
-                : 'flex items-center justify-center p-3'
-            }
-            style={{ background: 'var(--askify-canvas-well)' }}
-          >
-            {url ? (
-              <div className="relative inline-block leading-none">
-                <img
-                  src={url}
-                  alt={label}
-                  onClick={() => setLightboxOpen(true)}
-                  title={t('media.clickToZoom')}
-                  className={
-                    compact
-                      ? 'block max-h-60 cursor-zoom-in rounded object-contain'
-                      : fillHeight
-                        ? 'block max-h-full max-w-full cursor-zoom-in rounded object-contain'
-                        : 'block max-h-[460px] cursor-zoom-in rounded object-contain'
-                  }
-                />
-                {annotations && annotations.length > 0 && (
-                  <AnnotationOverlayBoxes annotations={annotations} compact={compact} />
-                )}
-              </div>
-            ) : (
-              <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
-                {t('media.imageUnavailable')}
-              </div>
-            )}
-          </div>
+          {showSource && canViewSource ? (
+            <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+              {renderSourceViewer(false)}
+            </div>
+          ) : (
+            <div
+              className={
+                fillHeight
+                  ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3'
+                  : 'flex items-center justify-center p-3'
+              }
+              style={{ background: 'var(--askify-canvas-well)' }}
+            >
+              {url ? (
+                <div className="relative inline-block leading-none">
+                  <img
+                    src={url}
+                    alt={label}
+                    onClick={() => setLightboxOpen(true)}
+                    title={t('media.clickToZoom')}
+                    className={
+                      compact
+                        ? 'block max-h-60 cursor-zoom-in rounded object-contain'
+                        : fillHeight
+                          ? 'block max-h-full max-w-full cursor-zoom-in rounded object-contain'
+                          : 'block max-h-[460px] cursor-zoom-in rounded object-contain'
+                    }
+                  />
+                  {annotations && annotations.length > 0 && (
+                    <AnnotationOverlayBoxes annotations={annotations} compact={compact} />
+                  )}
+                </div>
+              ) : (
+                <div className="py-6 text-xs" style={{ color: 'var(--askify-muted)' }}>
+                  {t('media.imageUnavailable')}
+                </div>
+              )}
+            </div>
+          )}
         </div>
         {lightboxOpen && url && (
           <ImageLightboxModal
@@ -444,16 +544,22 @@ export function MediaAssetRenderer({
   if (kind === 'html' || kind === 'url') {
     const syntheticCand = mediaAssetToCandidate(asset, `media-${label}`, label)
     const syntheticItem: Item = { ...item, kind: 'prototype', candidates: [syntheticCand] }
-    const htmlFullBody = (
-      <PrototypeFrame
-        key={url || label}
-        item={syntheticItem}
-        candidate={syntheticCand}
-        canvasTone={canvasTone}
-        compact={false}
-        showViewportBar={false}
-      />
-    )
+    const htmlFullBody =
+      effectiveShowSource && canViewSource ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {renderSourceViewer(true)}
+        </div>
+      ) : (
+        <PrototypeFrame
+          key={url || label}
+          item={syntheticItem}
+          candidate={syntheticCand}
+          canvasTone={canvasTone}
+          compact={false}
+          hideSourceToggle={canViewSource}
+          showViewportBar={false}
+        />
+      )
     if (fullscreenBodyOnly) {
       return htmlFullBody
     }
@@ -468,25 +574,32 @@ export function MediaAssetRenderer({
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
-          <div
-            style={
-              fillHeight
-                ? undefined
-                : compact
-                  ? { height: '280px' }
-                  : { height: 'calc(100vh - 208px)', minHeight: '540px' }
-            }
-            className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}
-          >
-            <PrototypeFrame
-              key={url || label}
-              item={syntheticItem}
-              candidate={syntheticCand}
-              canvasTone={canvasTone}
-              compact={compact}
-              showViewportBar={!compact}
-            />
-          </div>
+          {showSource && canViewSource ? (
+            <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+              {renderSourceViewer(false)}
+            </div>
+          ) : (
+            <div
+              style={
+                fillHeight
+                  ? undefined
+                  : compact
+                    ? { height: '280px' }
+                    : { height: 'calc(100vh - 208px)', minHeight: '540px' }
+              }
+              className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}
+            >
+              <PrototypeFrame
+                key={url || label}
+                item={syntheticItem}
+                candidate={syntheticCand}
+                canvasTone={canvasTone}
+                compact={compact}
+                hideSourceToggle={canViewSource}
+                showViewportBar={!compact}
+              />
+            </div>
+          )}
         </div>
         {renderFullscreenDialog(htmlFullBody)}
       </>
@@ -505,7 +618,14 @@ export function MediaAssetRenderer({
     ) : (
       <MarkdownView content={textContent} />
     )
-    const mdFullBody = <div className="min-h-0 flex-1 overflow-auto p-6">{mdBody}</div>
+    const mdFullBody =
+      effectiveShowSource && canViewSource ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {renderSourceViewer(true)}
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto p-6">{mdBody}</div>
+      )
     if (fullscreenBodyOnly) {
       return mdFullBody
     }
@@ -520,13 +640,19 @@ export function MediaAssetRenderer({
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           {headerBar}
-          <div
-            className={
-              fillHeight ? 'min-h-0 flex-1 overflow-auto p-4' : 'max-h-[540px] overflow-auto p-4'
-            }
-          >
-            {mdBody}
-          </div>
+          {showSource && canViewSource ? (
+            <div className={fillHeight ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'}>
+              {renderSourceViewer(false)}
+            </div>
+          ) : (
+            <div
+              className={
+                fillHeight ? 'min-h-0 flex-1 overflow-auto p-4' : 'max-h-[540px] overflow-auto p-4'
+              }
+            >
+              {mdBody}
+            </div>
+          )}
         </div>
         {renderFullscreenDialog(mdFullBody)}
       </>

@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { APP_NAME } from './brand'
+import { isCodeFileHint } from './sourcePreview'
 import type {
   Candidate,
   CompareViewMode,
@@ -14,7 +15,7 @@ import type {
 
 export type StageMode = 'ask' | 'single' | 'pair' | 'multi'
 
-export type CandidateMediaKind = 'image' | 'iframe' | 'markdown'
+export type CandidateMediaKind = 'image' | 'iframe' | 'markdown' | 'code'
 
 export type InitialTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'settings'
 
@@ -162,7 +163,10 @@ export function inferCandidateMediaKind(item: Item, candidate: Candidate): Candi
     if (/\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)\b/.test(hint)) {
       return 'image'
     }
-    if (/\.(md|markdown|txt|log|json|ya?ml)\b/.test(hint)) {
+    if (isCodeFileHint(hint)) {
+      return 'code'
+    }
+    if (/\.(md|markdown|txt|log)\b/.test(hint)) {
       return 'markdown'
     }
     if (/\.(html?|xhtml)\b/.test(hint)) {
@@ -180,7 +184,10 @@ export function inferCandidateMediaKind(item: Item, candidate: Candidate): Candi
   if (/\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/.test(refLower)) {
     return 'image'
   }
-  if (/\.(md|markdown|txt|log|json|ya?ml)$/.test(refLower)) {
+  if (isCodeFileHint(refLower)) {
+    return 'code'
+  }
+  if (/\.(md|markdown|txt|log)$/.test(refLower)) {
     return 'markdown'
   }
   if (candidate.ref_type === 'url' || /\.(html?|xhtml)$/.test(refLower)) {

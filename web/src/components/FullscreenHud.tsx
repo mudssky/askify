@@ -4,7 +4,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Code2,
   ExternalLink,
+  Eye,
   GripHorizontal,
   Maximize2,
   Minimize2,
@@ -40,6 +42,9 @@ export interface FullscreenHudProps {
   /** 可选：全屏内直接勾选/采纳当前查看的方案 */
   onPickCurrent?: () => void
   currentPicked?: boolean
+  /** 可选：全屏内切换「渲染 ↔ 源码」视图（零顶栏挤压） */
+  showSource?: boolean
+  onToggleSource?: () => void
   supportsNativeFullscreen?: boolean
   nativeFullscreen?: boolean
   onToggleNativeFullscreen?: () => void
@@ -83,6 +88,8 @@ export function FullscreenHud({
   onSelectIndex,
   onPickCurrent,
   currentPicked = false,
+  showSource = false,
+  onToggleSource,
   supportsNativeFullscreen = false,
   nativeFullscreen = false,
   onToggleNativeFullscreen,
@@ -516,6 +523,23 @@ export function FullscreenHud({
               className="mx-0.5 hidden h-3.5 w-px sm:inline-block"
               style={{ background: 'var(--askify-border)' }}
             />
+
+            {onToggleSource && (
+              <button
+                type="button"
+                onClick={onToggleSource}
+                title={showSource ? t('prototype.rendered') : t('prototype.source')}
+                aria-label={showSource ? t('prototype.rendered') : t('prototype.source')}
+                className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] font-medium transition-colors hover:opacity-85"
+                style={{
+                  background: showSource ? 'var(--askify-accent-soft)' : 'transparent',
+                  color: showSource ? 'var(--askify-accent)' : 'var(--askify-text)',
+                }}
+              >
+                {showSource ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
+                <span>{showSource ? t('prototype.rendered') : t('prototype.source')}</span>
+              </button>
+            )}
 
             {supportsNativeFullscreen && onToggleNativeFullscreen && (
               <button

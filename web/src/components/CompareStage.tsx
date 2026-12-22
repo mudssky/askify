@@ -652,6 +652,7 @@ export function CompareStage({
                         candidate={cand}
                         canvasTone={canvasTone}
                         compact={true}
+                        interactive={false}
                         annotations={getCandidateAnnotations(cand)}
                         readOnlyAnnotations={readOnlyAnnotations}
                         onAnnotate={getCandidateAnnotateHandler(cand)}
