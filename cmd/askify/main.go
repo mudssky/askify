@@ -1722,11 +1722,25 @@ func runHealthcheck(args []string, ioSet cliIO) error {
 
 	var (
 		urlFlag     string
+		serverFlag  string
+		tokenFlag   string
+		configFlag  string
 		timeoutFlag string
+		asJSON      bool
 	)
-	fs.StringVar(&urlFlag, "url", "", "健康检查端点 URL（默认依据 ASKIFY_LISTEN 推导本机 /api/health）")
+	fs.StringVar(&urlFlag, "url", "", "完整健康检查端点 URL（最高优先级，如 http://127.0.0.1:4173/api/health）")
+	fs.StringVar(&serverFlag, shareFlagSrv, "", "服务端基址（自动拼接 /api/health，优先级低于 --url，高于环境变量与配置文件）")
+	fs.StringVar(&tokenFlag, shareFlagTok, "", "可选鉴权 Token（用于兼容全局/档案标志透传）")
+	fs.StringVar(&configFlag, shareFlagCfg, "", "配置文件路径（默认 ~/.config/askify/config.json）")
 	fs.StringVar(&timeoutFlag, "timeout", "3s", "探测超时时间")
-	if err := fs.Parse(args); err != nil {
+	fs.BoolVar(&asJSON, "json", false, "以 JSON 格式输出探测目标与健康检查响应")
+	if err := fs.Parse(reorderFlagArgs(args, map[string]bool{
+		"url":        true,
+		shareFlagSrv: true,
+		shareFlagTok: true,
+		shareFlagCfg: true,
+		"timeout":    true,
+	})); err != nil {
 		return err
 	}
 
@@ -1735,9 +1749,9 @@ func runHealthcheck(args []string, ioSet cliIO) error {
 		return fmt.Errorf("invalid timeout %q", timeoutFlag)
 	}
 
-	targetURL := strings.TrimSpace(urlFlag)
-	if targetURL == "" {
-		targetURL = defaultHealthcheckURL(os.Getenv("ASKIFY_LISTEN"))
+	targetURL, err := resolveHealthcheckTargetURL(urlFlag, serverFlag, configFlag)
+	if err != nil {
+		return err
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -1745,29 +1759,70 @@ func runHealthcheck(args []string, ioSet cliIO) error {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("healthcheck %s: %w", targetURL, err)
 	}
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("healthcheck %s failed: %w", targetURL, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("healthcheck HTTP %d", resp.StatusCode)
+		return fmt.Errorf("healthcheck %s returned HTTP %d", targetURL, resp.StatusCode)
 	}
 
-	var payload struct {
-		OK bool `json:"ok"`
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return fmt.Errorf("read healthcheck %s response: %w", targetURL, err)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&payload); err != nil {
-		return fmt.Errorf("decode healthcheck response: %w", err)
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return fmt.Errorf("decode healthcheck %s response: %w", targetURL, err)
 	}
-	if !payload.OK {
-		return errors.New("healthcheck reported ok=false")
+	okVal, _ := payload["ok"].(bool)
+	if !okVal {
+		return fmt.Errorf("healthcheck %s reported ok=false", targetURL)
+	}
+	if asJSON {
+		payload["url"] = targetURL
+		return writePrettyJSON(ioSet.out, payload)
 	}
 	fmt.Fprintln(ioSet.out, "ok")
 	return nil
+}
+
+// resolveHealthcheckTargetURL 统一按 `--url > --server / --profile > ASKIFY_SERVER / ASKIFY_PROFILE > 配置 server > ASKIFY_LISTEN 本机回环`
+// 推导健康检查端点，同时保障容器内无客户端 server 配置时继续探测本机监听端口。
+func resolveHealthcheckTargetURL(urlFlag, serverFlag, configFlag string) (string, error) {
+	if explicitURL := strings.TrimSpace(urlFlag); explicitURL != "" {
+		return explicitURL, nil
+	}
+	if explicitServer := strings.TrimSpace(serverFlag); explicitServer != "" {
+		base, err := core.NormalizeProfileServer(explicitServer)
+		if err != nil {
+			return "", err
+		}
+		return base + "/api/health", nil
+	}
+	wd, _ := os.Getwd()
+	projCfg := ""
+	if wd != "" {
+		projCfg = core.FindProjectConfigPath(wd)
+	}
+	cfg, err := core.LoadLayeredConfig(resolveConfigPath(configFlag), projCfg, os.Getenv)
+	if err != nil {
+		if errors.Is(err, core.ErrProfileNotFound) {
+			return "", err
+		}
+		cfg = core.DefaultConfig()
+	}
+	if strings.TrimSpace(cfg.Server) != "" {
+		base, normErr := core.NormalizeProfileServer(cfg.Server)
+		if normErr == nil {
+			return base + "/api/health", nil
+		}
+	}
+	return defaultHealthcheckURL(os.Getenv("ASKIFY_LISTEN")), nil
 }
 
 func defaultHealthcheckURL(listenAddr string) string {
