@@ -1,0 +1,40 @@
+{
+  "id": "pre-launch-code-simplify-and-hygiene",
+  "name": "pre-launch-code-simplify-and-hygiene",
+  "title": "开源首发前 Simplify 全仓代码治理（复用、质量、效率与超大文件收敛）",
+  "description": "在 v0.4 功能封板后、正式公开开源发布前执行一轮系统性 Simplify 代码治理：按 SAFE/CAREFUL 分级清理重复逻辑与存量 Biome/Lint 告警、拆解超大前端单文件、优化 chunk 体积，为公开发版打磨干净代码门面",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "web/src/App.tsx",
+    "web/src/components/WorkspaceView.tsx",
+    "web/src/components/AskCard.tsx",
+    "web/src/components/ArtifactLibraryView.tsx",
+    "internal/server/server.go"
+  ],
+  "notes": "卡点在 v0.4 功能封板之后、macOS 真机验收与公开开源发版之前；架构级重构（TanStack Router/Query）不混入本轮，留给 v0.5",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-product-wide-motion-polish"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

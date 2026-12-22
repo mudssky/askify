@@ -1,0 +1,39 @@
+{
+  "id": "universal-readonly-share-and-analytics",
+  "name": "universal-readonly-share-and-analytics",
+  "title": "全形态只读分享（产物 / 历史 Ask / 对比快照 / 任务）与分享链接统计中心",
+  "description": "复用 share_links 与公开分享域硬隔离底座，扩展单产物、历史 Ask 复盘、多方案对比快照与任务决策流的纯只读分享，并合批落地 PV/UV/设备分布统计与全站分享集中管理中心",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/core/share.go",
+    "internal/server/shares.go",
+    "web/src/components/PublicSharePage.tsx",
+    "web/src/components/ArtifactLibraryView.tsx"
+  ],
+  "notes": "与 v0.5 TanStack Router 解耦实施：先通过独立 share.html 完成全形态只读分享与统计闭环，v0.5 直接挂入 /shares 路由零重写",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-21-shareable-ask-voting-and-access-control"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}
