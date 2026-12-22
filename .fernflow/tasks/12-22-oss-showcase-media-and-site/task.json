@@ -1,0 +1,39 @@
+{
+  "id": "oss-showcase-media-and-site",
+  "name": "oss-showcase-media-and-site",
+  "title": "项目官网设计、自动部署流水线与核心功能截图",
+  "description": "完成 askify 中英文官网设计、静态站自动部署流水线（GitHub Pages/Cloudflare Pages）与核心基础功能高清截图，面向非程序员与程序员分流引导（宣传视频已拆至独立后置任务）",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "DESIGN.md",
+    "README.md",
+    "README.zh-CN.md",
+    "docs/prototypes/index.html"
+  ],
+  "notes": "基础功能已稳，可先行推进官网设计、部署流水线与高清截图；宣传视频单独拆至 12-22-promo-video-production 后置",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-oss-engineering-readiness"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

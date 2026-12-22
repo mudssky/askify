@@ -1,0 +1,38 @@
+{
+  "id": "npm-package-and-cn-mirror-distribution",
+  "name": "npm-package-and-cn-mirror-distribution",
+  "title": "npm 跨平台分发包与国内 npmmirror 零成本加速方案",
+  "description": "采用 optionalDependencies 平台子包模式将 askify CLI 发布至 npm，借力 npmmirror 实现零额外成本的国内高速下载与自动发布流水线（不折腾 Gitee 与付费 CDN）",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    ".github/workflows/release.yml",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "notes": "曲线解决国内下载：通过 npm 平台子包 + npmmirror 自动同步实现零成本高速分发，Docker 维持 GHCR 不额外折腾",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-oss-engineering-readiness"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

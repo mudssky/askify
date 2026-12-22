@@ -1,0 +1,45 @@
+{
+  "id": "oss-engineering-readiness",
+  "name": "oss-engineering-readiness",
+  "title": "开源仓库工程基建、自动化发布与开箱体验准备",
+  "description": "补齐公开开源所需的社区文档（CONTRIBUTING/SECURITY/CHANGELOG/Issue与PR模板）、统一CLI与桌面端版本注入、完善CI桌面门禁与GitHub Release自动化流水线、提供Docker Compose与离线Demo脚本并校准中英文README（展示素材与官网已拆分后置）",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": "2026-12-22",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "README.md",
+    "README.zh-CN.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "compose.example.yml",
+    "Makefile",
+    "Dockerfile",
+    "cmd/askify/main.go",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "scripts/demo.sh"
+  ],
+  "notes": "从原 12-21-macos-verification-and-oss-launch 拆出的开源工程侧前置准备，不依赖爆点功能与官网素材",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

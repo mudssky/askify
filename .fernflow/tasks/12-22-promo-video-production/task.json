@@ -1,0 +1,37 @@
+{
+  "id": "promo-video-production",
+  "name": "promo-video-production",
+  "title": "宣传演示视频制作与宣发（投票与夸夸师等爆点完成后）",
+  "description": "待可分享投票、程序员夸夸师等高传播爆点功能成型后，统一录制剪辑产品宣传视频（PV / Demo Video）与多平台宣发素材",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "notes": "从官网与截图任务中单独拆出后置，待核心爆点齐备后一次拍到位",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-oss-showcase-media-and-site"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

@@ -36,7 +36,14 @@
 - **可分享 Ask 投票与访问安全治理（`12-21-shareable-ask-voting-and-access-control`）**：支持把 Ask / 对比方案一键生成分享链接与二维码，呈现《底特律：变人》式分支百分比统计（不篡改本人对 Agent 的真实回复），配套局域网/公网安全模式、安全码、单链接访问次数上限、分层防重复投票与领导拍板模式；
 - **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染及 GitHub Catalog 社区收录，后续可与领导拍板模式和 DSH 桌宠联动；
 - **全产品微动效体系统一打磨（`12-22-product-wide-motion-polish` · 发布前打磨）**：待核心功能与生态进一步完善后，统一梳理模态框、抽屉、下拉菜单与状态反馈的微动效曲线与 `reduced-motion` 降级策略；
-- **公开开源发布**：完成 macOS 真机验收、隐私卫生核查与发布文档整理。
+- **开源仓库工程基建与自动化发布（`12-22-oss-engineering-readiness`）**：先行补齐社区合规文档（`CONTRIBUTING.md` / `SECURITY.md` / `CHANGELOG.md` / Issue 与 PR 模板）、统一 CLI/桌面端版本注入、CI 桌面构建门禁、GitHub Release 跨平台自动发布流水线、Docker Compose 示例与离线快速体验脚本，并对齐中英文 README；
+- **接入体验、MCP 可控与零成本分发（新增三项协作任务）**：
+  - `12-22-onboarding-mcp-profiles-and-local-files`：面向非程序员的一键 MCP 接入引导、桌面端按需安装 `askify` CLI 到 PATH、设置页 MCP 工具分组开关（默认全开 + 补齐 `askify_notify`），以及同机本机路径与跨机 MCP 透明上传适配；
+  - `12-22-npm-package-and-cn-mirror-distribution`：采用 `optionalDependencies` 平台子包发布 npm，借力国内 `npmmirror` 零成本高速下载（Docker 维持 GHCR 不额外折腾）；
+  - `12-22-oss-showcase-media-and-site`：先行推进项目官网设计、自动部署流水线与核心基础功能高清截图；
+- **最终公开发版与宣传视频（后置收口）**：
+  - `12-21-macos-verification-and-oss-launch`：macOS 桌面端真机验收（签名、通知、托盘、自更新）与最终 GitHub 公开发版检查单；
+  - `12-22-promo-video-production`：待「可分享投票」「程序员夸夸师」等爆点功能齐备后，再统一拍摄制作宣传演示视频（PV）与宣发素材。
 
 ## v1-0-team-collab
 

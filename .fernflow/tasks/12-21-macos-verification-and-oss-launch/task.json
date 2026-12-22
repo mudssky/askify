@@ -1,8 +1,8 @@
 {
   "id": "macos-verification-and-oss-launch",
   "name": "macos-verification-and-oss-launch",
-  "title": "macOS 桌面端真机验收与公开开源发布准备",
-  "description": "完成 macOS Wails v3 桌面端真机构建与弹窗/托盘/通知验收，补充核心场景高质量实机截图与 GIF，并完成开源发布前安全体检与 Release Checklist",
+  "title": "macOS 桌面端真机验收与正式公开发版检查单",
+  "description": "完成 macOS Wails v3 桌面端真机构建、托盘/通知/窗口动效与自更新验收，并执行最终 GitHub Public 仓库与首个正式 Release 发版检查单（工程基建与宣传素材已分别拆出独立任务）",
   "status": "planning",
   "dev_type": null,
   "scope": null,
@@ -21,16 +21,18 @@
   "children": [],
   "parent": null,
   "relatedFiles": [
-    "README.md",
     "desktop/main.go",
     "desktop/popup.go",
     "desktop/tray.go",
-    "Makefile"
+    "desktop/scripts/build-macos-app.sh",
+    ".github/workflows/release.yml"
   ],
-  "notes": "第二梯队：在核心体验（产物中心、画框批注等）齐备后用于正式公开开源发布",
+  "notes": "已拆分瘦身：前置工程基建见 12-22-oss-engineering-readiness，截图/视频/官网见 12-22-oss-showcase-media-and-site",
   "meta": {
     "fernflow": {
-      "depends_on": [],
+      "depends_on": [
+        "12-22-oss-engineering-readiness"
+      ],
       "roadmap": "v0-workbench",
       "milestone": "v0-4-ecosystem-and-launch"
     }

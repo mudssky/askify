@@ -1,0 +1,41 @@
+{
+  "id": "onboarding-mcp-profiles-and-local-files",
+  "name": "onboarding-mcp-profiles-and-local-files",
+  "title": "安装引导、桌面端安装 CLI、MCP 工具集开关与本机路径适配",
+  "description": "面向非程序员与开发者补齐零终端 MCP 接入向导与桌面端按需安装 CLI 到 PATH，在设置页提供 MCP 工具分组开关（默认全开）并补齐 askify_notify，同时打通同机绝对路径与跨机 MCP 桥接自动上传 Blob/OSS",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/server/mcp.go",
+    "internal/server/assets.go",
+    "internal/core/config.go",
+    "cmd/askify/main.go",
+    "web/src/components/SettingsView.tsx",
+    "desktop/tray.go"
+  ],
+  "notes": "打通非程序员 MCP 零门槛上手、开发者按需安装 CLI，以及单机路径与跨机 OSS 的无缝衔接",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-oss-engineering-readiness"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

@@ -1,21 +1,21 @@
-# macOS 桌面端真机验收与公开开源发布准备
+# macOS 桌面端真机验收与正式公开发版检查单
 
 ## 1. 目标
 
-在核心功能打磨完成后，完成跨平台桌面端验收与公开开源发布的最后准备，确保外部开发者 clone 或下载 Release 后 5 分钟内丝滑上手。
+在开源工程基建（`12-22-oss-engineering-readiness`）完成后，于正式公开仓库与首个 GitHub Release 打标前，完成 macOS 桌面端真机验收与最终公开发布检查。
+
+> 说明：开源工程基建（CI/Release/社区文档/版本注入/开箱脚本）已拆分至 `12-22-oss-engineering-readiness` 先行落地；截图/GIF/宣传视频/官网已拆分至 `12-22-oss-showcase-media-and-site` 后置到核心爆点完成后执行。
 
 ## 2. 核心清单
 
 1. **macOS 桌面端真机验收**：
-   - 在 macOS 实机验证 `make desktop-mac` 打包、ad-hoc 签名、系统托盘菜单、原生通知与居中置顶浮窗交互（全屏 Space / 多显示器场景）；
-   - 验证桌面自更新在 macOS 上的下载、校验与替换流程。
-2. **高质量展示素材（README / Docs）**：
-   - 录制 3–4 段精简 GIF / 高清截图：居中弹窗键盘流秒回、改前/改后卷帘对比与 HTML 多视口原型、暖纸护眼阅读模式、产物库与画框批注。
-3. **开源合规与自动化发布**：
-   - 全仓库敏感词、硬编码路径与历史提交体检；
-   - 补齐 GitHub Actions 自动化构建发布（Linux/macOS/Windows `askify` 单二进制 + Windows/macOS 桌面端 + `SHA256SUMS`）；
-   - 完善 `CONTRIBUTING.md`、中英文文档入口与快速体验 Demo 脚本。
+   - 在 macOS 实机验证 `make desktop-mac` 打包、ad-hoc 签名、系统托盘菜单、原生通知与居中置顶浮窗/托盘角入场动效（含全屏 Space 与多显示器场景）；
+   - 验证桌面自更新在 macOS 上的下载、SHA-256 校验与替换流程。
+2. **正式公开发版检查单（Go-Live Checklist）**：
+   - 核对 GitHub Public 仓库配置（分支保护、Required Checks、Topics、Description、License 识别）；
+   - 最终复跑 `betterleaks` 全历史体检与公开发布 Tag 演练（验证 `.github/workflows/release.yml` 产出全平台二进制、GHCR 多架构镜像与 `SHA256SUMS.txt`；国内下载走 `12-22-npm-package-and-cn-mirror-distribution` 的 npm/npmmirror 零成本方案，不额外维护 Gitee 或 Docker 国内镜像）；
+   - 确认 `CHANGELOG.md` 首个公开版本节与 Release Notes 内容。
 
 ## 3. Status
 
-- 当前阶段：`planning`（第二梯队，待第一梯队核心能力成型后推进）。
+- 当前阶段：`planning`（依赖 `12-22-oss-engineering-readiness`，待正式公开打标前执行）。

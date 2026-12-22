@@ -53,13 +53,18 @@
       "external_ref": null,
       "tasks": [
         "12-22-desktop-window-routing-and-motion",
+        "12-22-oss-engineering-readiness",
+        "12-22-onboarding-mcp-profiles-and-local-files",
+        "12-22-oss-showcase-media-and-site",
+        "12-22-npm-package-and-cn-mirror-distribution",
         "12-20-webhook-and-windows-notification-hub",
         "12-21-orca-sidebar-panel-plugin",
         "12-21-praise-coach-emotional-feedback",
         "12-21-shareable-ask-voting-and-access-control",
         "12-21-dsh-ecosystem-and-plugin-reuse",
         "12-22-product-wide-motion-polish",
-        "12-21-macos-verification-and-oss-launch"
+        "12-21-macos-verification-and-oss-launch",
+        "12-22-promo-video-production"
       ]
     },
     {
