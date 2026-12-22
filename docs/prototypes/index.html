@@ -10,17 +10,18 @@
   .shell { display: flex; flex-direction: column; height: 100vh; }
   .switcher { min-height: 46px; padding: 6px 14px; background: #181a1f; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
   .left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .brand { font-weight: 700; font-size: 13px; color: #e6f3ef; }
+  .brand { font-weight: 700; font-size: 13px; color: #e6f3ef; letter-spacing: -0.01em; }
   .group { display: inline-flex; align-items: center; gap: 2px; background: #0f1115; padding: 3px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.08); }
   .g-lbl { font-size: 11px; color: #71717a; padding: 0 7px 0 6px; white-space: nowrap; }
   .g-lbl.active-phase { color: #38a88a; font-weight: 600; }
-  .tab { border: 0; background: transparent; color: #a1a1aa; padding: 4px 10px; border-radius: 99px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .tab { border: 0; background: transparent; color: #a1a1aa; padding: 4px 10px; border-radius: 99px; font-size: 12px; cursor: pointer; white-space: nowrap; transition: color 0.14s ease, background 0.14s ease; }
   .tab:hover { color: #fff; }
   .tab.active { background: #ffffff; color: #141518; font-weight: 600; }
   .hist-select {
     height: 26px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.14);
     background: #0f1115; color: #d4d4d8; font-size: 12px; padding: 0 10px; outline: none; cursor: pointer;
   }
+  .hist-select:hover { border-color: rgba(255,255,255,0.28); }
   .link-btn { color: #d4d4d8; text-decoration: none; padding: 4px 11px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.14); font-size: 12px; white-space: nowrap; }
   .link-btn:hover { color: #fff; border-color: rgba(255,255,255,0.35); }
   .frame-wrap { flex: 1; position: relative; }
@@ -34,50 +35,49 @@
       <span class="brand">Askify 原型台</span>
 
       <nav class="group">
-        <span class="g-lbl active-phase">评审中 (v0.4)</span>
-        <button class="tab active" onclick="loadProto('prototype-t-shareable-voting.html', this)">T 可分享投票与拍板</button>
-        <button class="tab" onclick="loadProto('prototype-s1-site-editorial-warm.html', this)">S1 官网·暖纸编辑部</button>
-        <button class="tab" onclick="loadProto('prototype-s2-site-split-playground.html', this)">S2 官网·首屏虚拟桌面</button>
-        <button class="tab" onclick="loadProto('prototype-s3-site-swiss-craft.html', this)">S3 官网·瑞士极净图录</button>
-        <button class="tab" onclick="loadProto('prototype-q-window-routing-and-motion.html', this)">Q 窗口路由与托盘动效</button>
+        <span class="g-lbl active-phase">04 · v0.4 生态与官网</span>
+        <button class="tab active" data-file="04-v0.4-ecosystem/22-shareable-voting.html" onclick="loadProto('04-v0.4-ecosystem/22-shareable-voting.html', this)">22 可分享投票</button>
+        <button class="tab" data-file="04-v0.4-ecosystem/19-site-editorial-warm.html" onclick="loadProto('04-v0.4-ecosystem/19-site-editorial-warm.html', this)">19 官网·暖纸</button>
+        <button class="tab" data-file="04-v0.4-ecosystem/20-site-split-playground.html" onclick="loadProto('04-v0.4-ecosystem/20-site-split-playground.html', this)">20 官网·虚拟桌面</button>
+        <button class="tab" data-file="04-v0.4-ecosystem/21-site-swiss-craft.html" onclick="loadProto('04-v0.4-ecosystem/21-site-swiss-craft.html', this)">21 官网·瑞士图录</button>
+        <button class="tab" data-file="04-v0.4-ecosystem/18-sidebar-toggle-icons.html" onclick="loadProto('04-v0.4-ecosystem/18-sidebar-toggle-icons.html', this)">18 侧栏切换图标</button>
+        <button class="tab" data-file="04-v0.4-ecosystem/17-window-routing-and-motion.html" onclick="loadProto('04-v0.4-ecosystem/17-window-routing-and-motion.html', this)">17 窗口路由动效</button>
       </nav>
 
       <nav class="group">
-        <span class="g-lbl">v0.3 已落地</span>
-        <button class="tab" onclick="loadProto('prototype-p-list-pagination-modes.html', this)">P 长列表加载与分页</button>
-        <button class="tab" onclick="loadProto('prototype-o-image-annotations.html', this)">O 图片画框批注</button>
-        <button class="tab" onclick="loadProto('prototype-n-topbar-and-fullscreen.html', this)">N 顶栏 &amp; 零滚动条</button>
-        <button class="tab" onclick="loadProto('prototype-m-artifact-library.html', this)">M 产物中心</button>
-        <button class="tab" onclick="loadProto('prototype-l-roadmap-views.html', this)">L 路线图视图</button>
+        <span class="g-lbl">03 · v0.3 审阅闭环</span>
+        <button class="tab" data-file="03-v0.3-review-loop/16-list-pagination-modes.html" onclick="loadProto('03-v0.3-review-loop/16-list-pagination-modes.html', this)">16 列表分页</button>
+        <button class="tab" data-file="03-v0.3-review-loop/15-image-annotations.html" onclick="loadProto('03-v0.3-review-loop/15-image-annotations.html', this)">15 画框批注</button>
+        <button class="tab" data-file="03-v0.3-review-loop/14-topbar-and-fullscreen.html" onclick="loadProto('03-v0.3-review-loop/14-topbar-and-fullscreen.html', this)">14 顶栏与全屏</button>
+        <button class="tab" data-file="03-v0.3-review-loop/13-artifact-library.html" onclick="loadProto('03-v0.3-review-loop/13-artifact-library.html', this)">13 产物中心</button>
+        <button class="tab" data-file="03-v0.3-review-loop/12-roadmap-views.html" onclick="loadProto('03-v0.3-review-loop/12-roadmap-views.html', this)">12 路线图视图</button>
       </nav>
 
-      <nav class="group">
-        <span class="g-lbl">v0.2 已落地</span>
-        <button class="tab" onclick="loadProto('prototype-k-rich-ask-unified.html', this)">K 统一 Ask</button>
-        <button class="tab" onclick="loadProto('prototype-i-unified-workbench.html', this)">I 融合工作台</button>
-        <button class="tab" onclick="loadProto('prototype-j-tasteskill-ledger.html', this)">J 无色工作面</button>
-      </nav>
-
-      <select id="hist-select" class="hist-select" aria-label="历史探索原型（A-H）" onchange="loadFromSelect(this)">
-        <option value="">历史探索 (A–H)…</option>
-        <optgroup label="二版去班味探索 (E–H)">
-          <option value="prototype-e-gallery-stage.html">E · 极简画廊</option>
-          <option value="prototype-f-reader-flow.html">F · 漫画阅读流</option>
-          <option value="prototype-g-lighttable.html">G · 摄影灯箱</option>
-          <option value="prototype-h-v2-embed-popup.html">H · 嵌入与弹窗</option>
+      <select id="hist-select" class="hist-select" aria-label="早期阶段原型（01–11）" onchange="loadFromSelect(this)">
+        <option value="">早期归档 (01–11)…</option>
+        <optgroup label="02 · v0.2 统一工作台 (09–11)">
+          <option value="02-v0.2-workbench/11-rich-ask-unified.html">11 · 统一 Ask 与异构预览 (原 K)</option>
+          <option value="02-v0.2-workbench/10-tasteskill-ledger.html">10 · 无色克制工作面 (原 J)</option>
+          <option value="02-v0.2-workbench/09-unified-workbench.html">09 · 融合工作台 (原 I)</option>
         </optgroup>
-        <optgroup label="初版视觉探索 (A–D)">
-          <option value="prototype-a-framed-sheet.html">A · 工作纸</option>
-          <option value="prototype-b-darkroom.html">B · 暗房</option>
-          <option value="prototype-c-editorial-desk.html">C · 暖纸编辑台</option>
-          <option value="prototype-d-embed-and-popup.html">D · 初版弹窗</option>
+        <optgroup label="01 · v0.1 早期探索·二版去班味 (05–08)">
+          <option value="01-v0.1-early/08-v2-embed-popup.html">08 · 二版嵌入与弹窗 (原 H)</option>
+          <option value="01-v0.1-early/07-lighttable.html">07 · 摄影灯箱 (原 G)</option>
+          <option value="01-v0.1-early/06-reader-flow.html">06 · 漫画阅读流 (原 F)</option>
+          <option value="01-v0.1-early/05-gallery-stage.html">05 · 极简画廊 (原 E)</option>
+        </optgroup>
+        <optgroup label="01 · v0.1 早期探索·初版基线 (01–04)">
+          <option value="01-v0.1-early/04-embed-and-popup.html">04 · 初版嵌入与弹窗 (原 D)</option>
+          <option value="01-v0.1-early/03-editorial-desk.html">03 · 暖纸编辑台 (原 C)</option>
+          <option value="01-v0.1-early/02-darkroom.html">02 · 暗房模式 (原 B)</option>
+          <option value="01-v0.1-early/01-framed-sheet.html">01 · 工作纸 (原 A)</option>
         </optgroup>
       </select>
     </div>
-    <a class="link-btn" id="open-raw" href="./prototype-t-shareable-voting.html" target="_blank">全屏打开当前方案 ↗</a>
+    <a class="link-btn" id="open-raw" href="./04-v0.4-ecosystem/22-shareable-voting.html" target="_blank">全屏打开当前方案 ↗</a>
   </header>
   <main class="frame-wrap">
-    <iframe id="viewer" src="./prototype-t-shareable-voting.html"></iframe>
+    <iframe id="viewer" src="./04-v0.4-ecosystem/22-shareable-voting.html"></iframe>
   </main>
 </div>
 <script>
@@ -87,13 +87,30 @@
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
     if (btn) btn.classList.add("active");
     document.getElementById("hist-select").value = "";
+    try { history.replaceState(null, "", "#" + file); } catch {}
   }
   function loadFromSelect(sel) {
     if (!sel.value) return;
     document.getElementById("viewer").src = "./" + sel.value;
     document.getElementById("open-raw").href = "./" + sel.value;
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    try { history.replaceState(null, "", "#" + sel.value); } catch {}
   }
+  (function initFromHash() {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (!raw) return;
+    const btn = Array.from(document.querySelectorAll(".tab")).find(b => b.dataset.file === raw);
+    if (btn) {
+      loadProto(raw, btn);
+      return;
+    }
+    const sel = document.getElementById("hist-select");
+    const opt = Array.from(sel.options).find(o => o.value === raw);
+    if (opt) {
+      sel.value = raw;
+      loadFromSelect(sel);
+    }
+  })();
 </script>
 </body>
 </html>
