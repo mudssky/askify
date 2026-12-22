@@ -64,6 +64,8 @@ v0.4 开源 MVP 首发与 Simplify 治理之后的架构底座进阶、生态扩
 - **AI 交互式讲解生态与多文件 HTML/CSS/JS 打包交付（`12-22-interactive-explainer-and-multifile-bundle`）**：
   - 梳理一次性单文件讲解（类 `visual-explainer`）与多会话课程工作区（如 `teach`）的互补分工；
   - 在现有目录 `.tar.gz` archive 基础上讨论补齐 `--entry` 非根子入口（支持 `lessons/0001-xxx.html` + `../assets/*`）、可选单文件内联及 MCP 多文件提交，并明确「运行时能力内置，讲解 Skill 作为官方可选配套」的边界。
+- **CLI 内置多 Skill 统一管理（`12-22-cli-multi-skill-management`）**：
+  - 通过 `skills/catalog.json` + `go:embed` 将官方多 Skill（`core` 必装 + `optional` 选装）离线打入单二进制，沉淀纯 Go 共享包 `internal/skills/` 与 `askify skill list|install|update|uninstall` 子命令，支持多宿主相对软链、哈希漂移检测与本地修改保护，零硬编码扩展未来第 3..N 个 Skill。
 
 ## v1-0-team-collab
 

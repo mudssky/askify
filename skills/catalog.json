@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "skills": [
+    {
+      "name": "askify",
+      "tier": "core",
+      "default": true,
+      "summary": "极薄 HITL 发现入口：将 Agent 决策提问、视觉对比、通知提醒与对外投票接入 Askify 工作台"
+    },
+    {
+      "name": "askify-explainer",
+      "tier": "optional",
+      "default": false,
+      "summary": "交互式单文件 HTML 图解生成器：首屏架构图、图文双向联动高亮、单步推演器与护眼三皮肤"
+    }
+  ]
+}

@@ -95,7 +95,8 @@
       "external_ref": null,
       "tasks": [
         "12-22-generative-ui-protocol-and-renderer",
-        "12-22-interactive-explainer-and-multifile-bundle"
+        "12-22-interactive-explainer-and-multifile-bundle",
+        "12-22-cli-multi-skill-management"
       ]
     },
     {
