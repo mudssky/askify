@@ -394,10 +394,22 @@ func (b *winNotifyBridge) ProcessCaptured(ctx context.Context, notif core.Window
 	cfg := b.cfg.Clone()
 	b.mu.Unlock()
 
-	decision := core.EvaluateWindowsNotification(cfg, notif)
+	evalCfg := cfg
+	if simulated {
+		// 模拟预览用于让用户即点即看自绘浮窗与 2FA 脱敏效果：
+		// 即便总开关尚未打开或白名单尚未填写，也允许本地预览，但强制禁止同步到中心服。
+		evalCfg = cfg.Clone()
+		evalCfg.Enabled = true
+		evalCfg.ForwardToHubApps = nil
+		if evalCfg.EffectiveMode() == core.WinNotifyModeWhitelist && len(evalCfg.AllowedApps) == 0 && strings.TrimSpace(notif.AppName) != "" {
+			evalCfg.AllowedApps = []string{strings.TrimSpace(notif.AppName)}
+		}
+	}
+
+	decision := core.EvaluateWindowsNotification(evalCfg, notif)
 
 	b.mu.Lock()
-	deduped, rec := b.recordDecisionLocked(notif, decision, cfg, now, simulated)
+	deduped, rec := b.recordDecisionLocked(notif, decision, evalCfg, now, simulated)
 	b.mu.Unlock()
 
 	if !decision.TakeOver {
@@ -414,11 +426,11 @@ func (b *winNotifyBridge) ProcessCaptured(ctx context.Context, notif core.Window
 
 	// 默认本机就地消费：直接在 Askify 置顶自绘浮窗展示，绝不上传中心服
 	if b.ctrl != nil {
-		b.ctrl.ShowLocalCapturedNotice(notif.AppName, decision.DisplayTitle, decision.DisplayBody, notif.ID)
+		b.ctrl.ShowLocalCapturedNotice(notif.AppName, decision.DisplayTitle, decision.DisplayBody, notif.ID, simulated)
 	}
 
-	// 强制隐私红线：仅当用户显式把应用加入 ForwardToHubApps 且未触发敏感脱敏时，才异步转发到中心通知流
-	if decision.ForwardToHub && b.ctrl != nil {
+	// 强制隐私红线：仅当用户显式把应用加入 ForwardToHubApps、非模拟预览且未触发敏感脱敏时，才异步转发到中心通知流
+	if !simulated && decision.ForwardToHub && b.ctrl != nil {
 		b.forwardToHubAsync(ctx, notif, decision)
 	}
 	return rec
@@ -579,11 +591,25 @@ func (c *Controller) UpstreamTarget() (targetURL, token, deviceName string) {
 }
 
 // ShowLocalCapturedNotice 将接管到的 Windows 系统通知以 Askify 自绘置顶浮窗在本地呈现（不上传中心服）。
-func (c *Controller) ShowLocalCapturedNotice(appName, title, body string, notifID uint32) {
+// 本机捕获的系统通知仅受本机勿扰/锁屏/弹窗关闭开关约束，不受跨设备远程 Ask 路由归属影响；
+// 模拟测试（force=true）直接穿透前台与勿扰限制以便即时查看浮窗与脱敏效果。
+func (c *Controller) ShowLocalCapturedNotice(appName, title, body string, notifID uint32, force bool) {
 	c.mu.RLock()
 	motion := c.cfg.Desktop.EffectiveWindowMotionStyle()
 	largeTarget := c.cfg.Desktop.EffectiveLargeWindowTarget()
 	c.mu.RUnlock()
+
+	if !force {
+		if dndActive, _ := c.DNDStatus(time.Now().UTC()); dndActive {
+			return
+		}
+		if c.IsScreenLocked() {
+			return
+		}
+		if c.PopupMode() == core.PopupModeOff {
+			return
+		}
+	}
 
 	popupEv := PopupEvent{
 		Kind:        PopupKindNotice,
@@ -592,6 +618,7 @@ func (c *Controller) ShowLocalCapturedNotice(appName, title, body string, notifI
 		Body:        body,
 		Project:     strings.TrimSpace(appName),
 		Level:       core.NoticeInfo,
+		Force:       true,
 		MotionStyle: motion,
 		LargeTarget: largeTarget,
 		Platform:    runtime.GOOS,
@@ -602,10 +629,7 @@ func (c *Controller) ShowLocalCapturedNotice(appName, title, body string, notifI
 	c.latestPopup = &cp
 	c.mu.Unlock()
 
-	if !c.ShouldAlertNow(false).Allow {
-		return
-	}
-	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
+	if c.onPopup != nil {
 		c.onPopup(popupEv)
 	}
 }

@@ -266,4 +266,26 @@ func TestWindowsNotifyBridgeLifecyclePrivacyAndGatewayAPI(t *testing.T) {
 	if offSt.Running || offSt.Config.Enabled {
 		t.Fatalf("expected bridge stopped immediately when disabled, got %+v", offSt)
 	}
+
+	// 5. 即便总开关关闭且本机开启勿扰，手动模拟测试仍应以 Force=true 触发本地浮窗预览且不外传中心服
+	if err := ctrl.SetDND(true, time.Hour); err != nil {
+		t.Fatalf("SetDND: %v", err)
+	}
+	simRec, _ := ctrl.SimulateWindowsNotification(context.Background(), core.WindowsCapturedNotification{
+		ID:      201,
+		AppName: "Slack",
+		Title:   "安全登录验证码 998877",
+		Body:    "验证码 998877",
+	})
+	if !simRec.TakenOver || !simRec.Redacted || simRec.Forwarded {
+		t.Fatalf("expected simulated OTP preview taken over & redacted locally, got %+v", simRec)
+	}
+	select {
+	case ev := <-popupsCh:
+		if !ev.Force || ev.Body != core.RedactedSensitivePlaceholder {
+			t.Fatalf("expected Force=true redacted popup for simulation, got %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for simulated popup under DND")
+	}
 }
