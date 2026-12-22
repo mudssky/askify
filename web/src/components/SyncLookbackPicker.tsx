@@ -12,6 +12,7 @@ import {
   type SyncLookbackSelection,
   type SyncLookbackTab,
 } from '../lib/syncLookback'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 interface SyncLookbackPickerProps {
   value: SyncLookbackSelection
@@ -23,6 +24,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
   const { t } = useTranslation()
   const weekdays = t('datePicker.weekdays', { returnObjects: true }) as string[]
   const [open, setOpen] = useState(false)
+  const popoverPresence = useAnimatedPresence(open, MOTION_EXIT_FAST_MS)
   const [tab, setTab] = useState<SyncLookbackTab>(() =>
     value.mode === 'date' ? 'calendar' : value.mode === 'days' ? 'custom' : 'relative',
   )
@@ -168,8 +170,11 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
         />
       </button>
 
-      {open && (
+      {popoverPresence.mounted && (
         <div
+          data-motion-surface="popover-panel"
+          data-motion-state={popoverPresence.state}
+          data-popover-origin="top-right"
           className="absolute right-0 top-[calc(100%+6px)] z-40 w-[308px] rounded-xl border p-2.5 shadow-lg"
           style={{
             borderColor: 'var(--askify-border)',

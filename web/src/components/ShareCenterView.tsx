@@ -33,6 +33,7 @@ import {
   resolveShareLimitsForMode,
   YEAR_SECONDS,
 } from '../lib/shareDefaults'
+import { DrawerShell, ModalShell, useAnimatedValue } from './ui'
 
 type TargetKindFilter = 'all' | ShareTargetKind
 type StatusFilter = 'all' | 'active' | 'inactive' | 'expired' | 'locked' | 'revoked'
@@ -98,6 +99,8 @@ export function ShareCenterView() {
     analytics: ShareLinkAnalytics
     visits: ShareVisitRecord[]
   } | null>(null)
+  const { value: displayQrLink } = useAnimatedValue(qrLink)
+  const { value: displayAnalytics } = useAnimatedValue(analyticsTarget)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query), 150)
@@ -208,7 +211,10 @@ export function ShareCenterView() {
     }
   }
 
-  const qrSvg = useMemo(() => (qrLink ? renderQrCodeSvg(qrLink.share_url) : ''), [qrLink])
+  const qrSvg = useMemo(
+    () => (displayQrLink ? renderQrCodeSvg(displayQrLink.share_url) : ''),
+    [displayQrLink],
+  )
 
   const handleDownloadQr = () => {
     if (!qrSvg || !qrLink) return
@@ -726,20 +732,21 @@ export function ShareCenterView() {
       </div>
 
       {/* 本地二维码预览弹窗 */}
-      {qrLink && qrSvg && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(10, 12, 16, 0.56)' }}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="w-full max-w-sm space-y-3 rounded-2xl border p-5 shadow-2xl"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          >
+      <ModalShell
+        open={Boolean(qrLink && qrSvg)}
+        onClose={() => setQrLink(null)}
+        ariaLabel={
+          displayQrLink?.target_title || displayQrLink?.target_id || t('share.copyLinkBtn')
+        }
+        backdropStyle={{ background: 'rgba(10, 12, 16, 0.56)' }}
+        panelClassName="w-full max-w-sm space-y-3 rounded-2xl border p-5 shadow-2xl"
+        panelStyle={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+      >
+        {displayQrLink && qrSvg && (
+          <>
             <div className="flex items-center justify-between gap-2">
               <div className="truncate text-sm font-semibold">
-                {qrLink.target_title || qrLink.target_id}
+                {displayQrLink.target_title || displayQrLink.target_id}
               </div>
               <button
                 type="button"
@@ -764,12 +771,12 @@ export function ShareCenterView() {
                 color: 'var(--askify-muted)',
               }}
             >
-              {qrLink.share_url}
+              {displayQrLink.share_url}
             </div>
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => void handleCopy(qrLink.share_url)}
+                onClick={() => void handleCopy(displayQrLink.share_url)}
                 className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold"
                 style={{ background: 'var(--askify-accent)', color: 'var(--askify-accent-fg)' }}
               >
@@ -786,22 +793,22 @@ export function ShareCenterView() {
                 <span>SVG</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalShell>
 
       {/* 单链接访问统计详情抽屉 */}
-      {analyticsTarget && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          style={{ background: 'rgba(10, 12, 16, 0.45)' }}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="flex h-full w-full max-w-md flex-col border-l shadow-2xl"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          >
+      <DrawerShell
+        open={Boolean(analyticsTarget)}
+        onClose={() => setAnalyticsTarget(null)}
+        side="right"
+        ariaLabel={t('share.centerAnalyticsDrawerTitle')}
+        backdropStyle={{ background: 'rgba(10, 12, 16, 0.45)' }}
+        panelClassName="w-full max-w-md border-l shadow-2xl"
+        panelStyle={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+      >
+        {displayAnalytics && (
+          <>
             <div
               className="flex items-center justify-between gap-2 border-b px-4 py-3"
               style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
@@ -809,7 +816,7 @@ export function ShareCenterView() {
               <div className="min-w-0">
                 <div className="text-sm font-semibold">{t('share.centerAnalyticsDrawerTitle')}</div>
                 <div className="truncate text-xs" style={{ color: 'var(--askify-muted)' }}>
-                  {analyticsTarget.share.target_title || analyticsTarget.share.target_id}
+                  {displayAnalytics.share.target_title || displayAnalytics.share.target_id}
                 </div>
               </div>
               <button
@@ -833,7 +840,7 @@ export function ShareCenterView() {
                 >
                   <div style={{ color: 'var(--askify-muted)' }}>PV</div>
                   <div className="font-mono-tabular mt-1 text-lg font-bold">
-                    {analyticsTarget.analytics.pv}
+                    {displayAnalytics.analytics.pv}
                   </div>
                 </div>
                 <div
@@ -845,7 +852,7 @@ export function ShareCenterView() {
                 >
                   <div style={{ color: 'var(--askify-muted)' }}>UV</div>
                   <div className="font-mono-tabular mt-1 text-lg font-bold">
-                    {analyticsTarget.analytics.uv}
+                    {displayAnalytics.analytics.uv}
                   </div>
                 </div>
                 <div
@@ -857,16 +864,16 @@ export function ShareCenterView() {
                 >
                   <div style={{ color: 'var(--askify-muted)' }}>{t('share.centerMetricVotes')}</div>
                   <div className="font-mono-tabular mt-1 text-lg font-bold">
-                    {analyticsTarget.analytics.vote_count}
+                    {displayAnalytics.analytics.vote_count}
                   </div>
                 </div>
               </div>
 
-              {!analyticsTarget.share.revoked_at && (
+              {!displayAnalytics.share.revoked_at && (
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => void handleRenew(analyticsTarget.share.id, 86400)}
+                    onClick={() => void handleRenew(displayAnalytics.share.id, 86400)}
                     className="rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -877,7 +884,7 @@ export function ShareCenterView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleRenew(analyticsTarget.share.id, 7 * 86400)}
+                    onClick={() => void handleRenew(displayAnalytics.share.id, 7 * 86400)}
                     className="rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -888,7 +895,7 @@ export function ShareCenterView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleRenew(analyticsTarget.share.id, YEAR_SECONDS)}
+                    onClick={() => void handleRenew(displayAnalytics.share.id, YEAR_SECONDS)}
                     className="rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -899,7 +906,7 @@ export function ShareCenterView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleRenew(analyticsTarget.share.id, 0)}
+                    onClick={() => void handleRenew(displayAnalytics.share.id, 0)}
                     className="rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -909,7 +916,7 @@ export function ShareCenterView() {
                     {t('share.renewForeverBtn')}
                   </button>
                   <a
-                    href={analyticsTarget.share.share_url}
+                    href={displayAnalytics.share.share_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
@@ -924,12 +931,12 @@ export function ShareCenterView() {
                 </div>
               )}
 
-              {(analyticsTarget.analytics.top_clients ?? []).length > 0 && (
+              {(displayAnalytics.analytics.top_clients ?? []).length > 0 && (
                 <div className="space-y-1.5">
                   <div className="font-semibold" style={{ color: 'var(--askify-muted)' }}>
                     {t('share.centerTopClientsHeading')}
                   </div>
-                  {(analyticsTarget.analytics.top_clients ?? []).map((b) => (
+                  {(displayAnalytics.analytics.top_clients ?? []).map((b) => (
                     <div key={b.label} className="space-y-1">
                       <div className="flex justify-between">
                         <span>{b.label}</span>
@@ -958,11 +965,11 @@ export function ShareCenterView() {
                 <div className="font-semibold" style={{ color: 'var(--askify-muted)' }}>
                   {t('share.centerRecentVisitsHeading')}
                 </div>
-                {analyticsTarget.visits.length === 0 ? (
+                {displayAnalytics.visits.length === 0 ? (
                   <div style={{ color: 'var(--askify-muted)' }}>{t('share.centerNoVisits')}</div>
                 ) : (
                   <div className="space-y-1.5">
-                    {analyticsTarget.visits.map((v) => (
+                    {displayAnalytics.visits.map((v) => (
                       <div
                         key={v.id}
                         className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5"
@@ -1003,9 +1010,9 @@ export function ShareCenterView() {
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </DrawerShell>
     </div>
   )
 }

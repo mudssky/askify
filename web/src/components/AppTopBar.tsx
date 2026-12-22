@@ -31,6 +31,7 @@ import { formatCompactCount } from '../lib/formatCount'
 import type { AppLocale, DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
 import { AskifyMark } from './AskifyMark'
 import { SidebarStateIcon } from './SidebarStateIcon'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 export interface BreadcrumbSegment {
   label: string
@@ -138,6 +139,8 @@ export function AppTopBar({
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const menuPresence = useAnimatedPresence(menuOpen, MOTION_EXIT_FAST_MS)
+  const profileMenuPresence = useAnimatedPresence(profileMenuOpen, MOTION_EXIT_FAST_MS)
   const menuRef = useRef<HTMLDivElement>(null)
   const profileMenuRef = useRef<HTMLDivElement>(null)
 
@@ -439,9 +442,12 @@ export function AppTopBar({
               </span>
               <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
             </button>
-            {profileMenuOpen && (
+            {profileMenuPresence.mounted && (
               <div
                 role="menu"
+                data-motion-surface="popover-panel"
+                data-motion-state={profileMenuPresence.state}
+                data-popover-origin="top-right"
                 className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-lg border p-1 shadow-lg"
                 style={{
                   borderColor: 'var(--askify-border)',
@@ -684,8 +690,11 @@ export function AppTopBar({
             <MoreHorizontal className="h-3.5 w-3.5" />
           </button>
 
-          {menuOpen && (
+          {menuPresence.mounted && (
             <div
+              data-motion-surface="popover-panel"
+              data-motion-state={menuPresence.state}
+              data-popover-origin="top-right"
               className="absolute right-0 top-[32px] z-50 w-[232px] rounded-xl border p-1.5 shadow-xl"
               style={{
                 background: 'var(--askify-surface)',

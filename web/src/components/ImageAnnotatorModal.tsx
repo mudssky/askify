@@ -548,6 +548,7 @@ export function ImageAnnotatorModal({
 
   const modal = (
     <div
+      data-motion-surface="modal-fullscreen"
       className="fixed inset-0 z-50 flex flex-col"
       style={{ background: 'rgba(12, 16, 22, 0.82)', backdropFilter: 'blur(4px)' }}
       onClick={(e) => {

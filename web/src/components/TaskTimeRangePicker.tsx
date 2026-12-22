@@ -14,6 +14,7 @@ import {
   TASK_TIME_FIELD_LABEL,
   TASK_TIME_PRESET_LABEL,
 } from '../lib/workspace'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 interface TaskTimeRangePickerProps {
   timeField: TaskTimeField
@@ -74,6 +75,7 @@ export function TaskTimeRangePicker({
     { value: 'all', shortLabel: t('common.all') },
   ]
   const [open, setOpen] = useState(false)
+  const popoverPresence = useAnimatedPresence(open, MOTION_EXIT_FAST_MS)
   const [tab, setTab] = useState<SyncLookbackTab>(() =>
     timePreset === 'custom' ? 'calendar' : 'relative',
   )
@@ -232,8 +234,11 @@ export function TaskTimeRangePicker({
         />
       </button>
 
-      {open && (
+      {popoverPresence.mounted && (
         <div
+          data-motion-surface="popover-panel"
+          data-motion-state={popoverPresence.state}
+          data-popover-origin="top-left"
           className="absolute left-0 top-[calc(100%+6px)] z-40 w-[324px] rounded-xl border p-2.5 shadow-lg"
           style={{
             borderColor: 'var(--askify-border)',

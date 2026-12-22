@@ -241,6 +241,7 @@ export function ShareLinkModal({
 
   return (
     <div
+      data-motion-surface="modal-backdrop"
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ background: 'rgba(10, 12, 16, 0.56)' }}
       role="dialog"
@@ -248,6 +249,7 @@ export function ShareLinkModal({
       aria-label={t('share.modalTitle')}
     >
       <div
+        data-motion-surface="modal-panel"
         className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
         style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
       >

@@ -28,6 +28,7 @@ import { ImageAnnotatorModal } from './components/ImageAnnotatorModal'
 import { NoticeCenterDrawer } from './components/NoticeCenterDrawer'
 import { NoticeHistoryPanel } from './components/NoticeHistoryPanel'
 import { SearchableSelect } from './components/SearchableSelect'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence, useAnimatedValue } from './components/ui'
 import { getAppLocale, i18n, t as i18nT, setAppLocale } from './i18n'
 import {
   filterAnnotationsForAsset,
@@ -369,6 +370,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [incomingToastHovered, setIncomingToastHovered] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
+  const toastPresence = useAnimatedValue(toast, MOTION_EXIT_FAST_MS)
+  const incomingPresence = useAnimatedValue(
+    !isDesktopShell ? incomingToast : null,
+    MOTION_EXIT_FAST_MS,
+  )
+  const shortcutModalPresence = useAnimatedPresence(shortcutModalOpen)
   const [historySubTab, setHistorySubTab] = useState<'items' | 'notices'>('items')
   const [noticeDrawerOpen, setNoticeDrawerOpen] = useState(false)
   const [recentNotices, setRecentNotices] = useState<import('./lib/types').Notice[]>([])
@@ -2436,23 +2443,31 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{renderWorkbenchStage()}</div>
-        {toast && (
-          <div
-            role="status"
-            className="fixed bottom-14 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-sm"
-            style={{
-              background:
-                toast.tone === 'negative'
-                  ? 'var(--askify-negative-bg)'
-                  : 'var(--askify-positive-bg)',
-              borderColor:
-                toast.tone === 'negative' ? 'var(--askify-negative)' : 'var(--askify-positive)',
-              color:
-                toast.tone === 'negative' ? 'var(--askify-negative)' : 'var(--askify-positive)',
-            }}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>{toast.text}</span>
+        {toastPresence.mounted && toastPresence.value && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-14 z-50 flex justify-center px-4">
+            <div
+              role="status"
+              data-motion-surface="toast-pill"
+              data-motion-state={toastPresence.state}
+              className="pointer-events-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-sm"
+              style={{
+                background:
+                  toastPresence.value.tone === 'negative'
+                    ? 'var(--askify-negative-bg)'
+                    : 'var(--askify-positive-bg)',
+                borderColor:
+                  toastPresence.value.tone === 'negative'
+                    ? 'var(--askify-negative)'
+                    : 'var(--askify-positive)',
+                color:
+                  toastPresence.value.tone === 'negative'
+                    ? 'var(--askify-negative)'
+                    : 'var(--askify-positive)',
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>{toastPresence.value.text}</span>
+            </div>
           </div>
         )}
       </div>
@@ -2553,7 +2568,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* 左侧三态导航栏 */}
         <aside
-          className={`flex shrink-0 flex-col justify-between overflow-hidden pb-3 pt-1.5 transition-[width] duration-150 ${
+          data-motion-surface="sidebar-rail"
+          className={`flex shrink-0 flex-col justify-between overflow-hidden pb-3 pt-1.5 ${
             navState === 'rail' ? 'w-[54px] items-center px-1.5' : 'w-[200px] px-2.5'
           } ${immersive || navState === 'hidden' ? 'hidden' : ''}`}
         >
@@ -3269,8 +3285,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       </div>
 
       {/* 不打断当前审阅的新消息轻提示胶囊（仅纯 WebUI 展示，7 秒自动淡出，悬停暂停） */}
-      {!isDesktopShell && incomingToast && (
+      {incomingPresence.mounted && incomingPresence.value && (
         <output
+          data-motion-surface="floating-banner"
+          data-motion-state={incomingPresence.state}
           onMouseEnter={() => setIncomingToastHovered(true)}
           onMouseLeave={() => setIncomingToastHovered(false)}
           className="fixed bottom-16 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs shadow-sm"
@@ -3284,13 +3302,15 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           <div className="min-w-0 flex-1">
             <div className="font-semibold">{t('app.incomingPushedTitle')}</div>
             <div className="truncate" style={{ color: 'var(--askify-muted)' }}>
-              {incomingToast.title}
+              {incomingPresence.value.title}
             </div>
           </div>
           <button
             type="button"
             onClick={() => {
-              navigateToRoute({ tab: 'workbench', itemId: incomingToast.id })
+              if (incomingPresence.value) {
+                navigateToRoute({ tab: 'workbench', itemId: incomingPresence.value.id })
+              }
               setIncomingToast(null)
             }}
             className="shrink-0 rounded px-2 py-1 font-semibold"
@@ -3309,37 +3329,41 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         </output>
       )}
       {/* 全局瞬时轻提示 Toast（复制成功等反馈） */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm"
-          style={{
-            background:
-              toast.tone === 'negative'
-                ? 'var(--askify-negative-bg)'
-                : toast.tone === 'positive'
-                  ? 'var(--askify-positive-bg)'
-                  : 'var(--askify-surface)',
-            borderColor:
-              toast.tone === 'negative'
-                ? 'var(--askify-negative)'
-                : toast.tone === 'positive'
-                  ? 'var(--askify-positive)'
-                  : 'var(--askify-border)',
-            color:
-              toast.tone === 'negative'
-                ? 'var(--askify-negative)'
-                : toast.tone === 'positive'
-                  ? 'var(--askify-positive)'
-                  : 'var(--askify-text)',
-          }}
-        >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>{toast.text}</span>
+      {toastPresence.mounted && toastPresence.value && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-16 z-50 flex justify-center px-4">
+          <div
+            role="status"
+            data-motion-surface="toast-pill"
+            data-motion-state={toastPresence.state}
+            className="pointer-events-auto flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm"
+            style={{
+              background:
+                toastPresence.value.tone === 'negative'
+                  ? 'var(--askify-negative-bg)'
+                  : toastPresence.value.tone === 'positive'
+                    ? 'var(--askify-positive-bg)'
+                    : 'var(--askify-surface)',
+              borderColor:
+                toastPresence.value.tone === 'negative'
+                  ? 'var(--askify-negative)'
+                  : toastPresence.value.tone === 'positive'
+                    ? 'var(--askify-positive)'
+                    : 'var(--askify-border)',
+              color:
+                toastPresence.value.tone === 'negative'
+                  ? 'var(--askify-negative)'
+                  : toastPresence.value.tone === 'positive'
+                    ? 'var(--askify-positive)'
+                    : 'var(--askify-text)',
+            }}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>{toastPresence.value.text}</span>
+          </div>
         </div>
       )}
 
-      {shortcutModalOpen && (
+      {shortcutModalPresence.mounted && (
         <Suspense fallback={null}>
           <LazyShortcutModal
             open={shortcutModalOpen}

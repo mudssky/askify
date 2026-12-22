@@ -1194,14 +1194,23 @@ export function AskCard({
 
             {/* 当前题目题干（连问时展示） */}
             {activeQ && questions.length > 1 && (
-              <div className="mt-3 text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
+              <div
+                key={`ask-q-${item.id}-${activeQ.id}`}
+                data-motion-surface="step-fade"
+                className="mt-3 text-sm font-semibold"
+                style={{ color: 'var(--askify-text)' }}
+              >
                 {activeQ.question}
               </div>
             )}
 
             {/* 选项列表 */}
             {activeQ && options.length > 0 && (
-              <div className="mt-3 space-y-1.5">
+              <div
+                key={`ask-opts-${item.id}-${activeQ.id}`}
+                data-motion-surface="step-fade"
+                className="mt-3 space-y-1.5"
+              >
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 text-xs"
                   style={{ color: 'var(--askify-muted)' }}

@@ -9,7 +9,7 @@ import {
 import { BuiltinTaskDrawerControls } from '../BuiltinWorkspaceModals'
 import { MarkdownView } from '../MarkdownView'
 import { TaskLinksSection } from '../TaskLinksSection'
-import { DrawerShell } from '../ui'
+import { DrawerShell, useAnimatedValue } from '../ui'
 import {
   type DrawerContext,
   getTaskStatusLabel,
@@ -41,7 +41,7 @@ export interface WorkspaceDetailDrawerProps {
 }
 
 export function WorkspaceDetailDrawer({
-  drawerCtx,
+  drawerCtx: rawDrawerCtx,
   drawerFullscreen,
   onToggleFullscreen,
   onClose,
@@ -61,6 +61,7 @@ export function WorkspaceDetailDrawer({
   onJumpToArtifact,
 }: WorkspaceDetailDrawerProps) {
   const { t } = useTranslation()
+  const { value: drawerCtx } = useAnimatedValue(rawDrawerCtx)
 
   if (!drawerCtx) {
     return null
@@ -68,7 +69,7 @@ export function WorkspaceDetailDrawer({
 
   return (
     <DrawerShell
-      open
+      open={Boolean(rawDrawerCtx)}
       onClose={onClose}
       side="right"
       zIndexClass="z-40"
@@ -80,7 +81,7 @@ export function WorkspaceDetailDrawer({
           ? { background: 'transparent' }
           : { background: 'rgba(10, 12, 16, 0.35)', backdropFilter: 'blur(1px)' }
       }
-      panelClassName={`min-h-0 transition-[width] duration-150 ${
+      panelClassName={`min-h-0 ${
         drawerFullscreen ? 'w-screen border-0 shadow-none' : 'border-l shadow-2xl'
       }`}
       panelStyle={{

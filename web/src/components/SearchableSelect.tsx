@@ -14,6 +14,7 @@ import {
   type SearchableSelectOption,
   stepEnabledOptionIndex,
 } from '../lib/select'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 export type { SearchableSelectOption }
 
@@ -67,6 +68,7 @@ export function SearchableSelect({
   const resolvedSearchPlaceholder = searchPlaceholder ?? t('select.searchPlaceholder')
   const resolvedEmptyText = emptyText ?? t('select.emptyText')
   const [open, setOpen] = useState(false)
+  const popoverPresence = useAnimatedPresence(open, MOTION_EXIT_FAST_MS)
   const [query, setQuery] = useState('')
   const [highlightIdx, setHighlightIdx] = useState(-1)
 
@@ -242,8 +244,11 @@ export function SearchableSelect({
         />
       </button>
 
-      {open && (
+      {popoverPresence.mounted && (
         <div
+          data-motion-surface="popover-panel"
+          data-motion-state={popoverPresence.state}
+          data-popover-origin={align === 'right' ? 'top-right' : 'top-left'}
           className={`absolute top-full z-40 mt-1.5 flex flex-col overflow-hidden rounded-lg border shadow-md ${popoverClassName} ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}

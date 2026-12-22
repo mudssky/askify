@@ -17,6 +17,7 @@ import {
   stepEnabledOptionIndex,
   toggleMultiSelectValue,
 } from '../lib/select'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 interface SearchableMultiSelectProps {
   /** 筛选维度标题（如「来源」「标签」「状态」） */
@@ -58,6 +59,7 @@ export function SearchableMultiSelect({
   const resolvedSearchPlaceholder = searchPlaceholder ?? t('select.multiSearchPlaceholder')
   const resolvedEmptyText = emptyText ?? t('select.multiEmptyText')
   const [open, setOpen] = useState(false)
+  const popoverPresence = useAnimatedPresence(open, MOTION_EXIT_FAST_MS)
   const [query, setQuery] = useState('')
   const [highlightIdx, setHighlightIdx] = useState(-1)
 
@@ -198,8 +200,11 @@ export function SearchableMultiSelect({
         />
       </button>
 
-      {open && (
+      {popoverPresence.mounted && (
         <div
+          data-motion-surface="popover-panel"
+          data-motion-state={popoverPresence.state}
+          data-popover-origin={align === 'right' ? 'top-right' : 'top-left'}
           className={`absolute top-full z-40 mt-1.5 flex flex-col overflow-hidden rounded-lg border shadow-md ${popoverClassName} ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}

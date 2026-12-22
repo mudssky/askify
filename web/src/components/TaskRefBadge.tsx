@@ -1,8 +1,8 @@
 import { Check, ExternalLink, Link2, Unlink, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TaskRef } from '../lib/types'
+import { ModalShell } from './ui'
 
 interface TaskRefBadgeProps {
   taskRef?: TaskRef | null
@@ -104,160 +104,161 @@ export function TaskRefBadge({
     }
   }
 
-  const modal =
-    editing && typeof document !== 'undefined'
-      ? createPortal(
+  const modal = (
+    <ModalShell
+      open={editing}
+      onClose={() => {
+        if (!busy) {
+          setEditing(false)
+        }
+      }}
+      portal
+      zIndexClass="z-[70]"
+      closeOnBackdrop={false}
+      ariaLabel={hasRef ? t('taskLinks.changeTask') : t('taskLinks.bindTask')}
+      backdropClassName="flex items-center justify-center p-4 backdrop-blur-[1.5px]"
+      backdropStyle={{ background: 'rgba(0, 0, 0, 0.45)' }}
+      panelClassName="w-full max-w-md overflow-hidden rounded-2xl border shadow-2xl"
+      panelStyle={{
+        background: 'var(--askify-surface)',
+        borderColor: 'var(--askify-border)',
+        color: 'var(--askify-text)',
+      }}
+    >
+      {/* 弹窗头部（不走遮罩点击关闭，避免输入中途误触丢失草稿） */}
+      <div
+        className="flex items-center justify-between border-b px-4 py-3"
+        style={{
+          borderColor: 'var(--askify-rule)',
+          background: 'var(--askify-raised)',
+        }}
+      >
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Link2 className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
+          <span>{hasRef ? t('taskLinks.changeTask') : t('taskLinks.bindTask')}</span>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setEditing(false)}
+          aria-label={t('taskLinks.cancel')}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-opacity hover:opacity-85 disabled:opacity-40"
+          style={{
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-muted)',
+          }}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* 弹窗内容区 */}
+      <div className="space-y-3 p-4">
+        {hasRef && (
           <div
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1.5px]"
-            role="dialog"
-            aria-modal="true"
-            aria-label={hasRef ? t('taskLinks.changeTask') : t('taskLinks.bindTask')}
+            className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+            style={{
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-raised)',
+            }}
           >
-            <div
-              className="w-full max-w-md overflow-hidden rounded-2xl border shadow-2xl"
+            <span
+              className="font-mono-tabular min-w-0 truncate font-medium"
+              style={{ color: 'var(--askify-accent)' }}
+              title={label}
+            >
+              {label}
+            </span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleUnbind()}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
               style={{
-                background: 'var(--askify-surface)',
-                borderColor: 'var(--askify-border)',
-                color: 'var(--askify-text)',
+                borderColor: 'var(--askify-negative)',
+                background: 'var(--askify-negative-bg)',
+                color: 'var(--askify-negative)',
               }}
             >
-              {/* 弹窗头部（不走遮罩点击关闭，避免输入中途误触丢失草稿） */}
-              <div
-                className="flex items-center justify-between border-b px-4 py-3"
-                style={{
-                  borderColor: 'var(--askify-rule)',
-                  background: 'var(--askify-raised)',
-                }}
-              >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Link2 className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
-                  <span>{hasRef ? t('taskLinks.changeTask') : t('taskLinks.bindTask')}</span>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setEditing(false)}
-                  aria-label={t('taskLinks.cancel')}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-opacity hover:opacity-85 disabled:opacity-40"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-muted)',
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <Unlink className="h-3 w-3 shrink-0" />
+              <span>{t('taskLinks.unbindTask')}</span>
+            </button>
+          </div>
+        )}
 
-              {/* 弹窗内容区 */}
-              <div className="space-y-3 p-4">
-                {hasRef && (
-                  <div
-                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-border)',
-                      background: 'var(--askify-raised)',
-                    }}
-                  >
-                    <span
-                      className="font-mono-tabular min-w-0 truncate font-medium"
-                      style={{ color: 'var(--askify-accent)' }}
-                      title={label}
-                    >
-                      {label}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleUnbind()}
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                      style={{
-                        borderColor: 'var(--askify-negative)',
-                        background: 'var(--askify-negative-bg)',
-                        color: 'var(--askify-negative)',
-                      }}
-                    >
-                      <Unlink className="h-3 w-3 shrink-0" />
-                      <span>{t('taskLinks.unbindTask')}</span>
-                    </button>
-                  </div>
-                )}
+        <input
+          ref={inputRef}
+          type="text"
+          value={draft}
+          disabled={busy}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void handleSave()
+            }
+          }}
+          placeholder={t('taskLinks.bindPlaceholder')}
+          className="font-mono-tabular w-full rounded-lg border px-3 py-2 text-xs outline-none transition-colors focus:ring-2"
+          style={{
+            borderColor: 'var(--askify-control)',
+            background: 'var(--askify-raised)',
+            color: 'var(--askify-text)',
+          }}
+        />
 
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={draft}
-                  disabled={busy}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void handleSave()
-                    }
-                  }}
-                  placeholder={t('taskLinks.bindPlaceholder')}
-                  className="font-mono-tabular w-full rounded-lg border px-3 py-2 text-xs outline-none transition-colors focus:ring-2"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-raised)',
-                    color: 'var(--askify-text)',
-                  }}
-                />
+        {errorMsg && (
+          <div
+            className="rounded-lg border px-3 py-2 text-xs"
+            style={{
+              borderColor: 'var(--askify-negative)',
+              background: 'var(--askify-negative-bg)',
+              color: 'var(--askify-negative)',
+            }}
+          >
+            {errorMsg}
+          </div>
+        )}
+      </div>
 
-                {errorMsg && (
-                  <div
-                    className="rounded-lg border px-3 py-2 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-negative)',
-                      background: 'var(--askify-negative-bg)',
-                      color: 'var(--askify-negative)',
-                    }}
-                  >
-                    {errorMsg}
-                  </div>
-                )}
-              </div>
-
-              {/* 弹窗底部操作栏 */}
-              <div
-                className="flex items-center justify-end gap-2 border-t px-4 py-3"
-                style={{
-                  borderColor: 'var(--askify-rule)',
-                  background: 'var(--askify-raised)',
-                }}
-              >
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setEditing(false)}
-                  className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-text)',
-                  }}
-                >
-                  {t('taskLinks.cancel')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleSave()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-                  style={{
-                    background: 'var(--askify-accent)',
-                    color: 'var(--askify-accent-fg)',
-                  }}
-                >
-                  <Check className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t('taskLinks.saveBind')}</span>
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null
+      {/* 弹窗底部操作栏 */}
+      <div
+        className="flex items-center justify-end gap-2 border-t px-4 py-3"
+        style={{
+          borderColor: 'var(--askify-rule)',
+          background: 'var(--askify-raised)',
+        }}
+      >
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setEditing(false)}
+          className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+          style={{
+            borderColor: 'var(--askify-control)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-text)',
+          }}
+        >
+          {t('taskLinks.cancel')}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleSave()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+          style={{
+            background: 'var(--askify-accent)',
+            color: 'var(--askify-accent-fg)',
+          }}
+        >
+          <Check className="h-3.5 w-3.5 shrink-0" />
+          <span>{t('taskLinks.saveBind')}</span>
+        </button>
+      </div>
+    </ModalShell>
+  )
 
   return (
     <>

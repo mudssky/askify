@@ -104,6 +104,7 @@ import { SearchableSelect, type SearchableSelectOption } from './SearchableSelec
 import { ShareLinkModal } from './ShareLinkModal'
 import { SyncLookbackPicker } from './SyncLookbackPicker'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 import { WorkspaceDetailDrawer } from './workspace/WorkspaceDetailDrawer'
 import { WorkspaceSpecsTab } from './workspace/WorkspaceSpecsTab'
 import { WorkspaceTelemetryTab } from './workspace/WorkspaceTelemetryTab'
@@ -315,6 +316,12 @@ export function WorkspaceView({
   const [boardPrefs, setBoardPrefs] = useState<TaskBoardPrefs>(() => loadTaskBoardPrefs())
   const [labelConfigOpen, setLabelConfigOpen] = useState(false)
   const [labelConfigDraft, setLabelConfigDraft] = useState('')
+  const syncMenuPresence = useAnimatedPresence(syncMenuOpen, MOTION_EXIT_FAST_MS)
+  const createMenuPresence = useAnimatedPresence(createMenuOpen, MOTION_EXIT_FAST_MS)
+  const labelConfigPresence = useAnimatedPresence(
+    labelConfigOpen && boardPrefs.groupMode === 'label',
+    MOTION_EXIT_FAST_MS,
+  )
 
   // 归档任务分页与按月检索（走后端 SQLite 含正文检索 + 多维筛选）
   const [archiveTasks, setArchiveTasks] = useState<WorkspaceTaskNode[]>([])
@@ -2004,9 +2011,12 @@ export function WorkspaceView({
                   />
                 </button>
 
-                {createMenuOpen && (
+                {createMenuPresence.mounted && (
                   <div
                     role="menu"
+                    data-motion-surface="popover-panel"
+                    data-motion-state={createMenuPresence.state}
+                    data-popover-origin="top-right"
                     className="absolute right-0 top-[calc(100%+6px)] z-40 w-44 rounded-xl border p-1 shadow-lg"
                     style={{
                       borderColor: 'var(--askify-border)',
@@ -2173,8 +2183,11 @@ export function WorkspaceView({
                       />
                     </button>
 
-                    {syncMenuOpen && (
+                    {syncMenuPresence.mounted && (
                       <div
+                        data-motion-surface="popover-panel"
+                        data-motion-state={syncMenuPresence.state}
+                        data-popover-origin="top-right"
                         className="absolute right-0 top-[calc(100%+6px)] z-40 max-h-[75vh] w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg"
                         style={{
                           borderColor: 'var(--askify-border)',
@@ -2784,8 +2797,11 @@ export function WorkspaceView({
                       </button>
                     )}
 
-                    {labelConfigOpen && boardPrefs.groupMode === 'label' && (
+                    {labelConfigPresence.mounted && boardPrefs.groupMode === 'label' && (
                       <div
+                        data-motion-surface="popover-panel"
+                        data-motion-state={labelConfigPresence.state}
+                        data-popover-origin="top-left"
                         className="absolute left-0 top-full z-40 mt-1.5 w-[min(92vw,360px)] rounded-lg border p-3 shadow-lg"
                         style={{
                           borderColor: 'var(--askify-border)',

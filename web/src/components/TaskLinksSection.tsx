@@ -16,6 +16,7 @@ import { buildCrossArtifactCompareItem } from '../lib/artifacts'
 import { formatFeedbackSummary } from '../lib/ask'
 import { emitToast } from '../lib/clipboard'
 import type { ArtifactEntry, TaskLinksResult, WorkspaceTaskNode } from '../lib/types'
+import { ModalShell } from './ui'
 
 const LazyCompareStage = lazy(() =>
   import('./CompareStage').then((m) => ({ default: m.CompareStage })),
@@ -357,15 +358,16 @@ export function TaskLinksSection({
         </div>
       )}
 
-      {compareOpen && compareItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(10, 12, 16, 0.72)' }}
-        >
-          <div
-            className="flex h-[90vh] w-[94vw] max-w-[1600px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          >
+      <ModalShell
+        open={compareOpen && Boolean(compareItem)}
+        onClose={() => setCompareOpen(false)}
+        ariaLabel={t('taskLinks.compareModalTitle')}
+        backdropStyle={{ background: 'rgba(10, 12, 16, 0.72)' }}
+        panelClassName="flex h-[90vh] w-[94vw] max-w-[1600px] flex-col overflow-hidden rounded-xl border shadow-2xl"
+        panelStyle={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+      >
+        {compareItem && (
+          <>
             <div
               className="flex items-center justify-between border-b px-4 py-2.5"
               style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
@@ -405,9 +407,9 @@ export function TaskLinksSection({
                 />
               </Suspense>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalShell>
     </section>
   )
 }

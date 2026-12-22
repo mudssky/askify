@@ -15,7 +15,6 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
   createInboundToken,
@@ -41,6 +40,7 @@ import type {
   OutboundChannelView,
   OutboundDeliveryResult,
 } from '../lib/types'
+import { ModalShell } from './ui'
 
 interface NotificationHubSectionProps {
   scopeBadge?: React.ReactNode
@@ -907,499 +907,110 @@ export function NotificationHubSection({ scopeBadge }: NotificationHubSectionPro
       </div>
 
       {/* Outbound Channel Portal Modal */}
-      {outboundDraft &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              outboundDraft.id
-                ? t('notificationHub.editOutboundTitle')
-                : t('notificationHub.createOutboundTitle')
-            }
-            className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-[1px] ${
-              outboundFullscreen ? 'p-0' : 'p-4'
-            }`}
-          >
+      <ModalShell
+        open={Boolean(outboundDraft)}
+        onClose={() => {
+          if (!outboundSaving && !outboundTesting) {
+            setOutboundDraft(null)
+          }
+        }}
+        portal
+        zIndexClass="z-[70]"
+        closeOnBackdrop={false}
+        ariaLabel={
+          outboundDraft?.id
+            ? t('notificationHub.editOutboundTitle')
+            : t('notificationHub.createOutboundTitle')
+        }
+        backdropClassName={`flex items-center justify-center backdrop-blur-[1px] ${
+          outboundFullscreen ? 'p-0' : 'p-4'
+        }`}
+        backdropStyle={{ background: 'rgba(0, 0, 0, 0.5)' }}
+        panelClassName={`flex flex-col overflow-hidden border shadow-2xl ${
+          outboundFullscreen
+            ? 'h-full w-full rounded-none'
+            : 'max-h-[86vh] w-full max-w-2xl rounded-2xl'
+        }`}
+        panelStyle={{
+          background: 'var(--askify-surface)',
+          borderColor: 'var(--askify-border)',
+          color: 'var(--askify-text)',
+        }}
+      >
+        {outboundDraft && (
+          <>
+            {/* Sticky header */}
             <div
-              className={`flex flex-col overflow-hidden border shadow-2xl ${
-                outboundFullscreen
-                  ? 'h-full w-full rounded-none'
-                  : 'max-h-[86vh] w-full max-w-2xl rounded-2xl'
-              }`}
+              className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
               style={{
-                background: 'var(--askify-surface)',
                 borderColor: 'var(--askify-border)',
-                color: 'var(--askify-text)',
+                background: 'var(--askify-raised)',
               }}
             >
-              {/* Sticky header */}
-              <div
-                className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
-                style={{
-                  borderColor: 'var(--askify-border)',
-                  background: 'var(--askify-raised)',
-                }}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Send className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
-                  <h3 className="truncate text-sm font-semibold">
-                    {outboundDraft.id
-                      ? t('notificationHub.editOutboundTitle')
-                      : t('notificationHub.createOutboundTitle')}
-                  </h3>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setOutboundFullscreen((v) => !v)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80"
-                    style={{ color: 'var(--askify-muted)' }}
-                    title={
-                      outboundFullscreen
-                        ? t('notificationHub.exitFullscreen')
-                        : t('notificationHub.fullscreen')
-                    }
-                  >
-                    {outboundFullscreen ? (
-                      <Minimize2 className="h-4 w-4" />
-                    ) : (
-                      <Maximize2 className="h-4 w-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={outboundSaving || outboundTesting}
-                    onClick={() => setOutboundDraft(null)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80 disabled:opacity-40"
-                    style={{ color: 'var(--askify-muted)' }}
-                    aria-label={t('common.close')}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <Send className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
+                <h3 className="truncate text-sm font-semibold">
+                  {outboundDraft.id
+                    ? t('notificationHub.editOutboundTitle')
+                    : t('notificationHub.createOutboundTitle')}
+                </h3>
               </div>
-
-              {/* Scrollable form body */}
-              <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4 text-xs">
-                {outboundError && (
-                  <div
-                    className="rounded-lg border px-3 py-2 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-negative)',
-                      background: 'var(--askify-negative-bg)',
-                      color: 'var(--askify-negative)',
-                    }}
-                  >
-                    {outboundError}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1">
-                    <span style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.channelNameLabel')}
-                    </span>
-                    <input
-                      type="text"
-                      value={outboundDraft.name}
-                      onChange={(e) => setOutboundDraft({ ...outboundDraft, name: e.target.value })}
-                      placeholder={t('notificationHub.channelNamePlaceholder')}
-                      className="h-8 rounded-md border px-2.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-raised)',
-                        color: 'var(--askify-text)',
-                      }}
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-1">
-                    <span style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.channelTypeLabel')}
-                    </span>
-                    <select
-                      value={outboundDraft.type}
-                      onChange={(e) =>
-                        setOutboundDraft({
-                          ...outboundDraft,
-                          type: e.target.value as OutboundChannelType,
-                        })
-                      }
-                      className="h-8 rounded-md border px-2 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-raised)',
-                        color: 'var(--askify-text)',
-                      }}
-                    >
-                      <option value="dingtalk">{t('notificationHub.channelTypes.dingtalk')}</option>
-                      <option value="webhook">{t('notificationHub.channelTypes.webhook')}</option>
-                      <option value="ntfy">{t('notificationHub.channelTypes.ntfy')}</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--askify-muted)' }}>
-                    {t('notificationHub.channelUrlLabel')}
-                  </span>
-                  <input
-                    type="url"
-                    value={outboundDraft.url}
-                    onChange={(e) => setOutboundDraft({ ...outboundDraft, url: e.target.value })}
-                    placeholder={t(`notificationHub.urlPlaceholder.${outboundDraft.type}`)}
-                    className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-raised)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--askify-muted)' }}>
-                    {t(`notificationHub.secretLabel.${outboundDraft.type}`)}
-                  </span>
-                  <input
-                    type="password"
-                    value={outboundDraft.secret}
-                    onChange={(e) => setOutboundDraft({ ...outboundDraft, secret: e.target.value })}
-                    placeholder={
-                      outboundDraft.hasSecret
-                        ? t('notificationHub.secretKeepHint')
-                        : t(`notificationHub.secretPlaceholder.${outboundDraft.type}`)
-                    }
-                    className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-raised)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </label>
-
-                {outboundDraft.type === 'webhook' && (
-                  <label className="flex flex-col gap-1">
-                    <span style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.headersLabel')}
-                    </span>
-                    <textarea
-                      rows={2}
-                      value={outboundDraft.headersText}
-                      onChange={(e) =>
-                        setOutboundDraft({ ...outboundDraft, headersText: e.target.value })
-                      }
-                      placeholder={t('notificationHub.headersPlaceholder')}
-                      className="font-mono-tabular rounded-md border p-2 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-raised)',
-                        color: 'var(--askify-text)',
-                      }}
-                    />
-                  </label>
-                )}
-
-                {/* Event & Level filters */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <div className="mb-1.5" style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.eventsLabel')}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {(['item.created', 'notice.created'] as const).map((evKey) => {
-                        const checked = outboundDraft.events.includes(evKey)
-                        return (
-                          <label
-                            key={evKey}
-                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1"
-                            style={{
-                              borderColor: checked
-                                ? 'var(--askify-accent)'
-                                : 'var(--askify-border)',
-                              background: checked
-                                ? 'var(--askify-accent-soft)'
-                                : 'var(--askify-raised)',
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                const next = e.target.checked
-                                  ? [...outboundDraft.events, evKey]
-                                  : outboundDraft.events.filter((x) => x !== evKey)
-                                setOutboundDraft({ ...outboundDraft, events: next })
-                              }}
-                              className="h-3.5 w-3.5 rounded accent-[var(--askify-accent)]"
-                            />
-                            <span>{t(`notificationHub.events.${evKey}`)}</span>
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5" style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.levelsLabel')}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {ALL_NOTICE_LEVELS.map((lv) => {
-                        const checked = outboundDraft.levels.includes(lv)
-                        return (
-                          <button
-                            key={lv}
-                            type="button"
-                            onClick={() => {
-                              const next = checked
-                                ? outboundDraft.levels.filter((x) => x !== lv)
-                                : [...outboundDraft.levels, lv]
-                              setOutboundDraft({ ...outboundDraft, levels: next })
-                            }}
-                            className="rounded-md border px-2 py-1 text-[11px] transition-colors"
-                            style={{
-                              borderColor: checked
-                                ? 'var(--askify-accent)'
-                                : 'var(--askify-border)',
-                              background: checked
-                                ? 'var(--askify-accent-soft)'
-                                : 'var(--askify-raised)',
-                              color: checked ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                            }}
-                          >
-                            {lv}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <label className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--askify-muted)' }}>
-                    {t('notificationHub.projectsLabel')}
-                  </span>
-                  <input
-                    type="text"
-                    value={outboundDraft.projectsText}
-                    onChange={(e) =>
-                      setOutboundDraft({ ...outboundDraft, projectsText: e.target.value })
-                    }
-                    placeholder={t('notificationHub.projectsPlaceholder')}
-                    className="h-8 rounded-md border px-2.5 text-xs outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-raised)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </label>
-
-                <label className="flex cursor-pointer items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    checked={outboundDraft.enabled}
-                    onChange={(e) =>
-                      setOutboundDraft({ ...outboundDraft, enabled: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded accent-[var(--askify-accent)]"
-                  />
-                  <span>{t('notificationHub.enableChannelLabel')}</span>
-                </label>
-              </div>
-
-              {/* Sticky footer */}
-              <div
-                className="flex shrink-0 flex-col gap-2 border-t px-4 py-3"
-                style={{
-                  borderColor: 'var(--askify-border)',
-                  background: 'var(--askify-raised)',
-                }}
-              >
-                {outboundTestResult && (
-                  <div
-                    className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
-                    style={{
-                      borderColor: outboundTestResult.ok
-                        ? 'var(--askify-positive)'
-                        : 'var(--askify-negative)',
-                      background: outboundTestResult.ok
-                        ? 'var(--askify-positive-bg)'
-                        : 'var(--askify-negative-bg)',
-                      color: outboundTestResult.ok
-                        ? 'var(--askify-positive)'
-                        : 'var(--askify-negative)',
-                    }}
-                  >
-                    {outboundTestResult.ok ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <XCircle className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span className="min-w-0 flex-1 break-words">
-                      {outboundTestResult.ok
-                        ? t('notificationHub.testSuccess', { ms: outboundTestResult.latency_ms })
-                        : t('notificationHub.testFailed', { error: outboundTestResult.error })}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={outboundTesting || outboundSaving}
-                    onClick={() => void handleTestOutbound()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-40"
-                    style={{
-                      borderColor: 'var(--askify-border)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>
-                      {outboundTesting
-                        ? t('notificationHub.testingBtn')
-                        : t('notificationHub.testSendBtn')}
-                    </span>
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={outboundSaving || outboundTesting}
-                      onClick={() => setOutboundDraft(null)}
-                      className="h-8 rounded-md border px-3 text-xs transition-opacity hover:opacity-85 disabled:opacity-40"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-muted)',
-                      }}
-                    >
-                      {t('common.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={outboundSaving || outboundTesting}
-                      onClick={() => void handleSaveOutbound()}
-                      className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
-                      style={{
-                        background: 'var(--askify-accent)',
-                        color: 'var(--askify-accent-fg)',
-                      }}
-                    >
-                      {outboundSaving ? t('common.saving') : t('common.save')}
-                    </button>
-                  </div>
-                </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setOutboundFullscreen((v) => !v)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80"
+                  style={{ color: 'var(--askify-muted)' }}
+                  title={
+                    outboundFullscreen
+                      ? t('notificationHub.exitFullscreen')
+                      : t('notificationHub.fullscreen')
+                  }
+                >
+                  {outboundFullscreen ? (
+                    <Minimize2 className="h-4 w-4" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={outboundSaving || outboundTesting}
+                  onClick={() => setOutboundDraft(null)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80 disabled:opacity-40"
+                  style={{ color: 'var(--askify-muted)' }}
+                  aria-label={t('common.close')}
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             </div>
-          </div>,
-          document.body,
-        )}
 
-      {/* Inbound Webhook Token Portal Modal */}
-      {inboundDraft &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              inboundDraft.id
-                ? t('notificationHub.editInboundTitle')
-                : t('notificationHub.createInboundTitle')
-            }
-            className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-[1px] ${
-              inboundFullscreen ? 'p-0' : 'p-4'
-            }`}
-          >
-            <div
-              className={`flex flex-col overflow-hidden border shadow-2xl ${
-                inboundFullscreen
-                  ? 'h-full w-full rounded-none'
-                  : 'max-h-[84vh] w-full max-w-lg rounded-2xl'
-              }`}
-              style={{
-                background: 'var(--askify-surface)',
-                borderColor: 'var(--askify-border)',
-                color: 'var(--askify-text)',
-              }}
-            >
-              <div
-                className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
-                style={{
-                  borderColor: 'var(--askify-border)',
-                  background: 'var(--askify-raised)',
-                }}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <KeyRound
-                    className="h-4 w-4 shrink-0"
-                    style={{ color: 'var(--askify-accent)' }}
-                  />
-                  <h3 className="truncate text-sm font-semibold">
-                    {inboundDraft.id
-                      ? t('notificationHub.editInboundTitle')
-                      : t('notificationHub.createInboundTitle')}
-                  </h3>
+            {/* Scrollable form body */}
+            <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4 text-xs">
+              {outboundError && (
+                <div
+                  className="rounded-lg border px-3 py-2 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-negative)',
+                    background: 'var(--askify-negative-bg)',
+                    color: 'var(--askify-negative)',
+                  }}
+                >
+                  {outboundError}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setInboundFullscreen((v) => !v)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80"
-                    style={{ color: 'var(--askify-muted)' }}
-                    title={
-                      inboundFullscreen
-                        ? t('notificationHub.exitFullscreen')
-                        : t('notificationHub.fullscreen')
-                    }
-                  >
-                    {inboundFullscreen ? (
-                      <Minimize2 className="h-4 w-4" />
-                    ) : (
-                      <Maximize2 className="h-4 w-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={inboundSaving}
-                    onClick={() => setInboundDraft(null)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80 disabled:opacity-40"
-                    style={{ color: 'var(--askify-muted)' }}
-                    aria-label={t('common.close')}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              )}
 
-              <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4 text-xs">
-                {inboundError && (
-                  <div
-                    className="rounded-lg border px-3 py-2 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-negative)',
-                      background: 'var(--askify-negative-bg)',
-                      color: 'var(--askify-negative)',
-                    }}
-                  >
-                    {inboundError}
-                  </div>
-                )}
-
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1">
                   <span style={{ color: 'var(--askify-muted)' }}>
-                    {t('notificationHub.inboundNameLabel')}
+                    {t('notificationHub.channelNameLabel')}
                   </span>
                   <input
                     type="text"
-                    value={inboundDraft.name}
-                    onChange={(e) => setInboundDraft({ ...inboundDraft, name: e.target.value })}
-                    placeholder={t('notificationHub.inboundNamePlaceholder')}
+                    value={outboundDraft.name}
+                    onChange={(e) => setOutboundDraft({ ...outboundDraft, name: e.target.value })}
+                    placeholder={t('notificationHub.channelNamePlaceholder')}
                     className="h-8 rounded-md border px-2.5 text-xs outline-none"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -1411,14 +1022,14 @@ export function NotificationHubSection({ scopeBadge }: NotificationHubSectionPro
 
                 <label className="flex flex-col gap-1">
                   <span style={{ color: 'var(--askify-muted)' }}>
-                    {t('notificationHub.inboundFormatLabel')}
+                    {t('notificationHub.channelTypeLabel')}
                   </span>
                   <select
-                    value={inboundDraft.defaultFormat}
+                    value={outboundDraft.type}
                     onChange={(e) =>
-                      setInboundDraft({
-                        ...inboundDraft,
-                        defaultFormat: e.target.value as InboundWebhookFormat,
+                      setOutboundDraft({
+                        ...outboundDraft,
+                        type: e.target.value as OutboundChannelType,
                       })
                     }
                     className="h-8 rounded-md border px-2 text-xs outline-none"
@@ -1428,106 +1039,496 @@ export function NotificationHubSection({ scopeBadge }: NotificationHubSectionPro
                       color: 'var(--askify-text)',
                     }}
                   >
-                    {INBOUND_FORMATS.map((fmt) => (
-                      <option key={fmt} value={fmt}>
-                        {t(`notificationHub.formats.${fmt}`)}
-                      </option>
-                    ))}
+                    <option value="dingtalk">{t('notificationHub.channelTypes.dingtalk')}</option>
+                    <option value="webhook">{t('notificationHub.channelTypes.webhook')}</option>
+                    <option value="ntfy">{t('notificationHub.channelTypes.ntfy')}</option>
                   </select>
-                </label>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1">
-                    <span style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.inboundSourceLabel')}
-                    </span>
-                    <input
-                      type="text"
-                      value={inboundDraft.defaultSource}
-                      onChange={(e) =>
-                        setInboundDraft({ ...inboundDraft, defaultSource: e.target.value })
-                      }
-                      placeholder={t('notificationHub.inboundSourcePlaceholder')}
-                      className="h-8 rounded-md border px-2.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-raised)',
-                        color: 'var(--askify-text)',
-                      }}
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-1">
-                    <span style={{ color: 'var(--askify-muted)' }}>
-                      {t('notificationHub.inboundProjectLabel')}
-                    </span>
-                    <input
-                      type="text"
-                      value={inboundDraft.defaultProject}
-                      onChange={(e) =>
-                        setInboundDraft({ ...inboundDraft, defaultProject: e.target.value })
-                      }
-                      placeholder={t('notificationHub.inboundProjectPlaceholder')}
-                      className="h-8 rounded-md border px-2.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-raised)',
-                        color: 'var(--askify-text)',
-                      }}
-                    />
-                  </label>
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    checked={inboundDraft.enabled}
-                    onChange={(e) =>
-                      setInboundDraft({ ...inboundDraft, enabled: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded accent-[var(--askify-accent)]"
-                  />
-                  <span>{t('notificationHub.enableTokenLabel')}</span>
                 </label>
               </div>
 
-              <div
-                className="flex shrink-0 items-center justify-end gap-2 border-t px-4 py-3"
-                style={{
-                  borderColor: 'var(--askify-border)',
-                  background: 'var(--askify-raised)',
-                }}
-              >
+              <label className="flex flex-col gap-1">
+                <span style={{ color: 'var(--askify-muted)' }}>
+                  {t('notificationHub.channelUrlLabel')}
+                </span>
+                <input
+                  type="url"
+                  value={outboundDraft.url}
+                  onChange={(e) => setOutboundDraft({ ...outboundDraft, url: e.target.value })}
+                  placeholder={t(`notificationHub.urlPlaceholder.${outboundDraft.type}`)}
+                  className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span style={{ color: 'var(--askify-muted)' }}>
+                  {t(`notificationHub.secretLabel.${outboundDraft.type}`)}
+                </span>
+                <input
+                  type="password"
+                  value={outboundDraft.secret}
+                  onChange={(e) => setOutboundDraft({ ...outboundDraft, secret: e.target.value })}
+                  placeholder={
+                    outboundDraft.hasSecret
+                      ? t('notificationHub.secretKeepHint')
+                      : t(`notificationHub.secretPlaceholder.${outboundDraft.type}`)
+                  }
+                  className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </label>
+
+              {outboundDraft.type === 'webhook' && (
+                <label className="flex flex-col gap-1">
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('notificationHub.headersLabel')}
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={outboundDraft.headersText}
+                    onChange={(e) =>
+                      setOutboundDraft({ ...outboundDraft, headersText: e.target.value })
+                    }
+                    placeholder={t('notificationHub.headersPlaceholder')}
+                    className="font-mono-tabular rounded-md border p-2 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+              )}
+
+              {/* Event & Level filters */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1.5" style={{ color: 'var(--askify-muted)' }}>
+                    {t('notificationHub.eventsLabel')}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(['item.created', 'notice.created'] as const).map((evKey) => {
+                      const checked = outboundDraft.events.includes(evKey)
+                      return (
+                        <label
+                          key={evKey}
+                          className="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1"
+                          style={{
+                            borderColor: checked ? 'var(--askify-accent)' : 'var(--askify-border)',
+                            background: checked
+                              ? 'var(--askify-accent-soft)'
+                              : 'var(--askify-raised)',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...outboundDraft.events, evKey]
+                                : outboundDraft.events.filter((x) => x !== evKey)
+                              setOutboundDraft({ ...outboundDraft, events: next })
+                            }}
+                            className="h-3.5 w-3.5 rounded accent-[var(--askify-accent)]"
+                          />
+                          <span>{t(`notificationHub.events.${evKey}`)}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5" style={{ color: 'var(--askify-muted)' }}>
+                    {t('notificationHub.levelsLabel')}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ALL_NOTICE_LEVELS.map((lv) => {
+                      const checked = outboundDraft.levels.includes(lv)
+                      return (
+                        <button
+                          key={lv}
+                          type="button"
+                          onClick={() => {
+                            const next = checked
+                              ? outboundDraft.levels.filter((x) => x !== lv)
+                              : [...outboundDraft.levels, lv]
+                            setOutboundDraft({ ...outboundDraft, levels: next })
+                          }}
+                          className="rounded-md border px-2 py-1 text-[11px] transition-colors"
+                          style={{
+                            borderColor: checked ? 'var(--askify-accent)' : 'var(--askify-border)',
+                            background: checked
+                              ? 'var(--askify-accent-soft)'
+                              : 'var(--askify-raised)',
+                            color: checked ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                          }}
+                        >
+                          {lv}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-1">
+                <span style={{ color: 'var(--askify-muted)' }}>
+                  {t('notificationHub.projectsLabel')}
+                </span>
+                <input
+                  type="text"
+                  value={outboundDraft.projectsText}
+                  onChange={(e) =>
+                    setOutboundDraft({ ...outboundDraft, projectsText: e.target.value })
+                  }
+                  placeholder={t('notificationHub.projectsPlaceholder')}
+                  className="h-8 rounded-md border px-2.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  checked={outboundDraft.enabled}
+                  onChange={(e) =>
+                    setOutboundDraft({ ...outboundDraft, enabled: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded accent-[var(--askify-accent)]"
+                />
+                <span>{t('notificationHub.enableChannelLabel')}</span>
+              </label>
+            </div>
+
+            {/* Sticky footer */}
+            <div
+              className="flex shrink-0 flex-col gap-2 border-t px-4 py-3"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+              }}
+            >
+              {outboundTestResult && (
+                <div
+                  className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                  style={{
+                    borderColor: outboundTestResult.ok
+                      ? 'var(--askify-positive)'
+                      : 'var(--askify-negative)',
+                    background: outboundTestResult.ok
+                      ? 'var(--askify-positive-bg)'
+                      : 'var(--askify-negative-bg)',
+                    color: outboundTestResult.ok
+                      ? 'var(--askify-positive)'
+                      : 'var(--askify-negative)',
+                  }}
+                >
+                  {outboundTestResult.ok ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <XCircle className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="min-w-0 flex-1 break-words">
+                    {outboundTestResult.ok
+                      ? t('notificationHub.testSuccess', { ms: outboundTestResult.latency_ms })
+                      : t('notificationHub.testFailed', { error: outboundTestResult.error })}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={outboundTesting || outboundSaving}
+                  onClick={() => void handleTestOutbound()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-40"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>
+                    {outboundTesting
+                      ? t('notificationHub.testingBtn')
+                      : t('notificationHub.testSendBtn')}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={outboundSaving || outboundTesting}
+                    onClick={() => setOutboundDraft(null)}
+                    className="h-8 rounded-md border px-3 text-xs transition-opacity hover:opacity-85 disabled:opacity-40"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-surface)',
+                      color: 'var(--askify-muted)',
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={outboundSaving || outboundTesting}
+                    onClick={() => void handleSaveOutbound()}
+                    className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
+                    style={{
+                      background: 'var(--askify-accent)',
+                      color: 'var(--askify-accent-fg)',
+                    }}
+                  >
+                    {outboundSaving ? t('common.saving') : t('common.save')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </ModalShell>
+
+      {/* Inbound Webhook Token Portal Modal */}
+      <ModalShell
+        open={Boolean(inboundDraft)}
+        onClose={() => {
+          if (!inboundSaving) {
+            setInboundDraft(null)
+          }
+        }}
+        portal
+        zIndexClass="z-[70]"
+        closeOnBackdrop={false}
+        ariaLabel={
+          inboundDraft?.id
+            ? t('notificationHub.editInboundTitle')
+            : t('notificationHub.createInboundTitle')
+        }
+        backdropClassName={`flex items-center justify-center backdrop-blur-[1px] ${
+          inboundFullscreen ? 'p-0' : 'p-4'
+        }`}
+        backdropStyle={{ background: 'rgba(0, 0, 0, 0.5)' }}
+        panelClassName={`flex flex-col overflow-hidden border shadow-2xl ${
+          inboundFullscreen
+            ? 'h-full w-full rounded-none'
+            : 'max-h-[84vh] w-full max-w-lg rounded-2xl'
+        }`}
+        panelStyle={{
+          background: 'var(--askify-surface)',
+          borderColor: 'var(--askify-border)',
+          color: 'var(--askify-text)',
+        }}
+      >
+        {inboundDraft && (
+          <>
+            <div
+              className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <KeyRound className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
+                <h3 className="truncate text-sm font-semibold">
+                  {inboundDraft.id
+                    ? t('notificationHub.editInboundTitle')
+                    : t('notificationHub.createInboundTitle')}
+                </h3>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setInboundFullscreen((v) => !v)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80"
+                  style={{ color: 'var(--askify-muted)' }}
+                  title={
+                    inboundFullscreen
+                      ? t('notificationHub.exitFullscreen')
+                      : t('notificationHub.fullscreen')
+                  }
+                >
+                  {inboundFullscreen ? (
+                    <Minimize2 className="h-4 w-4" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" />
+                  )}
+                </button>
                 <button
                   type="button"
                   disabled={inboundSaving}
                   onClick={() => setInboundDraft(null)}
-                  className="h-8 rounded-md border px-3 text-xs transition-opacity hover:opacity-85 disabled:opacity-40"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-muted)',
-                  }}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-opacity hover:opacity-80 disabled:opacity-40"
+                  style={{ color: 'var(--askify-muted)' }}
+                  aria-label={t('common.close')}
                 >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  disabled={inboundSaving}
-                  onClick={() => void handleSaveInbound()}
-                  className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
-                  style={{
-                    background: 'var(--askify-accent)',
-                    color: 'var(--askify-accent-fg)',
-                  }}
-                >
-                  {inboundSaving ? t('common.saving') : t('common.save')}
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
-          </div>,
-          document.body,
+
+            <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4 text-xs">
+              {inboundError && (
+                <div
+                  className="rounded-lg border px-3 py-2 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-negative)',
+                    background: 'var(--askify-negative-bg)',
+                    color: 'var(--askify-negative)',
+                  }}
+                >
+                  {inboundError}
+                </div>
+              )}
+
+              <label className="flex flex-col gap-1">
+                <span style={{ color: 'var(--askify-muted)' }}>
+                  {t('notificationHub.inboundNameLabel')}
+                </span>
+                <input
+                  type="text"
+                  value={inboundDraft.name}
+                  onChange={(e) => setInboundDraft({ ...inboundDraft, name: e.target.value })}
+                  placeholder={t('notificationHub.inboundNamePlaceholder')}
+                  className="h-8 rounded-md border px-2.5 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span style={{ color: 'var(--askify-muted)' }}>
+                  {t('notificationHub.inboundFormatLabel')}
+                </span>
+                <select
+                  value={inboundDraft.defaultFormat}
+                  onChange={(e) =>
+                    setInboundDraft({
+                      ...inboundDraft,
+                      defaultFormat: e.target.value as InboundWebhookFormat,
+                    })
+                  }
+                  className="h-8 rounded-md border px-2 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  {INBOUND_FORMATS.map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      {t(`notificationHub.formats.${fmt}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1">
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('notificationHub.inboundSourceLabel')}
+                  </span>
+                  <input
+                    type="text"
+                    value={inboundDraft.defaultSource}
+                    onChange={(e) =>
+                      setInboundDraft({ ...inboundDraft, defaultSource: e.target.value })
+                    }
+                    placeholder={t('notificationHub.inboundSourcePlaceholder')}
+                    className="h-8 rounded-md border px-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('notificationHub.inboundProjectLabel')}
+                  </span>
+                  <input
+                    type="text"
+                    value={inboundDraft.defaultProject}
+                    onChange={(e) =>
+                      setInboundDraft({ ...inboundDraft, defaultProject: e.target.value })
+                    }
+                    placeholder={t('notificationHub.inboundProjectPlaceholder')}
+                    className="h-8 rounded-md border px-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  checked={inboundDraft.enabled}
+                  onChange={(e) => setInboundDraft({ ...inboundDraft, enabled: e.target.checked })}
+                  className="h-4 w-4 rounded accent-[var(--askify-accent)]"
+                />
+                <span>{t('notificationHub.enableTokenLabel')}</span>
+              </label>
+            </div>
+
+            <div
+              className="flex shrink-0 items-center justify-end gap-2 border-t px-4 py-3"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+              }}
+            >
+              <button
+                type="button"
+                disabled={inboundSaving}
+                onClick={() => setInboundDraft(null)}
+                className="h-8 rounded-md border px-3 text-xs transition-opacity hover:opacity-85 disabled:opacity-40"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
+                }}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={inboundSaving}
+                onClick={() => void handleSaveInbound()}
+                className="h-8 rounded-md px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                {inboundSaving ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
+          </>
         )}
+      </ModalShell>
     </section>
   )
 }

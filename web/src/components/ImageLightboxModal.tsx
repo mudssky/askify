@@ -623,6 +623,7 @@ export function ImageLightboxModal({
       role="dialog"
       aria-modal="true"
       aria-label={t('lightbox.dialogAria', { label: currentLabel })}
+      data-motion-surface="modal-fullscreen"
       className="fixed inset-0 z-50 flex flex-col select-none"
       style={{
         background: 'rgba(10, 12, 16, 0.82)',

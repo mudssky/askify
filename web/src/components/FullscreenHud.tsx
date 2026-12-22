@@ -33,6 +33,7 @@ import {
   snapHudDock,
   stepFullscreenIndex,
 } from '../lib/fullscreenHud'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 export interface FullscreenHudProps {
   title: string
@@ -102,6 +103,7 @@ export function FullscreenHud({
   const [prefs, setPrefs] = useState(() => loadFullscreenHudPrefs())
   const [expanded, setExpanded] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuPresence = useAnimatedPresence(menuOpen && Boolean(items), MOTION_EXIT_FAST_MS)
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null)
 
   const hudRef = useRef<HTMLDivElement | null>(null)
@@ -432,9 +434,12 @@ export function FullscreenHud({
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
 
-                {menuOpen && items && (
+                {menuPresence.mounted && items && (
                   <div
                     role="menu"
+                    data-motion-surface="popover-panel"
+                    data-motion-state={menuPresence.state}
+                    data-popover-origin={topDock ? 'top-left' : 'bottom-left'}
                     className={`absolute left-0 z-[70] max-h-[55vh] w-72 max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl border p-1.5 shadow-xl ${
                       topDock ? 'top-full mt-2' : 'bottom-full mb-2'
                     }`}

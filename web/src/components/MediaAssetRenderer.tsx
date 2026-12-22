@@ -388,6 +388,7 @@ export function MediaAssetRenderer({
       <div
         ref={fullscreenContainerRef}
         data-askify-fullscreen-dialog="true"
+        data-motion-surface="modal-fullscreen"
         role="dialog"
         aria-modal="true"
         aria-label={activeSlide?.label ?? label}

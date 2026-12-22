@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { formatCompactCount } from '../lib/formatCount'
 import { formatNoticeAbsoluteTime, formatNoticeRelativeTime, noticeTimestamp } from '../lib/notices'
 import type { Notice, NoticeLevel } from '../lib/types'
+import { MOTION_EXIT_FAST_MS, useAnimatedPresence } from './ui'
 
 export interface NoticeCenterDrawerProps {
   open: boolean
@@ -80,6 +81,7 @@ export function NoticeCenterDrawer({
   const { t, i18n } = useTranslation()
   const [filterMode, setFilterMode] = useState<'all' | 'unread'>('all')
   const panelRef = useRef<HTMLDivElement | null>(null)
+  const { mounted, state: motionState } = useAnimatedPresence(open, MOTION_EXIT_FAST_MS)
 
   useEffect(() => {
     if (!open) return
@@ -112,7 +114,7 @@ export function NoticeCenterDrawer({
     return notices
   }, [notices, filterMode])
 
-  if (!open) return null
+  if (!mounted) return null
 
   const unreadFmt = formatCompactCount(unreadCount)
 
@@ -121,6 +123,9 @@ export function NoticeCenterDrawer({
       ref={panelRef}
       role="dialog"
       aria-label={t('noticeCenter.title')}
+      data-motion-surface="popover-panel"
+      data-motion-state={motionState}
+      data-popover-origin="top-right"
       className="fixed right-3 top-12 z-[65] flex max-h-[min(78vh,620px)] w-[min(92vw,410px)] flex-col overflow-hidden rounded-xl border shadow-2xl"
       style={{
         background: 'var(--askify-surface)',
