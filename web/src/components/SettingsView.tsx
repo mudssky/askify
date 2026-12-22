@@ -2295,6 +2295,9 @@ export function SettingsView({
                 {/* Windows 系统通知接管（仅 Windows 桌面端渲染，本机隐私优先） */}
                 <WindowsNotifyBridgeSection
                   platform={desktopStatus.platform}
+                  dndActive={desktopStatus.dnd_active}
+                  dndUntil={desktopStatus.dnd_until}
+                  onDisableDND={() => void handleSetDesktopDND(false)}
                   scopeBadge={renderScopeBadge('local')}
                 />
 

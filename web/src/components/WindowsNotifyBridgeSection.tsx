@@ -33,6 +33,9 @@ import type {
 
 interface WindowsNotifyBridgeSectionProps {
   platform?: string
+  dndActive?: boolean
+  dndUntil?: string
+  onDisableDND?: () => void
   scopeBadge?: React.ReactNode
 }
 
@@ -57,6 +60,9 @@ function joinTagList(list?: string[]): string {
 
 export function WindowsNotifyBridgeSection({
   platform,
+  dndActive = false,
+  dndUntil,
+  onDisableDND,
   scopeBadge,
 }: WindowsNotifyBridgeSectionProps) {
   const { t, i18n } = useTranslation()
@@ -340,6 +346,51 @@ export function WindowsNotifyBridgeSection({
       <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
         {t('winNotifyBridge.desc')}
       </p>
+
+      {/* Local DND active banner */}
+      {dndActive && (
+        <div
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+          style={{
+            borderColor: 'var(--askify-warning)',
+            background: 'var(--askify-warning-bg)',
+            color: 'var(--askify-text)',
+          }}
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <ShieldAlert
+              className="mt-0.5 h-4 w-4 shrink-0"
+              style={{ color: 'var(--askify-warning)' }}
+            />
+            <div className="min-w-0">
+              <div className="font-semibold" style={{ color: 'var(--askify-warning)' }}>
+                {t('winNotifyBridge.dndActiveTitle')}
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--askify-muted)' }}>
+                {dndUntil
+                  ? t('winNotifyBridge.dndActiveUntilDesc', {
+                      until: formatNoticeAbsoluteTime(dndUntil, i18n.language),
+                    })
+                  : t('winNotifyBridge.dndActiveDesc')}
+              </div>
+            </div>
+          </div>
+          {onDisableDND && (
+            <button
+              type="button"
+              onClick={onDisableDND}
+              className="inline-flex h-7 shrink-0 items-center rounded-md border px-2.5 text-xs font-medium transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--askify-warning)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-warning)',
+              }}
+            >
+              {t('winNotifyBridge.disableDndBtn')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Privacy guardrail banner */}
       <div

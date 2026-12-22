@@ -268,6 +268,10 @@ func TestWindowsNotifyBridgeLifecyclePrivacyAndGatewayAPI(t *testing.T) {
 	}
 
 	// 5. 即便总开关关闭且本机开启勿扰，手动模拟测试仍应以 Force=true 触发本地浮窗预览且不外传中心服
+	// 先排空前面第 3 步经远端回传的异步通知事件
+	for len(popupsCh) > 0 {
+		<-popupsCh
+	}
 	if err := ctrl.SetDND(true, time.Hour); err != nil {
 		t.Fatalf("SetDND: %v", err)
 	}
