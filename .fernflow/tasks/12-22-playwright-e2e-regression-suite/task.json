@@ -1,0 +1,36 @@
+{
+  "id": "playwright-e2e-regression-suite",
+  "name": "playwright-e2e-regression-suite",
+  "title": "浏览器端到端（Playwright E2E）核心流程回归与自动截图统一",
+  "description": "对照 /project-standards 引入 Playwright 覆盖全屏居中 HUD、公开分享页 /s/{code} 隔离与投票、画框批注等真实浏览器交互，并统一自动高清截图生成（附评估 Go 官方 MCP SDK 与终端二维码）",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "web/package.json",
+    "scripts/capture-screenshots.sh",
+    ".github/workflows/ci.yml"
+  ],
+  "notes": "对照 /project-standards 补齐真实浏览器 E2E 回归护栏，并替代手写 CDP 截图脚本",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-5-frontend-arch-and-e2e"
+    }
+  }
+}

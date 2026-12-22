@@ -1,0 +1,38 @@
+{
+  "id": "frontend-router-query-and-artifact-paths",
+  "name": "frontend-router-query-and-artifact-paths",
+  "title": "前端路由与数据层升级：TanStack Router、TanStack Query 与产物目录路径层级",
+  "description": "在 v0.4 首发稳定后渐进引入 TanStack Router（类型安全嵌套路径与搜索参数）与 TanStack Query（对接 SSE 精准失效），落地产物虚拟目录路径层级与独立投票明细/任务决策树子页面，并向后兼容老深链",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "web/package.json",
+    "web/src/App.tsx",
+    "web/src/lib/navigation.ts",
+    "web/src/components/ArtifactLibraryView.tsx",
+    "web/src/components/WorkspaceView.tsx"
+  ],
+  "notes": "对照 /project-standards 选型结论沉淀于 v0.5：避免在 v0.4 发版前大规模重构引入回归，同时为后续多层级视图与 v1.0 用户模式权限路由打底",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-5-frontend-arch-and-e2e"
+    }
+  }
+}
