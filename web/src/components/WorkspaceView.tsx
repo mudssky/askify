@@ -14,6 +14,7 @@ import {
   Layers,
   List,
   Map as MapIcon,
+  PlugZap,
   Plus,
   RefreshCw,
   Search,
@@ -81,8 +82,10 @@ import {
   type PartitionViewState,
   parseCustomLabelList,
   partitionWorkspaces,
+  resolveEffectivePartition,
   resolvePartitionWorkspaceId,
   resolveTimeRangeBounds,
+  resolveVisiblePartitions,
   type SpecFilterTab,
   savePersistedWorkspaceFilters,
   saveTaskBoardPrefs,
@@ -131,6 +134,7 @@ interface WorkspaceViewProps {
   onRouteChange?: (info: { wsId: string; wsName: string; subTab: ObserverSubTab }) => void
   onJumpToItem?: (itemId: string) => void
   onJumpToArtifact?: (artifactId: string) => void
+  onOpenTaskSourcesSettings?: () => void
 }
 
 /**
@@ -154,6 +158,7 @@ export function WorkspaceView({
   onRouteChange,
   onJumpToItem,
   onJumpToArtifact,
+  onOpenTaskSourcesSettings,
 }: WorkspaceViewProps) {
   const { t, i18n } = useTranslation()
   const initialPersisted = useMemo(() => loadPersistedWorkspaceFilters(), [])
@@ -190,21 +195,12 @@ export function WorkspaceView({
     }
   })
 
-  // builtin 分区允许 0 个项目时仍停留在内（便于直接点「新建内置项目」）；其余分区无数据时安全回退
-  const effectivePartition: WorkspacePartition =
-    activePartition === 'builtin'
-      ? 'builtin'
-      : activePartition === 'external'
-        ? externalWorkspaces.length > 0
-          ? 'external'
-          : localWorkspaces.length > 0
-            ? 'local'
-            : 'builtin'
-        : localWorkspaces.length > 0
-          ? 'local'
-          : externalWorkspaces.length > 0
-            ? 'external'
-            : 'builtin'
+  const visiblePartitions = useMemo(() => resolveVisiblePartitions(workspaces), [workspaces])
+  // builtin 分区恒可用；local / external 仅在配置且有可见工作区时生效，否则自动安全回退到 builtin
+  const effectivePartition: WorkspacePartition = resolveEffectivePartition(
+    activePartition,
+    workspaces,
+  )
 
   const currentPartitionState = partitionStates[effectivePartition]
   const partitionWorkspacesList =
@@ -255,17 +251,32 @@ export function WorkspaceView({
           : externalWorkspaceId === EXTERNAL_WORKSPACES_ID ||
               externalWorkspaces.some((w) => w.id === externalWorkspaceId)
             ? 'external'
-            : 'local'
+            : externalWorkspaceId === LOCAL_WORKSPACES_ID ||
+                localWorkspaces.some((w) => w.id === externalWorkspaceId)
+              ? 'local'
+              : 'builtin'
       setActivePartition(targetPartition)
       setPartitionStates((prev) => ({
         ...prev,
         [targetPartition]: {
           ...prev[targetPartition],
-          selectedWorkspaceId: externalWorkspaceId,
+          selectedWorkspaceId:
+            targetPartition === 'builtin' &&
+            externalWorkspaceId !== BUILTIN_WORKSPACES_ID &&
+            !builtinWorkspaces.some((w) => w.id === externalWorkspaceId)
+              ? prev.builtin.selectedWorkspaceId
+              : externalWorkspaceId,
         },
       }))
     }
-  }, [externalNavSeq, externalWorkspaceId, externalSubTab, builtinWorkspaces, externalWorkspaces])
+  }, [
+    externalNavSeq,
+    externalWorkspaceId,
+    externalSubTab,
+    builtinWorkspaces,
+    localWorkspaces,
+    externalWorkspaces,
+  ])
 
   // 向上层 App 回报当前实际激活的工作区与子页签，供顶栏面包屑、历史栈与复制 Web 链接保持同步
   useEffect(() => {
@@ -1423,44 +1434,6 @@ export function WorkspaceView({
     return items
   }, [partitionWorkspacesList, effectivePartition, workspaceTotals, t])
 
-  if (workspaces.length === 0) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <Layers className="h-8 w-8" style={{ color: 'var(--askify-accent)' }} />
-        <div className="text-sm font-semibold">{t('workspaceView.emptyAll.title')}</div>
-        <p className="max-w-md text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
-          {t('workspaceView.emptyAll.descPrefix')}{' '}
-          <code className="font-mono-tabular">askify workspace sync</code>{' '}
-          {t('workspaceView.emptyAll.descSuffix')}
-        </p>
-        <button
-          type="button"
-          onClick={() => setBuiltinModalMode('workspace')}
-          className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-          style={{ background: 'var(--askify-accent)' }}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>{t('workspaceView.emptyAll.createBtn')}</span>
-        </button>
-        <BuiltinCreateModal
-          mode={builtinModalMode}
-          builtinWorkspaces={builtinWorkspaces}
-          defaultWorkspaceId={selectedWsId}
-          roadmaps={overview?.roadmaps ?? []}
-          onClose={() => setBuiltinModalMode(null)}
-          onCreated={({ workspaceId }) => {
-            setActivePartition('builtin')
-            setPartitionStates((prev) => ({
-              ...prev,
-              builtin: { ...prev.builtin, selectedWorkspaceId: workspaceId },
-            }))
-            void onRefreshWorkspaces()
-          }}
-        />
-      </div>
-    )
-  }
-
   const wsSummary = inAggregateMode
     ? overview?.workspace
     : (overview?.workspace ??
@@ -1726,51 +1699,76 @@ export function WorkspaceView({
         style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div
-            className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-xs"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          >
-            {(
-              [
-                ['local', t('workspaceView.partitions.local'), FolderGit2, localWorkspaces.length],
+          {visiblePartitions.length > 1 ? (
+            <div
+              role="tablist"
+              aria-label={t('workspaceView.partitions.ariaSwitcher')}
+              className="inline-flex shrink-0 items-center rounded-md border p-0.5 text-xs"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+            >
+              {(
                 [
-                  'builtin',
-                  t('workspaceView.partitions.builtin'),
-                  Layers,
-                  builtinWorkspaces.length,
-                ],
-                ...(externalWorkspaces.length > 0
-                  ? ([
-                      [
-                        'external',
-                        t('workspaceView.partitions.external'),
-                        Globe,
-                        externalWorkspaces.length,
-                      ],
-                    ] as const)
-                  : []),
-              ] as const
-            ).map(([key, label, Icon, count]) => {
-              const active = effectivePartition === key
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setActivePartition(key)}
-                  className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
-                  style={{
-                    background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                    color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                    fontWeight: active ? 600 : 400,
-                  }}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{label}</span>
-                  <span className="font-mono-tabular text-[0.75rem] opacity-80">{count}</span>
-                </button>
-              )
-            })}
-          </div>
+                  [
+                    'builtin',
+                    t('workspaceView.partitions.builtin'),
+                    Layers,
+                    builtinWorkspaces.length,
+                  ],
+                  ...(visiblePartitions.includes('local')
+                    ? ([
+                        [
+                          'local',
+                          t('workspaceView.partitions.local'),
+                          FolderGit2,
+                          localWorkspaces.length,
+                        ],
+                      ] as const)
+                    : []),
+                  ...(visiblePartitions.includes('external')
+                    ? ([
+                        [
+                          'external',
+                          t('workspaceView.partitions.external'),
+                          Globe,
+                          externalWorkspaces.length,
+                        ],
+                      ] as const)
+                    : []),
+                ] as const
+              ).map(([key, label, Icon, count]) => {
+                const active = effectivePartition === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActivePartition(key)}
+                    className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs transition-colors"
+                    style={{
+                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                    <span className="font-mono-tabular text-[0.75rem] opacity-80">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            partitionWorkspacesList.length === 0 && (
+              <span
+                className="inline-flex items-center gap-1.5 px-1 text-xs font-semibold"
+                style={{ color: 'var(--askify-text)' }}
+              >
+                <Layers className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+                <span>{t('workspaceView.partitions.builtin')}</span>
+              </span>
+            )
+          )}
 
           {partitionWorkspacesList.length > 0 && (
             <SearchableSelect
@@ -2410,6 +2408,22 @@ export function WorkspaceView({
               )
             })()
           )}
+          {onOpenTaskSourcesSettings && (
+            <button
+              type="button"
+              onClick={onOpenTaskSourcesSettings}
+              title={t('workspaceView.actions.manageSourcesTitle')}
+              className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors hover:opacity-85"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
+              }}
+            >
+              <PlugZap className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">{t('workspaceView.actions.manageSources')}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -2575,15 +2589,32 @@ export function WorkspaceView({
               <code className="font-mono-tabular">askify workspace create &lt;id&gt;</code>{' '}
               {t('workspaceView.emptyBuiltin.descSuffix')}
             </p>
-            <button
-              type="button"
-              onClick={() => setBuiltinModalMode('workspace')}
-              className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-              style={{ background: 'var(--askify-accent)' }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('workspaceView.emptyAll.createBtn')}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBuiltinModalMode('workspace')}
+                className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                style={{ background: 'var(--askify-accent)' }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t('workspaceView.emptyAll.createBtn')}</span>
+              </button>
+              {onOpenTaskSourcesSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenTaskSourcesSettings}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+                  <span>{t('workspaceView.actions.configureMoreSources')}</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : loading && !overview ? (
           <div

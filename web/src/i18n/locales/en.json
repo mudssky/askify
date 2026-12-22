@@ -322,8 +322,8 @@
       "keywords": "notification channel outbound inbound dingtalk webhook ntfy smart single token alert gatus alertmanager"
     },
     "sec-task-sources": {
-      "label": "External Task Sources",
-      "keywords": "task source external gitlab gitea github issue sync token pat label mapping kanban column project group cleanup test poll"
+      "label": "Task Sources & Integrations",
+      "keywords": "task source local workspace fernflow trellis external gitlab gitea github issue sync token pat label mapping kanban column project group cleanup test poll"
     },
     "sec-routing": {
       "label": "Reply Mode",
@@ -953,9 +953,40 @@
     "errCleanFailed": "Failed to clean task source data",
     "deletedToast": "Deleted task source \"{{name}}\" and cleared local projection",
     "errDeleteFailed": "Failed to delete task source",
-    "sectionTitle": "External Task Sources (GitLab / Gitea / GitHub)",
-    "addSource": "Add source",
-    "sectionDesc": "Sync external read-only issues into the global task board and drawer (merges & deduplicates \"Assigned to me + Created by me\" by default, with custom label-to-column mapping and source links). Access Tokens stay in server config and are never exposed by status APIs.",
+    "sectionTitle": "Task Sources & Integrations",
+    "addSource": "Add external source",
+    "sectionDesc": "The Tasks view shows Built-in Projects by default to stay clean. Local Workspaces (FernFlow / Trellis) and External Issue trackers (GitLab / Gitea / GitHub) are opt-in and only appear in Tasks once configured and enabled. Access Tokens remain in server config and are never exposed by status APIs.",
+    "builtinCore": {
+      "title": "Built-in Projects (Core)",
+      "desc": "Native writable projects, roadmaps, and tasks—ready out of the box and always visible in Tasks.",
+      "badge": "Always On"
+    },
+    "localMounts": {
+      "title": "Local Workspaces (FernFlow / Trellis)",
+      "desc": "Mount local directories containing .fernflow or .trellis repositories (or push from remote machines via askify workspace sync). Hidden from Tasks when none are configured.",
+      "syncNow": "Scan now",
+      "addBtn": "Add folder",
+      "envOverrideHint": "ASKIFY_WORKSPACES or --workspace was set at server startup. Changes here take effect immediately and persist to config.json, but startup env/flags will take precedence on restart.",
+      "pathLabel": "Server local directory path",
+      "pathPlaceholder": "e.g. /home/user/projects/my-workspace",
+      "nameLabel": "Display name (optional)",
+      "namePlaceholder": "Defaults to folder name",
+      "scanSubLabel": "Auto-discover nested repositories (1–2 levels deep)",
+      "saveBtn": "Add & scan",
+      "emptyHint": "No local workspace folders mounted yet. Click \"Add folder\" above to observe local FernFlow / Trellis repositories.",
+      "scanSubBadge": "Scan sub-repos",
+      "removeTitle": "Remove local workspace mount",
+      "discoveredCount": "Discovered {{count}} local workspace(s) from mounted folders",
+      "remoteBadge": "Remote sync · @{{host}}",
+      "errPathRequired": "Please enter a server directory path",
+      "errSaveFailed": "Failed to update local workspace mounts",
+      "errSyncFailed": "Failed to scan local workspaces",
+      "addedToast": "Added local workspace mount (synced {{count}} workspace(s))",
+      "removedToast": "Removed local workspace mount and pruned its projection",
+      "syncedToast": "Local workspace scan complete: {{count}} workspace(s) synced ({{ms}}ms)",
+      "remoteRemovedToast": "Removed remote workspace \"{{name}}\""
+    },
+    "externalGroupTitle": "External Issue Sources (GitLab / Gitea / GitHub)",
     "unconfiguredPrefix": "External task source manager is not enabled on this server (ensure you are running a newer ",
     "unconfiguredSuffix": ").",
     "emptyTitle": "No external task sources configured",
@@ -1809,6 +1840,7 @@
       "allExternal": "All External Projects"
     },
     "partitions": {
+      "ariaSwitcher": "Switch task source partition",
       "local": "Local Workspaces",
       "builtin": "Built-in Projects",
       "external": "External Issues"
@@ -1827,7 +1859,10 @@
       "newRoadmap": "New Roadmap",
       "newMilestone": "New Milestone",
       "moreCreateAria": "More create options",
-      "moreCreateTitle": "Create project, roadmap, or milestone"
+      "moreCreateTitle": "Create project, roadmap, or milestone",
+      "manageSources": "Task sources",
+      "manageSourcesTitle": "Configure local workspaces or external issue trackers in Settings",
+      "configureMoreSources": "Configure more sources"
     },
     "select": {
       "builtinLabel": "All Built-in Projects",

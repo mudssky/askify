@@ -284,6 +284,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     subTab: initialUrlRoute.wsSub,
     seq: initialUrlRoute.wsId || initialUrlRoute.wsSub ? 1 : 0,
   })
+  const [settingsNavTarget, setSettingsNavTarget] = useState<{
+    sectionId?: string
+    seq: number
+  }>({
+    seq: 0,
+  })
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(
     initialUrlRoute.artifactId ?? null,
   )
@@ -2537,17 +2543,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   ['workbench', t('app.navWorkbench'), Inbox, pendingItems.length, null],
                   ['history', t('app.navHistory'), Clock, items.length, null],
                   ['artifacts', t('app.navArtifacts'), Layers, artifactTotal, null],
-                  ...(workspaces.length > 0
-                    ? ([
-                        [
-                          'workspaces',
-                          t('app.navWorkspaces'),
-                          ListTodo,
-                          activeTaskCount,
-                          tasksTooltipDetail,
-                        ],
-                      ] as const)
-                    : []),
+                  [
+                    'workspaces',
+                    t('app.navWorkspaces'),
+                    ListTodo,
+                    activeTaskCount,
+                    tasksTooltipDetail,
+                  ],
                   ['shares', t('app.navShares'), Share2, null, null],
                   ['settings', t('app.navSettings'), Settings, null, null],
                 ] as const
@@ -2768,6 +2770,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   onJumpToArtifact={(artifactId) =>
                     navigateToRoute({ tab: 'artifacts', artifactId })
                   }
+                  onOpenTaskSourcesSettings={() => {
+                    setSettingsNavTarget((prev) => ({
+                      sectionId: 'sec-task-sources',
+                      seq: prev.seq + 1,
+                    }))
+                    navigateToRoute({ tab: 'settings' })
+                  }}
                 />
               </Suspense>
             )}
@@ -2794,6 +2803,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   onSubmitShortcutChange={setSubmitShortcut}
                   onSoundSettingsChange={setSoundSettings}
                   onRefreshWorkspaces={refreshWorkspaces}
+                  workspaces={workspaces}
+                  targetSectionId={settingsNavTarget.sectionId}
+                  targetSectionSeq={settingsNavTarget.seq}
                 />
               </Suspense>
             )}

@@ -34,8 +34,10 @@ import {
   parseCustomLabelList,
   partitionWorkspaces,
   resolveDefaultWorkspaceId,
+  resolveEffectivePartition,
   resolvePartitionWorkspaceId,
   resolveTimeRangeBounds,
+  resolveVisiblePartitions,
   selectSpecDocs,
   shouldRefreshWorkspace,
   UNASSIGNED_FILTER_VALUE,
@@ -511,11 +513,58 @@ describe('workspace observer helpers', () => {
         local: { taskFilter: { timeField: 'bad', timePreset: 'bad', sort: 'bad' } },
       },
     })
-    expect(fallback.activePartition).toBe('local')
+    expect(fallback.activePartition).toBe('builtin')
     expect(fallback.subTab).toBe('tasks')
     expect(fallback.partitions.local.taskFilter.timeField).toBe('updated_at')
     expect(fallback.partitions.local.taskFilter.timePreset).toBe('all')
     expect(fallback.partitions.local.taskFilter.sort).toBe('default')
+  })
+
+  it('shows only builtin partition when unconfigured and enables local/external on demand', () => {
+    const empty: WorkspaceSummary[] = []
+    expect(resolveVisiblePartitions(empty)).toEqual(['builtin'])
+    expect(resolveEffectivePartition('local', empty)).toBe('builtin')
+    expect(resolveEffectivePartition('external', empty)).toBe('builtin')
+
+    const localOnly: WorkspaceSummary[] = [
+      {
+        id: 'repo-1',
+        name: 'repo-1',
+        kind: 'fernflow',
+        data_dir_name: '.fernflow',
+        source_mode: 'local',
+        active_tasks: 2,
+        archived_tasks: 0,
+        spec_count: 1,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: true,
+        has_telemetry: false,
+      },
+    ]
+    expect(resolveVisiblePartitions(localOnly)).toEqual(['builtin', 'local'])
+    expect(resolveEffectivePartition('local', localOnly)).toBe('local')
+    expect(resolveEffectivePartition('external', localOnly)).toBe('builtin')
+
+    const withExternal: WorkspaceSummary[] = [
+      ...localOnly,
+      {
+        id: 'src-gl-1',
+        name: 'GitLab',
+        kind: 'gitlab',
+        data_dir_name: 'gitlab',
+        source_mode: 'external',
+        active_tasks: 4,
+        archived_tasks: 0,
+        spec_count: 0,
+        event_count: 0,
+        has_tasks: true,
+        has_specs: false,
+        has_telemetry: false,
+      },
+    ]
+    expect(resolveVisiblePartitions(withExternal)).toEqual(['builtin', 'local', 'external'])
+    expect(resolveEffectivePartition('external', withExternal)).toBe('external')
   })
 
   it('partitions local workspaces and external issue sources cleanly', () => {

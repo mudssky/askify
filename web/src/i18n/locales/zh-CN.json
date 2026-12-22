@@ -322,8 +322,8 @@
       "keywords": "通知 渠道 外部推送 钉钉 dingtalk webhook ntfy 智能单点 进站 令牌 告警 gatus alertmanager"
     },
     "sec-task-sources": {
-      "label": "外部任务源",
-      "keywords": "任务源 外部 同步 标签映射 看板列 项目 群组 清理 测试连接 轮询"
+      "label": "任务来源与集成",
+      "keywords": "任务源 本地工作区 fernflow trellis 外部 同步 标签映射 看板列 项目 群组 清理 测试连接 轮询"
     },
     "sec-routing": {
       "label": "回复模式",
@@ -953,9 +953,40 @@
     "errCleanFailed": "清理任务源数据失败",
     "deletedToast": "已删除任务源「{{name}}」并清理本地投影",
     "errDeleteFailed": "删除数据源失败",
-    "sectionTitle": "外部任务源（GitLab / Gitea / GitHub）",
-    "addSource": "新增任务源",
-    "sectionDesc": "将外部只读 Issue 同步进全局任务看板与抽屉（默认合并拉取「指派给我 + 我创建的」并去重，支持自定义标签→看板列映射与原链接跳转）。Access Token 仅保存在服务端配置文件中，状态接口绝不回传明文凭据。",
+    "sectionTitle": "任务来源与扩展集成",
+    "addSource": "新增外部源",
+    "sectionDesc": "任务页默认只展示内置项目，保持界面清爽；本地工作区（FernFlow / Trellis）与外部 Issue 源（GitLab / Gitea / GitHub）均按需配置，添加并启用后才会出现在任务页对应分区中。Access Token 仅保存在服务端配置文件中，状态接口绝不回传明文凭据。",
+    "builtinCore": {
+      "title": "内置项目（核心）",
+      "desc": "原生可写的项目、路线图与任务管理，开箱即用、始终显示在任务页。",
+      "badge": "常驻启用"
+    },
+    "localMounts": {
+      "title": "本地工作区（FernFlow / Trellis）",
+      "desc": "按需挂载本机包含 .fernflow 或 .trellis 的仓库/工作区根目录（也可通过 askify workspace sync 从远端开发机推送）；未配置时不在任务页展示该分区。",
+      "syncNow": "立即扫描",
+      "addBtn": "添加目录",
+      "envOverrideHint": "检测到服务端启动时通过 ASKIFY_WORKSPACES 或 --workspace 指定了挂载目录；此处修改将立即生效并写入 config.json，但若重启时仍携带环境变量/启动参数会被启动参数覆盖。",
+      "pathLabel": "服务端本地目录绝对路径",
+      "pathPlaceholder": "例如 /home/user/projects/my-workspace",
+      "nameLabel": "显示名称（可选）",
+      "namePlaceholder": "留空自动取目录名",
+      "scanSubLabel": "自动发现下级 1–2 层带 .fernflow/.trellis 的子仓",
+      "saveBtn": "添加并扫描",
+      "emptyHint": "尚未配置本地工作区目录。需要观察本地 FernFlow / Trellis 仓库时点击右上角「添加目录」。",
+      "scanSubBadge": "扫描子仓",
+      "removeTitle": "移除本地工作区挂载",
+      "discoveredCount": "当前本地挂载共发现 {{count}} 个工作区",
+      "remoteBadge": "远端推送 · @{{host}}",
+      "errPathRequired": "请填写服务端本地目录路径",
+      "errSaveFailed": "保存本地工作区配置失败",
+      "errSyncFailed": "扫描本地工作区失败",
+      "addedToast": "已添加本地工作区挂载（同步 {{count}} 个工作区）",
+      "removedToast": "已移除本地工作区挂载并清理对应投影",
+      "syncedToast": "本地工作区扫描完成：同步 {{count}} 个工作区（{{ms}}ms）",
+      "remoteRemovedToast": "已移除远端工作区「{{name}}」"
+    },
+    "externalGroupTitle": "外部 Issue 任务源（GitLab / Gitea / GitHub）",
     "unconfiguredPrefix": "当前服务端未启用外部任务源管理器（请确认使用新版 ",
     "unconfiguredSuffix": "）。",
     "emptyTitle": "尚未配置任何外部任务源",
@@ -1809,6 +1840,7 @@
       "allExternal": "全部外部项目"
     },
     "partitions": {
+      "ariaSwitcher": "切换任务来源分区",
       "local": "本地工作区",
       "builtin": "内置项目",
       "external": "外部 Issues"
@@ -1827,7 +1859,10 @@
       "newRoadmap": "新建路线图",
       "newMilestone": "新建里程碑",
       "moreCreateAria": "更多新建选项",
-      "moreCreateTitle": "新建项目、路线图或里程碑"
+      "moreCreateTitle": "新建项目、路线图或里程碑",
+      "manageSources": "任务来源",
+      "manageSourcesTitle": "前往设置页配置本地工作区或外部 Issue 任务源",
+      "configureMoreSources": "配置更多任务源"
     },
     "select": {
       "builtinLabel": "全部内置项目",

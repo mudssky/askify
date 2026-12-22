@@ -53,12 +53,15 @@ import type {
   TaskSourceUpsertPayload,
   ThemeName,
   UpdateArtifactPayload,
+  UpdateWorkspaceMountsResponse,
   UploadedBlobMeta,
   UserPreferencesRecord,
   WindowsNotifyBridgeConfig,
   WindowsNotifyBridgeStatus,
   WindowsNotifyRecentRecord,
   WorkspaceDocResponse,
+  WorkspaceMount,
+  WorkspaceMountsResponse,
   WorkspaceOverview,
   WorkspaceRoadmap,
   WorkspaceSummary,
@@ -1189,6 +1192,33 @@ export async function saveItemDraft(itemId: string, draft: AskDraft): Promise<It
 export async function fetchWorkspaces(): Promise<WorkspaceSummary[]> {
   const data = await requestJSON<{ workspaces: WorkspaceSummary[] }>('/api/workspaces')
   return data.workspaces ?? []
+}
+
+export async function fetchWorkspaceMounts(): Promise<WorkspaceMountsResponse> {
+  return requestJSON<WorkspaceMountsResponse>('/api/workspaces/mounts')
+}
+
+export async function updateWorkspaceMounts(
+  mounts: WorkspaceMount[],
+): Promise<UpdateWorkspaceMountsResponse> {
+  return requestJSON<UpdateWorkspaceMountsResponse>('/api/workspaces/mounts', {
+    method: 'PUT',
+    body: JSON.stringify({ mounts }),
+  })
+}
+
+export async function deleteObservedWorkspace(workspaceId: string): Promise<{
+  deleted: boolean
+  id: string
+  workspaces: WorkspaceSummary[]
+}> {
+  return requestJSON<{
+    deleted: boolean
+    id: string
+    workspaces: WorkspaceSummary[]
+  }>(`/api/workspaces/${encodeURIComponent(workspaceId)}`, {
+    method: 'DELETE',
+  })
 }
 
 export interface WorkspaceSyncOptions {

@@ -308,6 +308,44 @@ export function partitionWorkspaces(workspaces: readonly WorkspaceSummary[]): {
 }
 
 /**
+ * 计算任务页当前应展示的可见分区列表（类 Orca 按需显隐）：
+ * - 内置项目（builtin）始终可见并位于首位；
+ * - 本地工作区（local）与外部 Issues（external）仅在配置并存在可见成员时才展示。
+ */
+export function resolveVisiblePartitions(
+  workspaces: readonly WorkspaceSummary[],
+): WorkspacePartition[] {
+  const { local, external } = partitionWorkspaces(workspaces)
+  const visible: WorkspacePartition[] = ['builtin']
+  if (local.length > 0) {
+    visible.push('local')
+  }
+  if (external.length > 0) {
+    visible.push('external')
+  }
+  return visible
+}
+
+/**
+ * 计算当前实际生效的任务分区：
+ * - 若请求的分区仍可用（builtin 恒可用；local / external 需存在成员），保持原分区；
+ * - 否则安全回退到 builtin（不出现空分区或卡死）。
+ */
+export function resolveEffectivePartition(
+  requested: WorkspacePartition,
+  workspaces: readonly WorkspaceSummary[],
+): WorkspacePartition {
+  const { local, external } = partitionWorkspaces(workspaces)
+  if (requested === 'local') {
+    return local.length > 0 ? 'local' : 'builtin'
+  }
+  if (requested === 'external') {
+    return external.length > 0 ? 'external' : 'builtin'
+  }
+  return 'builtin'
+}
+
+/**
  * 计算某个分区（builtin / local / external）下的默认或回退选中工作区 ID：
  * - 分区为空时返回空串；
  * - 已有合法选中值（具体成员或对应分区聚合 ID）时保持不变；
@@ -1359,7 +1397,7 @@ export function createDefaultPartitionViewState(): PartitionViewState {
 }
 
 export const DEFAULT_PERSISTED_WORKSPACE_FILTERS: PersistedWorkspaceFilters = {
-  activePartition: 'local',
+  activePartition: 'builtin',
   subTab: 'tasks',
   roadmapLayout: 'split',
   specTab: 'all',
@@ -1450,7 +1488,7 @@ function normalizePartitionViewState(raw: unknown): PartitionViewState {
  */
 export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorkspaceFilters {
   const defaults: PersistedWorkspaceFilters = {
-    activePartition: 'local',
+    activePartition: 'builtin',
     subTab: 'tasks',
     roadmapLayout: 'split',
     specTab: 'all',
@@ -1466,11 +1504,11 @@ export function normalizePersistedWorkspaceFilters(raw: unknown): PersistedWorks
   }
   const obj = raw as Record<string, unknown>
   const activePartition: WorkspacePartition =
-    obj.activePartition === 'builtin'
-      ? 'builtin'
+    obj.activePartition === 'local'
+      ? 'local'
       : obj.activePartition === 'external'
         ? 'external'
-        : 'local'
+        : 'builtin'
   const subTab: PersistedWorkspaceFilters['subTab'] =
     obj.subTab === 'roadmaps' || obj.subTab === 'specs' || obj.subTab === 'telemetry'
       ? obj.subTab

@@ -66,6 +66,7 @@ import type {
   SoundAsset,
   SubmitShortcut,
   ThemeName,
+  WorkspaceSummary,
 } from '../lib/types'
 import { NotificationHubSection } from './NotificationHubSection'
 import { OnboardingSection } from './OnboardingSection'
@@ -90,6 +91,9 @@ interface SettingsViewProps {
   onSubmitShortcutChange: (next: SubmitShortcut) => void
   onSoundSettingsChange: (next: SoundSettings) => void
   onRefreshWorkspaces?: () => Promise<void>
+  workspaces?: WorkspaceSummary[]
+  targetSectionId?: string
+  targetSectionSeq?: number
 }
 
 const MIN_DESKTOP_CACHE_MB = 64
@@ -194,6 +198,9 @@ export function SettingsView({
   onSubmitShortcutChange,
   onSoundSettingsChange,
   onRefreshWorkspaces,
+  workspaces = [],
+  targetSectionId,
+  targetSectionSeq = 0,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
   const promptTemplate = t('settingsView.prompt.template')
@@ -611,7 +618,7 @@ export function SettingsView({
     }
   }
 
-  const scrollToSection = (sectionId: string) => {
+  const scrollToSection = useCallback((sectionId: string) => {
     const container = scrollContainerRef.current
     if (!container) {
       return
@@ -622,7 +629,23 @@ export function SettingsView({
     }
     setActiveSection(sectionId)
     target.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
+  }, [])
+
+  const appliedTargetSectionSeqRef = useRef<number>(0)
+  useEffect(() => {
+    if (!targetSectionId || !targetSectionSeq) {
+      return
+    }
+    if (appliedTargetSectionSeqRef.current === targetSectionSeq) {
+      return
+    }
+    appliedTargetSectionSeqRef.current = targetSectionSeq
+    setSettingsQuery('')
+    const timer = window.setTimeout(() => {
+      scrollToSection(targetSectionId)
+    }, 40)
+    return () => window.clearTimeout(timer)
+  }, [targetSectionId, targetSectionSeq, scrollToSection])
 
   const scrollToTop = () => {
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -2926,8 +2949,12 @@ export function SettingsView({
               </pre>
             </section>
 
-            {/* 数据源：外部任务源管理（GitLab / Gitea / GitHub 等） */}
-            <TaskSourcesSection onWorkspacesChanged={onRefreshWorkspaces} />
+            {/* 数据源：任务来源统一管理（内置项目常驻 + 本地工作区与外部任务源按需配置） */}
+            <TaskSourcesSection
+              workspaces={workspaces}
+              onWorkspacesChanged={onRefreshWorkspaces}
+              hidden={!visibleSectionIds.has('sec-task-sources')}
+            />
           </div>
 
           {/* 宽屏右侧吸顶分组目录大纲（TOC） */}

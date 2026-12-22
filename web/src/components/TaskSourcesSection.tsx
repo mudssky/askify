@@ -3,7 +3,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  FolderGit2,
   GitBranch,
+  Layers,
   Maximize2,
   Minimize2,
   Pencil,
@@ -14,18 +16,22 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { t as i18nT } from '../i18n'
 import {
   cleanTaskSource,
   createTaskSource,
+  deleteObservedWorkspace,
   deleteTaskSource,
   fetchTaskSources,
+  fetchWorkspaceMounts,
   syncTaskSource,
   testTaskSource,
+  triggerWorkspaceSync,
   updateTaskSource,
+  updateWorkspaceMounts,
 } from '../lib/api'
 import { emitToast } from '../lib/clipboard'
 import {
@@ -43,10 +49,13 @@ import type {
   TaskSourceKind,
   TaskSourceSummary,
   TaskSourceTestResult,
+  WorkspaceMount,
+  WorkspaceSummary,
 } from '../lib/types'
-import { formatTaskTimestamp, getSourceDisplayLabel } from '../lib/workspace'
+import { formatTaskTimestamp, getSourceDisplayLabel, partitionWorkspaces } from '../lib/workspace'
 
 interface TaskSourcesSectionProps {
+  workspaces?: WorkspaceSummary[]
   onWorkspacesChanged?: () => Promise<void>
   hidden?: boolean
 }
@@ -98,6 +107,7 @@ const PLATFORM_OPTIONS = [
  * - 提供「测试连接」与「立即同步」即时诊断反馈。
  */
 export function TaskSourcesSection({
+  workspaces = [],
   onWorkspacesChanged,
   hidden = false,
 }: TaskSourcesSectionProps) {
@@ -111,6 +121,27 @@ export function TaskSourcesSection({
   const [defaultMapping, setDefaultMapping] = useState<TaskBoardMappingConfig>({})
   const [configured, setConfigured] = useState(true)
   const [loading, setLoading] = useState(true)
+
+  // 本地工作区（FernFlow / Trellis）挂载状态
+  const [mounts, setMounts] = useState<WorkspaceMount[]>([])
+  const [mountsConfigured, setMountsConfigured] = useState(true)
+  const [mountsEnvOverride, setMountsEnvOverride] = useState(false)
+  const [mountFormOpen, setMountFormOpen] = useState(false)
+  const [mountNameInput, setMountNameInput] = useState('')
+  const [mountPathInput, setMountPathInput] = useState('')
+  const [mountScanSub, setMountScanSub] = useState(true)
+  const [mountBusy, setMountBusy] = useState(false)
+  const [removingRemoteId, setRemovingRemoteId] = useState<string | null>(null)
+
+  const { local: localWorkspaces } = useMemo(() => partitionWorkspaces(workspaces), [workspaces])
+  const remoteLocalWorkspaces = useMemo(
+    () => localWorkspaces.filter((w) => w.source_mode === 'remote'),
+    [localWorkspaces],
+  )
+  const directLocalWorkspaces = useMemo(
+    () => localWorkspaces.filter((w) => w.source_mode !== 'remote'),
+    [localWorkspaces],
+  )
 
   const [editing, setEditing] = useState(false)
   const [modalFullscreen, setModalFullscreen] = useState(false)
@@ -126,11 +157,19 @@ export function TaskSourcesSection({
   const loadSources = useCallback(async () => {
     setLoading(true)
     try {
-      const resp = await fetchTaskSources()
+      const [resp, mountsResp] = await Promise.all([
+        fetchTaskSources(),
+        fetchWorkspaceMounts().catch(() => null),
+      ])
       setSources(resp.sources)
       setSupportedKinds(resp.supported_kinds.length > 0 ? resp.supported_kinds : ['gitlab'])
       setDefaultMapping(resp.default_mapping)
       setConfigured(resp.configured)
+      if (mountsResp) {
+        setMounts(mountsResp.mounts ?? [])
+        setMountsConfigured(mountsResp.configured)
+        setMountsEnvOverride(Boolean(mountsResp.env_override))
+      }
     } catch (err: unknown) {
       emitToast(
         err instanceof Error ? err.message : i18nT('taskSourcesView.errLoadFailed'),
@@ -140,6 +179,101 @@ export function TaskSourcesSection({
       setLoading(false)
     }
   }, [])
+
+  const handleAddMount = async () => {
+    const trimmedPath = mountPathInput.trim()
+    if (!trimmedPath) {
+      emitToast(t('taskSourcesView.localMounts.errPathRequired'), 'negative')
+      return
+    }
+    setMountBusy(true)
+    try {
+      const nextMounts: WorkspaceMount[] = [
+        ...mounts,
+        {
+          name: mountNameInput.trim() || undefined,
+          path: trimmedPath,
+          scan_sub: mountScanSub,
+        },
+      ]
+      const res = await updateWorkspaceMounts(nextMounts)
+      setMounts(res.mounts ?? [])
+      setMountNameInput('')
+      setMountPathInput('')
+      setMountScanSub(true)
+      setMountFormOpen(false)
+      await onWorkspacesChanged?.()
+      emitToast(
+        t('taskSourcesView.localMounts.addedToast', {
+          count: res.result.workspaces_synced,
+        }),
+        'positive',
+      )
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.localMounts.errSaveFailed'),
+        'negative',
+      )
+    } finally {
+      setMountBusy(false)
+    }
+  }
+
+  const handleRemoveMount = async (pathToRemove: string) => {
+    setMountBusy(true)
+    try {
+      const nextMounts = mounts.filter((m) => m.path !== pathToRemove)
+      const res = await updateWorkspaceMounts(nextMounts)
+      setMounts(res.mounts ?? [])
+      await onWorkspacesChanged?.()
+      emitToast(t('taskSourcesView.localMounts.removedToast'), 'positive')
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.localMounts.errSaveFailed'),
+        'negative',
+      )
+    } finally {
+      setMountBusy(false)
+    }
+  }
+
+  const handleSyncLocalMounts = async () => {
+    setMountBusy(true)
+    try {
+      const res = await triggerWorkspaceSync({ scope: 'local' })
+      await onWorkspacesChanged?.()
+      emitToast(
+        t('taskSourcesView.localMounts.syncedToast', {
+          count: res.result.workspaces_synced,
+          ms: res.result.elapsed_ms,
+        }),
+        'positive',
+      )
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.localMounts.errSyncFailed'),
+        'negative',
+      )
+    } finally {
+      setMountBusy(false)
+    }
+  }
+
+  const handleRemoveRemoteWorkspace = async (ws: WorkspaceSummary) => {
+    setRemovingRemoteId(ws.id)
+    try {
+      await deleteObservedWorkspace(ws.id)
+      await onWorkspacesChanged?.()
+      emitToast(t('taskSourcesView.localMounts.remoteRemovedToast', { name: ws.name }), 'positive')
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('taskSourcesView.localMounts.errSaveFailed'),
+        'negative',
+      )
+    } finally {
+      setRemovingRemoteId(null)
+    }
+  }
 
   useEffect(() => {
     void loadSources()
@@ -268,6 +402,7 @@ export function TaskSourcesSection({
       const nextDraft = summaryToTaskSourceDraft({ ...item, enabled: !item.enabled })
       await updateTaskSource(item.id, buildTaskSourceUpsertPayload(nextDraft))
       await loadSources()
+      await onWorkspacesChanged?.()
       emitToast(
         item.enabled
           ? t('taskSourcesView.pausedToast', { name: item.name })
@@ -419,6 +554,325 @@ export function TaskSourcesSection({
       <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
         {t('taskSourcesView.sectionDesc')}
       </p>
+
+      {/* 核心常驻提示：内置项目始终可用 */}
+      <div
+        className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <Layers className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--askify-accent)' }} />
+          <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
+            {t('taskSourcesView.builtinCore.title')}
+          </span>
+          <span className="text-[0.78rem]" style={{ color: 'var(--askify-muted)' }}>
+            {t('taskSourcesView.builtinCore.desc')}
+          </span>
+        </div>
+        <span
+          className="shrink-0 rounded-full px-2 py-0.5 text-[0.72rem] font-medium"
+          style={{
+            background: 'var(--askify-accent-soft)',
+            color: 'var(--askify-accent)',
+          }}
+        >
+          {t('taskSourcesView.builtinCore.badge')}
+        </span>
+      </div>
+
+      {/* 可选来源 1：本地工作区（FernFlow / Trellis） */}
+      {mountsConfigured && (
+        <div
+          className="mb-4 rounded-lg border p-3"
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <FolderGit2 className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+              <span>{t('taskSourcesView.localMounts.title')}</span>
+              <span
+                className="font-mono-tabular rounded-full px-1.5 py-0.5 text-[0.72rem] font-normal"
+                style={{
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
+                  border: '1px solid var(--askify-border)',
+                }}
+              >
+                {localWorkspaces.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {mounts.length > 0 && (
+                <button
+                  type="button"
+                  disabled={mountBusy}
+                  onClick={() => void handleSyncLocalMounts()}
+                  className="inline-flex h-6.5 items-center gap-1 rounded-md border px-2 text-[0.78rem] transition-colors hover:opacity-85 disabled:opacity-50"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-muted)',
+                  }}
+                >
+                  <RefreshCw className={`h-3 w-3 ${mountBusy ? 'animate-spin' : ''}`} />
+                  <span>{t('taskSourcesView.localMounts.syncNow')}</span>
+                </button>
+              )}
+              {!mountFormOpen && (
+                <button
+                  type="button"
+                  disabled={mountBusy}
+                  onClick={() => setMountFormOpen(true)}
+                  className="inline-flex h-6.5 items-center gap-1 rounded-md border px-2 text-[0.78rem] font-medium transition-colors hover:opacity-85 disabled:opacity-50"
+                  style={{
+                    borderColor: 'var(--askify-accent)',
+                    background: 'var(--askify-accent-soft)',
+                    color: 'var(--askify-accent)',
+                  }}
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>{t('taskSourcesView.localMounts.addBtn')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <p
+            className="mb-2.5 text-[0.78rem] leading-relaxed"
+            style={{ color: 'var(--askify-muted)' }}
+          >
+            {t('taskSourcesView.localMounts.desc')}
+          </p>
+
+          {mountsEnvOverride && (
+            <div
+              className="mb-2.5 rounded-md border px-2.5 py-1.5 text-[0.76rem]"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-muted)',
+              }}
+            >
+              {t('taskSourcesView.localMounts.envOverrideHint')}
+            </div>
+          )}
+
+          {mountFormOpen && (
+            <div
+              className="mb-2.5 space-y-2 rounded-lg border p-2.5 text-xs"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+            >
+              <div className="grid gap-2 sm:grid-cols-3">
+                <label className="flex flex-col gap-1 sm:col-span-2">
+                  <span className="text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
+                    {t('taskSourcesView.localMounts.pathLabel')}
+                  </span>
+                  <input
+                    type="text"
+                    value={mountPathInput}
+                    onChange={(e) => setMountPathInput(e.target.value)}
+                    placeholder={t('taskSourcesView.localMounts.pathPlaceholder')}
+                    className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
+                    {t('taskSourcesView.localMounts.nameLabel')}
+                  </span>
+                  <input
+                    type="text"
+                    value={mountNameInput}
+                    onChange={(e) => setMountNameInput(e.target.value)}
+                    placeholder={t('taskSourcesView.localMounts.namePlaceholder')}
+                    className="h-8 rounded-md border px-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[0.78rem]">
+                  <input
+                    type="checkbox"
+                    checked={mountScanSub}
+                    onChange={(e) => setMountScanSub(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[var(--askify-accent)]"
+                  />
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('taskSourcesView.localMounts.scanSubLabel')}
+                  </span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={mountBusy}
+                    onClick={() => {
+                      setMountFormOpen(false)
+                      setMountNameInput('')
+                      setMountPathInput('')
+                    }}
+                    className="h-7 rounded-md border px-2.5 text-xs transition-colors hover:opacity-85 disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-muted)',
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={mountBusy || !mountPathInput.trim()}
+                    onClick={() => void handleAddMount()}
+                    className="inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                    style={{
+                      background: 'var(--askify-accent)',
+                      color: 'var(--askify-accent-fg)',
+                    }}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{t('taskSourcesView.localMounts.saveBtn')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mounts.length === 0 && remoteLocalWorkspaces.length === 0 ? (
+            <div
+              className="rounded-md border border-dashed px-3 py-3 text-center text-[0.78rem]"
+              style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
+            >
+              {t('taskSourcesView.localMounts.emptyHint')}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {mounts.map((m) => (
+                <div
+                  key={m.path}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {m.name && (
+                        <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                          {m.name}
+                        </span>
+                      )}
+                      <code
+                        className="font-mono-tabular truncate text-[0.78rem]"
+                        style={{ color: m.name ? 'var(--askify-muted)' : 'var(--askify-text)' }}
+                      >
+                        {m.path}
+                      </code>
+                      {m.scan_sub !== false && (
+                        <span
+                          className="rounded-full px-1.5 py-0.5 text-[0.7rem]"
+                          style={{
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-muted)',
+                            border: '1px solid var(--askify-border)',
+                          }}
+                        >
+                          {t('taskSourcesView.localMounts.scanSubBadge')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={mountBusy}
+                    onClick={() => void handleRemoveMount(m.path)}
+                    title={t('taskSourcesView.localMounts.removeTitle')}
+                    aria-label={t('taskSourcesView.localMounts.removeTitle')}
+                    className="inline-flex h-6.5 items-center gap-1 rounded-md border px-2 text-[0.75rem] transition-colors hover:opacity-85 disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-negative)',
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{t('common.delete')}</span>
+                  </button>
+                </div>
+              ))}
+
+              {directLocalWorkspaces.length > 0 && (
+                <div
+                  className="px-1 pt-0.5 text-[0.75rem]"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {t('taskSourcesView.localMounts.discoveredCount', {
+                    count: directLocalWorkspaces.length,
+                  })}
+                </div>
+              )}
+
+              {remoteLocalWorkspaces.map((ws) => (
+                <div
+                  key={ws.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                  }}
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                      {ws.name}
+                    </span>
+                    <span
+                      className="rounded-full px-1.5 py-0.5 text-[0.7rem]"
+                      style={{
+                        background: 'var(--askify-raised)',
+                        color: 'var(--askify-muted)',
+                        border: '1px solid var(--askify-border)',
+                      }}
+                    >
+                      {t('taskSourcesView.localMounts.remoteBadge', {
+                        host: ws.source_host || 'CLI',
+                      })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={removingRemoteId === ws.id}
+                    onClick={() => void handleRemoveRemoteWorkspace(ws)}
+                    className="inline-flex h-6.5 items-center gap-1 rounded-md border px-2 text-[0.75rem] transition-colors hover:opacity-85 disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-negative)',
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{t('common.delete')}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 可选来源 2：外部 Issue 源（GitLab / Gitea / GitHub） */}
+      <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
+        <GitBranch className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
+        <span>{t('taskSourcesView.externalGroupTitle')}</span>
+      </div>
 
       {!configured ? (
         <div

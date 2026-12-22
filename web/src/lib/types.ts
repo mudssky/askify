@@ -375,6 +375,26 @@ export interface WorkspaceSummary {
   roadmap_count?: number
 }
 
+export interface WorkspaceMount {
+  id?: string
+  name?: string
+  path: string
+  scan_sub?: boolean
+}
+
+export interface WorkspaceMountsResponse {
+  mounts: WorkspaceMount[]
+  configured: boolean
+  editable: boolean
+  env_override: boolean
+}
+
+export interface UpdateWorkspaceMountsResponse {
+  mounts: WorkspaceMount[]
+  result: WorkspaceSyncResult
+  workspaces: WorkspaceSummary[]
+}
+
 export interface WorkspaceTaskNode {
   workspace_id?: string
   workspace_name?: string
