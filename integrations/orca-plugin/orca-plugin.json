@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "askify-panel",
   "name": "Askify Tasks & Roadmap",
-  "version": "0.1.0",
-  "description": "View Askify pending Asks, multi-source tasks (Built-in / FernFlow / GitLab / GitHub / Gitea), and roadmap progress in Orca's sidebar with one-click agent dispatch.",
+  "version": "0.2.0",
+  "description": "Orca-native sidebar panel for Askify pending Asks, multi-source tasks (Built-in / FernFlow / GitLab / GitHub / Gitea), roadmap progress, and one-click worktree + agent dispatch.",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.296"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -16,8 +16,7 @@
         "id": "askify-panel",
         "title": "Askify",
         "icon": "layers",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "entry": "panel/index.html"
       }
     ],
     "settings": [
@@ -64,7 +63,7 @@
       {
         "key": "defaultAgent",
         "title": "Dispatch Agent",
-        "description": "Default coding agent CLI to start when dispatching a task into Orca's focused workspace.",
+        "description": "Default coding agent CLI to start when dispatching a task into Orca.",
         "type": "string",
         "default": "claude",
         "enum": [
@@ -84,6 +83,9 @@
     },
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:create"
     },
     {
       "kind": "agent:launch"

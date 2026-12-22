@@ -43,6 +43,19 @@ export interface AskifyRoadmapSummary {
   milestones: AskifyMilestoneSummary[]
 }
 
+export interface OrcaProjectOption {
+  id: string
+  name: string
+  hostId?: string | null
+}
+
+export interface OrcaFocusedWorkspace {
+  workspaceId: string
+  displayName: string
+  branch?: string
+  projectId?: string | null
+}
+
 export interface AskifySnapshot {
   connected: boolean
   error?: string
@@ -57,6 +70,8 @@ export interface AskifySnapshot {
   tasks: AskifyTaskItem[]
   roadmaps: AskifyRoadmapSummary[]
   defaultAgent: string
+  focusedWorkspace?: OrcaFocusedWorkspace | null
+  orcaProjects?: OrcaProjectOption[]
   updatedAt: string
 }
 
@@ -71,10 +86,14 @@ export interface AskifyDispatchRequest {
   workspaceId: string
   taskId: string
   agent?: string
+  mode?: 'new_worktree' | 'current_workspace'
+  projectId?: string
+  worktreeName?: string
 }
 
 export interface AskifyDispatchResult {
   ok: boolean
+  mode?: 'new_worktree' | 'current_workspace'
   targetWorkspace?: string
   terminalId?: string
   error?: string

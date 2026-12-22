@@ -9,6 +9,8 @@ import type {
   AskifyDispatchResult,
   AskifySnapshot,
   AskifySnapshotRequest,
+  OrcaFocusedWorkspace,
+  OrcaProjectOption,
 } from './protocol'
 
 const STORAGE_STATE_KEY = 'askify.panelState'
@@ -50,7 +52,7 @@ async function readSettingString(orca: ExtendedWorkerApi, key: string, fallback 
       }
     }
   } catch {
-    // 测试或旧宿主未配置时回落默认值
+    // 忽略未配置或测试宿主差异
   }
   return fallback
 }
@@ -63,8 +65,78 @@ async function showNotice(orca: ExtendedWorkerApi, title: string, body?: string)
       await orca.host.call('notifications.show', { title, body })
     }
   } catch {
-    // 通知非核心路径，忽略失败
+    // 通知失败不影响主流程
   }
+}
+
+async function readOrcaContext(orca: ExtendedWorkerApi): Promise<{
+  focusedWorkspace: OrcaFocusedWorkspace | null
+  orcaProjects: OrcaProjectOption[]
+}> {
+  if (!orca.host?.call) {
+    return { focusedWorkspace: null, orcaProjects: [] }
+  }
+  let focusedWorkspace: OrcaFocusedWorkspace | null = null
+  let orcaProjects: OrcaProjectOption[] = []
+
+  try {
+    const ctx = (await orca.host.call('workspace.readContext', {})) as {
+      workspaceId?: string
+      displayName?: string
+      branch?: string
+    } | null
+    if (ctx?.workspaceId) {
+      focusedWorkspace = {
+        workspaceId: ctx.workspaceId,
+        displayName: ctx.displayName || ctx.workspaceId,
+        branch: ctx.branch,
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const wsList = (await orca.host.call('workspace.list', {})) as {
+      workspaces?: Array<{ id?: string; projectId?: string | null }>
+    } | null
+    if (focusedWorkspace && Array.isArray(wsList?.workspaces)) {
+      const matched = wsList.workspaces.find((w) => w.id === focusedWorkspace?.workspaceId)
+      if (matched?.projectId) {
+        focusedWorkspace.projectId = matched.projectId
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const projRes = (await orca.host.call('project.list', {})) as {
+      projects?: Array<{ id?: string; name?: string; hostId?: string | null }>
+    } | null
+    if (Array.isArray(projRes?.projects)) {
+      orcaProjects = projRes.projects
+        .filter((p) => typeof p.id === 'string' && p.id)
+        .map((p) => ({
+          id: String(p.id),
+          name: String(p.name || p.id),
+          hostId: p.hostId ?? null,
+        }))
+    }
+  } catch {
+    // ignore
+  }
+
+  return { focusedWorkspace, orcaProjects }
+}
+
+function suggestWorktreeSlug(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 42)
+  return cleaned || `task-${Date.now().toString(36)}`
 }
 
 export default function activate(orcaRaw: OrcaWorkerApi): void {
@@ -110,14 +182,20 @@ export default function activate(orcaRaw: OrcaWorkerApi): void {
       serverOverride: settingServer,
     })
 
-    const snapshot = await fetchAskifySnapshot({
-      conn,
-      sourceFilter,
-      allowlistRaw: settingAllowlist,
-      requestedWorkspaceId: workspaceId,
-      statusFilter,
-      defaultAgent,
-    })
+    const [snapshot, orcaCtx] = await Promise.all([
+      fetchAskifySnapshot({
+        conn,
+        sourceFilter,
+        allowlistRaw: settingAllowlist,
+        requestedWorkspaceId: workspaceId,
+        statusFilter,
+        defaultAgent,
+      }),
+      readOrcaContext(orca),
+    ])
+
+    snapshot.focusedWorkspace = orcaCtx.focusedWorkspace
+    snapshot.orcaProjects = orcaCtx.orcaProjects
 
     await orca.storage.set(STORAGE_STATE_KEY, {
       profile,
@@ -145,17 +223,53 @@ export default function activate(orcaRaw: OrcaWorkerApi): void {
         (t) => t.id === req.taskId || t.dir_name === req.taskId,
       )
       if (!task) {
-        return { ok: false, error: `Task ${req.taskId} not found in current snapshot` }
+        return { ok: false, error: `当前列表中未找到任务 ${req.taskId}` }
       }
       const workspace = lastSnapshot?.workspaces.find((w) => w.id === req.workspaceId)
       const agent = (req.agent || lastSnapshot?.defaultAgent || 'claude').trim() || 'claude'
       const prompt = buildDispatchPrompt(workspace, task)
+      const mode = req.mode ?? 'new_worktree'
 
       if (!orca.host?.call) {
-        return { ok: false, error: 'Orca host API unavailable for agent dispatch' }
+        return { ok: false, error: '当前 Orca 宿主未开放 Agent 派活接口' }
       }
 
       try {
+        if (mode === 'new_worktree') {
+          const orcaCtx = await readOrcaContext(orca)
+          const targetProjectId =
+            (req.projectId ?? '').trim() ||
+            orcaCtx.focusedWorkspace?.projectId ||
+            orcaCtx.orcaProjects[0]?.id ||
+            ''
+          if (!targetProjectId) {
+            return {
+              ok: false,
+              error: '未检测到可用的 Orca 项目，请先打开一个 Git 项目或切换为「当前 Worktree 启动」',
+            }
+          }
+          const wtName = (req.worktreeName ?? '').trim() || suggestWorktreeSlug(task.dir_name || task.id)
+          const created = (await orca.host.call('workspace.create', {
+            projectId: targetProjectId,
+            name: wtName,
+            agent,
+            prompt,
+            open: true,
+          })) as { workspaceId?: string; terminalId?: string } | undefined
+
+          await showNotice(
+            orca,
+            `已新建 Worktree 并启动 ${agent}`,
+            `${task.title} → ${wtName}`,
+          )
+          return {
+            ok: true,
+            mode: 'new_worktree',
+            targetWorkspace: wtName,
+            terminalId: created?.terminalId,
+          }
+        }
+
         const ctx = (await orca.host.call('workspace.readContext', {})) as {
           workspaceId?: string
           displayName?: string
@@ -163,7 +277,7 @@ export default function activate(orcaRaw: OrcaWorkerApi): void {
         if (!ctx?.workspaceId) {
           return {
             ok: false,
-            error: 'Please focus an Orca workspace/worktree before dispatching a task',
+            error: '请先在左侧聚焦一个 Orca 工作区 / worktree，或改用「新建 Worktree」',
           }
         }
         const launched = (await orca.host.call('agent.launch', {
@@ -174,17 +288,18 @@ export default function activate(orcaRaw: OrcaWorkerApi): void {
 
         await showNotice(
           orca,
-          `Dispatched to ${agent}`,
+          `已在当前工作区启动 ${agent}`,
           `${task.title} → ${ctx.displayName || ctx.workspaceId}`,
         )
         return {
           ok: true,
+          mode: 'current_workspace',
           targetWorkspace: ctx.displayName || ctx.workspaceId,
           terminalId: launched?.terminalId,
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err)
-        await showNotice(orca, 'Askify dispatch failed', message)
+        await showNotice(orca, 'Askify 派活失败', message)
         return { ok: false, error: message }
       }
     },

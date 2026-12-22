@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Askify</title>
+    <style>
+      :root {
+        --bg: var(--orca-background, #141416);
+        --surface: var(--orca-card, #1c1c1f);
+        --fg: var(--orca-foreground, #e8e8ec);
+        --muted: var(--orca-muted-foreground, #8e8e98);
+        --border: var(--orca-border, rgba(255, 255, 255, 0.09));
+        --hover: var(--orca-accent, rgba(255, 255, 255, 0.06));
+        --primary: var(--orca-primary, #e8e8ec);
+        --primary-fg: var(--orca-primary-foreground, #141416);
+        --input-bg: var(--orca-input, rgba(255, 255, 255, 0.05));
+        --danger: var(--orca-destructive, #ef4444);
+        --radius: var(--orca-radius, 6px);
+        --sans: var(--orca-font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+        --mono: var(--orca-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+        --p0: #f87171;
+        --p1: #fbbf24;
+        --p2: #60a5fa;
+        --ok: #34d399;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--fg);
+        font: 12.5px/1.45 var(--sans);
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+
+      /* 顶部紧凑工具栏 */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 10px 6px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .brand-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .ask-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 500;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        cursor: pointer;
+        background: transparent;
+      }
+      .ask-pill:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .ask-pill.pending {
+        border-color: rgba(251, 191, 36, 0.35);
+        background: rgba(251, 191, 36, 0.12);
+        color: var(--p1);
+      }
+      .ask-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--ok);
+      }
+      .ask-pill.pending .ask-dot {
+        background: var(--p1);
+      }
+
+      .icon-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border: none;
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        transition: background 120ms ease, color 120ms ease;
+      }
+      .icon-btn:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .icon-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .icon-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+      .spin {
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* 紧凑筛选与搜索区 */
+      .controls {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+
+      .select-row {
+        display: flex;
+        gap: 5px;
+      }
+
+      .compact-select {
+        flex: 1;
+        min-width: 0;
+        height: 28px;
+        padding: 0 24px 0 8px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background-color: var(--input-bg);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238e8e98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 7px center;
+        -webkit-appearance: none;
+        appearance: none;
+        color: var(--fg);
+        font: 11.5px var(--sans);
+        outline: none;
+        cursor: pointer;
+        text-overflow: ellipsis;
+      }
+      .compact-select:focus {
+        border-color: var(--muted);
+      }
+      .compact-select.source-select {
+        flex: 0 0 96px;
+      }
+
+      .search-box {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .search-box svg {
+        position: absolute;
+        left: 8px;
+        width: 12.5px;
+        height: 12.5px;
+        color: var(--muted);
+        pointer-events: none;
+      }
+      .search-input {
+        width: 100%;
+        height: 26px;
+        padding: 0 8px 0 26px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--input-bg);
+        color: var(--fg);
+        font: 11.5px var(--sans);
+        outline: none;
+      }
+      .search-input::placeholder {
+        color: var(--muted);
+      }
+      .search-input:focus {
+        border-color: var(--muted);
+      }
+
+      .pill-tabs {
+        display: flex;
+        gap: 3px;
+      }
+      .pill-tab {
+        flex: 1;
+        height: 22px;
+        border: 1px solid transparent;
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--muted);
+        font: 11px var(--sans);
+        cursor: pointer;
+        transition: background 120ms ease, color 120ms ease;
+      }
+      .pill-tab:hover {
+        color: var(--fg);
+        background: var(--hover);
+      }
+      .pill-tab.active {
+        background: var(--hover);
+        border-color: var(--border);
+        color: var(--fg);
+        font-weight: 500;
+      }
+
+      /* 可折叠路线图条 */
+      .roadmap-bar {
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      .roadmap-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 6px 10px;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font: 11px var(--sans);
+        cursor: pointer;
+        text-align: left;
+      }
+      .roadmap-toggle:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .roadmap-body {
+        padding: 0 10px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ms-row {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .ms-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 11px;
+      }
+      .ms-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--fg);
+      }
+      .ms-count {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+      .ms-track {
+        height: 3px;
+        border-radius: 999px;
+        background: var(--border);
+        overflow: hidden;
+      }
+      .ms-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--p2);
+      }
+      .ms-fill.done {
+        background: var(--ok);
+      }
+
+      /* 主体滚动区 */
+      .main {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 4px 6px 12px;
+      }
+
+      /* 高密度 Orca 风格任务行 */
+      .task-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 7px 8px;
+        border-radius: var(--radius);
+        cursor: pointer;
+        transition: background 110ms ease;
+        position: relative;
+      }
+      .task-row:hover {
+        background: var(--hover);
+      }
+
+      .status-dot {
+        margin-top: 4px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        border: 1.5px solid var(--muted);
+      }
+      .status-dot.in_progress {
+        border-color: var(--p1);
+        background: var(--p1);
+        box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.16);
+      }
+      .status-dot.completed,
+      .status-dot.done,
+      .status-dot.closed {
+        border-color: var(--ok);
+        background: var(--ok);
+      }
+
+      .task-content {
+        flex: 1;
+        min-width: 0;
+      }
+      .task-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.38;
+        color: var(--fg);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .task-meta {
+        margin-top: 3px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+      .prio {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        padding: 0 4px;
+        border-radius: 3px;
+        border: 1px solid var(--border);
+      }
+      .prio.P0 {
+        color: var(--p0);
+        border-color: rgba(248, 113, 113, 0.35);
+        background: rgba(248, 113, 113, 0.1);
+      }
+      .prio.P1 {
+        color: var(--p1);
+        border-color: rgba(251, 191, 36, 0.35);
+        background: rgba(251, 191, 36, 0.1);
+      }
+      .prio.P2 {
+        color: var(--p2);
+        border-color: rgba(96, 165, 250, 0.3);
+        background: rgba(96, 165, 250, 0.08);
+      }
+      .mono-tag {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 150px;
+      }
+
+      .row-quick-btn {
+        opacity: 0;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg);
+        cursor: pointer;
+        transition: opacity 110ms ease, background 110ms ease;
+      }
+      .task-row:hover .row-quick-btn {
+        opacity: 1;
+      }
+      .row-quick-btn:hover {
+        background: var(--primary);
+        color: var(--primary-fg);
+      }
+      .row-quick-btn svg {
+        width: 12px;
+        height: 12px;
+      }
+
+      /* 任务详情与 Orca 原生派活面板 */
+      .detail {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .back-btn {
+        align-self: flex-start;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 6px;
+        margin-left: -6px;
+        border: none;
+        border-radius: var(--radius);
+        background: transparent;
+        color: var(--muted);
+        font: 11.5px var(--sans);
+        cursor: pointer;
+      }
+      .back-btn:hover {
+        background: var(--hover);
+        color: var(--fg);
+      }
+      .detail-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .detail-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        align-items: center;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        font-size: 10.5px;
+        color: var(--muted);
+        font-family: var(--mono);
+      }
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .field-label {
+        font-size: 10.5px;
+        color: var(--muted);
+      }
+      .text-input {
+        width: 100%;
+        height: 28px;
+        padding: 0 8px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--input-bg);
+        color: var(--fg);
+        font: 11.5px var(--mono);
+        outline: none;
+      }
+      .text-input:focus {
+        border-color: var(--muted);
+      }
+
+      .action-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        font: 12px var(--sans);
+        font-weight: 500;
+        cursor: pointer;
+        transition: opacity 120ms ease, background 120ms ease;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-fg);
+        border-color: transparent;
+      }
+      .btn-primary:hover:not(:disabled) {
+        opacity: 0.9;
+      }
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--fg);
+      }
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--hover);
+      }
+      .btn svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      .empty {
+        padding: 28px 14px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .empty-title {
+        color: var(--fg);
+        font-weight: 500;
+        margin-bottom: 4px;
+      }
+      .error-box {
+        margin: 8px;
+        padding: 10px;
+        border-radius: var(--radius);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        background: rgba(239, 68, 68, 0.08);
+        font-size: 11.5px;
+      }
+
+      .toast {
+        padding: 7px 10px;
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 11px;
+        color: var(--fg);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .toast.error {
+        color: var(--p0);
+      }
+      .toast.ok {
+        color: var(--ok);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="app"></div>
+    <script>
+      const SOURCE_OPTIONS = [
+        ['all', '全部来源'],
+        ['builtin', '内置项目'],
+        ['local', '本地工作区'],
+        ['external', '外部平台'],
+        ['gitlab', 'GitLab'],
+        ['github', 'GitHub'],
+        ['gitea', 'Gitea'],
+        ['forgejo', 'Forgejo'],
+      ]
+
+      const STATUS_TABS = [
+        ['active', '待办'],
+        ['in_progress', '进行中'],
+        ['completed', '已完成'],
+        ['all', '全部'],
+      ]
+
+      const AGENTS = ['claude', 'codex', 'opencode']
+
+      const state = {
+        snap: null,
+        loading: true,
+        search: '',
+        roadmapOpen: false,
+        selectedTask: null,
+        dispatchAgent: 'claude',
+        dispatchProjectId: '',
+        worktreeName: '',
+        dispatching: false,
+        toast: null,
+      }
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+      }
+
+      function suggestBranch(task) {
+        const raw = (task.dir_name || task.id || 'task')
+          .toLowerCase()
+          .replace(/[^a-z0-9._-]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 38)
+        return raw || 'askify-task'
+      }
+
+      function setToast(text, tone = 'info') {
+        state.toast = { text, tone }
+        render()
+      }
+
+      async function loadSnapshot(patch) {
+        state.loading = true
+        render()
+        try {
+          const snap = await orca.plugin.request('askify.snapshot', patch)
+          state.snap = snap
+          if (snap.defaultAgent) {
+            state.dispatchAgent = snap.defaultAgent
+          }
+          if (!state.dispatchProjectId) {
+            state.dispatchProjectId =
+              snap.focusedWorkspace?.projectId || snap.orcaProjects?.[0]?.id || ''
+          }
+          if (state.selectedTask) {
+            const stillThere = (snap.tasks || []).find(
+              (t) => (t.dir_name || t.id) === (state.selectedTask.dir_name || state.selectedTask.id),
+            )
+            state.selectedTask = stillThere || null
+          }
+        } catch (err) {
+          setToast(err?.message || '连接 Askify 失败', 'error')
+        } finally {
+          state.loading = false
+          render()
+        }
+      }
+
+      function openUrl(url) {
+        if (!url) return
+        void orca.host.call('shell.openExternal', { url })
+      }
+
+      function openAskifyWorkspace() {
+        const s = state.snap
+        if (!s?.serverUrl) return
+        const url = s.selectedWorkspaceId
+          ? `${s.serverUrl}/?tab=workspaces&ws=${encodeURIComponent(s.selectedWorkspaceId)}`
+          : s.serverUrl
+        openUrl(url)
+      }
+
+      function selectTask(task) {
+        state.selectedTask = task
+        state.worktreeName = suggestBranch(task)
+        state.toast = null
+        render()
+      }
+
+      async function runDispatch(task, mode) {
+        if (!state.snap || state.dispatching) return
+        state.dispatching = true
+        setToast(mode === 'new_worktree' ? '正在创建 Worktree 并启动 Agent…' : '正在当前 Worktree 启动 Agent…')
+        try {
+          const res = await orca.plugin.request('askify.dispatch', {
+            workspaceId: state.snap.selectedWorkspaceId,
+            taskId: task.dir_name || task.id,
+            agent: state.dispatchAgent,
+            mode,
+            projectId: state.dispatchProjectId || undefined,
+            worktreeName: state.worktreeName || suggestBranch(task),
+          })
+          if (res.ok) {
+            setToast(
+              mode === 'new_worktree'
+                ? `已创建 ${res.targetWorkspace} 并启动 ${state.dispatchAgent}`
+                : `已在 ${res.targetWorkspace} 启动 ${state.dispatchAgent}`,
+              'ok',
+            )
+          } else {
+            setToast(res.error || '派活失败', 'error')
+          }
+        } catch (err) {
+          setToast(err?.message || '派活异常', 'error')
+        } finally {
+          state.dispatching = false
+          render()
+        }
+      }
+
+      function visibleTasks() {
+        const all = state.snap?.tasks || []
+        const q = state.search.trim().toLowerCase()
+        if (!q) return all
+        return all.filter((t) => {
+          const hay = [t.title, t.id, t.dir_name, t.priority, t.milestone, t.external_ref]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+          return hay.includes(q)
+        })
+      }
+
+      function renderDetail(task) {
+        const s = state.snap
+        const projects = s.orcaProjects || []
+        const focused = s.focusedWorkspace
+        const issueUrl = task.url || (s.serverUrl && s.selectedWorkspaceId ? `${s.serverUrl}/?tab=workspaces&ws=${encodeURIComponent(s.selectedWorkspaceId)}` : '')
+        const statusLabel = { in_progress: '进行中', planning: '规划中', open: '待处理', completed: '已完成' }[task.status] || task.status
+
+        return `
+          <div class="detail">
+            <button class="back-btn" data-action="back">
+              ← 返回任务列表
+            </button>
+            <div class="detail-title">${esc(task.title)}</div>
+            <div class="detail-badges">
+              <span class="chip">${esc(statusLabel)}</span>
+              ${task.priority ? `<span class="prio ${esc(task.priority)}">${esc(task.priority)}</span>` : ''}
+              ${task.milestone ? `<span class="chip">${esc(task.milestone)}</span>` : ''}
+              ${task.external_ref ? `<span class="chip">${esc(task.external_ref)}</span>` : `<span class="chip">${esc(task.dir_name || task.id)}</span>`}
+            </div>
+
+            ${projects.length > 0 ? `
+              <div class="field-group">
+                <label class="field-label">目标 Orca 项目（新建 Worktree）</label>
+                <select class="compact-select" data-action="project">
+                  ${projects.map((p) => `<option value="${esc(p.id)}" ${p.id === state.dispatchProjectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+
+            <div class="field-group">
+              <label class="field-label">Worktree / 分支名称</label>
+              <input class="text-input" data-action="wt-name" value="${esc(state.worktreeName)}" placeholder="task-branch-name" />
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">启动 Agent</label>
+              <select class="compact-select" data-action="agent">
+                ${AGENTS.map((a) => `<option value="${a}" ${a === state.dispatchAgent ? 'selected' : ''}>${a}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="action-stack">
+              <button class="btn btn-primary" data-action="dispatch-new" ${state.dispatching ? 'disabled' : ''}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                <span>新建 Worktree 并启动 ${esc(state.dispatchAgent)}</span>
+              </button>
+              <button class="btn btn-secondary" data-action="dispatch-current" ${state.dispatching ? 'disabled' : ''}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                <span>在当前工作区启动${focused ? ` (${esc(focused.displayName)})` : ''}</span>
+              </button>
+              ${issueUrl ? `
+                <button class="btn btn-secondary" data-action="open-task-url" data-url="${esc(issueUrl)}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  <span>${task.url ? '在浏览器打开原 Issue' : '在 Askify 中打开'}</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `
+      }
+
+      function render() {
+        const root = document.getElementById('root')
+        const s = state.snap
+
+        const pendingCount = s?.pendingAskCount ?? 0
+        const topbar = `
+          <div class="topbar">
+            <div class="brand">
+              <span class="brand-title">Askify</span>
+              <button class="ask-pill ${pendingCount > 0 ? 'pending' : ''}" data-action="open-web" title="打开 Askify 工作台">
+                <span class="ask-dot"></span>
+                <span>${pendingCount > 0 ? `${pendingCount} 待审` : '空闲'}</span>
+              </button>
+            </div>
+            <div class="icon-actions">
+              <button class="icon-btn" data-action="refresh" title="刷新" ${state.loading ? 'disabled' : ''}>
+                <svg class="${state.loading ? 'spin' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              </button>
+              <button class="icon-btn" data-action="open-web" title="在浏览器中打开 Askify">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              </button>
+            </div>
+          </div>
+        `
+
+        if (!s) {
+          root.innerHTML = `${topbar}<div class="main"><div class="empty">正在连接 Askify…</div></div>`
+          bindEvents()
+          return
+        }
+
+        let controls = ''
+        let roadmapHtml = ''
+        let bodyHtml = ''
+
+        if (state.selectedTask) {
+          bodyHtml = renderDetail(state.selectedTask)
+        } else {
+          const profiles = s.profiles || []
+          const workspaces = s.workspaces || []
+          controls = `
+            <div class="controls">
+              ${profiles.length > 1 ? `
+                <div class="select-row">
+                  <select class="compact-select" data-action="profile" title="Askify 实例档案">
+                    ${profiles.map((p) => `<option value="${esc(p.name)}" ${p.name === (s.profileName || profiles[0].name) ? 'selected' : ''}>实例: ${esc(p.label !== p.name ? `${p.label} (${p.name})` : p.name)}</option>`).join('')}
+                  </select>
+                </div>
+              ` : ''}
+              <div class="select-row">
+                <select class="compact-select source-select" data-action="source" title="任务来源筛选">
+                  ${SOURCE_OPTIONS.map(([val, label]) => `<option value="${val}" ${val === (s.sourceFilter || 'all') ? 'selected' : ''}>${label}</option>`).join('')}
+                </select>
+                <select class="compact-select" data-action="workspace" title="选择工作区 / 项目">
+                  ${workspaces.length === 0 ? '<option value="">无匹配工作区</option>' : workspaces.map((w) => `<option value="${esc(w.id)}" ${w.id === s.selectedWorkspaceId ? 'selected' : ''}>${esc(w.name)} (${w.active_tasks})</option>`).join('')}
+                </select>
+              </div>
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input class="search-input" data-action="search" value="${esc(state.search)}" placeholder="搜索标题、编号或里程碑…" />
+              </div>
+              <div class="pill-tabs">
+                ${STATUS_TABS.map(([val, label]) => `<button class="pill-tab ${val === (s.statusFilter || 'active') ? 'active' : ''}" data-action="status" data-val="${val}">${label}</button>`).join('')}
+              </div>
+            </div>
+          `
+
+          if (s.roadmaps && s.roadmaps.length > 0) {
+            const rm = s.roadmaps[0]
+            const totalDone = rm.milestones.reduce((acc, m) => acc + (m.done || 0), 0)
+            const totalAll = rm.milestones.reduce((acc, m) => acc + (m.total || 0), 0)
+            roadmapHtml = `
+              <div class="roadmap-bar">
+                <button class="roadmap-toggle" data-action="toggle-roadmap">
+                  <span>路线图 · ${esc(rm.title)}</span>
+                  <span class="ms-count">${totalAll > 0 ? `${totalDone}/${totalAll}` : `${rm.milestones.length} 阶段`} ${state.roadmapOpen ? '▾' : '▸'}</span>
+                </button>
+                ${state.roadmapOpen ? `
+                  <div class="roadmap-body">
+                    ${rm.milestones.slice(0, 6).map((m) => {
+                      const pct = m.total > 0 ? Math.round((m.done / m.total) * 100) : (m.status === 'completed' ? 100 : 0)
+                      return `
+                        <div class="ms-row">
+                          <div class="ms-head">
+                            <span class="ms-title">${esc(m.target_version ? `${m.target_version} · ${m.title}` : m.title)}</span>
+                            <span class="ms-count">${m.total > 0 ? `${m.done}/${m.total}` : esc(m.status)}</span>
+                          </div>
+                          <div class="ms-track"><div class="ms-fill ${m.status === 'completed' ? 'done' : ''}" style="width:${pct}%"></div></div>
+                        </div>
+                      `
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `
+          }
+
+          if (!s.connected) {
+            bodyHtml = `<div class="error-box"><div>无法连接 Askify（${esc(s.serverUrl)}）</div><div style="color:var(--muted);margin-top:4px">${esc(s.error || '')}</div></div>`
+          } else {
+            const tasks = visibleTasks()
+            if (workspaces.length === 0) {
+              bodyHtml = `<div class="empty"><div class="empty-title">当前来源下没有任务源</div>切换上方来源，或在 Orca 插件设置中调整白名单</div>`
+            } else if (tasks.length === 0) {
+              bodyHtml = `<div class="empty"><div class="empty-title">暂无匹配任务</div>尝试切换状态标签或清空搜索词</div>`
+            } else {
+              bodyHtml = tasks
+                .slice(0, 50)
+                .map((task, idx) => {
+                  const key = task.dir_name || task.id
+                  const refText = task.external_ref || task.milestone || (key !== task.title ? key : '')
+                  return `
+                    <div class="task-row" data-action="open-detail" data-idx="${idx}">
+                      <span class="status-dot ${esc(task.status)}"></span>
+                      <div class="task-content">
+                        <div class="task-title">${esc(task.title)}</div>
+                        <div class="task-meta">
+                          ${task.priority ? `<span class="prio ${esc(task.priority)}">${esc(task.priority)}</span>` : ''}
+                          ${refText ? `<span class="mono-tag">${esc(refText)}</span>` : `<span>${esc(task.status)}</span>`}
+                        </div>
+                      </div>
+                      <button class="row-quick-btn" data-action="quick-dispatch" data-idx="${idx}" title="新建 Worktree 并启动 ${esc(state.dispatchAgent)}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                      </button>
+                    </div>
+                  `
+                })
+                .join('')
+            }
+          }
+        }
+
+        const toastHtml = state.toast
+          ? `<div class="toast ${esc(state.toast.tone)}"><span>${esc(state.toast.text)}</span><button class="icon-btn" data-action="close-toast" style="width:18px;height:18px">×</button></div>`
+          : ''
+
+        root.innerHTML = `${topbar}${controls}${roadmapHtml}<div class="main">${bodyHtml}</div>${toastHtml}`
+        bindEvents()
+      }
+
+      function bindEvents() {
+        const root = document.getElementById('root')
+        const tasks = visibleTasks()
+
+        root.querySelectorAll('[data-action="refresh"]').forEach((el) => {
+          el.onclick = () => void loadSnapshot()
+        })
+        root.querySelectorAll('[data-action="open-web"]').forEach((el) => {
+          el.onclick = () => openAskifyWorkspace()
+        })
+        root.querySelectorAll('[data-action="profile"]').forEach((el) => {
+          el.onchange = (e) => void loadSnapshot({ profile: e.target.value, workspaceId: '' })
+        })
+        root.querySelectorAll('[data-action="source"]').forEach((el) => {
+          el.onchange = (e) => void loadSnapshot({ sourceFilter: e.target.value, workspaceId: '' })
+        })
+        root.querySelectorAll('[data-action="workspace"]').forEach((el) => {
+          el.onchange = (e) => void loadSnapshot({ workspaceId: e.target.value })
+        })
+        root.querySelectorAll('[data-action="status"]').forEach((el) => {
+          el.onclick = () => void loadSnapshot({ statusFilter: el.dataset.val })
+        })
+        root.querySelectorAll('[data-action="search"]').forEach((el) => {
+          el.oninput = (e) => {
+            state.search = e.target.value
+            const pos = e.target.selectionStart
+            render()
+            const nextInput = document.querySelector('[data-action="search"]')
+            if (nextInput) {
+              nextInput.focus()
+              if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos)
+            }
+          }
+        })
+        root.querySelectorAll('[data-action="toggle-roadmap"]').forEach((el) => {
+          el.onclick = () => {
+            state.roadmapOpen = !state.roadmapOpen
+            render()
+          }
+        })
+        root.querySelectorAll('[data-action="open-detail"]').forEach((el) => {
+          el.onclick = (e) => {
+            if (e.target.closest('[data-action="quick-dispatch"]')) return
+            const task = tasks[Number(el.dataset.idx)]
+            if (task) selectTask(task)
+          }
+        })
+        root.querySelectorAll('[data-action="quick-dispatch"]').forEach((el) => {
+          el.onclick = (e) => {
+            e.stopPropagation()
+            const task = tasks[Number(el.dataset.idx)]
+            if (task) {
+              state.worktreeName = suggestBranch(task)
+              void runDispatch(task, 'new_worktree')
+            }
+          }
+        })
+        root.querySelectorAll('[data-action="back"]').forEach((el) => {
+          el.onclick = () => {
+            state.selectedTask = null
+            render()
+          }
+        })
+        root.querySelectorAll('[data-action="project"]').forEach((el) => {
+          el.onchange = (e) => {
+            state.dispatchProjectId = e.target.value
+          }
+        })
+        root.querySelectorAll('[data-action="wt-name"]').forEach((el) => {
+          el.oninput = (e) => {
+            state.worktreeName = e.target.value
+          }
+        })
+        root.querySelectorAll('[data-action="agent"]').forEach((el) => {
+          el.onchange = (e) => {
+            state.dispatchAgent = e.target.value
+            render()
+          }
+        })
+        root.querySelectorAll('[data-action="dispatch-new"]').forEach((el) => {
+          el.onclick = () => state.selectedTask && void runDispatch(state.selectedTask, 'new_worktree')
+        })
+        root.querySelectorAll('[data-action="dispatch-current"]').forEach((el) => {
+          el.onclick = () => state.selectedTask && void runDispatch(state.selectedTask, 'current_workspace')
+        })
+        root.querySelectorAll('[data-action="open-task-url"]').forEach((el) => {
+          el.onclick = () => openUrl(el.dataset.url)
+        })
+        root.querySelectorAll('[data-action="close-toast"]').forEach((el) => {
+          el.onclick = () => {
+            state.toast = null
+            render()
+          }
+        })
+      }
+
+      if (window.orca?.plugin?.on) {
+        window.orca.plugin.on('askify.updated', (snap) => {
+          state.snap = snap
+          render()
+        })
+      }
+      render()
+      void loadSnapshot()
+    </script>
+  </body>
+</html>
