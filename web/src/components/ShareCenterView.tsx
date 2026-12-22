@@ -16,14 +16,13 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useShareListQuery } from '../lib/queries'
 import {
   batchRevokeShareLinks,
-  fetchAllShares,
   fetchShareAnalytics,
   renderQrCodeSvg,
   renewShareLink,
   revokeShareLink,
-  type ShareCenterOverview,
   type ShareLinkAnalytics,
   type ShareLinkRecord,
   type ShareTargetKind,
@@ -83,15 +82,13 @@ function resolveModeKey(mode: ShareLinkRecord['mode']) {
  */
 export function ShareCenterView() {
   const { t } = useTranslation()
-  const [shares, setShares] = useState<ShareLinkRecord[]>([])
-  const [overview, setOverview] = useState<ShareCenterOverview | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [errorMsg, setErrorMsg] = useState('')
+  const [actionError, setActionError] = useState('')
   const [toastMsg, setToastMsg] = useState('')
 
   const [kindFilter, setKindFilter] = useState<TargetKindFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [mutating, setMutating] = useState(false)
 
@@ -102,46 +99,39 @@ export function ShareCenterView() {
     visits: ShareVisitRecord[]
   } | null>(null)
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 150)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  const shareQuery = useShareListQuery({
+    target_kind: kindFilter,
+    status: statusFilter,
+    q: debouncedQuery,
+  })
+  const shares = shareQuery.data?.shares ?? []
+  const overview = shareQuery.data?.overview ?? null
+  const loading = shareQuery.isPending || shareQuery.isFetching
+  const errorMsg =
+    actionError ||
+    (shareQuery.error instanceof Error
+      ? shareQuery.error.message
+      : shareQuery.error
+        ? 'Load failed'
+        : '')
+  const setErrorMsg = setActionError
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg)
     window.setTimeout(() => setToastMsg(''), 1800)
   }, [])
 
   const reload = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg('')
-    try {
-      const res = await fetchAllShares({
-        target_kind: kindFilter,
-        status: statusFilter,
-        q: query,
-      })
-      setShares(res.shares ?? [])
-      setOverview(res.overview ?? null)
-      setSelectedIds((prev) =>
-        prev.filter((id) => (res.shares ?? []).some((s) => s.id === id && !s.revoked_at)),
-      )
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Load failed')
-    } finally {
-      setLoading(false)
-    }
-  }, [kindFilter, statusFilter, query])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void reload()
-    }, 150)
-    return () => window.clearTimeout(timer)
-  }, [reload])
-
-  useEffect(() => {
-    const onShareUpdated = () => {
-      void reload()
-    }
-    window.addEventListener('askify:share-updated', onShareUpdated)
-    return () => window.removeEventListener('askify:share-updated', onShareUpdated)
-  }, [reload])
+    setActionError('')
+    const res = await shareQuery.refetch()
+    const list = res.data?.shares ?? []
+    setSelectedIds((prev) => prev.filter((id) => list.some((s) => s.id === id && !s.revoked_at)))
+  }, [shareQuery])
 
   const revocableShares = useMemo(() => shares.filter((s) => !s.revoked_at), [shares])
   const allRevocableSelected =

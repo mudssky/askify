@@ -103,6 +103,7 @@ import {
   SHORTCUT_STORAGE_KEY,
   type SyncedPreferencesSnapshot,
 } from './lib/preferences'
+import { appQueryClient, invalidateQueriesForServerEvent } from './lib/queryClient'
 import { setCachedShareDefaults } from './lib/shareDefaults'
 import {
   claimSoundEvent,
@@ -1215,10 +1216,11 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     return () => window.clearTimeout(timer)
   }, [syncProgressItems])
 
-  // SSE 实时推送订阅 + 重连自动补齐 + 服务端版本升级检测
+  // SSE 实时推送订阅 + 重连自动补齐 + 服务端版本升级检测 + TanStack Query 精准失效
   useEffect(() => {
     const unsub = subscribeEvents(
       (ev) => {
+        invalidateQueriesForServerEvent(appQueryClient, ev)
         if (ev.type === 'workspace.updated') {
           scheduleWorkspaceRefresh(ev.workspace?.workspace_ids)
           return

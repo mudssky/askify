@@ -1,7 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Award, Users } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fetchItemShareSummary, type ShareVoteSummary } from '../lib/share'
+import { useItemShareSummaryQuery } from '../lib/queries'
+import { queryKeys } from '../lib/queryClient'
+import type { ShareVoteSummary } from '../lib/share'
 import { ShareMagazineBars } from './PublicSharePage'
 import { ShareLinkModal } from './ShareLinkModal'
 import { ShareVotesDetailModal } from './ShareVotesDetailModal'
@@ -17,6 +20,7 @@ export interface AskShareSummaryPanelProps {
 /**
  * 嵌入 AskCard 的公开投票汇总与拍板签章条：
  * - 零投票零分享时完全静默不占版面；
+ * - 由 TanStack Query + SSE 精准失效驱动，切题秒开且多处共享缓存；
  * - 收到投票/拍板后自动以「杂志进度条」呈现参考比例（明确标出不自动回复 Agent），
  *   并提供一键打开「全员投票与设备明细」入口。
  */
@@ -28,32 +32,13 @@ export function AskShareSummaryPanel({
   onCloseShareModal,
 }: AskShareSummaryPanelProps) {
   const { t } = useTranslation()
-  const [summary, setSummary] = useState<ShareVoteSummary | null>(null)
+  const queryClient = useQueryClient()
+  const { data: summary = null } = useItemShareSummaryQuery(itemId)
   const [detailOpen, setDetailOpen] = useState(false)
 
-  const reload = useCallback(async () => {
-    try {
-      const next = await fetchItemShareSummary(itemId)
-      setSummary(next)
-    } catch {
-      // ignore transient errors
-    }
-  }, [itemId])
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
-
-  useEffect(() => {
-    const onShareUpdated = (ev: Event) => {
-      const target = (ev as CustomEvent<string>).detail
-      if (!target || target === itemId) {
-        void reload()
-      }
-    }
-    window.addEventListener('askify:share-updated', onShareUpdated)
-    return () => window.removeEventListener('askify:share-updated', onShareUpdated)
-  }, [itemId, reload])
+  const setSummary = (next: ShareVoteSummary | null) => {
+    queryClient.setQueryData(queryKeys.shares.itemSummary(itemId), next)
+  }
 
   const hasData = Boolean(
     summary && (summary.total_votes > 0 || summary.latest_signoff || summary.active_links > 0),

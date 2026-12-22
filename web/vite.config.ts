@@ -140,6 +140,9 @@ export default defineConfig({
           ) {
             return 'vendor-markdown'
           }
+          if (id.includes('/@tanstack/')) {
+            return 'vendor-tanstack'
+          }
           if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
             return 'vendor-react'
           }
