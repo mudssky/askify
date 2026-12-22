@@ -886,6 +886,33 @@ export async function connectDesktop(payload: {
   })
 }
 
+export async function switchDesktopProfile(name: string): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/profiles/switch', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function upsertDesktopProfile(payload: {
+  name: string
+  label?: string
+  server: string
+  token?: string
+  activate?: boolean
+}): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/profiles/upsert', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteDesktopProfile(name: string): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/profiles/delete', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+}
+
 export async function clearDesktopCache(): Promise<DesktopStatus> {
   return requestJSON<DesktopStatus>('/_desktop/api/cache/clear', {
     method: 'POST',

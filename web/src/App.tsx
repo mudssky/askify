@@ -60,6 +60,7 @@ import {
   submitFeedback,
   subscribeDesktopEvents,
   subscribeEvents,
+  switchDesktopProfile,
   syncDesktopThemeBestEffort,
   triggerDesktopMainWindowAction,
   updateMode,
@@ -219,6 +220,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   )
   const [isDesktopShell, setIsDesktopShell] = useState(false)
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null)
+  const [switchingProfile, setSwitchingProfile] = useState(false)
   const [windowMaximised, setWindowMaximised] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
@@ -1717,6 +1719,36 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       })
   }, [t])
 
+  const handleSwitchDesktopProfile = useCallback(
+    (profileName: string) => {
+      setSwitchingProfile(true)
+      void switchDesktopProfile(profileName)
+        .then((st) => {
+          setDesktopStatus(st)
+          const matched = st.profiles?.find((p) => p.name === profileName || p.active)
+          emitToast(
+            t('settingsView.desktop.profiles.toastSwitched', {
+              name: matched?.label || matched?.name || profileName,
+            }),
+            'positive',
+          )
+          window.setTimeout(() => window.location.reload(), 400)
+        })
+        .catch((err: unknown) => {
+          emitToast(
+            err instanceof Error
+              ? err.message
+              : t('settingsView.desktop.profiles.toastSwitchFailed'),
+            'negative',
+          )
+        })
+        .finally(() => {
+          setSwitchingProfile(false)
+        })
+    },
+    [t],
+  )
+
   const handleCheckDesktopUpdate = useCallback(() => {
     void checkDesktopUpdate()
       .then((st) => {
@@ -2510,6 +2542,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           sseConnected={sseConnected}
           onReleaseMemory={handleReleaseMemory}
           onCheckUpdate={handleCheckDesktopUpdate}
+          onSwitchProfile={handleSwitchDesktopProfile}
+          switchingProfile={switchingProfile}
           onOpenSettings={() => navigateToRoute({ tab: 'settings' })}
           locale={locale}
           onChangeLocale={handleChangeLocale}

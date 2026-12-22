@@ -582,18 +582,21 @@ func ParseWorkspaceSpecs(raw string) []WorkspaceMount {
 // Config 保存 askify 的持久化配置（存储在 config.json）。
 // 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .askify.json < ASKIFY_* 环境变量 < CLI 参数。
 type Config struct {
-	Listen        string                 `json:"listen,omitempty"`
-	Server        string                 `json:"server,omitempty"`
-	Token         string                 `json:"token,omitempty"`
-	PublicURL     string                 `json:"public_url,omitempty"`
-	SyncOnPush    bool                   `json:"sync_on_push,omitempty"`
-	Workspaces    []WorkspaceMount       `json:"workspaces,omitempty"`
-	TaskSources   []TaskSourceConfig     `json:"task_sources,omitempty"`
-	TaskBoard     TaskBoardMappingConfig `json:"task_board,omitzero"`
-	Notifications NotificationHubConfig  `json:"notifications,omitzero"`
-	Storage       StorageConfig          `json:"storage,omitzero"`
-	Desktop       DesktopConfig          `json:"desktop,omitzero"`
-	Mode          ModeConfig             `json:"mode"`
+	Listen        string                   `json:"listen,omitempty"`
+	Server        string                   `json:"server,omitempty"`
+	Token         string                   `json:"token,omitempty"`
+	Profile       string                   `json:"profile,omitempty"`
+	ActiveProfile string                   `json:"active_profile,omitempty"`
+	Profiles      map[string]ServerProfile `json:"profiles,omitempty"`
+	PublicURL     string                   `json:"public_url,omitempty"`
+	SyncOnPush    bool                     `json:"sync_on_push,omitempty"`
+	Workspaces    []WorkspaceMount         `json:"workspaces,omitempty"`
+	TaskSources   []TaskSourceConfig       `json:"task_sources,omitempty"`
+	TaskBoard     TaskBoardMappingConfig   `json:"task_board,omitzero"`
+	Notifications NotificationHubConfig    `json:"notifications,omitzero"`
+	Storage       StorageConfig            `json:"storage,omitzero"`
+	Desktop       DesktopConfig            `json:"desktop,omitzero"`
+	Mode          ModeConfig               `json:"mode"`
 }
 
 // DefaultConfig 返回带默认监听地址、默认存储阈值与默认人工路由模式的配置。
@@ -613,9 +616,11 @@ func DefaultConfig() Config {
 // LoadConfig 从指定路径读取配置文件；文件不存在时返回默认配置且不报错。
 func LoadConfig(path string) (Config, error) {
 	cfg := DefaultConfig()
-	if err := mergeConfigFile(&cfg, path); err != nil {
+	flags, err := mergeConfigFile(&cfg, path)
+	if err != nil {
 		return cfg, err
 	}
+	_ = applyResolvedProfile(&cfg, flags, configLayerFlags{}, configLayerFlags{})
 	normalizeConfig(&cfg)
 	return cfg, nil
 }
@@ -624,20 +629,28 @@ func LoadConfig(path string) (Config, error) {
 // 纯标准库实现，不引入 Viper/Koanf 等重型依赖。
 func LoadLayeredConfig(globalPath, projectPath string, getenv func(string) string) (Config, error) {
 	cfg := DefaultConfig()
+	var globalFlags, projectFlags configLayerFlags
 	if globalPath != "" {
-		if err := mergeConfigFile(&cfg, globalPath); err != nil {
+		var err error
+		globalFlags, err = mergeConfigFile(&cfg, globalPath)
+		if err != nil {
 			return cfg, err
 		}
 	}
 	if projectPath != "" {
-		if err := mergeConfigFile(&cfg, projectPath); err != nil {
+		var err error
+		projectFlags, err = mergeConfigFile(&cfg, projectPath)
+		if err != nil {
 			return cfg, err
 		}
 	}
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	applyEnvOverrides(&cfg, getenv)
+	envFlags := applyEnvOverrides(&cfg, getenv)
+	if err := applyResolvedProfile(&cfg, globalFlags, projectFlags, envFlags); err != nil {
+		return cfg, err
+	}
 	normalizeConfig(&cfg)
 	return cfg, nil
 }
@@ -661,33 +674,29 @@ func FindProjectConfigPath(startDir string) string {
 	}
 }
 
-func mergeConfigFile(dst *Config, path string) error {
+func mergeConfigFile(dst *Config, path string) (configLayerFlags, error) {
+	var flags configLayerFlags
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil
+			return flags, nil
 		}
-		return fmt.Errorf("read config %s: %w", path, err)
+		return flags, fmt.Errorf("read config %s: %w", path, err)
 	}
 	// 用原始 map 检查哪些字段实际出现在本层文件中，确保下层非零默认值不会被上层缺省零值覆盖。
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return fmt.Errorf("parse config %s: %w", path, err)
+		return flags, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	var layer Config
 	if err := json.Unmarshal(data, &layer); err != nil {
-		return fmt.Errorf("decode config %s: %w", path, err)
+		return flags, fmt.Errorf("decode config %s: %w", path, err)
 	}
 
 	if _, ok := raw["listen"]; ok && layer.Listen != "" {
 		dst.Listen = layer.Listen
 	}
-	if _, ok := raw["server"]; ok && layer.Server != "" {
-		dst.Server = layer.Server
-	}
-	if _, ok := raw["token"]; ok && layer.Token != "" {
-		dst.Token = layer.Token
-	}
+	mergeConfigConnFields(dst, &layer, raw, &flags)
 	if _, ok := raw["public_url"]; ok && layer.PublicURL != "" {
 		dst.PublicURL = layer.PublicURL
 	}
@@ -718,7 +727,7 @@ func mergeConfigFile(dst *Config, path string) error {
 	if rawMode, ok := raw["mode"]; ok {
 		mergeMode(&dst.Mode, layer.Mode, rawMode)
 	}
-	return nil
+	return flags, nil
 }
 
 func mergeDesktop(dst *DesktopConfig, src DesktopConfig, rawDesktop json.RawMessage) {
@@ -922,15 +931,26 @@ func mergeQuietHours(dst *QuietHoursConfig, src QuietHoursConfig, raw json.RawMe
 	}
 }
 
-func applyEnvOverrides(cfg *Config, getenv func(string) string) {
-	setStr := func(suffix string, dst *string) {
+func applyEnvOverrides(cfg *Config, getenv func(string) string) configLayerFlags {
+	var flags configLayerFlags
+	setStr := func(suffix string, dst *string) bool {
 		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
 			*dst = v
+			return true
 		}
+		return false
 	}
 	setStr("LISTEN", &cfg.Listen)
-	setStr("SERVER", &cfg.Server)
-	setStr("TOKEN", &cfg.Token)
+	if setStr("SERVER", &cfg.Server) {
+		flags.setServer = true
+	}
+	if setStr("TOKEN", &cfg.Token) {
+		flags.setToken = true
+	}
+	if setStr("PROFILE", &cfg.Profile) {
+		flags.setProfile = true
+		flags.profileVal = cfg.Profile
+	}
 	setStr("PUBLIC_URL", &cfg.PublicURL)
 	if v := strings.TrimSpace(getenv(EnvKey("SYNC_ON_PUSH"))); v != "" {
 		cfg.SyncOnPush = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
@@ -940,49 +960,67 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) {
 			cfg.Workspaces = mounts
 		}
 	}
-	setStr("STORAGE_DRIVER", &cfg.Storage.Driver)
-	setStr("S3_ENDPOINT", &cfg.Storage.S3.Endpoint)
-	setStr("S3_PUBLIC_ENDPOINT", &cfg.Storage.S3.PublicEndpoint)
-	setStr("S3_REGION", &cfg.Storage.S3.Region)
-	setStr("S3_BUCKET", &cfg.Storage.S3.Bucket)
-	setStr("S3_ACCESS_KEY", &cfg.Storage.S3.AccessKey)
-	setStr("S3_SECRET_KEY", &cfg.Storage.S3.SecretKey)
-	setStr("S3_PREFIX", &cfg.Storage.S3.Prefix)
+	applyStorageEnvOverrides(&cfg.Storage, getenv)
+	applyDesktopEnvOverrides(&cfg.Desktop, getenv)
+	return flags
+}
+
+func applyStorageEnvOverrides(st *StorageConfig, getenv func(string) string) {
+	setStr := func(suffix string, dst *string) {
+		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
+			*dst = v
+		}
+	}
+	setStr("STORAGE_DRIVER", &st.Driver)
+	setStr("S3_ENDPOINT", &st.S3.Endpoint)
+	setStr("S3_PUBLIC_ENDPOINT", &st.S3.PublicEndpoint)
+	setStr("S3_REGION", &st.S3.Region)
+	setStr("S3_BUCKET", &st.S3.Bucket)
+	setStr("S3_ACCESS_KEY", &st.S3.AccessKey)
+	setStr("S3_SECRET_KEY", &st.S3.SecretKey)
+	setStr("S3_PREFIX", &st.S3.Prefix)
 
 	if v := strings.TrimSpace(getenv(EnvKey("S3_PATH_STYLE"))); v != "" {
 		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-		cfg.Storage.S3.ForcePathStyle = &b
+		st.S3.ForcePathStyle = &b
 	}
 	if v := strings.TrimSpace(getenv(EnvKey("S3_DIRECT_UPLOAD"))); v != "" {
 		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-		cfg.Storage.S3.DirectUpload = &b
+		st.S3.DirectUpload = &b
 	}
 	if v := strings.TrimSpace(getenv(EnvKey("MAX_FILE_MB"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cfg.Storage.MaxFileMB = n
+			st.MaxFileMB = n
 		}
 	}
 	if v := strings.TrimSpace(getenv(EnvKey("MAX_ARCHIVE_MB"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cfg.Storage.MaxArchiveMB = n
+			st.MaxArchiveMB = n
 		}
 	}
+}
+
+func applyDesktopEnvOverrides(d *DesktopConfig, getenv func(string) string) {
 	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_MODE"))); v != "" {
 		m := DesktopMode(strings.ToLower(v))
 		if m.IsValid() {
-			cfg.Desktop.Mode = m
+			d.Mode = m
 		}
 	}
-	setStr("CACHE_DIR", &cfg.Desktop.CacheDir)
+	if v := strings.TrimSpace(getenv(EnvKey("CACHE_DIR"))); v != "" {
+		d.CacheDir = v
+	}
 	if v := strings.TrimSpace(getenv(EnvKey("CACHE_MAX_MB"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cfg.Desktop.CacheMaxMB = n
+			d.CacheMaxMB = n
 		}
 	}
-	setStr("DESKTOP_LOCAL_LISTEN", &cfg.Desktop.LocalListen)
+	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_LOCAL_LISTEN"))); v != "" {
+		d.LocalListen = v
+	}
 	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_GATEWAY_PORT"))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 65535 {
-			cfg.Desktop.GatewayPort = n
+			d.GatewayPort = n
 		}
 	}
 }

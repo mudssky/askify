@@ -72,6 +72,7 @@ import { NotificationHubSection } from './NotificationHubSection'
 import { OnboardingSection } from './OnboardingSection'
 import { ShareDefaultsSection } from './ShareDefaultsSection'
 import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection'
+import { DesktopProfilesSection } from './settings/DesktopProfilesSection'
 import { SoundSettingsSection } from './settings/SoundSettingsSection'
 import { TaskSourcesSection } from './TaskSourcesSection'
 import { WindowRoutingPreview } from './WindowRoutingPreview'
@@ -1234,6 +1235,17 @@ export function SettingsView({
                       )}
                     </div>
                   )}
+
+                  {/* 命名实例档案（与 CLI 共享，支持家里/公司等实例一键热切换） */}
+                  <DesktopProfilesSection
+                    desktopStatus={desktopStatus}
+                    onStatusUpdated={(next) => {
+                      setDesktopStatus(next)
+                      if (next.remote_url) {
+                        setRemoteServerInput(next.remote_url)
+                      }
+                    }}
+                  />
 
                   {/* 上游连接切换：远端服务端 / 本机单机模式 */}
                   <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr]">

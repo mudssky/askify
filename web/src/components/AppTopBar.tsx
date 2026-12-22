@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Bell,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   RotateCw,
   Search,
+  Server,
   Settings,
   Sparkles,
   Trash2,
@@ -74,6 +76,8 @@ interface AppTopBarProps {
   sseConnected: boolean
   onReleaseMemory: () => void
   onCheckUpdate: () => void
+  onSwitchProfile?: (name: string) => void
+  switchingProfile?: boolean
   onOpenSettings: () => void
   locale: AppLocale
   onChangeLocale: (next: AppLocale) => void
@@ -125,30 +129,44 @@ export function AppTopBar({
   sseConnected,
   onReleaseMemory,
   onCheckUpdate,
+  onSwitchProfile,
+  switchingProfile = false,
   onOpenSettings,
   locale,
   onChangeLocale,
 }: AppTopBarProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
+
+  const desktopProfiles = isDesktopShell ? (desktopStatus?.profiles ?? []) : []
+  const showProfileSwitcher = desktopProfiles.length >= 2 && Boolean(onSwitchProfile)
+  const activeProfileItem =
+    desktopProfiles.find((p) => p.active) ??
+    desktopProfiles.find((p) => p.name === desktopStatus?.active_profile)
 
   const framelessDesktop = isDesktopShell && Boolean(desktopStatus?.frameless_main)
   const isMacFrameless = framelessDesktop && desktopStatus?.platform === 'darwin'
   const showWinCaptionButtons = framelessDesktop && desktopStatus?.platform !== 'darwin'
 
   useEffect(() => {
-    if (!menuOpen) {
+    if (!menuOpen && !profileMenuOpen) {
       return
     }
     const handleOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false)
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false)
+      }
     }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMenuOpen(false)
+        setProfileMenuOpen(false)
       }
     }
     window.addEventListener('mousedown', handleOutside)
@@ -157,7 +175,7 @@ export function AppTopBar({
       window.removeEventListener('mousedown', handleOutside)
       window.removeEventListener('keydown', handleKey)
     }
-  }, [menuOpen])
+  }, [menuOpen, profileMenuOpen])
 
   const handleHeaderMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (!framelessDesktop || e.button !== 0 || e.detail > 1) {
@@ -395,8 +413,96 @@ export function AppTopBar({
         </button>
       </div>
 
-      {/* 右侧集群：弹窗处理 + 决策路由 + 静音 + ? + SSE 状态 + 更多菜单 + 原生矢量窗口按钮 */}
+      {/* 右侧集群：多实例切换 + 弹窗处理 + 决策路由 + 静音 + ? + SSE 状态 + 更多菜单 + 原生矢量窗口按钮 */}
       <div className="flex h-full shrink-0 items-center gap-1.5">
+        {showProfileSwitcher && (
+          <div ref={profileMenuRef} className="relative" data-no-drag="true">
+            <button
+              type="button"
+              disabled={switchingProfile}
+              onClick={() => {
+                setProfileMenuOpen((v) => !v)
+                setMenuOpen(false)
+              }}
+              aria-expanded={profileMenuOpen}
+              title={t('topBar.switchProfileTitle')}
+              className="inline-flex h-[26px] max-w-[136px] items-center gap-1 rounded-md border px-2 text-[0.76rem] font-medium transition-colors hover:opacity-90 disabled:opacity-50"
+              style={{
+                borderColor: profileMenuOpen ? 'var(--askify-accent)' : 'var(--askify-border)',
+                background: profileMenuOpen ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                color: profileMenuOpen ? 'var(--askify-accent)' : 'var(--askify-text)',
+              }}
+            >
+              <Server className="h-3 w-3 shrink-0" style={{ color: 'var(--askify-accent)' }} />
+              <span className="truncate">
+                {activeProfileItem?.label || activeProfileItem?.name || t('topBar.profileFallback')}
+              </span>
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+            </button>
+            {profileMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-lg border p-1 shadow-lg"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                }}
+              >
+                <div
+                  className="px-2 py-1 text-[0.72rem] font-medium"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {t('topBar.switchProfileMenuTitle')}
+                </div>
+                {desktopProfiles.map((prof) => (
+                  <button
+                    key={prof.name}
+                    type="button"
+                    role="menuitem"
+                    disabled={switchingProfile}
+                    onClick={() => {
+                      setProfileMenuOpen(false)
+                      if (!prof.active) {
+                        onSwitchProfile?.(prof.name)
+                      }
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:opacity-90 disabled:opacity-50"
+                    style={{
+                      background: prof.active ? 'var(--askify-accent-soft)' : 'transparent',
+                      color: prof.active ? 'var(--askify-accent)' : 'var(--askify-text)',
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{prof.label || prof.name}</span>
+                      <span
+                        className="font-mono-tabular block truncate text-[0.7rem]"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {prof.server}
+                      </span>
+                    </span>
+                    {prof.active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+                ))}
+                <div className="my-1 h-px" style={{ background: 'var(--askify-border)' }} />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false)
+                    onOpenSettings()
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:opacity-85"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  <span>{t('topBar.manageProfiles')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {isDesktopShell && pendingCount > 0 && (
           <button
             type="button"

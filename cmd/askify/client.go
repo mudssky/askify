@@ -57,7 +57,10 @@ func newAPIClient(serverFlag, tokenFlag, configPath string) *apiClient {
 	base = strings.TrimRight(base, "/")
 
 	token := strings.TrimSpace(tokenFlag)
-	if token == "" {
+	switch token {
+	case profileClearAuthSentinel:
+		token = ""
+	case "":
 		token = strings.TrimSpace(cfg.Token)
 	}
 

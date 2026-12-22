@@ -1024,6 +1024,14 @@ export interface DesktopUpdateState {
   last_checked_at?: string
 }
 
+export interface DesktopProfileSummary {
+  name: string
+  label?: string
+  server: string
+  has_token: boolean
+  active: boolean
+}
+
 export interface DesktopStatus {
   mode: 'remote' | 'local' | string
   configured_mode: 'remote' | 'local' | string
@@ -1038,6 +1046,8 @@ export interface DesktopStatus {
   state: string
   target_url?: string
   remote_url?: string
+  active_profile?: string
+  profiles?: DesktopProfileSummary[]
   has_token: boolean
   gateway_url?: string
   pending_count: number

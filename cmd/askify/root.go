@@ -15,9 +15,10 @@ const (
 )
 
 type cliGlobalFlags struct {
-	server string
-	token  string
-	config string
+	server  string
+	token   string
+	config  string
+	profile string
 }
 
 // newRootCmd 构建基于 spf13/cobra 的完整 askify CLI 命令树：
@@ -45,6 +46,7 @@ func newRootCmd(ioSet cliIO) *cobra.Command {
 	root.PersistentFlags().StringVar(&globals.server, "server", "", "服务端地址（默认读取配置或 http://127.0.0.1:4173）")
 	root.PersistentFlags().StringVar(&globals.token, "token", "", "服务端访问 Token")
 	root.PersistentFlags().StringVar(&globals.config, "config", "", "配置文件路径")
+	root.PersistentFlags().StringVar(&globals.profile, flagNameProfile, "", "指定命名实例档案（键名或别名，如 work / 公司；不传则走默认配置）")
 	root.Flags().BoolP("version", "v", false, "打印版本号")
 
 	root.AddGroup(
@@ -93,9 +95,10 @@ func newRootCmd(ioSet cliIO) *cobra.Command {
 		newPassthroughCmd("mode", "查看或切换全局/项目路由模式与队列调度策略", cobraGroupOps, globals, ioSet, runMode),
 		newPassthroughCmd("mcp", "启动 Stdio ↔ Streamable HTTP MCP 桥接器", cobraGroupOps, globals, ioSet, runMCP),
 		newPassthroughCmd("guide", "输出面向 AI Agent 的极简用法速查卡或提示词片段", cobraGroupOps, globals, ioSet, runGuide),
+		newProfileCmd(globals, ioSet),
 		newSkillCmd(globals, ioSet),
 		newStorageCmd(globals, ioSet),
-		newPassthroughCmd("healthcheck", "探测 Askify 服务端健康状态（用于容器探活）", cobraGroupOps, globals, ioSet, runHealthcheck),
+		newPassthroughCmd("healthcheck", "探测已配置服务端（--url / --server / --profile / 配置文件）或容器本机健康状态", cobraGroupOps, globals, ioSet, runHealthcheck),
 	)
 
 	return root
@@ -139,11 +142,15 @@ func newPassthroughCmd(
 		Short:              short,
 		GroupID:            groupID,
 		DisableFlagParsing: true,
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if isHelpOnlyArgs(args) {
 				return fn(args, ioSet)
 			}
-			return fn(injectGlobalFlags(globals, args), ioSet)
+			resolved, err := resolvePassthroughArgs(cmd.CommandPath(), globals, args)
+			if err != nil {
+				return err
+			}
+			return fn(resolved, ioSet)
 		},
 	}
 }
@@ -176,7 +183,11 @@ func newShareCmd(globals *cliGlobalFlags, ioSet cliIO) *cobra.Command {
 			if len(args) == 0 || isHelpOnlyArgs(args) {
 				return c.Help()
 			}
-			return runShare(injectGlobalFlags(globals, args), ioSet)
+			resolved, err := resolvePassthroughArgs(c.CommandPath(), globals, args)
+			if err != nil {
+				return err
+			}
+			return runShare(resolved, ioSet)
 		},
 	}
 	cmd.AddCommand(

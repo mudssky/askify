@@ -35,7 +35,7 @@ const guideOverview = `askify (askify) Agent 极简操作卡（统一以 askify 
 - answers: 结构化题目回执 { "<q_id>": { "selected": [...], "note": "..." } }
 - winner / comment: 比选胜出项与可选总评备注
 
-按主题细查：askify guide ask | push | share | artifact | notify | wait | snippet`
+按主题细查：askify guide ask | push | share | artifact | profile | notify | wait | snippet`
 
 const guideAsk = `askify ask — 统一提问、连问与异构富媒体验收入口（支持 CLI 快捷模式与 JSON 模式）
 
@@ -202,15 +202,27 @@ const guideShare = `askify share — 对外投票、拍板链接与受众文案�
 
 const guideTopicShare = "share"
 
+const guideProfile = `askify profile — 命名服务端实例档案管理（CLI 与桌面端共享 ~/.config/askify/config.json）
+
+1. 管理实例档案：
+  askify profile list
+  askify profile add work --server http://askify.corp.internal --token <TOK> --label 公司
+  askify profile use work
+  askify profile remove work
+
+2. 日常使用（零额外步骤）：
+  - 不指定 --profile 时自动沿用项目 .askify.json（如 {"profile":"work"}，不落明文 Token）或全局默认实例；
+  - 临时跨推另一实例时，在任意命令前后加 --profile <键名|别名>（例如 --profile 公司 或 --profile work）。`
+
 func runGuide(args []string, ioSet cliIO) error {
 	topic := ""
 	for _, arg := range args {
 		if arg == "-h" || arg == "--help" {
-			fmt.Fprintln(ioSet.out, "用法: askify guide [ask|push|artifact|task|notify|wait|snippet]")
+			fmt.Fprintln(ioSet.out, "用法: askify guide [ask|push|artifact|profile|task|notify|wait|snippet]")
 			return nil
 		}
 		if strings.HasPrefix(arg, "-") {
-			return fmt.Errorf("unknown flag %q (用法: askify guide [ask|push|artifact|task|notify|wait|snippet])", arg)
+			return fmt.Errorf("unknown flag %q (用法: askify guide [ask|push|artifact|profile|task|notify|wait|snippet])", arg)
 		}
 		if topic == "" {
 			topic = strings.ToLower(strings.TrimSpace(arg))
@@ -233,6 +245,9 @@ func runGuide(args []string, ioSet cliIO) error {
 	case guideTopicShare, "vote", "signoff":
 		fmt.Fprintln(ioSet.out, guideShare)
 		return nil
+	case flagNameProfile, "profiles":
+		fmt.Fprintln(ioSet.out, guideProfile)
+		return nil
 	case "notify":
 		fmt.Fprintln(ioSet.out, guideNotify)
 		return nil
@@ -246,6 +261,6 @@ func runGuide(args []string, ioSet cliIO) error {
 		fmt.Fprintln(ioSet.out, agentPromptSnippet)
 		return nil
 	default:
-		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, artifact, task, notify, wait, snippet)", topic)
+		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, artifact, profile, task, notify, wait, snippet)", topic)
 	}
 }

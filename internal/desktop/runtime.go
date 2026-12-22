@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -61,6 +62,8 @@ type Snapshot struct {
 	State                State                             `json:"state"`
 	TargetURL            string                            `json:"target_url,omitempty"`
 	RemoteURL            string                            `json:"remote_url,omitempty"`
+	ActiveProfile        string                            `json:"active_profile,omitempty"`
+	Profiles             []ProfileSummary                  `json:"profiles,omitempty"`
 	HasToken             bool                              `json:"has_token"`
 	GatewayURL           string                            `json:"gateway_url,omitempty"`
 	PendingCount         int                               `json:"pending_count"`
@@ -1002,6 +1005,7 @@ func (c *Controller) Snapshot() Snapshot {
 		ScreenLocked: locked,
 		Routing:      routingCopy,
 	})
+	activeProfile, profileSummaries := c.profileSummariesLocked()
 	snap := Snapshot{
 		Mode:                 c.mode,
 		ConfiguredMode:       c.configuredMode,
@@ -1016,6 +1020,8 @@ func (c *Controller) Snapshot() Snapshot {
 		State:                c.state,
 		TargetURL:            c.targetURL,
 		RemoteURL:            strings.TrimSpace(c.cfg.Server),
+		ActiveProfile:        activeProfile,
+		Profiles:             profileSummaries,
 		HasToken:             strings.TrimSpace(c.cfg.Token) != "" || strings.TrimSpace(c.token) != "",
 		GatewayURL:           gwURL,
 		PendingCount:         c.pendingCount,
@@ -1291,8 +1297,22 @@ func (c *Controller) connectRemote(ctx context.Context, rawURL, rawToken string,
 	if saveConfig {
 		c.configuredMode = core.DesktopModeRemote
 		c.cfg.Desktop.Mode = core.DesktopModeRemote
+		if matchedKey, ok := c.cfg.FindProfileByServer(normURL); ok {
+			c.cfg.ActiveProfile = matchedKey
+			if p, exists := c.cfg.Profiles[matchedKey]; exists {
+				p.Token = tok
+				c.cfg.Profiles[matchedKey] = p
+			}
+		} else {
+			c.cfg.ActiveProfile = ""
+		}
 	}
 	watcher := c.watcher
+	savedActiveProfile := c.cfg.ActiveProfile
+	var savedProfiles map[string]core.ServerProfile
+	if saveConfig && len(c.cfg.Profiles) > 0 {
+		savedProfiles = maps.Clone(c.cfg.Profiles)
+	}
 	c.mu.Unlock()
 
 	if oldEmb != nil {
@@ -1306,6 +1326,10 @@ func (c *Controller) connectRemote(ctx context.Context, rawURL, rawToken string,
 			fileCfg.Server = normURL
 			fileCfg.Token = tok
 			fileCfg.Desktop.Mode = core.DesktopModeRemote
+			fileCfg.ActiveProfile = savedActiveProfile
+			if savedProfiles != nil {
+				fileCfg.Profiles = savedProfiles
+			}
 		})
 	}
 

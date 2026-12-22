@@ -38,6 +38,9 @@ type trayController struct {
 	remoteItem     *application.MenuItem
 	localItem      *application.MenuItem
 	cacheStatIt    *application.MenuItem
+	profiles       []desktop.ProfileSummary
+	profilesSig    string
+	profileItems   map[string]*application.MenuItem
 }
 
 func newTrayController(
@@ -161,6 +164,29 @@ func (tc *trayController) buildMenuLocked() {
 
 	tc.menu.AddSeparator()
 
+	tc.profileItems = make(map[string]*application.MenuItem)
+	if len(tc.profiles) > 0 {
+		profSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.profiles.menu"))
+		for _, p := range tc.profiles {
+			prof := p
+			label := prof.Name
+			if prof.Label != "" && !strings.EqualFold(prof.Label, prof.Name) {
+				label = fmt.Sprintf("%s (%s)", prof.Label, prof.Name)
+			}
+			if runtime.GOOS == "windows" {
+				label = strings.ReplaceAll(label, "&", "&&")
+			}
+			item := profSub.AddCheckbox(label, prof.Active).OnClick(func(_ *application.Context) {
+				go tc.switchToProfile(prof.Name)
+			})
+			tc.profileItems[prof.Name] = item
+		}
+		profSub.AddSeparator()
+		profSub.Add(tc.menuLabelLocked("tray.profiles.manage")).OnClick(func(_ *application.Context) {
+			tc.openSetup()
+		})
+	}
+
 	modeSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.mode.menu"))
 	tc.remoteItem = modeSub.AddCheckbox(tc.menuLabelLocked("tray.mode.remote"), false).OnClick(func(_ *application.Context) {
 		go tc.switchToRemote()
@@ -243,6 +269,34 @@ func (tc *trayController) menuLabelLocked(key string, args ...any) string {
 		return strings.ReplaceAll(label, "&", "&&")
 	}
 	return label
+}
+
+func (tc *trayController) switchToProfile(name string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	if err := tc.ctrl.SwitchProfile(ctx, name); err != nil {
+		tc.openSetup()
+		return
+	}
+	if tc.reloadMain != nil {
+		tc.reloadMain()
+		return
+	}
+	tc.openMain()
+}
+
+func profileMenuSignature(profiles []desktop.ProfileSummary) string {
+	if len(profiles) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, p := range profiles {
+		b.WriteString(p.Name)
+		b.WriteByte('|')
+		b.WriteString(p.Label)
+		b.WriteByte(';')
+	}
+	return b.String()
 }
 
 func (tc *trayController) switchToRemote() {
@@ -345,12 +399,27 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		tc.mu.Lock()
 		defer tc.mu.Unlock()
 
+		rebuildMenu := false
 		if snapLoc := strings.TrimSpace(snap.Locale); snapLoc != "" {
 			norm := desktop.NormalizeLocale(snapLoc)
 			if norm != tc.locale {
 				tc.locale = norm
-				tc.buildMenuLocked()
-				tc.tray.SetMenu(tc.menu)
+				rebuildMenu = true
+			}
+		}
+		nextSig := profileMenuSignature(snap.Profiles)
+		if nextSig != tc.profilesSig {
+			tc.profiles = append([]desktop.ProfileSummary(nil), snap.Profiles...)
+			tc.profilesSig = nextSig
+			rebuildMenu = true
+		}
+		if rebuildMenu {
+			tc.buildMenuLocked()
+			tc.tray.SetMenu(tc.menu)
+		}
+		for _, p := range snap.Profiles {
+			if item, ok := tc.profileItems[p.Name]; ok && item != nil {
+				item.SetChecked(p.Active)
 			}
 		}
 

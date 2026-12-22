@@ -1,0 +1,31 @@
+{
+  "id": "named-server-profiles-and-switcher",
+  "name": "named-server-profiles-and-switcher",
+  "title": "桌面端与 CLI 共享命名实例档案（Profiles）与一键切换",
+  "description": "在 config.json 扩展多实例命名档案（profiles + active_profile），CLI 支持 --profile 与 askify profile 管理且不指定时 100% 兼容默认配置；桌面端网关、系统托盘、顶栏与设置页支持零重填 Token 一键热切换",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": "2026-12-22",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-6-generative-ui"
+    }
+  }
+}
