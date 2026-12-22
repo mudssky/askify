@@ -3,7 +3,7 @@
   "name": "custom-settings-presets-management",
   "title": "设置页用户自定义预设体系（内置只读 + 自建/更新/重命名/删除）",
   "description": "在分享默认策略与桌面窗口路由等预设场景下，保持内置预设只读作为安全基线，同时支持用户将当前微调组合另存为命名自定义预设，并支持一键切换、覆盖更新、重命名、删除与跨设备同步",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "fernflow",
   "assignee": "fernflow",
   "createdAt": "2026-12-22",
-  "completedAt": null,
+  "completedAt": "2026-12-22",
   "branch": null,
   "base_branch": null,
   "worktree_path": null,
@@ -52,7 +52,10 @@
         "12-22-go-stack-cobra-chi-and-mcp-sdk"
       ],
       "roadmap": "v0-workbench",
-      "milestone": "v0-5-frontend-arch-and-e2e"
+      "milestone": "v0-5-frontend-arch-and-e2e",
+      "resolution": "cancelled",
+      "reason": "内置预设加手动微调已足够覆盖高频场景，窗口路由与分享策略切换频率低，砍掉自定义预设管理以避免过度设计"
     }
-  }
+  },
+  "parent": null
 }
