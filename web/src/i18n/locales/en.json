@@ -308,12 +308,12 @@
       "keywords": "task source external gitlab gitea github issue sync token pat label mapping kanban column project group cleanup test poll"
     },
     "sec-routing": {
-      "label": "Decision Routing",
-      "keywords": "routing responder manual auto auto-reply supervisor project mode"
+      "label": "Reply Mode",
+      "keywords": "reply routing responder manual auto auto-reply supervisor project mode"
     },
     "sec-queue": {
-      "label": "Queue Scheduling",
-      "keywords": "queue sort fifo lifo priority auto_advance escalated"
+      "label": "Queue Ordering",
+      "keywords": "queue ordering scheduling sort fifo lifo priority auto_advance escalated"
     },
     "sec-prompt": {
       "label": "Agent Templates",
@@ -837,21 +837,21 @@
     },
     "nav": {
       "workbench": {
-        "title": "Go to · Review Workbench",
-        "keywords": "workbench ask review"
+        "title": "Go to · Review",
+        "keywords": "workbench ask review inbox"
       },
       "history": {
-        "title": "Go to · History Search",
+        "title": "Go to · History",
         "keywords": "history search archive"
       },
       "artifacts": {
-        "title": "Go to · Artifact Library",
+        "title": "Go to · Artifacts",
         "subtitle": "Browse, search, and cross-compare screenshots, prototypes, docs & code",
         "keywords": "artifacts library files prototypes docs"
       },
       "settings": {
-        "title": "Go to · Routing & Settings",
-        "keywords": "settings preferences routing mode"
+        "title": "Go to · Settings",
+        "keywords": "settings preferences routing reply mode"
       }
     },
     "workspace": {
@@ -1136,7 +1136,7 @@
         "font": "Font",
         "accent": "Accent",
         "sound": "Sound",
-        "routing": "Routing"
+        "routing": "Reply"
       },
       "noMatch": "No settings sections match \"{{query}}\"",
       "clearAndShowAll": "Clear search and show all settings"
@@ -1145,11 +1145,22 @@
       "navAria": "Settings sections",
       "asideAria": "Page outline",
       "title": "Contents",
-      "backToTop": "Back to top"
+      "backToTop": "Back to top",
+      "groups": {
+        "overview": "Overview",
+        "desktop": "Desktop",
+        "general": "Appearance & General",
+        "review": "Review & Replies",
+        "data": "Data Sources"
+      }
+    },
+    "scope": {
+      "synced": "Synced",
+      "local": "This device"
     },
     "overview": {
-      "title": "Routing, Queue Scheduling, Appearance & Sounds",
-      "desc": "Routing, queue, and custom sound settings sync in real time to the control plane and persist in config.json across devices.",
+      "title": "Settings",
+      "desc": "Manage appearance, notifications, desktop, and review preferences. Sections marked \"Synced\" stay consistent across your devices.",
       "dbEngine": "Database",
       "blobStorage": "Asset Storage",
       "directUploadSuffix": " · Direct",
@@ -1512,7 +1523,7 @@
       "uploadBtn": "Upload Audio"
     },
     "routing": {
-      "title": "Decision Routing (Responder)",
+      "title": "Reply Mode",
       "modes": {
         "manual": {
           "title": "Manual Review (manual)",
@@ -1531,7 +1542,7 @@
       "autoPickRecommendedLabel": "In auto mode, prefer options marked recommended on Ask cards"
     },
     "queue": {
-      "title": "Multi-Agent Queue Scheduling (QueueConfig)",
+      "title": "Queue Ordering",
       "orderLabel": "Queue Sort Order",
       "orders": {
         "priority_fifo": "Priority desc + FIFO (Recommended; avoids starving earlier agents)",
@@ -2075,8 +2086,9 @@
     "navWorkbench": "Review",
     "navHistory": "History",
     "navArtifacts": "Artifacts",
-    "navWorkspaces": "Workspaces",
+    "navWorkspaces": "Tasks",
     "navSettings": "Settings",
+    "navTasksTooltip": "{{tasks}} active tasks · {{sources}} workspaces",
     "inboxZeroBreadcrumb": "Inbox zero",
     "wsSubTasks": "Task Board",
     "wsSubRoadmaps": "Roadmaps",

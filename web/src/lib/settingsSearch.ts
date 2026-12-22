@@ -9,17 +9,37 @@ export type SettingsSectionId =
   | 'sec-typography'
   | 'sec-shortcuts'
   | 'sec-sounds'
-  | 'sec-task-sources'
   | 'sec-routing'
   | 'sec-queue'
   | 'sec-prompt'
+  | 'sec-task-sources'
+
+export type SettingsSectionGroup = 'overview' | 'desktop' | 'general' | 'review' | 'data'
+
+export type SettingsSectionScope = 'synced' | 'local' | 'readonly'
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId
+  group: SettingsSectionGroup
+  scope: SettingsSectionScope
   label: string
   desktopOnly?: boolean
   keywords: readonly string[]
 }
+
+export interface SettingsSectionGroupBucket {
+  group: SettingsSectionGroup
+  label: string
+  sections: SettingsSectionMeta[]
+}
+
+const GROUP_ORDER: readonly SettingsSectionGroup[] = [
+  'overview',
+  'desktop',
+  'general',
+  'review',
+  'data',
+]
 
 function buildSectionKeywords(id: SettingsSectionId): string[] {
   const enLabel = i18n.t(`settingsSearch.${id}.label`, { lng: 'en' })
@@ -29,9 +49,16 @@ function buildSectionKeywords(id: SettingsSectionId): string[] {
   return `${enLabel} ${zhLabel} ${enKw} ${zhKw}`.trim().split(/\s+/).filter(Boolean)
 }
 
-function makeSection(id: SettingsSectionId, desktopOnly?: boolean): SettingsSectionMeta {
+function makeSection(
+  id: SettingsSectionId,
+  group: SettingsSectionGroup,
+  scope: SettingsSectionScope,
+  desktopOnly?: boolean,
+): SettingsSectionMeta {
   return {
     id,
+    group,
+    scope,
     ...(desktopOnly ? { desktopOnly: true } : {}),
     get label() {
       return t(`settingsSearch.${id}.label`)
@@ -43,21 +70,21 @@ function makeSection(id: SettingsSectionId, desktopOnly?: boolean): SettingsSect
 }
 
 /**
- * 统一设置页全部区块的目录与检索索引（支持中英文跨语言检索、功能别名与常见参数词）。
+ * 统一设置页全部区块的目录与检索索引（按 4 大分组 + 顶部概览与页面滚动顺序一致，支持中英文跨语言检索与旧术语别名）。
  */
 export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
-  makeSection('sec-overview'),
-  makeSection('sec-desktop-conn', true),
-  makeSection('sec-desktop-popup', true),
-  makeSection('sec-desktop-memory', true),
-  makeSection('sec-theme'),
-  makeSection('sec-typography'),
-  makeSection('sec-shortcuts'),
-  makeSection('sec-sounds'),
-  makeSection('sec-task-sources'),
-  makeSection('sec-routing'),
-  makeSection('sec-queue'),
-  makeSection('sec-prompt'),
+  makeSection('sec-overview', 'overview', 'readonly'),
+  makeSection('sec-desktop-conn', 'desktop', 'local', true),
+  makeSection('sec-desktop-popup', 'desktop', 'local', true),
+  makeSection('sec-desktop-memory', 'desktop', 'local', true),
+  makeSection('sec-theme', 'general', 'synced'),
+  makeSection('sec-typography', 'general', 'synced'),
+  makeSection('sec-shortcuts', 'general', 'local'),
+  makeSection('sec-sounds', 'general', 'synced'),
+  makeSection('sec-routing', 'review', 'synced'),
+  makeSection('sec-queue', 'review', 'synced'),
+  makeSection('sec-prompt', 'review', 'readonly'),
+  makeSection('sec-task-sources', 'data', 'synced'),
 ]
 
 /**
@@ -82,4 +109,25 @@ export function filterSettingsSections(
     const haystack = [sec.id, sec.label, ...sec.keywords].join(' ').toLowerCase()
     return tokens.every((tk) => haystack.includes(tk))
   })
+}
+
+/**
+ * 按固定分组顺序把过滤后的设置区块折叠成右侧目录分组桶（自动跳过空分组）。
+ */
+export function groupSettingsSections(
+  sections: readonly SettingsSectionMeta[],
+): SettingsSectionGroupBucket[] {
+  const buckets: SettingsSectionGroupBucket[] = []
+  for (const group of GROUP_ORDER) {
+    const matched = sections.filter((sec) => sec.group === group)
+    if (matched.length === 0) {
+      continue
+    }
+    buckets.push({
+      group,
+      label: t(`settingsView.toc.groups.${group}`),
+      sections: matched,
+    })
+  }
+  return buckets
 }

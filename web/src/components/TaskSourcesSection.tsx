@@ -349,6 +349,15 @@ export function TaskSourcesSection({
         <div className="flex items-center gap-2 text-sm font-semibold">
           <GitBranch className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
           <span>{t('taskSourcesView.sectionTitle')}</span>
+          <span
+            className="rounded-full px-2 py-0.5 text-[0.72rem] font-medium"
+            style={{
+              background: 'var(--askify-accent-soft)',
+              color: 'var(--askify-accent)',
+            }}
+          >
+            {t('settingsView.scope.synced')}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">

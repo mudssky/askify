@@ -308,12 +308,12 @@
       "keywords": "任务源 外部 同步 标签映射 看板列 项目 群组 清理 测试连接 轮询"
     },
     "sec-routing": {
-      "label": "决策路由",
-      "keywords": "路由 人工 自动 自动回复 托管 项目模式"
+      "label": "回复模式",
+      "keywords": "回复 回复模式 路由 决策路由 人工 自动 自动回复 托管 项目模式"
     },
     "sec-queue": {
-      "label": "队列调度",
-      "keywords": "队列 排序 优先级 自动下一条 提权"
+      "label": "队列排序",
+      "keywords": "队列 队列排序 队列调度 排序 优先级 自动下一条 提权"
     },
     "sec-prompt": {
       "label": "Agent 模板",
@@ -646,8 +646,8 @@
     "densityCompact": "紧凑",
     "densityStandard": "标准",
     "statusSummary": "皮肤:{{theme}} · 密度:{{density}} · 侧栏:{{nav}}",
-    "navReview": "审阅比选",
-    "navSettings": "路由设置",
+    "navReview": "审阅",
+    "navSettings": "设置",
     "accentDotTitle": "当前主强调色",
     "sampleInProgress": "进行中 · 2",
     "sampleBoardDensity": "看板卡片密度样例",
@@ -837,21 +837,21 @@
     },
     "nav": {
       "workbench": {
-        "title": "前往 · 审阅比选工作台",
-        "keywords": "workbench ask review 审阅 比选 提问 工作台"
+        "title": "前往 · 审阅",
+        "keywords": "workbench ask review 审阅 审阅比选 比选 提问 工作台 收件箱"
       },
       "history": {
-        "title": "前往 · 历史检索",
-        "keywords": "history search archive 历史 检索 归档"
+        "title": "前往 · 历史",
+        "keywords": "history search archive 历史 历史检索 检索 归档"
       },
       "artifacts": {
-        "title": "前往 · 产物库",
+        "title": "前往 · 产物",
         "subtitle": "分类浏览、检索与跨条目对比截图、原型、文档与代码产物",
         "keywords": "artifacts library files prototypes docs 产物 产物库 原型 交付 文档"
       },
       "settings": {
-        "title": "前往 · 路由与设置",
-        "keywords": "settings preferences routing mode 设置 偏好 路由 桌面"
+        "title": "前往 · 设置",
+        "keywords": "settings preferences routing mode 设置 偏好 路由 路由与设置 回复模式 桌面"
       }
     },
     "workspace": {
@@ -1136,7 +1136,7 @@
         "font": "字体",
         "accent": "强调色",
         "sound": "音效",
-        "routing": "路由"
+        "routing": "回复模式"
       },
       "noMatch": "未找到与「{{query}}」匹配的设置区块",
       "clearAndShowAll": "清空搜索，显示全部设置"
@@ -1145,11 +1145,22 @@
       "navAria": "设置页面目录",
       "asideAria": "页面大纲",
       "title": "设置目录",
-      "backToTop": "回到顶部"
+      "backToTop": "回到顶部",
+      "groups": {
+        "overview": "概览",
+        "desktop": "桌面端",
+        "general": "外观与通用",
+        "review": "审阅与回复",
+        "data": "数据源"
+      }
+    },
+    "scope": {
+      "synced": "跨设备同步",
+      "local": "仅本机生效"
     },
     "overview": {
-      "title": "路由策略、队列调度与外观音效设置",
-      "desc": "路由、队列与自定义音效配置会实时同步至中心控制面并持久化写入 config.json，跨设备打开自动一致。",
+      "title": "设置",
+      "desc": "管理外观、通知、桌面端与审阅偏好；带「跨设备同步」标记的区块会在多设备间自动保持一致。",
       "dbEngine": "数据库引擎",
       "blobStorage": "资产存储",
       "directUploadSuffix": " · 直传",
@@ -1512,7 +1523,7 @@
       "uploadBtn": "上传音频"
     },
     "routing": {
-      "title": "三态决策路由（Responder）",
+      "title": "回复模式",
       "modes": {
         "manual": {
           "title": "人工审阅 (manual)",
@@ -1531,7 +1542,7 @@
       "autoPickRecommendedLabel": "全自动模式下，若提问卡含 recommended 推荐选项则优先自动选中"
     },
     "queue": {
-      "title": "多 Agent 并发队列调度（QueueConfig）",
+      "title": "队列排序",
       "orderLabel": "队列排序规则",
       "orders": {
         "priority_fifo": "优先级降序 + 先到先得（推荐，避免早到的 Agent 饿死）",
@@ -2072,11 +2083,12 @@
     "toastDesktopUpToDate": "当前桌面端已是最新版本",
     "toastDesktopUpdateChecked": "已触发桌面端版本检查",
     "errCheckDesktopUpdate": "检查桌面端更新失败",
-    "navWorkbench": "审阅比选",
-    "navHistory": "历史检索",
-    "navArtifacts": "产物库",
-    "navWorkspaces": "工作区观测",
-    "navSettings": "路由与设置",
+    "navWorkbench": "审阅",
+    "navHistory": "历史",
+    "navArtifacts": "产物",
+    "navWorkspaces": "任务",
+    "navSettings": "设置",
+    "navTasksTooltip": "活跃任务 {{tasks}} · 共 {{sources}} 个工作区",
     "inboxZeroBreadcrumb": "待审清零",
     "wsSubTasks": "任务看板",
     "wsSubRoadmaps": "路线图",
@@ -2098,7 +2110,7 @@
     "recentDonePrefix": "最近完成 · {{id}}",
     "commentPrefix": "批注：{{comment}}",
     "reviewReceipt": "回看此条回执",
-    "openHistoryWithCount": "打开历史检索 ({{count}})",
+    "openHistoryWithCount": "打开历史 ({{count}})",
     "backgroundSuspendedPrototype": "后台轻载已暂挂原型预览，切回前台后将自动恢复…",
     "loadingCompareStage": "正在加载对比舞台…",
     "embedSelectItemAria": "选择待审条目",
@@ -2116,8 +2128,8 @@
     "themeFollowSystem": "跟随系统明暗",
     "uiUpdateNotice": "检测到服务端已更新新版界面，提交完当前内容后可立即加载。",
     "reloadNewUi": "立即加载新版",
-    "loadingArtifacts": "正在加载产物库…",
-    "loadingWorkspaces": "正在加载工作区观测台…",
+    "loadingArtifacts": "正在加载产物…",
+    "loadingWorkspaces": "正在加载任务…",
     "loadingSettings": "正在加载设置页…",
     "historySearchPlaceholder": "SQLite FTS5 全文检索（标题、批注、项目、机器名、会话上下文）…",
     "filterHostAria": "按来源机器筛选",

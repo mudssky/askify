@@ -62,7 +62,11 @@ import {
   UI_FONT_SCALE_OPTIONS,
 } from '../lib/appearance'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
-import { filterSettingsSections, getAvailableSettingsSections } from '../lib/settingsSearch'
+import {
+  filterSettingsSections,
+  getAvailableSettingsSections,
+  groupSettingsSections,
+} from '../lib/settingsSearch'
 import {
   BUILTIN_SOUND_PRESETS,
   playSoundCue,
@@ -771,6 +775,23 @@ export function SettingsView({
     emitToast(t('settingsView.toast.soundReset'), 'info')
   }
 
+  const renderScopeBadge = (scope: 'synced' | 'local') => (
+    <span
+      className="rounded-full px-2 py-0.5 text-[0.72rem] font-medium"
+      style={
+        scope === 'synced'
+          ? { background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }
+          : {
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-muted)',
+              border: '1px solid var(--askify-border)',
+            }
+      }
+    >
+      {t(scope === 'synced' ? 'settingsView.scope.synced' : 'settingsView.scope.local')}
+    </span>
+  )
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -1019,6 +1040,7 @@ export function SettingsView({
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       <Link2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                       <span>{t('settingsView.desktop.connTitle')}</span>
+                      {renderScopeBadge('local')}
                       <span
                         className="rounded-full px-2 py-0.5 text-[0.79rem] font-medium"
                         style={{
@@ -1539,6 +1561,7 @@ export function SettingsView({
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       <BellRing className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                       <span>{t('settingsView.desktop.popupTitle')}</span>
+                      {renderScopeBadge('local')}
                     </div>
                   </div>
 
@@ -2246,6 +2269,7 @@ export function SettingsView({
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       <Cpu className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                       <span>{t('settingsView.desktop.memoryTitle')}</span>
+                      {renderScopeBadge('local')}
                     </div>
                     <button
                       type="button"
@@ -2439,6 +2463,7 @@ export function SettingsView({
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Palette className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                   <span>{t('settingsView.theme.title')}</span>
+                  {renderScopeBadge('synced')}
                 </div>
                 <button
                   type="button"
@@ -2829,6 +2854,7 @@ export function SettingsView({
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Type className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>{t('settingsView.typography.title')}</span>
+                {renderScopeBadge('synced')}
               </div>
 
               <div className="space-y-4 text-xs">
@@ -3178,6 +3204,7 @@ export function SettingsView({
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Keyboard className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>{t('settingsView.shortcuts.title')}</span>
+                {renderScopeBadge('local')}
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {(['ctrl_enter', 'enter'] as const).map((key) => {
@@ -3235,6 +3262,7 @@ export function SettingsView({
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <Volume2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                   <span>{t('settingsView.sounds.title')}</span>
+                  {renderScopeBadge('synced')}
                 </div>
                 <label
                   className="flex cursor-pointer items-center gap-2 text-xs font-medium"
@@ -3494,10 +3522,7 @@ export function SettingsView({
               </div>
             </section>
 
-            {/* 外部任务源管理（GitLab 等） */}
-            <TaskSourcesSection onWorkspacesChanged={onRefreshWorkspaces} />
-
-            {/* 三态决策路由 */}
+            {/* 回复模式 */}
             <section
               id="sec-routing"
               className="scroll-mt-4 rounded-xl border p-4"
@@ -3506,6 +3531,7 @@ export function SettingsView({
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Route className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>{t('settingsView.routing.title')}</span>
+                {renderScopeBadge('synced')}
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -3584,6 +3610,7 @@ export function SettingsView({
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <Sliders className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>{t('settingsView.queue.title')}</span>
+                {renderScopeBadge('synced')}
               </div>
 
               <div className="space-y-3 text-xs">
@@ -3727,12 +3754,15 @@ export function SettingsView({
                 {promptTemplate}
               </pre>
             </section>
+
+            {/* 数据源：外部任务源管理（GitLab / Gitea / GitHub 等） */}
+            <TaskSourcesSection onWorkspacesChanged={onRefreshWorkspaces} />
           </div>
 
-          {/* 宽屏右侧吸顶目录大纲（TOC） */}
+          {/* 宽屏右侧吸顶分组目录大纲（TOC） */}
           <aside
             aria-label={t('settingsView.toc.asideAria')}
-            className="sticky top-0 hidden w-44 shrink-0 flex-col gap-3 pt-1 lg:flex"
+            className="sticky top-0 hidden w-48 shrink-0 flex-col gap-3 pt-1 lg:flex"
           >
             <div
               className="rounded-xl border p-3"
@@ -3744,31 +3774,43 @@ export function SettingsView({
               >
                 {t('settingsView.toc.title')}
               </div>
-              <nav className="flex flex-col gap-0.5 text-xs">
-                {tocSections.map((sec) => {
-                  const active = activeSection === sec.id
-                  return (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => scrollToSection(sec.id)}
-                      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors"
-                      style={{
-                        background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{
-                          background: active ? 'var(--askify-accent)' : 'transparent',
-                        }}
-                      />
-                      <span>{sec.label}</span>
-                    </button>
-                  )
-                })}
+              <nav className="flex flex-col gap-2.5 text-xs">
+                {groupSettingsSections(tocSections).map((bucket) => (
+                  <div key={bucket.group} className="flex flex-col gap-0.5">
+                    {bucket.group !== 'overview' && (
+                      <div
+                        className="px-2 pb-0.5 text-[0.7rem] font-semibold uppercase tracking-wider opacity-75"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {bucket.label}
+                      </div>
+                    )}
+                    {bucket.sections.map((sec) => {
+                      const active = activeSection === sec.id
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => scrollToSection(sec.id)}
+                          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors"
+                          style={{
+                            background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                            color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{
+                              background: active ? 'var(--askify-accent)' : 'transparent',
+                            }}
+                          />
+                          <span className="truncate">{sec.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))}
               </nav>
               <div className="mt-2.5 border-t pt-2" style={{ borderColor: 'var(--askify-border)' }}>
                 <button

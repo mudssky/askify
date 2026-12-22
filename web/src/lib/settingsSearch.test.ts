@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { filterSettingsSections, getAvailableSettingsSections } from './settingsSearch'
+import {
+  filterSettingsSections,
+  getAvailableSettingsSections,
+  groupSettingsSections,
+} from './settingsSearch'
 
 describe('settings search helpers', () => {
   it('excludes desktop-only sections in browser mode and includes them in desktop mode', () => {
@@ -10,10 +14,27 @@ describe('settings search helpers', () => {
     expect(desktopSecs.length).toBeGreaterThan(webSecs.length)
   })
 
-  it('matches settings sections by Chinese, English, and multi-token queries', () => {
+  it('groups visible settings sections in page scroll order and omits empty groups', () => {
+    const webGroups = groupSettingsSections(getAvailableSettingsSections(false))
+    expect(webGroups.map((g) => g.group)).toEqual(['overview', 'general', 'review', 'data'])
+
+    const desktopGroups = groupSettingsSections(getAvailableSettingsSections(true))
+    expect(desktopGroups.map((g) => g.group)).toEqual([
+      'overview',
+      'desktop',
+      'general',
+      'review',
+      'data',
+    ])
+  })
+
+  it('matches settings sections by Chinese, English, legacy aliases, and multi-token queries', () => {
     const all = getAvailableSettingsSections(true)
     expect(filterSettingsSections(all, '')).toHaveLength(all.length)
     expect(filterSettingsSections(all, 'gitlab').map((s) => s.id)).toEqual(['sec-task-sources'])
+    expect(filterSettingsSections(all, '路由').map((s) => s.id)).toContain('sec-routing')
+    expect(filterSettingsSections(all, '回复模式').map((s) => s.id)).toEqual(['sec-routing'])
+    expect(filterSettingsSections(all, '队列调度').map((s) => s.id)).toEqual(['sec-queue'])
     expect(filterSettingsSections(all, 'markdown 换行').map((s) => s.id)).toEqual([
       'sec-typography',
     ])

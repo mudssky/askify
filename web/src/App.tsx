@@ -2,9 +2,9 @@ import {
   ArrowUp,
   CheckCircle2,
   Clock,
-  FolderTree,
   Inbox,
   Layers,
+  ListTodo,
   Search,
   Settings,
   Sparkles,
@@ -2272,82 +2272,107 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           } ${immersive || navState === 'hidden' ? 'hidden' : ''}`}
         >
           <nav className="flex w-full flex-col gap-1">
-            {(
-              [
-                ['workbench', t('app.navWorkbench'), Inbox, pendingItems.length],
-                ['history', t('app.navHistory'), Clock, items.length],
-                ['artifacts', t('app.navArtifacts'), Layers, artifactTotal],
-                ...(workspaces.length > 0
-                  ? ([
-                      ['workspaces', t('app.navWorkspaces'), FolderTree, workspaces.length],
-                    ] as const)
-                  : []),
-                ['settings', t('app.navSettings'), Settings, null],
-              ] as const
-            ).map(([tabKey, label, Icon, badge]) => {
-              const active = activeTab === tabKey
-              const formattedBadge = badge !== null ? formatCompactCount(badge) : null
-              const buttonTitle =
-                formattedBadge !== null ? `${label} (${formattedBadge.full})` : label
+            {(() => {
+              let activeTaskCount = 0
+              let workspaceSourceCount = 0
+              for (const ws of workspaces) {
+                if (ws.source_mode === 'aggregate') {
+                  continue
+                }
+                workspaceSourceCount += 1
+                activeTaskCount += ws.active_tasks || 0
+              }
+              const tasksTooltipDetail = t('app.navTasksTooltip', {
+                tasks: formatCompactCount(activeTaskCount).full,
+                sources: workspaceSourceCount,
+              })
               return (
-                <button
-                  key={tabKey}
-                  type="button"
-                  title={buttonTitle}
-                  onClick={() =>
-                    navigateToRoute({
-                      tab: tabKey,
-                      itemId: tabKey === 'workbench' ? selectedId : null,
-                      wsId: tabKey === 'workspaces' ? wsRoute.wsId : undefined,
-                      wsSub: tabKey === 'workspaces' ? wsRoute.subTab : undefined,
-                      artifactId: tabKey === 'artifacts' ? selectedArtifactId : null,
-                    })
-                  }
-                  className={`relative flex h-8.5 items-center rounded-md text-[0.93rem] transition-colors ${
-                    navState === 'rail'
-                      ? 'mx-auto w-9.5 justify-center px-0'
-                      : 'w-full justify-between px-2.5'
-                  }`}
-                  style={{
-                    background: active ? 'var(--askify-active)' : 'transparent',
-                    color: active ? 'var(--askify-text)' : 'var(--askify-muted)',
-                    fontWeight: active ? 600 : 400,
-                  }}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {navState === 'expanded' && <span className="truncate">{label}</span>}
-                  </span>
-                  {navState === 'expanded' && formattedBadge !== null && (
-                    <span
-                      title={formattedBadge.full}
-                      className="font-mono-tabular shrink-0 rounded-full px-1.5 text-[0.79rem]"
-                      style={
-                        badge && badge > 0
-                          ? {
-                              background: active ? 'var(--askify-accent)' : 'var(--askify-surface)',
-                              color: active ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
-                              border: active ? 'none' : '1px solid var(--askify-border)',
-                            }
-                          : {
-                              background: active ? 'var(--askify-surface)' : 'transparent',
-                              color: 'var(--askify-muted)',
-                              border: '1px solid var(--askify-border)',
-                            }
-                      }
-                    >
-                      {formattedBadge.display}
+                [
+                  ['workbench', t('app.navWorkbench'), Inbox, pendingItems.length, null],
+                  ['history', t('app.navHistory'), Clock, items.length, null],
+                  ['artifacts', t('app.navArtifacts'), Layers, artifactTotal, null],
+                  ...(workspaces.length > 0
+                    ? ([
+                        [
+                          'workspaces',
+                          t('app.navWorkspaces'),
+                          ListTodo,
+                          activeTaskCount,
+                          tasksTooltipDetail,
+                        ],
+                      ] as const)
+                    : []),
+                  ['settings', t('app.navSettings'), Settings, null, null],
+                ] as const
+              ).map(([tabKey, label, Icon, badge, customTitle]) => {
+                const active = activeTab === tabKey
+                const formattedBadge = badge !== null ? formatCompactCount(badge) : null
+                const buttonTitle =
+                  customTitle ??
+                  (formattedBadge !== null ? `${label} (${formattedBadge.full})` : label)
+                const badgeTitle = customTitle ?? formattedBadge?.full
+                return (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    title={buttonTitle}
+                    onClick={() =>
+                      navigateToRoute({
+                        tab: tabKey,
+                        itemId: tabKey === 'workbench' ? selectedId : null,
+                        wsId: tabKey === 'workspaces' ? wsRoute.wsId : undefined,
+                        wsSub: tabKey === 'workspaces' ? wsRoute.subTab : undefined,
+                        artifactId: tabKey === 'artifacts' ? selectedArtifactId : null,
+                      })
+                    }
+                    className={`relative flex h-8.5 items-center rounded-md text-[0.93rem] transition-colors ${
+                      navState === 'rail'
+                        ? 'mx-auto w-9.5 justify-center px-0'
+                        : 'w-full justify-between px-2.5'
+                    }`}
+                    style={{
+                      background: active ? 'var(--askify-active)' : 'transparent',
+                      color: active ? 'var(--askify-text)' : 'var(--askify-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {navState === 'expanded' && <span className="truncate">{label}</span>}
                     </span>
-                  )}
-                  {navState === 'rail' && tabKey === 'workbench' && pendingItems.length > 0 && (
-                    <span
-                      className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
-                      style={{ background: 'var(--askify-accent)' }}
-                    />
-                  )}
-                </button>
-              )
-            })}
+                    {navState === 'expanded' && formattedBadge !== null && (
+                      <span
+                        title={badgeTitle}
+                        className="font-mono-tabular shrink-0 rounded-full px-1.5 text-[0.79rem]"
+                        style={
+                          badge && badge > 0
+                            ? {
+                                background: active
+                                  ? 'var(--askify-accent)'
+                                  : 'var(--askify-surface)',
+                                color: active ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
+                                border: active ? 'none' : '1px solid var(--askify-border)',
+                              }
+                            : {
+                                background: active ? 'var(--askify-surface)' : 'transparent',
+                                color: 'var(--askify-muted)',
+                                border: '1px solid var(--askify-border)',
+                              }
+                        }
+                      >
+                        {formattedBadge.display}
+                      </span>
+                    )}
+                    {navState === 'rail' && tabKey === 'workbench' && pendingItems.length > 0 && (
+                      <span
+                        className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
+                        style={{ background: 'var(--askify-accent)' }}
+                      />
+                    )}
+                  </button>
+                )
+              })
+            })()}
           </nav>
 
           {/* 左下皮肤一键切换（含跟随系统） */}
