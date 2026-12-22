@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -95,12 +96,23 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 
 		w, h := popupDimensions(ev)
 		x, y := pc.computePosition(ev, w, h)
-		// 加载零 React 的独立超轻量弹窗入口 /popup.html
+		motion := ev.MotionStyle
+		if !motion.IsValid() {
+			motion = pc.ctrl.WindowMotionStyle()
+		}
+		toastFlag := "0"
+		if ev.ToastMode {
+			toastFlag = "1"
+		}
+		// 加载零 React 的独立超轻量弹窗入口 /popup.html，并直传动效风格与系统托盘方位
 		targetURL := fmt.Sprintf(
-			"%s/popup.html?kind=%s&id=%s&ts=%d",
+			"%s/popup.html?kind=%s&id=%s&motion=%s&os=%s&toast=%s&ts=%d",
 			gw,
 			url.QueryEscape(string(ev.Kind)),
 			url.QueryEscape(ev.ID),
+			url.QueryEscape(string(motion)),
+			url.QueryEscape(runtime.GOOS),
+			toastFlag,
 			time.Now().UnixNano(),
 		)
 
@@ -445,6 +457,9 @@ func (pc *popupController) Stop() {
 }
 
 func isAskStylePopup(ev desktop.PopupEvent) bool {
+	if ev.ToastMode {
+		return false
+	}
 	if ev.Kind == desktop.PopupKindItem {
 		return true
 	}

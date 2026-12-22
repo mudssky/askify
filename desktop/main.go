@@ -133,21 +133,38 @@ func main() {
 				return
 			}
 			trimmedID := strings.TrimSpace(itemID)
+			motionStyle := ctrl.WindowMotionStyle()
 			if trimmedID != "" {
+				wantMax := ctrl.LargeWindowTarget() == core.LargeWindowDesktopMax
+				ev := &desktop.DesktopClientEvent{
+					Type:        "desktop.focus_item",
+					ItemID:      trimmedID,
+					MotionStyle: motionStyle,
+					Platform:    runtime.GOOS,
+				}
+				if wantMax {
+					maxTrue := true
+					ev.Maximised = &maxTrue
+				}
 				showMainWindow(
-					fmt.Sprintf("%s/?item=%s", gw, url.QueryEscape(trimmedID)),
-					&desktop.DesktopClientEvent{
-						Type:   "desktop.focus_item",
-						ItemID: trimmedID,
-					},
+					fmt.Sprintf(
+						"%s/?item=%s&motion=%s&os=%s",
+						gw,
+						url.QueryEscape(trimmedID),
+						url.QueryEscape(string(motionStyle)),
+						url.QueryEscape(runtime.GOOS),
+					),
+					ev,
 				)
 				return
 			}
 			snap := ctrl.Snapshot()
 			if snap.State == desktop.StateConnected {
 				showMainWindow(gw+"/", &desktop.DesktopClientEvent{
-					Type: "desktop.navigate_tab",
-					Tab:  "workbench",
+					Type:        "desktop.navigate_tab",
+					Tab:         "workbench",
+					MotionStyle: motionStyle,
+					Platform:    runtime.GOOS,
 				})
 				return
 			}

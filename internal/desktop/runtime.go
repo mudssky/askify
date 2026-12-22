@@ -72,6 +72,10 @@ type Snapshot struct {
 	PopupMode            core.DesktopPopupMode             `json:"popup_mode"`
 	AskPopupPosition     core.DesktopPopupPosition         `json:"ask_popup_position"`
 	NotifyPopupPosition  core.DesktopPopupPosition         `json:"notify_popup_position"`
+	LargeWindowTarget    core.DesktopLargeWindowTarget     `json:"large_window_target"`
+	WindowSplitPolicy    core.DesktopWindowSplitPolicy     `json:"window_split_policy"`
+	WindowInterruptMode  core.DesktopWindowInterruptMode   `json:"window_interrupt_mode"`
+	WindowMotionStyle    core.DesktopWindowMotionStyle     `json:"window_motion_style"`
 	Theme                core.DesktopTheme                 `json:"theme"`
 	BackgroundMemoryMode core.DesktopBackgroundMemoryMode  `json:"background_memory_mode"`
 	IdleReleaseMinutes   int                               `json:"idle_release_minutes"`
@@ -95,6 +99,10 @@ type PrefsPatch struct {
 	PopupMode            *core.DesktopPopupMode            `json:"popup_mode,omitempty"`
 	AskPopupPosition     *core.DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
 	NotifyPopupPosition  *core.DesktopPopupPosition        `json:"notify_popup_position,omitempty"`
+	LargeWindowTarget    *core.DesktopLargeWindowTarget    `json:"large_window_target,omitempty"`
+	WindowSplitPolicy    *core.DesktopWindowSplitPolicy    `json:"window_split_policy,omitempty"`
+	WindowInterruptMode  *core.DesktopWindowInterruptMode  `json:"window_interrupt_mode,omitempty"`
+	WindowMotionStyle    *core.DesktopWindowMotionStyle    `json:"window_motion_style,omitempty"`
 	CacheMaxMB           *int                              `json:"cache_max_mb,omitempty"`
 	Theme                *core.DesktopTheme                `json:"theme,omitempty"`
 	BackgroundMemoryMode *core.DesktopBackgroundMemoryMode `json:"background_memory_mode,omitempty"`
@@ -104,11 +112,13 @@ type PrefsPatch struct {
 
 // DesktopClientEvent 表示桌面壳经本地回环网关 SSE 下发给主窗前端的软导航/控制事件（零 Wails JS 绑定）。
 type DesktopClientEvent struct {
-	Type      string    `json:"type"`
-	ItemID    string    `json:"item_id,omitempty"`
-	Tab       string    `json:"tab,omitempty"`
-	Maximised *bool     `json:"maximised,omitempty"`
-	Timestamp time.Time `json:"timestamp"`
+	Type        string                        `json:"type"`
+	ItemID      string                        `json:"item_id,omitempty"`
+	Tab         string                        `json:"tab,omitempty"`
+	Maximised   *bool                         `json:"maximised,omitempty"`
+	MotionStyle core.DesktopWindowMotionStyle `json:"motion_style,omitempty"`
+	Platform    string                        `json:"platform,omitempty"`
+	Timestamp   time.Time                     `json:"timestamp"`
 }
 
 // NotificationEvent 是需要推送给操作系统原生通知的新事件（待办条目或单向通知）。
@@ -134,19 +144,24 @@ const (
 
 // PopupEvent 描述一次桌面自绘置顶弹窗的展示载荷。
 type PopupEvent struct {
-	Kind      PopupKind         `json:"kind"`
-	ID        string            `json:"id"`
-	ItemID    string            `json:"item_id,omitempty"`
-	ItemKind  core.ItemKind     `json:"item_kind,omitempty"`
-	Title     string            `json:"title"`
-	Body      string            `json:"body,omitempty"`
-	Level     core.NoticeLevel  `json:"level,omitempty"`
-	Project   string            `json:"project,omitempty"`
-	Priority  core.ItemPriority `json:"priority,omitempty"`
-	URL       string            `json:"url,omitempty"`
-	Options   []core.AskOption  `json:"options,omitempty"`
-	Force     bool              `json:"force,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
+	Kind         PopupKind                     `json:"kind"`
+	ID           string                        `json:"id"`
+	ItemID       string                        `json:"item_id,omitempty"`
+	ItemKind     core.ItemKind                 `json:"item_kind,omitempty"`
+	Title        string                        `json:"title"`
+	Body         string                        `json:"body,omitempty"`
+	Level        core.NoticeLevel              `json:"level,omitempty"`
+	Project      string                        `json:"project,omitempty"`
+	Priority     core.ItemPriority             `json:"priority,omitempty"`
+	URL          string                        `json:"url,omitempty"`
+	Options      []core.AskOption              `json:"options,omitempty"`
+	Force        bool                          `json:"force,omitempty"`
+	ToastMode    bool                          `json:"toast_mode,omitempty"`
+	ExpandAction IncomingWindowAction          `json:"expand_action,omitempty"`
+	LargeTarget  core.DesktopLargeWindowTarget `json:"large_target,omitempty"`
+	MotionStyle  core.DesktopWindowMotionStyle `json:"motion_style,omitempty"`
+	Platform     string                        `json:"platform,omitempty"`
+	CreatedAt    time.Time                     `json:"created_at"`
 }
 
 // Options 配置纯 Go 桌面运行时控制器（零 Wails 依赖）。
@@ -486,6 +501,52 @@ func (c *Controller) NotifyPopupPosition() core.DesktopPopupPosition {
 	return c.cfg.Desktop.EffectiveNotifyPopupPosition()
 }
 
+// LargeWindowTarget 返回需要大画布查看待办时的打开载体（desktop_max / desktop_normal / browser）。
+func (c *Controller) LargeWindowTarget() core.DesktopLargeWindowTarget {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveLargeWindowTarget()
+}
+
+// WindowSplitPolicy 返回大小窗分流策略（smart / always_large / always_small）。
+func (c *Controller) WindowSplitPolicy() core.DesktopWindowSplitPolicy {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveWindowSplitPolicy()
+}
+
+// WindowInterruptMode 返回新待办打断方式（direct / toast_first / urgent_only）。
+func (c *Controller) WindowInterruptMode() core.DesktopWindowInterruptMode {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveWindowInterruptMode()
+}
+
+// WindowMotionStyle 返回窗口入场动效风格（tray / center / none）。
+func (c *Controller) WindowMotionStyle() core.DesktopWindowMotionStyle {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveWindowMotionStyle()
+}
+
+// BuildItemBrowserURL 构造在系统默认浏览器中直达指定条目的 Web 链接（优先真实服务端地址，否则回退本地网关）。
+func (c *Controller) BuildItemBrowserURL(itemID string) string {
+	c.mu.RLock()
+	base := strings.TrimRight(strings.TrimSpace(c.targetURL), "/")
+	if base == "" && c.gateway != nil {
+		base = strings.TrimRight(strings.TrimSpace(c.gateway.baseURL), "/")
+	}
+	c.mu.RUnlock()
+	if base == "" {
+		return ""
+	}
+	trimmedID := strings.TrimSpace(itemID)
+	if trimmedID == "" {
+		return base + "/"
+	}
+	return base + "/?item=" + url.QueryEscape(trimmedID)
+}
+
 // Theme 返回最近同步的有效皮肤（sheet / sepia / darkroom），用于原生窗体底色对齐防白屏。
 func (c *Controller) Theme() core.DesktopTheme {
 	c.mu.RLock()
@@ -635,6 +696,9 @@ func (c *Controller) TriggerTestPopup(kind ...string) PopupEvent {
 		}
 	}
 	c.mu.Lock()
+	ev.MotionStyle = c.cfg.Desktop.EffectiveWindowMotionStyle()
+	ev.LargeTarget = c.cfg.Desktop.EffectiveLargeWindowTarget()
+	ev.Platform = runtime.GOOS
 	cp := ev
 	if len(cp.Options) > 0 {
 		cp.Options = append([]core.AskOption(nil), cp.Options...)
@@ -661,18 +725,21 @@ func (c *Controller) OpenItemPopup(
 	if itemKind == "" {
 		itemKind = core.KindAsk
 	}
-	ev := PopupEvent{
-		Kind:      PopupKindItem,
-		ID:        id,
-		ItemID:    id,
-		ItemKind:  itemKind,
-		Title:     strings.TrimSpace(title),
-		Project:   strings.TrimSpace(project),
-		Priority:  priority,
-		Force:     true,
-		CreatedAt: time.Now().UTC(),
-	}
 	c.mu.Lock()
+	ev := PopupEvent{
+		Kind:        PopupKindItem,
+		ID:          id,
+		ItemID:      id,
+		ItemKind:    itemKind,
+		Title:       strings.TrimSpace(title),
+		Project:     strings.TrimSpace(project),
+		Priority:    priority,
+		Force:       true,
+		LargeTarget: c.cfg.Desktop.EffectiveLargeWindowTarget(),
+		MotionStyle: c.cfg.Desktop.EffectiveWindowMotionStyle(),
+		Platform:    runtime.GOOS,
+		CreatedAt:   time.Now().UTC(),
+	}
 	cp := ev
 	c.latestPopup = &cp
 	c.mu.Unlock()
@@ -893,6 +960,10 @@ func (c *Controller) Snapshot() Snapshot {
 		PopupMode:            c.cfg.Desktop.EffectivePopupMode(),
 		AskPopupPosition:     c.cfg.Desktop.EffectiveAskPopupPosition(),
 		NotifyPopupPosition:  c.cfg.Desktop.EffectiveNotifyPopupPosition(),
+		LargeWindowTarget:    c.cfg.Desktop.EffectiveLargeWindowTarget(),
+		WindowSplitPolicy:    c.cfg.Desktop.EffectiveWindowSplitPolicy(),
+		WindowInterruptMode:  c.cfg.Desktop.EffectiveWindowInterruptMode(),
+		WindowMotionStyle:    c.cfg.Desktop.EffectiveWindowMotionStyle(),
 		Theme:                c.cfg.Desktop.EffectiveTheme(),
 		BackgroundMemoryMode: c.cfg.Desktop.EffectiveBackgroundMemoryMode(),
 		IdleReleaseMinutes:   c.cfg.Desktop.EffectiveIdleReleaseMinutes(),
@@ -989,6 +1060,34 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 		}
 		patch.NotifyPopupPosition = &p
 	}
+	if patch.LargeWindowTarget != nil {
+		v := core.DesktopLargeWindowTarget(strings.ToLower(strings.TrimSpace(string(*patch.LargeWindowTarget))))
+		if !v.IsValid() {
+			return fmt.Errorf("无效的 large_window_target: %q（可选 desktop_max | desktop_normal | browser）", *patch.LargeWindowTarget)
+		}
+		patch.LargeWindowTarget = &v
+	}
+	if patch.WindowSplitPolicy != nil {
+		v := core.DesktopWindowSplitPolicy(strings.ToLower(strings.TrimSpace(string(*patch.WindowSplitPolicy))))
+		if !v.IsValid() {
+			return fmt.Errorf("无效的 window_split_policy: %q（可选 smart | always_large | always_small）", *patch.WindowSplitPolicy)
+		}
+		patch.WindowSplitPolicy = &v
+	}
+	if patch.WindowInterruptMode != nil {
+		v := core.DesktopWindowInterruptMode(strings.ToLower(strings.TrimSpace(string(*patch.WindowInterruptMode))))
+		if !v.IsValid() {
+			return fmt.Errorf("无效的 window_interrupt_mode: %q（可选 direct | toast_first | urgent_only）", *patch.WindowInterruptMode)
+		}
+		patch.WindowInterruptMode = &v
+	}
+	if patch.WindowMotionStyle != nil {
+		v := core.DesktopWindowMotionStyle(strings.ToLower(strings.TrimSpace(string(*patch.WindowMotionStyle))))
+		if !v.IsValid() {
+			return fmt.Errorf("无效的 window_motion_style: %q（可选 tray | center | none）", *patch.WindowMotionStyle)
+		}
+		patch.WindowMotionStyle = &v
+	}
 	if patch.CacheMaxMB != nil {
 		mb := *patch.CacheMaxMB
 		if mb < core.MinDesktopCacheMaxMB || mb > core.MaxDesktopCacheMaxMB {
@@ -1037,6 +1136,18 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 	}
 	if patch.NotifyPopupPosition != nil {
 		c.cfg.Desktop.NotifyPopupPosition = *patch.NotifyPopupPosition
+	}
+	if patch.LargeWindowTarget != nil {
+		c.cfg.Desktop.LargeWindowTarget = *patch.LargeWindowTarget
+	}
+	if patch.WindowSplitPolicy != nil {
+		c.cfg.Desktop.WindowSplitPolicy = *patch.WindowSplitPolicy
+	}
+	if patch.WindowInterruptMode != nil {
+		c.cfg.Desktop.WindowInterruptMode = *patch.WindowInterruptMode
+	}
+	if patch.WindowMotionStyle != nil {
+		c.cfg.Desktop.WindowMotionStyle = *patch.WindowMotionStyle
 	}
 	var nextCacheBytes int64
 	if patch.CacheMaxMB != nil {
@@ -1415,7 +1526,18 @@ func (c *Controller) handleWatcherItemCreated(it *core.Item) {
 	if it == nil {
 		return
 	}
+	c.mu.RLock()
+	desktopCfg := c.cfg.Desktop
+	c.mu.RUnlock()
+
+	route := EvaluateIncomingItemWindowRoute(it, desktopCfg)
 	popupEv := buildItemPopupEvent(it)
+	popupEv.MotionStyle = route.MotionStyle
+	popupEv.LargeTarget = route.LargeTarget
+	popupEv.ExpandAction = route.ExpandAction
+	popupEv.ToastMode = route.Action == WindowActionToastNotice
+	popupEv.Platform = runtime.GOOS
+
 	c.mu.Lock()
 	cp := popupEv
 	c.latestPopup = &cp
@@ -1428,8 +1550,36 @@ func (c *Controller) handleWatcherItemCreated(it *core.Item) {
 	if c.NotifyEnabled() && c.onNotify != nil {
 		c.onNotify(buildNotificationEvent(it))
 	}
-	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
-		c.onPopup(popupEv)
+
+	switch route.Action {
+	case WindowActionNone:
+		return
+	case WindowActionOpenBrowser:
+		if target := c.BuildItemBrowserURL(it.ID); target != "" {
+			if err := c.RequestOpenURL(target); err == nil {
+				return
+			}
+		}
+		// 若浏览器打开失败，优雅回退至桌面主窗或小窗
+		if c.onOpenMain != nil {
+			c.RequestOpenMain(it.ID)
+			return
+		}
+		if c.onPopup != nil {
+			c.onPopup(popupEv)
+		}
+	case WindowActionOpenMain:
+		if c.onOpenMain != nil {
+			c.RequestOpenMain(it.ID)
+			return
+		}
+		if c.onPopup != nil {
+			c.onPopup(popupEv)
+		}
+	case WindowActionToastNotice, WindowActionPopup:
+		if c.onPopup != nil {
+			c.onPopup(popupEv)
+		}
 	}
 }
 
@@ -1437,7 +1587,15 @@ func (c *Controller) handleWatcherNotice(n *core.Notice) {
 	if n == nil {
 		return
 	}
+	c.mu.RLock()
+	motion := c.cfg.Desktop.EffectiveWindowMotionStyle()
+	largeTarget := c.cfg.Desktop.EffectiveLargeWindowTarget()
+	c.mu.RUnlock()
+
 	popupEv := buildNoticePopupEvent(n)
+	popupEv.MotionStyle = motion
+	popupEv.LargeTarget = largeTarget
+	popupEv.Platform = runtime.GOOS
 	c.mu.Lock()
 	cp := popupEv
 	c.latestPopup = &cp

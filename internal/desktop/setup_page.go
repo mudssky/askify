@@ -459,6 +459,50 @@ func renderSetupPage(initial Snapshot) string {
         </div>
         <div class="toggle-row">
           <div>
+            <strong>大窗打开载体</strong>
+            <div class="mono">查看交互原型、截图对比等富内容时的默认打开方式</div>
+          </div>
+          <select id="largeTargetSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
+            <option value="desktop_max">桌面端大窗（自动最大化 · 推荐）</option>
+            <option value="desktop_normal">桌面端大窗（记住上次尺寸）</option>
+            <option value="browser">系统默认浏览器新标签</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>大小窗分流策略</strong>
+            <div class="mono">智能分流可让纯文字单题秒回、富内容直接一步进大窗</div>
+          </div>
+          <select id="splitPolicySelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
+            <option value="smart">智能分流（推荐）</option>
+            <option value="always_large">始终直接开大窗 / 浏览器</option>
+            <option value="always_small">始终聚焦小窗</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>新待办打断方式</strong>
+            <div class="mono">控制来新待办时直接平滑弹出还是先在托盘角轻通知</div>
+          </div>
+          <select id="interruptModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
+            <option value="direct">直接平滑弹出（推荐）</option>
+            <option value="toast_first">先托盘轻通知，点击再展开</option>
+            <option value="urgent_only">仅高优/紧急直接弹出</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>窗口入场动效</strong>
+            <div class="mono">基于 GPU 合成层的入场过渡，缓解窗口出现时的视觉突兀</div>
+          </div>
+          <select id="motionStyleSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
+            <option value="tray">托盘角投影舒展（推荐）</option>
+            <option value="center">居中轻弹淡入</option>
+            <option value="none">关闭窗口入场动效</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
             <strong>提问 / 待审弹窗位置</strong>
             <div class="mono">Ask 提问与审阅确认弹窗默认居中展示，可按需调整到屏幕任意九宫格区域</div>
           </div>
@@ -585,6 +629,10 @@ func renderSetupPage(initial Snapshot) string {
       document.getElementById('notifyToggle').checked = !!snap.notify_enabled;
       document.getElementById('trayToggle').checked = !!snap.close_to_tray;
       document.getElementById('popupModeSelect').value = snap.popup_mode || 'background';
+      document.getElementById('largeTargetSelect').value = snap.large_window_target || 'desktop_max';
+      document.getElementById('splitPolicySelect').value = snap.window_split_policy || 'smart';
+      document.getElementById('interruptModeSelect').value = snap.window_interrupt_mode || 'direct';
+      document.getElementById('motionStyleSelect').value = snap.window_motion_style || 'tray';
       document.getElementById('askPopupPosSelect').value = snap.ask_popup_position || 'center';
       document.getElementById('notifyPopupPosSelect').value = snap.notify_popup_position || 'top-right';
       syncWindowBar(snap);
@@ -752,6 +800,10 @@ func renderSetupPage(initial Snapshot) string {
           notify_enabled: document.getElementById('notifyToggle').checked,
           close_to_tray: document.getElementById('trayToggle').checked,
           popup_mode: document.getElementById('popupModeSelect').value,
+          large_window_target: document.getElementById('largeTargetSelect').value,
+          window_split_policy: document.getElementById('splitPolicySelect').value,
+          window_interrupt_mode: document.getElementById('interruptModeSelect').value,
+          window_motion_style: document.getElementById('motionStyleSelect').value,
           ask_popup_position: document.getElementById('askPopupPosSelect').value,
           notify_popup_position: document.getElementById('notifyPopupPosSelect').value
         });
@@ -764,6 +816,10 @@ func renderSetupPage(initial Snapshot) string {
     document.getElementById('notifyToggle').addEventListener('change', savePrefs);
     document.getElementById('trayToggle').addEventListener('change', savePrefs);
     document.getElementById('popupModeSelect').addEventListener('change', savePrefs);
+    document.getElementById('largeTargetSelect').addEventListener('change', savePrefs);
+    document.getElementById('splitPolicySelect').addEventListener('change', savePrefs);
+    document.getElementById('interruptModeSelect').addEventListener('change', savePrefs);
+    document.getElementById('motionStyleSelect').addEventListener('change', savePrefs);
     document.getElementById('askPopupPosSelect').addEventListener('change', savePrefs);
     document.getElementById('notifyPopupPosSelect').addEventListener('change', savePrefs);
 

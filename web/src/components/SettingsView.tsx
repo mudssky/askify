@@ -74,11 +74,15 @@ import type {
   BuiltinSoundPreset,
   CanvasWellTone,
   DesktopBackgroundMemoryMode,
+  DesktopLargeWindowTarget,
   DesktopPopupMode,
   DesktopPopupPosition,
   DesktopPopupRoutingMode,
   DesktopStatus,
+  DesktopWindowInterruptMode,
   DesktopWindowLifecycleState,
+  DesktopWindowMotionStyle,
+  DesktopWindowSplitPolicy,
   HealthStatus,
   LightThemeVariant,
   MarkdownLineHeight,
@@ -1599,6 +1603,143 @@ export function SettingsView({
                         />
                         <span>{t('settingsView.desktop.closeToTrayLabel')}</span>
                       </label>
+                    </div>
+                  </div>
+
+                  {/* 窗口路由与入场动效四项可配置策略 */}
+                  <div className="mb-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="desktop-large-window-target"
+                        className="mb-1 block font-medium"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {t('settingsView.desktop.largeWindowTargetLabel')}
+                      </label>
+                      <select
+                        id="desktop-large-window-target"
+                        disabled={desktopSaving}
+                        value={desktopStatus.large_window_target || 'desktop_max'}
+                        onChange={(e) =>
+                          void handleDesktopPrefPatch({
+                            large_window_target: e.target.value as DesktopLargeWindowTarget,
+                          })
+                        }
+                        className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
+                        }}
+                      >
+                        <option value="desktop_max">
+                          {t('settingsView.desktop.largeTargetDesktopMax')}
+                        </option>
+                        <option value="desktop_normal">
+                          {t('settingsView.desktop.largeTargetDesktopNormal')}
+                        </option>
+                        <option value="browser">
+                          {t('settingsView.desktop.largeTargetBrowser')}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="desktop-window-split-policy"
+                        className="mb-1 block font-medium"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {t('settingsView.desktop.windowSplitPolicyLabel')}
+                      </label>
+                      <select
+                        id="desktop-window-split-policy"
+                        disabled={desktopSaving}
+                        value={desktopStatus.window_split_policy || 'smart'}
+                        onChange={(e) =>
+                          void handleDesktopPrefPatch({
+                            window_split_policy: e.target.value as DesktopWindowSplitPolicy,
+                          })
+                        }
+                        className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
+                        }}
+                      >
+                        <option value="smart">{t('settingsView.desktop.splitPolicySmart')}</option>
+                        <option value="always_large">
+                          {t('settingsView.desktop.splitPolicyAlwaysLarge')}
+                        </option>
+                        <option value="always_small">
+                          {t('settingsView.desktop.splitPolicyAlwaysSmall')}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="desktop-window-interrupt-mode"
+                        className="mb-1 block font-medium"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {t('settingsView.desktop.windowInterruptModeLabel')}
+                      </label>
+                      <select
+                        id="desktop-window-interrupt-mode"
+                        disabled={desktopSaving}
+                        value={desktopStatus.window_interrupt_mode || 'direct'}
+                        onChange={(e) =>
+                          void handleDesktopPrefPatch({
+                            window_interrupt_mode: e.target.value as DesktopWindowInterruptMode,
+                          })
+                        }
+                        className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
+                        }}
+                      >
+                        <option value="direct">{t('settingsView.desktop.interruptDirect')}</option>
+                        <option value="toast_first">
+                          {t('settingsView.desktop.interruptToastFirst')}
+                        </option>
+                        <option value="urgent_only">
+                          {t('settingsView.desktop.interruptUrgentOnly')}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="desktop-window-motion-style"
+                        className="mb-1 block font-medium"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {t('settingsView.desktop.windowMotionStyleLabel')}
+                      </label>
+                      <select
+                        id="desktop-window-motion-style"
+                        disabled={desktopSaving}
+                        value={desktopStatus.window_motion_style || 'tray'}
+                        onChange={(e) =>
+                          void handleDesktopPrefPatch({
+                            window_motion_style: e.target.value as DesktopWindowMotionStyle,
+                          })
+                        }
+                        className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
+                        style={{
+                          borderColor: 'var(--askify-control)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-text)',
+                        }}
+                      >
+                        <option value="tray">{t('settingsView.desktop.motionTray')}</option>
+                        <option value="center">{t('settingsView.desktop.motionCenter')}</option>
+                        <option value="none">{t('settingsView.desktop.motionNone')}</option>
+                      </select>
                     </div>
                   </div>
 

@@ -68,6 +68,7 @@ import {
 } from './lib/appearance'
 import { formatFeedbackSummary, itemStatusMeta, uploadedBlobToMediaAsset } from './lib/ask'
 import { copyToClipboard, emitToast, subscribeToast, type ToastMessage } from './lib/clipboard'
+import { formatCompactCount } from './lib/formatCount'
 import {
   type AppRoute,
   buildAppRouteSearch,
@@ -121,6 +122,7 @@ import {
   resolveInitialMainTab,
   savePersistedViewState,
 } from './lib/viewState'
+import { resolveWindowEntranceClass } from './lib/windowMotion'
 import {
   DEFAULT_MODE_CONFIG,
   filterQueueItems,
@@ -977,6 +979,47 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     void syncAll(true)
   }, [syncAll])
 
+  // 窗口级 GPU 合成入场动效（播放结束后自动清除，避免常驻 transform 影响内部 fixed 弹窗定位）
+  const [windowEntranceClass, setWindowEntranceClass] = useState<string>('')
+  const windowEntranceTimerRef = useRef<number | null>(null)
+  const triggerWindowEntrance = useCallback(
+    (motionStyle?: string | null, platform?: string | null) => {
+      const cls = resolveWindowEntranceClass(motionStyle, platform)
+      if (!cls) {
+        return
+      }
+      if (windowEntranceTimerRef.current !== null) {
+        window.clearTimeout(windowEntranceTimerRef.current)
+        windowEntranceTimerRef.current = null
+      }
+      setWindowEntranceClass('')
+      window.requestAnimationFrame(() => {
+        setWindowEntranceClass(cls)
+        windowEntranceTimerRef.current = window.setTimeout(() => {
+          setWindowEntranceClass('')
+          windowEntranceTimerRef.current = null
+        }, 280)
+      })
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!isDesktopShell) {
+      return
+    }
+    const qs = new URLSearchParams(window.location.search)
+    const motion = qs.get('motion')
+    if (motion) {
+      triggerWindowEntrance(motion, qs.get('os'))
+    }
+    return () => {
+      if (windowEntranceTimerRef.current !== null) {
+        window.clearTimeout(windowEntranceTimerRef.current)
+      }
+    }
+  }, [isDesktopShell, triggerWindowEntrance])
+
   // 订阅桌面本地回环网关 SSE 控制事件：点击系统通知或弹窗时直接软导航聚焦条目/标签，免整页重载白屏
   useEffect(() => {
     if (!isDesktopShell) {
@@ -988,6 +1031,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           setWindowMaximised(ev.maximised)
         }
         return
+      }
+      if (ev.motion_style) {
+        triggerWindowEntrance(ev.motion_style, ev.platform)
       }
       const action = resolveDesktopSoftEvent(ev)
       if (!action) {
@@ -1007,7 +1053,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       }
     })
     return unsub
-  }, [isDesktopShell, syncAll, navigateToRoute])
+  }, [isDesktopShell, syncAll, navigateToRoute, triggerWindowEntrance])
 
   // SSE workspace.updated 350ms 防抖合并：短时间内多次推送只做一次静默刷新
   const scheduleWorkspaceRefresh = useCallback(
@@ -1574,6 +1620,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         if (lower === 'l' && !runtimeEnv.embed) {
           e.preventDefault()
           handleCopyWebLink()
+          return
+        }
+        if (lower === 'b' && !runtimeEnv.embed) {
+          e.preventDefault()
+          setNavState((cur) =>
+            cur === 'rail' ? 'expanded' : cur === 'expanded' ? 'hidden' : 'rail',
+          )
           return
         }
       }
@@ -2166,7 +2219,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     <div
       className={`flex h-screen flex-col overflow-hidden ${
         immersive && hudQuiet ? 'immersive-quiet' : ''
-      }`}
+      } ${windowEntranceClass}`}
       style={{ background: 'var(--askify-ground)' }}
     >
       {/* 方案 B · 40px 无边框合一顶栏（桌面壳无边框时支持整条空白拖动、双击最大化与 1px 矢量窗口按钮） */}
@@ -2219,21 +2272,28 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           } ${immersive || navState === 'hidden' ? 'hidden' : ''}`}
         >
           <nav className="flex w-full flex-col gap-1">
-            {[
-              ['workbench', t('app.navWorkbench'), Inbox, pendingItems.length] as const,
-              ['history', t('app.navHistory'), Clock, items.length] as const,
-              ['artifacts', t('app.navArtifacts'), Layers, artifactTotal] as const,
-              ...(workspaces.length > 0
-                ? ([['workspaces', t('app.navWorkspaces'), FolderTree, workspaces.length]] as const)
-                : []),
-              ['settings', t('app.navSettings'), Settings, 0] as const,
-            ].map(([tabKey, label, Icon, badge]) => {
+            {(
+              [
+                ['workbench', t('app.navWorkbench'), Inbox, pendingItems.length],
+                ['history', t('app.navHistory'), Clock, items.length],
+                ['artifacts', t('app.navArtifacts'), Layers, artifactTotal],
+                ...(workspaces.length > 0
+                  ? ([
+                      ['workspaces', t('app.navWorkspaces'), FolderTree, workspaces.length],
+                    ] as const)
+                  : []),
+                ['settings', t('app.navSettings'), Settings, null],
+              ] as const
+            ).map(([tabKey, label, Icon, badge]) => {
               const active = activeTab === tabKey
+              const formattedBadge = badge !== null ? formatCompactCount(badge) : null
+              const buttonTitle =
+                formattedBadge !== null ? `${label} (${formattedBadge.full})` : label
               return (
                 <button
                   key={tabKey}
                   type="button"
-                  title={label}
+                  title={buttonTitle}
                   onClick={() =>
                     navigateToRoute({
                       tab: tabKey,
@@ -2254,20 +2314,29 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     fontWeight: active ? 600 : 400,
                   }}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-2.5">
                     <Icon className="h-4 w-4 shrink-0" />
-                    {navState === 'expanded' && <span>{label}</span>}
+                    {navState === 'expanded' && <span className="truncate">{label}</span>}
                   </span>
-                  {navState === 'expanded' && badge > 0 && (
+                  {navState === 'expanded' && formattedBadge !== null && (
                     <span
-                      className="font-mono-tabular rounded-full px-1.5 text-[0.79rem]"
-                      style={{
-                        background: active ? 'var(--askify-accent)' : 'var(--askify-surface)',
-                        color: active ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
-                        border: active ? 'none' : '1px solid var(--askify-border)',
-                      }}
+                      title={formattedBadge.full}
+                      className="font-mono-tabular shrink-0 rounded-full px-1.5 text-[0.79rem]"
+                      style={
+                        badge && badge > 0
+                          ? {
+                              background: active ? 'var(--askify-accent)' : 'var(--askify-surface)',
+                              color: active ? 'var(--askify-accent-fg)' : 'var(--askify-text)',
+                              border: active ? 'none' : '1px solid var(--askify-border)',
+                            }
+                          : {
+                              background: active ? 'var(--askify-surface)' : 'transparent',
+                              color: 'var(--askify-muted)',
+                              border: '1px solid var(--askify-border)',
+                            }
+                      }
                     >
-                      {badge}
+                      {formattedBadge.display}
                     </span>
                   )}
                   {navState === 'rail' && tabKey === 'workbench' && pendingItems.length > 0 && (

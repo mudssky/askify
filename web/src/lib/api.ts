@@ -10,11 +10,15 @@ import type {
   CreateArtifactPayload,
   DesktopBackgroundMemoryMode,
   DesktopClientEvent,
+  DesktopLargeWindowTarget,
   DesktopPopupEvent,
   DesktopPopupMode,
   DesktopPopupPosition,
   DesktopPopupRoutingMode,
   DesktopStatus,
+  DesktopWindowInterruptMode,
+  DesktopWindowMotionStyle,
+  DesktopWindowSplitPolicy,
   Feedback,
   HealthStatus,
   Item,
@@ -318,6 +322,10 @@ export async function updateDesktopPrefs(patch: {
   popup_mode?: DesktopPopupMode
   ask_popup_position?: DesktopPopupPosition
   notify_popup_position?: DesktopPopupPosition
+  large_window_target?: DesktopLargeWindowTarget
+  window_split_policy?: DesktopWindowSplitPolicy
+  window_interrupt_mode?: DesktopWindowInterruptMode
+  window_motion_style?: DesktopWindowMotionStyle
   cache_max_mb?: number
   theme?: ThemeName
   background_memory_mode?: DesktopBackgroundMemoryMode
@@ -509,10 +517,20 @@ export async function triggerDesktopTestPopup(kind?: 'ask' | 'notify'): Promise<
   })
 }
 
-export async function openDesktopMainWindow(itemId?: string): Promise<void> {
+export async function openDesktopMainWindow(
+  itemId?: string,
+  target?: 'desktop' | 'browser',
+): Promise<void> {
+  const payload: { item_id?: string; target?: 'desktop' | 'browser' } = {}
+  if (itemId) {
+    payload.item_id = itemId
+  }
+  if (target) {
+    payload.target = target
+  }
   await requestJSON<{ ok: boolean }>('/_desktop/api/open-main', {
     method: 'POST',
-    body: JSON.stringify(itemId ? { item_id: itemId } : {}),
+    body: JSON.stringify(payload),
   })
 }
 

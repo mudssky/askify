@@ -33,13 +33,14 @@ type mainWindowController struct {
 	quitting   *atomic.Bool
 	idleSched  *desktop.IdleReleaseScheduler
 
-	mu           sync.Mutex
-	win          *application.WebviewWindow
-	hidden       bool
-	releasing    bool
-	pendingShow  bool
-	showingSetup bool
-	seq          uint64
+	mu              sync.Mutex
+	win             *application.WebviewWindow
+	hidden          bool
+	releasing       bool
+	pendingShow     bool
+	pendingMaximise bool
+	showingSetup    bool
+	seq             uint64
 }
 
 func newMainWindowController(
@@ -257,10 +258,14 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 	mc.ctrl.MarkActive()
 	mc.idleSched.Cancel()
 
+	wantMaximise := softEvent != nil && softEvent.Maximised != nil && *softEvent.Maximised
 	application.InvokeAsync(func() {
 		mc.mu.Lock()
 		win := mc.win
 		showingSetup := mc.showingSetup
+		if wantMaximise {
+			mc.pendingMaximise = true
+		}
 		mc.mu.Unlock()
 
 		if win == nil {
@@ -279,10 +284,16 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 				mc.mu.Lock()
 				mc.hidden = false
 				mc.pendingShow = false
+				doMax := mc.pendingMaximise
+				mc.pendingMaximise = false
 				mc.mu.Unlock()
 				mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
 				win.UnMinimise()
 				win.Show()
+				if doMax && !win.IsMaximised() {
+					win.Maximise()
+					mc.ctrl.SetMainWindowMaximised(true)
+				}
 				win.Focus()
 				return
 			}
@@ -308,11 +319,17 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 				return
 			}
 			mc.pendingShow = false
+			doMax := mc.pendingMaximise
+			mc.pendingMaximise = false
 			mc.mu.Unlock()
 			mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
 			win.SetURL(targetURL)
 			win.UnMinimise()
 			win.Show()
+			if doMax && !win.IsMaximised() {
+				win.Maximise()
+				mc.ctrl.SetMainWindowMaximised(true)
+			}
 			win.Focus()
 			return
 		}
@@ -320,10 +337,16 @@ func (mc *mainWindowController) Show(targetURL string, softEvent *desktop.Deskto
 		mc.mu.Lock()
 		mc.hidden = false
 		mc.pendingShow = false
+		doMax := mc.pendingMaximise
+		mc.pendingMaximise = false
 		mc.mu.Unlock()
 		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
 		win.UnMinimise()
 		win.Show()
+		if doMax && !win.IsMaximised() {
+			win.Maximise()
+			mc.ctrl.SetMainWindowMaximised(true)
+		}
 		win.Focus()
 	})
 }
@@ -344,11 +367,17 @@ func (mc *mainWindowController) Reveal() {
 		win := mc.win
 		mc.pendingShow = false
 		mc.hidden = false
+		doMax := mc.pendingMaximise
+		mc.pendingMaximise = false
 		mc.mu.Unlock()
 
 		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
 		win.UnMinimise()
 		win.Show()
+		if doMax && !win.IsMaximised() {
+			win.Maximise()
+			mc.ctrl.SetMainWindowMaximised(true)
+		}
 		win.Focus()
 	})
 }
@@ -366,11 +395,17 @@ func (mc *mainWindowController) revealBySeq(seq uint64) {
 		win := mc.win
 		mc.pendingShow = false
 		mc.hidden = false
+		doMax := mc.pendingMaximise
+		mc.pendingMaximise = false
 		mc.mu.Unlock()
 
 		mc.ctrl.SetMainWindowState(desktop.WindowStateActive)
 		win.UnMinimise()
 		win.Show()
+		if doMax && !win.IsMaximised() {
+			win.Maximise()
+			mc.ctrl.SetMainWindowMaximised(true)
+		}
 		win.Focus()
 	})
 }

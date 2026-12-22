@@ -266,12 +266,22 @@ func (g *gatewayServer) handleOpenMain(w http.ResponseWriter, r *http.Request) {
 	}
 	var payload struct {
 		ItemID string `json:"item_id,omitempty"`
+		Target string `json:"target,omitempty"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
 	}
+	if strings.EqualFold(strings.TrimSpace(payload.Target), "browser") {
+		if targetURL := g.ctrl.BuildItemBrowserURL(payload.ItemID); targetURL != "" {
+			if err := g.ctrl.RequestOpenURL(targetURL); err == nil {
+				g.ctrl.RequestDismissPopup()
+				writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true, "target": "browser", "url": targetURL})
+				return
+			}
+		}
+	}
 	g.ctrl.RequestOpenMain(payload.ItemID)
-	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeDesktopJSON(w, http.StatusOK, map[string]any{"ok": true, "target": "desktop"})
 }
 
 func (g *gatewayServer) handleOpenURL(w http.ResponseWriter, r *http.Request) {

@@ -78,6 +78,7 @@ import type {
   ModeConfig,
   NoticeLevel,
 } from './lib/types'
+import { resolveWindowEntranceClass } from './lib/windowMotion'
 import {
   isSafeExternalUrl,
   parseRuntimeEnv,
@@ -270,6 +271,12 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   let pauseRequestedForItemId: string | null = null
   let keyboardNavActive = false
   let lastPointerCoord: PointerCoord | null = null
+  let toastExpanded = false
+  let entrancePlayedKey: string | null = null
+  const initQuery = new URLSearchParams(window.location.search)
+  const queryMotion = initQuery.get('motion')
+  const queryOS = initQuery.get('os')
+  const queryToast = initQuery.get('toast') === '1'
 
   // 局部倒计时节点引用（高频刷新时不重建整棵 DOM）
   let progressFillEl: HTMLElement | null = null
@@ -324,7 +331,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   const isNoticeStyle = (): boolean =>
     state.event?.kind === 'notice' || (state.event?.kind === 'test' && !isTestAsk())
 
-  const isAskInteractive = (): boolean => canAnswerAskInPopup(state.item) || isTestAsk()
+  const isToastPromptMode = (): boolean =>
+    !isNoticeStyle() && !toastExpanded && Boolean(state.event?.toast_mode || queryToast)
+
+  const isAskInteractive = (): boolean =>
+    !isToastPromptMode() && (canAnswerAskInPopup(state.item) || isTestAsk())
 
   const activeQuestion = (): AskQuestion | null => {
     if (state.questions.length === 0) {
@@ -406,7 +417,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     void dismissDesktopPopup().catch(() => undefined)
   }
 
-  const handleOpenMain = (itemId?: string) => {
+  const handleOpenMain = (itemId?: string, target: 'desktop' | 'browser' = 'desktop') => {
     if (openingMain) {
       return
     }
@@ -424,7 +435,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         : Promise.resolve(undefined)
 
     void savePromise
-      .then(() => openDesktopMainWindow(itemId))
+      .then(() => openDesktopMainWindow(itemId, target))
       .catch(() => undefined)
       .finally(() => {
         openingMain = false
@@ -774,6 +785,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     }
 
     const noticeMode = isNoticeStyle()
+    const toastPromptMode = isToastPromptMode()
     const testAsk = isTestAsk()
     const askMode = isAskInteractive()
     const q = activeQuestion()
@@ -794,10 +806,22 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       ? (state.event?.url?.trim() ?? '')
       : ''
 
-    const shell = el(
-      'div',
-      keyboardNavActive ? 'askify-popup-shell askify-kbd-nav' : 'askify-popup-shell',
-    )
+    const shellClasses = ['askify-popup-shell']
+    if (keyboardNavActive) {
+      shellClasses.push('askify-kbd-nav')
+    }
+    const motionKey = `${state.event?.id ?? 'init'}:${state.refreshNonce}:${toastExpanded ? '1' : '0'}`
+    if (!measuring && !state.loading && entrancePlayedKey !== motionKey) {
+      const enterCls = resolveWindowEntranceClass(
+        state.event?.motion_style ?? queryMotion,
+        state.event?.platform ?? queryOS,
+      )
+      if (enterCls) {
+        shellClasses.push(enterCls)
+        entrancePlayedKey = motionKey
+      }
+    }
+    const shell = el('div', shellClasses.join(' '))
     shell.addEventListener('mousemove', (ev: MouseEvent) => {
       const next: PointerCoord = { x: ev.clientX, y: ev.clientY }
       if (!lastPointerCoord) {
@@ -886,15 +910,27 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       tags.appendChild(el('span', 'askify-pill-urgent', t('nativePopup.urgentBadge')))
     }
 
+    const headerActions = el('div', 'askify-header-actions')
+    if (!noticeMode && !testAsk && targetItemId) {
+      const browserSwitchBtn = el('button', 'askify-header-switch-btn')
+      browserSwitchBtn.type = 'button'
+      browserSwitchBtn.title = t('nativePopup.openBrowserShortTitle')
+      browserSwitchBtn.appendChild(createIcon('externalLink', 11))
+      browserSwitchBtn.appendChild(el('span', undefined, t('nativePopup.openBrowserShortBtn')))
+      browserSwitchBtn.addEventListener('click', () => handleOpenMain(targetItemId, 'browser'))
+      headerActions.appendChild(browserSwitchBtn)
+    }
+
     const closeBtn = el('button', 'askify-close-btn')
     closeBtn.type = 'button'
     closeBtn.title = t('nativePopup.closeEscTitle')
     closeBtn.setAttribute('aria-label', t('nativePopup.closePopupAria'))
     closeBtn.appendChild(createIcon('x', 14))
     closeBtn.addEventListener('click', handleDismiss)
+    headerActions.appendChild(closeBtn)
 
     header.appendChild(tags)
-    header.appendChild(closeBtn)
+    header.appendChild(headerActions)
     shell.appendChild(header)
 
     // 主体内容区
@@ -1270,7 +1306,38 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
 
       // 底部动作条
       const footer = el('div', 'askify-popup-footer')
-      if (noticeMode) {
+      if (toastPromptMode) {
+        footer.appendChild(el('span', 'askify-footer-hint', t('nativePopup.toastHint')))
+        const actions = el('div', 'askify-footer-actions')
+        const laterBtn = el('button', 'askify-btn askify-btn-secondary', t('nativePopup.laterBtn'))
+        laterBtn.type = 'button'
+        laterBtn.addEventListener('click', handleDismiss)
+        actions.appendChild(laterBtn)
+
+        const expandAction = state.event?.expand_action
+        const isBrowserExpand =
+          expandAction === 'open_browser' ||
+          (!expandAction && state.event?.large_target === 'browser')
+        const isCompactExpand = expandAction === 'popup' && canAnswerAskInPopup(state.item)
+        const expandLabel = isBrowserExpand
+          ? t('nativePopup.toastExpandBrowserBtn')
+          : isCompactExpand
+            ? t('nativePopup.toastExpandCompactBtn')
+            : t('nativePopup.toastExpandBtn')
+        const expandBtn = el('button', 'askify-btn askify-btn-primary', expandLabel)
+        expandBtn.type = 'button'
+        expandBtn.addEventListener('click', () => {
+          if (isCompactExpand) {
+            toastExpanded = true
+            render()
+            syncPopupSizeLive()
+            return
+          }
+          handleOpenMain(targetItemId, isBrowserExpand ? 'browser' : 'desktop')
+        })
+        actions.appendChild(expandBtn)
+        footer.appendChild(actions)
+      } else if (noticeMode) {
         const hint = el(
           'span',
           'askify-footer-hint',

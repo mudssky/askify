@@ -159,6 +159,78 @@ func DefaultNotifyPopupPosition() DesktopPopupPosition {
 	return PopupPosTopRight
 }
 
+// DesktopLargeWindowTarget 控制需要大画布查看待办时的打开载体。
+type DesktopLargeWindowTarget string
+
+const (
+	LargeWindowDesktopMax    DesktopLargeWindowTarget = "desktop_max"
+	LargeWindowDesktopNormal DesktopLargeWindowTarget = "desktop_normal"
+	LargeWindowBrowser       DesktopLargeWindowTarget = "browser"
+)
+
+func (t DesktopLargeWindowTarget) IsValid() bool {
+	switch t {
+	case LargeWindowDesktopMax, LargeWindowDesktopNormal, LargeWindowBrowser:
+		return true
+	default:
+		return false
+	}
+}
+
+// DesktopWindowSplitPolicy 控制新待办来袭时小弹窗与大窗/浏览器的分流策略。
+type DesktopWindowSplitPolicy string
+
+const (
+	WindowSplitSmart       DesktopWindowSplitPolicy = "smart"
+	WindowSplitAlwaysLarge DesktopWindowSplitPolicy = "always_large"
+	WindowSplitAlwaysSmall DesktopWindowSplitPolicy = "always_small"
+)
+
+func (p DesktopWindowSplitPolicy) IsValid() bool {
+	switch p {
+	case WindowSplitSmart, WindowSplitAlwaysLarge, WindowSplitAlwaysSmall:
+		return true
+	default:
+		return false
+	}
+}
+
+// DesktopWindowInterruptMode 控制新待办到达时的打断方式（直接弹出或先托盘轻通知）。
+type DesktopWindowInterruptMode string
+
+const (
+	WindowInterruptDirect     DesktopWindowInterruptMode = "direct"
+	WindowInterruptToastFirst DesktopWindowInterruptMode = "toast_first"
+	WindowInterruptUrgentOnly DesktopWindowInterruptMode = "urgent_only"
+)
+
+func (m DesktopWindowInterruptMode) IsValid() bool {
+	switch m {
+	case WindowInterruptDirect, WindowInterruptToastFirst, WindowInterruptUrgentOnly:
+		return true
+	default:
+		return false
+	}
+}
+
+// DesktopWindowMotionStyle 控制桌面弹窗与主窗的入场动效风格（GPU 合成层，不逐帧重排）。
+type DesktopWindowMotionStyle string
+
+const (
+	WindowMotionTray   DesktopWindowMotionStyle = "tray"
+	WindowMotionCenter DesktopWindowMotionStyle = "center"
+	WindowMotionNone   DesktopWindowMotionStyle = "none"
+)
+
+func (s DesktopWindowMotionStyle) IsValid() bool {
+	switch s {
+	case WindowMotionTray, WindowMotionCenter, WindowMotionNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // DesktopConfig 定义 V2 桌面壳连接、本地缓存、系统托盘、独立弹窗、设备身份、勿扰模式与可选低内存行为配置。
 type DesktopConfig struct {
 	Mode                 DesktopMode                 `json:"mode,omitempty"`
@@ -173,6 +245,10 @@ type DesktopConfig struct {
 	PopupMode            DesktopPopupMode            `json:"popup_mode,omitempty"`
 	AskPopupPosition     DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
 	NotifyPopupPosition  DesktopPopupPosition        `json:"notify_popup_position,omitempty"`
+	LargeWindowTarget    DesktopLargeWindowTarget    `json:"large_window_target,omitempty"`
+	WindowSplitPolicy    DesktopWindowSplitPolicy    `json:"window_split_policy,omitempty"`
+	WindowInterruptMode  DesktopWindowInterruptMode  `json:"window_interrupt_mode,omitempty"`
+	WindowMotionStyle    DesktopWindowMotionStyle    `json:"window_motion_style,omitempty"`
 	Theme                DesktopTheme                `json:"theme,omitempty"`
 	BackgroundMemoryMode DesktopBackgroundMemoryMode `json:"background_memory_mode,omitempty"`
 	IdleReleaseMinutes   int                         `json:"idle_release_minutes,omitempty"`
@@ -318,6 +394,38 @@ func (d DesktopConfig) EffectivePopupIdleRelease() bool {
 	return *d.PopupIdleRelease
 }
 
+// EffectiveLargeWindowTarget 返回富内容或大窗路由时的打开载体（默认桌面端自动最大化大窗）。
+func (d DesktopConfig) EffectiveLargeWindowTarget() DesktopLargeWindowTarget {
+	if d.LargeWindowTarget.IsValid() {
+		return d.LargeWindowTarget
+	}
+	return LargeWindowDesktopMax
+}
+
+// EffectiveWindowSplitPolicy 返回大小窗分流策略（默认 smart：极简纯文字小窗、富内容直开大窗）。
+func (d DesktopConfig) EffectiveWindowSplitPolicy() DesktopWindowSplitPolicy {
+	if d.WindowSplitPolicy.IsValid() {
+		return d.WindowSplitPolicy
+	}
+	return WindowSplitSmart
+}
+
+// EffectiveWindowInterruptMode 返回新待办打断方式（默认 direct：配动效平滑弹出）。
+func (d DesktopConfig) EffectiveWindowInterruptMode() DesktopWindowInterruptMode {
+	if d.WindowInterruptMode.IsValid() {
+		return d.WindowInterruptMode
+	}
+	return WindowInterruptDirect
+}
+
+// EffectiveWindowMotionStyle 返回窗口入场动效风格（默认 tray：托盘角投影舒展）。
+func (d DesktopConfig) EffectiveWindowMotionStyle() DesktopWindowMotionStyle {
+	if d.WindowMotionStyle.IsValid() {
+		return d.WindowMotionStyle
+	}
+	return WindowMotionTray
+}
+
 func DefaultDesktopConfig() DesktopConfig {
 	notify := true
 	closeToTray := true
@@ -331,6 +439,10 @@ func DefaultDesktopConfig() DesktopConfig {
 		PopupMode:            PopupModeBackground,
 		AskPopupPosition:     PopupPosCenter,
 		NotifyPopupPosition:  notifyPos,
+		LargeWindowTarget:    LargeWindowDesktopMax,
+		WindowSplitPolicy:    WindowSplitSmart,
+		WindowInterruptMode:  WindowInterruptDirect,
+		WindowMotionStyle:    WindowMotionTray,
 		Theme:                DesktopThemeSheet,
 		BackgroundMemoryMode: BackgroundMemoryKeep,
 		IdleReleaseMinutes:   DefaultDesktopIdleReleaseMins,

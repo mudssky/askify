@@ -782,11 +782,18 @@ export interface DesktopPopupRoutingSnapshot {
   updated_at?: string
 }
 
+export type DesktopLargeWindowTarget = 'desktop_max' | 'desktop_normal' | 'browser'
+export type DesktopWindowSplitPolicy = 'smart' | 'always_large' | 'always_small'
+export type DesktopWindowInterruptMode = 'direct' | 'toast_first' | 'urgent_only'
+export type DesktopWindowMotionStyle = 'tray' | 'center' | 'none'
+
 export interface DesktopClientEvent {
   type: 'desktop.focus_item' | 'desktop.navigate_tab' | 'desktop.window_state' | string
   item_id?: string
   tab?: string
   maximised?: boolean
+  motion_style?: DesktopWindowMotionStyle
+  platform?: string
   timestamp?: string
 }
 
@@ -848,6 +855,10 @@ export interface DesktopStatus {
   popup_mode: DesktopPopupMode
   ask_popup_position?: DesktopPopupPosition
   notify_popup_position?: DesktopPopupPosition
+  large_window_target?: DesktopLargeWindowTarget
+  window_split_policy?: DesktopWindowSplitPolicy
+  window_interrupt_mode?: DesktopWindowInterruptMode
+  window_motion_style?: DesktopWindowMotionStyle
   theme?: ThemeName
   background_memory_mode?: DesktopBackgroundMemoryMode
   idle_release_minutes?: number
@@ -879,6 +890,11 @@ export interface DesktopPopupEvent {
   url?: string
   options?: AskOption[]
   force?: boolean
+  toast_mode?: boolean
+  expand_action?: 'none' | 'popup' | 'toast_notice' | 'open_main' | 'open_browser' | string
+  large_target?: DesktopLargeWindowTarget
+  motion_style?: DesktopWindowMotionStyle
+  platform?: string
   created_at: string
 }
 
