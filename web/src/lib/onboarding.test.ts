@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installDesktopCLI, testDesktopMCPConnection } from './api'
 import {
   buildClaudeCodeCLIAddCommand,
   buildCodexCLIAddCommand,
@@ -87,6 +88,47 @@ describe('onboarding MCP config helpers', () => {
       }),
     ).toBe(
       'codex mcp add askify --url "http://askify.internal/mcp" --bearer-token-env-var ASKIFY_TOKEN',
+    )
+  })
+})
+
+describe('desktop onboarding POST helpers', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sends application/json Content-Type required by desktop gateway CSRF guard', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      json: async () => ({ ok: true, tool_count: 17, latency_ms: 12 }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await testDesktopMCPConnection()
+    await installDesktopCLI()
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/_desktop/api/onboarding/mcp-test',
+      expect.objectContaining({
+        method: 'POST',
+        body: '{}',
+        headers: expect.objectContaining({
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        }),
+      }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/_desktop/api/onboarding/install-cli',
+      expect.objectContaining({
+        method: 'POST',
+        body: '{}',
+        headers: expect.objectContaining({
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        }),
+      }),
     )
   })
 })

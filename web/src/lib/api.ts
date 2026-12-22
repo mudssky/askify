@@ -573,7 +573,11 @@ export async function testDesktopMCPConnection(): Promise<DesktopMCPTestResult> 
   const resp = await fetch('/_desktop/api/onboarding/mcp-test', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
   })
   return (await resp.json()) as DesktopMCPTestResult
 }
@@ -582,7 +586,11 @@ export async function installDesktopCLI(): Promise<DesktopCLIInstallResult> {
   const resp = await fetch('/_desktop/api/onboarding/install-cli', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
   })
   return (await resp.json()) as DesktopCLIInstallResult
 }
