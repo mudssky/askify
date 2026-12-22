@@ -194,10 +194,17 @@ export function CompareStage({
     if (readOnlyAnnotations && count === 0) {
       return null
     }
+    const btnLabel = readOnlyAnnotations
+      ? t('imageAnnotator.viewBtnCount', { count })
+      : count > 0
+        ? t('imageAnnotator.annotateBtnCount', { count })
+        : t('imageAnnotator.annotateBtn')
     return (
       <button
         type="button"
         onClick={handler}
+        title={btnLabel}
+        aria-label={btnLabel}
         className="inline-flex h-7 items-center gap-1 rounded border px-2 text-xs font-medium transition-colors hover:opacity-90"
         style={{
           borderColor: count > 0 ? 'var(--askify-accent)' : 'var(--askify-border)',
@@ -206,17 +213,7 @@ export function CompareStage({
         }}
       >
         <Pencil className="h-3 w-3" />
-        {!compactButtons ? (
-          <span>
-            {readOnlyAnnotations
-              ? t('imageAnnotator.viewBtnCount', { count })
-              : count > 0
-                ? t('imageAnnotator.annotateBtnCount', { count })
-                : t('imageAnnotator.annotateBtn')}
-          </span>
-        ) : (
-          count > 0 && <span>{count}</span>
-        )}
+        {!compactButtons ? <span>{btnLabel}</span> : count > 0 && <span>{count}</span>}
       </button>
     )
   }
@@ -655,6 +652,7 @@ export function CompareStage({
                         candidate={cand}
                         canvasTone={canvasTone}
                         compact={true}
+                        interactive={false}
                         annotations={getCandidateAnnotations(cand)}
                         readOnlyAnnotations={readOnlyAnnotations}
                         onAnnotate={getCandidateAnnotateHandler(cand)}

@@ -53,6 +53,45 @@ jobs:
         working-directory: .
         run: node --test npm/askify/test/resolve.test.js
 
+  web-e2e:
+    name: E2E (Playwright Chromium Regression)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build web frontend
+        working-directory: web
+        run: pnpm build
+      - name: Run Playwright E2E regression suite
+        working-directory: web
+        run: pnpm test:e2e
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7
+
   go-test:
     name: Go (Mod + Race Tests + Build)
     runs-on: ubuntu-latest

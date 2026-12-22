@@ -1853,7 +1853,8 @@ export function AskCard({
                       )
                       return (
                         <MediaAssetRenderer
-                          key={`focused-opt-preview-${focusedOpt?.key ?? ''}-${asset.ref ?? asset.label ?? asset.content?.slice(0, 24) ?? ''}`}
+                          // biome-ignore lint/suspicious/noArrayIndexKey: 跨选项切方案时保持槽位挂载，避免全屏沉浸态因 key 变更被卸载重置
+                          key={`focused-opt-slot-${item.id}-${activeQ?.id ?? 'q'}-${idx}`}
                           item={item}
                           asset={asset}
                           canvasTone={effectiveTone}

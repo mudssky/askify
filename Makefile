@@ -1,4 +1,4 @@
-.PHONY: web-build build desktop-win desktop-mac desktop-check test test-go test-web fmt-check lint lint-go lint-web qa clean
+.PHONY: web-build build desktop-win desktop-mac desktop-check test test-go test-web test-e2e screenshots fmt-check lint lint-go lint-web qa clean
 
 VERSION ?= 0.3.0-dev
 LINT_BASE_REV ?=
@@ -43,6 +43,12 @@ test-go:
 
 test-web:
 	cd web && pnpm test
+
+test-e2e:
+	cd web && ASKIFY_E2E_REBUILD_WEB=1 pnpm test:e2e
+
+screenshots:
+	bash scripts/capture-screenshots.sh
 
 test: test-go test-web
 

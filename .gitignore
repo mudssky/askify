@@ -16,6 +16,8 @@ web/node_modules/
 web/dist/*
 !web/dist/.gitkeep
 web/.vite/
+web/test-results/
+web/playwright-report/
 site/node_modules/
 site/dist/
 site/.vite/
