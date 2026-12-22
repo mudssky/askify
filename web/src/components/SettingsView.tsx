@@ -8,35 +8,21 @@ import {
   Download,
   HardDrive,
   Keyboard,
-  Languages,
   Link2,
   Monitor,
   Moon,
-  Palette,
-  Play,
   RefreshCw,
-  RotateCcw,
   Route,
   Search,
   Send,
   Shield,
   Sliders,
   Trash2,
-  Type,
-  Upload,
-  Volume2,
   X,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  getAppLocale,
-  getIntlLocale,
-  t as i18nT,
-  LOCALE_OPTIONS,
-  normalizeLocale,
-  setAppLocale,
-} from '../i18n'
+import { getIntlLocale, t as i18nT } from '../i18n'
 import {
   applyDesktopUpdate,
   checkDesktopUpdate,
@@ -49,19 +35,7 @@ import {
   triggerDesktopTestPopup,
   updateDesktopPopupRouting,
   updateDesktopPrefs,
-  uploadBlobFile,
 } from '../lib/api'
-import {
-  ACCENT_PRESETS,
-  CUSTOM_MONO_FONT_SUGGESTIONS,
-  CUSTOM_UI_FONT_SUGGESTIONS,
-  DEFAULT_APPEARANCE_SETTINGS,
-  MARKDOWN_FONT_SIZE_OPTIONS,
-  MONO_FONT_PRESETS,
-  sanitizeCustomFontName,
-  UI_FONT_PRESETS,
-  UI_FONT_SCALE_OPTIONS,
-} from '../lib/appearance'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
 import { isQuietHoursActiveAt, normalizeQuietHours } from '../lib/notices'
 import {
@@ -69,16 +43,9 @@ import {
   getAvailableSettingsSections,
   groupSettingsSections,
 } from '../lib/settingsSearch'
-import {
-  BUILTIN_SOUND_PRESETS,
-  playSoundCue,
-  type SoundCue,
-  type SoundSettings,
-} from '../lib/sound'
+import { playSoundCue, type SoundCue, type SoundSettings } from '../lib/sound'
 import type {
   AppearanceSettings,
-  BuiltinSoundPreset,
-  CanvasWellTone,
   DesktopBackgroundMemoryMode,
   DesktopLargeWindowTarget,
   DesktopPopupMode,
@@ -90,12 +57,7 @@ import type {
   DesktopWindowMotionStyle,
   DesktopWindowSplitPolicy,
   HealthStatus,
-  LightThemeVariant,
-  MarkdownLineHeight,
-  MarkdownWidthMode,
   ModeConfig,
-  MotionPreference,
-  NavRailState,
   QueueOrder,
   QuietHoursConfig,
   RoutingMode,
@@ -103,12 +65,12 @@ import type {
   SoundAsset,
   SubmitShortcut,
   ThemeName,
-  UiDensity,
 } from '../lib/types'
-import { InterfaceAppearancePreview, TypographyReadingPreview } from './AppearancePreview'
 import { NotificationHubSection } from './NotificationHubSection'
 import { OnboardingSection } from './OnboardingSection'
 import { ShareDefaultsSection } from './ShareDefaultsSection'
+import { AppearanceSettingsSection } from './settings/AppearanceSettingsSection'
+import { SoundSettingsSection } from './settings/SoundSettingsSection'
 import { TaskSourcesSection } from './TaskSourcesSection'
 import { WindowRoutingPreview } from './WindowRoutingPreview'
 import { WindowsNotifyBridgeSection } from './WindowsNotifyBridgeSection'
@@ -128,8 +90,6 @@ interface SettingsViewProps {
   onSoundSettingsChange: (next: SoundSettings) => void
   onRefreshWorkspaces?: () => Promise<void>
 }
-
-const MAX_SOUND_UPLOAD_BYTES = 5 * 1024 * 1024
 
 const MIN_DESKTOP_CACHE_MB = 64
 const MAX_DESKTOP_CACHE_MB = 65536
@@ -191,7 +151,6 @@ function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerP
     <div
       className="grid grid-cols-3 gap-1.5 rounded-lg border p-2"
       style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-      role="radiogroup"
     >
       {POPUP_POSITIONS.map((pos) => {
         const active = value === pos
@@ -199,8 +158,7 @@ function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerP
           <button
             key={pos}
             type="button"
-            role="radio"
-            aria-checked={active}
+            aria-pressed={active}
             title={t(`settingsView.desktop.popupPos.${pos}.label`)}
             disabled={disabled}
             onClick={() => onChange(pos)}
@@ -218,16 +176,6 @@ function PopupPositionPicker({ value, disabled, onChange }: PopupPositionPickerP
     </div>
   )
 }
-
-const SOUND_SLOTS: readonly {
-  cue: SoundCue
-  toggleField: 'onIncoming' | 'onStepDone' | 'onAllClear'
-}[] = [
-  { cue: 'incoming', toggleField: 'onIncoming' },
-  { cue: 'incoming_urgent', toggleField: 'onIncoming' },
-  { cue: 'step', toggleField: 'onStepDone' },
-  { cue: 'clear', toggleField: 'onAllClear' },
-]
 
 const SEARCH_QUICK_KEYWORD_KEYS = ['gitlab', 'font', 'accent', 'sound', 'routing'] as const
 
@@ -247,21 +195,10 @@ export function SettingsView({
   onRefreshWorkspaces,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
-  const currentLocale = normalizeLocale(i18n.language) ?? getAppLocale()
   const promptTemplate = t('settingsView.prompt.template')
-
-  const patchAppearance = (patch: Partial<AppearanceSettings>) => {
-    onAppearanceChange({ ...appearance, ...patch })
-  }
-
-  const handleResetAppearance = () => {
-    onAppearanceChange({ ...DEFAULT_APPEARANCE_SETTINGS })
-    emitToast(t('settingsView.toast.resetAppearance'), 'info')
-  }
   const [draft, setDraft] = useState<ModeConfig>(mode)
   const [copiedPrompt, setCopiedPrompt] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
-  const [uploadingCue, setUploadingCue] = useState<SoundCue | null>(null)
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null)
   const [desktopSaving, setDesktopSaving] = useState(false)
   const [testingPopupKind, setTestingPopupKind] = useState<'ask' | 'notify' | 'toast' | null>(null)
@@ -280,17 +217,16 @@ export function SettingsView({
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const settingsSearchInputRef = useRef<HTMLInputElement | null>(null)
-  const fileInputRefs = useRef<Partial<Record<SoundCue, HTMLInputElement | null>>>({})
 
   const allSettingsSections = useMemo(
     () => getAvailableSettingsSections(Boolean(desktopStatus), desktopStatus?.platform),
     [desktopStatus],
   )
 
-  const tocSections = useMemo(
-    () => filterSettingsSections(allSettingsSections, settingsQuery),
-    [allSettingsSections, settingsQuery, i18n.language],
-  )
+  const tocSections = useMemo(() => {
+    void i18n.language
+    return filterSettingsSections(allSettingsSections, settingsQuery)
+  }, [allSettingsSections, settingsQuery, i18n.language])
 
   const visibleSectionIds = useMemo(() => new Set(tocSections.map((s) => s.id)), [tocSections])
 
@@ -328,7 +264,7 @@ export function SettingsView({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const syncDesktopForm = (st: DesktopStatus) => {
+  const syncDesktopForm = useCallback((st: DesktopStatus) => {
     setDesktopStatus(st)
     setRemoteServerInput((prev) => prev || st.remote_url || st.target_url || '')
     const mb =
@@ -338,7 +274,7 @@ export function SettingsView({
           ? Math.round(st.cache.max_bytes / (1024 * 1024))
           : 2048
     setCacheMaxMBInput(String(mb))
-  }
+  }, [])
 
   // 自动探测是否运行在桌面壳网关下（纯浏览器访问时静默隐藏桌面端设置卡）
   useEffect(() => {
@@ -351,7 +287,7 @@ export function SettingsView({
     return () => {
       active = false
     }
-  }, [])
+  }, [syncDesktopForm])
 
   useEffect(() => {
     setDraft(mode)
@@ -779,71 +715,6 @@ export function SettingsView({
       setDraft(prevDraft)
       emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
     }
-  }
-
-  const handleSelectBuiltinPreset = async (cue: SoundCue, preset: BuiltinSoundPreset) => {
-    const nextSounds: Record<string, SoundAsset> = {
-      ...(draft.sounds ?? {}),
-      [cue]: { source: 'builtin', preset },
-    }
-    await persistSoundMap(nextSounds, cue)
-  }
-
-  const handleApplyPresetAll = async (preset: BuiltinSoundPreset) => {
-    const nextSounds: Record<string, SoundAsset> = { ...(draft.sounds ?? {}) }
-    for (const slot of SOUND_SLOTS) {
-      nextSounds[slot.cue] = { source: 'builtin', preset }
-    }
-    await persistSoundMap(nextSounds, 'clear')
-    const label = BUILTIN_SOUND_PRESETS.find((p) => p.key === preset)?.label ?? preset
-    emitToast(t('settingsView.toast.allSoundsSwitched', { label }), 'positive')
-  }
-
-  const handleUploadSoundFile = async (cue: SoundCue, file: File | undefined) => {
-    if (!file) {
-      return
-    }
-    if (file.size > MAX_SOUND_UPLOAD_BYTES) {
-      emitToast(t('settingsView.toast.soundTooLarge'), 'negative')
-      return
-    }
-    setUploadingCue(cue)
-    try {
-      const meta = await uploadBlobFile(file)
-      const nextSounds: Record<string, SoundAsset> = {
-        ...(draft.sounds ?? {}),
-        [cue]: {
-          source: 'blob',
-          preset: draft.sounds?.[cue]?.preset ?? 'chime',
-          blob_id: meta.id,
-          filename: meta.filename || file.name,
-        },
-      }
-      await persistSoundMap(nextSounds, cue)
-      emitToast(
-        t('settingsView.toast.soundUploaded', { name: meta.filename || file.name }),
-        'positive',
-      )
-    } catch (err: unknown) {
-      emitToast(
-        err instanceof Error ? err.message : t('settingsView.toast.soundUploadFailed'),
-        'negative',
-      )
-    } finally {
-      setUploadingCue(null)
-    }
-  }
-
-  const handleResetSoundSlot = async (cue: SoundCue) => {
-    const nextSounds: Record<string, SoundAsset> = {
-      ...(draft.sounds ?? {}),
-      [cue]: {
-        source: 'builtin',
-        preset: draft.sounds?.[cue]?.preset ?? 'chime',
-      },
-    }
-    await persistSoundMap(nextSounds, cue)
-    emitToast(t('settingsView.toast.soundReset'), 'info')
   }
 
   const renderScopeBadge = (scope: 'synced' | 'local') => (
@@ -2219,7 +2090,7 @@ export function SettingsView({
                             {t('settingsView.desktop.syncingHeartbeat')}
                           </div>
                         ) : (
-                          desktopStatus.popup_routing!.devices.map((dev) => {
+                          (desktopStatus.popup_routing?.devices ?? []).map((dev) => {
                             const isSelf = dev.device_id === desktopStatus.device_id
                             const isEffective =
                               desktopStatus.popup_routing?.effective_device_id === dev.device_id &&
@@ -2542,748 +2413,13 @@ export function SettingsView({
               </>
             )}
 
-            {/* 外观皮肤、强调色、界面密度与默认布局（本机浏览器独立存储） */}
-            <section
-              id="sec-theme"
-              className="scroll-mt-4 rounded-xl border p-4"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Palette className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                  <span>{t('settingsView.theme.title')}</span>
-                  {renderScopeBadge('synced')}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleResetAppearance}
-                  className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[0.79rem] transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-raised)',
-                    color: 'var(--askify-muted)',
-                  }}
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>{t('settingsView.theme.resetBtn')}</span>
-                </button>
-              </div>
-
-              <div className="space-y-4 text-xs">
-                {/* 0. 界面语言 / Language 切换 */}
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5"
-                  style={{
-                    borderColor: 'var(--askify-rule)',
-                    background: 'var(--askify-raised)',
-                  }}
-                >
-                  <div>
-                    <div
-                      className="flex items-center gap-1.5 font-medium"
-                      style={{ color: 'var(--askify-text)' }}
-                    >
-                      <Languages
-                        className="h-3.5 w-3.5"
-                        style={{ color: 'var(--askify-accent)' }}
-                      />
-                      <span>{t('settingsView.theme.languageLabel')}</span>
-                    </div>
-                    <div className="mt-0.5 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.languageDesc')}
-                    </div>
-                  </div>
-                  <div
-                    role="group"
-                    aria-label={t('common.switchLanguage')}
-                    className="inline-flex items-center rounded-md border p-0.5"
-                    style={{
-                      borderColor: 'var(--askify-border)',
-                      background: 'var(--askify-surface)',
-                    }}
-                  >
-                    {LOCALE_OPTIONS.map((opt) => {
-                      const active = currentLocale === opt.value
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setAppLocale(opt.value)}
-                          className="rounded px-2.5 py-1 text-[0.79rem] transition-colors"
-                          style={{
-                            background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                            color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                            fontWeight: active ? 600 : 400,
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                {/* 1. 皮肤模式（含跟随系统） */}
-                <div>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.skinLabel')}
-                    </span>
-                    {appearance.themeMode === 'system' && (
-                      <span
-                        className="font-mono-tabular text-[0.79rem]"
-                        style={{ color: 'var(--askify-accent)' }}
-                      >
-                        {t('settingsView.theme.currentEffective', {
-                          theme: t(`settingsView.theme.skins.${effectiveTheme}.name`),
-                        })}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {(
-                      [
-                        ['sheet', '#f3f6f8', '#1b6c80'],
-                        ['sepia', '#f1ece2', '#1f6f54'],
-                        ['darkroom', '#0e1013', '#34d399'],
-                        ['system', 'linear-gradient(135deg, #f3f6f8 50%, #0e1013 50%)', '#2f70bb'],
-                      ] as const
-                    ).map(([key, bgSwatch, accentSwatch]) => {
-                      const active = appearance.themeMode === key
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => patchAppearance({ themeMode: key })}
-                          className="flex flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors"
-                          style={{
-                            borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                            background: active
-                              ? 'var(--askify-accent-soft)'
-                              : 'var(--askify-raised)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className="text-xs font-semibold"
-                              style={{ color: 'var(--askify-text)' }}
-                            >
-                              {t(`settingsView.theme.skins.${key}.name`)}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <span
-                                className="h-3.5 w-3.5 rounded-full border"
-                                style={{
-                                  background: bgSwatch,
-                                  borderColor: 'var(--askify-control)',
-                                }}
-                              />
-                              <span
-                                className="h-3.5 w-3.5 rounded-full"
-                                style={{ background: accentSwatch }}
-                              />
-                            </span>
-                          </div>
-                          <span
-                            className="text-[0.79rem] leading-snug"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {t(`settingsView.theme.skins.${key}.desc`)}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  {appearance.themeMode === 'system' && (
-                    <div
-                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                      style={{
-                        borderColor: 'var(--askify-rule)',
-                        background: 'var(--askify-raised)',
-                      }}
-                    >
-                      <span className="text-[0.82rem]" style={{ color: 'var(--askify-muted)' }}>
-                        {t('settingsView.theme.systemLightLabel')}
-                      </span>
-                      <div className="inline-flex items-center gap-1.5">
-                        {(['sheet', 'sepia'] as const).map((lightKey) => {
-                          const active = appearance.systemLightTheme === lightKey
-                          return (
-                            <button
-                              key={lightKey}
-                              type="button"
-                              onClick={() =>
-                                patchAppearance({
-                                  systemLightTheme: lightKey as LightThemeVariant,
-                                })
-                              }
-                              className="rounded-md border px-2.5 py-0.5 text-[0.79rem] transition-colors"
-                              style={{
-                                borderColor: active
-                                  ? 'var(--askify-accent)'
-                                  : 'var(--askify-border)',
-                                background: active
-                                  ? 'var(--askify-accent-soft)'
-                                  : 'var(--askify-surface)',
-                                color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                                fontWeight: active ? 600 : 400,
-                              }}
-                            >
-                              {t(`settingsView.theme.skins.${lightKey}.name`)}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. 主强调色预设 + 界面密度 + 减弱动效 */}
-                <div
-                  className="grid grid-cols-1 gap-3 border-t pt-3.5 md:grid-cols-3"
-                  style={{ borderColor: 'var(--askify-rule)' }}
-                >
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.accentLabel')}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {ACCENT_PRESETS.map((preset) => {
-                        const active = appearance.accentPreset === preset.value
-                        return (
-                          <button
-                            key={preset.value}
-                            type="button"
-                            onClick={() => patchAppearance({ accentPreset: preset.value })}
-                            className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[0.79rem] transition-colors"
-                            style={{
-                              borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                              background: active
-                                ? 'var(--askify-accent-soft)'
-                                : 'var(--askify-raised)',
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-text)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            <span
-                              className="h-2.5 w-2.5 rounded-full"
-                              style={{ background: preset.swatch }}
-                            />
-                            <span>{preset.label}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.densityLabel')}
-                    </div>
-                    <div
-                      className="inline-flex items-center rounded-md border p-0.5"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-raised)',
-                      }}
-                    >
-                      {(['comfortable', 'compact'] as const).map((dKey) => {
-                        const active = appearance.density === dKey
-                        return (
-                          <button
-                            key={dKey}
-                            type="button"
-                            onClick={() => patchAppearance({ density: dKey as UiDensity })}
-                            className="rounded px-2.5 py-1 text-[0.79rem] transition-colors"
-                            style={{
-                              background: active ? 'var(--askify-surface)' : 'transparent',
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            {t(`settingsView.theme.density.${dKey}`)}
-                          </button>
-                        )
-                      })}
-                    </div>
-                    <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.densityHint')}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.motionLabel')}
-                    </div>
-                    <div
-                      className="inline-flex items-center rounded-md border p-0.5"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-raised)',
-                      }}
-                    >
-                      {(['system', 'normal', 'reduced'] as const).map((mKey) => {
-                        const active = appearance.motion === mKey
-                        return (
-                          <button
-                            key={mKey}
-                            type="button"
-                            onClick={() => patchAppearance({ motion: mKey as MotionPreference })}
-                            className="rounded px-2 py-1 text-[0.79rem] transition-colors"
-                            style={{
-                              background: active ? 'var(--askify-surface)' : 'transparent',
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            {t(`settingsView.theme.motion.${mKey}`)}
-                          </button>
-                        )
-                      })}
-                    </div>
-                    <div className="mt-1 text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.motionHint')}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. 默认侧栏形态 & 截图画布默认底色 */}
-                <div
-                  className="grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2"
-                  style={{ borderColor: 'var(--askify-rule)' }}
-                >
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.navLabel')}
-                    </div>
-                    <div
-                      className="inline-flex items-center rounded-md border p-0.5"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-raised)',
-                      }}
-                    >
-                      {(['rail', 'expanded', 'hidden'] as const).map((navKey) => {
-                        const active = appearance.defaultNavState === navKey
-                        return (
-                          <button
-                            key={navKey}
-                            type="button"
-                            onClick={() =>
-                              patchAppearance({ defaultNavState: navKey as NavRailState })
-                            }
-                            className="rounded px-2.5 py-1 text-[0.79rem] transition-colors"
-                            style={{
-                              background: active ? 'var(--askify-surface)' : 'transparent',
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            {t(`settingsView.theme.nav.${navKey}`)}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.theme.canvasToneLabel')}
-                    </div>
-                    <div
-                      className="inline-flex items-center rounded-md border p-0.5"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-raised)',
-                      }}
-                    >
-                      {(['auto', 'light', 'dark', 'checker'] as const).map((toneKey) => {
-                        const active = appearance.defaultCanvasTone === toneKey
-                        return (
-                          <button
-                            key={toneKey}
-                            type="button"
-                            onClick={() =>
-                              patchAppearance({ defaultCanvasTone: toneKey as CanvasWellTone })
-                            }
-                            className="rounded px-2.5 py-1 text-[0.79rem] transition-colors"
-                            style={{
-                              background: active ? 'var(--askify-surface)' : 'transparent',
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            {t(`settingsView.theme.canvasTone.${toneKey}`)}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 界面外观实时联动预览（皮肤 / 强调色 / 密度 / 侧栏形态 / 画布底色 / 动效） */}
-                <div className="border-t pt-3.5" style={{ borderColor: 'var(--askify-rule)' }}>
-                  <InterfaceAppearancePreview
-                    appearance={appearance}
-                    effectiveTheme={effectiveTheme}
-                    reducedMotion={reducedMotion}
-                  />
-                </div>
-              </div>
-            </section>
-
-            {/* 字体与阅读排版设置（界面缩放 + Markdown 独立字号/行高/宽幅/代码换行 + 正文/等宽字体族） */}
-            <section
-              id="sec-typography"
-              className="scroll-mt-4 rounded-xl border p-4"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            >
-              <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <Type className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>{t('settingsView.typography.title')}</span>
-                {renderScopeBadge('synced')}
-              </div>
-
-              <div className="space-y-4 text-xs">
-                {/* 1. 界面整体缩放 */}
-                <div>
-                  <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('settingsView.typography.fontScaleLabel')}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                    {UI_FONT_SCALE_OPTIONS.map((opt) => {
-                      const active = appearance.fontScale === opt.value
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => patchAppearance({ fontScale: opt.value })}
-                          className="rounded-lg border px-3 py-2 text-left transition-colors"
-                          style={{
-                            borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                            background: active
-                              ? 'var(--askify-accent-soft)'
-                              : 'var(--askify-raised)',
-                          }}
-                        >
-                          <div
-                            className="font-mono-tabular text-xs font-semibold"
-                            style={{
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-text)',
-                            }}
-                          >
-                            {opt.label}
-                          </div>
-                          <div
-                            className="mt-0.5 text-[0.75rem]"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {opt.desc}
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                {/* 2. Markdown 独立阅读字号、行高、宽幅与代码换行 */}
-                <div
-                  className="grid grid-cols-1 gap-3 border-t pt-3.5 md:grid-cols-2"
-                  style={{ borderColor: 'var(--askify-rule)' }}
-                >
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.typography.mdFontSizeLabel')}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {MARKDOWN_FONT_SIZE_OPTIONS.map((sz) => {
-                        const active = appearance.markdownFontSize === sz
-                        return (
-                          <button
-                            key={sz}
-                            type="button"
-                            onClick={() => patchAppearance({ markdownFontSize: sz })}
-                            className="font-mono-tabular rounded-md border px-2.5 py-1 text-[0.82rem] transition-colors"
-                            style={{
-                              borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                              background: active
-                                ? 'var(--askify-accent-soft)'
-                                : 'var(--askify-raised)',
-                              color: active ? 'var(--askify-accent)' : 'var(--askify-text)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            {sz}px{sz === 14 ? t('settingsView.typography.defaultTag') : ''}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 font-medium" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.typography.mdLayoutLabel')}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div
-                        className="inline-flex items-center rounded-md border p-0.5"
-                        style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-raised)',
-                        }}
-                      >
-                        {(['compact', 'normal', 'relaxed'] as const).map((lhKey) => {
-                          const active = appearance.markdownLineHeight === lhKey
-                          return (
-                            <button
-                              key={lhKey}
-                              type="button"
-                              onClick={() =>
-                                patchAppearance({
-                                  markdownLineHeight: lhKey as MarkdownLineHeight,
-                                })
-                              }
-                              className="rounded px-2 py-1 text-[0.79rem] transition-colors"
-                              style={{
-                                background: active ? 'var(--askify-surface)' : 'transparent',
-                                color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                                fontWeight: active ? 600 : 400,
-                              }}
-                            >
-                              {t(`settingsView.typography.lineHeight.${lhKey}`)}
-                            </button>
-                          )
-                        })}
-                      </div>
-
-                      <div
-                        className="inline-flex items-center rounded-md border p-0.5"
-                        style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-raised)',
-                        }}
-                      >
-                        {(['readable', 'full'] as const).map((wKey) => {
-                          const active = appearance.markdownWidth === wKey
-                          return (
-                            <button
-                              key={wKey}
-                              type="button"
-                              onClick={() =>
-                                patchAppearance({ markdownWidth: wKey as MarkdownWidthMode })
-                              }
-                              className="rounded px-2 py-1 text-[0.79rem] transition-colors"
-                              style={{
-                                background: active ? 'var(--askify-surface)' : 'transparent',
-                                color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                                fontWeight: active ? 600 : 400,
-                              }}
-                            >
-                              {t(`settingsView.typography.width.${wKey}`)}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[0.82rem]">
-                      <input
-                        type="checkbox"
-                        checked={appearance.markdownCodeWrap}
-                        onChange={(e) => patchAppearance({ markdownCodeWrap: e.target.checked })}
-                      />
-                      <span>{t('settingsView.typography.codeWrapLabel')}</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* 3. 正文字体族 & 等宽字体族（含自定义本机字体名） */}
-                <div
-                  className="grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2"
-                  style={{ borderColor: 'var(--askify-rule)' }}
-                >
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="ui-font-preset"
-                      className="block font-medium"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('settingsView.typography.uiFontLabel')}
-                    </label>
-                    <select
-                      id="ui-font-preset"
-                      value={appearance.uiFontPreset}
-                      onChange={(e) =>
-                        patchAppearance({
-                          uiFontPreset: e.target.value as AppearanceSettings['uiFontPreset'],
-                        })
-                      }
-                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
-                      }}
-                    >
-                      {UI_FONT_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                    {appearance.uiFontPreset === 'custom' && (
-                      <div className="space-y-1.5">
-                        <input
-                          type="text"
-                          value={appearance.customUiFont}
-                          onChange={(e) =>
-                            patchAppearance({
-                              customUiFont: e.target.value
-                                .replace(/[\r\n\t;"'{}<>\\]/g, '')
-                                .slice(0, 64),
-                            })
-                          }
-                          onBlur={(e) =>
-                            patchAppearance({
-                              customUiFont: sanitizeCustomFontName(e.target.value),
-                            })
-                          }
-                          placeholder={t('settingsView.typography.customUiPlaceholder')}
-                          className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-surface)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                            {t('settingsView.typography.quickFillLabel')}
-                          </span>
-                          {CUSTOM_UI_FONT_SUGGESTIONS.map((fname) => (
-                            <button
-                              key={fname}
-                              type="button"
-                              onClick={() => patchAppearance({ customUiFont: fname })}
-                              className="rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
-                              style={{
-                                borderColor:
-                                  appearance.customUiFont === fname
-                                    ? 'var(--askify-accent)'
-                                    : 'var(--askify-border)',
-                                background:
-                                  appearance.customUiFont === fname
-                                    ? 'var(--askify-accent-soft)'
-                                    : 'var(--askify-raised)',
-                                color:
-                                  appearance.customUiFont === fname
-                                    ? 'var(--askify-accent)'
-                                    : 'var(--askify-muted)',
-                              }}
-                            >
-                              {fname}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="mono-font-preset"
-                      className="block font-medium"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('settingsView.typography.monoFontLabel')}
-                    </label>
-                    <select
-                      id="mono-font-preset"
-                      value={appearance.monoFontPreset}
-                      onChange={(e) =>
-                        patchAppearance({
-                          monoFontPreset: e.target.value as AppearanceSettings['monoFontPreset'],
-                        })
-                      }
-                      className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
-                      }}
-                    >
-                      {MONO_FONT_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                    {appearance.monoFontPreset === 'custom' && (
-                      <div className="space-y-1.5">
-                        <input
-                          type="text"
-                          value={appearance.customMonoFont}
-                          onChange={(e) =>
-                            patchAppearance({
-                              customMonoFont: e.target.value
-                                .replace(/[\r\n\t;"'{}<>\\]/g, '')
-                                .slice(0, 64),
-                            })
-                          }
-                          onBlur={(e) =>
-                            patchAppearance({
-                              customMonoFont: sanitizeCustomFontName(e.target.value),
-                            })
-                          }
-                          placeholder={t('settingsView.typography.customMonoPlaceholder')}
-                          className="h-8 w-full rounded-md border px-2.5 text-xs outline-none"
-                          style={{
-                            borderColor: 'var(--askify-control)',
-                            background: 'var(--askify-surface)',
-                            color: 'var(--askify-text)',
-                          }}
-                        />
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[0.75rem]" style={{ color: 'var(--askify-muted)' }}>
-                            {t('settingsView.typography.quickFillLabel')}
-                          </span>
-                          {CUSTOM_MONO_FONT_SUGGESTIONS.map((fname) => (
-                            <button
-                              key={fname}
-                              type="button"
-                              onClick={() => patchAppearance({ customMonoFont: fname })}
-                              className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem] transition-colors hover:opacity-85"
-                              style={{
-                                borderColor:
-                                  appearance.customMonoFont === fname
-                                    ? 'var(--askify-accent)'
-                                    : 'var(--askify-border)',
-                                background:
-                                  appearance.customMonoFont === fname
-                                    ? 'var(--askify-accent-soft)'
-                                    : 'var(--askify-raised)',
-                                color:
-                                  appearance.customMonoFont === fname
-                                    ? 'var(--askify-accent)'
-                                    : 'var(--askify-muted)',
-                              }}
-                            >
-                              {fname}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 完整实时排版与 Markdown 预览台 */}
-                <TypographyReadingPreview appearance={appearance} />
-              </div>
-            </section>
-
+            <AppearanceSettingsSection
+              appearance={appearance}
+              effectiveTheme={effectiveTheme}
+              reducedMotion={reducedMotion}
+              onAppearanceChange={onAppearanceChange}
+              renderScopeBadge={renderScopeBadge}
+            />
             {/* 快捷键与提交偏好 */}
             <section
               id="sec-shortcuts"
@@ -3341,276 +2477,14 @@ export function SettingsView({
               </div>
             </section>
 
-            {/* 提示音效设置（4 套内置音色 + 自定义上传到 Blob/RustFS） */}
-            <section
-              id="sec-sounds"
-              className="scroll-mt-4 rounded-xl border p-4"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Volume2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                  <span>{t('settingsView.sounds.title')}</span>
-                  {renderScopeBadge('synced')}
-                </div>
-                <label
-                  className="flex cursor-pointer items-center gap-2 text-xs font-medium"
-                  title={t('settingsView.sounds.muteTitle')}
-                >
-                  <input
-                    type="checkbox"
-                    checked={soundSettings.enabled}
-                    onChange={(e) =>
-                      onSoundSettingsChange({ ...soundSettings, enabled: e.target.checked })
-                    }
-                  />
-                  <span>
-                    {soundSettings.enabled
-                      ? t('settingsView.sounds.localEnabled')
-                      : t('settingsView.sounds.localMuted')}
-                  </span>
-                </label>
-              </div>
-
-              <div className="space-y-3.5 text-xs">
-                {/* 音量控制 + 一键切换整套内置风格 */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-[200px] flex-1 items-center gap-3">
-                    <span className="shrink-0" style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.sounds.defaultVolumeLabel')}
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={Math.round(soundSettings.volume * 100)}
-                      onChange={(e) =>
-                        onSoundSettingsChange({
-                          ...soundSettings,
-                          volume: Number(e.target.value) / 100,
-                        })
-                      }
-                      onPointerUp={(e) => {
-                        const vol = Number((e.currentTarget as HTMLInputElement).value) / 100
-                        if (vol > 0) {
-                          playSoundCue(
-                            'step',
-                            { ...soundSettings, volume: vol },
-                            draft.sounds,
-                            true,
-                          )
-                        }
-                      }}
-                      onKeyUp={(e) => {
-                        if (
-                          e.key === 'ArrowLeft' ||
-                          e.key === 'ArrowRight' ||
-                          e.key === 'ArrowUp' ||
-                          e.key === 'ArrowDown'
-                        ) {
-                          const vol = Number((e.currentTarget as HTMLInputElement).value) / 100
-                          if (vol > 0) {
-                            playSoundCue(
-                              'step',
-                              { ...soundSettings, volume: vol },
-                              draft.sounds,
-                              true,
-                            )
-                          }
-                        }
-                      }}
-                      className="flex-1"
-                    />
-                    <span
-                      className="font-mono-tabular w-9 text-right"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {Math.round(soundSettings.volume * 100)}%
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span style={{ color: 'var(--askify-muted)' }}>
-                      {t('settingsView.sounds.applyPresetAllLabel')}
-                    </span>
-                    {BUILTIN_SOUND_PRESETS.map((p) => (
-                      <button
-                        key={p.key}
-                        type="button"
-                        disabled={saving}
-                        onClick={() => void handleApplyPresetAll(p.key)}
-                        className="rounded border px-2 py-0.5 text-[0.79rem] transition-colors hover:opacity-85 disabled:opacity-50"
-                        style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-text)',
-                        }}
-                        title={p.desc}
-                      >
-                        {t(`settingsView.sounds.presetShort.${p.key}`)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 4 个事件槽位独立配置 */}
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {SOUND_SLOTS.map((slot) => {
-                    const asset = draft.sounds?.[slot.cue]
-                    const isCustom = asset?.source === 'blob' || asset?.source === 'url'
-                    const currentPreset: BuiltinSoundPreset = asset?.preset ?? 'chime'
-                    const isUploading = uploadingCue === slot.cue
-                    return (
-                      <div
-                        key={slot.cue}
-                        className="flex flex-col justify-between gap-2.5 rounded-lg border p-3"
-                        style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-raised)',
-                        }}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <label className="flex cursor-pointer items-start gap-2">
-                            <input
-                              type="checkbox"
-                              checked={soundSettings[slot.toggleField]}
-                              onChange={(e) =>
-                                onSoundSettingsChange({
-                                  ...soundSettings,
-                                  [slot.toggleField]: e.target.checked,
-                                })
-                              }
-                              className="mt-0.5"
-                            />
-                            <span>
-                              <span
-                                className="block font-semibold"
-                                style={{ color: 'var(--askify-text)' }}
-                              >
-                                {t(`settingsView.sounds.slots.${slot.cue}.label`)}
-                              </span>
-                              <span
-                                className="mt-0.5 block text-[0.79rem] leading-snug"
-                                style={{ color: 'var(--askify-muted)' }}
-                              >
-                                {t(`settingsView.sounds.slots.${slot.cue}.desc`)}
-                              </span>
-                            </span>
-                          </label>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              playSoundCue(slot.cue, soundSettings, draft.sounds, true)
-                            }
-                            className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[0.79rem] font-medium transition-colors hover:opacity-85"
-                            style={{
-                              borderColor: 'var(--askify-control)',
-                              background: 'var(--askify-surface)',
-                              color: 'var(--askify-text)',
-                            }}
-                          >
-                            <Play className="h-3 w-3" />
-                            <span>{t('settingsView.sounds.previewBtn')}</span>
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {isCustom ? (
-                            <>
-                              <span
-                                className="font-mono-tabular max-w-[170px] truncate rounded px-2 py-1 text-[0.79rem] font-medium"
-                                style={{
-                                  background: 'var(--askify-accent-soft)',
-                                  color: 'var(--askify-accent)',
-                                }}
-                                title={asset.filename || asset.blob_id || asset.url}
-                              >
-                                {t('settingsView.sounds.customLabel', {
-                                  name: asset.filename || asset.blob_id || 'audio',
-                                })}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={saving || isUploading}
-                                onClick={() => void handleResetSoundSlot(slot.cue)}
-                                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[0.79rem] transition-colors hover:opacity-85"
-                                style={{
-                                  borderColor: 'var(--askify-border)',
-                                  background: 'var(--askify-surface)',
-                                  color: 'var(--askify-muted)',
-                                }}
-                              >
-                                <RotateCcw className="h-3 w-3" />
-                                <span>{t('settingsView.sounds.restoreBuiltinBtn')}</span>
-                              </button>
-                            </>
-                          ) : (
-                            <select
-                              value={currentPreset}
-                              disabled={saving || isUploading}
-                              onChange={(e) =>
-                                void handleSelectBuiltinPreset(
-                                  slot.cue,
-                                  e.target.value as BuiltinSoundPreset,
-                                )
-                              }
-                              className="h-7 flex-1 rounded border px-2 text-[0.82rem] outline-none"
-                              style={{
-                                borderColor: 'var(--askify-control)',
-                                background: 'var(--askify-surface)',
-                                color: 'var(--askify-text)',
-                              }}
-                            >
-                              {BUILTIN_SOUND_PRESETS.map((p) => (
-                                <option key={p.key} value={p.key}>
-                                  {t('settingsView.sounds.builtinOption', { label: p.label })}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-
-                          <input
-                            ref={(el) => {
-                              fileInputRefs.current[slot.cue] = el
-                            }}
-                            type="file"
-                            accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0]
-                              e.target.value = ''
-                              void handleUploadSoundFile(slot.cue, file)
-                            }}
-                          />
-                          <button
-                            type="button"
-                            disabled={saving || isUploading}
-                            onClick={() => fileInputRefs.current[slot.cue]?.click()}
-                            className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[0.79rem] font-medium transition-colors hover:opacity-85 disabled:opacity-50"
-                            style={{
-                              borderColor: 'var(--askify-control)',
-                              background: 'var(--askify-surface)',
-                              color: 'var(--askify-text)',
-                            }}
-                            title={t('settingsView.sounds.uploadTitle')}
-                          >
-                            <Upload className="h-3 w-3" />
-                            <span>
-                              {isUploading
-                                ? t('settingsView.sounds.uploading')
-                                : t('settingsView.sounds.uploadBtn')}
-                            </span>
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </section>
-
+            <SoundSettingsSection
+              draft={draft}
+              soundSettings={soundSettings}
+              saving={saving}
+              onSoundSettingsChange={onSoundSettingsChange}
+              onPersistSoundMap={persistSoundMap}
+              renderScopeBadge={renderScopeBadge}
+            />
             {/* 免打扰时段（跨设备同步） */}
             <section
               id="sec-quiet-hours"
@@ -3836,12 +2710,14 @@ export function SettingsView({
               <div className="mt-4 space-y-3">
                 <div>
                   <label
+                    htmlFor="settings-auto-reply-input"
                     className="mb-1 block text-xs font-medium"
                     style={{ color: 'var(--askify-muted)' }}
                   >
                     {t('settingsView.routing.autoReplyLabel')}
                   </label>
                   <input
+                    id="settings-auto-reply-input"
                     type="text"
                     value={draft.auto_reply}
                     onChange={(e) => setDraft((prev) => ({ ...prev, auto_reply: e.target.value }))}
@@ -3882,12 +2758,14 @@ export function SettingsView({
               <div className="space-y-3 text-xs">
                 <div>
                   <label
+                    htmlFor="settings-queue-order-select"
                     className="mb-1 block font-medium"
                     style={{ color: 'var(--askify-muted)' }}
                   >
                     {t('settingsView.queue.orderLabel')}
                   </label>
                   <select
+                    id="settings-queue-order-select"
                     value={draft.queue.order}
                     onChange={(e) =>
                       setDraft((prev) => ({
