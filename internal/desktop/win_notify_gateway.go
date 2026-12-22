@@ -53,11 +53,74 @@ func (g *gatewayServer) handleWindowsNotifyRequestAccess(w http.ResponseWriter, 
 	writeDesktopJSON(w, http.StatusOK, st)
 }
 
+func (g *gatewayServer) handleWindowsNotifyRegisterPackage(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	pkgFullName, st, err := g.ctrl.RegisterWindowsNotifyPackage(r.Context())
+	if err != nil {
+		low := strings.ToLower(err.Error())
+		needDevMode := strings.Contains(low, "0x80073cff") ||
+			strings.Contains(low, "developer mode") ||
+			strings.Contains(low, "sideload") ||
+			strings.Contains(low, "开发人员模式")
+		writeDesktopJSON(w, http.StatusOK, struct {
+			OK                bool                      `json:"ok"`
+			NeedDeveloperMode bool                      `json:"need_developer_mode,omitempty"`
+			Error             string                    `json:"error"`
+			Status            WindowsNotifyBridgeStatus `json:"status"`
+		}{
+			OK:                false,
+			NeedDeveloperMode: needDevMode,
+			Error:             err.Error(),
+			Status:            st,
+		})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, struct {
+		OK              bool                      `json:"ok"`
+		RestartRequired bool                      `json:"restart_required"`
+		PackageFullName string                    `json:"package_full_name,omitempty"`
+		Status          WindowsNotifyBridgeStatus `json:"status"`
+	}{
+		OK:              true,
+		RestartRequired: !st.Packaged,
+		PackageFullName: pkgFullName,
+		Status:          st,
+	})
+}
+
+func (g *gatewayServer) handleWindowsNotifyUnregisterPackage(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	st, err := g.ctrl.UnregisterWindowsNotifyPackage(r.Context())
+	if err != nil {
+		writeDesktopJSON(w, http.StatusInternalServerError, winNotifyErrResp{Error: err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, struct {
+		OK              bool                      `json:"ok"`
+		RestartRequired bool                      `json:"restart_required"`
+		Status          WindowsNotifyBridgeStatus `json:"status"`
+	}{
+		OK:              true,
+		RestartRequired: st.Packaged,
+		Status:          st,
+	})
+}
+
 func (g *gatewayServer) handleWindowsNotifyOpenSettings(w http.ResponseWriter, r *http.Request) {
 	if !g.verifyDesktopMutation(w, r) {
 		return
 	}
-	if err := g.ctrl.OpenWindowsNotifySettings(); err != nil {
+	var payload struct {
+		Target string `json:"target,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	if err := g.ctrl.OpenWindowsNotifySettings(strings.TrimSpace(payload.Target)); err != nil {
 		writeDesktopJSON(w, http.StatusBadRequest, winNotifyErrResp{Error: err.Error()})
 		return
 	}

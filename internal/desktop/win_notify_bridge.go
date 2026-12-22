@@ -39,9 +39,11 @@ type WindowsNotifyProviderStatus struct {
 type WindowsNotifyProvider interface {
 	ProbeStatus() WindowsNotifyProviderStatus
 	RequestAccess(ctx context.Context) (WindowsNotifyAccessStatus, error)
+	RegisterPackage(ctx context.Context) (string, error)
+	UnregisterPackage(ctx context.Context) error
 	ListNotifications(ctx context.Context) ([]core.WindowsCapturedNotification, error)
 	RemoveNotification(id uint32) error
-	OpenSettings() error
+	OpenSettings(target string) error
 }
 
 // WindowsNotifyDiscoveredApp 记录近期观察到的 Windows 通知来源应用，便于在设置页一键加白/加黑。
@@ -231,12 +233,50 @@ func (b *winNotifyBridge) RequestAccess(ctx context.Context) (WindowsNotifyBridg
 	return b.Status(), err
 }
 
-// OpenSettings 打开 Windows 系统「隐私和安全性 → 通知」设置页。
-func (b *winNotifyBridge) OpenSettings() error {
+// RegisterPackage 由桌面端内置一键注册本地 Sparse Package 包身份（免外部脚本），返回注册成功的包全名。
+func (b *winNotifyBridge) RegisterPackage(ctx context.Context) (string, WindowsNotifyBridgeStatus, error) {
 	if b.provider == nil {
-		return fmt.Errorf("windows notification settings are not available on %s", runtime.GOOS)
+		return "", b.Status(), fmt.Errorf("windows sparse package registration is not available on %s", runtime.GOOS)
 	}
-	return b.provider.OpenSettings()
+	pkgFullName, err := b.provider.RegisterPackage(ctx)
+	b.mu.Lock()
+	b.refreshProviderStatusLocked()
+	if err != nil {
+		b.providerStatus.LastError = err.Error()
+	} else {
+		b.providerStatus.LastError = ""
+		if pkgFullName != "" && b.providerStatus.PackageFullName == "" {
+			b.providerStatus.PackageFullName = pkgFullName
+		}
+	}
+	b.mu.Unlock()
+	return pkgFullName, b.Status(), err
+}
+
+// UnregisterPackage 卸载本机已注册的 Sparse Package 并停止监听，回退普通非打包模式。
+func (b *winNotifyBridge) UnregisterPackage(ctx context.Context) (WindowsNotifyBridgeStatus, error) {
+	if b.provider == nil {
+		return b.Status(), fmt.Errorf("windows sparse package unregistration is not available on %s", runtime.GOOS)
+	}
+	b.Stop()
+	err := b.provider.UnregisterPackage(ctx)
+	b.mu.Lock()
+	b.refreshProviderStatusLocked()
+	if err != nil {
+		b.providerStatus.LastError = err.Error()
+	} else {
+		b.providerStatus.LastError = ""
+	}
+	b.mu.Unlock()
+	return b.Status(), err
+}
+
+// OpenSettings 打开 Windows 系统设置页（notifications 或 developers）。
+func (b *winNotifyBridge) OpenSettings(target string) error {
+	if b.provider == nil {
+		return fmt.Errorf("windows settings are not available on %s", runtime.GOOS)
+	}
+	return b.provider.OpenSettings(target)
 }
 
 // Status 返回脱敏后的完整接管状态快照。
@@ -604,9 +644,19 @@ func (c *Controller) RequestWindowsNotifyAccess(ctx context.Context) (WindowsNot
 	return c.ensureWinNotifyBridge().RequestAccess(ctx)
 }
 
-// OpenWindowsNotifySettings 打开 Windows 系统通知隐私设置页。
-func (c *Controller) OpenWindowsNotifySettings() error {
-	return c.ensureWinNotifyBridge().OpenSettings()
+// RegisterWindowsNotifyPackage 由桌面端内置一键注册本地 Sparse Package 包身份（需重启进程生效）。
+func (c *Controller) RegisterWindowsNotifyPackage(ctx context.Context) (string, WindowsNotifyBridgeStatus, error) {
+	return c.ensureWinNotifyBridge().RegisterPackage(ctx)
+}
+
+// UnregisterWindowsNotifyPackage 移除本地 Sparse Package 注册并清理旁挂清单。
+func (c *Controller) UnregisterWindowsNotifyPackage(ctx context.Context) (WindowsNotifyBridgeStatus, error) {
+	return c.ensureWinNotifyBridge().UnregisterPackage(ctx)
+}
+
+// OpenWindowsNotifySettings 打开 Windows 系统设置页（notifications 或 developers）。
+func (c *Controller) OpenWindowsNotifySettings(target string) error {
+	return c.ensureWinNotifyBridge().OpenSettings(target)
 }
 
 // SimulateWindowsNotification 使用当前配置模拟一条 Windows 通知捕获，便于在设置页即时验证白/黑名单与验证码脱敏效果。

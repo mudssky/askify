@@ -4,8 +4,12 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -15,6 +19,14 @@ import (
 	"github.com/mudssky/askify/internal/core"
 	"github.com/mudssky/askify/internal/desktop"
 )
+
+//go:embed build/windows/AppxManifest.xml
+var embeddedSparseAppxManifest string
+
+//go:embed build/windows/askify-desktop.exe.manifest
+var embeddedExeManifest []byte
+
+const sparsePackageName = "Mudssky.Askify"
 
 var (
 	kernel32DLL                  = syscall.NewLazyDLL("kernel32.dll")
@@ -119,7 +131,7 @@ func (p *windowsWinRTNotifyProvider) ProbeStatus() desktop.WindowsNotifyProvider
 
 func (p *windowsWinRTNotifyProvider) RequestAccess(ctx context.Context) (desktop.WindowsNotifyAccessStatus, error) {
 	if _, packaged := currentPackageFullName(); !packaged {
-		return desktop.WinNotifyAccessUnpackaged, errors.New("当前为非打包 exe 模式，请先运行 register-windows-sparse-package.ps1 注册 Sparse Package 包身份")
+		return desktop.WinNotifyAccessUnpackaged, errors.New("当前为非打包模式，请先点击「一键注册包身份」并重启 Askify 桌面端")
 	}
 	outStatus := desktop.WinNotifyAccessUnspecified
 	err := withWinRT(func() error {
@@ -232,25 +244,132 @@ func (p *windowsWinRTNotifyProvider) RemoveNotification(id uint32) error {
 	})
 }
 
-func (p *windowsWinRTNotifyProvider) OpenSettings() error {
+func (p *windowsWinRTNotifyProvider) RegisterPackage(ctx context.Context) (string, error) {
+	exePath, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("定位当前可执行文件路径失败: %w", err)
+	}
+	if resolved, evalErr := filepath.EvalSymlinks(exePath); evalErr == nil && resolved != "" {
+		exePath = resolved
+	}
+	installDir := filepath.Dir(exePath)
+	exeName := filepath.Base(exePath)
+
+	sparseDir := filepath.Join(installDir, "sparse-pkg")
+	assetsDir := filepath.Join(sparseDir, "assets")
+	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+		return "", fmt.Errorf("创建 sparse-pkg 目录失败: %w", err)
+	}
+	if len(appIconPNG) > 0 {
+		if err := os.WriteFile(filepath.Join(assetsDir, "appicon.png"), appIconPNG, 0o644); err != nil {
+			return "", fmt.Errorf("写入应用图标失败: %w", err)
+		}
+	}
+
+	manifestXML := strings.ReplaceAll(embeddedSparseAppxManifest, "__ASKIFY_EXE__", exeName)
+	manifestPath := filepath.Join(sparseDir, "AppxManifest.xml")
+	if err := os.WriteFile(manifestPath, []byte(manifestXML), 0o644); err != nil {
+		return "", fmt.Errorf("写入 AppxManifest.xml 失败: %w", err)
+	}
+
+	exeManifestPath := exePath + ".manifest"
+	if err := os.WriteFile(exeManifestPath, embeddedExeManifest, 0o644); err != nil {
+		return "", fmt.Errorf("写入旁挂 %s 失败: %w", filepath.Base(exeManifestPath), err)
+	}
+
+	psScript := fmt.Sprintf(
+		"$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "+
+			"Add-AppxPackage -Register '%s' -ExternalLocation '%s'; "+
+			"(Get-AppxPackage -Name '%s' | Select-Object -First 1 -ExpandProperty PackageFullName)",
+		escapePSLiteral(manifestPath),
+		escapePSLiteral(installDir),
+		sparsePackageName,
+	)
+	out, err := runHiddenPowerShell(ctx, psScript)
+	if err != nil {
+		return "", fmt.Errorf("注册 Sparse Package 失败: %w", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	pkgFullName := ""
+	for i := len(lines) - 1; i >= 0; i-- {
+		if s := strings.TrimSpace(lines[i]); s != "" {
+			pkgFullName = s
+			break
+		}
+	}
+	return pkgFullName, nil
+}
+
+func (p *windowsWinRTNotifyProvider) UnregisterPackage(ctx context.Context) error {
+	psScript := fmt.Sprintf(
+		"$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "+
+			"$pkg = Get-AppxPackage -Name '%s' -ErrorAction SilentlyContinue; "+
+			"if ($null -ne $pkg) { Remove-AppxPackage -Package $pkg.PackageFullName }",
+		sparsePackageName,
+	)
+	if _, err := runHiddenPowerShell(ctx, psScript); err != nil {
+		return fmt.Errorf("移除 Sparse Package 失败: %w", err)
+	}
+	if exePath, err := os.Executable(); err == nil {
+		if resolved, evalErr := filepath.EvalSymlinks(exePath); evalErr == nil && resolved != "" {
+			exePath = resolved
+		}
+		_ = os.Remove(exePath + ".manifest")
+		_ = os.RemoveAll(filepath.Join(filepath.Dir(exePath), "sparse-pkg"))
+	}
+	return nil
+}
+
+func runHiddenPowerShell(ctx context.Context, script string) (string, error) {
+	runCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(
+		runCtx,
+		"powershell.exe",
+		"-NoProfile",
+		"-NonInteractive",
+		"-ExecutionPolicy", "Bypass",
+		"-Command", script,
+	)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	outBytes, err := cmd.CombinedOutput()
+	out := strings.TrimSpace(string(outBytes))
+	if err != nil {
+		if out != "" {
+			return out, errors.New(out)
+		}
+		return "", err
+	}
+	return out, nil
+}
+
+func escapePSLiteral(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}
+
+func (p *windowsWinRTNotifyProvider) OpenSettings(target string) error {
+	uri := "ms-settings:privacy-notifications"
+	if strings.EqualFold(strings.TrimSpace(target), "developers") {
+		uri = "ms-settings:developers"
+	}
 	verb, err := syscall.UTF16PtrFromString("open")
 	if err != nil {
 		return err
 	}
-	target, err := syscall.UTF16PtrFromString("ms-settings:privacy-notifications")
+	targetPtr, err := syscall.UTF16PtrFromString(uri)
 	if err != nil {
 		return err
 	}
 	r, _, callErr := procShellExecuteW.Call(
 		0,
 		uintptr(unsafe.Pointer(verb)),
-		uintptr(unsafe.Pointer(target)),
+		uintptr(unsafe.Pointer(targetPtr)),
 		0,
 		0,
 		1, // SW_SHOWNORMAL
 	)
 	if r <= 32 {
-		return fmt.Errorf("open Windows notification settings failed: %v", callErr)
+		return fmt.Errorf("open Windows settings (%s) failed: %v", uri, callErr)
 	}
 	return nil
 }

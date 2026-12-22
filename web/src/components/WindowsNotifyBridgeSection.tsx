@@ -1,24 +1,29 @@
 import {
   BellRing,
   CheckCircle2,
-  Copy,
   ExternalLink,
   FlaskConical,
   Lock,
+  PackageCheck,
   RefreshCw,
+  RotateCw,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   fetchWindowsNotifyStatus,
   openWindowsNotifySettings,
+  registerWindowsNotifyPackage,
   requestWindowsNotifyAccess,
+  restartDesktopApp,
   testWindowsNotifyCapture,
+  unregisterWindowsNotifyPackage,
   updateWindowsNotifyConfig,
 } from '../lib/api'
-import { copyToClipboard, emitToast } from '../lib/clipboard'
+import { emitToast } from '../lib/clipboard'
 import { formatNoticeAbsoluteTime, formatNoticeRelativeTime } from '../lib/notices'
 import type {
   WindowsNotifyBridgeConfig,
@@ -30,9 +35,6 @@ interface WindowsNotifyBridgeSectionProps {
   platform?: string
   scopeBadge?: React.ReactNode
 }
-
-const SPARSE_REGISTER_CMD =
-  'powershell -ExecutionPolicy Bypass -File .\\desktop\\scripts\\register-windows-sparse-package.ps1 -Action install'
 
 function parseTagList(raw: string): string[] {
   const seen = new Set<string>()
@@ -62,6 +64,13 @@ export function WindowsNotifyBridgeSection({
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [pkgBusy, setPkgBusy] = useState(false)
+  const [restarting, setRestarting] = useState(false)
+  const [restartNeeded, setRestartNeeded] = useState(false)
+  const [registerError, setRegisterError] = useState<{
+    message: string
+    needDeveloperMode?: boolean
+  } | null>(null)
 
   // Editable text buffers synced from server config
   const [allowedText, setAllowedText] = useState('')
@@ -149,10 +158,64 @@ export function WindowsNotifyBridgeSection({
     }
   }
 
-  const handleOpenSettings = async () => {
+  const handleOpenSettings = async (target: 'notifications' | 'developers' = 'notifications') => {
     try {
-      await openWindowsNotifySettings()
+      await openWindowsNotifySettings(target)
     } catch (err) {
+      emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
+    }
+  }
+
+  const handleRegisterPackage = async () => {
+    if (pkgBusy) return
+    setPkgBusy(true)
+    setRegisterError(null)
+    try {
+      const res = await registerWindowsNotifyPackage()
+      setStatus(res.status)
+      if (!res.ok) {
+        setRegisterError({
+          message: res.error || t('common.saveFailed'),
+          needDeveloperMode: res.need_developer_mode,
+        })
+        emitToast(t('winNotifyBridge.registerFailedToast'), 'negative')
+        return
+      }
+      setRestartNeeded(Boolean(res.restart_required))
+      emitToast(t('winNotifyBridge.registerSuccessToast'), 'positive')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('common.saveFailed')
+      setRegisterError({ message: msg })
+      emitToast(msg, 'negative')
+    } finally {
+      setPkgBusy(false)
+    }
+  }
+
+  const handleUnregisterPackage = async () => {
+    if (pkgBusy) return
+    setPkgBusy(true)
+    setRegisterError(null)
+    try {
+      const res = await unregisterWindowsNotifyPackage()
+      setStatus(res.status)
+      setRestartNeeded(Boolean(res.restart_required))
+      emitToast(t('winNotifyBridge.unregisterSuccessToast'), 'info')
+    } catch (err) {
+      emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
+    } finally {
+      setPkgBusy(false)
+    }
+  }
+
+  const handleRestartDesktop = async () => {
+    if (restarting) return
+    setRestarting(true)
+    try {
+      await restartDesktopApp()
+      emitToast(t('winNotifyBridge.restartingToast'), 'info')
+    } catch (err) {
+      setRestarting(false)
       emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
     }
   }
@@ -299,42 +362,142 @@ export function WindowsNotifyBridgeSection({
         <div
           className="mb-3 rounded-lg border p-3 text-xs"
           style={{
-            borderColor: 'var(--askify-warning)',
-            background: 'var(--askify-warning-bg)',
+            borderColor: restartNeeded ? 'var(--askify-positive)' : 'var(--askify-warning)',
+            background: restartNeeded ? 'var(--askify-positive-bg)' : 'var(--askify-warning-bg)',
             color: 'var(--askify-text)',
           }}
         >
           <div
             className="mb-1 flex items-center gap-1.5 font-semibold"
-            style={{ color: 'var(--askify-warning)' }}
+            style={{ color: restartNeeded ? 'var(--askify-positive)' : 'var(--askify-warning)' }}
           >
-            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-            <span>{t('winNotifyBridge.unpackagedTitle')}</span>
+            {restartNeeded ? (
+              <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>
+              {restartNeeded
+                ? t('winNotifyBridge.restartReadyTitle')
+                : t('winNotifyBridge.unpackagedTitle')}
+            </span>
           </div>
-          <p className="mb-2 leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
-            {t('winNotifyBridge.unpackagedDesc')}
+          <p className="mb-2.5 leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
+            {restartNeeded
+              ? t('winNotifyBridge.restartReadyDesc')
+              : t('winNotifyBridge.unpackagedDesc')}
           </p>
-          <div className="flex items-center gap-2">
-            <code
-              className="font-mono-tabular flex-1 truncate rounded px-2 py-1 text-[11px]"
-              style={{ background: 'var(--askify-surface)' }}
-            >
-              {SPARSE_REGISTER_CMD}
-            </code>
-            <button
-              type="button"
-              onClick={() => void copyToClipboard(SPARSE_REGISTER_CMD, t('common.copied'))}
-              className="inline-flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium"
+
+          {registerError && (
+            <div
+              className="mb-2.5 rounded-md border px-2.5 py-2 text-[11px] leading-relaxed"
               style={{
-                borderColor: 'var(--askify-border)',
-                background: 'var(--askify-surface)',
-                color: 'var(--askify-text)',
+                borderColor: 'var(--askify-negative)',
+                background: 'var(--askify-negative-bg)',
+                color: 'var(--askify-negative)',
               }}
             >
-              <Copy className="h-3 w-3" />
-              <span>{t('common.copy')}</span>
-            </button>
+              <div>{registerError.message}</div>
+              {registerError.needDeveloperMode && (
+                <div className="mt-1 font-medium">{t('winNotifyBridge.devModeHint')}</div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {restartNeeded ? (
+              <button
+                type="button"
+                disabled={restarting}
+                onClick={() => void handleRestartDesktop()}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <RotateCw className={`h-3.5 w-3.5 ${restarting ? 'animate-spin' : ''}`} />
+                <span>
+                  {restarting
+                    ? t('winNotifyBridge.restartingBtn')
+                    : t('winNotifyBridge.restartNowBtn')}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={pkgBusy}
+                onClick={() => void handleRegisterPackage()}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <PackageCheck className={`h-3.5 w-3.5 ${pkgBusy ? 'animate-pulse' : ''}`} />
+                <span>
+                  {pkgBusy
+                    ? t('winNotifyBridge.registeringBtn')
+                    : t('winNotifyBridge.registerNowBtn')}
+                </span>
+              </button>
+            )}
+
+            {registerError?.needDeveloperMode && (
+              <button
+                type="button"
+                onClick={() => void handleOpenSettings('developers')}
+                className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>{t('winNotifyBridge.openDevSettingsBtn')}</span>
+              </button>
+            )}
           </div>
+        </div>
+      )}
+
+      {status?.packaged && (
+        <div
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+          style={{
+            borderColor: 'var(--askify-border)',
+            background: 'var(--askify-raised)',
+          }}
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            <PackageCheck
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: 'var(--askify-positive)' }}
+            />
+            <span
+              className="truncate font-mono-tabular text-[11px]"
+              style={{ color: 'var(--askify-muted)' }}
+            >
+              {t('winNotifyBridge.packagedActiveLabel', {
+                pkg: status.package_full_name || 'Mudssky.Askify',
+              })}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={pkgBusy}
+            onClick={() => void handleUnregisterPackage()}
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-opacity hover:opacity-80 disabled:opacity-40"
+            style={{
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-muted)',
+            }}
+          >
+            <Trash2 className="h-3 w-3" />
+            <span>{t('winNotifyBridge.unregisterBtn')}</span>
+          </button>
         </div>
       )}
 
@@ -369,7 +532,7 @@ export function WindowsNotifyBridgeSection({
             </button>
             <button
               type="button"
-              onClick={() => void handleOpenSettings()}
+              onClick={() => void handleOpenSettings('notifications')}
               className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs"
               style={{
                 borderColor: 'var(--askify-border)',

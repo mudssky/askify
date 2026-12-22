@@ -39,6 +39,22 @@ func (f *fakeWinNotifyProvider) RequestAccess(_ context.Context) (WindowsNotifyA
 	return WinNotifyAccessAllowed, nil
 }
 
+func (f *fakeWinNotifyProvider) RegisterPackage(_ context.Context) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status.PackageFullName = "Mudssky.Askify_0.4.0.0_x64__registered"
+	return f.status.PackageFullName, nil
+}
+
+func (f *fakeWinNotifyProvider) UnregisterPackage(_ context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status.Packaged = false
+	f.status.PackageFullName = ""
+	f.status.AccessStatus = WinNotifyAccessUnpackaged
+	return nil
+}
+
 func (f *fakeWinNotifyProvider) ListNotifications(_ context.Context) ([]core.WindowsCapturedNotification, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -54,7 +70,7 @@ func (f *fakeWinNotifyProvider) RemoveNotification(id uint32) error {
 	return nil
 }
 
-func (f *fakeWinNotifyProvider) OpenSettings() error {
+func (f *fakeWinNotifyProvider) OpenSettings(_ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opened = true

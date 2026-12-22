@@ -893,8 +893,42 @@ export async function requestWindowsNotifyAccess(): Promise<
   )
 }
 
-export async function openWindowsNotifySettings(): Promise<{ ok: boolean }> {
+export async function registerWindowsNotifyPackage(): Promise<{
+  ok: boolean
+  restart_required?: boolean
+  need_developer_mode?: boolean
+  package_full_name?: string
+  error?: string
+  status: WindowsNotifyBridgeStatus
+}> {
+  return requestJSON('/_desktop/api/windows-notify/register-package', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function unregisterWindowsNotifyPackage(): Promise<{
+  ok: boolean
+  restart_required?: boolean
+  status: WindowsNotifyBridgeStatus
+}> {
+  return requestJSON('/_desktop/api/windows-notify/unregister-package', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function openWindowsNotifySettings(
+  target: 'notifications' | 'developers' = 'notifications',
+): Promise<{ ok: boolean }> {
   return requestJSON<{ ok: boolean }>('/_desktop/api/windows-notify/open-settings', {
+    method: 'POST',
+    body: JSON.stringify({ target }),
+  })
+}
+
+export async function restartDesktopApp(): Promise<{ ok: boolean }> {
+  return requestJSON<{ ok: boolean }>('/_desktop/api/restart', {
     method: 'POST',
     body: JSON.stringify({}),
   })
