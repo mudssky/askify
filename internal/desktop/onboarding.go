@@ -22,7 +22,10 @@ import (
 	"github.com/mudssky/askify/internal/core"
 )
 
-const osWindows = "windows"
+const (
+	osWindows        = "windows"
+	mcpTransportHTTP = "http"
+)
 
 type onboardingErrorResp struct {
 	Error string `json:"error"`
@@ -274,7 +277,7 @@ func buildMCPServerEntry(clientID, transport, serverURL, token, cliCommand strin
 		if clientID == "claude_desktop" {
 			tr = "stdio"
 		} else {
-			tr = "http"
+			tr = mcpTransportHTTP
 		}
 	}
 	if tr == "stdio" {
@@ -295,7 +298,7 @@ func buildMCPServerEntry(clientID, transport, serverURL, token, cliCommand strin
 	}
 
 	entry := map[string]any{
-		"type": "http",
+		"type": mcpTransportHTTP,
 		"url":  strings.TrimRight(serverURL, "/") + "/mcp",
 	}
 	if token != "" {
@@ -303,7 +306,7 @@ func buildMCPServerEntry(clientID, transport, serverURL, token, cliCommand strin
 			"Authorization": "Bearer " + token,
 		}
 	}
-	return entry, "http"
+	return entry, mcpTransportHTTP
 }
 
 // mergeMCPServerConfig 无损合并已有配置文件中的 mcpServers.askify 节点，保留所有其它字段与其他 MCP 服务。
@@ -359,7 +362,7 @@ func (c *Controller) WriteMCPClientConfig(ctx context.Context, clientID, transpo
 	)
 	if clientID == "codex" {
 		merged = mergeCodexMCPServerConfig(existing, serverURL, token)
-		resolvedTransport = "http"
+		resolvedTransport = mcpTransportHTTP
 	} else {
 		var entry map[string]any
 		entry, resolvedTransport = buildMCPServerEntry(clientID, transport, serverURL, token, cliCmd)
