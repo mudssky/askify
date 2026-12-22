@@ -59,7 +59,7 @@ describe('syncLookback helpers', () => {
       date: '2026-12-10',
     })
     expect(dateParams.since).toBeDefined()
-    expect(Number.isNaN(Date.parse(dateParams.since!))).toBe(false)
+    expect(Number.isNaN(Date.parse(dateParams.since ?? ''))).toBe(false)
 
     const prevLocale = getAppLocale()
     try {

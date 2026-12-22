@@ -26,17 +26,17 @@ export const GITLAB_SANITIZE_SCHEMA: SanitizeSchema = {
   ),
   attributes: {
     ...(defaultSchema.attributes ?? {}),
-    details: [...((defaultSchema.attributes ?? {}).details ?? []), 'open'],
+    details: [...(defaultSchema.attributes?.details ?? []), 'open'],
     code: [
-      ...((defaultSchema.attributes ?? {}).code ?? []),
+      ...(defaultSchema.attributes?.code ?? []),
       ['className', /^language-[a-z0-9_+-]+$/i, 'math-inline', 'math-display', 'hljs'],
     ],
     span: [
-      ...((defaultSchema.attributes ?? {}).span ?? []),
+      ...(defaultSchema.attributes?.span ?? []),
       ['className', 'math', 'math-inline', 'math-display'],
     ],
     div: [
-      ...((defaultSchema.attributes ?? {}).div ?? []),
+      ...(defaultSchema.attributes?.div ?? []),
       ['className', 'math', 'math-inline', 'math-display'],
     ],
   },

@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AppRoute } from '../lib/navigation'
 import type { Item, WorkspaceSummary } from '../lib/types'
+import { ModalShell } from './ui'
 
 export type CommandPaletteGroup = 'items' | 'workspaces' | 'navigation' | 'actions'
 
@@ -329,10 +330,6 @@ export function CommandPaletteModal({
   }, [allCommands, groupLabels, query])
 
   useEffect(() => {
-    setActiveIndex(0)
-  }, [query])
-
-  useEffect(() => {
     if (!open) {
       return
     }
@@ -353,163 +350,149 @@ export function CommandPaletteModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[11vh] backdrop-blur-[1px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose()
-        }
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      ariaLabel={t('commandPalette.dialogAria')}
+      backdropClassName="flex items-start justify-center px-4 pt-[11vh] backdrop-blur-[1px]"
+      panelClassName="flex w-full max-w-[560px] flex-col overflow-hidden rounded-xl border shadow-2xl"
+      panelStyle={{
+        background: 'var(--askify-surface)',
+        borderColor: 'var(--askify-border)',
       }}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('commandPalette.dialogAria')}
     >
       <div
-        className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-        style={{
-          background: 'var(--askify-surface)',
-          borderColor: 'var(--askify-border)',
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            e.stopPropagation()
-            onClose()
-          } else if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            setActiveIndex((prev) => (filtered.length > 0 ? (prev + 1) % filtered.length : 0))
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            setActiveIndex((prev) =>
-              filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0,
-            )
-          } else if (e.key === 'Enter') {
-            e.preventDefault()
-            execute(filtered[activeIndex])
-          }
-        }}
+        className="flex items-center gap-2.5 border-b px-3.5 py-2.5"
+        style={{ borderColor: 'var(--askify-border)' }}
       >
-        <div
-          className="flex items-center gap-2.5 border-b px-3.5 py-2.5"
-          style={{ borderColor: 'var(--askify-border)' }}
-        >
-          <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-muted)' }} />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('commandPalette.searchPlaceholder')}
-            className="w-full bg-transparent text-[0.9rem] outline-none"
-            style={{ color: 'var(--askify-text)' }}
-          />
-          <kbd
-            className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem]"
-            style={{
-              borderColor: 'var(--askify-border)',
-              background: 'var(--askify-raised)',
-              color: 'var(--askify-muted)',
-            }}
-          >
-            ESC
-          </kbd>
-        </div>
-
-        <div ref={listRef} className="max-h-[380px] overflow-y-auto p-1.5">
-          {filtered.length === 0 ? (
-            <div
-              className="px-4 py-10 text-center text-xs"
-              style={{ color: 'var(--askify-muted)' }}
-            >
-              {t('commandPalette.empty')}
-            </div>
-          ) : (
-            filtered.map((cmd, idx) => {
-              const prevGroup = idx > 0 ? filtered[idx - 1].group : null
-              const showGroupHeader = cmd.group !== prevGroup
-              const active = idx === activeIndex
-              return (
-                <div key={cmd.id}>
-                  {showGroupHeader && (
-                    <div
-                      className="px-2.5 pb-1 pt-2 text-[0.72rem] font-semibold uppercase tracking-wide"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {groupLabels[cmd.group]}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    data-cmd-idx={idx}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => execute(cmd)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors"
-                    style={{
-                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                      color: 'var(--askify-text)',
-                    }}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      {renderIcon(cmd.icon)}
-                      <span className="min-w-0">
-                        <span className="block truncate text-[0.86rem] font-medium">
-                          {cmd.title}
-                        </span>
-                        {cmd.subtitle && (
-                          <span
-                            className="font-mono-tabular block truncate text-[0.75rem]"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {cmd.subtitle}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      {cmd.badge && (
-                        <span
-                          className="font-mono-tabular rounded-full border px-1.5 py-0 text-[0.72rem]"
-                          style={{
-                            borderColor: 'var(--askify-border)',
-                            background: 'var(--askify-surface)',
-                            color: 'var(--askify-muted)',
-                          }}
-                        >
-                          {cmd.badge}
-                        </span>
-                      )}
-                      {cmd.shortcut && (
-                        <kbd
-                          className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
-                          style={{
-                            borderColor: 'var(--askify-border)',
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-muted)',
-                          }}
-                        >
-                          {cmd.shortcut}
-                        </kbd>
-                      )}
-                    </span>
-                  </button>
-                </div>
+        <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-muted)' }} />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActiveIndex(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setActiveIndex((prev) => (filtered.length > 0 ? (prev + 1) % filtered.length : 0))
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setActiveIndex((prev) =>
+                filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0,
               )
-            })
-          )}
-        </div>
-
-        <div
-          className="flex items-center justify-between border-t px-3.5 py-1.5 text-[0.74rem]"
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              execute(filtered[activeIndex])
+            }
+          }}
+          placeholder={t('commandPalette.searchPlaceholder')}
+          className="w-full bg-transparent text-[0.9rem] outline-none"
+          style={{ color: 'var(--askify-text)' }}
+        />
+        <kbd
+          className="font-mono-tabular shrink-0 rounded border px-1.5 py-0.5 text-[0.72rem]"
           style={{
             borderColor: 'var(--askify-border)',
             background: 'var(--askify-raised)',
             color: 'var(--askify-muted)',
           }}
         >
-          <span>{t('commandPalette.footerNavHint')}</span>
-          <span>{t('commandPalette.footerShortcutHint')}</span>
-        </div>
+          ESC
+        </kbd>
       </div>
-    </div>
+
+      <div ref={listRef} className="max-h-[380px] overflow-y-auto p-1.5">
+        {filtered.length === 0 ? (
+          <div className="px-4 py-10 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
+            {t('commandPalette.empty')}
+          </div>
+        ) : (
+          filtered.map((cmd, idx) => {
+            const prevGroup = idx > 0 ? filtered[idx - 1].group : null
+            const showGroupHeader = cmd.group !== prevGroup
+            const active = idx === activeIndex
+            return (
+              <div key={cmd.id}>
+                {showGroupHeader && (
+                  <div
+                    className="px-2.5 pb-1 pt-2 text-[0.72rem] font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
+                    {groupLabels[cmd.group]}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  data-cmd-idx={idx}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => execute(cmd)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors"
+                  style={{
+                    background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {renderIcon(cmd.icon)}
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.86rem] font-medium">{cmd.title}</span>
+                      {cmd.subtitle && (
+                        <span
+                          className="font-mono-tabular block truncate text-[0.75rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {cmd.subtitle}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {cmd.badge && (
+                      <span
+                        className="font-mono-tabular rounded-full border px-1.5 py-0 text-[0.72rem]"
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-muted)',
+                        }}
+                      >
+                        {cmd.badge}
+                      </span>
+                    )}
+                    {cmd.shortcut && (
+                      <kbd
+                        className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-muted)',
+                        }}
+                      >
+                        {cmd.shortcut}
+                      </kbd>
+                    )}
+                  </span>
+                </button>
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      <div
+        className="flex items-center justify-between border-t px-3.5 py-1.5 text-[0.74rem]"
+        style={{
+          borderColor: 'var(--askify-border)',
+          background: 'var(--askify-raised)',
+          color: 'var(--askify-muted)',
+        }}
+      >
+        <span>{t('commandPalette.footerNavHint')}</span>
+        <span>{t('commandPalette.footerShortcutHint')}</span>
+      </div>
+    </ModalShell>
   )
 }

@@ -17,6 +17,7 @@ import type {
   WorkspaceSummary,
   WorkspaceTaskNode,
 } from '../lib/types'
+import { ModalShell } from './ui'
 
 export type BuiltinModalMode = 'workspace' | 'roadmap' | 'milestone' | 'task' | null
 
@@ -201,146 +202,85 @@ export function BuiltinCreateModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(10, 12, 16, 0.52)' }}
-      onClick={onClose}
+    <ModalShell
+      open
+      onClose={onClose}
+      ariaLabel={modalTitle}
+      backdropStyle={{ background: 'rgba(10, 12, 16, 0.52)' }}
+      panelClassName="w-full max-w-lg overflow-hidden rounded-xl border shadow-2xl"
+      panelStyle={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-xl border shadow-2xl"
-        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-between border-b px-4 py-3"
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
-        <div
-          className="flex items-center justify-between border-b px-4 py-3"
-          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
+          {modalTitle}
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('builtinModals.closeModalAria')}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md border"
+          style={{
+            borderColor: 'var(--askify-control)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-muted)',
+          }}
         >
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--askify-text)' }}>
-            {modalTitle}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('builtinModals.closeModalAria')}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border"
-            style={{
-              borderColor: 'var(--askify-control)',
-              background: 'var(--askify-surface)',
-              color: 'var(--askify-muted)',
-            }}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="max-h-[78vh] space-y-3 overflow-y-auto p-4 text-xs"
-        >
-          {mode !== 'workspace' && (
-            <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                {t('builtinModals.fieldWorkspace')}
-              </div>
-              <select
-                value={wsId}
-                onChange={(e) => {
-                  setWsId(e.target.value)
-                  setRoadmapId('')
-                  setMilestoneId('')
-                }}
-                required
-                className="w-full rounded-md border px-2.5 py-1.5 text-xs"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
-              >
-                <option value="">{t('builtinModals.selectWorkspacePlaceholder')}</option>
-                {builtinWorkspaces.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} ({w.id})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {(mode === 'workspace' || mode === 'roadmap' || mode === 'milestone') && (
-            <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                {t('builtinModals.fieldSlugId')}
-              </div>
-              <input
-                type="text"
-                required
-                value={slugId}
-                onChange={(e) => setSlugId(e.target.value)}
-                placeholder={
-                  mode === 'workspace'
-                    ? t('builtinModals.slugPlaceholderWorkspace')
-                    : mode === 'roadmap'
-                      ? t('builtinModals.slugPlaceholderRoadmap')
-                      : t('builtinModals.slugPlaceholderMilestone')
-                }
-                className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
-              />
-            </div>
-          )}
-
-          {mode === 'milestone' && (
-            <div className="space-y-1">
-              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                {t('builtinModals.fieldRoadmap')}
-              </div>
-              <select
-                value={roadmapId}
-                onChange={(e) => setRoadmapId(e.target.value)}
-                required
-                className="w-full rounded-md border px-2.5 py-1.5 text-xs"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
-              >
-                <option value="">{t('builtinModals.selectRoadmapPlaceholder')}</option>
-                {wsRoadmaps.map((rm) => (
-                  <option key={rm.id} value={rm.id}>
-                    {rm.title} ({rm.id})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
+      <form onSubmit={handleSubmit} className="max-h-[78vh] space-y-3 overflow-y-auto p-4 text-xs">
+        {mode !== 'workspace' && (
           <div className="space-y-1">
             <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-              {mode === 'workspace'
-                ? t('builtinModals.fieldDisplayNameOptional')
-                : t('builtinModals.fieldTitle')}
+              {t('builtinModals.fieldWorkspace')}
+            </div>
+            <select
+              value={wsId}
+              onChange={(e) => {
+                setWsId(e.target.value)
+                setRoadmapId('')
+                setMilestoneId('')
+              }}
+              required
+              className="w-full rounded-md border px-2.5 py-1.5 text-xs"
+              style={{
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
+              }}
+            >
+              <option value="">{t('builtinModals.selectWorkspacePlaceholder')}</option>
+              {builtinWorkspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name} ({w.id})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {(mode === 'workspace' || mode === 'roadmap' || mode === 'milestone') && (
+          <div className="space-y-1">
+            <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+              {t('builtinModals.fieldSlugId')}
             </div>
             <input
               type="text"
-              required={mode !== 'workspace'}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              required
+              value={slugId}
+              onChange={(e) => setSlugId(e.target.value)}
               placeholder={
                 mode === 'workspace'
-                  ? t('builtinModals.titlePlaceholderWorkspace')
+                  ? t('builtinModals.slugPlaceholderWorkspace')
                   : mode === 'roadmap'
-                    ? t('builtinModals.titlePlaceholderRoadmap')
-                    : mode === 'milestone'
-                      ? t('builtinModals.titlePlaceholderMilestone')
-                      : t('builtinModals.titlePlaceholderTask')
+                    ? t('builtinModals.slugPlaceholderRoadmap')
+                    : t('builtinModals.slugPlaceholderMilestone')
               }
-              className="w-full rounded-md border px-2.5 py-1.5 text-xs"
+              className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
               style={{
                 borderColor: 'var(--askify-control)',
                 background: 'var(--askify-surface)',
@@ -348,16 +288,151 @@ export function BuiltinCreateModal({
               }}
             />
           </div>
+        )}
 
-          {mode === 'roadmap' && (
-            <div className="grid grid-cols-2 gap-2.5">
+        {mode === 'milestone' && (
+          <div className="space-y-1">
+            <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+              {t('builtinModals.fieldRoadmap')}
+            </div>
+            <select
+              value={roadmapId}
+              onChange={(e) => setRoadmapId(e.target.value)}
+              required
+              className="w-full rounded-md border px-2.5 py-1.5 text-xs"
+              style={{
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-surface)',
+                color: 'var(--askify-text)',
+              }}
+            >
+              <option value="">{t('builtinModals.selectRoadmapPlaceholder')}</option>
+              {wsRoadmaps.map((rm) => (
+                <option key={rm.id} value={rm.id}>
+                  {rm.title} ({rm.id})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="space-y-1">
+          <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+            {mode === 'workspace'
+              ? t('builtinModals.fieldDisplayNameOptional')
+              : t('builtinModals.fieldTitle')}
+          </div>
+          <input
+            type="text"
+            required={mode !== 'workspace'}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={
+              mode === 'workspace'
+                ? t('builtinModals.titlePlaceholderWorkspace')
+                : mode === 'roadmap'
+                  ? t('builtinModals.titlePlaceholderRoadmap')
+                  : mode === 'milestone'
+                    ? t('builtinModals.titlePlaceholderMilestone')
+                    : t('builtinModals.titlePlaceholderTask')
+            }
+            className="w-full rounded-md border px-2.5 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
+            }}
+          />
+        </div>
+
+        {mode === 'roadmap' && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-1">
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                {t('builtinModals.fieldCheckpointPolicy')}
+              </div>
+              <select
+                value={policy}
+                onChange={(e) => setPolicy(e.target.value)}
+                className="w-full rounded-md border px-2 py-1.5 text-xs"
+                style={{
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                {CHECKPOINT_POLICY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {t(opt.labelKey)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                {t('builtinModals.fieldNaming')}
+              </div>
+              <select
+                value={naming}
+                onChange={(e) => setNaming(e.target.value)}
+                className="w-full rounded-md border px-2 py-1.5 text-xs"
+                style={{
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                <option value="version">{t('builtinModals.naming.version')}</option>
+                <option value="phase">{t('builtinModals.naming.phase')}</option>
+                <option value="custom">{t('builtinModals.naming.custom')}</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {mode === 'milestone' && (
+          <>
+            <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  {t('builtinModals.fieldCheckpointPolicy')}
+                  {t('builtinModals.fieldTargetVersion')}
+                </div>
+                <input
+                  type="text"
+                  value={targetVersion}
+                  onChange={(e) => setTargetVersion(e.target.value)}
+                  placeholder="v0.1.0"
+                  className="font-mono-tabular w-full rounded-md border px-2 py-1.5 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                  {t('builtinModals.fieldDueDate')}
+                </div>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="font-mono-tabular w-full rounded-md border px-2 py-1.5 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                  {t('builtinModals.fieldCheckpointOverride')}
                 </div>
                 <select
-                  value={policy}
-                  onChange={(e) => setPolicy(e.target.value)}
+                  value={checkpoint}
+                  onChange={(e) => setCheckpoint(e.target.value)}
                   className="w-full rounded-md border px-2 py-1.5 text-xs"
                   style={{
                     borderColor: 'var(--askify-control)',
@@ -365,7 +440,52 @@ export function BuiltinCreateModal({
                     color: 'var(--askify-text)',
                   }}
                 >
-                  {CHECKPOINT_POLICY_OPTIONS.map((opt) => (
+                  {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {t(opt.labelKey)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                {t('builtinModals.fieldAcceptanceOptional')}
+              </div>
+              <input
+                type="text"
+                value={acceptance}
+                onChange={(e) => setAcceptance(e.target.value)}
+                placeholder={t('builtinModals.acceptancePlaceholder')}
+                className="w-full rounded-md border px-2.5 py-1.5 text-xs"
+                style={{
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              />
+            </div>
+          </>
+        )}
+
+        {mode === 'task' && (
+          <>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-1">
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                  {t('builtinModals.fieldStatus')}
+                </div>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full rounded-md border px-2 py-1.5 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  {BUILTIN_STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {t(opt.labelKey)}
                     </option>
@@ -374,11 +494,11 @@ export function BuiltinCreateModal({
               </div>
               <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  {t('builtinModals.fieldNaming')}
+                  {t('builtinModals.fieldPriority')}
                 </div>
                 <select
-                  value={naming}
-                  onChange={(e) => setNaming(e.target.value)}
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
                   className="w-full rounded-md border px-2 py-1.5 text-xs"
                   style={{
                     borderColor: 'var(--askify-control)',
@@ -386,57 +506,48 @@ export function BuiltinCreateModal({
                     color: 'var(--askify-text)',
                   }}
                 >
-                  <option value="version">{t('builtinModals.naming.version')}</option>
-                  <option value="phase">{t('builtinModals.naming.phase')}</option>
-                  <option value="custom">{t('builtinModals.naming.custom')}</option>
+                  {PRIORITY_OPTIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                  {t('builtinModals.fieldCheckpoint')}
+                </div>
+                <select
+                  value={checkpoint}
+                  onChange={(e) => setCheckpoint(e.target.value)}
+                  className="w-full rounded-md border px-2 py-1.5 text-xs"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {t(opt.labelKey)}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
-          )}
 
-          {mode === 'milestone' && (
-            <>
-              <div className="grid grid-cols-3 gap-2">
+            {wsRoadmaps.length > 0 && (
+              <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    {t('builtinModals.fieldTargetVersion')}
-                  </div>
-                  <input
-                    type="text"
-                    value={targetVersion}
-                    onChange={(e) => setTargetVersion(e.target.value)}
-                    placeholder="v0.1.0"
-                    className="font-mono-tabular w-full rounded-md border px-2 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    {t('builtinModals.fieldDueDate')}
-                  </div>
-                  <input
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="font-mono-tabular w-full rounded-md border px-2 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    {t('builtinModals.fieldCheckpointOverride')}
+                    {t('builtinModals.fieldLinkRoadmapOptional')}
                   </div>
                   <select
-                    value={checkpoint}
-                    onChange={(e) => setCheckpoint(e.target.value)}
+                    value={roadmapId}
+                    onChange={(e) => {
+                      setRoadmapId(e.target.value)
+                      setMilestoneId('')
+                    }}
                     className="w-full rounded-md border px-2 py-1.5 text-xs"
                     style={{
                       borderColor: 'var(--askify-control)',
@@ -444,204 +555,50 @@ export function BuiltinCreateModal({
                       color: 'var(--askify-text)',
                     }}
                   >
-                    {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {t(opt.labelKey)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  {t('builtinModals.fieldAcceptanceOptional')}
-                </div>
-                <input
-                  type="text"
-                  value={acceptance}
-                  onChange={(e) => setAcceptance(e.target.value)}
-                  placeholder={t('builtinModals.acceptancePlaceholder')}
-                  className="w-full rounded-md border px-2.5 py-1.5 text-xs"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-text)',
-                  }}
-                />
-              </div>
-            </>
-          )}
-
-          {mode === 'task' && (
-            <>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    {t('builtinModals.fieldStatus')}
-                  </div>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className="w-full rounded-md border px-2 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  >
-                    {BUILTIN_STATUS_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {t(opt.labelKey)}
+                    <option value="">{t('builtinModals.noLinkRoadmap')}</option>
+                    {wsRoadmaps.map((rm) => (
+                      <option key={rm.id} value={rm.id}>
+                        {rm.title} ({rm.id})
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-1">
                   <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    {t('builtinModals.fieldPriority')}
+                    {t('builtinModals.fieldLinkMilestoneOptional')}
                   </div>
                   <select
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value)}
-                    className="w-full rounded-md border px-2 py-1.5 text-xs"
+                    value={milestoneId}
+                    onChange={(e) => setMilestoneId(e.target.value)}
+                    disabled={!roadmapId}
+                    className="w-full rounded-md border px-2 py-1.5 text-xs disabled:opacity-50"
                     style={{
                       borderColor: 'var(--askify-control)',
                       background: 'var(--askify-surface)',
                       color: 'var(--askify-text)',
                     }}
                   >
-                    {PRIORITY_OPTIONS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                    {t('builtinModals.fieldCheckpoint')}
-                  </div>
-                  <select
-                    value={checkpoint}
-                    onChange={(e) => setCheckpoint(e.target.value)}
-                    className="w-full rounded-md border px-2 py-1.5 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  >
-                    {CHECKPOINT_OVERRIDE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {t(opt.labelKey)}
+                    <option value="">{t('builtinModals.noLinkMilestone')}</option>
+                    {availableMilestones.map((ms) => (
+                      <option key={ms.id} value={ms.id}>
+                        {ms.title} ({ms.id})
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
+            )}
 
-              {wsRoadmaps.length > 0 && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                      {t('builtinModals.fieldLinkRoadmapOptional')}
-                    </div>
-                    <select
-                      value={roadmapId}
-                      onChange={(e) => {
-                        setRoadmapId(e.target.value)
-                        setMilestoneId('')
-                      }}
-                      className="w-full rounded-md border px-2 py-1.5 text-xs"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
-                      }}
-                    >
-                      <option value="">{t('builtinModals.noLinkRoadmap')}</option>
-                      {wsRoadmaps.map((rm) => (
-                        <option key={rm.id} value={rm.id}>
-                          {rm.title} ({rm.id})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                      {t('builtinModals.fieldLinkMilestoneOptional')}
-                    </div>
-                    <select
-                      value={milestoneId}
-                      onChange={(e) => setMilestoneId(e.target.value)}
-                      disabled={!roadmapId}
-                      className="w-full rounded-md border px-2 py-1.5 text-xs disabled:opacity-50"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
-                      }}
-                    >
-                      <option value="">{t('builtinModals.noLinkMilestone')}</option>
-                      {availableMilestones.map((ms) => (
-                        <option key={ms.id} value={ms.id}>
-                          {ms.title} ({ms.id})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                  {t('builtinModals.fieldLabelsOptional')}
-                </div>
-                <input
-                  type="text"
-                  value={labelsRaw}
-                  onChange={(e) => setLabelsRaw(e.target.value)}
-                  placeholder="backend, api, mvp"
-                  className="w-full rounded-md border px-2.5 py-1.5 text-xs"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-text)',
-                  }}
-                />
-              </div>
-            </>
-          )}
-
-          <div className="space-y-1">
-            <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-              {t('builtinModals.fieldDescriptionOptional')}
-            </div>
-            <textarea
-              rows={2}
-              value={desc}
-              onChange={(e) => setDesc(e.target.value)}
-              placeholder={t('builtinModals.descriptionPlaceholder')}
-              className="w-full rounded-md border px-2.5 py-1.5 text-xs"
-              style={{
-                borderColor: 'var(--askify-control)',
-                background: 'var(--askify-surface)',
-                color: 'var(--askify-text)',
-              }}
-            />
-          </div>
-
-          {mode === 'task' && (
             <div className="space-y-1">
               <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
-                {t('builtinModals.fieldInitialPrd')}
+                {t('builtinModals.fieldLabelsOptional')}
               </div>
-              <textarea
-                rows={4}
-                value={prdContent}
-                onChange={(e) => setPrdContent(e.target.value)}
-                placeholder={t('builtinModals.prdPlaceholder')}
-                className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
+              <input
+                type="text"
+                value={labelsRaw}
+                onChange={(e) => setLabelsRaw(e.target.value)}
+                placeholder="backend, api, mvp"
+                className="w-full rounded-md border px-2.5 py-1.5 text-xs"
                 style={{
                   borderColor: 'var(--askify-control)',
                   background: 'var(--askify-surface)',
@@ -649,46 +606,84 @@ export function BuiltinCreateModal({
                 }}
               />
             </div>
-          )}
+          </>
+        )}
 
-          {error && (
-            <div
-              className="rounded-md border px-3 py-2 text-xs"
-              style={{
-                borderColor: 'var(--askify-negative)',
-                background: 'var(--askify-negative-bg)',
-                color: 'var(--askify-negative)',
-              }}
-            >
-              {error}
+        <div className="space-y-1">
+          <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+            {t('builtinModals.fieldDescriptionOptional')}
+          </div>
+          <textarea
+            rows={2}
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+            placeholder={t('builtinModals.descriptionPlaceholder')}
+            className="w-full rounded-md border px-2.5 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-text)',
+            }}
+          />
+        </div>
+
+        {mode === 'task' && (
+          <div className="space-y-1">
+            <div className="font-medium" style={{ color: 'var(--askify-text)' }}>
+              {t('builtinModals.fieldInitialPrd')}
             </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md border px-3 py-1.5 text-xs"
+            <textarea
+              rows={4}
+              value={prdContent}
+              onChange={(e) => setPrdContent(e.target.value)}
+              placeholder={t('builtinModals.prdPlaceholder')}
+              className="font-mono-tabular w-full rounded-md border px-2.5 py-1.5 text-xs"
               style={{
                 borderColor: 'var(--askify-control)',
                 background: 'var(--askify-surface)',
-                color: 'var(--askify-muted)',
+                color: 'var(--askify-text)',
               }}
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-md px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-              style={{ background: 'var(--askify-accent)' }}
-            >
-              {submitting ? t('common.saving') : t('common.create')}
-            </button>
+            />
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+
+        {error && (
+          <div
+            className="rounded-md border px-3 py-2 text-xs"
+            style={{
+              borderColor: 'var(--askify-negative)',
+              background: 'var(--askify-negative-bg)',
+              color: 'var(--askify-negative)',
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border px-3 py-1.5 text-xs"
+            style={{
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-surface)',
+              color: 'var(--askify-muted)',
+            }}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-md px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            style={{ background: 'var(--askify-accent)' }}
+          >
+            {submitting ? t('common.saving') : t('common.create')}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
   )
 }
 
@@ -718,10 +713,13 @@ export function BuiltinTaskDrawerControls({
   const [docNameDraft, setDocNameDraft] = useState('')
   const [docContentDraft, setDocContentDraft] = useState('')
 
-  useEffect(() => {
+  const resetKey = `${task.id}:${activeDocName ?? ''}`
+  const [lastResetKey, setLastResetKey] = useState(resetKey)
+  if (lastResetKey !== resetKey) {
+    setLastResetKey(resetKey)
     setEditingDocMode('none')
     setErr(null)
-  }, [task.id, activeDocName])
+  }
 
   const patchTask = async (patch: Parameters<typeof updateBuiltinTask>[1]) => {
     setBusy(true)

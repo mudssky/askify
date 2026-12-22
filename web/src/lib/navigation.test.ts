@@ -66,15 +66,21 @@ describe('navigation route & history helpers', () => {
     expect(hist.index).toBe(2)
 
     const back1 = stepNavHistory(hist, -1)
-    expect(back1?.route).toEqual({ tab: 'history' })
-    expect(back1?.state.index).toBe(1)
+    if (!back1) {
+      throw new Error('expected back1 step')
+    }
+    expect(back1.route).toEqual({ tab: 'history' })
+    expect(back1.state.index).toBe(1)
 
-    const back2 = stepNavHistory(back1!.state, -1)
-    expect(back2?.route).toEqual({ tab: 'workbench', itemId: 'ask-1' })
-    expect(stepNavHistory(back2!.state, -1)).toBeNull()
+    const back2 = stepNavHistory(back1.state, -1)
+    if (!back2) {
+      throw new Error('expected back2 step')
+    }
+    expect(back2.route).toEqual({ tab: 'workbench', itemId: 'ask-1' })
+    expect(stepNavHistory(back2.state, -1)).toBeNull()
 
     // Pushing from middle truncates forward entries
-    const branched = pushNavHistory(back1!.state, { tab: 'settings' })
+    const branched = pushNavHistory(back1.state, { tab: 'settings' })
     expect(branched.entries).toHaveLength(3)
     expect(branched.entries[2]).toEqual({ tab: 'settings' })
     expect(stepNavHistory(branched, 1)).toBeNull()

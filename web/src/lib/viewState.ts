@@ -74,7 +74,7 @@ export function resolveInitialMainTab(
   urlItemId: string | null,
   persisted: PersistedViewState,
 ): MainViewTab {
-  if (urlItemId && urlItemId.trim()) {
+  if (urlItemId?.trim()) {
     return 'workbench'
   }
   if (urlTab && isMainViewTab(urlTab)) {

@@ -421,7 +421,6 @@ function getClearVariantTones(preset: BuiltinSoundPreset, variant: ClearSoundVar
         { freq: 1174.66, delay: 0.12, duration: 0.22, gain: 0.82 * gainScale, type: 'triangle' },
         { freq: 1567.98, delay: 0.18, duration: 0.44, gain: 0.86 * gainScale, type: 'sine' },
       ]
-    case 'confetti':
     default:
       return getPresetTones('clear', preset)
   }

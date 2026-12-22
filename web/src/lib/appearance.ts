@@ -556,7 +556,7 @@ export function applyAppearanceToDocument(
   root.style.colorScheme = effectiveTheme === 'darkroom' ? 'dark' : 'light'
 
   // 仅在 <html> 上维护 data-theme：若 <body> 同时带 data-theme，会命中 [data-theme="..."] 并将 <html> 的内联强调色/字体变量覆盖回默认值。
-  if (document.body && document.body.hasAttribute('data-theme')) {
+  if (document.body?.hasAttribute('data-theme')) {
     document.body.removeAttribute('data-theme')
   }
 

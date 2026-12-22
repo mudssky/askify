@@ -31,7 +31,7 @@
   "meta": {
     "fernflow": {
       "depends_on": [
-        "12-22-desktop-window-routing-and-motion"
+        "12-22-pre-launch-code-simplify-and-hygiene"
       ],
       "roadmap": "v0-workbench",
       "milestone": "v0-4-ecosystem-and-launch"

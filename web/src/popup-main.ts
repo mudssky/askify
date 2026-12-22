@@ -1271,10 +1271,11 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             noteWrap.appendChild(area)
 
             if (atts.length > 0 && state.item) {
+              const currentItemId = state.item.id
               const attList = el('div', 'askify-note-atts')
               atts.forEach((att, attIdx) => {
                 const chip = el('div', 'askify-note-att-chip')
-                const url = resolveMediaAssetUrl(state.item!.id, att)
+                const url = resolveMediaAssetUrl(currentItemId, att)
                 const isImg = (att.kind ?? '').toLowerCase() === 'image'
                 if (isImg && url) {
                   const thumbBtn = el('button', 'askify-note-att-preview-btn')

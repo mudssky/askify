@@ -118,6 +118,34 @@ export default defineConfig({
         popup: resolve(__dirname, 'popup.html'),
         share: resolve(__dirname, 'share.html'),
       },
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) {
+            return undefined
+          }
+          if (id.includes('/katex/')) {
+            return 'vendor-katex'
+          }
+          if (id.includes('/highlight.js/') || id.includes('/lowlight/')) {
+            return 'vendor-highlight'
+          }
+          if (
+            id.includes('/react-markdown/') ||
+            id.includes('/remark-') ||
+            id.includes('/rehype-') ||
+            id.includes('/micromark') ||
+            id.includes('/mdast-') ||
+            id.includes('/hast-') ||
+            id.includes('/unist-')
+          ) {
+            return 'vendor-markdown'
+          }
+          if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
+            return 'vendor-react'
+          }
+          return undefined
+        },
+      },
     },
   },
 })

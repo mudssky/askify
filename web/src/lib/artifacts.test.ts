@@ -72,8 +72,11 @@ describe('artifact helpers & pure-JS CSV/TSV parser', () => {
       projects: [],
       tags: [],
     }
-    const htmlChip = ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === 'html')!
-    const allChip = ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === 'all')!
+    const htmlChip = ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === 'html')
+    const allChip = ARTIFACT_CATEGORY_CHIPS.find((c) => c.id === 'all')
+    if (!htmlChip || !allChip) {
+      throw new Error('expected html and all category chips')
+    }
     expect(countCategoryChip(htmlChip, facets)).toBe(3)
     expect(countCategoryChip(allChip, facets)).toBe(9)
     expect(formatBytes(1536)).toBe('1.5 KB')

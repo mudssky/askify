@@ -398,7 +398,7 @@ export function formatBytesCompact(bytes: number): string {
  * 安全校验外部任务跳转链接，仅允许 http/https 协议，拦截 javascript: 等危险 URL。
  */
 export function isSafeExternalUrl(raw?: string): boolean {
-  if (!raw || !raw.trim()) {
+  if (!raw?.trim()) {
     return false
   }
   try {
@@ -510,7 +510,6 @@ export function resolveTimeRangeBounds(
       }
       return { sinceDate: s, untilDate: u }
     }
-    case 'all':
     default:
       return { sinceDate: '', untilDate: '' }
   }
@@ -1085,8 +1084,6 @@ export function mapStatusToKanbanColumn(status: string): KanbanColumnKey {
     case 'done':
     case 'cancelled':
       return 'completed'
-    case 'planning':
-    case 'todo':
     default:
       return 'todo'
   }
@@ -1285,7 +1282,6 @@ export function selectSpecDocs(
     case 'hot':
       base = report?.hot_specs ?? []
       break
-    case 'all':
     default:
       base = allDocs
       break
@@ -1624,9 +1620,6 @@ export function getRoadmapStatusMeta(status?: string): RoadmapStatusMeta {
         bg: 'var(--askify-raised)',
         fg: 'var(--askify-muted)',
       }
-    case 'planned':
-    case 'planning':
-    case 'draft':
     default:
       return {
         label: t('workspace.status.planning'),

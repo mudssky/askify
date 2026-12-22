@@ -133,7 +133,7 @@ export function filterAnnotationsForAsset(
 }
 
 export function formatPixelCoords(box: ImageAnnotation): string {
-  if (box.pixel_rect && box.pixel_rect.image_width && box.pixel_rect.image_height) {
+  if (box.pixel_rect?.image_width && box.pixel_rect.image_height) {
     return `${box.pixel_rect.x},${box.pixel_rect.y} · ${box.pixel_rect.w}×${box.pixel_rect.h}px`
   }
   return `${Math.round(box.rect.x * 100)}%,${Math.round(box.rect.y * 100)}% · ${Math.round(box.rect.w * 100)}×${Math.round(box.rect.h * 100)}%`

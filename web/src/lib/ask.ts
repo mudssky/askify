@@ -88,7 +88,7 @@ export function uploadedBlobToMediaAsset(
  * 让居中弹窗（popup-main.ts）与主窗审阅台（AskCard.tsx）共享同一份状态与渲染契约。
  */
 export function getEffectiveAskQuestions(item: Item | null | undefined): AskQuestion[] {
-  if (!item || item.kind !== 'ask') {
+  if (item?.kind !== 'ask') {
     return []
   }
   const spec = item.ask

@@ -1,7 +1,7 @@
 import { Keyboard, X } from 'lucide-react'
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SubmitShortcut } from '../lib/types'
+import { ModalShell } from './ui'
 
 interface ShortcutModalProps {
   open: boolean
@@ -22,21 +22,6 @@ export function ShortcutModal({
   onSubmitShortcutChange,
 }: ShortcutModalProps) {
   const { t } = useTranslation()
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [open, onClose])
 
   if (!open) {
     return null
@@ -95,125 +80,118 @@ export function ShortcutModal({
   ]
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(10, 12, 16, 0.45)' }}
-      onClick={onClose}
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      ariaLabel={t('shortcuts.title')}
+      panelClassName="w-full max-w-lg overflow-hidden rounded-2xl border shadow-lg"
+      panelStyle={{ background: 'var(--askify-surface)', borderColor: 'var(--askify-border)' }}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border shadow-lg"
-        style={{ background: 'var(--askify-surface)', borderColor: 'var(--askify-border)' }}
-        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-between border-b px-5 py-3.5"
+        style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
       >
         <div
-          className="flex items-center justify-between border-b px-5 py-3.5"
+          className="flex items-center gap-2 text-sm font-semibold"
+          style={{ color: 'var(--askify-text)' }}
+        >
+          <Keyboard className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
+          <span>{t('shortcuts.title')}</span>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('shortcuts.closeAria')}
+          className="flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
+          style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="space-y-4 px-5 py-4">
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
+          <span style={{ color: 'var(--askify-muted)' }}>{t('shortcuts.submitHabit')}</span>
           <div
-            className="flex items-center gap-2 text-sm font-semibold"
-            style={{ color: 'var(--askify-text)' }}
+            className="inline-flex rounded-md border p-0.5"
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
           >
-            <Keyboard className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-            <span>{t('shortcuts.title')}</span>
+            {(
+              [
+                ['ctrl_enter', t('shortcuts.ctrlEnterOption')],
+                ['enter', t('shortcuts.enterOption')],
+              ] as const
+            ).map(([key, label]) => {
+              const active = submitShortcut === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onSubmitShortcutChange(key)}
+                  className="rounded px-2 py-0.5 text-[0.82rem] transition-colors"
+                  style={{
+                    background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  {label}
+                </button>
+              )
+            })}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('shortcuts.closeAria')}
-            className="flex h-7 w-7 items-center justify-center rounded-md border transition-colors"
-            style={{ borderColor: 'var(--askify-border)', color: 'var(--askify-muted)' }}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
         </div>
 
-        <div className="space-y-4 px-5 py-4">
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-          >
-            <span style={{ color: 'var(--askify-muted)' }}>{t('shortcuts.submitHabit')}</span>
+        {sections.map((sec) => (
+          <div key={sec.title} className="space-y-1.5">
+            <div className="text-[0.82rem] font-semibold" style={{ color: 'var(--askify-muted)' }}>
+              {sec.title}
+            </div>
             <div
-              className="inline-flex rounded-md border p-0.5"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+              className="divide-y rounded-lg border"
+              style={{ borderColor: 'var(--askify-border)' }}
             >
-              {(
-                [
-                  ['ctrl_enter', t('shortcuts.ctrlEnterOption')],
-                  ['enter', t('shortcuts.enterOption')],
-                ] as const
-              ).map(([key, label]) => {
-                const active = submitShortcut === key
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => onSubmitShortcutChange(key)}
-                    className="rounded px-2 py-0.5 text-[0.82rem] transition-colors"
-                    style={{
-                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                      fontWeight: active ? 600 : 400,
-                    }}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
+              {sec.items.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--askify-rule)' }}
+                >
+                  <span style={{ color: 'var(--askify-text)' }}>{item.label}</span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    {item.keys.map((k) =>
+                      k === orToken || k === '–' ? (
+                        <span
+                          key={`${item.label}-sep-${k}`}
+                          className="text-[0.79rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {k}
+                        </span>
+                      ) : (
+                        <kbd
+                          key={`${item.label}-key-${k}`}
+                          className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.79rem] font-medium"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-text)',
+                          }}
+                        >
+                          {k}
+                        </kbd>
+                      ),
+                    )}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
-
-          {sections.map((sec) => (
-            <div key={sec.title} className="space-y-1.5">
-              <div
-                className="text-[0.82rem] font-semibold"
-                style={{ color: 'var(--askify-muted)' }}
-              >
-                {sec.title}
-              </div>
-              <div
-                className="divide-y rounded-lg border"
-                style={{ borderColor: 'var(--askify-border)' }}
-              >
-                {sec.items.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-                    style={{ borderColor: 'var(--askify-rule)' }}
-                  >
-                    <span style={{ color: 'var(--askify-text)' }}>{item.label}</span>
-                    <span className="flex shrink-0 items-center gap-1">
-                      {item.keys.map((k, idx) =>
-                        k === orToken || k === '–' ? (
-                          <span
-                            key={`${k}-${idx}`}
-                            className="text-[0.79rem]"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {k}
-                          </span>
-                        ) : (
-                          <kbd
-                            key={`${k}-${idx}`}
-                            className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.79rem] font-medium"
-                            style={{
-                              borderColor: 'var(--askify-control)',
-                              background: 'var(--askify-raised)',
-                              color: 'var(--askify-text)',
-                            }}
-                          >
-                            {k}
-                          </kbd>
-                        ),
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        ))}
       </div>
-    </div>
+    </ModalShell>
   )
 }
