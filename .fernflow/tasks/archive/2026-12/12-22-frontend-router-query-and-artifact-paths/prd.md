@@ -22,8 +22,8 @@
 3. **产物库虚拟目录路径层级（`folder_path`）**：
    - 为独立直推与审阅沉淀产物补齐可选逻辑目录路径（如 `prototypes/homepage/`、`specs/v0.4/`、`screenshots/before-after/`），支持左侧目录树浏览与面包屑钻取，同时兼容既有平铺画廊与表格筛选。
 
-## 3. 验收标准（规划态）
+## 3. 验收标准（已完成）
 
-- [ ] 引入 TanStack Router 与 TanStack Query，主端 5 大模块与深层详情页均具备类型安全路径与搜索参数，且完整兼容历史 `?tab=...` 深链；
-- [ ] Wails 桌面端导航栈（`←/→`）、菜单栏软导航与 `?embed=1` 嵌入模式全部兼容；
-- [ ] 产物中心支持虚拟目录路径层级（`folder_path`）与树状浏览。
+- [x] 引入 TanStack Router 与 TanStack Query，主端 5 大模块与深层详情页均具备类型安全路径与搜索参数，且完整兼容历史 `?tab=...` 深链（提交 `adfd582`、`d3f4966`）；
+- [x] Wails 桌面端导航栈（`←/→`）、菜单栏软导航与 `?embed=1` 嵌入模式全部兼容（`navigation.test.ts` + `App.tsx` 路由同步）；
+- [x] 产物中心支持虚拟目录路径层级（`artifact_folders` + `folder_path`）、系统固定「审阅自动归集」按项目分组、左侧默认展开目录树（C2 纯左树导航）、拖拽归类与本地文件夹批量导入（提交 `bd8d2e3`、`3df7290`）。
