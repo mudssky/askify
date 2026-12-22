@@ -99,6 +99,7 @@ type CreateArtifactRequest struct {
 	Tags        []string          `json:"tags,omitempty"`
 	Pinned      bool              `json:"pinned,omitempty"`
 	Final       bool              `json:"final,omitempty"`
+	Snapshot    bool              `json:"snapshot,omitempty"`
 	TaskRef     *TaskRef          `json:"task_ref,omitempty"`
 	Meta        map[string]string `json:"meta,omitempty"`
 }
@@ -788,6 +789,10 @@ func buildAllArtifactEntries(
 		if updated.IsZero() {
 			updated = sa.CreatedAt
 		}
+		previewURL := resolveArtifactPreviewURL("", sa.RefType, sa.Ref, "")
+		if sa.RefType == RefPath && strings.TrimSpace(sa.Ref) != "" {
+			previewURL = "/api/artifacts/" + sa.ID + "/raw"
+		}
 		occs = append(occs, artifactOccurrence{
 			ID:           sa.ID,
 			StandaloneID: sa.ID,
@@ -801,7 +806,7 @@ func buildAllArtifactEntries(
 			Filename:     sa.Filename,
 			Mime:         sa.Mime,
 			Size:         sa.Size,
-			PreviewURL:   resolveArtifactPreviewURL("", sa.RefType, sa.Ref, ""),
+			PreviewURL:   previewURL,
 			Project:      sa.Project,
 			Host:         sa.Host,
 			Source:       sa.Source,

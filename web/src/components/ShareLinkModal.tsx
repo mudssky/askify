@@ -1,5 +1,5 @@
 import { Check, Copy, Download, Link2, QrCode, RotateCcw, Share2, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   buildDirectShareUrl,
@@ -14,6 +14,15 @@ import {
   type ShareTargetKind,
   type ShareVoteSummary,
 } from '../lib/share'
+import {
+  getCachedShareDefaults,
+  matchShareDefaultsPreset,
+  normalizeShareDefaults,
+  resolveShareLimitsForMode,
+  subscribeShareDefaults,
+} from '../lib/shareDefaults'
+import type { ShareDefaultsConfig } from '../lib/types'
+import { ShareMaxVisitsPicker, ShareTtlPicker } from './SharePolicyControls'
 
 export interface ShareLinkModalProps {
   itemId?: string
@@ -25,18 +34,10 @@ export interface ShareLinkModalProps {
   defaultMode?: ShareMode
   readonlyOnly?: boolean
   showDecisionToggle?: boolean
+  shareDefaults?: ShareDefaultsConfig | null
   onClose: () => void
   onChanged?: (summary: ShareVoteSummary) => void
 }
-
-const TTL_OPTIONS = [
-  { key: 'share.ttl1h', seconds: 3600 },
-  { key: 'share.ttl24h', seconds: 86400 },
-  { key: 'share.ttl7d', seconds: 7 * 86400 },
-  { key: 'share.ttlForever', seconds: 0 },
-] as const
-
-const MAX_VISIT_OPTIONS = [0, 5, 10, 50] as const
 
 function resolveLinkStatusKey(link: ShareLinkRecord) {
   if (link.revoked_at) return 'share.statusRevoked'
@@ -60,6 +61,7 @@ export function ShareLinkModal({
   defaultMode,
   readonlyOnly = false,
   showDecisionToggle = false,
+  shareDefaults: shareDefaultsProp,
   onClose,
   onChanged,
 }: ShareLinkModalProps) {
@@ -71,17 +73,49 @@ export function ShareLinkModal({
     ? 'view'
     : (defaultMode ?? (targetKind === 'task' ? 'view' : 'vote'))
 
+  const [defaults, setDefaults] = useState<ShareDefaultsConfig>(() =>
+    shareDefaultsProp ? normalizeShareDefaults(shareDefaultsProp) : getCachedShareDefaults(),
+  )
+  const initialLimits = resolveShareLimitsForMode(initialMode, defaults)
+
   const [mode, setMode] = useState<ShareMode>(initialMode)
   const [customTitle, setCustomTitle] = useState('')
-  const [includeDecision, setIncludeDecision] = useState(true)
-  const [signoffLabel, setSignoffLabel] = useState('')
-  const [usePasscode, setUsePasscode] = useState(false)
+  const [includeDecision, setIncludeDecision] = useState(defaults.include_decision)
+  const [signoffLabel, setSignoffLabel] = useState(defaults.signoff_label ?? '')
+  const [usePasscode, setUsePasscode] = useState(defaults.use_passcode)
   const [passcode, setPasscode] = useState('')
-  const [oneTimeLock, setOneTimeLock] = useState(true)
-  const [delegateDecision, setDelegateDecision] = useState(false)
-  const [showBeforeVote, setShowBeforeVote] = useState(false)
-  const [maxVisits, setMaxVisits] = useState(10)
-  const [ttlSeconds, setTtlSeconds] = useState(86400)
+  const [oneTimeLock, setOneTimeLock] = useState(defaults.one_time_lock)
+  const [delegateDecision, setDelegateDecision] = useState(defaults.delegate_decision)
+  const [showBeforeVote, setShowBeforeVote] = useState(defaults.show_results_before_vote)
+  const [maxVisits, setMaxVisits] = useState(initialLimits.maxVisits)
+  const [ttlSeconds, setTtlSeconds] = useState(initialLimits.ttlSeconds)
+
+  // 记录用户是否已在本次弹窗内手动改动过次数或有效期，未手动改动时切换模式自动按模式组同步默认值
+  const visitsTouchedRef = useRef(false)
+  const ttlTouchedRef = useRef(false)
+
+  useEffect(() => {
+    if (shareDefaultsProp) {
+      setDefaults(normalizeShareDefaults(shareDefaultsProp))
+      return
+    }
+    return subscribeShareDefaults((next) => {
+      setDefaults(next)
+    })
+  }, [shareDefaultsProp])
+
+  const activePresetId = useMemo(() => matchShareDefaultsPreset(defaults), [defaults])
+
+  const handleModeChange = (nextMode: ShareMode) => {
+    setMode(nextMode)
+    const nextLimits = resolveShareLimitsForMode(nextMode, defaults)
+    if (!visitsTouchedRef.current) {
+      setMaxVisits(nextLimits.maxVisits)
+    }
+    if (!ttlTouchedRef.current) {
+      setTtlSeconds(nextLimits.ttlSeconds)
+    }
+  }
 
   const [links, setLinks] = useState<ShareLinkRecord[]>([])
   const [justCreated, setJustCreated] = useState<ShareLinkRecord | null>(null)
@@ -165,9 +199,14 @@ export function ShareLinkModal({
     }
   }
 
-  const handleRenew = async (shareId: string) => {
+  const handleRenew = async (link: ShareLinkRecord) => {
     try {
-      await renewShareLink(shareId, { ttl_seconds: 86400, unlock: true })
+      const limits = resolveShareLimitsForMode(link.mode, defaults)
+      await renewShareLink(link.id, {
+        ttl_seconds: limits.ttlSeconds,
+        max_visits: limits.maxVisits,
+        unlock: true,
+      })
       setCopiedMsg(t('share.renewedToast'))
       window.setTimeout(() => setCopiedMsg(''), 1600)
       await reload()
@@ -217,9 +256,22 @@ export function ShareLinkModal({
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-semibold">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
               <Share2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
               <span>{t('share.modalTitle')}</span>
+              <span
+                className="rounded-full border px-2 py-0.2 text-[0.68rem] font-medium"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-muted)',
+                }}
+                title={t('share.policyBadgeHint')}
+              >
+                {activePresetId === 'custom'
+                  ? t('settingsView.shareDefaults.presetCustomBadge')
+                  : t(`settingsView.shareDefaults.presets.${activePresetId}.title`)}
+              </span>
             </div>
             <div className="truncate text-xs" style={{ color: 'var(--askify-muted)' }}>
               {resolvedTitle}
@@ -269,7 +321,7 @@ export function ShareLinkModal({
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setMode(m)}
+                      onClick={() => handleModeChange(m)}
                       className="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
                       style={{
                         background: active ? 'var(--askify-accent)' : 'transparent',
@@ -427,60 +479,29 @@ export function ShareLinkModal({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="share-max-visits"
-                className="mb-1 block font-medium"
-                style={{ color: 'var(--askify-muted)' }}
-              >
-                {t('share.maxVisitsLabel')}
-              </label>
-              <select
-                id="share-max-visits"
-                value={maxVisits}
-                onChange={(e) => setMaxVisits(Number(e.target.value))}
-                className="h-8 w-full rounded-lg border px-2 text-xs"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
-              >
-                {MAX_VISIT_OPTIONS.map((v) => (
-                  <option key={v} value={v}>
-                    {v === 0
-                      ? t('share.maxVisitsUnlimited')
-                      : t('share.maxVisitsCount', { count: v })}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="share-ttl"
-                className="mb-1 block font-medium"
-                style={{ color: 'var(--askify-muted)' }}
-              >
-                {t('share.ttlLabel')}
-              </label>
-              <select
-                id="share-ttl"
+          <div
+            className="space-y-3 rounded-xl border p-3"
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+          >
+            <ShareMaxVisitsPicker
+              idPrefix="modal-share-visits"
+              label={t('share.maxVisitsLabel')}
+              value={maxVisits}
+              onChange={(v) => {
+                visitsTouchedRef.current = true
+                setMaxVisits(v)
+              }}
+            />
+            <div className="border-t pt-2.5" style={{ borderColor: 'var(--askify-border)' }}>
+              <ShareTtlPicker
+                idPrefix="modal-share-ttl"
+                label={t('share.ttlLabel')}
                 value={ttlSeconds}
-                onChange={(e) => setTtlSeconds(Number(e.target.value))}
-                className="h-8 w-full rounded-lg border px-2 text-xs"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
+                onChange={(v) => {
+                  ttlTouchedRef.current = true
+                  setTtlSeconds(v)
                 }}
-              >
-                {TTL_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.seconds}>
-                    {t(opt.key)}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           </div>
 
@@ -706,7 +727,7 @@ export function ShareLinkModal({
                           <button
                             type="button"
                             title={t('share.renewBtn')}
-                            onClick={() => void handleRenew(l.id)}
+                            onClick={() => void handleRenew(l)}
                             className="inline-flex h-6 items-center gap-1 rounded border px-2 text-[0.7rem]"
                             style={{
                               borderColor: 'var(--askify-control)',

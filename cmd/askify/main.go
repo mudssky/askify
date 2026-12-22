@@ -1688,13 +1688,15 @@ func runMCP(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag string
-		tokenFlag  string
-		configFlag string
+		serverFlag          string
+		tokenFlag           string
+		configFlag          string
+		uploadLocalPathsFlg bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "配置文件路径")
+	fs.BoolVar(&uploadLocalPathsFlg, "upload-local-paths", false, "即使连接本机回环也自动上传本地文件路径为 Blob（连接远端服务端时默认自动开启）")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -1710,16 +1712,14 @@ func runMCP(args []string, ioSet cliIO) error {
 		if line == "" {
 			continue
 		}
-		body, status, err := client.forwardMCP(ctx, []byte(line))
+		payload, rewriteErr := rewriteMCPPayloadForRemote(ctx, client, []byte(line), uploadLocalPathsFlg)
+		if rewriteErr != nil {
+			fmt.Fprintln(ioSet.out, encodeJSONRPCError(extractJSONRPCID([]byte(line)), -32000, rewriteErr.Error()))
+			continue
+		}
+		body, status, err := client.forwardMCP(ctx, payload)
 		if err != nil {
-			errResp, _ := json.Marshal(map[string]any{
-				"jsonrpc": "2.0",
-				"error": map[string]any{
-					"code":    -32000,
-					"message": err.Error(),
-				},
-			})
-			fmt.Fprintln(ioSet.out, string(errResp))
+			fmt.Fprintln(ioSet.out, encodeJSONRPCError(extractJSONRPCID([]byte(line)), -32000, err.Error()))
 			continue
 		}
 		if status == http.StatusAccepted || len(bytesTrimSpace(body)) == 0 {

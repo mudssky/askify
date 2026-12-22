@@ -2,6 +2,7 @@ import { i18n, t } from '../i18n'
 
 export type SettingsSectionId =
   | 'sec-overview'
+  | 'sec-onboarding'
   | 'sec-desktop-conn'
   | 'sec-desktop-popup'
   | 'sec-desktop-win-notify'
@@ -14,6 +15,7 @@ export type SettingsSectionId =
   | 'sec-notifications'
   | 'sec-routing'
   | 'sec-queue'
+  | 'sec-share-defaults'
   | 'sec-prompt'
   | 'sec-task-sources'
 
@@ -80,6 +82,7 @@ function makeSection(
  */
 export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   makeSection('sec-overview', 'overview', 'readonly'),
+  makeSection('sec-onboarding', 'overview', 'local'),
   makeSection('sec-desktop-conn', 'desktop', 'local', true),
   makeSection('sec-desktop-popup', 'desktop', 'local', true),
   makeSection('sec-desktop-win-notify', 'desktop', 'local', true, true),
@@ -92,6 +95,7 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   makeSection('sec-notifications', 'general', 'synced'),
   makeSection('sec-routing', 'review', 'synced'),
   makeSection('sec-queue', 'review', 'synced'),
+  makeSection('sec-share-defaults', 'review', 'synced'),
   makeSection('sec-prompt', 'review', 'readonly'),
   makeSection('sec-task-sources', 'data', 'synced'),
 ]

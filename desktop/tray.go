@@ -199,6 +199,14 @@ func (tc *trayController) buildMenuLocked() {
 			tc.Update(tc.ctrl.Snapshot())
 		}()
 	})
+	toolsSub.AddSeparator()
+	toolsSub.Add(tc.menuLabelLocked("tray.tools.install_cli")).OnClick(func(_ *application.Context) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			_ = tc.ctrl.InstallCLIToPath(ctx)
+		}()
+	})
 
 	tc.menu.AddSeparator()
 

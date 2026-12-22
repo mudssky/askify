@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -142,5 +144,140 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 	srv.ServeHTTP(mcpRec, mcpReq)
 	if mcpRec.Code != http.StatusOK || !strings.Contains(mcpRec.Body.String(), `"isError":false`) {
 		t.Fatalf("MCP push artifact failed: status=%d body=%s", mcpRec.Code, mcpRec.Body.String())
+	}
+}
+
+func TestArtifactsAPI_LocalPathAndSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dir})
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	defer store.Close()
+
+	blobs, err := blob.NewLocalStore(dir)
+	if err != nil {
+		t.Fatalf("NewLocalStore failed: %v", err)
+	}
+
+	srv := New(Options{
+		Store: store,
+		Blobs: blobs,
+	})
+
+	// 准备一个本机 Markdown 文件
+	localFile := filepath.Join(dir, "spec.md")
+	content := "# Local Spec\nHello local path!"
+	if err := os.WriteFile(localFile, []byte(content), 0o644); err != nil {
+		t.Fatalf("write local file: %v", err)
+	}
+
+	// 1. 以 ref_type=path 创建独立产物（同机零拷贝直连）
+	createBody, _ := json.Marshal(map[string]any{
+		"title":    "本地规格文档",
+		"ref_type": "path",
+		"ref":      localFile,
+		"project":  "askify",
+	})
+	createReq := httptest.NewRequest(http.MethodPost, "/api/artifacts", bytes.NewReader(createBody))
+	createRec := httptest.NewRecorder()
+	srv.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/artifacts (path) status=%d body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		ID         string `json:"id"`
+		RefType    string `json:"ref_type"`
+		Kind       string `json:"kind"`
+		Filename   string `json:"filename"`
+		PreviewURL string `json:"preview_url"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode created: %v", err)
+	}
+	if created.RefType != string(core.RefPath) || created.Filename != "spec.md" || created.Kind != core.ArtifactKindMarkdown {
+		t.Fatalf("unexpected local path artifact: %+v", created)
+	}
+	if created.PreviewURL != "/api/artifacts/"+created.ID+"/raw" {
+		t.Fatalf("unexpected preview_url: %q", created.PreviewURL)
+	}
+
+	// 2. GET /api/artifacts/{id}/raw 可读取本机文件内容
+	rawReq := httptest.NewRequest(http.MethodGet, created.PreviewURL, nil)
+	rawRec := httptest.NewRecorder()
+	srv.ServeHTTP(rawRec, rawReq)
+	if rawRec.Code != http.StatusOK || rawRec.Body.String() != content {
+		t.Fatalf("GET raw failed: status=%d body=%q", rawRec.Code, rawRec.Body.String())
+	}
+	if rawRec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("expected nosniff header")
+	}
+
+	// 3. 尝试为单文件资产附带子路径，必须被拒绝（403）
+	badReq := httptest.NewRequest(http.MethodGet, created.PreviewURL+"/secret.txt", nil)
+	badRec := httptest.NewRecorder()
+	srv.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for subpath on file asset, got %d", badRec.Code)
+	}
+
+	// 4. POST /api/artifacts/{id}/snapshot 将本地引用转存为持久 Blob 快照
+	snapReq := httptest.NewRequest(http.MethodPost, "/api/artifacts/"+created.ID+"/snapshot", nil)
+	snapRec := httptest.NewRecorder()
+	srv.ServeHTTP(snapRec, snapReq)
+	if snapRec.Code != http.StatusOK {
+		t.Fatalf("POST snapshot status=%d body=%s", snapRec.Code, snapRec.Body.String())
+	}
+	var snapped struct {
+		RefType    string `json:"ref_type"`
+		Ref        string `json:"ref"`
+		PreviewURL string `json:"preview_url"`
+	}
+	if err := json.Unmarshal(snapRec.Body.Bytes(), &snapped); err != nil {
+		t.Fatalf("decode snapshot resp: %v", err)
+	}
+	if snapped.RefType != string(core.RefBlob) || !strings.HasPrefix(snapped.Ref, "f-") {
+		t.Fatalf("expected blob after snapshot, got %+v", snapped)
+	}
+
+	// 删除源文件后仍可通过 Blob URL 读取快照内容
+	if err := os.Remove(localFile); err != nil {
+		t.Fatalf("remove local file: %v", err)
+	}
+	blobReq := httptest.NewRequest(http.MethodGet, snapped.PreviewURL, nil)
+	blobRec := httptest.NewRecorder()
+	srv.ServeHTTP(blobRec, blobReq)
+	if blobRec.Code != http.StatusOK || blobRec.Body.String() != content {
+		t.Fatalf("blob snapshot unreadable after deleting source: status=%d body=%q", blobRec.Code, blobRec.Body.String())
+	}
+
+	// 5. 开启 AutoSnapshotLocalFiles 后，通过 MCP askify_push_artifact 推送 ref_type=path 自动转为 blob
+	mode := store.GetMode()
+	mode.AutoSnapshotLocalFiles = true
+	if _, err := store.SetMode(mode); err != nil {
+		t.Fatalf("SetMode failed: %v", err)
+	}
+	localFile2 := filepath.Join(dir, "auto.txt")
+	if err := os.WriteFile(localFile2, []byte("auto snapshot ok"), 0o644); err != nil {
+		t.Fatalf("write localFile2: %v", err)
+	}
+	mcpPayload, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "askify_push_artifact",
+			"arguments": map[string]any{
+				"title":    "自动快照测试",
+				"ref_type": "path",
+				"ref":      localFile2,
+			},
+		},
+	})
+	mcpReq := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(mcpPayload))
+	mcpRec := httptest.NewRecorder()
+	srv.ServeHTTP(mcpRec, mcpReq)
+	if mcpRec.Code != http.StatusOK || !strings.Contains(mcpRec.Body.String(), `"ref_type":"blob"`) {
+		t.Fatalf("expected auto-snapshot to convert path to blob via MCP, got status=%d body=%s", mcpRec.Code, mcpRec.Body.String())
 	}
 }

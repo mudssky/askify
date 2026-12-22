@@ -103,6 +103,7 @@ import {
   SHORTCUT_STORAGE_KEY,
   type SyncedPreferencesSnapshot,
 } from './lib/preferences'
+import { setCachedShareDefaults } from './lib/shareDefaults'
 import {
   claimSoundEvent,
   loadSoundSettings,
@@ -1888,6 +1889,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const cycleNavState = () => {
     setNavState((cur) => (cur === 'rail' ? 'expanded' : cur === 'expanded' ? 'hidden' : 'rail'))
   }
+
+  useEffect(() => {
+    setCachedShareDefaults(mode.share_defaults)
+  }, [mode.share_defaults])
 
   const handleQuickRoutingMode = async (nextRouting: RoutingMode) => {
     if (nextRouting === mode.default_mode || savingMode) {

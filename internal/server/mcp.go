@@ -391,18 +391,8 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		if strings.TrimSpace(args.Project) == "" && args.TaskRef != nil && args.TaskRef.WorkspaceID != "" {
 			args.Project = args.TaskRef.WorkspaceID
 		}
-		if args.RefType == core.RefBlob && s.blobs != nil && strings.TrimSpace(args.Ref) != "" {
-			if meta, err := s.blobs.Stat(ctx, strings.TrimSpace(args.Ref)); err == nil && meta != nil {
-				if strings.TrimSpace(args.Filename) == "" {
-					args.Filename = meta.Filename
-				}
-				if strings.TrimSpace(args.Mime) == "" {
-					args.Mime = meta.ContentType
-				}
-				if args.Size <= 0 {
-					args.Size = meta.Size
-				}
-			}
+		if err := s.prepareCreateArtifactRequest(ctx, &args.CreateArtifactRequest); err != nil {
+			return map[string]string{"error": err.Error()}, true
 		}
 		created, err := s.store.CreateArtifact(args.CreateArtifactRequest)
 		if err != nil {
@@ -884,7 +874,7 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "askify_push_artifact",
-			"description": "向统一产物管理中心非阻塞直推独立产物（不占待审红点，支持 blob/url/inline，推送后立即可预览与分享）。",
+			"description": "向统一产物管理中心非阻塞直推独立产物（不占待审红点，支持 blob/path/url/inline，同机本地文件可直接传 ref_type=path 或设 snapshot=true 转存快照）。",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"title"},
@@ -892,13 +882,14 @@ func mcpToolDefinitions() []map[string]any {
 					"title":       map[string]any{"type": "string", "description": "产物标题"},
 					"description": map[string]any{"type": "string", "description": "可选说明"},
 					"kind":        map[string]any{"type": "string", "description": "image|html|markdown|code|video|audio|model|url|file"},
-					"ref_type":    map[string]any{"type": "string", "enum": []string{"blob", "url", "inline"}},
-					"ref":         map[string]any{"type": "string", "description": "blob_id 或 http(s):// URL"},
+					"ref_type":    map[string]any{"type": "string", "enum": []string{"blob", "path", "url", "inline"}},
+					"ref":         map[string]any{"type": "string", "description": "blob_id、本地绝对路径或 http(s):// URL"},
 					"content":     map[string]any{"type": "string", "description": "当 ref_type=inline 时的内联内容"},
 					"filename":    map[string]any{"type": "string"},
 					"project":     map[string]any{"type": "string"},
 					"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 					"pinned":      map[string]any{"type": "boolean"},
+					"snapshot":    map[string]any{"type": "boolean", "description": "当 ref_type=path 时是否自动转存为 Blob/OSS 快照"},
 				},
 			},
 		},

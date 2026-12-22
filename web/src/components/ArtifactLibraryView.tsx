@@ -38,6 +38,7 @@ import {
   deleteArtifact,
   fetchArtifacts,
   openDesktopExternalURL,
+  snapshotArtifact,
   updateArtifact,
   updateItemTaskRef,
   uploadBlobFile,
@@ -747,6 +748,25 @@ export function ArtifactLibraryView({
       await loadArtifacts(true)
     } catch (err: unknown) {
       emitToast(err instanceof Error ? err.message : t('artifactLibrary.errSaveFailed'), 'negative')
+    } finally {
+      setMutatingId(null)
+    }
+  }
+
+  const handleSnapshotLocalPath = async (entry: ArtifactEntry) => {
+    if (!entry.standalone_id || entry.ref_type !== 'path') {
+      return
+    }
+    setMutatingId(entry.id)
+    try {
+      await snapshotArtifact(entry.standalone_id)
+      emitToast(t('artifactLibrary.toastSnapshotSaved'), 'positive')
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('artifactLibrary.errSnapshotFailed'),
+        'negative',
+      )
     } finally {
       setMutatingId(null)
     }
@@ -2180,6 +2200,24 @@ export function ArtifactLibraryView({
                           : t('artifactLibrary.pin')}
                       </span>
                     </button>
+
+                    {selectedEntry.standalone_id && selectedEntry.ref_type === 'path' && (
+                      <button
+                        type="button"
+                        disabled={mutatingId === selectedEntry.id}
+                        onClick={() => void handleSnapshotLocalPath(selectedEntry)}
+                        title={t('artifactLibrary.saveSnapshotTitle')}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--askify-accent)',
+                          background: 'var(--askify-accent-soft)',
+                          color: 'var(--askify-accent)',
+                        }}
+                      >
+                        <Upload className="h-3 w-3" />
+                        <span>{t('artifactLibrary.saveSnapshotBtn')}</span>
+                      </button>
+                    )}
 
                     {selectedEntry.standalone_id && (
                       <button

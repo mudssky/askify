@@ -99,6 +99,7 @@ import type {
   QueueOrder,
   QuietHoursConfig,
   RoutingMode,
+  ShareDefaultsConfig,
   SoundAsset,
   SubmitShortcut,
   ThemeName,
@@ -106,6 +107,8 @@ import type {
 } from '../lib/types'
 import { InterfaceAppearancePreview, TypographyReadingPreview } from './AppearancePreview'
 import { NotificationHubSection } from './NotificationHubSection'
+import { OnboardingSection } from './OnboardingSection'
+import { ShareDefaultsSection } from './ShareDefaultsSection'
 import { TaskSourcesSection } from './TaskSourcesSection'
 import { WindowRoutingPreview } from './WindowRoutingPreview'
 import { WindowsNotifyBridgeSection } from './WindowsNotifyBridgeSection'
@@ -746,6 +749,38 @@ export function SettingsView({
     }
   }
 
+  const persistAutoSnapshotLocalFiles = async (nextEnabled: boolean) => {
+    const prevDraft = draft
+    const nextConfig: ModeConfig = {
+      ...draft,
+      auto_snapshot_local_files: nextEnabled,
+    }
+    setDraft(nextConfig)
+    try {
+      await onSaveMode(nextConfig)
+      emitToast(t('settingsView.onboarding.localFilesSavedToast'), 'positive')
+    } catch (err) {
+      setDraft(prevDraft)
+      emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
+    }
+  }
+
+  const persistShareDefaults = async (nextDefaults: ShareDefaultsConfig, toastMessage?: string) => {
+    const prevDraft = draft
+    const nextConfig: ModeConfig = {
+      ...draft,
+      share_defaults: nextDefaults,
+    }
+    setDraft(nextConfig)
+    try {
+      await onSaveMode(nextConfig)
+      emitToast(toastMessage || t('settingsView.shareDefaults.savedToast'), 'positive')
+    } catch (err) {
+      setDraft(prevDraft)
+      emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
+    }
+  }
+
   const handleSelectBuiltinPreset = async (cue: SoundCue, preset: BuiltinSoundPreset) => {
     const nextSounds: Record<string, SoundAsset> = {
       ...(draft.sounds ?? {}),
@@ -1060,6 +1095,15 @@ export function SettingsView({
                 </section>
               )}
             </div>
+
+            {/* 接入你的 AI 助手（MCP & CLI 引导与本地文件自动转存策略） */}
+            <OnboardingSection
+              health={health}
+              desktopStatus={desktopStatus}
+              autoSnapshotLocalFiles={Boolean(draft.auto_snapshot_local_files)}
+              savingMode={saving}
+              onToggleAutoSnapshot={persistAutoSnapshotLocalFiles}
+            />
 
             {/* 桌面壳专属：连接模式与本地磁盘缓存（与主设置页统一融合，不再割裂到独立页面） */}
             {desktopStatus && (
@@ -3933,6 +3977,14 @@ export function SettingsView({
                 )}
               </div>
             </section>
+
+            {/* 公开分享默认策略（场景预设 + 只读 / 互动独立默认值） */}
+            <ShareDefaultsSection
+              value={draft.share_defaults}
+              saving={saving}
+              scopeBadge={renderScopeBadge('synced')}
+              onChange={persistShareDefaults}
+            />
 
             {/* 替代内置 Ask UI 的极简提示词模板 */}
             <section

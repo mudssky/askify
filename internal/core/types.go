@@ -440,16 +440,71 @@ type DesktopPopupRoutingSnapshot struct {
 	UpdatedAt           string                  `json:"updated_at,omitempty"`
 }
 
-// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好、提示音、多桌面端弹窗路由与免打扰时段配置。
+// ShareDefaultsConfig 描述全局公开分享链接的默认策略（按互动投票/拍板 vs 全形态只读分别配置默认有效期与访问次数上限）。
+type ShareDefaultsConfig struct {
+	UsePasscode           bool   `json:"use_passcode"`
+	InteractiveTTLSeconds int    `json:"interactive_ttl_seconds"`
+	InteractiveMaxVisits  int    `json:"interactive_max_visits"`
+	ReadonlyTTLSeconds    int    `json:"readonly_ttl_seconds"`
+	ReadonlyMaxVisits     int    `json:"readonly_max_visits"`
+	OneTimeLock           bool   `json:"one_time_lock"`
+	DelegateDecision      bool   `json:"delegate_decision"`
+	ShowResultsBeforeVote bool   `json:"show_results_before_vote"`
+	IncludeDecision       bool   `json:"include_decision"`
+	SignoffLabel          string `json:"signoff_label,omitempty"`
+}
+
+// DefaultShareDefaultsConfig 返回开箱即用的「局域网宽松」默认分享策略：
+// 互动投票/拍板默认 7 天不限次（拍板自带一次锁定）；只读分享默认 1 年无访问次数上限。
+func DefaultShareDefaultsConfig() *ShareDefaultsConfig {
+	return &ShareDefaultsConfig{
+		UsePasscode:           false,
+		InteractiveTTLSeconds: 7 * 24 * 3600,
+		InteractiveMaxVisits:  0,
+		ReadonlyTTLSeconds:    365 * 24 * 3600,
+		ReadonlyMaxVisits:     0,
+		OneTimeLock:           true,
+		DelegateDecision:      false,
+		ShowResultsBeforeVote: false,
+		IncludeDecision:       true,
+		SignoffLabel:          "",
+	}
+}
+
+// NormalizeShareDefaultsConfig 规范化分享默认策略；传入 nil 时返回默认配置副本，负值归零（0 表示永久 / 不限）。
+func NormalizeShareDefaultsConfig(cfg *ShareDefaultsConfig) *ShareDefaultsConfig {
+	if cfg == nil {
+		return DefaultShareDefaultsConfig()
+	}
+	cp := *cfg
+	if cp.InteractiveTTLSeconds < 0 {
+		cp.InteractiveTTLSeconds = 0
+	}
+	if cp.InteractiveMaxVisits < 0 {
+		cp.InteractiveMaxVisits = 0
+	}
+	if cp.ReadonlyTTLSeconds < 0 {
+		cp.ReadonlyTTLSeconds = 0
+	}
+	if cp.ReadonlyMaxVisits < 0 {
+		cp.ReadonlyMaxVisits = 0
+	}
+	cp.SignoffLabel = strings.TrimSpace(cp.SignoffLabel)
+	return &cp
+}
+
+// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好、提示音、多桌面端弹窗路由、免打扰时段与分享默认策略配置。
 type ModeConfig struct {
-	DefaultMode         RoutingMode               `json:"default_mode"`
-	ProjectModes        map[string]RoutingMode    `json:"project_modes,omitempty"`
-	AutoReply           string                    `json:"auto_reply"`
-	AutoPickRecommended bool                      `json:"auto_pick_recommended"`
-	Queue               QueueConfig               `json:"queue"`
-	Sounds              map[string]SoundAsset     `json:"sounds,omitempty"`
-	PopupRouting        DesktopPopupRoutingConfig `json:"popup_routing,omitempty"`
-	QuietHours          QuietHoursConfig          `json:"quiet_hours"`
+	DefaultMode            RoutingMode               `json:"default_mode"`
+	ProjectModes           map[string]RoutingMode    `json:"project_modes,omitempty"`
+	AutoReply              string                    `json:"auto_reply"`
+	AutoPickRecommended    bool                      `json:"auto_pick_recommended"`
+	AutoSnapshotLocalFiles bool                      `json:"auto_snapshot_local_files,omitempty"`
+	Queue                  QueueConfig               `json:"queue"`
+	Sounds                 map[string]SoundAsset     `json:"sounds,omitempty"`
+	PopupRouting           DesktopPopupRoutingConfig `json:"popup_routing,omitzero"`
+	QuietHours             QuietHoursConfig          `json:"quiet_hours"`
+	ShareDefaults          *ShareDefaultsConfig      `json:"share_defaults,omitempty"`
 }
 
 // DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列 + 自动跟随最近活跃桌面端）。
@@ -464,7 +519,8 @@ func DefaultModeConfig() ModeConfig {
 		PopupRouting: DesktopPopupRoutingConfig{
 			Mode: PopupRoutingFollowActive,
 		},
-		QuietHours: DefaultQuietHoursConfig(),
+		QuietHours:    DefaultQuietHoursConfig(),
+		ShareDefaults: DefaultShareDefaultsConfig(),
 	}
 }
 
@@ -479,6 +535,10 @@ func (m ModeConfig) Clone() ModeConfig {
 	cp.Sounds = make(map[string]SoundAsset, len(m.Sounds))
 	for k, v := range m.Sounds {
 		cp.Sounds[k] = v
+	}
+	if m.ShareDefaults != nil {
+		sd := *m.ShareDefaults
+		cp.ShareDefaults = &sd
 	}
 	return cp
 }

@@ -277,6 +277,10 @@
       "label": "服务概览",
       "keywords": "服务 状态 健康 版本 数据库 鉴权 工作区"
     },
+    "sec-onboarding": {
+      "label": "接入 AI 助手",
+      "keywords": "mcp cli claude cursor 引导 安装 接入 配置 连通性 测试 本地文件 快照 转存 path"
+    },
     "sec-desktop-conn": {
       "label": "连接与缓存",
       "keywords": "桌面 连接 远端 单机 缓存 磁盘 更新 升级"
@@ -284,6 +288,10 @@
     "sec-desktop-popup": {
       "label": "桌面弹窗",
       "keywords": "弹窗 浮窗 置顶 托盘 通知 位置 九宫格 测试弹窗 关闭到托盘 勿扰 静默 锁屏 多设备 设备 接管 自动跟随"
+    },
+    "sec-desktop-win-notify": {
+      "label": "Windows 通知接管",
+      "keywords": "windows 系统通知 接管 toast 操作中心 sparse package 白名单 黑名单 脱敏 验证码 winrt"
     },
     "sec-desktop-memory": {
       "label": "内存策略",
@@ -325,13 +333,13 @@
       "label": "队列排序",
       "keywords": "队列 队列排序 队列调度 排序 优先级 自动下一条 提权"
     },
+    "sec-share-defaults": {
+      "label": "分享默认策略",
+      "keywords": "分享 链接 只读 投票 拍板 有效期 访问次数 上限 提取码 安全码 预设 局域网 公网"
+    },
     "sec-prompt": {
       "label": "Agent 模板",
       "keywords": "模板 提示词 复制 指令"
-    },
-    "sec-desktop-win-notify": {
-      "label": "Windows 通知接管",
-      "keywords": "windows 系统通知 接管 toast 操作中心 sparse package 白名单 黑名单 脱敏 验证码 winrt"
     }
   },
   "viewers": {
@@ -574,15 +582,7 @@
     "shortcutsHint": "+/- 缩放 · 0 适应 · 1 原图 · R 旋转 · H 翻转"
   },
   "datePicker": {
-    "weekdays": [
-      "一",
-      "二",
-      "三",
-      "四",
-      "五",
-      "六",
-      "日"
-    ],
+    "weekdays": ["一", "二", "三", "四", "五", "六", "日"],
     "monthYear": "{{year}} 年 {{month}} 月",
     "prevMonth": "上个月",
     "nextMonth": "下个月",
@@ -1119,6 +1119,10 @@
     "inCompare": "已加入对比",
     "addCompare": "加入对比",
     "pinned": "已置顶",
+    "saveSnapshotBtn": "转存快照",
+    "saveSnapshotTitle": "将此本地文件路径产物上传转存为持久化 Blob/OSS 快照（删除源文件后仍可查看与分享）",
+    "toastSnapshotSaved": "已转存为持久化快照",
+    "errSnapshotFailed": "转存快照失败",
     "deleteStandaloneTitle": "删除此独立产物记录（不影响历史提问记录）",
     "referencesHeading": "引用与溯源上下文 ({{count}})",
     "jumpToItem": "跳回原提问",
@@ -1198,6 +1202,54 @@
       "auth": "访问鉴权",
       "loopbackNoAuth": "Loopback 免鉴权",
       "controlPlaneVersion": "控制面版本"
+    },
+    "onboarding": {
+      "title": "接入你的 AI 助手（MCP & CLI）",
+      "desc": "一步生成 Claude Code、Cursor、Claude Desktop 等客户端的 MCP 配置并实测连通性；桌面端支持无损备份后一键写入配置与按需安装 askify CLI。",
+      "endpointLabel": "当前 MCP 端点",
+      "testMcpBtn": "测试 MCP 连通性",
+      "testingBtn": "探测中…",
+      "testOkInline": "握手成功 · {{count}} 个工具 · {{ms}}ms",
+      "testSuccessToast": "MCP 连通正常：已发现 {{count}} 个工具（{{ms}}ms）",
+      "testFailedToast": "MCP 连通性测试失败",
+      "copiedToast": "已复制到剪贴板",
+      "configuredBadge": "已配置",
+      "autoWriteBtn": "一键写入配置",
+      "updateConfigBtn": "一键更新配置",
+      "writingBtn": "写入中…",
+      "writeSuccessToast": "已无损合并写入：{{path}}",
+      "writeFailedToast": "写入配置文件失败",
+      "copyJsonBtn": "复制配置 JSON",
+      "claudeCliQuickLabel": "或在终端执行快捷命令接入 Claude Code：",
+      "tabs": {
+        "claude_code": "Claude Code",
+        "cursor": "Cursor",
+        "claude_desktop": "Claude Desktop",
+        "http": "Streamable HTTP",
+        "stdio": "stdio 桥接"
+      },
+      "tabHints": {
+        "claude_code": "推荐直接通过 Streamable HTTP 接入 Claude Code（~/.claude.json）",
+        "cursor": "将配置合并至 Cursor 全局 MCP 文件（~/.cursor/mcp.json）",
+        "claude_desktop": "通过本机 askify mcp stdio 桥接接入 Claude Desktop（自动支持跨机文件上传）",
+        "http": "适用于任何支持 Streamable HTTP 协议的 MCP 客户端",
+        "stdio": "适用于仅支持 stdio 命令行的 MCP 客户端；连接远端服务端时自动透明上传本地文件"
+      },
+      "cliTitle": "askify 命令行工具（CLI）",
+      "cliDesc": "用于终端交互、脚本自动化以及 Claude Desktop 的 stdio 跨机文件自动上传桥接。",
+      "cliInstalledBadge": "已安装",
+      "cliNotInstalledBadge": "未检测到",
+      "cliInstallBtn": "安装 askify 命令到 PATH",
+      "cliInstallingBtn": "安装中…",
+      "cliInstallSuccessToast": "askify CLI 已就绪：{{path}}",
+      "cliInstallFailedToast": "安装 askify CLI 失败",
+      "cliAddPathHint": "已安装至 {{dir}}，请将该目录加入系统 PATH 后重开终端使用。",
+      "localFilesTitle": "本地文件路径产物策略",
+      "localFilesDesc": "同机推送 ref_type=\"path\" 默认零拷贝直连本机文件；若希望推送时自动持久化到 Blob/OSS（方便移动文件或跨端分享），可开启自动转存。",
+      "autoSnapshotToggle": "自动转存快照",
+      "localFilesModeZeroCopy": "当前模式：同机零拷贝直连（随时可在产物详情点击「转存快照」按需持久化）",
+      "localFilesModeSnapshot": "当前模式：推送本地路径时自动上传转存为 Blob/OSS 持久化快照",
+      "localFilesSavedToast": "本地文件产物策略已保存"
     },
     "desktop": {
       "connTitle": "桌面端连接与本地缓存",
@@ -1603,6 +1655,35 @@
       "boostAskLabel": "阻塞式 Ask 提问未显式传优先级时自动提权为 high",
       "saveBtn": "保存路由与队列设置",
       "savedNotice": "已同步并持久化"
+    },
+    "shareDefaults": {
+      "title": "公开分享默认策略",
+      "desc": "为新建的公开分享链接设定全局默认规则（同步生效于 WebUI 分享弹窗与 CLI，单次创建时仍可随时临时覆盖）。",
+      "presetHeading": "场景预设（一键同步下方各项，手动微调后显示「自定义」）",
+      "presetRecommended": "推荐",
+      "presetCustomBadge": "自定义",
+      "presetAppliedToast": "已应用分享预设：{{preset}}",
+      "savedToast": "分享默认策略已保存并同步",
+      "presets": {
+        "lan_relaxed": {
+          "title": "局域网宽松",
+          "desc": "免提取码；只读分享默认 1 年无上限，互动投票/拍板默认 7 天无上限（拍板自带 1 次锁定）。"
+        },
+        "team_balanced": {
+          "title": "团队协作平衡",
+          "desc": "免提取码；只读分享默认 30 天无上限，互动投票/拍板默认 24 小时 · 50 次上限。"
+        },
+        "public_strict": {
+          "title": "公网严格保护",
+          "desc": "默认开启 4 位随机提取码；只读分享默认 7 天 · 50 次，互动投票/拍板默认 24 小时 · 10 次。"
+        }
+      },
+      "readonlyCardTitle": "只读分享默认（产物 / 历史复盘 / 对比 / 任务）",
+      "readonlyCardDesc": "打开纯只读分享或将模式切换为「纯只读」时自动带入以下默认上限与有效期。",
+      "interactiveCardTitle": "互动分享默认（征集投票 / 最终拍板）",
+      "interactiveCardDesc": "创建投票或拍板链接时自动带入以下默认上限、有效期与行为开关。",
+      "passcodeDefaultHint": "开启后每次生成链接默认勾选提取码保护（可在弹窗内单次关闭）。",
+      "defaultSignoffLabel": "默认拍板场景标签（可选）"
     },
     "prompt": {
       "title": "AGENTS.md / CLAUDE.md 极简接入提示词（2 行）",
@@ -2250,6 +2331,8 @@
     "removeAttachmentTitle": "移除附件",
     "pauseTimeoutBtn": "暂停 (P)",
     "openLinkBtn": "查看链接",
+    "switchSourceAppBtn": "切回 {{app}}",
+    "clickToOpenSourceHint": "点击切回 {{app}} 窗口",
     "gotItBtn": "知道了",
     "discussBtn": "回对话聊聊 (C)",
     "discussBtnTitle": "选项都不满意或前提理解偏了？暂停动工，回聊天窗口讨论",
@@ -2272,9 +2355,7 @@
     "zoomInTitle": "放大 (+)",
     "actualSizeTitle": "1:1 原始像素 (1)",
     "rotateCwTitle": "顺时针旋转 90° (R)",
-    "closeLightboxTitle": "关闭预览（Esc）",
-    "switchSourceAppBtn": "切回 {{app}}",
-    "clickToOpenSourceHint": "点击切回 {{app}} 窗口"
+    "closeLightboxTitle": "关闭预览（Esc）"
   },
   "taskLinks": {
     "sectionTitle": "关联 Ask 与产物",
@@ -2527,6 +2608,7 @@
     "devModeHint": "检测到系统未开启「开发人员模式」，请先在 Windows 设置中打开开发人员模式后再点击一键注册。",
     "openDevSettingsBtn": "打开 Windows 开发者设置",
     "packagedActiveLabel": "已启用包身份：{{pkg}}",
+    "refreshPackageBtn": "刷新包与图标",
     "unregisterBtn": "移除包身份",
     "unregisterSuccessToast": "已移除包身份注册（重启后生效）",
     "permissionNeededTitle": "尚未获得 Windows 通知访问权限",
@@ -2552,6 +2634,7 @@
     "customKeywordsLabel": "自定义敏感脱敏关键词（逗号分隔，已内置常见 2FA/验证码规则）",
     "customKeywordsPlaceholder": "如：工资条, 银行卡",
     "dedupeSecondsLabel": "同应用高频刷屏折叠冷却（秒，0-600）",
+    "syncToNoticeCenterLabel": "将接管的非敏感通知写入 Askify 通知中心与通知记录（顶栏铃铛和历史页可回溯）",
     "removeOriginalLabel": "接管后自动从 Windows 操作中心移除原通知（避免双份重复提示）",
     "redactSensitiveLabel": "自动隐藏 2FA 验证码 / 动态口令预览正文（同时强制禁止上传中心服）",
     "simNormalBtn": "模拟普通通知",
@@ -2571,9 +2654,7 @@
     "recentTitle": "本机近期捕获流水（仅内存留痕 · 已脱敏）",
     "statsSummary": "已接管 {{taken}} · 已脱敏 {{redacted}} · 已同步 {{forwarded}}",
     "tagRedacted": "已脱敏",
-    "tagForwarded": "已同步中心",
-    "syncToNoticeCenterLabel": "将接管的非敏感通知写入 Askify 通知中心与通知记录（顶栏铃铛和历史页可回溯）",
-    "refreshPackageBtn": "刷新包与图标"
+    "tagForwarded": "已同步中心"
   },
   "share": {
     "shareBtn": "分享投票",
@@ -2601,7 +2682,17 @@
     "ttl1h": "1 小时",
     "ttl24h": "24 小时",
     "ttl7d": "7 天",
-    "ttlForever": "永久有效",
+    "ttl30d": "30 天",
+    "ttl1y": "1 年",
+    "ttlForever": "永久",
+    "customOption": "自定义",
+    "customTtlAmountAria": "自定义有效期数值",
+    "unitHours": "小时",
+    "unitDays": "天",
+    "unitYears": "年",
+    "customVisitsAria": "自定义访问次数上限",
+    "customVisitsSuffix": "次（0 为不限）",
+    "policyBadgeHint": "当前继承自「设置 → 分享默认策略」，单次创建可随时覆盖",
     "createBtn": "生成分享链接",
     "creatingBtn": "生成中…",
     "createdTitle": "新分享链接已生成",
@@ -2699,6 +2790,7 @@
     "kindTask": "任务决策流",
     "renewBtn": "续期 +24h",
     "renew7dBtn": "续期 +7天",
+    "renew1yBtn": "续期 +1年",
     "renewForeverBtn": "改为永久",
     "renewedToast": "已续期该分享链接",
     "batchRevokeBtn": "批量吊销 ({{count}})",

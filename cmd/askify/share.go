@@ -170,8 +170,8 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	fs.StringVar(&modeFlag, "mode", "", "分享模式（vote|signoff|view，留空按目标自动选择）")
 	fs.StringVar(&labelFlag, "label", "", "拍板场景标签（如 产品确认 / 设计定稿 / 客户验收）")
 	fs.StringVar(&passcodeFlag, "passcode", "", "可选安全码（留空免密；传 auto 自动生成 4 位网盘风格字母数字码）")
-	fs.IntVar(&maxVisits, "max-visits", 0, "访问次数兜底上限（0 表示不限）")
-	fs.StringVar(&ttlFlag, "ttl", "24h", "有效期（如 1h / 24h / 7d / 0 表示永久）")
+	fs.IntVar(&maxVisits, "max-visits", 0, "访问次数兜底上限（0 表示不限；省略时继承设置页默认策略）")
+	fs.StringVar(&ttlFlag, "ttl", "", "有效期（如 1h / 24h / 7d / 30d / 1y / 0 表示永久；省略时继承设置页默认策略）")
 	fs.BoolVar(&oneTime, "onetime", false, "提交拍板 1 次后自动锁定链接（signoff 模式默认开启）")
 	fs.BoolVar(&noOneTime, "no-onetime", false, "关闭拍板模式默认的一次性锁定")
 	fs.BoolVar(&delegate, "delegate", false, "拍板模式显式让渡选择权（对方确认后直接唤醒 Agent）")
@@ -202,6 +202,11 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	if targetID == "" && len(compareIDs) < 2 {
 		return errors.New("share create requires <target-id> or --compare id1,id2")
 	}
+	explicitFlags := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) {
+		explicitFlags[f.Name] = true
+	})
+
 	req, err := buildShareCreateReq(shareCreateOptions{
 		targetKind: kindFlag,
 		targetID:   targetID,
@@ -224,7 +229,14 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	}
 
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
-	resp, err := client.createShareLink(context.Background(), req)
+	ctx := context.Background()
+	defaults := core.DefaultShareDefaultsConfig()
+	if modeCfg, mErr := client.getMode(ctx); mErr == nil && modeCfg.ShareDefaults != nil {
+		defaults = core.NormalizeShareDefaultsConfig(modeCfg.ShareDefaults)
+	}
+	applyShareDefaultsToReq(&req, defaults, explicitFlags)
+
+	resp, err := client.createShareLink(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -306,10 +318,62 @@ func buildShareCreateReq(opts shareCreateOptions) (core.CreateShareLinkRequest, 
 	return req, nil
 }
 
+func applyShareDefaultsToReq(req *core.CreateShareLinkRequest, defaults *core.ShareDefaultsConfig, explicit map[string]bool) {
+	if req == nil || defaults == nil {
+		return
+	}
+	isReadonly := req.Mode == core.ShareModeView ||
+		req.TargetKind == core.ShareTargetArtifact ||
+		req.TargetKind == core.ShareTargetCompare ||
+		(req.TargetKind == core.ShareTargetTask && req.Mode == "")
+
+	if !explicit["ttl"] {
+		if isReadonly {
+			req.TTLSeconds = defaults.ReadonlyTTLSeconds
+		} else {
+			req.TTLSeconds = defaults.InteractiveTTLSeconds
+		}
+	}
+	if !explicit["max-visits"] {
+		if isReadonly {
+			req.MaxVisits = defaults.ReadonlyMaxVisits
+		} else {
+			req.MaxVisits = defaults.InteractiveMaxVisits
+		}
+	}
+	if !explicit["passcode"] && defaults.UsePasscode {
+		req.AutoPasscode = true
+	}
+	if !explicit["label"] && req.SignoffLabel == "" && defaults.SignoffLabel != "" {
+		req.SignoffLabel = defaults.SignoffLabel
+	}
+	if !explicit["onetime"] && !explicit["no-onetime"] && req.OneTimeLock == nil {
+		v := defaults.OneTimeLock
+		req.OneTimeLock = &v
+	}
+	if !explicit["delegate"] && defaults.DelegateDecision {
+		req.DelegateDecision = true
+	}
+	if !explicit["show-results-before-vote"] && defaults.ShowResultsBeforeVote {
+		req.ShowResultsBeforeVote = true
+	}
+	if !explicit["no-decision"] && req.IncludeDecision == nil {
+		v := defaults.IncludeDecision
+		req.IncludeDecision = &v
+	}
+}
+
 func parseShareTTLSeconds(raw string) (int, error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	if s == "" || s == "0" || s == "forever" || s == "none" {
 		return 0, nil
+	}
+	if yearsStr, ok := strings.CutSuffix(s, "y"); ok {
+		var years int
+		if _, err := fmt.Sscanf(yearsStr, "%d", &years); err != nil || years < 0 {
+			return 0, fmt.Errorf("invalid ttl %q", raw)
+		}
+		return years * 365 * 24 * 3600, nil
 	}
 	if daysStr, ok := strings.CutSuffix(s, "d"); ok {
 		var days int
@@ -320,7 +384,7 @@ func parseShareTTLSeconds(raw string) (int, error) {
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil || d < 0 {
-		return 0, fmt.Errorf("invalid ttl %q (examples: 1h, 24h, 7d, 0)", raw)
+		return 0, fmt.Errorf("invalid ttl %q (examples: 1h, 24h, 7d, 30d, 1y, 0)", raw)
 	}
 	return int(d.Seconds()), nil
 }

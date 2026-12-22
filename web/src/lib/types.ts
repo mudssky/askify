@@ -290,14 +290,29 @@ export interface QuietHoursConfig {
   summary_on_end: boolean
 }
 
+export interface ShareDefaultsConfig {
+  use_passcode: boolean
+  interactive_ttl_seconds: number
+  interactive_max_visits: number
+  readonly_ttl_seconds: number
+  readonly_max_visits: number
+  one_time_lock: boolean
+  delegate_decision: boolean
+  show_results_before_vote: boolean
+  include_decision: boolean
+  signoff_label?: string
+}
+
 export interface ModeConfig {
   default_mode: RoutingMode
   project_modes?: Record<string, RoutingMode>
   auto_reply: string
   auto_pick_recommended: boolean
+  auto_snapshot_local_files?: boolean
   queue: QueueConfig
   sounds?: Record<string, SoundAsset>
   quiet_hours?: QuietHoursConfig
+  share_defaults?: ShareDefaultsConfig
 }
 
 export interface HealthStatus {
@@ -1269,4 +1284,58 @@ export interface ServerEvent {
   artifact_id?: string
   share_item_id?: string
   timestamp: string
+}
+
+export interface DesktopCLIInstallStatus {
+  installed: boolean
+  path?: string
+  version?: string
+  in_path: boolean
+  install_dir: string
+}
+
+export interface DesktopMCPClientStatus {
+  id: 'claude_desktop' | 'cursor' | 'claude_code' | string
+  name: string
+  config_path: string
+  file_exists: boolean
+  configured: boolean
+  supported: boolean
+}
+
+export interface DesktopOnboardingStatus {
+  server_url: string
+  mcp_url: string
+  mode: string
+  has_token: boolean
+  cli: DesktopCLIInstallStatus
+  clients: DesktopMCPClientStatus[]
+}
+
+export interface DesktopMCPWriteResult {
+  ok: boolean
+  client: string
+  config_path: string
+  backup_path?: string
+  transport: string
+}
+
+export interface DesktopMCPTestResult {
+  ok: boolean
+  server_url: string
+  mcp_url: string
+  latency_ms: number
+  tool_count?: number
+  protocol_version?: string
+  error?: string
+}
+
+export interface DesktopCLIInstallResult {
+  ok: boolean
+  installed_path?: string
+  version?: string
+  in_path: boolean
+  source?: string
+  install_dir?: string
+  error?: string
 }

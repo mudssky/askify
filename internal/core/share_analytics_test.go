@@ -197,3 +197,56 @@ func TestShareCompareArtifactRenewAndBatchRevoke(t *testing.T) {
 		t.Fatal("expected error renewing revoked link")
 	}
 }
+
+func TestModeShareDefaultsPersistence(t *testing.T) {
+	store, err := NewStore(StoreOptions{})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	initial := store.GetMode()
+	if initial.ShareDefaults == nil {
+		t.Fatal("expected default share_defaults to be populated")
+	}
+	if initial.ShareDefaults.ReadonlyMaxVisits != 0 || initial.ShareDefaults.ReadonlyTTLSeconds != 365*24*3600 {
+		t.Fatalf("unexpected readonly defaults: %+v", initial.ShareDefaults)
+	}
+	if initial.ShareDefaults.InteractiveTTLSeconds != 7*24*3600 || initial.ShareDefaults.InteractiveMaxVisits != 0 {
+		t.Fatalf("unexpected interactive defaults: %+v", initial.ShareDefaults)
+	}
+
+	// 显式设置 0（永久/不限）与 false 时必须原样保留，且负数自动归零
+	custom := initial.Clone()
+	custom.ShareDefaults = &ShareDefaultsConfig{
+		UsePasscode:           true,
+		InteractiveTTLSeconds: 86400,
+		InteractiveMaxVisits:  -5,
+		ReadonlyTTLSeconds:    0,
+		ReadonlyMaxVisits:     0,
+		OneTimeLock:           false,
+		DelegateDecision:      true,
+		ShowResultsBeforeVote: true,
+		IncludeDecision:       false,
+		SignoffLabel:          "  客户验收  ",
+	}
+	updated, err := store.SetMode(custom)
+	if err != nil {
+		t.Fatalf("SetMode: %v", err)
+	}
+	sd := updated.ShareDefaults
+	if sd == nil || !sd.UsePasscode || sd.InteractiveMaxVisits != 0 || sd.ReadonlyTTLSeconds != 0 || sd.OneTimeLock || sd.IncludeDecision || sd.SignoffLabel != "客户验收" {
+		t.Fatalf("unexpected saved share_defaults: %+v", sd)
+	}
+
+	// 兼容旧客户端：PUT /api/mode 未携带 share_defaults 时保留现有服务端配置
+	legacy := updated.Clone()
+	legacy.ShareDefaults = nil
+	preserved, err := store.SetMode(legacy)
+	if err != nil {
+		t.Fatalf("SetMode legacy: %v", err)
+	}
+	if preserved.ShareDefaults == nil || !preserved.ShareDefaults.UsePasscode || preserved.ShareDefaults.SignoffLabel != "客户验收" {
+		t.Fatalf("expected legacy update to preserve share_defaults, got %+v", preserved.ShareDefaults)
+	}
+}

@@ -277,6 +277,10 @@
       "label": "Service Overview",
       "keywords": "service status health version database sqlite s3 rustfs auth workspace"
     },
+    "sec-onboarding": {
+      "label": "Connect AI Assistants",
+      "keywords": "mcp cli claude cursor onboarding install setup config connection test local file snapshot path"
+    },
     "sec-desktop-conn": {
       "label": "Connection & Cache",
       "keywords": "desktop connection remote local token cache lru disk update upgrade"
@@ -284,6 +288,10 @@
     "sec-desktop-popup": {
       "label": "Desktop Popups",
       "keywords": "popup overlay alwaysontop tray notify notification position grid test close dnd quiet lockscreen multi-device device claim follow_active single_device mute"
+    },
+    "sec-desktop-win-notify": {
+      "label": "Windows Notifications",
+      "keywords": "windows system notification takeover toast action center sparse package whitelist blacklist redact otp 2fa winrt"
     },
     "sec-desktop-memory": {
       "label": "Memory Policy",
@@ -325,13 +333,13 @@
       "label": "Queue Ordering",
       "keywords": "queue ordering scheduling sort fifo lifo priority auto_advance escalated"
     },
+    "sec-share-defaults": {
+      "label": "Share Defaults",
+      "keywords": "share link readonly vote signoff expiration ttl max visits limit passcode preset lan public"
+    },
     "sec-prompt": {
       "label": "Agent Templates",
       "keywords": "template prompt askify agent claude codex copy instruction"
-    },
-    "sec-desktop-win-notify": {
-      "label": "Windows Notifications",
-      "keywords": "windows system notification takeover toast action center sparse package whitelist blacklist redact otp 2fa winrt"
     }
   },
   "viewers": {
@@ -574,15 +582,7 @@
     "shortcutsHint": "+/- Zoom · 0 Fit · 1 Actual · R Rotate · H Flip"
   },
   "datePicker": {
-    "weekdays": [
-      "Mon",
-      "Tue",
-      "Wed",
-      "Thu",
-      "Fri",
-      "Sat",
-      "Sun"
-    ],
+    "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     "monthYear": "{{year}}-{{month}}",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
@@ -1119,6 +1119,10 @@
     "inCompare": "In compare",
     "addCompare": "Compare",
     "pinned": "Pinned",
+    "saveSnapshotBtn": "Save Snapshot",
+    "saveSnapshotTitle": "Persist this local file path artifact as a Blob/OSS snapshot so it remains viewable and shareable even if the source file moves",
+    "toastSnapshotSaved": "Saved as persistent snapshot",
+    "errSnapshotFailed": "Failed to save snapshot",
     "deleteStandaloneTitle": "Delete this standalone artifact record (preserves historical ask records)",
     "referencesHeading": "References & Provenance ({{count}})",
     "jumpToItem": "Open item",
@@ -1198,6 +1202,54 @@
       "auth": "Auth",
       "loopbackNoAuth": "Loopback (No Auth)",
       "controlPlaneVersion": "Control Plane"
+    },
+    "onboarding": {
+      "title": "Connect Your AI Assistants (MCP & CLI)",
+      "desc": "Generate ready-to-use MCP configs for Claude Code, Cursor, and Claude Desktop with live connection testing. Desktop builds also support one-click safe config merge (with backup) and on-demand CLI installation.",
+      "endpointLabel": "Active MCP Endpoint",
+      "testMcpBtn": "Test MCP Connection",
+      "testingBtn": "Testing…",
+      "testOkInline": "Connected · {{count}} tools · {{ms}}ms",
+      "testSuccessToast": "MCP connected: {{count}} tools available ({{ms}}ms)",
+      "testFailedToast": "MCP connection test failed",
+      "copiedToast": "Copied to clipboard",
+      "configuredBadge": "Configured",
+      "autoWriteBtn": "Auto-Write Config",
+      "updateConfigBtn": "Update Config",
+      "writingBtn": "Writing…",
+      "writeSuccessToast": "Safely merged into: {{path}}",
+      "writeFailedToast": "Failed to write config file",
+      "copyJsonBtn": "Copy Config JSON",
+      "claudeCliQuickLabel": "Or run this one-liner in your terminal for Claude Code:",
+      "tabs": {
+        "claude_code": "Claude Code",
+        "cursor": "Cursor",
+        "claude_desktop": "Claude Desktop",
+        "http": "Streamable HTTP",
+        "stdio": "stdio Bridge"
+      },
+      "tabHints": {
+        "claude_code": "Recommended Streamable HTTP config for Claude Code (~/.claude.json)",
+        "cursor": "Merge into Cursor global MCP configuration (~/.cursor/mcp.json)",
+        "claude_desktop": "Connect Claude Desktop via local `askify mcp` stdio bridge (auto-uploads local files to remote servers)",
+        "http": "Works with any MCP client supporting Streamable HTTP transport",
+        "stdio": "Works with stdio-only MCP clients; transparently uploads local file paths when targeting a remote server"
+      },
+      "cliTitle": "askify Command-Line Tool (CLI)",
+      "cliDesc": "Used for terminal workflows, scripts, and the `askify mcp` stdio bridge with automatic remote file uploads.",
+      "cliInstalledBadge": "Installed",
+      "cliNotInstalledBadge": "Not detected",
+      "cliInstallBtn": "Install 'askify' CLI to PATH",
+      "cliInstallingBtn": "Installing…",
+      "cliInstallSuccessToast": "askify CLI ready: {{path}}",
+      "cliInstallFailedToast": "Failed to install askify CLI",
+      "cliAddPathHint": "Installed to {{dir}}. Add this directory to your PATH and reopen your terminal.",
+      "localFilesTitle": "Local File Path Artifact Policy",
+      "localFilesDesc": "Same-machine ref_type=\"path\" artifacts stay zero-copy by default. Enable auto-snapshot to persist them to Blob/OSS automatically on push.",
+      "autoSnapshotToggle": "Auto-snapshot",
+      "localFilesModeZeroCopy": "Current mode: Same-machine zero-copy (click 'Save Snapshot' in Artifact Library anytime to persist)",
+      "localFilesModeSnapshot": "Current mode: Automatically snapshot local path artifacts to Blob/OSS upon push",
+      "localFilesSavedToast": "Local file artifact policy saved"
     },
     "desktop": {
       "connTitle": "Desktop Connection & Local Cache",
@@ -1603,6 +1655,35 @@
       "boostAskLabel": "Auto-boost blocking Ask items without explicit priority to high",
       "saveBtn": "Save Routing & Queue Settings",
       "savedNotice": "Synced and persisted"
+    },
+    "shareDefaults": {
+      "title": "Public Share Defaults",
+      "desc": "Set global default policies for new public share links (synced across WebUI modals and CLI; always overridable per link).",
+      "presetHeading": "Scenario Presets (syncs controls below; manual edits switch to Custom)",
+      "presetRecommended": "Recommended",
+      "presetCustomBadge": "Custom",
+      "presetAppliedToast": "Applied share preset: {{preset}}",
+      "savedToast": "Share default policy saved and synced",
+      "presets": {
+        "lan_relaxed": {
+          "title": "LAN Relaxed",
+          "desc": "No passcode; read-only links default to 1 year & unlimited visits, interactive vote/sign-off defaults to 7 days & unlimited visits (one-time lock on sign-off)."
+        },
+        "team_balanced": {
+          "title": "Team Balanced",
+          "desc": "No passcode; read-only links default to 30 days & unlimited visits, interactive links default to 24 hours & 50 visits."
+        },
+        "public_strict": {
+          "title": "Public Strict",
+          "desc": "Auto 4-char passcode enabled; read-only links default to 7 days & 50 visits, interactive links default to 24 hours & 10 visits."
+        }
+      },
+      "readonlyCardTitle": "Read-Only Share Defaults (Artifact / History / Compare / Task)",
+      "readonlyCardDesc": "Applied automatically when opening read-only targets or switching to Read-only mode.",
+      "interactiveCardTitle": "Interactive Share Defaults (Vote / Sign-off)",
+      "interactiveCardDesc": "Applied automatically when creating vote or sign-off links.",
+      "passcodeDefaultHint": "When enabled, new share links turn on 4-char passcode protection by default (toggleable per link).",
+      "defaultSignoffLabel": "Default Sign-off Badge Label (optional)"
     },
     "prompt": {
       "title": "Minimal AGENTS.md / CLAUDE.md Integration Prompt (2 lines)",
@@ -2250,6 +2331,8 @@
     "removeAttachmentTitle": "Remove attachment",
     "pauseTimeoutBtn": "Pause (P)",
     "openLinkBtn": "Open link",
+    "switchSourceAppBtn": "Open {{app}}",
+    "clickToOpenSourceHint": "Click to bring {{app}} to the foreground",
     "gotItBtn": "Got it",
     "discussBtn": "Discuss in chat (C)",
     "discussBtnTitle": "Unsatisfied with options or misaligned assumptions? Pause and discuss in chat",
@@ -2272,9 +2355,7 @@
     "zoomInTitle": "Zoom in (+)",
     "actualSizeTitle": "1:1 actual pixels (1)",
     "rotateCwTitle": "Rotate 90° clockwise (R)",
-    "closeLightboxTitle": "Close preview (Esc)",
-    "switchSourceAppBtn": "Open {{app}}",
-    "clickToOpenSourceHint": "Click to bring {{app}} to the foreground"
+    "closeLightboxTitle": "Close preview (Esc)"
   },
   "taskLinks": {
     "sectionTitle": "Linked Asks & Artifacts",
@@ -2527,6 +2608,7 @@
     "devModeHint": "Windows Developer Mode appears to be off. Enable Developer Mode in Windows Settings and try again.",
     "openDevSettingsBtn": "Open Developer Settings",
     "packagedActiveLabel": "Package identity active: {{pkg}}",
+    "refreshPackageBtn": "Refresh Package & Icon",
     "unregisterBtn": "Unregister",
     "unregisterSuccessToast": "Package identity removed (takes effect after restart)",
     "permissionNeededTitle": "Windows notification access not granted yet",
@@ -2552,6 +2634,7 @@
     "customKeywordsLabel": "Custom sensitive redaction keywords (comma-separated; 2FA/OTP built-in)",
     "customKeywordsPlaceholder": "e.g. payroll, bank card",
     "dedupeSecondsLabel": "Spam collapse cooldown per app (seconds, 0-600)",
+    "syncToNoticeCenterLabel": "Record non-sensitive taken-over notifications in Askify Notice Center & History",
     "removeOriginalLabel": "Remove taken-over notifications from Windows Action Center (prevent duplicates)",
     "redactSensitiveLabel": "Auto-hide 2FA / OTP body previews (and strictly block central hub forwarding)",
     "simNormalBtn": "Simulate Normal",
@@ -2571,9 +2654,7 @@
     "recentTitle": "Local capture log (in-memory only · redacted)",
     "statsSummary": "Taken over {{taken}} · Redacted {{redacted}} · Synced {{forwarded}}",
     "tagRedacted": "Redacted",
-    "tagForwarded": "Synced to Hub",
-    "syncToNoticeCenterLabel": "Record non-sensitive taken-over notifications in Askify Notice Center & History",
-    "refreshPackageBtn": "Refresh Package & Icon"
+    "tagForwarded": "Synced to Hub"
   },
   "share": {
     "shareBtn": "Share",
@@ -2601,7 +2682,17 @@
     "ttl1h": "1 hour",
     "ttl24h": "24 hours",
     "ttl7d": "7 days",
+    "ttl30d": "30 days",
+    "ttl1y": "1 year",
     "ttlForever": "Never",
+    "customOption": "Custom",
+    "customTtlAmountAria": "Custom expiration duration",
+    "unitHours": "Hours",
+    "unitDays": "Days",
+    "unitYears": "Years",
+    "customVisitsAria": "Custom max visits cap",
+    "customVisitsSuffix": "visits (0 = unlimited)",
+    "policyBadgeHint": "Inherited from Settings -> Share Defaults; override anytime per link",
     "createBtn": "Create Share Link",
     "creatingBtn": "Creating…",
     "createdTitle": "Share Link Ready",
@@ -2699,6 +2790,7 @@
     "kindTask": "Task Flow",
     "renewBtn": "Renew +24h",
     "renew7dBtn": "Renew +7d",
+    "renew1yBtn": "Renew +1y",
     "renewForeverBtn": "Make Permanent",
     "renewedToast": "Share link renewed",
     "batchRevokeBtn": "Batch Revoke ({{count}})",

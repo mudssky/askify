@@ -1,9 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +103,10 @@ func buildArtifactCreateResponse(a *core.StandaloneArtifact) createArtifactRespo
 				previewURL = "/api/blobs/" + a.Ref
 			}
 		}
+	case core.RefPath:
+		if a.ID != "" && a.Ref != "" {
+			previewURL = "/api/artifacts/" + a.ID + "/raw"
+		}
 	case core.RefURL:
 		previewURL = a.Ref
 	}
@@ -170,36 +179,176 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// handleCreateArtifact 创建独立非阻塞产物记录（支持 blob/url/inline），自动补全 Blob 元信息。
+// snapshotLocalPathToBlob 将本机单文件或静态目录打包上传至服务端 Blob/OSS 存储。
+func (s *Server) snapshotLocalPathToBlob(ctx context.Context, localPath string) (*blob.Meta, error) {
+	if s.blobs == nil {
+		return nil, errors.New("blob store not configured")
+	}
+	clean := filepath.Clean(strings.TrimSpace(localPath))
+	if clean == "" || clean == "." {
+		return nil, fmt.Errorf("%w: empty local path", core.ErrInvalidInput)
+	}
+	realPath, err := filepath.EvalSymlinks(clean)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%w: local path does not exist: %s", core.ErrInvalidInput, clean)
+		}
+		return nil, fmt.Errorf("%w: cannot access local path: %w", core.ErrInvalidInput, err)
+	}
+	info, err := os.Stat(realPath) // #nosec G703 -- realPath already cleaned and symlink-resolved by caller
+	if err != nil {
+		return nil, fmt.Errorf("%w: stat local path failed: %w", core.ErrInvalidInput, err)
+	}
+	if info.IsDir() {
+		limit := s.maxArchiveBytes
+		if limit <= 0 {
+			limit = 50 * 1024 * 1024
+		}
+		var buf bytes.Buffer
+		if _, _, err := blob.PackDirectoryTarGz(realPath, &buf, limit); err != nil {
+			return nil, err
+		}
+		return s.blobs.PutArchive(ctx, filepath.Base(realPath), &buf, limit)
+	}
+
+	f, err := os.Open(realPath) // #nosec G304,G703 -- realPath already validated via EvalSymlinks and os.Stat
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	header := make([]byte, 512)
+	n, readErr := f.Read(header)
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return nil, readErr
+	}
+	if _, seekErr := f.Seek(0, io.SeekStart); seekErr != nil {
+		return nil, seekErr
+	}
+	filename := filepath.Base(realPath)
+	ct := blob.DetectContentType(filename, header[:n])
+	limit := s.maxFileBytes
+	if limit <= 0 {
+		limit = 20 * 1024 * 1024
+	}
+	return s.blobs.PutFile(ctx, filename, ct, f, limit)
+}
+
+func inferArtifactRefType(req *core.CreateArtifactRequest) {
+	if req.RefType != "" || strings.TrimSpace(req.Content) != "" || strings.TrimSpace(req.Ref) == "" {
+		return
+	}
+	trimmedRef := strings.TrimSpace(req.Ref)
+	lower := strings.ToLower(trimmedRef)
+	switch {
+	case strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://"):
+		req.RefType = core.RefURL
+	case strings.HasPrefix(trimmedRef, "f-") || strings.HasPrefix(trimmedRef, "d-"):
+		req.RefType = core.RefBlob
+	case filepath.IsAbs(trimmedRef):
+		req.RefType = core.RefPath
+	default:
+		if _, statErr := os.Stat(trimmedRef); statErr == nil {
+			req.RefType = core.RefPath
+		} else {
+			req.RefType = core.RefBlob
+		}
+	}
+}
+
+func applyBlobMetaToArtifactRequest(req *core.CreateArtifactRequest, meta *blob.Meta) {
+	if meta == nil {
+		return
+	}
+	if strings.TrimSpace(req.Filename) == "" && strings.TrimSpace(meta.Filename) != "" {
+		req.Filename = meta.Filename
+	}
+	if strings.TrimSpace(req.Mime) == "" && strings.TrimSpace(meta.ContentType) != "" {
+		req.Mime = meta.ContentType
+	}
+	if req.Size <= 0 && meta.Size > 0 {
+		req.Size = meta.Size
+	}
+	if strings.TrimSpace(req.Kind) == "" && meta.Kind == blob.KindArchive {
+		req.Kind = core.ArtifactKindHTML
+	}
+}
+
+func (s *Server) prepareLocalPathArtifact(ctx context.Context, req *core.CreateArtifactRequest) error {
+	cleanPath := filepath.Clean(strings.TrimSpace(req.Ref))
+	if cleanPath == "" || cleanPath == "." {
+		return fmt.Errorf("%w: ref path is required when ref_type=path", core.ErrInvalidInput)
+	}
+	info, err := os.Stat(cleanPath) // #nosec G703 -- explicit user-provided local artifact path
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: local path does not exist: %s", core.ErrInvalidInput, cleanPath)
+		}
+		return fmt.Errorf("%w: cannot stat local path: %w", core.ErrInvalidInput, err)
+	}
+	req.Ref = cleanPath
+	if strings.TrimSpace(req.Filename) == "" {
+		req.Filename = filepath.Base(cleanPath)
+	}
+	if info.IsDir() {
+		if strings.TrimSpace(req.Kind) == "" {
+			req.Kind = core.ArtifactKindHTML
+		}
+	} else {
+		if req.Size <= 0 {
+			req.Size = info.Size()
+		}
+		if strings.TrimSpace(req.Mime) == "" {
+			req.Mime = blob.DetectContentType(req.Filename, nil)
+		}
+	}
+
+	// 若显式请求 snapshot 或服务端开启了本地文件自动转存策略，透明上传为 Blob 快照。
+	if (req.Snapshot || s.store.GetMode().AutoSnapshotLocalFiles) && s.blobs != nil {
+		meta, snapErr := s.snapshotLocalPathToBlob(ctx, cleanPath)
+		if snapErr != nil {
+			return snapErr
+		}
+		req.RefType = core.RefBlob
+		req.Ref = meta.ID
+		applyBlobMetaToArtifactRequest(req, meta)
+	}
+	return nil
+}
+
+// prepareCreateArtifactRequest 统一补全独立产物请求的 ref_type、本地路径校验、可选快照转存及 Blob 元信息。
+func (s *Server) prepareCreateArtifactRequest(ctx context.Context, req *core.CreateArtifactRequest) error {
+	inferArtifactRefType(req)
+	if req.RefType == core.RefPath {
+		if err := s.prepareLocalPathArtifact(ctx, req); err != nil {
+			return err
+		}
+	}
+	if req.RefType == core.RefBlob && s.blobs != nil && strings.TrimSpace(req.Ref) != "" {
+		if meta, err := s.blobs.Stat(ctx, strings.TrimSpace(req.Ref)); err == nil && meta != nil {
+			applyBlobMetaToArtifactRequest(req, meta)
+		}
+	}
+	return nil
+}
+
+// handleCreateArtifact 创建独立非阻塞产物记录（支持 blob/path/url/inline），自动补全 Blob 元信息或按策略转存快照。
 func (s *Server) handleCreateArtifact(w http.ResponseWriter, r *http.Request) {
 	var req core.CreateArtifactRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.RefType == "" && strings.TrimSpace(req.Content) == "" && strings.TrimSpace(req.Ref) != "" {
-		lower := strings.ToLower(strings.TrimSpace(req.Ref))
-		if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-			req.RefType = core.RefURL
-		} else {
-			req.RefType = core.RefBlob
+	if err := s.prepareCreateArtifactRequest(r.Context(), &req); err != nil {
+		switch {
+		case errors.Is(err, core.ErrInvalidInput):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, blob.ErrTooLarge):
+			writeJSONError(w, http.StatusRequestEntityTooLarge, err.Error())
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 		}
-	}
-	if req.RefType == core.RefBlob && s.blobs != nil && strings.TrimSpace(req.Ref) != "" {
-		if meta, err := s.blobs.Stat(r.Context(), strings.TrimSpace(req.Ref)); err == nil && meta != nil {
-			if strings.TrimSpace(req.Filename) == "" {
-				req.Filename = meta.Filename
-			}
-			if strings.TrimSpace(req.Mime) == "" {
-				req.Mime = meta.ContentType
-			}
-			if req.Size <= 0 {
-				req.Size = meta.Size
-			}
-			if strings.TrimSpace(req.Kind) == "" && meta.Kind == blob.KindArchive {
-				req.Kind = core.ArtifactKindHTML
-			}
-		}
+		return
 	}
 
 	req.TaskRef = s.enrichTaskRef(req.TaskRef)
@@ -275,4 +424,82 @@ func (s *Server) handleDeleteArtifact(w http.ResponseWriter, r *http.Request) {
 		"deleted": true,
 		"id":      id,
 	})
+}
+
+// handleArtifactRaw 受控只读代理已登记为 ref_type=path 的独立产物本地文件或静态 HTML 目录。
+// 复用 resolveSafeAssetPath 严格阻止目录穿越与符号链接逃逸。
+func (s *Server) handleArtifactRaw(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	subPath := r.PathValue("subpath")
+
+	a, ok := s.store.GetStandaloneArtifact(id)
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "artifact not found")
+		return
+	}
+	if a.RefType != core.RefPath || strings.TrimSpace(a.Ref) == "" {
+		writeJSONError(w, http.StatusBadRequest, "artifact is not a local path reference")
+		return
+	}
+
+	targetPath, redirectToDir, status, err := resolveSafeAssetPath(a.Ref, subPath)
+	if err != nil {
+		writeJSONError(w, status, err.Error())
+		return
+	}
+	if redirectToDir && !strings.HasSuffix(r.URL.Path, "/") {
+		// 仅使用服务端生成的规范路径补尾斜杠，避免外部 Host 跳转
+		http.Redirect(w, r, "/api/artifacts/"+a.ID+"/raw/", http.StatusFound) //nolint:gosec // G710: same-origin canonical artifact directory path
+		return
+	}
+
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, targetPath) // #nosec G703 -- targetPath strictly validated by resolveSafeAssetPath
+}
+
+// handleSnapshotArtifact 将一条 ref_type=path 的独立产物按需转存为持久化的 Blob/OSS 快照。
+func (s *Server) handleSnapshotArtifact(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	a, ok := s.store.GetStandaloneArtifact(id)
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "artifact not found")
+		return
+	}
+	if a.RefType == core.RefBlob {
+		writeJSON(w, http.StatusOK, buildArtifactCreateResponse(a))
+		return
+	}
+	if a.RefType != core.RefPath || strings.TrimSpace(a.Ref) == "" {
+		writeJSONError(w, http.StatusBadRequest, "only local path artifacts can be snapshotted")
+		return
+	}
+	if s.blobs == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "blob store not configured")
+		return
+	}
+
+	meta, err := s.snapshotLocalPathToBlob(r.Context(), a.Ref)
+	if err != nil {
+		switch {
+		case errors.Is(err, core.ErrInvalidInput):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, blob.ErrTooLarge):
+			writeJSONError(w, http.StatusRequestEntityTooLarge, err.Error())
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+
+	updated, err := s.store.ConvertArtifactToBlob(a.ID, meta.ID, meta.Filename, meta.ContentType, meta.Size)
+	if err != nil {
+		if errors.Is(err, core.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, buildArtifactCreateResponse(updated))
 }

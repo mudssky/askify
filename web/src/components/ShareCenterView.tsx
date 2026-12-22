@@ -29,6 +29,11 @@ import {
   type ShareTargetKind,
   type ShareVisitRecord,
 } from '../lib/share'
+import {
+  getCachedShareDefaults,
+  resolveShareLimitsForMode,
+  YEAR_SECONDS,
+} from '../lib/shareDefaults'
 
 type TargetKindFilter = 'all' | ShareTargetKind
 type StatusFilter = 'all' | 'active' | 'inactive' | 'expired' | 'locked' | 'revoked'
@@ -686,7 +691,13 @@ export function ShareCenterView() {
                                   type="button"
                                   disabled={mutating}
                                   title={t('share.renewBtn')}
-                                  onClick={() => void handleRenew(link.id, 86400)}
+                                  onClick={() => {
+                                    const limits = resolveShareLimitsForMode(
+                                      link.mode,
+                                      getCachedShareDefaults(),
+                                    )
+                                    void handleRenew(link.id, limits.ttlSeconds)
+                                  }}
                                   className="inline-flex h-7 items-center gap-1 rounded border px-2 hover:opacity-85 disabled:opacity-50"
                                   style={{
                                     borderColor: 'var(--askify-border)',
@@ -884,6 +895,17 @@ export function ShareCenterView() {
                     }}
                   >
                     {t('share.renew7dBtn')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRenew(analyticsTarget.share.id, YEAR_SECONDS)}
+                    className="rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                    }}
+                  >
+                    {t('share.renew1yBtn')}
                   </button>
                   <button
                     type="button"

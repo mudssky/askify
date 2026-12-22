@@ -95,6 +95,7 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		mode.Queue.ProjectPriorities = map[string]ItemPriority{}
 	}
 	mode.QuietHours = NormalizeQuietHoursConfig(mode.QuietHours)
+	mode.ShareDefaults = NormalizeShareDefaultsConfig(mode.ShareDefaults)
 
 	nowFn := opts.Now
 	if nowFn == nil {
@@ -1479,9 +1480,15 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		if ref == "" {
 			return nil, fmt.Errorf("%w: path ref is required", ErrInvalidInput)
 		}
+		ref = filepath.Clean(ref)
 	}
 
 	filename := strings.TrimSpace(req.Filename)
+	if filename == "" && refType == RefPath {
+		if base := filepath.Base(ref); base != "" && base != "." && base != string(filepath.Separator) {
+			filename = base
+		}
+	}
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
 		title = filename
@@ -1541,6 +1548,61 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 
 	s.bus.Publish(Event{
 		Type:       EventArtifactCreated,
+		Artifact:   cloned.Clone(),
+		ArtifactID: cloned.ID,
+		Timestamp:  now,
+	})
+	return cloned, nil
+}
+
+// GetStandaloneArtifact 按 ID 获取独立产物记录。
+func (s *Store) GetStandaloneArtifact(id string) (*StandaloneArtifact, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	a, ok := s.artifacts[strings.TrimSpace(id)]
+	if !ok || a == nil {
+		return nil, false
+	}
+	return a.Clone(), true
+}
+
+// ConvertArtifactToBlob 将本地路径型独立产物转存为持久化 Blob 引用，防止临时文件清理后失效。
+func (s *Store) ConvertArtifactToBlob(id, blobID, filename, mime string, size int64) (*StandaloneArtifact, error) {
+	target := strings.TrimSpace(id)
+	bid := strings.TrimSpace(blobID)
+	if target == "" || bid == "" {
+		return nil, fmt.Errorf("%w: artifact id and blob_id are required", ErrInvalidInput)
+	}
+	now := s.now().UTC()
+	s.mu.Lock()
+	existing, ok := s.artifacts[target]
+	if !ok || existing == nil {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: artifact %s", ErrNotFound, target)
+	}
+	next := existing.Clone()
+	next.RefType = RefBlob
+	next.Ref = bid
+	if strings.TrimSpace(filename) != "" {
+		next.Filename = strings.TrimSpace(filename)
+	}
+	if strings.TrimSpace(mime) != "" {
+		next.Mime = strings.TrimSpace(mime)
+	}
+	if size > 0 {
+		next.Size = size
+	}
+	next.UpdatedAt = now
+	if err := s.repo.UpsertArtifact(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.artifacts[target] = next
+	cloned := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:       EventArtifactUpdated,
 		Artifact:   cloned.Clone(),
 		ArtifactID: cloned.ID,
 		Timestamp:  now,
@@ -1909,6 +1971,12 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 		clean.PopupRouting = s.mode.PopupRouting
 	} else if !clean.PopupRouting.Mode.IsValid() {
 		clean.PopupRouting.Mode = PopupRoutingFollowActive
+	}
+	// 兼容旧客户端 PUT /api/mode 未携带 share_defaults 字段时保留既有分享默认策略
+	if clean.ShareDefaults == nil {
+		clean.ShareDefaults = NormalizeShareDefaultsConfig(s.mode.ShareDefaults)
+	} else {
+		clean.ShareDefaults = NormalizeShareDefaultsConfig(clean.ShareDefaults)
 	}
 	if s.onModeSave != nil {
 		if err := s.onModeSave(clean.Clone()); err != nil {

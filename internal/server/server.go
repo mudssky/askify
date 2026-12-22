@@ -251,6 +251,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/artifacts", s.handleListArtifacts)
 	s.mux.HandleFunc("POST /api/artifacts", s.handleCreateArtifact)
 	s.mux.HandleFunc("GET /api/artifacts/{id}", s.handleGetArtifact)
+	s.mux.HandleFunc("GET /api/artifacts/{id}/raw", s.handleArtifactRaw)
+	s.mux.HandleFunc("GET /api/artifacts/{id}/raw/{subpath...}", s.handleArtifactRaw)
+	s.mux.HandleFunc("POST /api/artifacts/{id}/snapshot", s.handleSnapshotArtifact)
 	s.mux.HandleFunc("PATCH /api/artifacts/{id}", s.handleUpdateArtifact)
 	s.mux.HandleFunc("DELETE /api/artifacts/{id}", s.handleDeleteArtifact)
 

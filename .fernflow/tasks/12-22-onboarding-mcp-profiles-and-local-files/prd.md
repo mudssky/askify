@@ -26,6 +26,6 @@
 
 ## 3. 验收标准
 
-- [ ] 桌面端提供一键复制/写入主流 MCP 客户端配置与连通性测试，以及「安装 `askify` 命令到 PATH」能力。
-- [ ] 设置页可按组控制 MCP 暴露的工具集合（默认全开），`/mcp` 同步补齐 `askify_notify` 且支持 query 级覆盖。
-- [ ] 同机 MCP（含 `askify_push_artifact`）使用本机绝对路径零配置可预览，跨机 `askify mcp` 桥接器自动完成本地路径到 Blob/OSS 的透明上传。
+- [x] 桌面端与设置页提供一键复制/无损合并写入主流 MCP 客户端配置（Claude Desktop / Cursor / Claude Code / Streamable HTTP / stdio）与实时连通性测试，以及「安装 `askify` 命令到 PATH」能力（设置页 + 系统托盘菜单）。
+- [x] `askify_notify` 已纳入 `/mcp`；MCP 工具分组开关（`core`/`artifacts`/`tasks` + `/mcp?groups=...`）按架构决策明确移至 v0.5 `12-22-go-stack-cobra-chi-and-mcp-sdk` 在迁入官方 Go MCP SDK 后一次性实现。
+- [x] 同机 MCP（含 `askify_push_artifact`）使用本机绝对路径零配置可预览（`GET /api/artifacts/{id}/raw`），支持按需转存快照（`POST /api/artifacts/{id}/snapshot`）与全局自动转存开关（`auto_snapshot_local_files`），跨机 `askify mcp` stdio 桥接器自动完成本地路径到 Blob/OSS 的透明上传。

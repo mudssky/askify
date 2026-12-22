@@ -10,8 +10,12 @@ import type {
   CreateArtifactPayload,
   DeliveryPolicy,
   DesktopBackgroundMemoryMode,
+  DesktopCLIInstallResult,
   DesktopClientEvent,
   DesktopLargeWindowTarget,
+  DesktopMCPTestResult,
+  DesktopMCPWriteResult,
+  DesktopOnboardingStatus,
   DesktopPopupEvent,
   DesktopPopupMode,
   DesktopPopupPosition,
@@ -486,6 +490,126 @@ export async function deleteArtifact(id: string): Promise<void> {
   await requestJSON<{ deleted: boolean }>(`/api/artifacts/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
+}
+
+export async function snapshotArtifact(id: string): Promise<StandaloneArtifact> {
+  return requestJSON<StandaloneArtifact>(`/api/artifacts/${encodeURIComponent(id)}/snapshot`, {
+    method: 'POST',
+  })
+}
+
+export async function fetchDesktopOnboardingStatus(): Promise<DesktopOnboardingStatus | null> {
+  try {
+    const resp = await fetch('/_desktop/api/onboarding/status', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+    if (!resp.ok) {
+      return null
+    }
+    const contentType = (resp.headers.get('content-type') ?? '').toLowerCase()
+    if (!contentType.includes('application/json')) {
+      return null
+    }
+    return (await resp.json()) as DesktopOnboardingStatus
+  } catch {
+    return null
+  }
+}
+
+export async function writeDesktopMCPConfig(
+  client: 'claude_desktop' | 'cursor' | 'claude_code',
+  transport?: 'http' | 'stdio',
+): Promise<DesktopMCPWriteResult> {
+  return requestJSON<DesktopMCPWriteResult>('/_desktop/api/onboarding/mcp-write', {
+    method: 'POST',
+    body: JSON.stringify({ client, ...(transport ? { transport } : {}) }),
+  })
+}
+
+export async function testDesktopMCPConnection(): Promise<DesktopMCPTestResult> {
+  const resp = await fetch('/_desktop/api/onboarding/mcp-test', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  })
+  return (await resp.json()) as DesktopMCPTestResult
+}
+
+export async function installDesktopCLI(): Promise<DesktopCLIInstallResult> {
+  const resp = await fetch('/_desktop/api/onboarding/install-cli', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  })
+  return (await resp.json()) as DesktopCLIInstallResult
+}
+
+export async function testWebMCPConnection(): Promise<DesktopMCPTestResult> {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://127.0.0.1:8787'
+  const mcpURL = `${origin.replace(/\/$/, '')}/mcp`
+  const started = performance.now()
+  const callRPC = async (payload: Record<string, unknown>) => {
+    const resp = await fetch('/mcp', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`)
+    }
+    return (await resp.json()) as {
+      result?: { protocolVersion?: string; tools?: unknown[] }
+      error?: { message?: string }
+    }
+  }
+  try {
+    const init = await callRPC({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'askify-web-onboarding', version: '0.4.0' },
+      },
+    })
+    if (init.error) {
+      throw new Error(init.error.message || 'initialize failed')
+    }
+    const list = await callRPC({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/list',
+      params: {},
+    })
+    if (list.error) {
+      throw new Error(list.error.message || 'tools/list failed')
+    }
+    return {
+      ok: true,
+      server_url: origin,
+      mcp_url: mcpURL,
+      latency_ms: Math.max(1, Math.round(performance.now() - started)),
+      tool_count: Array.isArray(list.result?.tools) ? list.result.tools.length : 0,
+      protocol_version: init.result?.protocolVersion,
+    }
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      server_url: origin,
+      mcp_url: mcpURL,
+      latency_ms: Math.max(1, Math.round(performance.now() - started)),
+      error: err instanceof Error ? err.message : String(err),
+    }
+  }
 }
 
 export async function fetchDesktopStatus(): Promise<DesktopStatus | null> {
