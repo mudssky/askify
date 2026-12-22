@@ -78,8 +78,56 @@ export function routesEqual(
   return true
 }
 
+function safeDecodeSegment(seg: string): string {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return seg
+  }
+}
+
 /**
- * 从 URL 查询串解析当前主视图路由（支持 ?tab=、?item=、?artifact=、?ws=、?sub= 深链）。
+ * 从语义化路径与查询串解析当前主视图路由：
+ * - / 或 /asks/:itemId → workbench
+ * - /artifacts 或 /artifacts/:artifactId → artifacts
+ * - /workspaces、/workspaces/:wsId、/workspaces/:wsId/:wsSub → workspaces
+ * - /history、/shares、/settings → 对应主视图
+ */
+export function parseAppRouteFromLocation(pathname: string, search = ''): AppRoute {
+  const segs = pathname
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(safeDecodeSegment)
+
+  if (segs.length > 0) {
+    const head = segs[0].toLowerCase()
+    if (head === 'asks' && segs[1]) {
+      return normalizeAppRoute({ tab: 'workbench', itemId: segs[1] })
+    }
+    if (head === 'workbench') {
+      return normalizeAppRoute({ tab: 'workbench', itemId: segs[1] ?? null })
+    }
+    if (head === 'artifacts') {
+      return normalizeAppRoute({ tab: 'artifacts', artifactId: segs[1] ?? null })
+    }
+    if (head === 'workspaces') {
+      const wsId = segs[1] || undefined
+      const wsSub = isValidWorkspaceSubTab(segs[2]?.toLowerCase())
+        ? (segs[2].toLowerCase() as WorkspaceSubTab)
+        : undefined
+      return normalizeAppRoute({ tab: 'workspaces', wsId, wsSub })
+    }
+    if (head === 'history' || head === 'shares' || head === 'settings') {
+      return { tab: head }
+    }
+  }
+
+  return parseAppRouteFromSearch(search)
+}
+
+/**
+ * 从 URL 查询串解析路由（用于根路径带 ?item= / ?tab= 参数场景）。
  */
 export function parseAppRouteFromSearch(search: string): AppRoute {
   const params = new URLSearchParams(search)
@@ -108,43 +156,55 @@ export function parseAppRouteFromSearch(search: string): AppRoute {
 }
 
 /**
- * 将应用路由序列化为干净的 URL 查询串（如 ?item=ask-1、?tab=artifacts&artifact=art-1、?tab=workspaces&ws=demo&sub=roadmaps）。
- * 传入 preserveSearch 时会保留 embed/theme 等非路由环境参数；公开分享链接不传 preserveSearch。
+ * 将应用路由序列化为 TanStack Router 语义化路径（如 /asks/ask-1、/artifacts/art-1、/workspaces/demo/roadmaps）。
+ * 传入 preserveSearch 时仅保留 embed / theme / lang 等环境参数，不泄漏无关路由查询串。
  */
-export function buildAppRouteSearch(route: AppRoute, preserveSearch?: string): string {
+export function buildAppRoutePath(route: AppRoute, preserveSearch?: string): string {
   const norm = normalizeAppRoute(route)
-  const params = new URLSearchParams()
+  let path = '/'
 
-  if (preserveSearch) {
-    const existing = new URLSearchParams(preserveSearch)
-    for (const keepKey of ['embed', 'theme']) {
-      const v = existing.get(keepKey)
-      if (v) {
-        params.set(keepKey, v)
+  switch (norm.tab) {
+    case 'workbench':
+      path = norm.itemId ? `/asks/${encodeURIComponent(norm.itemId)}` : '/'
+      break
+    case 'artifacts':
+      path = norm.artifactId ? `/artifacts/${encodeURIComponent(norm.artifactId)}` : '/artifacts'
+      break
+    case 'workspaces':
+      if (norm.wsId) {
+        const wsSeg = encodeURIComponent(norm.wsId)
+        path =
+          norm.wsSub && norm.wsSub !== 'tasks'
+            ? `/workspaces/${wsSeg}/${norm.wsSub}`
+            : `/workspaces/${wsSeg}`
+      } else {
+        path = '/workspaces'
       }
-    }
+      break
+    case 'history':
+      path = '/history'
+      break
+    case 'shares':
+      path = '/shares'
+      break
+    case 'settings':
+      path = '/settings'
+      break
   }
 
-  if (norm.tab !== 'workbench') {
-    params.set('tab', norm.tab)
+  if (!preserveSearch) {
+    return path
   }
-  if (norm.tab === 'workbench' && norm.itemId) {
-    params.set('item', norm.itemId)
-  }
-  if (norm.tab === 'artifacts' && norm.artifactId) {
-    params.set('artifact', norm.artifactId)
-  }
-  if (norm.tab === 'workspaces') {
-    if (norm.wsId) {
-      params.set('ws', norm.wsId)
-    }
-    if (norm.wsSub && norm.wsSub !== 'tasks') {
-      params.set('sub', norm.wsSub)
+  const kept = new URLSearchParams()
+  const existing = new URLSearchParams(preserveSearch)
+  for (const keepKey of ['embed', 'theme', 'lang']) {
+    const v = existing.get(keepKey)
+    if (v) {
+      kept.set(keepKey, v)
     }
   }
-
-  const qs = params.toString()
-  return qs ? `?${qs}` : ''
+  const qs = kept.toString()
+  return qs ? `${path}?${qs}` : path
 }
 
 export function createNavHistory(initial: AppRoute): NavHistoryState {
@@ -235,10 +295,10 @@ export interface ResolvedWebLink {
 }
 
 /**
- * 解析当前页面对应的可分享/浏览器打开 Web 链接：
+ * 解析当前页面对应的可分享/浏览器打开 Web 链接（语义化路径）：
  * - 桌面壳连接远端控制面时，自动将本地回环网关地址映射为真实服务端地址（target_url / remote_url）；
  * - 桌面壳处于纯本机模式时，优先映射到固定本机服务地址（如 127.0.0.1:4173）并标记 isLocalOnly；
- * - 浏览器访问时直接使用当前 origin + 干净深链。
+ * - 浏览器访问时直接使用当前 origin + 语义化路径。
  */
 export function resolvePublicWebUrl(
   route: AppRoute,
@@ -248,7 +308,7 @@ export function resolvePublicWebUrl(
     desktopStatus?: DesktopStatus | null
   },
 ): ResolvedWebLink {
-  const search = buildAppRouteSearch(route)
+  const routePath = buildAppRoutePath(route)
   const fallbackBase = parseHttpBase(opts.origin)
 
   let chosenBase = fallbackBase
@@ -278,14 +338,14 @@ export function resolvePublicWebUrl(
 
   if (!chosenBase) {
     return {
-      url: `/${search}`,
+      url: routePath,
       mappedToRemote: false,
       isLocalOnly: true,
     }
   }
 
   const basePath = chosenBase.pathname.replace(/\/+$/, '')
-  const finalUrl = `${chosenBase.origin}${basePath}/${search}`
+  const finalUrl = `${chosenBase.origin}${basePath}${routePath}`
   return {
     url: finalUrl,
     mappedToRemote,

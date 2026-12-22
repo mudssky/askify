@@ -1,3 +1,4 @@
+import { useRouter } from '@tanstack/react-router'
 import {
   ArrowUp,
   CheckCircle2,
@@ -78,10 +79,10 @@ import { copyToClipboard, emitToast, subscribeToast, type ToastMessage } from '.
 import { formatCompactCount } from './lib/formatCount'
 import {
   type AppRoute,
-  buildAppRouteSearch,
+  buildAppRoutePath,
   createNavHistory,
   type NavHistoryState,
-  parseAppRouteFromSearch,
+  parseAppRouteFromLocation,
   pushNavHistory,
   replaceNavHistory,
   resolvePublicWebUrl,
@@ -203,12 +204,16 @@ export function App() {
 
 function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const { t } = useTranslation()
+  const router = useRouter()
   const [appearance, setAppearance] = useState<AppearanceSettings>(() => loadAppearanceSettings())
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemPrefersDark())
   const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() =>
     getSystemPrefersReducedMotion(),
   )
-  const initialUrlRoute = useMemo(() => parseAppRouteFromSearch(window.location.search), [])
+  const initialUrlRoute = useMemo(
+    () => parseAppRouteFromLocation(window.location.pathname, window.location.search),
+    [],
+  )
   const [urlThemeOverride, setUrlThemeOverride] = useState<ThemeName | null>(
     () => runtimeEnv.initialTheme,
   )
@@ -245,11 +250,19 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   // 方案 I 默认：54px 图标轨 + 队列默认收起，支持在外观设置中自定义启动默认侧栏形态
   const [navState, setNavState] = useState<NavRailState>(() => appearance.defaultNavState)
   const [queueOpen, setQueueOpen] = useState(false)
+  const initialItemId = initialUrlRoute.itemId ?? runtimeEnv.initialItemId
+  const hasExplicitPathRoute = window.location.pathname !== '/' && window.location.pathname !== ''
   const [initialMainTab] = useState<MainTab>(() =>
     resolveInitialMainTab(
-      runtimeEnv.initialTab ??
-        (initialUrlRoute.wsId ? 'workspaces' : initialUrlRoute.artifactId ? 'artifacts' : null),
-      runtimeEnv.initialItemId,
+      hasExplicitPathRoute
+        ? initialUrlRoute.tab
+        : (runtimeEnv.initialTab ??
+            (initialUrlRoute.wsId
+              ? 'workspaces'
+              : initialUrlRoute.artifactId
+                ? 'artifacts'
+                : null)),
+      initialItemId,
       loadPersistedViewState(),
     ),
   )
@@ -290,7 +303,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [navHistory, setNavHistory] = useState<NavHistoryState>(() =>
     createNavHistory({
       tab: initialMainTab,
-      itemId: initialMainTab === 'workbench' ? runtimeEnv.initialItemId : null,
+      itemId: initialMainTab === 'workbench' ? initialItemId : null,
       wsId: initialMainTab === 'workspaces' ? initialUrlRoute.wsId : undefined,
       wsSub: initialMainTab === 'workspaces' ? initialUrlRoute.wsSub : undefined,
       artifactId: initialMainTab === 'artifacts' ? (initialUrlRoute.artifactId ?? null) : null,
@@ -309,7 +322,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [syncProgressItems, setSyncProgressItems] = useState<SyncProgressEvent[]>([])
   const [mode, setMode] = useState<ModeConfig>(DEFAULT_MODE_CONFIG)
   const [items, setItems] = useState<Item[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(runtimeEnv.initialItemId)
+  const [selectedId, setSelectedId] = useState<string | null>(initialItemId)
   const [lastDecidedItem, setLastDecidedItem] = useState<Item | null>(null)
   const [sseConnected, setSseConnected] = useState(false)
   const [uiUpdateAvailable, setUiUpdateAvailable] = useState(false)
@@ -395,23 +408,23 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (runtimeEnv.embed || typeof window === 'undefined') {
         return
       }
-      const nextSearch = buildAppRouteSearch(route, window.location.search)
-      const target = `${window.location.pathname}${nextSearch}${window.location.hash}`
+      const nextPath = buildAppRoutePath(route, window.location.search)
+      const target = `${nextPath}${window.location.hash}`
       const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
       if (target === current) {
         return
       }
       try {
         if (replace) {
-          window.history.replaceState(null, '', target)
+          router.history.replace(target)
         } else {
-          window.history.pushState(null, '', target)
+          router.history.push(target)
         }
       } catch {
         // ignore sandboxed history errors
       }
     },
-    [runtimeEnv.embed],
+    [router, runtimeEnv.embed],
   )
 
   const applyRouteVisualState = useCallback((route: AppRoute) => {
@@ -534,7 +547,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       return
     }
     const onPopState = () => {
-      const parsed = parseAppRouteFromSearch(window.location.search)
+      const parsed = parseAppRouteFromLocation(window.location.pathname, window.location.search)
       applyRouteVisualState(parsed)
       setNavHistory((prev) => pushNavHistory(prev, parsed))
     }

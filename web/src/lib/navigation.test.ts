@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildAppRouteSearch,
+  buildAppRoutePath,
   createNavHistory,
-  parseAppRouteFromSearch,
+  parseAppRouteFromLocation,
   pushNavHistory,
   replaceNavHistory,
   resolvePublicWebUrl,
@@ -11,53 +11,50 @@ import {
 } from './navigation'
 import type { DesktopStatus } from './types'
 
-describe('navigation route & history helpers', () => {
-  it('parses and serializes deep-link routes cleanly', () => {
-    expect(parseAppRouteFromSearch('')).toEqual({ tab: 'workbench', itemId: null })
-    expect(parseAppRouteFromSearch('?item=ask-20261221-013')).toEqual({
+describe('navigation semantic route & history helpers', () => {
+  it('parses and serializes semantic path routes cleanly', () => {
+    expect(parseAppRouteFromLocation('/')).toEqual({ tab: 'workbench', itemId: null })
+    expect(parseAppRouteFromLocation('/asks/ask-20261221-013')).toEqual({
       tab: 'workbench',
       itemId: 'ask-20261221-013',
     })
-    expect(parseAppRouteFromSearch('?tab=workspaces&ws=askify&sub=roadmaps')).toEqual({
+    expect(parseAppRouteFromLocation('/workspaces/askify/roadmaps')).toEqual({
       tab: 'workspaces',
       wsId: 'askify',
       wsSub: 'roadmaps',
     })
-    expect(parseAppRouteFromSearch('?ws=demo-repo')).toEqual({
+    expect(parseAppRouteFromLocation('/workspaces/demo-repo')).toEqual({
       tab: 'workspaces',
       wsId: 'demo-repo',
       wsSub: 'tasks',
     })
-    expect(parseAppRouteFromSearch('?tab=artifacts&artifact=art-20261221-001')).toEqual({
+    expect(parseAppRouteFromLocation('/artifacts/art-20261221-001')).toEqual({
       tab: 'artifacts',
       artifactId: 'art-20261221-001',
     })
-    expect(parseAppRouteFromSearch('?artifact=art-20261221-002')).toEqual({
-      tab: 'artifacts',
-      artifactId: 'art-20261221-002',
-    })
+    expect(parseAppRouteFromLocation('/history')).toEqual({ tab: 'history' })
+    expect(parseAppRouteFromLocation('/shares')).toEqual({ tab: 'shares' })
+    expect(parseAppRouteFromLocation('/settings')).toEqual({ tab: 'settings' })
 
-    expect(buildAppRouteSearch({ tab: 'workbench', itemId: null })).toBe('')
-    expect(buildAppRouteSearch({ tab: 'workbench', itemId: 'ask-1' })).toBe('?item=ask-1')
-    expect(buildAppRouteSearch({ tab: 'history' })).toBe('?tab=history')
-    expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: null })).toBe('?tab=artifacts')
-    expect(buildAppRouteSearch({ tab: 'artifacts', artifactId: 'art-1' })).toBe(
-      '?tab=artifacts&artifact=art-1',
+    expect(buildAppRoutePath({ tab: 'workbench', itemId: null })).toBe('/')
+    expect(buildAppRoutePath({ tab: 'workbench', itemId: 'ask-1' })).toBe('/asks/ask-1')
+    expect(buildAppRoutePath({ tab: 'history' })).toBe('/history')
+    expect(buildAppRoutePath({ tab: 'shares' })).toBe('/shares')
+    expect(buildAppRoutePath({ tab: 'artifacts', artifactId: null })).toBe('/artifacts')
+    expect(buildAppRoutePath({ tab: 'artifacts', artifactId: 'art-1' })).toBe('/artifacts/art-1')
+    expect(buildAppRoutePath({ tab: 'workspaces', wsId: 'askify', wsSub: 'tasks' })).toBe(
+      '/workspaces/askify',
     )
-    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'askify', wsSub: 'tasks' })).toBe(
-      '?tab=workspaces&ws=askify',
+    expect(buildAppRoutePath({ tab: 'workspaces', wsId: 'askify', wsSub: 'roadmaps' })).toBe(
+      '/workspaces/askify/roadmaps',
     )
-    expect(buildAppRouteSearch({ tab: 'workspaces', wsId: 'askify', wsSub: 'roadmaps' })).toBe(
-      '?tab=workspaces&ws=askify&sub=roadmaps',
-    )
-    expect(buildAppRouteSearch({ tab: 'settings' }, '?embed=1&theme=sepia&item=old')).toBe(
-      '?embed=1&theme=sepia&tab=settings',
+    expect(buildAppRoutePath({ tab: 'settings' }, '?embed=1&theme=sepia&item=old')).toBe(
+      '/settings?embed=1&theme=sepia',
     )
   })
 
   it('pushes, deduplicates, replaces, and steps back/forward in history stack', () => {
     let hist = createNavHistory({ tab: 'workbench', itemId: 'ask-1' })
-    // Duplicate push is ignored
     hist = pushNavHistory(hist, { tab: 'workbench', itemId: 'ask-1' })
     expect(hist.entries).toHaveLength(1)
 
@@ -79,18 +76,16 @@ describe('navigation route & history helpers', () => {
     expect(back2.route).toEqual({ tab: 'workbench', itemId: 'ask-1' })
     expect(stepNavHistory(back2.state, -1)).toBeNull()
 
-    // Pushing from middle truncates forward entries
     const branched = pushNavHistory(back1.state, { tab: 'settings' })
     expect(branched.entries).toHaveLength(3)
     expect(branched.entries[2]).toEqual({ tab: 'settings' })
     expect(stepNavHistory(branched, 1)).toBeNull()
 
-    // Replace updates current slot without growing stack
     const replaced = replaceNavHistory(branched, { tab: 'settings' })
     expect(routesEqual(replaced.entries[replaced.index], { tab: 'settings' })).toBe(true)
   })
 
-  it('maps desktop loopback origin to remote server URL when resolving public Web link', () => {
+  it('maps desktop loopback origin to remote server semantic URL when resolving public Web link', () => {
     const remoteDesktop = {
       mode: 'remote',
       configured_mode: 'remote',
@@ -115,7 +110,7 @@ describe('navigation route & history helpers', () => {
       },
     )
     expect(mapped).toEqual({
-      url: 'https://bench.example.com/?tab=workspaces&ws=askify&sub=roadmaps',
+      url: 'https://bench.example.com/workspaces/askify/roadmaps',
       mappedToRemote: true,
       isLocalOnly: false,
     })
@@ -134,7 +129,7 @@ describe('navigation route & history helpers', () => {
       },
     )
     expect(localRes).toEqual({
-      url: 'http://127.0.0.1:4173/?item=ask-42',
+      url: 'http://127.0.0.1:4173/asks/ask-42',
       mappedToRemote: false,
       isLocalOnly: true,
     })
@@ -148,7 +143,7 @@ describe('navigation route & history helpers', () => {
       },
     )
     expect(webRes).toEqual({
-      url: 'https://bench.example.com/?tab=history',
+      url: 'https://bench.example.com/history',
       mappedToRemote: false,
       isLocalOnly: false,
     })
