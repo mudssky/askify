@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "v0-workbench",
   "title": "Askify v0.x 审阅与多源工作台演进路线",
-  "description": "沉淀 Askify v0.2 已交付基线，规划 v0.3 审阅闭环与路线图可视化、v0.4 生态联动与开源发布，以及 v1.0 远期团队协作方向。",
+  "description": "沉淀 Askify v0.2 已交付基线，系统规划 v0.3 审阅闭环与内置任务系统、v0.4 通知分享与开源首发、v0.5 架构底座与 E2E、v0.6 生成式 UI 与多实例生态、v0.7 多用户团队模式、v0.8 生态插件与宣发，以及 v1.0 远期多 Agent 编排方向。",
   "status": "active",
   "scope": null,
   "naming": "version",
@@ -30,9 +30,9 @@
     },
     {
       "id": "v0-3-review-and-roadmap",
-      "title": "v0.3 审阅闭环与路线图可视化（第一梯队）",
+      "title": "v0.3 审阅闭环、路线图可视化与内置任务系统（第一梯队）",
       "target_version": "v0.3.0",
-      "acceptance": "工作区路线图页签可用、统一 Artifact 产物中心支持分类检索与溯源跳转、截图画框批注支持结构化坐标回传 Agent",
+      "acceptance": "工作区路线图页签与内置原生任务/路线图可用、统一 Artifact 产物中心支持分类检索与溯源跳转、截图画框批注支持结构化坐标回传 Agent",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
@@ -70,27 +70,23 @@
     },
     {
       "id": "v0-5-frontend-arch-and-e2e",
-      "title": "v0.5 架构底座升级、生态扩展与传播爆点（Post-MVP）",
+      "title": "v0.5 架构底座升级与 E2E 回归护栏",
       "target_version": "v0.5.0",
-      "acceptance": "完成前端 TanStack Router/Query + 产物路径层级、Go Cobra + chi/v5 + 官方 MCP SDK（含工具集开关）、Playwright E2E，并推进夸夸师、宣传视频与 Orca/DSH 生态插件",
+      "acceptance": "完成前端 TanStack Router/Query + 产物路径层级、Go Cobra + chi/v5 安全分域 + 官方 MCP SDK（含工具集开关）与 Playwright 核心流程 E2E 回归",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
         "12-22-frontend-router-query-and-artifact-paths",
         "12-22-go-stack-cobra-chi-and-mcp-sdk",
         "12-22-custom-settings-presets-management",
-        "12-22-playwright-e2e-regression-suite",
-        "12-21-praise-coach-emotional-feedback",
-        "12-22-promo-video-production",
-        "12-21-orca-sidebar-panel-plugin",
-        "12-21-dsh-ecosystem-and-plugin-reuse"
+        "12-22-playwright-e2e-regression-suite"
       ]
     },
     {
       "id": "v0-6-generative-ui",
-      "title": "v0.6 生成式 UI 与双向交互协议（Generative UI）",
+      "title": "v0.6 生成式 UI 桥接、多文件讲解与多实例协作",
       "target_version": "v0.6.0",
-      "acceptance": "完成声明式生成式 UI 渲染器、MCP Apps iframe 回传桥接及智能小窗/主窗分流端到端验收",
+      "acceptance": "完成 Askify Interactive Bridge v1 双向微应用回传与护眼主题自动同步、多文件讲解 --entry/--bundle-single 与 MCP files 推送、CLI 内置多 Skill 管理、多实例命名档案切换及产物统一导出与跨实例定向复制",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
@@ -102,14 +98,38 @@
       ]
     },
     {
-      "id": "v1-0-team-collab",
-      "title": "v1.0 远期团队协作演进（待评估）",
-      "target_version": "v1.0.0",
-      "acceptance": "在不影响单人零配置开箱体验前提下，按需评估多人团队协作与组织级数据洞察",
+      "id": "v0-7-multi-user-and-team-auth",
+      "title": "v0.7 多用户团队模式（内置账号、钉钉 OAuth 与按人硬隔离）",
+      "target_version": "v0.7.0",
+      "acceptance": "保持单人单机默认零回归，通过 auth_mode=multi-user 支持内置账号、钉钉 OAuth 2.0、个人 PAT、全量数据/SSE/桌面设备按人硬隔离与成员管理，可直接上线公司共享实例",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
-        "12-21-multi-user-team-mode",
+        "12-21-multi-user-team-mode"
+      ]
+    },
+    {
+      "id": "v0-8-ecosystem-and-showcase",
+      "title": "v0.8 生态插件、情绪正反馈与宣发爆点",
+      "target_version": "v0.8.0",
+      "acceptance": "按需落地程序员夸夸师可选情绪正反馈、宣传演示视频与 Orca/DSH 外围生态集成插件",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
+        "12-21-praise-coach-emotional-feedback",
+        "12-22-promo-video-production",
+        "12-21-orca-sidebar-panel-plugin",
+        "12-21-dsh-ecosystem-and-plugin-reuse"
+      ]
+    },
+    {
+      "id": "v1-0-team-collab",
+      "title": "v1.0 远期多 Agent 编排与组织级治理（待评估）",
+      "target_version": "v1.0.0",
+      "acceptance": "在多用户底座之上，按需评估多 Agent 身份化 Inbox 编排总线、CLI/MCP 遥测与企业级只追加审计日志",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
         "12-21-multi-agent-inbox-orchestration",
         "12-22-agent-cli-telemetry-and-audit-log"
       ]

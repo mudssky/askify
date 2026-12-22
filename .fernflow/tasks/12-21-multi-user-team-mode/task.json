@@ -30,7 +30,7 @@
     "fernflow": {
       "depends_on": [],
       "roadmap": "v0-workbench",
-      "milestone": "v1-0-team-collab"
+      "milestone": "v0-7-multi-user-and-team-auth"
     }
   }
 }

@@ -31,7 +31,7 @@
     "fernflow": {
       "depends_on": [],
       "roadmap": "v0-workbench",
-      "milestone": "v0-5-frontend-arch-and-e2e"
+      "milestone": "v0-8-ecosystem-and-showcase"
     }
   }
 }
