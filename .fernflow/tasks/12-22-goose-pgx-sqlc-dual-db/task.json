@@ -1,0 +1,31 @@
+{
+  "id": "goose-pgx-sqlc-dual-db",
+  "name": "goose-pgx-sqlc-dual-db",
+  "title": "双数据库存储底座升级：goose/v3 嵌入式迁移 + pgx/v5 + sqlc 支持 SQLite 与 PostgreSQL",
+  "description": "在不引入任何 ORM 前提下，通过 pressly/goose/v3 嵌入式 SQL 迁移、jackc/pgx/v5/stdlib 与 sqlc 为核心仓储（Repository + AuthRepository）及工作区库补齐 PostgreSQL 后端，SQLite 与 PG 分目录维护迁移/查询/生成代码，共享契约测试，业务层零 driver 分支。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-7-multi-user-and-team-auth"
+    }
+  }
+}
