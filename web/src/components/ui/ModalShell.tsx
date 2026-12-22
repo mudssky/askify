@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { MOTION_EXIT_NORMAL_MS, useAnimatedPresence } from './useAnimatedPresence'
 
 export interface ModalShellProps {
   open: boolean
@@ -21,7 +22,7 @@ export interface ModalShellProps {
 /**
  * 统一模态框外壳原语：
  * - 语义化遮罩 `<button>` 位于面板下层（同级兄弟节点），天然免去 `stopPropagation` 与静态元素点击 a11y 告警；
- * - 暴露 `data-motion-surface="modal-backdrop" / "modal-panel"` 供全产品微动效体系统一挂载。
+ * - 内置 `useAnimatedPresence` 与 `data-motion-surface="modal-backdrop" / "modal-panel"` 统一进退场微动效。
  */
 export function ModalShell({
   open,
@@ -39,6 +40,8 @@ export function ModalShell({
   escapeCapture = true,
   portal = false,
 }: ModalShellProps) {
+  const { mounted, state: motionState } = useAnimatedPresence(open, MOTION_EXIT_NORMAL_MS)
+
   useEffect(() => {
     if (!open || !closeOnEscape) {
       return
@@ -54,13 +57,14 @@ export function ModalShell({
     return () => window.removeEventListener('keydown', onKeyDown, escapeCapture)
   }, [open, closeOnEscape, escapeCapture, onClose])
 
-  if (!open) {
+  if (!mounted) {
     return null
   }
 
   const content = (
     <div
       data-motion-surface="modal-backdrop"
+      data-motion-state={motionState}
       className={`fixed inset-0 ${zIndexClass} ${backdropClassName}`}
       style={{ background: 'rgba(10, 12, 16, 0.45)', ...backdropStyle }}
     >
@@ -79,6 +83,7 @@ export function ModalShell({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         data-motion-surface="modal-panel"
+        data-motion-state={motionState}
         className={`relative z-10 ${panelClassName}`}
         style={panelStyle}
       >

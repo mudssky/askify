@@ -9,6 +9,14 @@
   --askify-font-scale: 1;
   --askify-md-font-size: 14px;
   --askify-md-line-height: 1.7;
+  /* 统一产品微动效 Design Tokens（克制的桌面级时长阶梯与标准缓动曲线） */
+  --askify-motion-fast: 120ms;
+  --askify-motion-normal: 170ms;
+  --askify-motion-panel: 210ms;
+  --askify-motion-exit: 130ms;
+  --askify-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --askify-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --askify-ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 :root,
@@ -212,8 +220,10 @@ html[data-motion="reduced"] .askify-win-enter-tray-mac,
 html[data-motion="reduced"] .askify-win-enter-center,
 html[data-motion="reduced"] .askify-win-exit-tray-win,
 html[data-motion="reduced"] .askify-win-exit-tray-mac,
-html[data-motion="reduced"] .askify-win-exit-center {
+html[data-motion="reduced"] .askify-win-exit-center,
+html[data-motion="reduced"] [data-motion-surface] {
   animation: none !important;
+  transition-duration: 0.01ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -222,7 +232,305 @@ html[data-motion="reduced"] .askify-win-exit-center {
   .askify-win-enter-center,
   .askify-win-exit-tray-win,
   .askify-win-exit-tray-mac,
-  .askify-win-exit-center {
+  .askify-win-exit-center,
+  [data-motion-surface] {
     animation: none !important;
+    transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * 全产品微动效统一 Surface 契约（仅操作 GPU 合成属性 opacity + transform，零布局重排）：
+ * - modal-backdrop / modal-panel：中心模态框柔和淡入微缩放上浮 + 快速轻收
+ * - modal-fullscreen：图片灯箱 / 画框批注 / 真全屏预览层的极克制淡入微缩
+ * - drawer-backdrop / drawer-panel：左右侧滑抽屉进退场与宽度平滑切换
+ * - popover-panel：锚点下拉与浮层按对齐角轻量展开/收起
+ * - toast-pill / floating-banner / step-fade：轻量状态反馈与切题微淡入
+ */
+@keyframes askify-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes askify-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes askify-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.968);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes askify-modal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.976);
+  }
+}
+
+@keyframes askify-fullscreen-in {
+  from {
+    opacity: 0;
+    transform: scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes askify-fullscreen-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.992);
+  }
+}
+
+@keyframes askify-drawer-right-in {
+  from {
+    opacity: 0.6;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes askify-drawer-right-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+}
+
+@keyframes askify-drawer-left-in {
+  from {
+    opacity: 0.6;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes askify-drawer-left-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+}
+
+@keyframes askify-popover-down-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes askify-popover-down-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -3px, 0) scale(0.975);
+  }
+}
+
+@keyframes askify-popover-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes askify-popover-up-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0) scale(0.975);
+  }
+}
+
+@keyframes askify-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes askify-toast-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes askify-step-in {
+  from {
+    opacity: 0.25;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+[data-motion-surface="modal-backdrop"],
+[data-motion-surface="drawer-backdrop"] {
+  animation: askify-fade-in var(--askify-motion-normal) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="modal-backdrop"][data-motion-state="closing"],
+[data-motion-surface="drawer-backdrop"][data-motion-state="closing"] {
+  animation: askify-fade-out var(--askify-motion-exit) var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="modal-panel"] {
+  transform-origin: center center;
+  animation: askify-modal-in var(--askify-motion-normal) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="modal-panel"][data-motion-state="closing"] {
+  animation: askify-modal-out var(--askify-motion-exit) var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="modal-fullscreen"] {
+  transform-origin: center center;
+  animation: askify-fullscreen-in var(--askify-motion-normal) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="modal-fullscreen"][data-motion-state="closing"] {
+  animation: askify-fullscreen-out var(--askify-motion-exit) var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="drawer-panel"] {
+  transition: width var(--askify-motion-panel) var(--askify-ease-standard);
+}
+
+[data-motion-surface="drawer-panel"][data-drawer-side="right"],
+[data-motion-surface="drawer-panel"]:not([data-drawer-side]) {
+  animation: askify-drawer-right-in var(--askify-motion-panel) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="drawer-panel"][data-drawer-side="right"][data-motion-state="closing"],
+[data-motion-surface="drawer-panel"]:not([data-drawer-side])[data-motion-state="closing"] {
+  animation: askify-drawer-right-out var(--askify-motion-exit) var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="drawer-panel"][data-drawer-side="left"] {
+  animation: askify-drawer-left-in var(--askify-motion-panel) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="drawer-panel"][data-drawer-side="left"][data-motion-state="closing"] {
+  animation: askify-drawer-left-out var(--askify-motion-exit) var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="popover-panel"] {
+  transform-origin: top left;
+  animation: askify-popover-down-in var(--askify-motion-fast) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="popover-panel"][data-popover-align="right"],
+[data-motion-surface="popover-panel"][data-popover-origin="top-right"] {
+  transform-origin: top right;
+}
+
+[data-motion-surface="popover-panel"][data-popover-origin="bottom-left"] {
+  transform-origin: bottom left;
+  animation: askify-popover-up-in var(--askify-motion-fast) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="popover-panel"][data-popover-origin="bottom-right"] {
+  transform-origin: bottom right;
+  animation: askify-popover-up-in var(--askify-motion-fast) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="popover-panel"][data-motion-state="closing"] {
+  animation: askify-popover-down-out 105ms var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="popover-panel"][data-popover-origin="bottom-left"][data-motion-state="closing"],
+[data-motion-surface="popover-panel"][data-popover-origin="bottom-right"][data-motion-state="closing"] {
+  animation: askify-popover-up-out 105ms var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="toast-pill"],
+[data-motion-surface="floating-banner"] {
+  animation: askify-toast-in var(--askify-motion-normal) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="toast-pill"][data-motion-state="closing"],
+[data-motion-surface="floating-banner"][data-motion-state="closing"] {
+  animation: askify-toast-out var(--askify-motion-fast) var(--askify-ease-in) forwards;
+  pointer-events: none;
+}
+
+[data-motion-surface="step-fade"] {
+  animation: askify-step-in var(--askify-motion-fast) var(--askify-ease-out) both;
+}
+
+[data-motion-surface="sidebar-rail"] {
+  transition: width var(--askify-motion-panel) var(--askify-ease-out);
 }
