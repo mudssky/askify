@@ -18,4 +18,10 @@
 
 ## 3. Status
 
-- 当前阶段：`planning`（依赖 `12-22-oss-engineering-readiness`，待正式公开打标前执行）。
+- 当前阶段：`in_progress`（2026-12-22 已完成自动化公开发布前预检：
+  - [x] `betterleaks git` 全历史扫描（8.92 MB）：`no leaks found`；
+  - [x] `CHANGELOG.md` 补齐 v0.4–v0.6 全部已交付功能摘要；
+  - [x] 清洗测试文件中的私有域名/主机名占位符（`askify.internal` → `askify.example.com`，`disk:ser8` → `disk:node-1`）；
+  - [x] 核对开源工程件齐全（`LICENSE` / 中英文 `README` / `SECURITY` / `CONTRIBUTING` / `ci.yml` / `release.yml` / `site/` / `npm/askify/`）；
+  - [ ] 待真机完成：macOS 实机验证桌面自更新、托盘/顶栏多实例切换与全屏 Space 浮窗；
+  - [ ] 待拍板执行：对齐版本号、切换 GitHub Public 仓库配置并打首个公开 Release Tag）。

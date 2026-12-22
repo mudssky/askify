@@ -41,7 +41,7 @@ func TestDeliverOutboundDingTalkWebhookAndNtfy(t *testing.T) {
 		Body:     "v0.4 已上线",
 		Level:    NoticeSuccess,
 		Project:  "askify",
-		ClickURL: "http://askify.internal",
+		ClickURL: "http://askify.example.com",
 	})
 	if !dtRes.OK {
 		t.Fatalf("expected dingtalk delivery ok, got: %+v", dtRes)
@@ -115,9 +115,9 @@ func TestDeliverOutboundDingTalkWebhookAndNtfy(t *testing.T) {
 		Title:    "服务异常",
 		Body:     "exit code 1",
 		Level:    NoticeError,
-		ClickURL: "http://askify.internal",
+		ClickURL: "http://askify.example.com",
 	})
-	if !ntfyRes.OK || ntfyTitle != "服务异常" || ntfyPriority != "5" || ntfyAuth != "Bearer tok-123" || ntfyClick != "http://askify.internal" {
+	if !ntfyRes.OK || ntfyTitle != "服务异常" || ntfyPriority != "5" || ntfyAuth != "Bearer tok-123" || ntfyClick != "http://askify.example.com" {
 		t.Fatalf("unexpected ntfy delivery: res=%+v title=%q prio=%q auth=%q click=%q", ntfyRes, ntfyTitle, ntfyPriority, ntfyAuth, ntfyClick)
 	}
 }
@@ -126,12 +126,12 @@ func TestQuietDigestMessageAndRedactedViews(t *testing.T) {
 	msg := BuildQuietDigestOutboundMessage([]*Notice{
 		{ID: "nt-1", Title: "私密标题不应出现在汇总正文", Body: "敏感验证码 123456", Level: NoticeInfo},
 		{ID: "nt-2", Title: "另一个告警", Body: "详细堆栈", Level: NoticeWarn},
-	}, "http://askify.internal/", time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC))
+	}, "http://askify.example.com/", time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC))
 
 	if strings.Contains(msg.Body, "123456") || strings.Contains(msg.Body, "私密标题") {
 		t.Fatalf("quiet digest must not leak sensitive notice body or title: %q", msg.Body)
 	}
-	if !strings.Contains(msg.Body, "2 条未读通知") || msg.ClickURL != "http://askify.internal" {
+	if !strings.Contains(msg.Body, "2 条未读通知") || msg.ClickURL != "http://askify.example.com" {
 		t.Fatalf("unexpected quiet digest payload: %+v", msg)
 	}
 

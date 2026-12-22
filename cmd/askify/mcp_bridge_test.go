@@ -24,7 +24,7 @@ func TestIsLoopbackBaseURL(t *testing.T) {
 		{"http://localhost:8787", true},
 		{"http://[::1]:8787", true},
 		{"", true},
-		{"https://askify.internal", false},
+		{"https://askify.example.com", false},
 		{"http://192.168.1.50:8787", false},
 		{"http://100.64.0.12:8787", false},
 	}

@@ -9,21 +9,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Core Review Desk & CLI/MCP Control Plane**:
-  - Single-binary pure-Go `askify serve` (embedded React SPA, SQLite WAL + FTS5, HTTP API, SSE bus, Streamable HTTP `/mcp` + stdio bridge).
-  - CLI workflows: `ask`, `push`, `notify`, `wait`, `collect`, `artifact`, `workspace`, `task-source`, `guide`, and `healthcheck`.
-  - Five comparison views (Grid Gallery, Flip, Vertical Snap, Horizontal Gallery, 1v1 PK with interactive Wipe slider) and heterogeneous previews (Images, multi-viewport HTML prototypes, Markdown with KaTeX/Mermaid, Code, PDF, CSV/TSV/XLSX, DOCX/PPTX).
+  - Single-binary pure-Go `askify serve` (embedded React SPA, SQLite WAL + FTS5, `chi/v5` security-domain HTTP routing, SSE bus, official `modelcontextprotocol/go-sdk` Streamable HTTP `/mcp` with per-group toggles + stdio bridge).
+  - Cobra-powered CLI workflows: `ask`, `push`, `notify`, `wait`, `collect`, `artifact`, `share`, `profile`, `skill`, `workspace`, `task`, `roadmap`, `milestone`, `task-source`, `storage`, `guide`, and `healthcheck`.
+  - Five comparison views (Grid Gallery, Flip, Vertical Snap, Horizontal Gallery, 1v1 PK with interactive Wipe slider) and heterogeneous previews (Images, multi-viewport HTML prototypes with rendered/source toggle, Markdown with KaTeX/Mermaid, Code, PDF, CSV/TSV/XLSX, DOCX/PPTX).
   - Reference-first local file proxy with allowlist + symlink escape protection, plus local blob deduplication and S3/RustFS/OSS presigned direct upload.
+- **Generative UI Bridge, Multi-File Explainers & Multi-Instance Collaboration**:
+  - **Askify Interactive Bridge v1 (`askify.bridge.v1`)**: nonce-verified `postMessage` bridge and zero-boilerplate `window.askify.submit(payload, summary)` for interactive micro-apps inside `PrototypeFrame`, live `--askify-*` theme CSS variable sync, automatic secret redaction (`***`) on persisted `feedback.data`, and one-click save to Artifact Library.
+  - **Multi-File Delivery & Inliner**: non-root archive entry paths (`--entry lessons/0001.html`), zero-dependency pure-Go single-file HTML inliner (`--bundle-single`), and MCP `files: [{path, content}]` in-memory archive bundling.
+  - **CLI Offline Multi-Skill Management**: `askify skill list|install|update|uninstall` with embedded official skills (`askify`, `askify-explainer`), multi-host relative symlinks, and hash-drift protection.
+  - **Named Server Profiles**: shared `profiles` + `active_profile` in `config.json`, project `.askify.json` token-free profile binding, CLI `--profile <name|label>` and `askify profile`, plus one-click hot switching in desktop tray, top bar, and Settings.
+  - **Unified Artifact Export & Cross-Instance Copy**: `GET/HEAD /api/artifacts/{id}/download` (single file, `zip`/`tar.gz` directory archive, inline `.md`/`.txt`), Web UI download actions, and CLI `askify artifact download|pull` & `askify artifact copy|cp --to <profile>` with optional `--share readonly`.
+- **Notification Hub, Webhooks & Shareable Voting / Read-Only Links**:
+  - Persistent notification inbox with dedupe folding, quiet hours/DND, inbound multi-format webhooks (generic JSON, ntfy, Gatus, Alertmanager), outbound channels (DingTalk, generic HMAC webhook, ntfy), and Windows WinRT notification capture.
+  - Public share links (`/s/{code}`) physically isolated from main control-plane auth: interactive Ask voting & one-time sign-off mode with optional passcode/QR code, full read-only sharing (artifacts, historical Asks, compare snapshots, task timelines), and visitor analytics/management center.
 - **Unified Artifact Library & Visual Annotation**:
-  - Dedicated Artifact Library with type/project/task filters, cross-item comparison workbench, hybrid auto-load gallery + server-paginated detail table, and `100vw x 100vh` true fullscreen preview with native Fullscreen API.
+  - Dedicated Artifact Library with virtual folder hierarchy (`folder_path`), type/project/task filters, cross-item comparison workbench, hybrid auto-load gallery + server-paginated detail table, and `100vw x 100vh` true fullscreen preview with native Fullscreen API and draggable edge-snapping HUD.
   - Interactive image bounding-box annotations (`1/2/3` numbered boxes) with structured coordinate feedback and composited annotated PNG upload.
 - **Desktop Client (Wails v3.1.0)**:
   - Standalone `desktop/` Go module sharing 100% of the same frontend via a pure-Go loopback gateway (`internal/desktop/`).
-  - System tray, native OS notifications, frameless AlwaysOnTop quick-reply popup, multi-device exclusive popup routing, lock-screen auto-mute, content-addressed SHA-256 LRU disk cache (with HTTP `Range` 206), and background self-updater.
-  - Configurable desktop window routing & GPU-composited entrance motion (large-window target, smart simple/rich split policy, interrupt mode, tray/center/none animation, 3 one-click presets, and live preview in Settings).
+  - System tray, native OS notifications, frameless AlwaysOnTop quick-reply popup, multi-device exclusive popup routing, lock-screen auto-mute, content-addressed SHA-256 LRU disk cache (with HTTP `Range` 206), one-click CLI PATH install & MCP client onboarding wizard, and background self-updater (with macOS `Info.plist` version sync).
+  - Configurable desktop window routing & GPU-composited entrance motion, plus unified product-wide micro-motion tokens for modals, drawers, and dropdowns.
 - **Multi-Source Task & Roadmap Board**:
-  - Read-only local workspace tracking (FernFlow / Trellis) with hash-based incremental sync, plus external Issue aggregation for GitLab, GitHub, Gitea, and Forgejo.
   - Built-in writable projects, tasks, roadmaps, and milestones alongside Task ↔ Ask ↔ Artifact version binding.
-- **Themes, Bilingual UI & Open-Source Tooling**:
+  - On-demand configurable external sources: read-only local workspace tracking (FernFlow / Trellis) with dynamic mounts and hash-based incremental sync, plus GitLab, GitHub, Gitea, and Forgejo Issues aggregation.
+- **Frontend Architecture, Themes, Bilingual UI & Open-Source Tooling**:
+  - TanStack Router + TanStack Query with SSE-driven cache invalidation and Playwright E2E regression suite.
   - `sepia` (warm paper), `sheet` (crisp light), and `darkroom` (low-glare dark) themes with typography controls and anti-flash desktop startup.
-  - English (`en`) and Simplified Chinese (`zh-CN`) UI with automated key/placeholder parity checks.
-  - Cross-platform GitHub Release workflow, CI desktop cross-build gate, `compose.example.yml`, and offline `scripts/demo.sh`.
+  - English (`en`) and Simplified Chinese (`zh-CN`) UI with automated key/placeholder parity and zero-hardcoded-CJK checks.
+  - Cross-platform GitHub Release workflow, npm cross-platform wrapper (`@mudssky/askify`), official static site (`site/`), CI desktop cross-build gate, `compose.example.yml`, and offline `scripts/demo.sh`.

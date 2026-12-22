@@ -25,7 +25,7 @@ func TestInboundWebhookAuthAndMultiFormatAdapters(t *testing.T) {
 	srv := New(Options{
 		Store:     store,
 		Token:     mainToken,
-		PublicURL: "http://askify.internal",
+		PublicURL: "http://askify.example.com",
 	})
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
@@ -74,7 +74,7 @@ func TestInboundWebhookAuthAndMultiFormatAdapters(t *testing.T) {
 		"title": "磁盘告警",
 		"body": "/data 使用率 88%",
 		"level": "warn",
-		"dedupe_key": "disk:ser8"
+		"dedupe_key": "disk:node-1"
 	}`))
 	if err != nil {
 		t.Fatalf("generic json webhook: %v", err)
@@ -89,7 +89,7 @@ func TestInboundWebhookAuthAndMultiFormatAdapters(t *testing.T) {
 	ntfyReq.Header.Set("Authorization", "Bearer "+created.Secret)
 	ntfyReq.Header.Set("Title", "夜间备份")
 	ntfyReq.Header.Set("Priority", "5")
-	ntfyReq.Header.Set("Click", "http://askify.internal")
+	ntfyReq.Header.Set("Click", "http://askify.example.com")
 	ntfyResp, err := http.DefaultClient.Do(ntfyReq)
 	if err != nil {
 		t.Fatalf("ntfy inbound webhook: %v", err)
@@ -101,7 +101,7 @@ func TestInboundWebhookAuthAndMultiFormatAdapters(t *testing.T) {
 
 	// 5. Gatus 载荷自动识别
 	gatusResp, err := http.Post(ts.URL+"/api/webhooks/notify/"+created.Secret, "application/json", bytes.NewBufferString(`{
-		"endpoint": {"name": "askify", "group": "core", "url": "http://askify.internal/api/health"},
+		"endpoint": {"name": "askify", "group": "core", "url": "http://askify.example.com/api/health"},
 		"alert": {"description": "health check failed"},
 		"result": {"success": false, "status": 503, "errors": ["status != 200"]},
 		"resolved": false
@@ -176,7 +176,7 @@ func TestSmartSingleExternalOnlyRoutingAndQuietHoursDigest(t *testing.T) {
 
 	srv := New(Options{
 		Store:     store,
-		PublicURL: "http://askify.internal",
+		PublicURL: "http://askify.example.com",
 		Notifications: core.NotificationHubConfig{
 			DeliveryPolicy: core.DeliverySmartSingle,
 			Outbound: []core.OutboundChannelConfig{

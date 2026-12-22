@@ -182,7 +182,7 @@ Authorization = "Bearer old"
 [mcp_servers.github]
 url = "https://api.githubcopilot.com/mcp/"
 `)
-	merged := mergeCodexMCPServerConfig(existing, "http://askify.internal", "tok-abc")
+	merged := mergeCodexMCPServerConfig(existing, "http://askify.example.com", "tok-abc")
 	text := string(merged)
 	if !hasAskifyCodexMCPServer(merged) {
 		t.Fatalf("expected askify codex section detected: %s", text)
@@ -193,7 +193,7 @@ url = "https://api.githubcopilot.com/mcp/"
 	if strings.Contains(text, "old.example") || strings.Contains(text, "Bearer old") {
 		t.Fatalf("expected stale askify block replaced cleanly: %s", text)
 	}
-	if !strings.Contains(text, `url = "http://askify.internal/mcp"`) || !strings.Contains(text, `Authorization = "Bearer tok-abc"`) {
+	if !strings.Contains(text, `url = "http://askify.example.com/mcp"`) || !strings.Contains(text, `Authorization = "Bearer tok-abc"`) {
 		t.Fatalf("expected new askify url & auth header: %s", text)
 	}
 
@@ -202,7 +202,7 @@ url = "https://api.githubcopilot.com/mcp/"
 	t.Setenv("CODEX_HOME", "")
 	ctrl := &Controller{
 		mode:      core.DesktopModeRemote,
-		targetURL: "http://askify.internal",
+		targetURL: "http://askify.example.com",
 		token:     "tok-abc",
 	}
 	res, err := ctrl.WriteMCPClientConfig(context.Background(), "codex", "http")

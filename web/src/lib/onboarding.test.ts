@@ -43,14 +43,14 @@ describe('onboarding MCP config helpers', () => {
   it('builds stdio snippets for Claude Desktop and stdio bridge', () => {
     const desktopCfg = JSON.parse(
       buildMCPConfigSnippet('claude_desktop', {
-        serverUrl: 'https://askify.internal',
+        serverUrl: 'https://askify.example.com',
         authRequired: true,
         cliCommand: '/home/u/.local/bin/askify',
       }),
     )
     expect(desktopCfg.mcpServers.askify).toEqual({
       command: '/home/u/.local/bin/askify',
-      args: ['mcp', '--server', 'https://askify.internal'],
+      args: ['mcp', '--server', 'https://askify.example.com'],
       env: { ASKIFY_TOKEN: '<YOUR_ASKIFY_TOKEN>' },
     })
   })
@@ -74,20 +74,20 @@ describe('onboarding MCP config helpers', () => {
 
     expect(
       buildMCPConfigSnippet('codex', {
-        serverUrl: 'http://askify.internal/',
+        serverUrl: 'http://askify.example.com/',
         authRequired: true,
       }),
     ).toBe(
-      '[mcp_servers.askify]\nurl = "http://askify.internal/mcp"\nhttp_headers = { Authorization = "Bearer <YOUR_ASKIFY_TOKEN>" }',
+      '[mcp_servers.askify]\nurl = "http://askify.example.com/mcp"\nhttp_headers = { Authorization = "Bearer <YOUR_ASKIFY_TOKEN>" }',
     )
 
     expect(
       buildCodexCLIAddCommand({
-        serverUrl: 'http://askify.internal',
+        serverUrl: 'http://askify.example.com',
         authRequired: true,
       }),
     ).toBe(
-      'codex mcp add askify --url "http://askify.internal/mcp" --bearer-token-env-var ASKIFY_TOKEN',
+      'codex mcp add askify --url "http://askify.example.com/mcp" --bearer-token-env-var ASKIFY_TOKEN',
     )
   })
 })
