@@ -24,8 +24,17 @@
 - **前置依赖**：建议在 `v0.3` 的 `askify` Roadmap 视图与统一 Artifact 中心稳定后启动，避免 API 契约频繁变动。
 - **边界原则**：插件仅做薄 UI 壳 + Orca 动作桥接，不在插件内复制多源抓取逻辑，保持 `askify` 为单一聚合数据源。
 
-## 4. 验收标准（待正式开工前确认）
+## 4. 验收标准
 
-- [ ] 通过 `orca plugin check` 与 `orca plugin test` 校验，具备最小权限清单。
-- [ ] 可在 Orca 侧边栏查看 `askify` 多源任务与路线图，并支持基础状态/来源筛选。
-- [ ] 支持选中任务一键派发到 Orca worktree / 终端 Agent，并自动附带任务上下文。
+- [x] 通过 `orca plugin validate`、`orca plugin check` 与 `orca plugin test` 校验，具备最小权限清单（`storage:own`、`settings:own`、`workspace:read`、`agent:launch`、`notifications:show`）。
+- [x] 可在 Orca 侧边栏查看 `askify` 待办 Ask、多源任务与路线图进度，并支持三层任务来源控制（继承 Askify 已启用源 + Orca 插件设置默认来源/工作区白名单/实例档案 + 侧边栏即时切换来源/工作区/状态）。
+- [x] 支持选中任务一键派发到 Orca 当前聚焦 worktree 的 Agent 终端，并自动注入任务 ID、标题、优先级、里程碑、外部 Issue 链接与 `--task`/`--issue` 绑定上下文。
+
+## 5. Delivery & Evidence
+- 源码路径：`integrations/orca-plugin/`（零构建 `worker-panel` 架构：`orca-plugin.json`、`src/protocol.ts`、`src/askifyClient.ts`、`src/worker.ts`、`src/panel.tsx`、`src/panel.check.ts`、`src/askifyClient.test.ts`、`src/worker.test.ts`、`src/panel.test.tsx`、`README.md`）。
+- 验证记录（本机 Orca `1.4.296` + `macmini` Orca Desktop `1.4.315`）：
+  - `orca plugin validate integrations/orca-plugin`：`ok`
+  - `orca plugin check integrations/orca-plugin`（`macmini`）：`populated`（16 elements）与 `empty`（8 elements）双场景零报错渲染；
+  - `orca plugin test integrations/orca-plugin`（`macmini`）：3 test files / 9 tests PASS（0 fail）；
+  - `node --test integrations/orca-plugin/src/askifyClient.test.ts`（`ser8`）：4/4 PASS。
+- 规范：独立插件目录、零重复平台 Token、零侵入 Askify 核心二进制与 Web 前端。

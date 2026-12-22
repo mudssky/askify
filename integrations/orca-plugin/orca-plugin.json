@@ -1,0 +1,95 @@
+{
+  "manifestVersion": 2,
+  "id": "askify-panel",
+  "name": "Askify Tasks & Roadmap",
+  "version": "0.1.0",
+  "description": "View Askify pending Asks, multi-source tasks (Built-in / FernFlow / GitLab / GitHub / Gitea), and roadmap progress in Orca's sidebar with one-click agent dispatch.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "askify-panel",
+        "title": "Askify",
+        "icon": "layers",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "settings": [
+      {
+        "key": "profile",
+        "title": "Askify Profile",
+        "description": "Named profile key or label from ~/.config/askify/config.json (leave empty to follow active_profile / default server).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "serverUrl",
+        "title": "Server URL Override",
+        "description": "Optional Askify server URL override (e.g. http://127.0.0.1:4173). Leave empty to read from Askify config.json.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "sourceFilter",
+        "title": "Default Task Source",
+        "description": "Restrict which Askify task sources appear in Orca (all / builtin / local / external / gitlab / github / gitea / forgejo).",
+        "type": "string",
+        "default": "all",
+        "enum": [
+          "all",
+          "builtin",
+          "local",
+          "external",
+          "fernflow",
+          "trellis",
+          "gitlab",
+          "github",
+          "gitea",
+          "forgejo"
+        ]
+      },
+      {
+        "key": "workspaceAllowlist",
+        "title": "Allowed Workspace IDs",
+        "description": "Optional comma-separated Askify workspace IDs (e.g. agents/askify,src-workorders). Empty means all enabled workspaces matching Default Task Source.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "defaultAgent",
+        "title": "Dispatch Agent",
+        "description": "Default coding agent CLI to start when dispatching a task into Orca's focused workspace.",
+        "type": "string",
+        "default": "claude",
+        "enum": [
+          "claude",
+          "codex",
+          "opencode"
+        ]
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}
