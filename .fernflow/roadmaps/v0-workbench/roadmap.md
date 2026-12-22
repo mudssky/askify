@@ -50,10 +50,11 @@
 
 ## v0-5-frontend-arch-and-e2e
 
-v0.4 公开首发稳定后的工程底座进阶（对照 `/project-standards` 沉淀，不阻塞首发，同时为 v1.0 用户模式多层级路由铺路）：
+v0.4 公开首发稳定后的全栈工程底座进阶（对照 `/project-standards` 沉淀，不阻塞首发，同时为 v1.0 用户模式铺路）：
 
 - **前端路由与数据层升级 + 产物路径层级（`12-22-frontend-router-query-and-artifact-paths`）**：渐进引入 **TanStack Router**（类型安全嵌套路径与筛选搜索参数，向后兼容历史 `?tab=...` 深链）与 **TanStack Query**（对接 SSE 事件精准失效、收敛手写 fetch/syncTick 样板），同步落地产物虚拟目录路径层级（`folder_path`）与投票明细/任务决策树独立子页；
-- **Playwright 核心流程 E2E 回归与截图统一（`12-22-playwright-e2e-regression-suite`）**：建立真实浏览器 E2E 回归护栏（全屏居中 HUD、公开分享页 `/s/{code}` 隔离与投票、画框批注等），替代手写 CDP 截图脚本，并顺手评估迁移 Go 官方 MCP SDK 与终端二维码（`qrterminal/v3`）。
+- **Go 底座升级：Cobra CLI、chi/v5 安全分域与官方 MCP SDK（`12-22-go-stack-cobra-chi-and-mcp-sdk`）**：将 20+ CLI 子命令迁至 `cobra`（消除手工 `reorderFlagArgs` 并自动支持 shell 补全与遥测埋点）、用 `chi/v5` 在路由树层面物理隔离公开分享域/Webhook 域/主 Token 域、`/mcp` 迁至官方 `modelcontextprotocol/go-sdk`（同时保持零 CGO 与标准 `net/http` 风格，不引入 Gin/GORM）；
+- **Playwright 核心流程 E2E 回归与截图统一（`12-22-playwright-e2e-regression-suite`）**：建立真实浏览器 E2E 回归护栏（全屏居中 HUD、公开分享页 `/s/{code}` 隔离与投票、画框批注等），并替代手写 CDP 截图脚本。
 
 ## v1-0-team-collab
 

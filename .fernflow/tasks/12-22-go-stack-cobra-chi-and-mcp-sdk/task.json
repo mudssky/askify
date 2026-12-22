@@ -1,0 +1,38 @@
+{
+  "id": "go-stack-cobra-chi-and-mcp-sdk",
+  "name": "go-stack-cobra-chi-and-mcp-sdk",
+  "title": "Go 底座升级：Cobra CLI、chi/v5 安全分域路由与官方 MCP SDK",
+  "description": "对照 /project-standards 将 cmd/askify 迁至 Cobra（消除手工 flag 重排并提供补全）、internal/server 用 chi/v5 物理分域挂载鉴权中间件、/mcp 迁至官方 modelcontextprotocol/go-sdk，保持零 CGO 与标准 net/http 兼容",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "go.mod",
+    "cmd/askify/main.go",
+    "internal/server/server.go",
+    "internal/server/auth.go",
+    "internal/server/mcp.go"
+  ],
+  "notes": "对照 /project-standards/references/go-libraries.md 精准引入高收益标准库，不引入 Gin/GORM 等重型框架",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-5-frontend-arch-and-e2e"
+    }
+  }
+}

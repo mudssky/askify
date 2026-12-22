@@ -74,13 +74,14 @@
     },
     {
       "id": "v0-5-frontend-arch-and-e2e",
-      "title": "v0.5 前端路由/数据层升级、产物路径层级与 Playwright E2E（工程进阶）",
+      "title": "v0.5 全栈架构底座升级、产物路径层级与 Playwright E2E（工程进阶）",
       "target_version": "v0.5.0",
-      "acceptance": "完成 TanStack Router + TanStack Query 渐进迁移、产物库虚拟目录路径层级与独立详情子路由，并建立 Playwright 核心交互 E2E 回归护栏",
+      "acceptance": "完成前端 TanStack Router + TanStack Query + 产物目录路径层级升级、Go 侧 Cobra + chi/v5 + 官方 MCP SDK 底座对齐，以及 Playwright 核心交互 E2E 回归护栏",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
         "12-22-frontend-router-query-and-artifact-paths",
+        "12-22-go-stack-cobra-chi-and-mcp-sdk",
         "12-22-playwright-e2e-regression-suite"
       ]
     },
