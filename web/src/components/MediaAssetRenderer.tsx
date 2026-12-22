@@ -6,11 +6,12 @@ import {
   FileText,
   Film,
   Maximize2,
+  Minimize2,
   Music,
   Pencil,
   X,
 } from 'lucide-react'
-import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as i18nT } from '../i18n'
 import { fetchAssetText, resolveMediaAssetUrl } from '../lib/api'
@@ -95,20 +96,57 @@ export function MediaAssetRenderer({
   const [textError, setTextError] = useState<string | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  const fullscreenContainerRef = useRef<HTMLDivElement | null>(null)
+
+  const closeFullscreen = useCallback(() => {
+    if (
+      document.fullscreenElement &&
+      document.fullscreenElement === fullscreenContainerRef.current
+    ) {
+      void document.exitFullscreen().catch(() => {})
+    }
+    setFullscreenOpen(false)
+  }, [])
+
+  const toggleNativeFullscreen = useCallback(() => {
+    const el = fullscreenContainerRef.current
+    if (!el) {
+      return
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+    } else if (typeof el.requestFullscreen === 'function') {
+      void el.requestFullscreen().catch(() => {})
+    }
+  }, [])
 
   useEffect(() => {
     if (!fullscreenOpen) {
+      setNativeFullscreen(false)
       return
     }
+    const onFsChange = () => {
+      setNativeFullscreen(
+        Boolean(
+          document.fullscreenElement &&
+            document.fullscreenElement === fullscreenContainerRef.current,
+        ),
+      )
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.fullscreenElement) {
         e.preventDefault()
-        setFullscreenOpen(false)
+        closeFullscreen()
       }
     }
+    document.addEventListener('fullscreenchange', onFsChange)
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [fullscreenOpen])
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [fullscreenOpen, closeFullscreen])
 
   const needsTextFetch = (kind === 'markdown' || kind === 'code') && asset.ref_type !== 'inline'
 
@@ -244,72 +282,97 @@ export function MediaAssetRenderer({
     if (!fullscreenOpen) {
       return null
     }
+    const supportsNativeFs =
+      typeof document !== 'undefined' &&
+      typeof document.documentElement?.requestFullscreen === 'function'
     return (
       <div
+        ref={fullscreenContainerRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
-        style={{ background: 'rgba(0, 0, 0, 0.56)' }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) {
-            setFullscreenOpen(false)
-          }
-        }}
+        className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden"
+        style={{ background: 'var(--askify-surface)' }}
       >
+        {/* 方案 A：右上角半透明悬浮小胶囊（零顶栏占高，悬停变实心，不抢画面） */}
         <div
-          className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+          className="fixed right-3 top-3 z-[60] inline-flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full border px-2 py-1 text-xs shadow-lg backdrop-blur-md opacity-40 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100"
+          style={{
+            borderColor: 'var(--askify-border)',
+            background: 'color-mix(in srgb, var(--askify-surface) 88%, transparent)',
+            color: 'var(--askify-text)',
+          }}
         >
-          <div
-            className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+          <span
+            className="hidden max-w-[180px] truncate px-1.5 text-[0.74rem] font-medium sm:inline"
+            style={{ color: 'var(--askify-muted)' }}
+            title={label}
           >
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-semibold" style={{ color: 'var(--askify-text)' }}>
-                {label}
-              </span>
-              <span
-                className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
-                style={{
-                  borderColor: 'var(--askify-border)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-muted)',
-                }}
-              >
-                {mediaKindBadgeLabel(kind)}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              {url && (
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:underline"
-                  style={{ color: 'var(--askify-accent)' }}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  {t('prototype.openNewTab')}
-                </a>
+            {label}
+          </span>
+          {supportsNativeFs && (
+            <button
+              type="button"
+              onClick={toggleNativeFullscreen}
+              title={
+                nativeFullscreen
+                  ? t('media.exitNativeFullscreen')
+                  : t('media.enterNativeFullscreen')
+              }
+              aria-label={
+                nativeFullscreen
+                  ? t('media.exitNativeFullscreen')
+                  : t('media.enterNativeFullscreen')
+              }
+              className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] transition-colors hover:opacity-85"
+              style={{
+                background: nativeFullscreen ? 'var(--askify-accent-soft)' : 'transparent',
+                color: nativeFullscreen ? 'var(--askify-accent)' : 'var(--askify-text)',
+              }}
+            >
+              {nativeFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
               )}
-              <button
-                type="button"
-                onClick={() => setFullscreenOpen(false)}
-                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
-              >
-                <X className="h-3.5 w-3.5" />
-                {t('media.closeEsc')}
-              </button>
-            </div>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{body}</div>
+              <span className="hidden md:inline">
+                {nativeFullscreen
+                  ? t('media.exitNativeFullscreen')
+                  : t('media.enterNativeFullscreen')}
+              </span>
+            </button>
+          )}
+          {url && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t('prototype.openNewTab')}
+              className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] transition-colors hover:opacity-85"
+              style={{ color: 'var(--askify-accent)' }}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t('media.newTab')}</span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={closeFullscreen}
+            title={t('media.exitFullscreenEsc')}
+            aria-label={t('media.exitFullscreenEsc')}
+            className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
+            style={{
+              borderColor: 'var(--askify-control)',
+              background: 'var(--askify-raised)',
+              color: 'var(--askify-text)',
+            }}
+          >
+            <X className="h-3.5 w-3.5" />
+            <span>{t('media.exitFullscreenEsc')}</span>
+          </button>
         </div>
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{body}</div>
       </div>
     )
   }
@@ -416,7 +479,7 @@ export function MediaAssetRenderer({
             candidate={syntheticCand}
             canvasTone={canvasTone}
             compact={false}
-            showViewportBar={true}
+            showViewportBar={false}
           />,
         )}
       </>

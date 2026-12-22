@@ -463,9 +463,12 @@
   },
   "media": {
     "zoomPreview": "放大预览",
-    "fullscreenPreview": "大屏预览",
+    "fullscreenPreview": "全屏预览",
     "newTab": "新标签",
     "closeEsc": "关闭 (Esc)",
+    "exitFullscreenEsc": "退出全屏 (Esc)",
+    "enterNativeFullscreen": "系统全屏",
+    "exitNativeFullscreen": "退出系统全屏",
     "clickToZoom": "点击放大预览",
     "imageUnavailable": "图片地址不可用",
     "loadingMarkdown": "正在加载 Markdown 内容…",
