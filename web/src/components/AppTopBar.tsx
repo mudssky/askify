@@ -9,7 +9,6 @@ import {
   Languages,
   ListFilter,
   MoreHorizontal,
-  PanelLeft,
   PictureInPicture2,
   RefreshCw,
   RotateCw,
@@ -25,8 +24,10 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesktopMainWindowAction } from '../lib/api'
+import { formatCompactCount } from '../lib/formatCount'
 import type { AppLocale, DesktopStatus, NavRailState, RoutingMode } from '../lib/types'
 import { AskifyMark } from './AskifyMark'
+import { SidebarStateIcon } from './SidebarStateIcon'
 
 export interface BreadcrumbSegment {
   label: string
@@ -73,8 +74,9 @@ interface AppTopBarProps {
   onChangeLocale: (next: AppLocale) => void
 }
 
-function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
+export function isInteractiveTarget(target: EventTarget | null): boolean {
+  // 必须判断 Element（而非 HTMLElement），否则点击按钮内的 <svg>/<path>/<rect>（SVGElement）会被误判成标题栏空白并触发窗口拖拽。
+  if (!(target instanceof Element)) {
     return false
   }
   return Boolean(target.closest('button, a, input, select, textarea, [data-no-drag="true"]'))
@@ -174,6 +176,9 @@ export function AppTopBar({
     color: 'var(--askify-muted)',
   }
 
+  const navStateLabel = t(`settingsView.theme.nav.${navState}`)
+  const pendingFormatted = formatCompactCount(pendingCount)
+
   return (
     <header
       onMouseDown={handleHeaderMouseDown}
@@ -183,30 +188,22 @@ export function AppTopBar({
       }`}
       style={{ background: 'var(--askify-ground)' }}
     >
-      {/* 左侧集群：Brand + 侧栏切换 + 通用历史后退/前进 + 刷新 + 队列 */}
+      {/* 左侧集群：Brand（2A 固定仅留徽标零位移）+ 侧栏三态切换 + 通用历史后退/前进 + 刷新 + 队列 */}
       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-        <div className="mr-0.5 flex items-center gap-1.5 pr-0.5">
+        <div className="mr-0.5 flex items-center pr-0.5">
           <AskifyMark className="h-6 w-6 shrink-0" />
-          {navState === 'expanded' && !isMacFrameless && (
-            <span
-              className="hidden text-[0.88rem] font-semibold tracking-tight md:inline"
-              style={{ color: 'var(--askify-text)' }}
-            >
-              askify
-            </span>
-          )}
         </div>
 
         <button
           type="button"
           onClick={onCycleNavState}
-          title={t('topBar.toggleNavTitle')}
+          title={`${t('topBar.sidebar')}：${navStateLabel} · ${t('topBar.toggleNavTitle')} (Ctrl/Cmd+B)`}
           aria-label={t('topBar.toggleNavAria')}
-          className="inline-flex h-[26px] items-center gap-1 rounded-md border px-1.5 text-xs transition-colors hover:opacity-90"
+          data-nav-state={navState}
+          className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md border transition-colors hover:opacity-90"
           style={iconBtnStyle}
         >
-          <PanelLeft className="h-3.5 w-3.5" />
-          {navState === 'hidden' && <span className="hidden sm:inline">{t('topBar.sidebar')}</span>}
+          <SidebarStateIcon state={navState} />
         </button>
 
         {/* 通用后退 / 前进导航组 */}
@@ -271,12 +268,13 @@ export function AppTopBar({
             <span className="hidden sm:inline">{t('topBar.queue')}</span>
             <span
               className="font-mono-tabular rounded-full px-1.5 py-0 text-[0.74rem]"
+              title={pendingFormatted.full}
               style={{
                 background: pendingCount > 0 ? 'var(--askify-accent)' : 'var(--askify-raised)',
                 color: pendingCount > 0 ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
               }}
             >
-              {pendingCount}
+              {pendingFormatted.display}
             </span>
           </button>
         )}

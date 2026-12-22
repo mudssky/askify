@@ -177,6 +177,24 @@
   margin-bottom: 0;
 }
 
+/* 顶栏侧栏三态微缩骨架图标（方案 1C）平滑过渡；减弱动效模式下自动关闭 */
+.askify-sidebar-morph .askify-sidebar-morph-part {
+  transition:
+    width 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    x 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 130ms ease;
+}
+
+html[data-motion="reduced"] .askify-sidebar-morph .askify-sidebar-morph-part {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .askify-sidebar-morph .askify-sidebar-morph-part {
+    transition: none;
+  }
+}
+
 .askify-markdown h1,
 .askify-markdown h2,
 .askify-markdown h3,

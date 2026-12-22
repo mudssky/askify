@@ -935,9 +935,9 @@ export function AskCard({
               borderColor: 'var(--askify-border)',
             }}
           >
-            {/* 顶栏元信息（单行防折行：左侧紧凑元信息截断 + 右侧固定连问计数与弹窗按钮） */}
-            <div className="mb-2.5 flex flex-nowrap items-center justify-between gap-2 text-xs">
-              <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            {/* 顶栏元信息（左侧元信息窄屏优雅折行不挤扁，右侧固定连问计数与弹窗按钮） */}
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span
                   className="font-mono-tabular shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-medium"
                   style={{
@@ -949,7 +949,7 @@ export function AskCard({
                 </span>
                 {item.project && (
                   <span
-                    className="font-mono-tabular max-w-[110px] truncate rounded px-1.5 py-0.5"
+                    className="font-mono-tabular max-w-[120px] shrink-0 truncate rounded px-1.5 py-0.5"
                     style={{ background: 'var(--askify-raised)', color: 'var(--askify-muted)' }}
                     title={item.project}
                   >
