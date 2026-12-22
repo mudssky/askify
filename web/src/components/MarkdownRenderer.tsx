@@ -18,6 +18,7 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { ModalShell } from './ui'
 import 'katex/dist/katex.min.css'
 import { t as i18nT } from '../i18n'
 import { copyToClipboard } from '../lib/clipboard'
@@ -137,10 +138,13 @@ function MermaidLightbox({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col"
-      style={{ background: 'rgba(10, 12, 16, 0.72)' }}
-      onClick={onClose}
+    <ModalShell
+      open
+      onClose={onClose}
+      ariaLabel={t('markdown.mermaidTitle')}
+      backdropClassName="flex flex-col"
+      backdropStyle={{ background: 'rgba(10, 12, 16, 0.72)' }}
+      panelClassName="flex h-full w-full flex-col"
     >
       <div
         className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
@@ -149,7 +153,6 @@ function MermaidLightbox({
           borderColor: 'var(--askify-border)',
           color: 'var(--askify-text)',
         }}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5">
           <span
@@ -225,7 +228,6 @@ function MermaidLightbox({
           background: 'var(--askify-canvas-well)',
           cursor: dragging ? 'grabbing' : 'grab',
         }}
-        onClick={(e) => e.stopPropagation()}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -244,7 +246,7 @@ function MermaidLightbox({
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       </div>
-    </div>
+    </ModalShell>
   )
 }
 

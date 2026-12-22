@@ -58,7 +58,6 @@ function sourcePillColors(sourceKind?: string): { bg: string; fg: string } {
       return { bg: 'var(--askify-positive-bg)', fg: 'var(--askify-positive)' }
     case 'github':
       return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
-    case 'fernflow':
     default:
       return { bg: 'var(--askify-accent-soft)', fg: 'var(--askify-accent)' }
   }
@@ -189,7 +188,7 @@ export function RoadmapView({
     }
     if (selectedRef) {
       const rm = filteredRoadmaps.find((r) => getRoadmapUniqueKey(r) === selectedRef.rmKey)
-      if (rm && rm.milestones.some((m) => m.id === selectedRef.msId)) {
+      if (rm?.milestones.some((m) => m.id === selectedRef.msId)) {
         return
       }
     }
