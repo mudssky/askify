@@ -129,6 +129,30 @@ func (g *gatewayServer) handleWindowsNotifyOpenSettings(w http.ResponseWriter, r
 	}{OK: true})
 }
 
+func (g *gatewayServer) handleWindowsNotifyActivate(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		AppID   string `json:"app_id,omitempty"`
+		AppName string `json:"app_name,omitempty"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&payload)
+	}
+	if strings.TrimSpace(payload.AppID) == "" && strings.TrimSpace(payload.AppName) == "" {
+		writeDesktopJSON(w, http.StatusBadRequest, winNotifyErrResp{Error: "missing app_id or app_name"})
+		return
+	}
+	if err := g.ctrl.ActivateWindowsNotifyApp(payload.AppID, payload.AppName); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, winNotifyErrResp{Error: err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, struct {
+		OK bool `json:"ok"`
+	}{OK: true})
+}
+
 func (g *gatewayServer) handleWindowsNotifyTest(w http.ResponseWriter, r *http.Request) {
 	if !g.verifyDesktopMutation(w, r) {
 		return

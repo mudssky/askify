@@ -2271,7 +2271,9 @@
     "zoomInTitle": "Zoom in (+)",
     "actualSizeTitle": "1:1 actual pixels (1)",
     "rotateCwTitle": "Rotate 90° clockwise (R)",
-    "closeLightboxTitle": "Close preview (Esc)"
+    "closeLightboxTitle": "Close preview (Esc)",
+    "switchSourceAppBtn": "Open {{app}}",
+    "clickToOpenSourceHint": "Click to bring {{app}} to the foreground"
   },
   "taskLinks": {
     "sectionTitle": "Linked Asks & Artifacts",
@@ -2493,7 +2495,7 @@
   "winNotifyBridge": {
     "title": "Windows Notification Takeover",
     "desc": "Capture selected Windows app toasts via the official WinRT UserNotificationListener API and render them through Askify's floating popup with spam & privacy filters (turning off restores native Windows behavior instantly).",
-    "privacyGuardrail": "Privacy guardrail: Captured notifications from other apps stay strictly local on this device by default and are never uploaded to the central server. 2FA/OTP codes are automatically redacted and blocked from forwarding.",
+    "privacyGuardrail": "Privacy guardrail: Non-sensitive taken-over notifications sync to Askify's Notice Center & History by default (you can uncheck below for local-only mode). 2FA/OTP codes and custom sensitive keywords are always redacted and strictly blocked from leaving this device.",
     "dndActiveTitle": "Local Do Not Disturb is currently ON",
     "dndActiveDesc": "While DND is active, real captured Windows notifications are silenced without popups (simulation buttons still preview popups).",
     "dndActiveUntilDesc": "DND active until {{until}} — real captured notifications are silenced without popups (simulation still previews popups).",
@@ -2555,7 +2557,7 @@
     "simNormalBody": "Windows notification takeover test message",
     "simOtpTitle": "Security verification code 849201",
     "simOtpBody": "Your one-time verification code is 849201, valid for 5 minutes",
-    "simTakenOverToast": "Simulated notification taken over locally",
+    "simTakenOverToast": "Simulated notification taken over (popup shown & synced to notice history)",
     "simRedactedToast": "Sensitive OTP redacted locally and blocked from forwarding",
     "simSkippedToast": "Notification skipped by current rules ({{reason}})",
     "saveRulesBtn": "Save Rules",
@@ -2566,7 +2568,8 @@
     "recentTitle": "Local capture log (in-memory only · redacted)",
     "statsSummary": "Taken over {{taken}} · Redacted {{redacted}} · Synced {{forwarded}}",
     "tagRedacted": "Redacted",
-    "tagForwarded": "Synced to Hub"
+    "tagForwarded": "Synced to Hub",
+    "syncToNoticeCenterLabel": "Record non-sensitive taken-over notifications in Askify Notice Center & History"
   },
   "share": {
     "shareBtn": "Share",

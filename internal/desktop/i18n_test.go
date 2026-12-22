@@ -156,6 +156,10 @@ func TestDetectSystemLocale(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			origDetect := detectOSLocaleFn
+			detectOSLocaleFn = func() string { return "" }
+			t.Cleanup(func() { detectOSLocaleFn = origDetect })
+
 			t.Setenv("ASKIFY_LANG", tc.askifyLang)
 			t.Setenv("LC_ALL", tc.lcAll)
 			t.Setenv("LC_MESSAGES", tc.lcMessages)
@@ -166,6 +170,21 @@ func TestDetectSystemLocale(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("os_locale_fallback_when_env_empty", func(t *testing.T) {
+		origDetect := detectOSLocaleFn
+		detectOSLocaleFn = func() string { return "zh-CN" }
+		t.Cleanup(func() { detectOSLocaleFn = origDetect })
+
+		t.Setenv("ASKIFY_LANG", "")
+		t.Setenv("LC_ALL", "")
+		t.Setenv("LC_MESSAGES", "")
+		t.Setenv("LANG", "")
+
+		if got := DetectSystemLocale(); got != LocaleZHCN {
+			t.Fatalf("DetectSystemLocale() = %q, want %q", got, LocaleZHCN)
+		}
+	})
 }
 
 func TestTrayTextFormattingAndFallback(t *testing.T) {

@@ -112,6 +112,7 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 		},
 	}
 	win := mc.app.Window.NewWithOptions(opts)
+	applyNativeWindowIcon(win)
 
 	mc.ctrl.SetFramelessMain(true)
 	mc.attachClosingHook(win)

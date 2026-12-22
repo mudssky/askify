@@ -2,6 +2,7 @@ import './i18n'
 import './popup.css'
 import { i18n, normalizeLocale, setAppLocale, t } from './i18n'
 import {
+  activateWindowsNotifyApp,
   dismissDesktopPopup,
   fetchDesktopPopupEvent,
   fetchItem,
@@ -1007,6 +1008,52 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
         )
       }
 
+      const sourceAppId = (state.event?.source_app_id ?? '').trim()
+      const sourceAppName = (state.event?.source_app_name ?? '').trim()
+      const hasSourceApp = Boolean(noticeMode && (sourceAppId || sourceAppName))
+
+      const openNoticeExternalUrl = (targetUrl: string) => {
+        void fetch('/_desktop/api/open-url', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: targetUrl }),
+        })
+          .then((resp) => {
+            if (!resp.ok) {
+              window.open(targetUrl, '_blank', 'noopener,noreferrer')
+            }
+          })
+          .catch(() => {
+            window.open(targetUrl, '_blank', 'noopener,noreferrer')
+          })
+        handleDismiss()
+      }
+
+      const activateSourceApp = () => {
+        void activateWindowsNotifyApp(sourceAppId, sourceAppName)
+          .catch(() => undefined)
+          .finally(() => {
+            handleDismiss()
+          })
+      }
+
+      if (noticeMode && !measuring && (safeExternalUrl || hasSourceApp)) {
+        content.style.cursor = 'pointer'
+        content.title = safeExternalUrl
+          ? t('nativePopup.openLinkBtn')
+          : t('nativePopup.clickToOpenSourceHint', {
+              app: sourceAppName || sourceAppId,
+            })
+        content.addEventListener('click', () => {
+          if (safeExternalUrl) {
+            openNoticeExternalUrl(safeExternalUrl)
+          } else {
+            activateSourceApp()
+          }
+        })
+      }
+
       // 异构富媒体轻量预览条（聚焦选项缩略图或对比/混合附件提示，点主窗展开保草稿）
       if (askMode && q && state.item) {
         const focusedOpt = options[state.focusedOptIndex] ?? options[0]
@@ -1356,24 +1403,21 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           linkBtn.type = 'button'
           linkBtn.appendChild(createIcon('externalLink', 12))
           linkBtn.appendChild(el('span', undefined, t('nativePopup.openLinkBtn')))
-          linkBtn.addEventListener('click', () => {
-            void fetch('/_desktop/api/open-url', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ url: safeExternalUrl }),
-            })
-              .then((resp) => {
-                if (!resp.ok) {
-                  window.open(safeExternalUrl, '_blank', 'noopener,noreferrer')
-                }
-              })
-              .catch(() => {
-                window.open(safeExternalUrl, '_blank', 'noopener,noreferrer')
-              })
-            handleDismiss()
-          })
+          linkBtn.addEventListener('click', () => openNoticeExternalUrl(safeExternalUrl))
           actions.appendChild(linkBtn)
+        } else if (hasSourceApp) {
+          const appBtn = el('button', 'askify-btn askify-btn-secondary')
+          appBtn.type = 'button'
+          appBtn.appendChild(createIcon('externalLink', 12))
+          appBtn.appendChild(
+            el(
+              'span',
+              undefined,
+              t('nativePopup.switchSourceAppBtn', { app: sourceAppName || sourceAppId }),
+            ),
+          )
+          appBtn.addEventListener('click', activateSourceApp)
+          actions.appendChild(appBtn)
         }
         const okBtn = el('button', 'askify-btn askify-btn-primary', t('nativePopup.gotItBtn'))
         okBtn.type = 'button'

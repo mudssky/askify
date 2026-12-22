@@ -121,6 +121,7 @@ export function WindowsNotifyBridgeSection({
   const cfg: WindowsNotifyBridgeConfig = status?.config ?? {
     enabled: false,
     mode: 'whitelist',
+    sync_to_notice_center: true,
     remove_from_action_center: true,
     redact_sensitive: true,
     dedupe_window_seconds: 30,
@@ -668,23 +669,25 @@ export function WindowsNotifyBridgeSection({
           </label>
         )}
 
-        <label className="flex flex-col gap-1">
-          <span style={{ color: 'var(--askify-muted)' }}>
-            {t('winNotifyBridge.forwardAppsLabel')}
-          </span>
-          <input
-            type="text"
-            value={forwardText}
-            onChange={(e) => setForwardText(e.target.value)}
-            placeholder={t('winNotifyBridge.forwardAppsPlaceholder')}
-            className="h-8 rounded-md border px-2.5 text-xs outline-none"
-            style={{
-              borderColor: 'var(--askify-control)',
-              background: 'var(--askify-raised)',
-              color: 'var(--askify-text)',
-            }}
-          />
-        </label>
+        {cfg.sync_to_notice_center === false && (
+          <label className="flex flex-col gap-1">
+            <span style={{ color: 'var(--askify-muted)' }}>
+              {t('winNotifyBridge.forwardAppsLabel')}
+            </span>
+            <input
+              type="text"
+              value={forwardText}
+              onChange={(e) => setForwardText(e.target.value)}
+              placeholder={t('winNotifyBridge.forwardAppsPlaceholder')}
+              className="h-8 rounded-md border px-2.5 text-xs outline-none"
+              style={{
+                borderColor: 'var(--askify-control)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-text)',
+              }}
+            />
+          </label>
+        )}
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
@@ -726,6 +729,15 @@ export function WindowsNotifyBridgeSection({
         </div>
 
         <div className="flex flex-col gap-1.5 pt-1">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={cfg.sync_to_notice_center ?? true}
+              onChange={(e) => void persistConfig({ sync_to_notice_center: e.target.checked })}
+              className="h-3.5 w-3.5 rounded accent-[var(--askify-accent)]"
+            />
+            <span>{t('winNotifyBridge.syncToNoticeCenterLabel')}</span>
+          </label>
           <label className="flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"

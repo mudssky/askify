@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -44,6 +46,22 @@ type WindowsNotifyProvider interface {
 	ListNotifications(ctx context.Context) ([]core.WindowsCapturedNotification, error)
 	RemoveNotification(id uint32) error
 	OpenSettings(target string) error
+}
+
+// WindowsNotifyAppActivator 为可选平台能力接口，支持点击接管浮窗时激活/前置来源 Windows 应用窗口。
+type WindowsNotifyAppActivator interface {
+	ActivateApp(appID, appName string) error
+}
+
+var capturedHTTPURLPattern = regexp.MustCompile(`https?://[^\s<>"'()\]\[{}]+`)
+
+func extractFirstHTTPURL(parts ...string) string {
+	for _, part := range parts {
+		if m := capturedHTTPURLPattern.FindString(part); m != "" {
+			return strings.TrimRight(m, ".,;:!?。，；：！？")
+		}
+	}
+	return ""
 }
 
 // WindowsNotifyDiscoveredApp 记录近期观察到的 Windows 通知来源应用，便于在设置页一键加白/加黑。
@@ -396,13 +414,17 @@ func (b *winNotifyBridge) ProcessCaptured(ctx context.Context, notif core.Window
 
 	evalCfg := cfg
 	if simulated {
-		// 模拟预览用于让用户即点即看自绘浮窗与 2FA 脱敏效果：
-		// 即便总开关尚未打开或白名单尚未填写，也允许本地预览，但强制禁止同步到中心服。
+		// 模拟预览用于让用户即点即看自绘浮窗、通知记录写入与 2FA 脱敏效果：
+		// 即便总开关尚未打开或当前黑白名单未包含测试应用，也强制放行规则校验；
+		// 敏感验证码脱敏红线保持不变（命中验证码仍强制仅本机脱敏预览、绝不上传中心服）。
 		evalCfg = cfg.Clone()
 		evalCfg.Enabled = true
-		evalCfg.ForwardToHubApps = nil
-		if evalCfg.EffectiveMode() == core.WinNotifyModeWhitelist && len(evalCfg.AllowedApps) == 0 && strings.TrimSpace(notif.AppName) != "" {
-			evalCfg.AllowedApps = []string{strings.TrimSpace(notif.AppName)}
+		if evalCfg.EffectiveMode() == core.WinNotifyModeWhitelist {
+			if appName := strings.TrimSpace(notif.AppName); appName != "" {
+				evalCfg.AllowedApps = append(evalCfg.AllowedApps, appName)
+			}
+		} else {
+			evalCfg.BlockedApps = nil
 		}
 	}
 
@@ -424,14 +446,20 @@ func (b *winNotifyBridge) ProcessCaptured(ctx context.Context, notif core.Window
 		return rec
 	}
 
-	// 默认本机就地消费：直接在 Askify 置顶自绘浮窗展示，绝不上传中心服
-	if b.ctrl != nil {
-		b.ctrl.ShowLocalCapturedNotice(notif.AppName, decision.DisplayTitle, decision.DisplayBody, notif.ID, simulated)
+	capturedURL := ""
+	if !decision.Redacted {
+		capturedURL = extractFirstHTTPURL(decision.DisplayTitle, decision.DisplayBody)
 	}
 
-	// 强制隐私红线：仅当用户显式把应用加入 ForwardToHubApps、非模拟预览且未触发敏感脱敏时，才异步转发到中心通知流
-	if !simulated && decision.ForwardToHub && b.ctrl != nil {
-		b.forwardToHubAsync(ctx, notif, decision)
+	// 本机立即以 Askify 置顶自绘浮窗展示
+	if b.ctrl != nil {
+		b.ctrl.ShowLocalCapturedNotice(notif.AppID, notif.AppName, decision.DisplayTitle, decision.DisplayBody, capturedURL, notif.ID, simulated)
+	}
+
+	// 强制隐私红线：命中敏感脱敏时 decision.ForwardToHub 必为 false；
+	// 非敏感接管通知默认写入 Askify 通知中心与通知记录（关闭 SyncToNoticeCenter 后仅显式白名单转发）。
+	if decision.ForwardToHub && b.ctrl != nil {
+		b.forwardToHubAsync(ctx, notif, decision, capturedURL, simulated)
 	}
 	return rec
 }
@@ -545,10 +573,14 @@ func (b *winNotifyBridge) trackDiscoveredAppLocked(n core.WindowsCapturedNotific
 	app.LastSeenAt = nowStr
 }
 
-func (b *winNotifyBridge) forwardToHubAsync(ctx context.Context, notif core.WindowsCapturedNotification, decision core.WindowsNotifyDecision) {
+func (b *winNotifyBridge) forwardToHubAsync(ctx context.Context, notif core.WindowsCapturedNotification, decision core.WindowsNotifyDecision, capturedURL string, simulated bool) {
 	targetURL, token, deviceName := b.ctrl.UpstreamTarget()
 	if strings.TrimSpace(targetURL) == "" {
 		return
+	}
+	dedupeKey := fmt.Sprintf("win:%s:%s", strings.ToLower(strings.TrimSpace(notif.AppName)), strings.ToLower(strings.TrimSpace(decision.DisplayTitle)))
+	if simulated {
+		dedupeKey = fmt.Sprintf("win-sim:%d:%d", notif.ID, time.Now().UnixMilli())
 	}
 	payload := core.CreateNoticeRequest{
 		Title:     decision.DisplayTitle,
@@ -557,7 +589,8 @@ func (b *winNotifyBridge) forwardToHubAsync(ctx context.Context, notif core.Wind
 		Project:   strings.TrimSpace(notif.AppName),
 		Host:      deviceName,
 		Source:    "win-notify:" + strings.TrimSpace(notif.AppName),
-		DedupeKey: fmt.Sprintf("win:%s:%s", strings.ToLower(strings.TrimSpace(notif.AppName)), strings.ToLower(strings.TrimSpace(decision.DisplayTitle))),
+		URL:       capturedURL,
+		DedupeKey: dedupeKey,
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -590,10 +623,10 @@ func (c *Controller) UpstreamTarget() (targetURL, token, deviceName string) {
 	return c.targetURL, c.token, c.cfg.Desktop.EffectiveDeviceName()
 }
 
-// ShowLocalCapturedNotice 将接管到的 Windows 系统通知以 Askify 自绘置顶浮窗在本地呈现（不上传中心服）。
+// ShowLocalCapturedNotice 将接管到的 Windows 系统通知以 Askify 自绘置顶浮窗在本地呈现。
 // 本机捕获的系统通知仅受本机勿扰/锁屏/弹窗关闭开关约束，不受跨设备远程 Ask 路由归属影响；
 // 模拟测试（force=true）直接穿透前台与勿扰限制以便即时查看浮窗与脱敏效果。
-func (c *Controller) ShowLocalCapturedNotice(appName, title, body string, notifID uint32, force bool) {
+func (c *Controller) ShowLocalCapturedNotice(appID, appName, title, body, noticeURL string, notifID uint32, force bool) {
 	c.mu.RLock()
 	motion := c.cfg.Desktop.EffectiveWindowMotionStyle()
 	largeTarget := c.cfg.Desktop.EffectiveLargeWindowTarget()
@@ -612,17 +645,20 @@ func (c *Controller) ShowLocalCapturedNotice(appName, title, body string, notifI
 	}
 
 	popupEv := PopupEvent{
-		Kind:        PopupKindNotice,
-		ID:          fmt.Sprintf("win-%d-%d", notifID, time.Now().UnixMilli()),
-		Title:       title,
-		Body:        body,
-		Project:     strings.TrimSpace(appName),
-		Level:       core.NoticeInfo,
-		Force:       true,
-		MotionStyle: motion,
-		LargeTarget: largeTarget,
-		Platform:    runtime.GOOS,
-		CreatedAt:   time.Now().UTC(),
+		Kind:          PopupKindNotice,
+		ID:            fmt.Sprintf("win-%d-%d", notifID, time.Now().UnixMilli()),
+		Title:         title,
+		Body:          body,
+		Project:       strings.TrimSpace(appName),
+		URL:           strings.TrimSpace(noticeURL),
+		SourceAppID:   strings.TrimSpace(appID),
+		SourceAppName: strings.TrimSpace(appName),
+		Level:         core.NoticeInfo,
+		Force:         true,
+		MotionStyle:   motion,
+		LargeTarget:   largeTarget,
+		Platform:      runtime.GOOS,
+		CreatedAt:     time.Now().UTC(),
 	}
 	c.mu.Lock()
 	cp := popupEv
@@ -681,6 +717,19 @@ func (c *Controller) UnregisterWindowsNotifyPackage(ctx context.Context) (Window
 // OpenWindowsNotifySettings 打开 Windows 系统设置页（notifications 或 developers）。
 func (c *Controller) OpenWindowsNotifySettings(target string) error {
 	return c.ensureWinNotifyBridge().OpenSettings(target)
+}
+
+// ActivateWindowsNotifyApp 尝试激活或切回发出被接管通知的 Windows 来源应用窗口。
+func (c *Controller) ActivateWindowsNotifyApp(appID, appName string) error {
+	bridge := c.ensureWinNotifyBridge()
+	if bridge == nil || bridge.provider == nil {
+		return errors.New("当前平台不支持激活 Windows 来源应用")
+	}
+	activator, ok := bridge.provider.(WindowsNotifyAppActivator)
+	if !ok {
+		return errors.New("当前平台未实现来源应用窗口激活")
+	}
+	return activator.ActivateApp(strings.TrimSpace(appID), strings.TrimSpace(appName))
 }
 
 // SimulateWindowsNotification 使用当前配置模拟一条 Windows 通知捕获，便于在设置页即时验证白/黑名单与验证码脱敏效果。

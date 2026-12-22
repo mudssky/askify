@@ -17,12 +17,13 @@ import (
 )
 
 type fakeWinNotifyProvider struct {
-	mu       sync.Mutex
-	status   WindowsNotifyProviderStatus
-	items    []core.WindowsCapturedNotification
-	removed  []uint32
-	opened   bool
-	reqCount int
+	mu           sync.Mutex
+	status       WindowsNotifyProviderStatus
+	items        []core.WindowsCapturedNotification
+	removed      []uint32
+	opened       bool
+	reqCount     int
+	activatedApp string
 }
 
 func (f *fakeWinNotifyProvider) ProbeStatus() WindowsNotifyProviderStatus {
@@ -74,6 +75,17 @@ func (f *fakeWinNotifyProvider) OpenSettings(_ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opened = true
+	return nil
+}
+
+func (f *fakeWinNotifyProvider) ActivateApp(appID, appName string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if appID != "" {
+		f.activatedApp = appID
+	} else {
+		f.activatedApp = appName
+	}
 	return nil
 }
 
@@ -154,11 +166,13 @@ func TestWindowsNotifyBridgeLifecyclePrivacyAndGatewayAPI(t *testing.T) {
 	}
 	_ = accResp.Body.Close()
 
+	localOnly := false
 	cfgBody, _ := json.Marshal(core.WindowsNotifyBridgeConfig{
-		Enabled:          true,
-		Mode:             core.WinNotifyModeWhitelist,
-		AllowedApps:      []string{"Slack", "GitHub"},
-		ForwardToHubApps: []string{"GitHub"},
+		Enabled:            true,
+		Mode:               core.WinNotifyModeWhitelist,
+		AllowedApps:        []string{"Slack", "GitHub"},
+		SyncToNoticeCenter: &localOnly,
+		ForwardToHubApps:   []string{"GitHub"},
 	})
 	putReq, _ := http.NewRequest(http.MethodPut, gwURL+"/_desktop/api/windows-notify/config", bytes.NewReader(cfgBody))
 	putReq.Header.Set("Origin", gwURL)
@@ -291,5 +305,60 @@ func TestWindowsNotifyBridgeLifecyclePrivacyAndGatewayAPI(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for simulated popup under DND")
+	}
+
+	// 6. 验证默认 SyncToNoticeCenter=true 时非敏感模拟通知会写入中心通知记录、自动提取链接，且不会在发起本机触发二次弹窗
+	simNormalRec, _ := ctrl.SimulateWindowsNotification(context.Background(), core.WindowsCapturedNotification{
+		ID:      202,
+		AppID:   "Chrome",
+		AppName: "Google Chrome",
+		Title:   "DSH 部署完成",
+		Body:    "查看详情 https://dsh.example.com/builds/42",
+	})
+	if !simNormalRec.TakenOver || simNormalRec.Redacted || !simNormalRec.Forwarded {
+		t.Fatalf("expected non-sensitive simulated notice taken over & forwarded by default, got %+v", simNormalRec)
+	}
+	select {
+	case ev := <-popupsCh:
+		if ev.SourceAppID != "Chrome" || ev.URL != "https://dsh.example.com/builds/42" {
+			t.Fatalf("expected SourceAppID=Chrome and extracted URL, got %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for simulated normal popup")
+	}
+	syncDeadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(syncDeadline) {
+		if remoteStore.QueryNotices(core.NoticeListFilter{}).Total >= 2 {
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if remoteStore.QueryNotices(core.NoticeListFilter{}).Total != 2 {
+		t.Fatalf("expected 2 total notices after default sync, got %d", remoteStore.QueryNotices(core.NoticeListFilter{}).Total)
+	}
+	// 确认发起本机不会因 SSE 回传再次弹出重复浮窗
+	select {
+	case dupEv := <-popupsCh:
+		t.Fatalf("did not expect duplicate popup on originating host after SSE echo, got %+v", dupEv)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	// 7. 验证 /_desktop/api/windows-notify/activate 路由可触发来源应用激活
+	actReq, _ := http.NewRequest(http.MethodPost, gwURL+"/_desktop/api/windows-notify/activate", bytes.NewBufferString(`{"app_id":"Chrome","app_name":"Google Chrome"}`))
+	actReq.Header.Set("Origin", gwURL)
+	actReq.Header.Set("Content-Type", "application/json")
+	actResp, err := client.Do(actReq)
+	if err != nil {
+		t.Fatalf("activate app request: %v", err)
+	}
+	_ = actResp.Body.Close()
+	if actResp.StatusCode != http.StatusOK {
+		t.Fatalf("activate app status = %d, want 200", actResp.StatusCode)
+	}
+	provider.mu.Lock()
+	gotAct := provider.activatedApp
+	provider.mu.Unlock()
+	if gotAct != "Chrome" {
+		t.Fatalf("expected activatedApp=Chrome, got %q", gotAct)
 	}
 }

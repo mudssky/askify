@@ -135,7 +135,7 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 			r, g, b := core.ThemePopupRGB(pc.ctrl.Theme())
 			win = pc.app.Window.NewWithOptions(application.WebviewWindowOptions{
 				Name:             "popup",
-				Title:            "askify 通知",
+				Title:            desktop.TrayText(pc.ctrl.Locale(), "popup.title"),
 				Width:            w,
 				Height:           h,
 				X:                x,

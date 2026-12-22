@@ -26,9 +26,13 @@ var embeddedSparseAppxManifest string
 const sparsePackageName = "Mudssky.Askify"
 
 var (
-	kernel32DLL                  = syscall.NewLazyDLL("kernel32.dll")
-	procGetCurrentPackageFullNam = kernel32DLL.NewProc("GetCurrentPackageFullName")
-	procRtlMoveMemory            = kernel32DLL.NewProc("RtlMoveMemory")
+	kernel32DLL                    = syscall.NewLazyDLL("kernel32.dll")
+	procGetCurrentPackageFullNam   = kernel32DLL.NewProc("GetCurrentPackageFullName")
+	procRtlMoveMemory              = kernel32DLL.NewProc("RtlMoveMemory")
+	procOpenProcess                = kernel32DLL.NewProc("OpenProcess")
+	procCloseHandle                = kernel32DLL.NewProc("CloseHandle")
+	procQueryFullProcessImageNameW = kernel32DLL.NewProc("QueryFullProcessImageNameW")
+	procGetCurrentThreadId         = kernel32DLL.NewProc("GetCurrentThreadId")
 
 	combaseDLL                  = syscall.NewLazyDLL("combase.dll")
 	procRoInitialize            = combaseDLL.NewProc("RoInitialize")
@@ -40,6 +44,19 @@ var (
 
 	shell32DLL        = syscall.NewLazyDLL("shell32.dll")
 	procShellExecuteW = shell32DLL.NewProc("ShellExecuteW")
+
+	winUser32DLL                = syscall.NewLazyDLL("user32.dll")
+	procEnumWindows             = winUser32DLL.NewProc("EnumWindows")
+	procIsWindowVisible         = winUser32DLL.NewProc("IsWindowVisible")
+	procIsIconic                = winUser32DLL.NewProc("IsIconic")
+	procShowWindow              = winUser32DLL.NewProc("ShowWindow")
+	procSetForegroundWindow     = winUser32DLL.NewProc("SetForegroundWindow")
+	procBringWindowToTop        = winUser32DLL.NewProc("BringWindowToTop")
+	procGetForegroundWindow     = winUser32DLL.NewProc("GetForegroundWindow")
+	procGetWindowThreadProcessI = winUser32DLL.NewProc("GetWindowThreadProcessId")
+	procAttachThreadInput       = winUser32DLL.NewProc("AttachThreadInput")
+	procGetWindowTextW          = winUser32DLL.NewProc("GetWindowTextW")
+	procGetWindowTextLengthW    = winUser32DLL.NewProc("GetWindowTextLengthW")
 )
 
 type winGUID struct {
@@ -257,9 +274,21 @@ func (p *windowsWinRTNotifyProvider) RegisterPackage(ctx context.Context) (strin
 	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
 		return "", fmt.Errorf("创建 sparse-pkg 目录失败: %w", err)
 	}
-	if len(appIconPNG) > 0 {
-		if err := os.WriteFile(filepath.Join(assetsDir, "appicon.png"), appIconPNG, 0o644); err != nil {
-			return "", fmt.Errorf("写入应用图标失败: %w", err)
+	logoFiles := []struct {
+		name string
+		data []byte
+	}{
+		{name: "StoreLogo.png", data: winLogo50PNG},
+		{name: "Square44x44Logo.png", data: winLogo44PNG},
+		{name: "Square150x150Logo.png", data: winLogo150PNG},
+		{name: "appicon.png", data: appIconPNG},
+	}
+	for _, lf := range logoFiles {
+		if len(lf.data) == 0 {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(assetsDir, lf.name), lf.data, 0o644); err != nil {
+			return "", fmt.Errorf("写入应用图标 %s 失败: %w", lf.name, err)
 		}
 	}
 
@@ -367,6 +396,222 @@ func (p *windowsWinRTNotifyProvider) OpenSettings(target string) error {
 		return fmt.Errorf("open Windows settings (%s) failed: %v", uri, callErr)
 	}
 	return nil
+}
+
+// ActivateApp 尝试激活发出被接管通知的来源应用：
+// 1. 优先枚举已运行的可见顶层窗口并还原/前置（适合 Chrome/Edge/微信等常驻应用，避免多开新窗口）；
+// 2. 若未命中运行中窗口且提供了 AppUserModelID，则兜底通过 shell:AppsFolder\<AUMID> 唤起。
+func (p *windowsWinRTNotifyProvider) ActivateApp(appID, appName string) error {
+	cleanID := strings.TrimSpace(appID)
+	cleanName := strings.TrimSpace(appName)
+	if cleanID == "" && cleanName == "" {
+		return errors.New("缺少来源应用标识")
+	}
+	if focusRunningAppWindow(cleanID, cleanName) {
+		return nil
+	}
+	if cleanID != "" {
+		verb, err := syscall.UTF16PtrFromString("open")
+		if err != nil {
+			return err
+		}
+		target, err := syscall.UTF16PtrFromString(`shell:AppsFolder\` + cleanID)
+		if err != nil {
+			return err
+		}
+		r, _, callErr := procShellExecuteW.Call(
+			0,
+			uintptr(unsafe.Pointer(verb)),
+			uintptr(unsafe.Pointer(target)),
+			0,
+			0,
+			1, // SW_SHOWNORMAL
+		)
+		if r > 32 {
+			return nil
+		}
+		return fmt.Errorf("唤起应用 %s 失败: %v", cleanID, callErr)
+	}
+	return fmt.Errorf("未找到运行中的 %s 窗口", cleanName)
+}
+
+func candidateProcessStems(appID, appName string) []string {
+	lowID := strings.ToLower(strings.TrimSpace(appID))
+	lowName := strings.ToLower(strings.TrimSpace(appName))
+	combined := lowID + " " + lowName
+	seen := make(map[string]struct{})
+	var stems []string
+	add := func(s string) {
+		s = strings.TrimSpace(strings.TrimSuffix(strings.ToLower(s), ".exe"))
+		if len(s) < 2 {
+			return
+		}
+		if _, ok := seen[s]; !ok {
+			seen[s] = struct{}{}
+			stems = append(stems, s)
+		}
+	}
+
+	aliasRules := []struct {
+		match []string
+		stems []string
+	}{
+		{match: []string{"chrome", "google chrome"}, stems: []string{"chrome"}},
+		{match: []string{"msedge", "microsoft edge"}, stems: []string{"msedge"}},
+		{match: []string{"firefox"}, stems: []string{"firefox"}},
+		{match: []string{"brave"}, stems: []string{"brave"}},
+		{match: []string{"wechat", "weixin", "微信"}, stems: []string{"wechat", "weixin"}},
+		{match: []string{"tencent.qq", "qq"}, stems: []string{"qq"}},
+		{match: []string{"slack"}, stems: []string{"slack"}},
+		{match: []string{"dingtalk", "钉钉"}, stems: []string{"dingtalk"}},
+		{match: []string{"feishu", "lark", "飞书"}, stems: []string{"feishu", "lark"}},
+		{match: []string{"telegram"}, stems: []string{"telegram"}},
+		{match: []string{"discord"}, stems: []string{"discord"}},
+		{match: []string{"visual studio code", "vscode"}, stems: []string{"code"}},
+		{match: []string{"windowsterminal", "windows terminal"}, stems: []string{"windowsterminal"}},
+	}
+	for _, rule := range aliasRules {
+		for _, m := range rule.match {
+			if strings.Contains(combined, m) {
+				for _, st := range rule.stems {
+					add(st)
+				}
+				break
+			}
+		}
+	}
+	if lowID != "" {
+		base := lowID
+		if idx := strings.LastIndexAny(base, `\/`); idx >= 0 {
+			base = base[idx+1:]
+		}
+		if idx := strings.Index(base, "!"); idx > 0 {
+			base = base[:idx]
+		}
+		if idx := strings.Index(base, "_"); idx > 0 {
+			add(base[:idx])
+		}
+		add(base)
+	}
+	if lowName != "" {
+		add(strings.ReplaceAll(lowName, " ", ""))
+		for _, tok := range strings.Fields(lowName) {
+			add(tok)
+		}
+	}
+	return stems
+}
+
+func focusRunningAppWindow(appID, appName string) bool {
+	stems := candidateProcessStems(appID, appName)
+	lowName := strings.ToLower(strings.TrimSpace(appName))
+	selfPID := uint32(os.Getpid())
+
+	var bestHWND uintptr
+	bestScore := 0
+
+	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		vis, _, _ := procIsWindowVisible.Call(hwnd)
+		if vis == 0 {
+			return 1
+		}
+		var pid uint32
+		_, _, _ = procGetWindowThreadProcessI.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+		if pid == 0 || pid == selfPID {
+			return 1
+		}
+		titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
+		if titleLen == 0 {
+			return 1
+		}
+		exeStem := queryProcessExeStem(pid)
+		score := 0
+		for _, st := range stems {
+			if exeStem == st {
+				score = 100
+				break
+			}
+			if exeStem != "" && (strings.Contains(exeStem, st) || (len(exeStem) >= 3 && strings.Contains(st, exeStem))) {
+				if score < 70 {
+					score = 70
+				}
+			}
+		}
+		if score == 0 && lowName != "" {
+			title := strings.ToLower(readWindowTitle(hwnd, int(titleLen)))
+			if strings.Contains(title, lowName) {
+				score = 40
+			}
+		}
+		if score > bestScore {
+			bestScore = score
+			bestHWND = hwnd
+			if score >= 100 {
+				return 0 // stop enumeration on exact match
+			}
+		}
+		return 1
+	})
+	_, _, _ = procEnumWindows.Call(cb, 0)
+
+	if bestHWND == 0 {
+		return false
+	}
+	if iconic, _, _ := procIsIconic.Call(bestHWND); iconic != 0 {
+		_, _, _ = procShowWindow.Call(bestHWND, 9) // SW_RESTORE
+	} else {
+		_, _, _ = procShowWindow.Call(bestHWND, 5) // SW_SHOW
+	}
+	fgHWND, _, _ := procGetForegroundWindow.Call()
+	curTID, _, _ := procGetCurrentThreadId.Call()
+	var fgTID uintptr
+	if fgHWND != 0 {
+		fgTID, _, _ = procGetWindowThreadProcessI.Call(fgHWND, 0)
+	}
+	attached := false
+	if fgTID != 0 && fgTID != curTID {
+		if ret, _, _ := procAttachThreadInput.Call(curTID, fgTID, 1); ret != 0 {
+			attached = true
+		}
+	}
+	_, _, _ = procBringWindowToTop.Call(bestHWND)
+	_, _, _ = procSetForegroundWindow.Call(bestHWND)
+	if attached {
+		_, _, _ = procAttachThreadInput.Call(curTID, fgTID, 0)
+	}
+	return true
+}
+
+func queryProcessExeStem(pid uint32) string {
+	const processQueryLimitedInfo = 0x1000
+	hProc, _, _ := procOpenProcess.Call(processQueryLimitedInfo, 0, uintptr(pid))
+	if hProc == 0 {
+		return ""
+	}
+	defer func() {
+		_, _, _ = procCloseHandle.Call(hProc)
+	}()
+	buf := make([]uint16, 512)
+	size := uint32(len(buf))
+	ret, _, _ := procQueryFullProcessImageNameW.Call(hProc, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+	if ret == 0 || size == 0 {
+		return ""
+	}
+	fullPath := syscall.UTF16ToString(buf[:size])
+	base := strings.ToLower(filepath.Base(fullPath))
+	return strings.TrimSuffix(base, ".exe")
+}
+
+func readWindowTitle(hwnd uintptr, length int) string {
+	if length <= 0 || length > 512 {
+		length = 256
+	}
+	buf := make([]uint16, length+1)
+	n, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:n])
 }
 
 func currentPackageFullName() (string, bool) {

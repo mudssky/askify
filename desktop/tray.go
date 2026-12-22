@@ -70,7 +70,6 @@ func newTrayController(
 		app:         app,
 		ctrl:        ctrl,
 		tray:        tray,
-		menu:        app.NewMenu(),
 		locale:      resolvedLocale,
 		openMain:    openMain,
 		reloadMain:  reloadMain,
@@ -80,11 +79,27 @@ func newTrayController(
 		quitApp:     quitApp,
 	}
 
-	tc.statusItem = tc.menu.Add(tc.t("tray.status.initializing")).SetEnabled(false)
-	tc.openItem = tc.menu.Add(tc.t("tray.open_workbench")).OnClick(func(_ *application.Context) {
+	tc.buildMenuLocked()
+	tray.SetMenu(tc.menu)
+	if runtime.GOOS != "darwin" {
+		tray.OnClick(func() {
+			tc.openMain()
+		})
+	}
+
+	tc.Update(ctrl.Snapshot())
+	return tc
+}
+
+// buildMenuLocked 按当前 tc.locale 重建全部静态与子菜单项（调用方需持有 tc.mu 或处于初始化阶段）。
+func (tc *trayController) buildMenuLocked() {
+	tc.menu = tc.app.NewMenu()
+
+	tc.statusItem = tc.menu.Add(tc.menuLabelLocked("tray.status.initializing")).SetEnabled(false)
+	tc.openItem = tc.menu.Add(tc.menuLabelLocked("tray.open_workbench")).OnClick(func(_ *application.Context) {
 		tc.openMain()
 	})
-	tc.openPopupItem = tc.menu.Add(tc.t("tray.open_popup")).SetEnabled(false).OnClick(func(_ *application.Context) {
+	tc.openPopupItem = tc.menu.Add(tc.menuLabelLocked("tray.open_popup")).SetEnabled(false).OnClick(func(_ *application.Context) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 			defer cancel()
@@ -98,15 +113,15 @@ func newTrayController(
 			}
 		}()
 	})
-	tc.menu.Add(tc.t("tray.open_in_browser")).OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.menuLabelLocked("tray.open_in_browser")).OnClick(func(_ *application.Context) {
 		if gw := tc.ctrl.GatewayURL(); gw != "" {
 			_ = tc.app.Browser.OpenURL(gw + "/")
 		}
 	})
-	tc.menu.Add(tc.t("tray.open_settings")).OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.menuLabelLocked("tray.open_settings")).OnClick(func(_ *application.Context) {
 		tc.openSetup()
 	})
-	tc.claimPopupItem = tc.menu.AddCheckbox(tc.t("tray.claim_popup"), true).OnClick(func(_ *application.Context) {
+	tc.claimPopupItem = tc.menu.AddCheckbox(tc.menuLabelLocked("tray.claim_popup"), true).OnClick(func(_ *application.Context) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 			defer cancel()
@@ -115,70 +130,70 @@ func newTrayController(
 		}()
 	})
 
-	dndSub := tc.menu.AddSubmenu(tc.t("tray.dnd.menu"))
-	tc.dndStatusItem = dndSub.Add(tc.t("tray.dnd.status_normal")).SetEnabled(false)
+	dndSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.dnd.menu"))
+	tc.dndStatusItem = dndSub.Add(tc.menuLabelLocked("tray.dnd.status_normal")).SetEnabled(false)
 	dndSub.AddSeparator()
-	dndSub.Add(tc.t("tray.dnd.enable_indefinite")).OnClick(func(_ *application.Context) {
+	dndSub.Add(tc.menuLabelLocked("tray.dnd.enable_indefinite")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(true, 0)
 		}()
 	})
-	dndSub.Add(tc.t("tray.dnd.enable_1h")).OnClick(func(_ *application.Context) {
+	dndSub.Add(tc.menuLabelLocked("tray.dnd.enable_1h")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(true, time.Hour)
 		}()
 	})
-	dndSub.Add(tc.t("tray.dnd.enable_2h")).OnClick(func(_ *application.Context) {
+	dndSub.Add(tc.menuLabelLocked("tray.dnd.enable_2h")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(true, 2*time.Hour)
 		}()
 	})
 	dndSub.AddSeparator()
-	tc.dndOffItem = dndSub.Add(tc.t("tray.dnd.disable")).OnClick(func(_ *application.Context) {
+	tc.dndOffItem = dndSub.Add(tc.menuLabelLocked("tray.dnd.disable")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.SetDND(false, 0)
 		}()
 	})
 
-	tc.updateItem = tc.menu.Add(tc.t("tray.update.check")).OnClick(func(_ *application.Context) {
+	tc.updateItem = tc.menu.Add(tc.menuLabelLocked("tray.update.check")).OnClick(func(_ *application.Context) {
 		go tc.handleUpdateClick()
 	})
 
 	tc.menu.AddSeparator()
 
-	modeSub := tc.menu.AddSubmenu(tc.t("tray.mode.menu"))
-	tc.remoteItem = modeSub.AddCheckbox(tc.t("tray.mode.remote"), false).OnClick(func(_ *application.Context) {
+	modeSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.mode.menu"))
+	tc.remoteItem = modeSub.AddCheckbox(tc.menuLabelLocked("tray.mode.remote"), false).OnClick(func(_ *application.Context) {
 		go tc.switchToRemote()
 	})
-	tc.localItem = modeSub.AddCheckbox(tc.t("tray.mode.local"), false).OnClick(func(_ *application.Context) {
+	tc.localItem = modeSub.AddCheckbox(tc.menuLabelLocked("tray.mode.local"), false).OnClick(func(_ *application.Context) {
 		go tc.switchToLocal()
 	})
 
-	toolsSub := tc.menu.AddSubmenu(tc.t("tray.tools.menu"))
-	toolsSub.Add(tc.t("tray.tools.test_ask_popup")).OnClick(func(_ *application.Context) {
+	toolsSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.tools.menu"))
+	toolsSub.Add(tc.menuLabelLocked("tray.tools.test_ask_popup")).OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.TriggerTestPopup("ask")
 		}()
 	})
-	toolsSub.Add(tc.t("tray.tools.test_notify_popup")).OnClick(func(_ *application.Context) {
+	toolsSub.Add(tc.menuLabelLocked("tray.tools.test_notify_popup")).OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.TriggerTestPopup("notify")
 		}()
 	})
 	toolsSub.AddSeparator()
-	tc.cacheStatIt = toolsSub.Add(tc.t("tray.tools.cache_initial")).SetEnabled(false)
-	toolsSub.Add(tc.t("tray.tools.clear_cache")).OnClick(func(_ *application.Context) {
+	tc.cacheStatIt = toolsSub.Add(tc.menuLabelLocked("tray.tools.cache_initial")).SetEnabled(false)
+	toolsSub.Add(tc.menuLabelLocked("tray.tools.clear_cache")).OnClick(func(_ *application.Context) {
 		go func() {
 			_ = tc.ctrl.ClearCache()
 			tc.Update(tc.ctrl.Snapshot())
 		}()
 	})
-	toolsSub.Add(tc.t("tray.tools.rebuild_main")).OnClick(func(_ *application.Context) {
+	toolsSub.Add(tc.menuLabelLocked("tray.tools.rebuild_main")).OnClick(func(_ *application.Context) {
 		if tc.rebuildMain != nil {
 			tc.rebuildMain()
 		}
 	})
-	toolsSub.Add(tc.t("tray.tools.release_memory")).OnClick(func(_ *application.Context) {
+	toolsSub.Add(tc.menuLabelLocked("tray.tools.release_memory")).OnClick(func(_ *application.Context) {
 		go func() {
 			tc.ctrl.RequestReleaseMemory("all")
 			tc.Update(tc.ctrl.Snapshot())
@@ -187,28 +202,39 @@ func newTrayController(
 
 	tc.menu.AddSeparator()
 
-	tc.menu.Add(tc.t("tray.restart")).OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.menuLabelLocked("tray.restart")).OnClick(func(_ *application.Context) {
 		if tc.restartApp != nil {
 			tc.restartApp()
 		}
 	})
-	tc.menu.Add(tc.t("tray.quit")).OnClick(func(_ *application.Context) {
+	tc.menu.Add(tc.menuLabelLocked("tray.quit")).OnClick(func(_ *application.Context) {
 		tc.quitApp()
 	})
+}
 
-	tray.SetMenu(tc.menu)
-	if runtime.GOOS != "darwin" {
-		tray.OnClick(func() {
-			tc.openMain()
-		})
-	}
-
-	tc.Update(ctrl.Snapshot())
-	return tc
+func (tc *trayController) currentLocale() string {
+	tc.mu.Lock()
+	loc := tc.locale
+	tc.mu.Unlock()
+	return loc
 }
 
 func (tc *trayController) t(key string, args ...any) string {
+	return desktop.TrayText(tc.currentLocale(), key, args...)
+}
+
+func (tc *trayController) tLocked(key string, args ...any) string {
 	return desktop.TrayText(tc.locale, key, args...)
+}
+
+// menuLabelLocked 返回用于原生菜单项的本地化文案；
+// 在 Windows 上自动将 '&' 转义为 '&&'，防止 Win32 菜单把 '&' 误解析为快捷键助记符而吞掉字符。
+func (tc *trayController) menuLabelLocked(key string, args ...any) string {
+	label := desktop.TrayText(tc.locale, key, args...)
+	if runtime.GOOS == "windows" {
+		return strings.ReplaceAll(label, "&", "&&")
+	}
+	return label
 }
 
 func (tc *trayController) switchToRemote() {
@@ -235,17 +261,17 @@ func (tc *trayController) handleUpdateClick() {
 	if snap.Update.Status == desktop.UpdateStatusAvailable {
 		st, err := tc.ctrl.StartApplyUpdate()
 		if err != nil {
-			tc.ctrl.SendLocalNotification("askify-update-error", "启动更新失败", err.Error())
+			tc.ctrl.SendLocalNotification("askify-update-error", tc.t("notify.update_start_failed.title"), err.Error())
 			return
 		}
 		ver := strings.TrimSpace(st.LatestVersion)
 		if ver == "" {
-			ver = "最新版本"
+			ver = tc.t("notify.update_latest_fallback")
 		}
 		tc.ctrl.SendLocalNotification(
 			"askify-update-downloading",
-			"正在更新 askify",
-			fmt.Sprintf("正在后台下载 %s，校验通过后会自动替换并重启。", ver),
+			tc.t("notify.update_downloading.title"),
+			tc.t("notify.update_downloading.body", ver),
 		)
 		return
 	}
@@ -258,32 +284,32 @@ func (tc *trayController) handleUpdateClick() {
 		if msg == "" && err != nil {
 			msg = err.Error()
 		}
-		tc.ctrl.SendLocalNotification("askify-update-check-error", "检查桌面端更新失败", msg)
+		tc.ctrl.SendLocalNotification("askify-update-check-error", tc.t("notify.update_check_failed.title"), msg)
 		return
 	}
 	switch st.Status {
 	case desktop.UpdateStatusAvailable:
 		ver := strings.TrimSpace(st.LatestVersion)
 		if ver == "" {
-			ver = "新版本"
+			ver = tc.t("notify.update_new_fallback")
 		}
-		body := fmt.Sprintf("检测到 %s，再次点击托盘「发现新版 · 点击更新并重启」即可自动下载并重启（不依赖窗口界面）。", ver)
+		body := tc.t("notify.update_available.body", ver)
 		if notes := strings.TrimSpace(st.Notes); notes != "" {
-			body = fmt.Sprintf("检测到 %s：%s（再次点击托盘更新项即可自动更新并重启）", ver, notes)
+			body = tc.t("notify.update_available.body_with_notes", ver, notes)
 		}
-		tc.ctrl.SendLocalNotification("askify-update-available", "发现 askify 桌面端新版", body)
+		tc.ctrl.SendLocalNotification("askify-update-available", tc.t("notify.update_available.title"), body)
 	case desktop.UpdateStatusUpToDate:
 		ver := strings.TrimSpace(st.CurrentVersion)
 		if ver == "" {
-			ver = "当前版本"
+			ver = tc.t("notify.update_current_fallback")
 		}
-		tc.ctrl.SendLocalNotification("askify-update-uptodate", "桌面端已是最新版本", fmt.Sprintf("当前版本 %s 与服务端一致。", ver))
+		tc.ctrl.SendLocalNotification("askify-update-uptodate", tc.t("notify.update_uptodate.title"), tc.t("notify.update_uptodate.body", ver))
 	case desktop.UpdateStatusUnavailable:
 		msg := strings.TrimSpace(st.Error)
 		if msg == "" {
-			msg = "服务端暂未发布适用于当前平台的桌面端安装包。"
+			msg = tc.t("notify.update_unavailable.default_body")
 		}
-		tc.ctrl.SendLocalNotification("askify-update-unavailable", "暂无可用更新包", msg)
+		tc.ctrl.SendLocalNotification("askify-update-unavailable", tc.t("notify.update_unavailable.title"), msg)
 	}
 }
 
@@ -302,6 +328,7 @@ func (tc *trayController) switchToLocal() {
 }
 
 // Update 将最新运行时状态同步至系统托盘角标、提示文案与菜单项（安全调度到 UI 主线程）。
+// 当服务端或用户偏好语言变化时自动按新语言重建整个菜单，保证所有静态/动态项语言 100% 统一。
 func (tc *trayController) Update(snap desktop.Snapshot) {
 	if tc == nil || tc.tray == nil {
 		return
@@ -310,27 +337,36 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		tc.mu.Lock()
 		defer tc.mu.Unlock()
 
-		modeText := "未连接"
+		if snapLoc := strings.TrimSpace(snap.Locale); snapLoc != "" {
+			norm := desktop.NormalizeLocale(snapLoc)
+			if norm != tc.locale {
+				tc.locale = norm
+				tc.buildMenuLocked()
+				tc.tray.SetMenu(tc.menu)
+			}
+		}
+
+		modeText := tc.tLocked("tray.mode_state.disconnected")
 		switch snap.State {
 		case desktop.StateConnected:
 			if snap.Mode == core.DesktopModeLocal {
 				if snap.LocalKind == desktop.LocalKindAttached {
-					modeText = "本机（复用）"
+					modeText = tc.tLocked("tray.mode_state.local_attached")
 				} else {
-					modeText = "本机（内嵌）"
+					modeText = tc.tLocked("tray.mode_state.local_embedded")
 				}
 			} else {
-				modeText = "远端已连接"
+				modeText = tc.tLocked("tray.mode_state.remote_connected")
 			}
 		case desktop.StateSetup:
-			modeText = "等待连接配置"
+			modeText = tc.tLocked("tray.mode_state.setup")
 		case desktop.StateError:
-			modeText = "连接异常"
+			modeText = tc.tLocked("tray.mode_state.error")
 		}
 
-		pendingText := "已清零"
+		pendingText := tc.tLocked("tray.pending.clear")
 		if snap.PendingCount > 0 {
-			pendingText = fmt.Sprintf("%d 待办", snap.PendingCount)
+			pendingText = tc.tLocked("tray.pending.count", snap.PendingCount)
 		}
 
 		if runtime.GOOS == "darwin" {
@@ -341,55 +377,55 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 			}
 		}
 		if snap.DNDActive {
-			modeText += " · 勿扰中"
+			modeText = tc.tLocked("tray.mode_state.with_dnd", modeText)
 		}
-		tc.tray.SetTooltip(fmt.Sprintf("askify · %s · %s", modeText, pendingText))
+		tc.tray.SetTooltip(tc.tLocked("tray.tooltip", modeText, pendingText))
 
-		tc.statusItem.SetLabel(fmt.Sprintf("状态：%s · %s", modeText, pendingText))
+		tc.statusItem.SetLabel(tc.menuLabelLocked("tray.status.line", modeText, pendingText))
 		if tc.claimPopupItem != nil {
 			if snap.Mode == core.DesktopModeRemote && snap.State == desktop.StateConnected {
 				tc.claimPopupItem.SetEnabled(true)
 				tc.claimPopupItem.SetChecked(snap.IsPopupOwner)
 				if snap.IsPopupOwner {
-					tc.claimPopupItem.SetLabel("本机正在接收弹窗（点击锁定本机）")
+					tc.claimPopupItem.SetLabel(tc.menuLabelLocked("tray.claim_popup.owner"))
 				} else if snap.PopupRouting != nil && snap.PopupRouting.EffectiveDeviceName != "" {
-					tc.claimPopupItem.SetLabel(fmt.Sprintf("由本机接收弹窗（当前：%s）", snap.PopupRouting.EffectiveDeviceName))
+					tc.claimPopupItem.SetLabel(tc.menuLabelLocked("tray.claim_popup.other", snap.PopupRouting.EffectiveDeviceName))
 				} else {
-					tc.claimPopupItem.SetLabel("由本机接收弹窗")
+					tc.claimPopupItem.SetLabel(tc.menuLabelLocked("tray.claim_popup"))
 				}
 			} else {
 				tc.claimPopupItem.SetEnabled(false)
 				tc.claimPopupItem.SetChecked(true)
-				tc.claimPopupItem.SetLabel("由本机接收弹窗（单机模式）")
+				tc.claimPopupItem.SetLabel(tc.menuLabelLocked("tray.claim_popup.local"))
 			}
 		}
 		if tc.dndStatusItem != nil && tc.dndOffItem != nil {
 			if snap.DNDActive {
 				if snap.DNDUntil != "" {
 					if t, err := time.Parse(time.RFC3339, snap.DNDUntil); err == nil {
-						tc.dndStatusItem.SetLabel(fmt.Sprintf("状态：勿扰中（至 %s）", t.Local().Format("15:04")))
+						tc.dndStatusItem.SetLabel(tc.menuLabelLocked("tray.dnd.status_until", t.Local().Format("15:04")))
 					} else {
-						tc.dndStatusItem.SetLabel("状态：勿扰中")
+						tc.dndStatusItem.SetLabel(tc.menuLabelLocked("tray.dnd.status_active"))
 					}
 				} else {
-					tc.dndStatusItem.SetLabel("状态：勿扰中（直到手动关闭）")
+					tc.dndStatusItem.SetLabel(tc.menuLabelLocked("tray.dnd.status_indefinite"))
 				}
 				tc.dndOffItem.SetEnabled(true)
 			} else {
-				tc.dndStatusItem.SetLabel("状态：正常接收弹窗")
+				tc.dndStatusItem.SetLabel(tc.menuLabelLocked("tray.dnd.status_normal"))
 				tc.dndOffItem.SetEnabled(false)
 			}
 		}
 		if snap.PendingCount > 0 {
-			tc.openItem.SetLabel(fmt.Sprintf("打开工作台（%d 待办）", snap.PendingCount))
+			tc.openItem.SetLabel(tc.menuLabelLocked("tray.open_workbench.pending", snap.PendingCount))
 			if tc.openPopupItem != nil {
-				tc.openPopupItem.SetLabel(fmt.Sprintf("弹窗处理待办（%d 条）", snap.PendingCount))
+				tc.openPopupItem.SetLabel(tc.menuLabelLocked("tray.open_popup.pending", snap.PendingCount))
 				tc.openPopupItem.SetEnabled(snap.State == desktop.StateConnected)
 			}
 		} else {
-			tc.openItem.SetLabel("打开工作台")
+			tc.openItem.SetLabel(tc.menuLabelLocked("tray.open_workbench"))
 			if tc.openPopupItem != nil {
-				tc.openPopupItem.SetLabel("弹窗处理待办（无待办）")
+				tc.openPopupItem.SetLabel(tc.menuLabelLocked("tray.open_popup.empty"))
 				tc.openPopupItem.SetEnabled(false)
 			}
 		}
@@ -398,33 +434,33 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 
 		cacheUsed := formatCompactBytes(snap.Cache.TotalBytes)
 		cacheMax := formatCompactBytes(snap.Cache.MaxBytes)
-		tc.cacheStatIt.SetLabel(fmt.Sprintf("缓存：%s / %s（%d 项）", cacheUsed, cacheMax, snap.Cache.EntryCount))
+		tc.cacheStatIt.SetLabel(tc.menuLabelLocked("tray.tools.cache_stats", cacheUsed, cacheMax, snap.Cache.EntryCount))
 		if tc.updateItem != nil {
 			switch snap.Update.Status {
 			case desktop.UpdateStatusAvailable:
 				if ver := strings.TrimSpace(snap.Update.LatestVersion); ver != "" {
-					tc.updateItem.SetLabel(fmt.Sprintf("发现新版（%s）· 点击更新并重启", ver))
+					tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.available_version", ver))
 				} else {
-					tc.updateItem.SetLabel("发现新版 · 点击更新并重启")
+					tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.available"))
 				}
 				tc.updateItem.SetEnabled(true)
 			case desktop.UpdateStatusDownloading:
-				tc.updateItem.SetLabel(fmt.Sprintf("正在下载更新（%d%%）…", snap.Update.Progress))
+				tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.downloading", snap.Update.Progress))
 				tc.updateItem.SetEnabled(false)
 			case desktop.UpdateStatusApplying:
-				tc.updateItem.SetLabel("正在替换并重启…")
+				tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.applying"))
 				tc.updateItem.SetEnabled(false)
 			case desktop.UpdateStatusChecking:
-				tc.updateItem.SetLabel("正在检查更新…")
+				tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.checking"))
 				tc.updateItem.SetEnabled(false)
 			case desktop.UpdateStatusUpToDate:
-				tc.updateItem.SetLabel("检查桌面端更新（已是最新）")
+				tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.uptodate"))
 				tc.updateItem.SetEnabled(true)
 			case desktop.UpdateStatusError:
-				tc.updateItem.SetLabel("检查更新失败 · 点击重试")
+				tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.error"))
 				tc.updateItem.SetEnabled(true)
 			default:
-				tc.updateItem.SetLabel("检查桌面端更新")
+				tc.updateItem.SetLabel(tc.menuLabelLocked("tray.update.check"))
 				tc.updateItem.SetEnabled(true)
 			}
 		}

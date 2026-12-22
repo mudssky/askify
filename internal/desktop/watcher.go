@@ -19,6 +19,7 @@ type eventWatcher struct {
 	onItemCreated    func(*core.Item)
 	onNotice         func(*core.Notice)
 	onDesktopRouting func(*core.DesktopPopupRoutingSnapshot)
+	onLocale         func(string)
 
 	mu          sync.Mutex
 	gen         uint64
@@ -32,12 +33,14 @@ func newEventWatcher(
 	onItemCreated func(*core.Item),
 	onNotice func(*core.Notice),
 	onDesktopRouting func(*core.DesktopPopupRoutingSnapshot),
+	onLocale func(string),
 ) *eventWatcher {
 	return &eventWatcher{
 		onPendingCount:   onPendingCount,
 		onItemCreated:    onItemCreated,
 		onNotice:         onNotice,
 		onDesktopRouting: onDesktopRouting,
+		onLocale:         onLocale,
 		notifiedIDs:      make(map[string]struct{}),
 	}
 }
@@ -206,6 +209,11 @@ func (w *eventWatcher) streamOnce(
 					w.onPendingCount(len(pendingIDs))
 				}
 			}
+			if w.onLocale != nil {
+				if lang := fetchPreferencesLocale(ctx, apiClient, targetURL, token); lang != "" {
+					w.onLocale(NormalizeLocale(lang))
+				}
+			}
 		case string(core.EventItemCreated), string(core.EventItemUpdated):
 			var ev core.Event
 			if jsonErr := json.Unmarshal([]byte(rawData), &ev); jsonErr != nil || ev.Item == nil {
@@ -246,6 +254,17 @@ func (w *eventWatcher) streamOnce(
 			}
 			if w.onDesktopRouting != nil {
 				w.onDesktopRouting(ev.DesktopRouting)
+			}
+		case string(core.EventPreferencesUpdated):
+			if w.onLocale == nil {
+				return
+			}
+			var ev core.Event
+			if jsonErr := json.Unmarshal([]byte(rawData), &ev); jsonErr != nil || ev.Preferences == nil {
+				return
+			}
+			if lang := extractLanguageFromRawJSON(ev.Preferences.Preferences); lang != "" {
+				w.onLocale(NormalizeLocale(lang))
 			}
 		}
 	}
@@ -302,6 +321,45 @@ func fetchPendingIDs(ctx context.Context, client *http.Client, targetURL, token 
 		}
 	}
 	return res, nil
+}
+
+func fetchPreferencesLocale(ctx context.Context, client *http.Client, targetURL, token string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL+"/api/preferences", http.NoBody)
+	if err != nil {
+		return ""
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var payload struct {
+		Exists      bool            `json:"exists"`
+		Preferences json.RawMessage `json:"preferences"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || !payload.Exists {
+		return ""
+	}
+	return extractLanguageFromRawJSON(payload.Preferences)
+}
+
+func extractLanguageFromRawJSON(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var prefs struct {
+		Language string `json:"language"`
+	}
+	if err := json.Unmarshal(raw, &prefs); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(prefs.Language)
 }
 
 func buildNotificationEvent(it *core.Item) NotificationEvent {

@@ -194,13 +194,18 @@ func NormalizeLocale(raw string) string {
 	return LocaleEN
 }
 
-// DetectSystemLocale 按优先级 ASKIFY_LANG > LC_ALL > LC_MESSAGES > LANG
-// 检测当前系统语言环境；命中首个非空环境变量后通过 NormalizeLocale 归一化，全部为空时返回 "en"。
+var detectOSLocaleFn = detectOSLocale
+
+// DetectSystemLocale 按优先级 ASKIFY_LANG > LC_ALL > LC_MESSAGES > LANG > OS 区域设置
+// 检测当前系统语言环境；命中首个非空来源后通过 NormalizeLocale 归一化，全部为空时返回 "en"。
 func DetectSystemLocale() string {
 	for _, envName := range localeEnvPriority {
 		if val := strings.TrimSpace(os.Getenv(envName)); val != "" {
 			return NormalizeLocale(val)
 		}
+	}
+	if osLoc := strings.TrimSpace(detectOSLocaleFn()); osLoc != "" {
+		return NormalizeLocale(osLoc)
 	}
 	return LocaleEN
 }

@@ -406,7 +406,7 @@ func main() {
 		app.Quit()
 	}
 
-	uiLocale := desktop.DetectSystemLocale()
+	uiLocale := ctrl.Locale()
 
 	pc := newPopupController(app, ctrl, &mainWinPtr, &quitting)
 	popupCtrl.Store(pc)

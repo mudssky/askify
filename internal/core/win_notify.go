@@ -42,6 +42,7 @@ type WindowsNotifyBridgeConfig struct {
 	Mode                   WindowsNotifyFilterMode `json:"mode,omitempty"`
 	AllowedApps            []string                `json:"allowed_apps,omitempty"`
 	BlockedApps            []string                `json:"blocked_apps,omitempty"`
+	SyncToNoticeCenter     *bool                   `json:"sync_to_notice_center,omitempty"`
 	ForwardToHubApps       []string                `json:"forward_to_hub_apps,omitempty"`
 	RemoveFromActionCenter *bool                   `json:"remove_from_action_center,omitempty"`
 	RedactSensitive        *bool                   `json:"redact_sensitive,omitempty"`
@@ -49,13 +50,15 @@ type WindowsNotifyBridgeConfig struct {
 	DedupeWindowSeconds    int                     `json:"dedupe_window_seconds,omitempty"`
 }
 
-// DefaultWindowsNotifyBridgeConfig 返回默认关闭、白名单优先、仅本机消费且开启敏感脱敏的安全基线。
+// DefaultWindowsNotifyBridgeConfig 返回默认关闭、白名单优先、接管非敏感通知自动入通知记录且开启敏感脱敏的安全基线。
 func DefaultWindowsNotifyBridgeConfig() WindowsNotifyBridgeConfig {
+	syncToNoticeCenter := true
 	removeOriginal := true
 	redactSensitive := true
 	return WindowsNotifyBridgeConfig{
 		Enabled:                false,
 		Mode:                   WinNotifyModeWhitelist,
+		SyncToNoticeCenter:     &syncToNoticeCenter,
 		RemoveFromActionCenter: &removeOriginal,
 		RedactSensitive:        &redactSensitive,
 		DedupeWindowSeconds:    DefaultWinNotifyDedupeSeconds,
@@ -68,6 +71,15 @@ func (c WindowsNotifyBridgeConfig) EffectiveMode() WindowsNotifyFilterMode {
 		return c.Mode
 	}
 	return WinNotifyModeWhitelist
+}
+
+// EffectiveSyncToNoticeCenter 返回接管到的非敏感通知是否自动写入 Askify 通知中心与通知记录（默认 true）。
+// 命中 2FA 验证码或自定义敏感词时，无论此开关如何都强制仅本机脱敏展示、绝不上传中心服。
+func (c WindowsNotifyBridgeConfig) EffectiveSyncToNoticeCenter() bool {
+	if c.SyncToNoticeCenter == nil {
+		return true
+	}
+	return *c.SyncToNoticeCenter
 }
 
 // EffectiveRemoveFromActionCenter 返回接管后是否从 Windows 操作中心移除原通知（默认 true）。
@@ -100,6 +112,10 @@ func (c WindowsNotifyBridgeConfig) EffectiveDedupeWindowSeconds() int {
 // Clone 返回 WindowsNotifyBridgeConfig 的深拷贝。
 func (c WindowsNotifyBridgeConfig) Clone() WindowsNotifyBridgeConfig {
 	cp := c
+	if c.SyncToNoticeCenter != nil {
+		v := *c.SyncToNoticeCenter
+		cp.SyncToNoticeCenter = &v
+	}
 	if c.RemoveFromActionCenter != nil {
 		v := *c.RemoveFromActionCenter
 		cp.RemoveFromActionCenter = &v
@@ -239,8 +255,9 @@ func EvaluateWindowsNotification(cfg WindowsNotifyBridgeConfig, notif WindowsCap
 		cfg, notif.AppName, title, body,
 	)
 
-	// 强制隐私红线：默认仅本机消费；只有显式加入 ForwardToHubApps 且未触发敏感脱敏时才允许同步至中心服。
-	forwardToHub := !redacted && matchesWinAppRule(notif.AppID, notif.AppName, cfg.ForwardToHubApps)
+	// 强制隐私红线：命中 2FA/敏感词脱敏时绝不上传中心服；
+	// 非敏感接管通知默认自动写入 Askify 通知中心与通知记录（关闭 SyncToNoticeCenter 后仅显式 ForwardToHubApps 同步）。
+	forwardToHub := !redacted && (cfg.EffectiveSyncToNoticeCenter() || matchesWinAppRule(notif.AppID, notif.AppName, cfg.ForwardToHubApps))
 
 	return WindowsNotifyDecision{
 		TakeOver:       true,

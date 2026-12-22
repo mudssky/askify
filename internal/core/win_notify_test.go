@@ -37,7 +37,7 @@ func TestEvaluateWindowsNotificationPrivacyAndFilters(t *testing.T) {
 		t.Fatalf("expected self_app skip, got %+v", resSelf)
 	}
 
-	// 3. 白名单模式：仅接管显式允许的应用，且默认绝不上传中心服
+	// 3. 白名单模式：仅接管显式允许的应用；默认将非敏感通知同步至通知中心与通知记录
 	wlCfg := def.Clone()
 	wlCfg.Enabled = true
 	wlCfg.Mode = WinNotifyModeWhitelist
@@ -61,13 +61,28 @@ func TestEvaluateWindowsNotificationPrivacyAndFilters(t *testing.T) {
 		Title:   "#releases",
 		Body:    "v0.4.0 tagged",
 	})
-	if !resAllowed.TakeOver || resAllowed.ForwardToHub || !resAllowed.RemoveOriginal || resAllowed.Redacted {
-		t.Fatalf("expected local-only takeover for whitelisted Slack, got %+v", resAllowed)
+	if !resAllowed.TakeOver || !resAllowed.ForwardToHub || !resAllowed.RemoveOriginal || resAllowed.Redacted {
+		t.Fatalf("expected whitelisted Slack to take over and sync to notice center by default, got %+v", resAllowed)
+	}
+
+	// 3b. 关闭 SyncToNoticeCenter 后回退为纯本机消费，除非应用显式在 ForwardToHubApps 中
+	localOnly := false
+	wlLocalCfg := wlCfg.Clone()
+	wlLocalCfg.SyncToNoticeCenter = &localOnly
+	resLocalOnly := EvaluateWindowsNotification(wlLocalCfg, WindowsCapturedNotification{
+		ID:      41,
+		AppID:   "com.tinyspeck.slackdesktop",
+		AppName: "Slack",
+		Title:   "#releases",
+		Body:    "v0.4.0 tagged",
+	})
+	if !resLocalOnly.TakeOver || resLocalOnly.ForwardToHub || !resLocalOnly.RemoveOriginal || resLocalOnly.Redacted {
+		t.Fatalf("expected local-only takeover when SyncToNoticeCenter=false, got %+v", resLocalOnly)
 	}
 
 	// 4. 显式允许同步中心服的应用：普通通知可转发，但命中 2FA 验证码脱敏时强制拦截转发并隐藏正文
-	wlCfg.ForwardToHubApps = []string{"Slack"}
-	resForward := EvaluateWindowsNotification(wlCfg, WindowsCapturedNotification{
+	wlLocalCfg.ForwardToHubApps = []string{"Slack"}
+	resForward := EvaluateWindowsNotification(wlLocalCfg, WindowsCapturedNotification{
 		ID:      5,
 		AppName: "Slack",
 		Title:   "CI Bot",

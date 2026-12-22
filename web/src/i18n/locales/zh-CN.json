@@ -2271,7 +2271,9 @@
     "zoomInTitle": "放大 (+)",
     "actualSizeTitle": "1:1 原始像素 (1)",
     "rotateCwTitle": "顺时针旋转 90° (R)",
-    "closeLightboxTitle": "关闭预览（Esc）"
+    "closeLightboxTitle": "关闭预览（Esc）",
+    "switchSourceAppBtn": "切回 {{app}}",
+    "clickToOpenSourceHint": "点击切回 {{app}} 窗口"
   },
   "taskLinks": {
     "sectionTitle": "关联 Ask 与产物",
@@ -2493,7 +2495,7 @@
   "winNotifyBridge": {
     "title": "Windows 系统通知接管",
     "desc": "通过官方 WinRT UserNotificationListener 接管指定 Windows 应用的系统 Toast，用 Askify 自绘浮窗统一呈现并过滤刷屏与敏感内容（关闭总开关后瞬间恢复 Windows 原生行为）。",
-    "privacyGuardrail": "隐私红线：捕获到的其他应用通知默认仅在本机消费，绝不自动上传到中心服务端；命中 2FA 验证码或自定义敏感词时自动隐藏正文预览并强制禁止外传。",
+    "privacyGuardrail": "隐私红线：非敏感接管通知默认自动写入 Askify 通知中心与通知记录（可随时取消勾选切换为纯本机模式）；命中 2FA 验证码或自定义敏感词时自动隐藏正文预览并强制禁止外传。",
     "dndActiveTitle": "当前本机已开启「勿扰模式」",
     "dndActiveDesc": "勿扰期间，真实接管到的 Windows 系统通知会被静默不弹窗（点击下方模拟测试按钮仍可预览浮窗）。",
     "dndActiveUntilDesc": "勿扰生效至 {{until}}，期间真实接管到的系统通知会被静默不弹窗（模拟测试仍可预览浮窗）。",
@@ -2555,7 +2557,7 @@
     "simNormalBody": "Windows 通知接管联调测试消息",
     "simOtpTitle": "安全登录验证码 849201",
     "simOtpBody": "您的动态验证码为 849201，5 分钟内有效",
-    "simTakenOverToast": "模拟通知已接管并在本地浮窗展示",
+    "simTakenOverToast": "模拟通知已接管（已弹出浮窗并写入通知记录）",
     "simRedactedToast": "已触发敏感验证码脱敏（正文已隐藏且未外传）",
     "simSkippedToast": "当前规则已跳过该通知（原因：{{reason}}）",
     "saveRulesBtn": "保存接管规则",
@@ -2566,7 +2568,8 @@
     "recentTitle": "本机近期捕获流水（仅内存留痕 · 已脱敏）",
     "statsSummary": "已接管 {{taken}} · 已脱敏 {{redacted}} · 已同步 {{forwarded}}",
     "tagRedacted": "已脱敏",
-    "tagForwarded": "已同步中心"
+    "tagForwarded": "已同步中心",
+    "syncToNoticeCenterLabel": "将接管的非敏感通知写入 Askify 通知中心与通知记录（顶栏铃铛和历史页可回溯）"
   },
   "share": {
     "shareBtn": "分享投票",

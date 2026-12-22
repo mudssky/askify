@@ -827,6 +827,7 @@ export interface WindowsNotifyBridgeConfig {
   mode: WindowsNotifyFilterMode
   allowed_apps?: string[]
   blocked_apps?: string[]
+  sync_to_notice_center?: boolean
   forward_to_hub_apps?: string[]
   remove_from_action_center?: boolean
   redact_sensitive?: boolean
@@ -1036,6 +1037,8 @@ export interface DesktopPopupEvent {
   project?: string
   priority?: ItemPriority
   url?: string
+  source_app_id?: string
+  source_app_name?: string
   options?: AskOption[]
   force?: boolean
   toast_mode?: boolean

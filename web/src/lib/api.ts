@@ -927,6 +927,16 @@ export async function openWindowsNotifySettings(
   })
 }
 
+export async function activateWindowsNotifyApp(
+  appId?: string,
+  appName?: string,
+): Promise<{ ok: boolean }> {
+  return requestJSON<{ ok: boolean }>('/_desktop/api/windows-notify/activate', {
+    method: 'POST',
+    body: JSON.stringify({ app_id: appId ?? '', app_name: appName ?? '' }),
+  })
+}
+
 export async function restartDesktopApp(): Promise<{ ok: boolean }> {
   return requestJSON<{ ok: boolean }>('/_desktop/api/restart', {
     method: 'POST',

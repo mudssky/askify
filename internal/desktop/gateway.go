@@ -116,6 +116,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/windows-notify/register-package", gw.handleWindowsNotifyRegisterPackage)
 	mux.HandleFunc("POST /_desktop/api/windows-notify/unregister-package", gw.handleWindowsNotifyUnregisterPackage)
 	mux.HandleFunc("POST /_desktop/api/windows-notify/open-settings", gw.handleWindowsNotifyOpenSettings)
+	mux.HandleFunc("POST /_desktop/api/windows-notify/activate", gw.handleWindowsNotifyActivate)
 	mux.HandleFunc("POST /_desktop/api/windows-notify/test", gw.handleWindowsNotifyTest)
 	mux.HandleFunc("GET /api/blobs/{blobId}", gw.handleBlobProxy)
 	mux.HandleFunc("GET /api/blobs/{blobId}/{subpath...}", gw.handleBlobProxy)

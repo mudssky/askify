@@ -83,6 +83,7 @@ type Snapshot struct {
 	MainWindowState      WindowLifecycleState              `json:"main_window_state"`
 	PopupWindowState     WindowLifecycleState              `json:"popup_window_state"`
 	Platform             string                            `json:"platform,omitempty"`
+	Locale               string                            `json:"locale,omitempty"`
 	FramelessMain        bool                              `json:"frameless_main,omitempty"`
 	MainWindowMaximised  bool                              `json:"main_window_maximised,omitempty"`
 	LocalListen          string                            `json:"local_listen"`
@@ -144,24 +145,26 @@ const (
 
 // PopupEvent 描述一次桌面自绘置顶弹窗的展示载荷。
 type PopupEvent struct {
-	Kind         PopupKind                     `json:"kind"`
-	ID           string                        `json:"id"`
-	ItemID       string                        `json:"item_id,omitempty"`
-	ItemKind     core.ItemKind                 `json:"item_kind,omitempty"`
-	Title        string                        `json:"title"`
-	Body         string                        `json:"body,omitempty"`
-	Level        core.NoticeLevel              `json:"level,omitempty"`
-	Project      string                        `json:"project,omitempty"`
-	Priority     core.ItemPriority             `json:"priority,omitempty"`
-	URL          string                        `json:"url,omitempty"`
-	Options      []core.AskOption              `json:"options,omitempty"`
-	Force        bool                          `json:"force,omitempty"`
-	ToastMode    bool                          `json:"toast_mode,omitempty"`
-	ExpandAction IncomingWindowAction          `json:"expand_action,omitempty"`
-	LargeTarget  core.DesktopLargeWindowTarget `json:"large_target,omitempty"`
-	MotionStyle  core.DesktopWindowMotionStyle `json:"motion_style,omitempty"`
-	Platform     string                        `json:"platform,omitempty"`
-	CreatedAt    time.Time                     `json:"created_at"`
+	Kind          PopupKind                     `json:"kind"`
+	ID            string                        `json:"id"`
+	ItemID        string                        `json:"item_id,omitempty"`
+	ItemKind      core.ItemKind                 `json:"item_kind,omitempty"`
+	Title         string                        `json:"title"`
+	Body          string                        `json:"body,omitempty"`
+	Level         core.NoticeLevel              `json:"level,omitempty"`
+	Project       string                        `json:"project,omitempty"`
+	Priority      core.ItemPriority             `json:"priority,omitempty"`
+	URL           string                        `json:"url,omitempty"`
+	SourceAppID   string                        `json:"source_app_id,omitempty"`
+	SourceAppName string                        `json:"source_app_name,omitempty"`
+	Options       []core.AskOption              `json:"options,omitempty"`
+	Force         bool                          `json:"force,omitempty"`
+	ToastMode     bool                          `json:"toast_mode,omitempty"`
+	ExpandAction  IncomingWindowAction          `json:"expand_action,omitempty"`
+	LargeTarget   core.DesktopLargeWindowTarget `json:"large_target,omitempty"`
+	MotionStyle   core.DesktopWindowMotionStyle `json:"motion_style,omitempty"`
+	Platform      string                        `json:"platform,omitempty"`
+	CreatedAt     time.Time                     `json:"created_at"`
 }
 
 // Options 配置纯 Go 桌面运行时控制器（零 Wails 依赖）。
@@ -258,6 +261,7 @@ type Controller struct {
 	latestPopup          *PopupEvent
 	mainWindowState      WindowLifecycleState
 	popupWindowState     WindowLifecycleState
+	uiLocale             string
 	framelessMain        bool
 	mainWindowMaximised  bool
 	embedded             *embeddedBackend
@@ -318,6 +322,7 @@ func NewController(opts Options) *Controller {
 		desktopClients:        make(map[chan DesktopClientEvent]struct{}),
 		mainWindowState:       WindowStateActive,
 		popupWindowState:      WindowStateReleased,
+		uiLocale:              DetectSystemLocale(),
 		state:                 StateConnecting,
 	}
 	c.initSelfBinaryInfo()
@@ -372,6 +377,7 @@ func (c *Controller) Start(ctx context.Context) error {
 		c.handleWatcherItemCreated,
 		c.handleWatcherNotice,
 		c.handleWatcherDesktopRouting,
+		c.handleWatcherLocale,
 	)
 
 	gw, err := newGatewayServer(c)
@@ -561,6 +567,28 @@ func (c *Controller) BuildItemBrowserURL(itemID string) string {
 		return base + "/"
 	}
 	return base + "/?item=" + url.QueryEscape(trimmedID)
+}
+
+// Locale 返回桌面端当前生效的 UI 语言（优先服务端用户偏好，兜底系统语言）。
+func (c *Controller) Locale() string {
+	c.mu.RLock()
+	loc := strings.TrimSpace(c.uiLocale)
+	c.mu.RUnlock()
+	if loc == "" {
+		return DetectSystemLocale()
+	}
+	return NormalizeLocale(loc)
+}
+
+func (c *Controller) handleWatcherLocale(locale string) {
+	norm := NormalizeLocale(locale)
+	c.mu.Lock()
+	changed := c.uiLocale != norm
+	c.uiLocale = norm
+	c.mu.Unlock()
+	if changed {
+		c.emitStateChange()
+	}
 }
 
 // Theme 返回最近同步的有效皮肤（sheet / sepia / darkroom），用于原生窗体底色对齐防白屏。
@@ -1009,6 +1037,7 @@ func (c *Controller) Snapshot() Snapshot {
 		MainWindowState:      mainSt,
 		PopupWindowState:     popupSt,
 		Platform:             runtime.GOOS,
+		Locale:               NormalizeLocale(c.uiLocale),
 		FramelessMain:        c.framelessMain,
 		MainWindowMaximised:  c.mainWindowMaximised,
 		LocalListen:          c.cfg.Desktop.EffectiveLocalListen(),
@@ -1637,7 +1666,16 @@ func (c *Controller) handleWatcherNotice(n *core.Notice) {
 	c.mu.RLock()
 	motion := c.cfg.Desktop.EffectiveWindowMotionStyle()
 	largeTarget := c.cfg.Desktop.EffectiveLargeWindowTarget()
+	selfDeviceName := c.cfg.Desktop.EffectiveDeviceName()
 	c.mu.RUnlock()
+
+	// 本机 Windows 系统通知接管同步写入中心通知记录后，SSE 回传到发起设备本身时跳过重复弹浮窗与系统通知，
+	// 避免“本机立即弹一次 + SSE 回传再弹一次”的双重打扰与自捕获环路；WebUI 通知中心/历史记录仍实时更新。
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(n.Source)), "win-notify:") &&
+		selfDeviceName != "" &&
+		strings.EqualFold(strings.TrimSpace(n.Host), selfDeviceName) {
+		return
+	}
 
 	popupEv := buildNoticePopupEvent(n)
 	popupEv.MotionStyle = motion
