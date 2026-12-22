@@ -5,34 +5,150 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mudssky/askify/internal/adapters/workspace"
 	"github.com/mudssky/askify/internal/core"
 )
 
-const mcpProtocolVersion = "2025-03-26"
+// mcpToolGroup 标识 Askify MCP 工具所属的功能分组（与设置页及 ?groups=... 对齐）。
+type mcpToolGroup string
 
-type jsonRPCRequest struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params,omitempty"`
+const (
+	mcpGroupCore      mcpToolGroup = "core"
+	mcpGroupArtifacts mcpToolGroup = "artifacts"
+	mcpGroupTasks     mcpToolGroup = "tasks"
+)
+
+func mcpToolGroupOf(name string) mcpToolGroup {
+	switch name {
+	case "askify_push_artifact", "askify_list_artifacts":
+		return mcpGroupArtifacts
+	case "askify_task_links",
+		"askify_workspace_create",
+		"askify_roadmap_create",
+		"askify_milestone_create",
+		"askify_task_create",
+		"askify_task_update",
+		"askify_task_get",
+		"askify_task_list",
+		"askify_task_doc_set":
+		return mcpGroupTasks
+	default:
+		return mcpGroupCore
+	}
 }
 
-type jsonRPCResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Result  any             `json:"result,omitempty"`
-	Error   *jsonRPCError   `json:"error,omitempty"`
+func mcpToolGroupMask(cfg core.MCPToolGroupsConfig) uint8 {
+	var mask uint8
+	if cfg.Core {
+		mask |= 1 << 0
+	}
+	if cfg.Artifacts {
+		mask |= 1 << 1
+	}
+	if cfg.Tasks {
+		mask |= 1 << 2
+	}
+	return mask
 }
 
-type jsonRPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+func mcpGroupEnabled(cfg core.MCPToolGroupsConfig, g mcpToolGroup) bool {
+	switch g {
+	case mcpGroupArtifacts:
+		return cfg.Artifacts
+	case mcpGroupTasks:
+		return cfg.Tasks
+	default:
+		return cfg.Core
+	}
+}
+
+// initMCP 基于官方 github.com/modelcontextprotocol/go-sdk 初始化无状态 JSON 响应的 Streamable HTTP MCP 处理器。
+func (s *Server) initMCP() {
+	s.mcpServers = make(map[uint8]*mcp.Server)
+	s.mcpHandler = mcp.NewStreamableHTTPHandler(
+		s.resolveMCPServer,
+		&mcp.StreamableHTTPOptions{
+			Stateless:                  true,
+			JSONResponse:               true,
+			DisableLocalhostProtection: true,
+		},
+	)
+}
+
+func (s *Server) resolveMCPGroups(r *http.Request) core.MCPToolGroupsConfig {
+	if r != nil {
+		if override, ok := core.ParseMCPToolGroupsQuery(r.URL.Query().Get("groups")); ok && override != nil {
+			return *override
+		}
+	}
+	if s.store != nil {
+		return s.store.GetMode().EffectiveMCPToolGroups()
+	}
+	return *core.DefaultMCPToolGroupsConfig()
+}
+
+func (s *Server) resolveMCPServer(r *http.Request) *mcp.Server {
+	groups := s.resolveMCPGroups(r)
+	mask := mcpToolGroupMask(groups)
+
+	s.mcpServersMu.Lock()
+	defer s.mcpServersMu.Unlock()
+	if srv, ok := s.mcpServers[mask]; ok {
+		return srv
+	}
+	srv := s.buildMCPServer(groups)
+	s.mcpServers[mask] = srv
+	return srv
+}
+
+func (s *Server) buildMCPServer(groups core.MCPToolGroupsConfig) *mcp.Server {
+	srv := mcp.NewServer(&mcp.Implementation{
+		Name:    core.MCPServerName,
+		Version: s.version,
+	}, nil)
+
+	for _, def := range mcpToolDefinitions() {
+		name, _ := def["name"].(string)
+		if name == "" || !mcpGroupEnabled(groups, mcpToolGroupOf(name)) {
+			continue
+		}
+		desc, _ := def["description"].(string)
+		rawSchema, err := json.Marshal(def["inputSchema"])
+		if err != nil {
+			continue
+		}
+		toolName := name
+		srv.AddTool(&mcp.Tool{
+			Name:        toolName,
+			Description: desc,
+			InputSchema: json.RawMessage(rawSchema),
+		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			var rawArgs json.RawMessage
+			if req != nil && req.Params != nil {
+				rawArgs = req.Params.Arguments
+			}
+			res, isErr := s.executeMCPTool(ctx, toolName, rawArgs)
+			payloadBytes, marshalErr := json.MarshalIndent(res, "", "  ")
+			if marshalErr != nil {
+				payloadBytes = []byte(fmt.Sprintf(`{"error":%q}`, marshalErr.Error()))
+				isErr = true
+			}
+			return &mcp.CallToolResult{
+				Content: []mcp.Content{
+					&mcp.TextContent{Text: string(payloadBytes)},
+				},
+				StructuredContent: res,
+				IsError:           isErr,
+			}, nil
+		})
+	}
+	return srv
 }
 
 // handleMCPGet 兼容 Streamable HTTP 规范：携带 text/event-stream 时复用 SSE 事件流，否则返回 405。
@@ -45,104 +161,9 @@ func (s *Server) handleMCPGet(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, http.StatusMethodNotAllowed, "use POST /mcp for JSON-RPC requests or GET with Accept: text/event-stream")
 }
 
-// handleMCPPost 实现 Streamable HTTP MCP 端点，供 Claude Code / Codex / OMP 与 askify mcp 桥接器共用。
+// handleMCPPost 直接交由官方 MCP Go SDK 的 StreamableHTTPHandler 处理标准 Streamable HTTP 请求。
 func (s *Server) handleMCPPost(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 4*1024*1024))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, jsonRPCResponse{
-			JSONRPC: "2.0",
-			Error:   &jsonRPCError{Code: -32700, Message: "failed to read request body"},
-		})
-		return
-	}
-
-	var req jsonRPCRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		writeJSON(w, http.StatusBadRequest, jsonRPCResponse{
-			JSONRPC: "2.0",
-			Error:   &jsonRPCError{Code: -32700, Message: "parse error: " + err.Error()},
-		})
-		return
-	}
-
-	// JSON-RPC 通知无 id，直接返回 202 Accepted。
-	if len(req.ID) == 0 || string(req.ID) == "null" {
-		if strings.HasPrefix(req.Method, "notifications/") {
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-	}
-
-	resp := s.dispatchMCP(r.Context(), req)
-	writeJSON(w, http.StatusOK, resp)
-}
-
-func (s *Server) dispatchMCP(ctx context.Context, req jsonRPCRequest) jsonRPCResponse {
-	switch req.Method {
-	case "initialize":
-		return jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result: map[string]any{
-				"protocolVersion": mcpProtocolVersion,
-				"capabilities": map[string]any{
-					"tools": map[string]any{},
-				},
-				"serverInfo": map[string]any{
-					"name":    core.MCPServerName,
-					"version": s.version,
-				},
-			},
-		}
-	case "ping":
-		return jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result:  map[string]any{},
-		}
-	case "tools/list":
-		return jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result: map[string]any{
-				"tools": mcpToolDefinitions(),
-			},
-		}
-	case "tools/call":
-		var params struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		}
-		if err := json.Unmarshal(req.Params, &params); err != nil {
-			return jsonRPCResponse{
-				JSONRPC: "2.0",
-				ID:      req.ID,
-				Error:   &jsonRPCError{Code: -32602, Message: "invalid tools/call params: " + err.Error()},
-			}
-		}
-		res, isErr := s.executeMCPTool(ctx, params.Name, params.Arguments)
-		payloadBytes, _ := json.MarshalIndent(res, "", "  ")
-		return jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result: map[string]any{
-				"content": []map[string]any{
-					{
-						"type": "text",
-						"text": string(payloadBytes),
-					},
-				},
-				"structuredContent": res,
-				"isError":           isErr,
-			},
-		}
-	default:
-		return jsonRPCResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error:   &jsonRPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)},
-		}
-	}
+	s.mcpHandler.ServeHTTP(w, r)
 }
 
 func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) (any, bool) {

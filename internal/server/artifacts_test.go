@@ -139,10 +139,8 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 
 	// 8. MCP askify_push_artifact & askify_list_artifacts
 	mcpPush := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"askify_push_artifact","arguments":{"title":"内联设计笔记","ref_type":"inline","kind":"markdown","content":"# Hello","project":"askify"}}}`
-	mcpReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(mcpPush))
-	mcpRec := httptest.NewRecorder()
-	srv.ServeHTTP(mcpRec, mcpReq)
-	if mcpRec.Code != http.StatusOK || !strings.Contains(mcpRec.Body.String(), `"isError":false`) {
+	mcpRec := doMCPRequest(t, srv, "/mcp", mcpPush)
+	if mcpRec.Code != http.StatusOK || strings.Contains(mcpRec.Body.String(), `"isError":true`) || !strings.Contains(mcpRec.Body.String(), `"内联设计笔记"`) {
 		t.Fatalf("MCP push artifact failed: status=%d body=%s", mcpRec.Code, mcpRec.Body.String())
 	}
 }
@@ -274,9 +272,7 @@ func TestArtifactsAPI_LocalPathAndSnapshot(t *testing.T) {
 			},
 		},
 	})
-	mcpReq := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(mcpPayload))
-	mcpRec := httptest.NewRecorder()
-	srv.ServeHTTP(mcpRec, mcpReq)
+	mcpRec := doMCPRequest(t, srv, "/mcp", mcpPayload)
 	if mcpRec.Code != http.StatusOK || !strings.Contains(mcpRec.Body.String(), `"ref_type":"blob"`) {
 		t.Fatalf("expected auto-snapshot to convert path to blob via MCP, got status=%d body=%s", mcpRec.Code, mcpRec.Body.String())
 	}

@@ -16,9 +16,11 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mudssky/askify/internal/adapters/tasksource"
 	"github.com/mudssky/askify/internal/adapters/workspace"
@@ -69,6 +71,9 @@ type Server struct {
 	syncProgress    *syncProgressHub
 	shareLimiter    *shareRateLimiter
 	publicURL       string
+	mcpHandler      http.Handler
+	mcpServersMu    sync.Mutex
+	mcpServers      map[uint8]*mcp.Server
 	router          chi.Router
 	handler         http.Handler
 }
@@ -191,6 +196,7 @@ func New(opts Options) *Server {
 		})
 	}
 
+	s.initMCP()
 	s.registerRoutes()
 	s.handler = s.router
 	return s

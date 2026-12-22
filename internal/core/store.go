@@ -95,6 +95,7 @@ func NewStore(opts StoreOptions) (*Store, error) {
 	}
 	mode.QuietHours = NormalizeQuietHoursConfig(mode.QuietHours)
 	mode.ShareDefaults = NormalizeShareDefaultsConfig(mode.ShareDefaults)
+	mode.MCPToolGroups = NormalizeMCPToolGroupsConfig(mode.MCPToolGroups)
 
 	nowFn := opts.Now
 	if nowFn == nil {
@@ -1094,6 +1095,12 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 		clean.ShareDefaults = NormalizeShareDefaultsConfig(s.mode.ShareDefaults)
 	} else {
 		clean.ShareDefaults = NormalizeShareDefaultsConfig(clean.ShareDefaults)
+	}
+	// 兼容旧客户端 PUT /api/mode 未携带 mcp_tool_groups 字段时保留既有 MCP 工具分组开关
+	if clean.MCPToolGroups == nil {
+		clean.MCPToolGroups = NormalizeMCPToolGroupsConfig(s.mode.MCPToolGroups)
+	} else {
+		clean.MCPToolGroups = NormalizeMCPToolGroupsConfig(clean.MCPToolGroups)
 	}
 	if s.onModeSave != nil {
 		if err := s.onModeSave(clean.Clone()); err != nil {

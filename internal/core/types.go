@@ -493,6 +493,61 @@ func NormalizeShareDefaultsConfig(cfg *ShareDefaultsConfig) *ShareDefaultsConfig
 	return &cp
 }
 
+// MCPToolGroupsConfig 控制 /mcp 端点默认向 Agent 暴露的工具分组（默认全部开启，可按组收敛减少上下文占用）。
+type MCPToolGroupsConfig struct {
+	Core      bool `json:"core"`
+	Artifacts bool `json:"artifacts"`
+	Tasks     bool `json:"tasks"`
+}
+
+// DefaultMCPToolGroupsConfig 返回默认全开的 MCP 工具分组策略。
+func DefaultMCPToolGroupsConfig() *MCPToolGroupsConfig {
+	return &MCPToolGroupsConfig{
+		Core:      true,
+		Artifacts: true,
+		Tasks:     true,
+	}
+}
+
+// NormalizeMCPToolGroupsConfig 规范化 MCP 工具分组配置（空指针回退至默认全开）。
+func NormalizeMCPToolGroupsConfig(cfg *MCPToolGroupsConfig) *MCPToolGroupsConfig {
+	if cfg == nil {
+		return DefaultMCPToolGroupsConfig()
+	}
+	cp := *cfg
+	return &cp
+}
+
+// ParseMCPToolGroupsQuery 解析客户端覆盖查询参数（如 ?groups=core,artifacts 或 ?groups=all）。
+// 返回 (nil, false) 表示未指定有效覆盖，沿用服务端持久化默认分组。
+func ParseMCPToolGroupsQuery(raw string) (*MCPToolGroupsConfig, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, false
+	}
+	out := &MCPToolGroupsConfig{}
+	matched := false
+	for part := range strings.SplitSeq(trimmed, ",") {
+		switch strings.ToLower(strings.TrimSpace(part)) {
+		case "all", "*":
+			return DefaultMCPToolGroupsConfig(), true
+		case "core":
+			out.Core = true
+			matched = true
+		case "artifacts", "artifact":
+			out.Artifacts = true
+			matched = true
+		case "tasks", "task", "workspaces":
+			out.Tasks = true
+			matched = true
+		}
+	}
+	if !matched {
+		return nil, false
+	}
+	return out, true
+}
+
 // ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好、提示音、多桌面端弹窗路由、免打扰时段与分享默认策略配置。
 type ModeConfig struct {
 	DefaultMode            RoutingMode               `json:"default_mode"`
@@ -505,6 +560,7 @@ type ModeConfig struct {
 	PopupRouting           DesktopPopupRoutingConfig `json:"popup_routing,omitzero"`
 	QuietHours             QuietHoursConfig          `json:"quiet_hours"`
 	ShareDefaults          *ShareDefaultsConfig      `json:"share_defaults,omitempty"`
+	MCPToolGroups          *MCPToolGroupsConfig      `json:"mcp_tool_groups,omitempty"`
 }
 
 // DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列 + 自动跟随最近活跃桌面端）。
@@ -521,7 +577,13 @@ func DefaultModeConfig() ModeConfig {
 		},
 		QuietHours:    DefaultQuietHoursConfig(),
 		ShareDefaults: DefaultShareDefaultsConfig(),
+		MCPToolGroups: DefaultMCPToolGroupsConfig(),
 	}
+}
+
+// EffectiveMCPToolGroups 返回当前生效的 MCP 工具分组配置。
+func (m ModeConfig) EffectiveMCPToolGroups() MCPToolGroupsConfig {
+	return *NormalizeMCPToolGroupsConfig(m.MCPToolGroups)
 }
 
 // Clone 返回 ModeConfig 的深拷贝。
@@ -539,6 +601,10 @@ func (m ModeConfig) Clone() ModeConfig {
 	if m.ShareDefaults != nil {
 		sd := *m.ShareDefaults
 		cp.ShareDefaults = &sd
+	}
+	if m.MCPToolGroups != nil {
+		mg := *m.MCPToolGroups
+		cp.MCPToolGroups = &mg
 	}
 	return cp
 }

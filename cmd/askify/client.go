@@ -579,6 +579,7 @@ func (c *apiClient) forwardMCP(ctx context.Context, rawLine []byte) ([]byte, int
 		return nil, 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}

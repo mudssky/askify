@@ -38,7 +38,10 @@ func TestNoticeInboxCRUDAndMCPNotifyTool(t *testing.T) {
 		},
 	}
 	rawMCP, _ := json.Marshal(mcpReq)
-	resp, err := http.Post(ts.URL+"/mcp", "application/json", bytes.NewReader(rawMCP))
+	httpReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/mcp", bytes.NewReader(rawMCP))
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {
 		t.Fatalf("POST /mcp: %v", err)
 	}

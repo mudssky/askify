@@ -149,8 +149,8 @@ func TestCLIAskPushReplyModeAndMCPBridge(t *testing.T) {
 	}
 
 	// 5. 测试 askify mcp stdio 桥接
-	mcpInput := `{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n" +
-		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n"
+	mcpInput := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"cli-test","version":"1.0.0"}}}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}` + "\n"
 	mcpOut, _, err := run(mcpInput, "mcp")
 	if err != nil {
 		t.Fatalf("askify mcp bridge failed: %v", err)

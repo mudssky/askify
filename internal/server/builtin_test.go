@@ -161,7 +161,7 @@ func TestBuiltinHTTPAndMCPEndToEnd(t *testing.T) {
 			},
 		},
 	}
-	rec = doJSONReq(t, srv, http.MethodPost, "/mcp", mcpReq)
+	rec = doMCPRequest(t, srv, "/mcp", mcpReq)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("mcp task_create status=%d body=%s", rec.Code, rec.Body.String())
 	}

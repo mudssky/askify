@@ -338,15 +338,21 @@ func TestMCPEndpointEndToEnd(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	callMCP := func(payload map[string]any) jsonRPCResponse {
+	callMCP := func(payload map[string]any) testJSONRPCResponse {
 		t.Helper()
 		raw, _ := json.Marshal(payload)
-		resp, err := http.Post(ts.URL+"/mcp", "application/json", bytes.NewReader(raw))
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("new POST /mcp request failed: %v", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("POST /mcp failed: %v", err)
 		}
 		defer resp.Body.Close()
-		var out jsonRPCResponse
+		var out testJSONRPCResponse
 		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 			t.Fatalf("decode mcp response failed: %v", err)
 		}
@@ -354,7 +360,16 @@ func TestMCPEndpointEndToEnd(t *testing.T) {
 	}
 
 	// 1. initialize
-	initResp := callMCP(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+	initResp := callMCP(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "initialize",
+		"params": map[string]any{
+			"protocolVersion": "2025-03-26",
+			"capabilities":    map[string]any{},
+			"clientInfo":      map[string]any{"name": "test-client", "version": "1.0.0"},
+		},
+	})
 	if initResp.Error != nil {
 		t.Fatalf("initialize error: %+v", initResp.Error)
 	}
@@ -937,7 +952,10 @@ func TestRichAskPauseTimeoutDraftAndMCP(t *testing.T) {
 
 	// 1. 通过 MCP 创建带连问与异步超时的 Ask 条目
 	mcpBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"askify_ask","arguments":{"title":"架构确认","wait":false,"timeout_seconds":120,"on_timeout":"auto_recommended","questions":[{"id":"q1","header":"认证","question":"用哪种认证？","options":[{"key":"jwt","label":"JWT","recommended":true},{"key":"session","label":"Session"}]},{"id":"q2","header":"缓存","question":"是否开启缓存？","options":[{"key":"on","label":"开启","recommended":true},{"key":"off","label":"关闭"}]}]}}}`
-	mcpResp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(mcpBody))
+	mcpReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(mcpBody))
+	mcpReq.Header.Set("Content-Type", "application/json")
+	mcpReq.Header.Set("Accept", "application/json, text/event-stream")
+	mcpResp, err := http.DefaultClient.Do(mcpReq)
 	if err != nil || mcpResp.StatusCode != http.StatusOK {
 		t.Fatalf("POST /mcp failed: err=%v resp=%v", err, mcpResp)
 	}
