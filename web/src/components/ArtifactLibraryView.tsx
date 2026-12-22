@@ -2,22 +2,14 @@ import {
   ArrowUp,
   ArrowUpRight,
   Award,
-  Box,
   Check,
   Columns2,
   Copy,
   ExternalLink,
-  FileCode2,
-  FileSpreadsheet,
-  FileText,
-  Film,
-  Globe,
-  Image as ImageIcon,
   Layers,
   LayoutGrid,
   Link2,
   List,
-  Music,
   PanelRightClose,
   PanelRightOpen,
   Pin,
@@ -30,7 +22,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as i18nT } from '../i18n'
 import {
@@ -41,7 +33,6 @@ import {
   snapshotArtifact,
   updateArtifact,
   updateItemTaskRef,
-  uploadBlobFile,
 } from '../lib/api'
 import {
   ARTIFACT_CATEGORY_CHIPS,
@@ -66,21 +57,19 @@ import type {
   ArtifactSortOrder,
   CanvasWellTone,
   DesktopStatus,
-  StandaloneArtifact,
   TaskRef,
   TaskTimePreset,
 } from '../lib/types'
 import { resolveTimeRangeBounds } from '../lib/workspace'
+import { ArtifactCompareModal } from './artifacts/ArtifactCompareModal'
+import { ArtifactUploadModal } from './artifacts/ArtifactUploadModal'
+import { EMPTY_FACETS, renderKindIcon, resolvePublicPreviewUrl } from './artifacts/artifactHelpers'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
 import { PaginationBar } from './PaginationBar'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { ShareLinkModal } from './ShareLinkModal'
 import { TaskRefBadge } from './TaskRefBadge'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
-
-const LazyCompareStage = lazy(() =>
-  import('./CompareStage').then((m) => ({ default: m.CompareStage })),
-)
 
 interface ArtifactLibraryViewProps {
   externalArtifactId?: string | null
@@ -94,68 +83,6 @@ interface ArtifactLibraryViewProps {
   onJumpToItem: (itemId: string, questionId?: string) => void
   onJumpToTask?: (ref: TaskRef) => void
   onTotalChange?: (total: number) => void
-}
-
-const EMPTY_FACETS: ArtifactFacets = {
-  total_all: 0,
-  total_bytes: 0,
-  by_kind: {},
-  by_source_group: {},
-  by_adopted: {},
-  projects: [],
-  tags: [],
-  roadmaps: [],
-  milestones: [],
-}
-
-function renderKindIcon(kind: string, className = 'h-4 w-4') {
-  switch (kind.toLowerCase()) {
-    case 'image':
-      return <ImageIcon className={className} />
-    case 'html':
-    case 'url':
-      return <Globe className={className} />
-    case 'markdown':
-    case 'office':
-    case 'pdf':
-      return <FileText className={className} />
-    case 'table':
-      return <FileSpreadsheet className={className} />
-    case 'code':
-      return <FileCode2 className={className} />
-    case 'video':
-      return <Film className={className} />
-    case 'audio':
-      return <Music className={className} />
-    case 'model':
-      return <Box className={className} />
-    default:
-      return <Layers className={className} />
-  }
-}
-
-function resolvePublicPreviewUrl(
-  entry: ArtifactEntry,
-  isDesktopShell: boolean,
-  desktopStatus?: DesktopStatus | null,
-): string {
-  const raw = entry.preview_url || (entry.ref_type === 'url' ? entry.ref : '') || ''
-  if (!raw) {
-    return ''
-  }
-  if (/^https?:\/\//i.test(raw)) {
-    return raw
-  }
-  const base = resolvePublicWebUrl(
-    { tab: 'workbench', itemId: null },
-    {
-      origin: typeof window !== 'undefined' ? window.location.origin : '',
-      isDesktopShell,
-      desktopStatus,
-    },
-  )
-  const originBase = base.url.replace(/\/+$/, '')
-  return `${originBase}${raw.startsWith('/') ? raw : `/${raw}`}`
 }
 
 /**
@@ -222,18 +149,6 @@ export function ArtifactLibraryView({
 
   // 独立直推产物弹窗
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [uploadMode, setUploadMode] = useState<'file' | 'url' | 'inline'>('file')
-  const [uploadFile, setUploadFile] = useState<File | null>(null)
-  const [uploadTitle, setUploadTitle] = useState('')
-  const [uploadDesc, setUploadDesc] = useState('')
-  const [uploadProject, setUploadProject] = useState('')
-  const [uploadTags, setUploadTags] = useState('')
-  const [uploadUrl, setUploadUrl] = useState('')
-  const [uploadInline, setUploadInline] = useState('')
-  const [uploadPinned, setUploadPinned] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   // 独立产物操作态
   const [mutatingId, setMutatingId] = useState<string | null>(null)
@@ -541,9 +456,14 @@ export function ArtifactLibraryView({
     [artifacts],
   )
 
-  useEffect(() => {
-    setEditingMeta(false)
-  }, [selectedEntry?.id])
+  const selectedEntryId = selectedEntry?.id ?? null
+  const [lastEditingEntryId, setLastEditingEntryId] = useState<string | null>(selectedEntryId)
+  if (lastEditingEntryId !== selectedEntryId) {
+    setLastEditingEntryId(selectedEntryId)
+    if (editingMeta) {
+      setEditingMeta(false)
+    }
+  }
 
   // 同步当前页内已勾选条目的最新数据到缓存，保留跨页对比选择
   useEffect(() => {
@@ -796,96 +716,6 @@ export function ArtifactLibraryView({
     }
   }
 
-  const resetUploadModal = () => {
-    setUploadFile(null)
-    setUploadTitle('')
-    setUploadDesc('')
-    setUploadProject('')
-    setUploadTags('')
-    setUploadUrl('')
-    setUploadInline('')
-    setUploadPinned(false)
-    setUploadError(null)
-  }
-
-  const handleSubmitUpload = async () => {
-    setUploadError(null)
-    const parsedTags = uploadTags
-      .split(/[,，]/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-
-    setUploading(true)
-    try {
-      let created: StandaloneArtifact
-      if (uploadMode === 'file') {
-        if (!uploadFile) {
-          setUploadError(t('artifactLibrary.errSelectFile'))
-          return
-        }
-        const blobMeta = await uploadBlobFile(uploadFile)
-        created = await createArtifact({
-          title: uploadTitle.trim() || uploadFile.name,
-          description: uploadDesc.trim() || undefined,
-          ref_type: 'blob',
-          ref: blobMeta.id,
-          filename: blobMeta.filename || uploadFile.name,
-          mime: blobMeta.content_type || uploadFile.type || undefined,
-          size: blobMeta.size || uploadFile.size,
-          project: uploadProject.trim() || undefined,
-          tags: parsedTags.length > 0 ? parsedTags : undefined,
-          pinned: uploadPinned,
-          source: 'web',
-        })
-      } else if (uploadMode === 'url') {
-        const cleanUrl = uploadUrl.trim()
-        if (!/^https?:\/\//i.test(cleanUrl)) {
-          setUploadError(t('artifactLibrary.errInvalidUrl'))
-          return
-        }
-        created = await createArtifact({
-          title: uploadTitle.trim() || cleanUrl,
-          description: uploadDesc.trim() || undefined,
-          kind: 'url',
-          ref_type: 'url',
-          ref: cleanUrl,
-          project: uploadProject.trim() || undefined,
-          tags: parsedTags.length > 0 ? parsedTags : undefined,
-          pinned: uploadPinned,
-          source: 'web',
-        })
-      } else {
-        if (!uploadInline.trim()) {
-          setUploadError(t('artifactLibrary.errInlineContentRequired'))
-          return
-        }
-        created = await createArtifact({
-          title: uploadTitle.trim() || t('artifactLibrary.defaultInlineTitle'),
-          description: uploadDesc.trim() || undefined,
-          kind: 'markdown',
-          ref_type: 'inline',
-          content: uploadInline,
-          project: uploadProject.trim() || undefined,
-          tags: parsedTags.length > 0 ? parsedTags : undefined,
-          pinned: uploadPinned,
-          source: 'web',
-        })
-      }
-
-      emitToast(t('artifactLibrary.toastPushed', { title: created.title }), 'positive')
-      setUploadOpen(false)
-      resetUploadModal()
-      setSelectedId(created.id)
-      setInspectorOpen(true)
-      onSelectArtifactRoute?.(created.id)
-      await loadArtifacts(true)
-    } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : t('artifactLibrary.errPushFailed'))
-    } finally {
-      setUploading(false)
-    }
-  }
-
   // 下拉选项
   const sourceGroupOptions = useMemo(
     () =>
@@ -1068,10 +898,7 @@ export function ArtifactLibraryView({
 
             <button
               type="button"
-              onClick={() => {
-                resetUploadModal()
-                setUploadOpen(true)
-              }}
+              onClick={() => setUploadOpen(true)}
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-opacity hover:opacity-90"
               style={{
                 background: 'var(--askify-accent)',
@@ -1462,10 +1289,7 @@ export function ArtifactLibraryView({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      resetUploadModal()
-                      setUploadOpen(true)
-                    }}
+                    onClick={() => setUploadOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
                     style={{
                       background: 'var(--askify-accent)',
@@ -1493,11 +1317,9 @@ export function ArtifactLibraryView({
                     const adopt = artifactAdoptionMeta(entry.adopted)
                     const isImgThumb = entry.kind === 'image' && Boolean(entry.preview_url)
                     return (
-                      <div
+                      <article
                         key={entry.id}
                         onClick={() => selectArtifact(entry)}
-                        role="button"
-                        tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
@@ -1665,7 +1487,7 @@ export function ArtifactLibraryView({
                             <span className="shrink-0">{formatArtifactTime(entry.created_at)}</span>
                           </div>
                         </div>
-                      </div>
+                      </article>
                     )
                   })}
                 </div>
@@ -1758,17 +1580,19 @@ export function ArtifactLibraryView({
                             background: selected ? 'var(--askify-accent-soft)' : 'transparent',
                           }}
                         >
-                          <td
-                            className="px-2.5 py-2 text-center"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              if (comparable) {
-                                toggleCompareEntry(entry)
-                              }
-                            }}
-                          >
+                          <td className="px-2.5 py-2 text-center">
                             {comparable ? (
-                              <span
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  toggleCompareEntry(entry)
+                                }}
+                                aria-label={
+                                  checked
+                                    ? t('artifactLibrary.removeFromCompareTitle')
+                                    : t('artifactLibrary.addToCompareTitle')
+                                }
                                 className="inline-flex h-4 w-4 items-center justify-center rounded border align-middle"
                                 style={{
                                   borderColor: checked
@@ -1779,7 +1603,7 @@ export function ArtifactLibraryView({
                                 }}
                               >
                                 {checked && <Check className="h-2.5 w-2.5" />}
-                              </span>
+                              </button>
                             ) : (
                               <span className="opacity-25">—</span>
                             )}
@@ -2376,7 +2200,11 @@ export function ArtifactLibraryView({
                             {ref.item_id && (
                               <button
                                 type="button"
-                                onClick={() => onJumpToItem(ref.item_id!, ref.question_id)}
+                                onClick={() => {
+                                  if (ref.item_id) {
+                                    onJumpToItem(ref.item_id, ref.question_id)
+                                  }
+                                }}
                                 className="inline-flex shrink-0 items-center gap-0.5 rounded border px-2 py-0.5 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
                                 style={{
                                   borderColor: 'var(--askify-accent)',
@@ -2480,7 +2308,7 @@ export function ArtifactLibraryView({
                           {t('artifactLibrary.metaTags')}
                         </dt>
                         <dd className="flex flex-wrap gap-1">
-                          {selectedEntry.tags!.map((tag) => (
+                          {(selectedEntry.tags ?? []).map((tag) => (
                             <span
                               key={tag}
                               className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.7rem]"
@@ -2505,384 +2333,31 @@ export function ArtifactLibraryView({
       </div>
 
       {/* 跨条目 CompareStage 对比弹窗 */}
-      {compareOpen && compareItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('artifactLibrary.compareDialogAria')}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
-          style={{ background: 'rgba(0, 0, 0, 0.56)' }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setCompareOpen(false)
-            }
-          }}
-        >
-          <div
-            className="flex h-[92vh] w-[95vw] max-w-[1680px] flex-col overflow-hidden rounded-xl border shadow-2xl"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          >
-            <div
-              className="flex items-center justify-between gap-3 border-b px-4 py-2.5 text-xs"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-            >
-              <div
-                className="flex items-center gap-2 font-semibold"
-                style={{ color: 'var(--askify-text)' }}
-              >
-                <Columns2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>{compareItem.title}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {compareIds.length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShareTarget({
-                        kind: 'compare',
-                        ids: compareIds,
-                        title: compareItem.title,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
-                    style={{
-                      borderColor: 'var(--askify-accent)',
-                      background: 'var(--askify-accent-soft)',
-                      color: 'var(--askify-accent)',
-                    }}
-                  >
-                    <Share2 className="h-3.5 w-3.5" />
-                    <span>{t('share.shareCompareBtn')}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(false)}
-                  className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
-                  style={{
-                    borderColor: 'var(--askify-control)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-text)',
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                  {t('common.close')}
-                </button>
-              </div>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <Suspense
-                fallback={
-                  <div
-                    className="flex flex-1 items-center justify-center text-xs"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    {t('artifactLibrary.loadingCompareStage')}
-                  </div>
-                }
-              >
-                <LazyCompareStage
-                  item={compareItem}
-                  winnerId=""
-                  starredIds={[]}
-                  eliminatedIds={[]}
-                  canvasTone={compareTone}
-                  immersive={false}
-                  embed={true}
-                  onSelectWinner={() => undefined}
-                  onToggleStar={() => undefined}
-                  onToggleEliminate={() => undefined}
-                  onCanvasToneChange={(tone) => {
-                    setCompareTone(tone)
-                    onCanvasToneChange?.(tone)
-                  }}
-                  onToggleImmersive={() => undefined}
-                />
-              </Suspense>
-            </div>
-          </div>
-        </div>
-      )}
+      <ArtifactCompareModal
+        open={compareOpen}
+        compareItem={compareItem}
+        compareIds={compareIds}
+        compareTone={compareTone}
+        onClose={() => setCompareOpen(false)}
+        onCanvasToneChange={(tone) => {
+          setCompareTone(tone)
+          onCanvasToneChange?.(tone)
+        }}
+        onShareCompare={setShareTarget}
+      />
 
       {/* 独立直推产物弹窗（零阻塞、不占待审队列） */}
-      {uploadOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('artifactLibrary.uploadDialogAria')}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !uploading) {
-              setUploadOpen(false)
-            }
-          }}
-        >
-          <div
-            className="w-full max-w-[520px] overflow-hidden rounded-xl border shadow-2xl"
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-          >
-            <div
-              className="flex items-center justify-between border-b px-4 py-3"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
-            >
-              <div
-                className="flex items-center gap-2 text-sm font-semibold"
-                style={{ color: 'var(--askify-text)' }}
-              >
-                <Upload className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
-                <span>{t('artifactLibrary.uploadModalTitle')}</span>
-              </div>
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => setUploadOpen(false)}
-                className="rounded p-1 hover:opacity-80"
-                style={{ color: 'var(--askify-muted)' }}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <ArtifactUploadModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onCreated={async (created) => {
+          setSelectedId(created.id)
+          setInspectorOpen(true)
+          onSelectArtifactRoute?.(created.id)
+          await loadArtifacts(true)
+        }}
+      />
 
-            <div className="space-y-3 p-4 text-xs">
-              {/* 来源形态切换 */}
-              <div
-                className="grid grid-cols-3 rounded-lg p-0.5"
-                style={{ background: 'var(--askify-raised)' }}
-              >
-                {(
-                  [
-                    ['file', 'artifactLibrary.modeFile'],
-                    ['url', 'artifactLibrary.modeUrl'],
-                    ['inline', 'artifactLibrary.modeInline'],
-                  ] as const
-                ).map(([mKey, mLabelKey]) => {
-                  const active = uploadMode === mKey
-                  return (
-                    <button
-                      key={mKey}
-                      type="button"
-                      onClick={() => setUploadMode(mKey)}
-                      className="rounded-md py-1.5 font-medium transition-colors"
-                      style={{
-                        background: active ? 'var(--askify-surface)' : 'transparent',
-                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                      }}
-                    >
-                      {t(mLabelKey)}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {uploadMode === 'file' && (
-                <div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0] ?? null
-                      setUploadFile(f)
-                      if (f && !uploadTitle.trim()) {
-                        setUploadTitle(f.name)
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center transition-colors hover:opacity-90"
-                    style={{
-                      borderColor: uploadFile ? 'var(--askify-accent)' : 'var(--askify-control)',
-                      background: 'var(--askify-raised)',
-                      color: 'var(--askify-text)',
-                    }}
-                  >
-                    <Upload className="h-5 w-5" style={{ color: 'var(--askify-accent)' }} />
-                    <span className="font-medium">
-                      {uploadFile
-                        ? t('artifactLibrary.selectedFileSummary', {
-                            name: uploadFile.name,
-                            size: formatBytes(uploadFile.size),
-                          })
-                        : t('artifactLibrary.selectFilePrompt')}
-                    </span>
-                    <span className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
-                      {t('artifactLibrary.multiFileHtmlCliHint')}
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {uploadMode === 'url' && (
-                <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('artifactLibrary.fieldPreviewUrl')}
-                  </label>
-                  <input
-                    type="url"
-                    value={uploadUrl}
-                    onChange={(e) => setUploadUrl(e.target.value)}
-                    placeholder="https://example.com/demo"
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-              )}
-
-              {uploadMode === 'inline' && (
-                <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('artifactLibrary.fieldMarkdownBody')}
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={uploadInline}
-                    onChange={(e) => setUploadInline(e.target.value)}
-                    placeholder={t('artifactLibrary.markdownPlaceholder')}
-                    className="w-full rounded-md border p-2.5 font-mono outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('artifactLibrary.fieldTitle')}
-                  </label>
-                  <input
-                    type="text"
-                    value={uploadTitle}
-                    onChange={(e) => setUploadTitle(e.target.value)}
-                    placeholder={t('artifactLibrary.titlePlaceholder')}
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('artifactLibrary.fieldProjectOptional')}
-                  </label>
-                  <input
-                    type="text"
-                    value={uploadProject}
-                    onChange={(e) => setUploadProject(e.target.value)}
-                    placeholder={t('artifactLibrary.projectPlaceholder')}
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('artifactLibrary.fieldTagsOptional')}
-                  </label>
-                  <input
-                    type="text"
-                    value={uploadTags}
-                    onChange={(e) => setUploadTags(e.target.value)}
-                    placeholder="prototype, v0.3, final"
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block font-medium" style={{ color: 'var(--askify-muted)' }}>
-                    {t('artifactLibrary.fieldDescOptional')}
-                  </label>
-                  <input
-                    type="text"
-                    value={uploadDesc}
-                    onChange={(e) => setUploadDesc(e.target.value)}
-                    placeholder={t('artifactLibrary.descPlaceholder')}
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
-                    style={{
-                      borderColor: 'var(--askify-control)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-text)',
-                    }}
-                  />
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 pt-0.5">
-                <input
-                  type="checkbox"
-                  checked={uploadPinned}
-                  onChange={(e) => setUploadPinned(e.target.checked)}
-                />
-                <span style={{ color: 'var(--askify-text)' }}>
-                  {t('artifactLibrary.pinImmediately')}
-                </span>
-              </label>
-
-              {uploadError && (
-                <div
-                  className="rounded-md border px-2.5 py-1.5"
-                  style={{
-                    borderColor: 'var(--askify-negative)',
-                    background: 'var(--askify-negative-bg)',
-                    color: 'var(--askify-negative)',
-                  }}
-                >
-                  {uploadError}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => setUploadOpen(false)}
-                  className="h-8 rounded-md border px-3 font-medium"
-                  style={{
-                    borderColor: 'var(--askify-border)',
-                    background: 'var(--askify-surface)',
-                    color: 'var(--askify-muted)',
-                  }}
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => void handleSubmitUpload()}
-                  className="h-8 rounded-md px-4 font-semibold disabled:opacity-50"
-                  style={{
-                    background: 'var(--askify-accent)',
-                    color: 'var(--askify-accent-fg)',
-                  }}
-                >
-                  {uploading ? t('artifactLibrary.uploading') : t('artifactLibrary.pushToLibrary')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
       {/* 单产物 / 对比快照只读分享弹窗 */}
       {shareTarget && (
         <ShareLinkModal
