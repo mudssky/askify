@@ -42,7 +42,7 @@ export function SessionContextPanel({
   const { t } = useTranslation()
   const [open, setOpen] = useState(defaultOpen)
 
-  if (!session || !session.turns || session.turns.length === 0) {
+  if (!session?.turns || session.turns.length === 0) {
     return null
   }
 
@@ -82,12 +82,12 @@ export function SessionContextPanel({
             : 'max-h-[420px] space-y-2.5 overflow-y-auto pr-1'
         }
       >
-        {session.turns.map((turn, idx) => {
+        {session.turns.map((turn) => {
           const isUser = turn.role === 'user'
           const timeInfo = formatTurnTime(turn.timestamp)
           return (
             <div
-              key={`${idx}-${turn.role}`}
+              key={`${turn.role}-${turn.timestamp ?? ''}-${turn.text.slice(0, 32)}`}
               className="rounded-lg border px-3 py-2.5"
               style={{
                 background: isUser ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',

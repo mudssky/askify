@@ -333,7 +333,11 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
           {tab === 'custom' && (
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="space-y-1">
-                <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
+                <label
+                  htmlFor="sync-lookback-custom-days"
+                  className="block text-[0.79rem]"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
                   {t('datePicker.customRecentDaysLabel')}
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -341,6 +345,7 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                     {t('datePicker.recentPrefix')}
                   </span>
                   <input
+                    id="sync-lookback-custom-days"
                     type="number"
                     min={1}
                     max={3650}
@@ -377,11 +382,16 @@ export function SyncLookbackPicker({ value, onChange, disabled }: SyncLookbackPi
                 className="border-t pt-2.5 space-y-1"
                 style={{ borderColor: 'var(--askify-rule)' }}
               >
-                <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
+                <label
+                  htmlFor="sync-lookback-custom-date"
+                  className="block text-[0.79rem]"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
                   {t('datePicker.customExactDateLabel')}
                 </label>
                 <div className="flex items-center gap-1.5">
                   <input
+                    id="sync-lookback-custom-date"
                     type="date"
                     max={todayStr}
                     value={customDateInput}

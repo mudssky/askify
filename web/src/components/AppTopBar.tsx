@@ -307,7 +307,10 @@ export function AppTopBar({
             {breadcrumbs.map((seg, idx) => {
               const isLast = idx === breadcrumbs.length - 1
               return (
-                <span key={`${seg.label}-${idx}`} className="flex min-w-0 items-center gap-1">
+                <span
+                  key={`${seg.label}-${seg.mono ? 'm' : 't'}`}
+                  className="flex min-w-0 items-center gap-1"
+                >
                   {idx > 0 && <ChevronRight className="h-3 w-3 shrink-0 opacity-45" />}
                   {seg.onClick && !isLast ? (
                     <button

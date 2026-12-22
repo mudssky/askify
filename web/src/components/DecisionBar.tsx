@@ -43,6 +43,8 @@ export function DecisionBar({
 
   // 根据输入内容自动调整多行输入框高度（默认 1 行紧凑，溢出或换行平滑增高至 120px 后内部滚动）
   useEffect(() => {
+    void comment
+    void item.id
     const el = textareaRef.current
     if (!el) {
       return

@@ -156,6 +156,7 @@ export function CodeViewer({
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
+    void content
     setPrettyJson(lang === 'json')
   }, [lang, content])
 

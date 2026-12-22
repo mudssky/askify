@@ -463,10 +463,15 @@ export function TaskTimeRangePicker({
             <div className="mt-2.5 space-y-2.5 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
+                  <label
+                    htmlFor="task-time-range-since"
+                    className="block text-[0.79rem]"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     {t('datePicker.startDate')}
                   </label>
                   <input
+                    id="task-time-range-since"
                     type="date"
                     max={todayStr}
                     value={customSinceInput}
@@ -480,10 +485,15 @@ export function TaskTimeRangePicker({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-[0.79rem]" style={{ color: 'var(--askify-muted)' }}>
+                  <label
+                    htmlFor="task-time-range-until"
+                    className="block text-[0.79rem]"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
                     {t('datePicker.endDate')}
                   </label>
                   <input
+                    id="task-time-range-until"
                     type="date"
                     max={todayStr}
                     value={customUntilInput}
