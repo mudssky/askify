@@ -1,0 +1,32 @@
+{
+  "id": "interactive-explainer-and-multifile-bundle",
+  "name": "interactive-explainer-and-multifile-bundle",
+  "title": "AI 交互式讲解生态与多文件 HTML/CSS/JS 打包交付方案",
+  "description": "讨论面向 AI 交互式知识讲解（类 visual-explainer / teach）的最佳形态：单文件自包含 vs 多文件目录打包（指定子入口 --entry、MCP 多文件提交），以及核心能力内置 vs 官方配套 Skill 的产品边界",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "checkpoint": "review",
+      "roadmap": "v0-workbench",
+      "milestone": "v0-6-generative-ui"
+    }
+  }
+}

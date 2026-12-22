@@ -1,0 +1,1776 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Askify 原型 24 · 生成式 UI（Declarative UI & 桌面弹窗交互）</title>
+<style>
+  :root {
+    --font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 14px;
+  }
+
+  html[data-theme="sepia"] {
+    --ground: #f1ece2;
+    --surface: #fdfbf6;
+    --raised: #f6f2e9;
+    --active: #e9e2d3;
+    --canvas-well: #f3eee3;
+    --border: #e2dacb;
+    --rule: #ede6d9;
+    --control: #cfc5b4;
+    --text: #262018;
+    --muted: #706556;
+    --accent: #1f6f54;
+    --accent-fg: #fdfbf6;
+    --accent-soft: #e3f1eb;
+    --secondary: #2f70bb;
+    --positive: #1f6f54;
+    --positive-bg: #e3f1eb;
+    --warning: #9a5514;
+    --warning-bg: #fbf0e1;
+    --negative: #b42d2d;
+    --negative-bg: #fceaea;
+    --desktop-bg: linear-gradient(135deg, #e7dfd0 0%, #d8cebc 100%);
+    --shadow-popup: 0 18px 42px rgba(38, 32, 24, 0.16), 0 0 0 1px rgba(38, 32, 24, 0.06);
+  }
+
+  html[data-theme="sheet"] {
+    --ground: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --active: #e8eef2;
+    --canvas-well: #f4f6f8;
+    --border: #e3e8ec;
+    --rule: #eef1f4;
+    --control: #cdd4db;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-fg: #ffffff;
+    --accent-soft: #e6f2f5;
+    --secondary: #2f70bb;
+    --positive: #1e7b4f;
+    --positive-bg: #e3f7ec;
+    --warning: #92400e;
+    --warning-bg: #fef6e4;
+    --negative: #c4242a;
+    --negative-bg: #fdecec;
+    --desktop-bg: linear-gradient(135deg, #e4ecf2 0%, #d5e0e8 100%);
+    --shadow-popup: 0 18px 42px rgba(19, 21, 24, 0.14), 0 0 0 1px rgba(19, 21, 24, 0.06);
+  }
+
+  html[data-theme="darkroom"] {
+    --ground: #0e1013;
+    --surface: #15181d;
+    --raised: #1b1f26;
+    --active: #242a33;
+    --canvas-well: #0a0c0f;
+    --border: rgba(255, 255, 255, 0.09);
+    --rule: rgba(255, 255, 255, 0.06);
+    --control: rgba(255, 255, 255, 0.18);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-fg: #062117;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --secondary: #60a5fa;
+    --positive: #34d399;
+    --positive-bg: rgba(52, 211, 153, 0.14);
+    --warning: #f59e0b;
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --negative: #f87171;
+    --negative-bg: rgba(248, 113, 113, 0.15);
+    --desktop-bg: linear-gradient(135deg, #0b0d10 0%, #141922 100%);
+    --shadow-popup: 0 22px 52px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    background: var(--ground);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 顶部合一控制条 */
+  .topbar {
+    height: 46px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--raised);
+    color: var(--muted);
+  }
+  .badge.accent { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .badge.warn { background: var(--warning-bg); border-color: transparent; color: var(--warning); }
+  .badge.danger { background: var(--negative-bg); border-color: transparent; color: var(--negative); }
+  .badge.ok { background: var(--positive-bg); border-color: transparent; color: var(--positive); }
+
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--raised);
+  }
+
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 4px 9px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  }
+
+  /* 次级场景栏 */
+  .scenebar {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--raised);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .scenario-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .sc-tab {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 120ms ease;
+  }
+  .sc-tab:hover { border-color: var(--control); color: var(--text); }
+  .sc-tab.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* 主视口容器 */
+  .main {
+    height: calc(100vh - 93px);
+    min-height: 580px;
+    overflow: hidden;
+  }
+
+  /* 形态 A：工作台三栏透视 */
+  .workbench-grid {
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(270px, 28%) minmax(420px, 44%) minmax(270px, 28%);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .pane {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .pane-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--raised);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .pane-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pane-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    min-height: 0;
+  }
+
+  /* JSON 编辑器与代码视图 */
+  .spec-editor {
+    width: 100%;
+    height: 100%;
+    min-height: 360px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--canvas-well);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    padding: 10px 12px;
+    resize: none;
+    outline: none;
+  }
+  .spec-editor:focus { border-color: var(--accent); }
+
+  .json-pre {
+    background: var(--canvas-well);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text);
+  }
+
+  .pane-foot {
+    padding: 10px 14px;
+    border-top: 1px solid var(--rule);
+    background: var(--raised);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* 通用按钮 */
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 120ms ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--control); background: var(--raised); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .btn.primary:hover:not(:disabled) { filter: brightness(1.06); }
+  .btn.danger {
+    border-color: var(--negative);
+    background: var(--negative);
+    color: #fff;
+  }
+  .btn.sm { font-size: 11.5px; padding: 4px 8px; }
+
+  /* 生成式 UI 渲染原语样式 */
+  .gen-header {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .gen-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .gen-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .gen-desc {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .field-block {
+    margin-bottom: 14px;
+  }
+  .field-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .field-hint {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  /* Radio Cards */
+  .radio-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .radio-card {
+    border: 1px solid var(--border);
+    background: var(--raised);
+    border-radius: var(--radius-md);
+    padding: 9px 10px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 120ms ease;
+    font-family: inherit;
+    color: var(--text);
+  }
+  .radio-card:hover { border-color: var(--control); }
+  .radio-card.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .radio-card .rc-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .radio-card .rc-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Slider */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--raised);
+  }
+  .slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .slider-val {
+    min-width: 58px;
+    text-align: right;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  /* Switch + visibleWhen 联动区 */
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--raised);
+    cursor: pointer;
+  }
+  .switch-track {
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--control);
+    position: relative;
+    flex-shrink: 0;
+    transition: background 150ms ease;
+  }
+  .switch-track.on { background: var(--accent); }
+  .switch-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    transition: transform 150ms ease;
+  }
+  .switch-track.on .switch-thumb { transform: translateX(16px); }
+
+  .conditional-box {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-left: 2px solid var(--accent);
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background: var(--surface);
+  }
+
+  /* Text / Secret Input */
+  .input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .text-input, .select-input {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    outline: none;
+  }
+  .text-input:focus, .select-input:focus { border-color: var(--accent); }
+
+  /* Editable KV Table */
+  .kv-table {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .kv-row {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr auto;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface);
+    align-items: center;
+  }
+  .kv-row:last-child { border-bottom: 0; }
+  .kv-head {
+    background: var(--raised);
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  /* Callout & StatGrid */
+  .callout {
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+    font-size: 12.5px;
+  }
+  .callout.danger {
+    background: var(--negative-bg);
+    border-color: var(--negative);
+    color: var(--negative);
+  }
+  .callout.warn {
+    background: var(--warning-bg);
+    border-color: var(--warning);
+    color: var(--warning);
+  }
+  .callout.info {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stat-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 9px 10px;
+    background: var(--raised);
+  }
+  .stat-k { font-size: 11px; color: var(--muted); }
+  .stat-v { font-size: 16px; font-weight: 600; margin-top: 2px; }
+
+  /* Cherry-pick Review Items */
+  .diff-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin-bottom: 9px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .diff-card-head {
+    padding: 8px 10px;
+    background: var(--raised);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .diff-code {
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    background: var(--canvas-well);
+    border-top: 1px solid var(--rule);
+    overflow-x: auto;
+  }
+  .diff-del { color: var(--negative); background: var(--negative-bg); display: block; padding: 0 4px; }
+  .diff-add { color: var(--positive); background: var(--positive-bg); display: block; padding: 0 4px; }
+
+  /* Sortable Triage List */
+  .triage-item {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 8px 10px;
+    margin-bottom: 7px;
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: grab;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+  .triage-item:hover { border-color: var(--control); }
+  .triage-item.dragging { opacity: 0.45; border-style: dashed; border-color: var(--accent); }
+  .triage-rank {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  /* 存储归属卡片 */
+  .storage-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    background: var(--raised);
+    margin-top: 10px;
+  }
+  .storage-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 12px;
+  }
+  .storage-row:last-child { border-bottom: 0; padding-bottom: 0; }
+
+  /* 形态 B：桌面 AlwaysOnTop 小弹窗模拟器 */
+  .desktop-stage {
+    height: 100%;
+    background: var(--desktop-bg);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow: auto;
+  }
+  .desktop-watermark {
+    position: absolute;
+    top: 18px;
+    left: 20px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .popup-window {
+    width: 470px;
+    max-width: 100%;
+    max-height: calc(100vh - 150px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-popup);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .popup-chrome {
+    padding: 9px 12px;
+    background: var(--raised);
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .popup-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+  }
+  .popup-foot {
+    padding: 9px 12px;
+    background: var(--raised);
+    border-top: 1px solid var(--rule);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* 形态 C：对比上传 HTML vs 生成式 UI */
+  .compare-wrap {
+    height: 100%;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .fake-html-iframe {
+    background: #ffffff;
+    color: #111827;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 16px;
+    font-family: Arial, sans-serif;
+  }
+  .fake-html-iframe h4 { font-size: 15px; margin-bottom: 10px; color: #111; }
+  .fake-html-iframe label { display: block; font-size: 12px; margin: 8px 0 4px; color: #374151; }
+  .fake-html-iframe select, .fake-html-iframe input {
+    width: 100%; padding: 6px; border: 1px solid #9ca3af; border-radius: 4px;
+  }
+
+  /* 提交反馈 Toast */
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--accent);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-popup);
+    font-size: 12.5px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    z-index: 60;
+  }
+  .toast.show { display: inline-flex; }
+
+  @media (max-width: 1120px) {
+    .workbench-grid { grid-template-columns: 1fr; overflow-y: auto; }
+    .compare-grid { grid-template-columns: 1fr; }
+    .main { height: auto; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">A</span>
+    <span>Askify 原型 24 · 生成式 UI（Generative UI）</span>
+    <span class="badge accent">v0.6 概念原型</span>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <div class="seg-group" id="viewModeGroup" role="tablist" aria-label="视图形态">
+      <button class="seg-btn active" data-mode="workbench">主工作台（三栏透视）</button>
+      <button class="seg-btn" data-mode="popup">桌面小弹窗模拟</button>
+      <button class="seg-btn" data-mode="compare">对比：上传 HTML</button>
+    </div>
+
+    <div class="seg-group" id="themeGroup" role="tablist" aria-label="皮肤切换">
+      <button class="seg-btn active" data-theme-pick="sepia">Sepia</button>
+      <button class="seg-btn" data-theme-pick="sheet">Sheet</button>
+      <button class="seg-btn" data-theme-pick="darkroom">Darkroom</button>
+    </div>
+  </div>
+</header>
+
+<div class="scenebar">
+  <div class="scenario-tabs" id="scenarioTabs">
+    <button class="sc-tab active" data-sc="deploy">
+      <span>1. 多维部署配置</span>
+      <span class="badge">小弹窗路由</span>
+    </button>
+    <button class="sc-tab" data-sc="review">
+      <span>2. 细粒度变更审批</span>
+      <span class="badge">主窗路由</span>
+    </button>
+    <button class="sc-tab" data-sc="gate">
+      <span>3. 高危操作闸门</span>
+      <span class="badge danger">二次校验</span>
+    </button>
+    <button class="sc-tab" data-sc="triage">
+      <span>4. 任务拖拽分诊</span>
+      <span class="badge">排序+分桶</span>
+    </button>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);">
+    <span>快捷键：</span>
+    <span class="badge mono">⌘/Ctrl + Enter 提交</span>
+    <span class="badge mono" id="tokenMeter">Spec ~290 tokens</span>
+  </div>
+</div>
+
+<main class="main" id="appRoot"></main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SCENARIOS = {
+  deploy: {
+    id: 'ask-gen-001',
+    agent: 'claude-code · deploy-worker',
+    project: 'askify-cloud',
+    waiting: '14s',
+    routeHint: '轻量交互原语 → 自动路由 AlwaysOnTop 小弹窗',
+    tokens: '~290 tokens (比写 HTML 省 88%)',
+    title: '确认 v0.5.0 灰度发布参数',
+    desc: '一次收齐目标环境、副本数、金丝雀策略与运行时凭据，提交后直接回传结构化 JSON 唤醒发布流程。',
+    spec: {
+      schema: 'askify.ui/v1',
+      preset: 'deploy-config',
+      artifact: false,
+      title: '确认 v0.5.0 灰度发布参数',
+      components: [
+        { type: 'RadioCards', id: 'env', label: '发布环境', required: true, options: ['staging', 'canary', 'production'] },
+        { type: 'Slider', id: 'replicas', label: '实例副本数', min: 1, max: 12, unit: 'pods' },
+        { type: 'Switch', id: 'enableCanary', label: '启用金丝雀渐进放量' },
+        { type: 'Slider', id: 'canaryPct', label: '首批灰度流量', visibleWhen: 'enableCanary === true', min: 5, max: 50, step: 5, unit: '%' },
+        { type: 'Select', id: 'bakeMinutes', label: '自动观测窗口', visibleWhen: 'enableCanary === true', options: ['10 分钟', '30 分钟', '60 分钟'] },
+        { type: 'EditableKV', id: 'envVars', label: '覆盖环境变量' },
+        { type: 'SecretInput', id: 'registryToken', label: '镜像仓库临时 Token（历史记录自动脱敏）' }
+      ]
+    },
+    initialState: {
+      env: 'canary',
+      replicas: 4,
+      enableCanary: true,
+      canaryPct: 20,
+      bakeMinutes: '30 分钟',
+      envVars: [
+        { key: 'ASKIFY_LOG_LEVEL', value: 'info' },
+        { key: 'ENABLE_GEN_UI', value: 'true' }
+      ],
+      registryToken: 'ghp_demo_secret_token_9x2k'
+    }
+  },
+  review: {
+    id: 'ask-gen-002',
+    agent: 'codex · refactor-agent',
+    project: 'askify',
+    waiting: '27s',
+    routeHint: '包含 CodeDiff 原语 → 自动路由主工作台窗口',
+    tokens: '~410 tokens',
+    title: '细粒度放行 Agent 建议的 4 项代码改动',
+    desc: '不用整包“全通过/全打回”，逐条勾选放行、跳过或附带修改说明。',
+    spec: {
+      schema: 'askify.ui/v1',
+      preset: 'cherry-pick-review',
+      artifact: false,
+      title: '细粒度放行 4 项代码改动',
+      components: [
+        { type: 'SummaryBar', bind: 'decisions' },
+        { type: 'DiffDecisionList', id: 'decisions', allowNote: true }
+      ]
+    },
+    initialState: {
+      items: [
+        {
+          id: 'chg-1',
+          file: 'internal/core/types.go:18',
+          summary: '新增 KindGenUI 枚举并在 IsValid() 放行',
+          risk: '低风险',
+          decision: 'approve',
+          note: '',
+          expanded: true,
+          diff: [
+            { t: 'ctx', s: '  KindMarkdown  ItemKind = "markdown"' },
+            { t: 'ctx', s: '  KindAsk       ItemKind = "ask"' },
+            { t: 'add', s: '+ KindGenUI     ItemKind = "gen_ui"' }
+          ]
+        },
+        {
+          id: 'chg-2',
+          file: 'internal/core/ask.go:94',
+          summary: '为 SecretInput 字段在落盘前执行脱敏替换',
+          risk: '推荐',
+          decision: 'approve',
+          note: '',
+          expanded: false,
+          diff: [
+            { t: 'del', s: '- item.ResponsePayload = rawPayload' },
+            { t: 'add', s: '+ item.ResponsePayload = redactSecrets(item.UISpec, rawPayload)' }
+          ]
+        },
+        {
+          id: 'chg-3',
+          file: 'web/src/components/PrototypeFrame.tsx:344',
+          summary: '为 iframe 沙箱开启 postMessage nonce 桥接监听',
+          risk: '需核对',
+          decision: 'skip',
+          note: 'Phase 1 再开启，先审安全边界',
+          expanded: false,
+          diff: [
+            { t: 'del', s: '- sandbox="allow-scripts allow-same-origin allow-forms"' },
+            { t: 'add', s: '+ sandbox="allow-scripts allow-forms" data-bridge-nonce={nonce}' }
+          ]
+        },
+        {
+          id: 'chg-4',
+          file: 'internal/server/mcp.go:211',
+          summary: '暴露 askify_render_ui MCP 工具描述',
+          risk: '低风险',
+          decision: 'approve',
+          note: '',
+          expanded: false,
+          diff: [
+            { t: 'add', s: '+ srv.AddTool(renderUIToolDef, handleRenderUI)' }
+          ]
+        }
+      ]
+    }
+  },
+  gate: {
+    id: 'ask-gen-003',
+    agent: 'claude-code · db-ops',
+    project: 'analytics-db',
+    waiting: '9s',
+    routeHint: '高危确认闸门 → 置顶弹窗 + 禁止回车误触发',
+    tokens: '~220 tokens',
+    title: '高危操作拦截：清理 Staging 历史缓存表',
+    desc: 'Agent 检测到不可逆 DROP/TRUNCATE 操作，已自动暂停并生成影响面核验卡。',
+    spec: {
+      schema: 'askify.ui/v1',
+      preset: 'destructive-gate',
+      artifact: false,
+      severity: 'critical',
+      components: [
+        { type: 'Callout', tone: 'danger', text: '不可逆操作：执行后将清空 2 张缓存表，无法通过事务回滚。' },
+        { type: 'StatGrid', items: ['影响表数: 2', '预计锁表: 4.2s', '快照备份: 已就绪'] },
+        { type: 'CodeBlock', lang: 'sql' },
+        { type: 'Checkbox', id: 'verifiedBackup', label: '我已确认快照 snap-20261222-0850 可恢复' },
+        { type: 'ConfirmPhrase', id: 'phrase', expected: 'DROP_STAGING_CACHE' }
+      ]
+    },
+    initialState: {
+      verifiedBackup: false,
+      phrase: '',
+      expected: 'DROP_STAGING_CACHE',
+      sql: 'TRUNCATE TABLE staging_eval_cache;\nDROP INDEX IF EXISTS idx_eval_cache_legacy;'
+    }
+  },
+  triage: {
+    id: 'ask-gen-004',
+    agent: 'claude-code · planner',
+    project: 'askify',
+    waiting: '19s',
+    routeHint: '拖拽列表 → 主工作台或宽弹窗',
+    tokens: '~260 tokens',
+    title: '为 v0.6 生成式 UI 子任务排优先级与分桶',
+    desc: '拖动或点上下箭头调整实施顺序，切换每个子项的范围分桶（P0 本次做 / P1 延后 / 跳过）。',
+    spec: {
+      schema: 'askify.ui/v1',
+      preset: 'triage-board',
+      artifact: false,
+      components: [
+        { type: 'SortableBucketList', id: 'backlog', buckets: ['P0 本次做', 'P1 延后', '跳过'] }
+      ]
+    },
+    initialState: {
+      tasks: [
+        { id: 't1', title: '声明式核心原语（表单 / 滑块 / 开关 / 条件显隐）', est: '2d', bucket: 'P0 本次做' },
+        { id: 't2', title: 'AlwaysOnTop 小弹窗自适应高度与全键盘流', est: '1.5d', bucket: 'P0 本次做' },
+        { id: 't3', title: 'PrototypeFrame 的 MCP Apps postMessage 安全桥接', est: '1.5d', bucket: 'P0 本次做' },
+        { id: 't4', title: 'SecretInput 历史脱敏与内存即清机制', est: '1d', bucket: 'P1 延后' },
+        { id: 't5', title: '非终态 SSE 局部热更新（多轮微交互）', est: '3d', bucket: 'P1 延后' }
+      ]
+    }
+  }
+};
+
+const appState = {
+  viewMode: 'workbench', // workbench | popup | compare
+  scenario: 'deploy',
+  theme: 'sepia',
+  showSecretPlain: false,
+  payloadView: 'agent', // agent | history
+  submitted: false,
+  savedAsArtifact: false,
+  dragIndex: null,
+  customTitleOverride: {},
+  data: JSON.parse(JSON.stringify({
+    deploy: SCENARIOS.deploy.initialState,
+    review: SCENARIOS.review.initialState,
+    gate: SCENARIOS.gate.initialState,
+    triage: SCENARIOS.triage.initialState
+  }))
+};
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.innerHTML = `<span style="color:var(--accent);font-weight:700;">✓</span><span>${msg}</span>`;
+  el.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function getActiveScenario() {
+  return SCENARIOS[appState.scenario];
+}
+
+function buildPayload(mode) {
+  const sc = appState.scenario;
+  const d = appState.data[sc];
+  if (sc === 'deploy') {
+    const out = {
+      item_id: SCENARIOS.deploy.id,
+      status: 'answered',
+      ui_schema: 'askify.ui/v1',
+      values: {
+        env: d.env,
+        replicas: Number(d.replicas),
+        enableCanary: Boolean(d.enableCanary),
+        ...(d.enableCanary ? { canaryPct: Number(d.canaryPct), bakeMinutes: d.bakeMinutes } : {}),
+        envVars: Object.fromEntries(d.envVars.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value])),
+        registryToken: mode === 'history'
+          ? (d.registryToken ? '***REDACTED (sha256:8f3a…c91e)***' : '')
+          : d.registryToken
+      }
+    };
+    return out;
+  }
+  if (sc === 'review') {
+    return {
+      item_id: SCENARIOS.review.id,
+      status: 'answered',
+      summary: {
+        approved: d.items.filter(x => x.decision === 'approve').length,
+        skipped: d.items.filter(x => x.decision === 'skip').length,
+        revise: d.items.filter(x => x.decision === 'revise').length
+      },
+      decisions: d.items.map(x => ({
+        id: x.id,
+        file: x.file,
+        action: x.decision,
+        ...(x.note ? { note: x.note } : {})
+      }))
+    };
+  }
+  if (sc === 'gate') {
+    const unlocked = d.verifiedBackup && d.phrase.trim() === d.expected;
+    return {
+      item_id: SCENARIOS.gate.id,
+      status: unlocked ? 'approved' : 'pending_validation',
+      gate_verified: unlocked,
+      verified_backup: d.verifiedBackup,
+      confirm_phrase_matched: d.phrase.trim() === d.expected
+    };
+  }
+  return {
+    item_id: SCENARIOS.triage.id,
+    status: 'answered',
+    ordered_tasks: d.tasks.map((t, idx) => ({
+      rank: idx + 1,
+      id: t.id,
+      title: t.title,
+      bucket: t.bucket
+    }))
+  };
+}
+
+function canSubmit() {
+  if (appState.scenario === 'gate') {
+    const d = appState.data.gate;
+    return d.verifiedBackup && d.phrase.trim() === d.expected;
+  }
+  return true;
+}
+
+function renderScenarioCardHTML(isPopup) {
+  const scObj = getActiveScenario();
+  const title = appState.customTitleOverride[appState.scenario] || scObj.title;
+  let body = '';
+
+  if (appState.scenario === 'deploy') {
+    const d = appState.data.deploy;
+    const envs = [
+      { id: 'staging', name: 'Staging', sub: '内网联调集群' },
+      { id: 'canary', name: 'Canary', sub: '推荐 · 灰度验证' },
+      { id: 'production', name: 'Production', sub: '全量正式环境' }
+    ];
+    body = `
+      <div class="field-block">
+        <div class="field-label">
+          <span>目标环境 <span style="color:var(--negative)">*</span></span>
+          <span class="field-hint">RadioCards</span>
+        </div>
+        <div class="radio-grid">
+          ${envs.map(e => `
+            <button type="button" class="radio-card ${d.env === e.id ? 'selected' : ''}" data-action="set-env" data-val="${e.id}">
+              <div class="rc-title"><span>${e.name}</span>${d.env === e.id ? '<span style="color:var(--accent)">●</span>' : ''}</div>
+              <div class="rc-sub">${e.sub}</div>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="field-block">
+        <div class="field-label">
+          <span>实例副本数</span>
+          <span class="field-hint mono">Slider (1–12)</span>
+        </div>
+        <div class="slider-row">
+          <input type="range" min="1" max="12" value="${d.replicas}" data-bind="replicas" />
+          <span class="slider-val mono">${d.replicas} pods</span>
+        </div>
+      </div>
+
+      <div class="field-block">
+        <div class="switch-row" data-action="toggle-canary">
+          <div>
+            <div style="font-size:13px;font-weight:600;">启用金丝雀渐进放量</div>
+            <div style="font-size:11.5px;color:var(--muted);">演示 <span class="mono">visibleWhen</span> 条件显隐联动</div>
+          </div>
+          <div class="switch-track ${d.enableCanary ? 'on' : ''}">
+            <div class="switch-thumb"></div>
+          </div>
+        </div>
+        ${d.enableCanary ? `
+          <div class="conditional-box">
+            <div class="field-block" style="margin-bottom:10px;">
+              <div class="field-label">
+                <span>首批灰度流量比例</span>
+                <span class="field-hint mono">${d.canaryPct}%</span>
+              </div>
+              <div class="slider-row">
+                <input type="range" min="5" max="50" step="5" value="${d.canaryPct}" data-bind="canaryPct" />
+                <span class="slider-val mono">${d.canaryPct}%</span>
+              </div>
+            </div>
+            <div>
+              <div class="field-label"><span>自动观测窗口</span></div>
+              <select class="select-input" data-bind="bakeMinutes">
+                ${['10 分钟', '30 分钟', '60 分钟'].map(m => `<option value="${m}" ${d.bakeMinutes === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="field-block">
+        <div class="field-label">
+          <span>覆盖环境变量</span>
+          <button type="button" class="btn sm" data-action="add-kv">+ 新增变量</button>
+        </div>
+        <div class="kv-table">
+          <div class="kv-row kv-head"><span>KEY</span><span>VALUE</span><span></span></div>
+          ${d.envVars.map((row, idx) => `
+            <div class="kv-row">
+              <input class="text-input mono" style="font-size:12px;padding:4px 7px;" value="${escapeHtml(row.key)}" data-kv-key="${idx}" />
+              <input class="text-input mono" style="font-size:12px;padding:4px 7px;" value="${escapeHtml(row.value)}" data-kv-val="${idx}" />
+              <button type="button" class="btn sm" data-action="del-kv" data-idx="${idx}" title="删除">×</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="field-block" style="margin-bottom:0;">
+        <div class="field-label">
+          <span>镜像仓库临时 Token</span>
+          <span class="badge ok">SecretInput · 历史自动脱敏</span>
+        </div>
+        <div class="input-wrap">
+          <input class="text-input mono" type="${appState.showSecretPlain ? 'text' : 'password'}" value="${escapeHtml(d.registryToken)}" data-bind="registryToken" />
+          <button type="button" class="btn sm" data-action="toggle-secret">${appState.showSecretPlain ? '隐藏' : '显示'}</button>
+        </div>
+      </div>
+    `;
+  } else if (appState.scenario === 'review') {
+    const d = appState.data.review;
+    const approved = d.items.filter(i => i.decision === 'approve').length;
+    const skipped = d.items.filter(i => i.decision === 'skip').length;
+    const revise = d.items.filter(i => i.decision === 'revise').length;
+    body = `
+      <div class="callout info" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <span>当前逐条决策汇总：<strong>放行 ${approved}</strong> · 跳过 ${skipped} · 需改写 ${revise}</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn sm" data-action="review-all-approve">全部放行</button>
+          <button type="button" class="btn sm" data-action="review-all-skip">全部跳过</button>
+        </div>
+      </div>
+      ${d.items.map((item, idx) => `
+        <div class="diff-card">
+          <div class="diff-card-head">
+            <div style="min-width:0;">
+              <div style="font-size:12.5px;font-weight:600;">${escapeHtml(item.summary)}</div>
+              <div class="mono" style="font-size:11px;color:var(--muted);">${escapeHtml(item.file)} · ${item.risk}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="btn sm" data-action="toggle-diff" data-idx="${idx}">${item.expanded ? '收起 Diff' : '查看 Diff'}</button>
+              <div class="seg-group">
+                <button type="button" class="seg-btn ${item.decision === 'approve' ? 'active' : ''}" data-action="set-decision" data-idx="${idx}" data-val="approve">放行</button>
+                <button type="button" class="seg-btn ${item.decision === 'skip' ? 'active' : ''}" data-action="set-decision" data-idx="${idx}" data-val="skip">跳过</button>
+                <button type="button" class="seg-btn ${item.decision === 'revise' ? 'active' : ''}" data-action="set-decision" data-idx="${idx}" data-val="revise">改写</button>
+              </div>
+            </div>
+          </div>
+          ${item.expanded ? `
+            <div class="diff-code">
+              ${item.diff.map(line => `<span class="${line.t === 'add' ? 'diff-add' : line.t === 'del' ? 'diff-del' : ''}">${escapeHtml(line.s)}</span>`).join('')}
+            </div>
+          ` : ''}
+          ${(item.decision !== 'approve' || item.note) ? `
+            <div style="padding:7px 10px;border-top:1px solid var(--rule);background:var(--surface);">
+              <input class="text-input" style="font-size:12px;padding:5px 8px;" placeholder="可选：告诉 Agent 这条为何跳过或如何改写…" value="${escapeHtml(item.note)}" data-review-note="${idx}" />
+            </div>
+          ` : ''}
+        </div>
+      `).join('')}
+    `;
+  } else if (appState.scenario === 'gate') {
+    const d = appState.data.gate;
+    const matched = d.phrase.trim() === d.expected;
+    body = `
+      <div class="callout danger">
+        <strong>高危不可逆操作拦截：</strong>执行后将清空 2 张 Staging 缓存表并删除旧索引，无法通过 SQL 事务回滚。
+      </div>
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-k">影响数据表</div><div class="stat-v mono">2 tables</div></div>
+        <div class="stat-card"><div class="stat-k">预计锁表耗时</div><div class="stat-v mono" style="color:var(--warning)">~4.2s</div></div>
+        <div class="stat-card"><div class="stat-k">前置快照备份</div><div class="stat-v" style="color:var(--positive)">已就绪 ✓</div></div>
+      </div>
+      <div class="field-block">
+        <div class="field-label"><span>待执行 SQL（只读预览）</span><span class="badge mono">PostgreSQL</span></div>
+        <pre class="json-pre">${escapeHtml(d.sql)}</pre>
+      </div>
+      <div class="field-block">
+        <label class="switch-row" style="justify-content:flex-start;">
+          <input type="checkbox" ${d.verifiedBackup ? 'checked' : ''} data-action="toggle-backup" style="width:15px;height:15px;accent-color:var(--accent);" />
+          <span style="font-size:12.5px;">我已核对备份快照 <span class="mono">snap-20261222-0850</span> 完整可用</span>
+        </label>
+      </div>
+      <div class="field-block" style="margin-bottom:0;">
+        <div class="field-label">
+          <span>输入确认短语以解锁执行</span>
+          <span class="badge ${matched ? 'ok' : 'danger'} mono">${matched ? '校验通过' : '需输入 ' + d.expected}</span>
+        </div>
+        <input class="text-input mono" placeholder="请输入 ${d.expected}" value="${escapeHtml(d.phrase)}" data-bind="phrase" />
+      </div>
+    `;
+  } else {
+    const d = appState.data.triage;
+    body = `
+      <div class="callout info">
+        拖拽条目或点击 <span class="mono">↑ / ↓</span> 重排实施顺序，并给每个子任务指定范围分桶。
+      </div>
+      <div>
+        ${d.tasks.map((t, idx) => `
+          <div class="triage-item" draggable="true" data-drag-idx="${idx}">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+              <span class="triage-rank mono">${idx + 1}</span>
+              <div style="min-width:0;">
+                <div style="font-size:12.5px;font-weight:600;">${escapeHtml(t.title)}</div>
+                <div style="font-size:11px;color:var(--muted);">预估工作量：<span class="mono">${t.est}</span> · 拖动排序</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="btn sm" data-action="move-task" data-idx="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="btn sm" data-action="move-task" data-idx="${idx}" data-dir="1" ${idx === d.tasks.length - 1 ? 'disabled' : ''}>↓</button>
+              <select class="select-input" style="width:auto;padding:4px 7px;font-size:11.5px;" data-task-bucket="${idx}">
+                ${['P0 本次做', 'P1 延后', '跳过'].map(b => `<option value="${b}" ${t.bucket === b ? 'selected' : ''}>${b}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="gen-header">
+      <div class="gen-meta">
+        <span class="badge accent mono">${scObj.id}</span>
+        <span class="mono">${scObj.agent}</span>
+        <span>·</span>
+        <span>${scObj.project}</span>
+        <span>·</span>
+        <span style="color:var(--warning)">阻塞等待 ${scObj.waiting}</span>
+      </div>
+      <div class="gen-title">${escapeHtml(title)}</div>
+      ${!isPopup ? `<div class="gen-desc">${escapeHtml(scObj.desc)}</div>` : ''}
+    </div>
+    ${body}
+    ${appState.submitted ? `
+      <div class="callout info" style="margin-top:14px;margin-bottom:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div>
+          <strong>已回传结构化 JSON 并唤醒 Agent！</strong>
+          <div style="font-size:11.5px;margin-top:2px;">默认仅保存至「Ask 历史记录」供检索与只读复盘，未污染产物库。</div>
+        </div>
+        <button type="button" class="btn sm" data-action="save-artifact">
+          ${appState.savedAsArtifact ? '✓ 已手动转存至产物库' : '按需转存快照/模板到产物库'}
+        </button>
+      </div>
+    ` : ''}
+  `;
+}
+
+function renderWorkbench() {
+  const scObj = getActiveScenario();
+  const editableSpec = {
+    ...scObj.spec,
+    title: appState.customTitleOverride[appState.scenario] || scObj.spec.title
+  };
+  const payload = buildPayload(appState.payloadView);
+  const submitAllowed = canSubmit();
+
+  return `
+    <div class="workbench-grid">
+      <!-- 左栏：Agent 下发的声明式 Spec -->
+      <section class="pane">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span>① Agent 下发协议</span>
+            <span class="badge mono">ui_spec</span>
+          </div>
+          <button type="button" class="btn sm" data-action="apply-spec">应用修改</button>
+        </div>
+        <div class="pane-body" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:11.5px;color:var(--muted);">
+            可试着修改下方 JSON 中的 <span class="mono">"title"</span> 字段，点击「应用修改」立即热更新中间原生卡片：
+          </div>
+          <textarea class="spec-editor" id="specEditor">${escapeHtml(JSON.stringify(editableSpec, null, 2))}</textarea>
+        </div>
+        <div class="pane-foot">
+          <span style="font-size:11.5px;color:var(--muted);">${scObj.routeHint}</span>
+        </div>
+      </section>
+
+      <!-- 中栏：Askify 原生生成式 UI 渲染舞台 -->
+      <section class="pane">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span>② Askify 原生生成式 UI 渲染</span>
+            <span class="badge ok">100% 跟随当前皮肤</span>
+          </div>
+          <button type="button" class="btn sm" data-action="reset-scene">重置</button>
+        </div>
+        <div class="pane-body">
+          ${renderScenarioCardHTML(false)}
+        </div>
+        <div class="pane-foot">
+          <span style="font-size:11.5px;color:var(--muted);">原生 React 组件目录 · 零 iframe 割裂</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn" data-action="dismiss-scene">稍后处理</button>
+            <button type="button" class="btn ${appState.scenario === 'gate' ? 'danger' : 'primary'}" data-action="submit-scene" ${submitAllowed ? '' : 'disabled'}>
+              ${appState.scenario === 'gate' ? '确认执行高危操作' : '提交结构化回执 ⌘↵'}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右栏：强类型回执 + 历史/产物库归属 -->
+      <section class="pane">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span>③ 实时回执与存储归属</span>
+          </div>
+          ${appState.scenario === 'deploy' ? `
+            <div class="seg-group">
+              <button type="button" class="seg-btn ${appState.payloadView === 'agent' ? 'active' : ''}" data-action="payload-view" data-val="agent">给 Agent</button>
+              <button type="button" class="seg-btn ${appState.payloadView === 'history' ? 'active' : ''}" data-action="payload-view" data-val="history">存历史(脱敏)</button>
+            </div>
+          ` : '<span class="badge mono">JSON Response</span>'}
+        </div>
+        <div class="pane-body">
+          <pre class="json-pre">${escapeHtml(JSON.stringify(payload, null, 2))}</pre>
+
+          <div class="storage-card">
+            <div style="font-size:12px;font-weight:600;margin-bottom:4px;">落库与归属判定（历史记录 vs 产物库）</div>
+            <div class="storage-row">
+              <div>
+                <div style="font-weight:600;">Ask 历史记录（默认全量留存）</div>
+                <div style="color:var(--muted);font-size:11.5px;">保存 ui_spec 只读快照 + 脱敏回执，随时检索、复盘与只读分享</div>
+              </div>
+              <span class="badge ok">✓ 自动记录</span>
+            </div>
+            <div class="storage-row">
+              <div>
+                <div style="font-weight:600;">产物库（Artifact Library）</div>
+                <div style="color:var(--muted);font-size:11.5px;">
+                  ${appState.savedAsArtifact
+                    ? '已手动归档到 /templates/generative-ui，可反复复用或分享'
+                    : '交互表单默认不入产物库，避免大量一次性决策弹窗造成噪音'}
+                </div>
+              </div>
+              <span class="badge ${appState.savedAsArtifact ? 'ok' : ''}">${appState.savedAsArtifact ? '✓ 已手动转存' : '○ 默认不入库'}</span>
+            </div>
+          </div>
+        </div>
+        <div class="pane-foot">
+          <span style="font-size:11.5px;color:var(--muted);">提交即唤醒阻塞中的 CLI / MCP</span>
+          <button type="button" class="btn sm" data-action="save-artifact">
+            ${appState.savedAsArtifact ? '取消产物转存' : '演示：手动存产物库'}
+          </button>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function renderPopupMode() {
+  const scObj = getActiveScenario();
+  const submitAllowed = canSubmit();
+  return `
+    <div class="desktop-stage">
+      <div class="desktop-watermark">
+        <span class="badge">Wails v3 AlwaysOnTop 桌面小弹窗真实比例（470px）</span>
+        <span>模拟你正在 IDE 写代码时，右下角滑出的生成式 UI 弹窗</span>
+      </div>
+      <div class="popup-window">
+        <div class="popup-chrome">
+          <div style="display:flex;align-items:center;gap:7px;">
+            <span class="brand-mark" style="width:18px;height:18px;font-size:10px;">A</span>
+            <strong>Askify 速答弹窗</strong>
+            <span class="badge accent mono">1 / 3 待处理</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="btn sm" data-action="to-workbench">在主窗展开 ↗</button>
+          </div>
+        </div>
+        <div class="popup-body">
+          ${renderScenarioCardHTML(true)}
+        </div>
+        <div class="popup-foot">
+          <span class="mono" style="font-size:11px;color:var(--muted);">Tab 切项 · ⌘↵ 提交</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn sm" data-action="dismiss-scene">跳过</button>
+            <button type="button" class="btn sm ${appState.scenario === 'gate' ? 'danger' : 'primary'}" data-action="submit-scene" ${submitAllowed ? '' : 'disabled'}>
+              提交并切下一条
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCompareMode() {
+  return `
+    <div class="compare-wrap">
+      <div class="callout info" style="margin-bottom:0;">
+        <strong>核心区别一句话看懂：</strong>上传 HTML 是<strong>“被审查的页面成品”</strong>（单向沙箱展示）；生成式 UI 是<strong>“动态人机交互协议”</strong>（融入 Askify 设计系统 + 强类型 JSON 双向回传）。你可以切到右上角 <strong>Darkroom 暗房皮肤</strong>，瞬间感受两者的视觉差异。
+      </div>
+
+      <div class="compare-grid">
+        <!-- 左侧：传统上传 HTML -->
+        <section class="pane">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span>传统方案：Agent 写一份 HTML 上传预览</span>
+              <span class="badge warn">~2,400 tokens · 单向 iframe</span>
+            </div>
+          </div>
+          <div class="pane-body">
+            <div class="fake-html-iframe">
+              <h4>Deploy Config Form (Raw HTML Sandbox)</h4>
+              <label>Environment</label>
+              <select><option>canary</option><option>staging</option><option>production</option></select>
+              <label>Replicas: 4</label>
+              <input type="range" min="1" max="12" value="4" />
+              <label>Registry Token</label>
+              <input type="text" value="ghp_demo_secret_token_9x2k" />
+              <div style="margin-top:12px;padding:8px;background:#fef2f2;border:1px solid #fecaca;border-radius:4px;font-size:11.5px;color:#991b1b;">
+                ⚠ 沙箱隔离：你在页面里点完上面控件后，Askify 和 Agent 完全拿不到这些值；你还得回到下方外部栏手工打字把参数再敲一遍。
+              </div>
+            </div>
+            <div style="margin-top:12px;font-size:12px;color:var(--muted);display:grid;gap:6px;">
+              <div>• <strong>视觉割裂：</strong>切到 Sepia / Darkroom 时仍是一块刺眼纯白 iframe</div>
+              <div>• <strong>小窗难适配：</strong>易出双滚动条，键盘快捷键被 iframe 吞掉</div>
+              <div>• <strong>适合场景：</strong>审阅落地页设计稿、可点击页面原型、动效成品（保留不动）</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 右侧：声明式生成式 UI -->
+        <section class="pane">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span>v0.6 新方案：声明式生成式 UI（JSON Spec）</span>
+              <span class="badge ok">~290 tokens · 双向 JSON 闭环</span>
+            </div>
+          </div>
+          <div class="pane-body">
+            ${(() => {
+              const prev = appState.scenario;
+              appState.scenario = 'deploy';
+              const html = renderScenarioCardHTML(true);
+              appState.scenario = prev;
+              return html;
+            })()}
+          </div>
+        </section>
+      </div>
+
+      <!-- 中间逃生舱：MCP Apps 桥接 -->
+      <section class="pane">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span>补充逃生舱：MCP Apps 风格 HTML 回传桥接（Phase 1）</span>
+            <span class="badge accent">@modelcontextprotocol/ext-apps 兼容思路</span>
+          </div>
+        </div>
+        <div class="pane-body" style="display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:center;">
+          <div style="font-size:12.5px;color:var(--text);">
+            当声明式原语确实覆盖不到（例如 Agent 需要给你画一个<strong>交互式架构拓扑图、自定义像素裁剪器或复杂 3D 参数试玩器</strong>）时，仍允许上传 HTML，但通过 Askify 注入的受控 <span class="mono">postMessage</span> Bridge（带单次 <span class="mono">nonce</span> 校验 + 自动同步 <span class="mono">--askify-*</span> 皮肤变量），把自定义微应用里的交互结果安全回传给阻塞中的 Agent。
+          </div>
+          <pre class="json-pre">// HTML 微应用内部只需调用一行：
+window.parent.postMessage({
+  type: "askify:submit",
+  nonce: window.__ASKIFY_NONCE__,
+  payload: { selectedNode: "gateway-v2", threshold: 0.82 }
+}, "*");</pre>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function render() {
+  document.documentElement.setAttribute('data-theme', appState.theme);
+  document.getElementById('tokenMeter').textContent = 'Spec ' + getActiveScenario().tokens;
+
+  document.querySelectorAll('#viewModeGroup .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === appState.viewMode);
+  });
+  document.querySelectorAll('#themeGroup .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.themePick === appState.theme);
+  });
+  document.querySelectorAll('#scenarioTabs .sc-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.sc === appState.scenario);
+  });
+
+  const root = document.getElementById('appRoot');
+  if (appState.viewMode === 'workbench') {
+    root.innerHTML = renderWorkbench();
+  } else if (appState.viewMode === 'popup') {
+    root.innerHTML = renderPopupMode();
+  } else {
+    root.innerHTML = renderCompareMode();
+  }
+  bindDynamicEvents();
+}
+
+function bindDynamicEvents() {
+  const root = document.getElementById('appRoot');
+
+  root.querySelectorAll('[data-bind]').forEach(el => {
+    const field = el.dataset.bind;
+    const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(ev, e => {
+      const targetScenario = appState.viewMode === 'compare' ? 'deploy' : appState.scenario;
+      appState.data[targetScenario][field] = e.target.value;
+      appState.submitted = false;
+      render();
+      const refocus = root.querySelector(`[data-bind="${field}"]`);
+      if (refocus && refocus.type !== 'range' && refocus.tagName !== 'SELECT') {
+        refocus.focus();
+        if (typeof refocus.selectionStart === 'number') {
+          refocus.selectionStart = refocus.selectionEnd = refocus.value.length;
+        }
+      }
+    });
+  });
+
+  root.querySelectorAll('[data-kv-key]').forEach(el => {
+    el.addEventListener('input', e => {
+      appState.data.deploy.envVars[Number(el.dataset.kvKey)].key = e.target.value;
+      updateRightPayloadOnly();
+    });
+  });
+  root.querySelectorAll('[data-kv-val]').forEach(el => {
+    el.addEventListener('input', e => {
+      appState.data.deploy.envVars[Number(el.dataset.kvVal)].value = e.target.value;
+      updateRightPayloadOnly();
+    });
+  });
+
+  root.querySelectorAll('[data-review-note]').forEach(el => {
+    el.addEventListener('input', e => {
+      appState.data.review.items[Number(el.dataset.reviewNote)].note = e.target.value;
+      updateRightPayloadOnly();
+    });
+  });
+
+  root.querySelectorAll('[data-task-bucket]').forEach(el => {
+    el.addEventListener('change', e => {
+      appState.data.triage.tasks[Number(el.dataset.taskBucket)].bucket = e.target.value;
+      render();
+    });
+  });
+
+  // 拖拽排序
+  root.querySelectorAll('[data-drag-idx]').forEach(el => {
+    el.addEventListener('dragstart', () => {
+      appState.dragIndex = Number(el.dataset.dragIdx);
+      el.classList.add('dragging');
+    });
+    el.addEventListener('dragend', () => el.classList.remove('dragging'));
+    el.addEventListener('dragover', e => e.preventDefault());
+    el.addEventListener('drop', e => {
+      e.preventDefault();
+      const targetIdx = Number(el.dataset.dragIdx);
+      if (appState.dragIndex === null || appState.dragIndex === targetIdx) return;
+      const list = appState.data.triage.tasks;
+      const [moved] = list.splice(appState.dragIndex, 1);
+      list.splice(targetIdx, 0, moved);
+      appState.dragIndex = null;
+      render();
+    });
+  });
+}
+
+function updateRightPayloadOnly() {
+  const pre = document.querySelector('.workbench-grid .pane:nth-child(3) .json-pre');
+  if (pre) {
+    pre.textContent = JSON.stringify(buildPayload(appState.payloadView), null, 2);
+  }
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-mode],[data-theme-pick],[data-sc],[data-action]');
+  if (!btn) return;
+
+  if (btn.dataset.mode) {
+    appState.viewMode = btn.dataset.mode;
+    render();
+    return;
+  }
+  if (btn.dataset.themePick) {
+    appState.theme = btn.dataset.themePick;
+    render();
+    return;
+  }
+  if (btn.dataset.sc) {
+    appState.scenario = btn.dataset.sc;
+    appState.submitted = false;
+    appState.savedAsArtifact = false;
+    if (appState.viewMode === 'compare') appState.viewMode = 'workbench';
+    render();
+    return;
+  }
+
+  const action = btn.dataset.action;
+  if (action === 'set-env') {
+    appState.data.deploy.env = btn.dataset.val;
+    appState.submitted = false;
+    render();
+  } else if (action === 'toggle-canary') {
+    appState.data.deploy.enableCanary = !appState.data.deploy.enableCanary;
+    appState.submitted = false;
+    render();
+  } else if (action === 'add-kv') {
+    appState.data.deploy.envVars.push({ key: 'NEW_FLAG', value: '1' });
+    render();
+  } else if (action === 'del-kv') {
+    appState.data.deploy.envVars.splice(Number(btn.dataset.idx), 1);
+    render();
+  } else if (action === 'toggle-secret') {
+    appState.showSecretPlain = !appState.showSecretPlain;
+    render();
+  } else if (action === 'toggle-diff') {
+    const item = appState.data.review.items[Number(btn.dataset.idx)];
+    item.expanded = !item.expanded;
+    render();
+  } else if (action === 'set-decision') {
+    appState.data.review.items[Number(btn.dataset.idx)].decision = btn.dataset.val;
+    appState.submitted = false;
+    render();
+  } else if (action === 'review-all-approve') {
+    appState.data.review.items.forEach(i => i.decision = 'approve');
+    render();
+  } else if (action === 'review-all-skip') {
+    appState.data.review.items.forEach(i => i.decision = 'skip');
+    render();
+  } else if (action === 'toggle-backup') {
+    appState.data.gate.verifiedBackup = !appState.data.gate.verifiedBackup;
+    render();
+  } else if (action === 'move-task') {
+    const idx = Number(btn.dataset.idx);
+    const dir = Number(btn.dataset.dir);
+    const list = appState.data.triage.tasks;
+    const swap = idx + dir;
+    if (swap >= 0 && swap < list.length) {
+      [list[idx], list[swap]] = [list[swap], list[idx]];
+      render();
+    }
+  } else if (action === 'payload-view') {
+    appState.payloadView = btn.dataset.val;
+    render();
+  } else if (action === 'apply-spec') {
+    const editor = document.getElementById('specEditor');
+    try {
+      const parsed = JSON.parse(editor.value);
+      if (parsed.title) {
+        appState.customTitleOverride[appState.scenario] = String(parsed.title);
+      }
+      render();
+      showToast('已解析新 JSON Spec 并实时刷新原生 UI');
+    } catch (err) {
+      showToast('JSON 语法有误：' + err.message);
+    }
+  } else if (action === 'reset-scene') {
+    appState.data[appState.scenario] = JSON.parse(JSON.stringify(SCENARIOS[appState.scenario].initialState));
+    delete appState.customTitleOverride[appState.scenario];
+    appState.submitted = false;
+    appState.savedAsArtifact = false;
+    render();
+    showToast('已重置当前场景表单状态');
+  } else if (action === 'submit-scene') {
+    if (!canSubmit()) return;
+    appState.submitted = true;
+    render();
+    showToast('结构化 JSON 已回传，阻塞中的 Agent 已唤醒继续执行');
+  } else if (action === 'dismiss-scene') {
+    showToast('已暂存草稿并切回队列稍后处理');
+  } else if (action === 'save-artifact') {
+    appState.savedAsArtifact = !appState.savedAsArtifact;
+    render();
+    showToast(appState.savedAsArtifact ? '已手动转存为产物快照（/templates/generative-ui）' : '已取消产物库转存');
+  } else if (action === 'to-workbench') {
+    appState.viewMode = 'workbench';
+    render();
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if (canSubmit()) {
+      appState.submitted = true;
+      render();
+      showToast('通过快捷键 ⌘↵ 提交结构化回执并唤醒 Agent');
+    }
+  }
+});
+
+render();
+</script>
+</body>
+</html>

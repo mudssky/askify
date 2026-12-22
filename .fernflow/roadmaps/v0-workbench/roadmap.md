@@ -54,6 +54,17 @@ v0.4 开源 MVP 首发与 Simplify 治理之后的架构底座进阶、生态扩
 - **宣传演示视频制作与宣发（`12-22-promo-video-production`）**：待可分享投票、夸夸师等高传播爆点齐备后统一录制剪辑 PV 与宣发素材；
 - **外部生态插件适配**：Orca 侧边栏面板轻插件（`12-21-orca-sidebar-panel-plugin`）与 DSH 生态复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）。
 
+## v0-6-generative-ui
+
+在 v0.5 前后端与官方 MCP SDK 底座就绪后，以「极轻底座 + 10x 质变场景」为原则，把 `askify` 的 HTML 沙箱升级为双向交互微应用运行时，并打通 AI 交互式知识讲解工作流（原型：`docs/prototypes/06-v0.6-generative-ui/24-generative-ui-popup-and-workbench.html`）：
+
+- **双向交互微应用桥接（`12-22-generative-ui-protocol-and-renderer`）**：
+  - **高 ROI 主路径（MCP Apps 思路）**：给 `PrototypeFrame` 增加受控 `postMessage` Bridge（`nonce` 校验 + `askify.submit(payload)` 唤醒阻塞 Agent）与 `--askify-*` 三套护眼皮肤自动注入，零引擎负担直接解锁实时调参预览、批量评测筛选、快捷键打标复核、What-if 试算与原理演练 4 类高价值场景；重型声明式表单引擎（`json-render` / `A2UI`）暂缓评估；
+  - **历史与产物库分层**：一次性审批/调参会话默认留存 Ask 历史（敏感字段自动脱敏），不污染产物库；好用的试算器、调参板或长效看板支持一键手动收藏进产物库。
+- **AI 交互式讲解生态与多文件 HTML/CSS/JS 打包交付（`12-22-interactive-explainer-and-multifile-bundle`）**：
+  - 梳理一次性单文件讲解（类 `visual-explainer`）与多会话课程工作区（如 `teach`）的互补分工；
+  - 在现有目录 `.tar.gz` archive 基础上讨论补齐 `--entry` 非根子入口（支持 `lessons/0001-xxx.html` + `../assets/*`）、可选单文件内联及 MCP 多文件提交，并明确「运行时能力内置，讲解 Skill 作为官方可选配套」的边界。
+
 ## v1-0-team-collab
 
 远期预留方向：仅在单人零配置形态完全成熟、且出现真实多人团队协作诉求时再立项细化，避免过早引入权限体系复杂度：

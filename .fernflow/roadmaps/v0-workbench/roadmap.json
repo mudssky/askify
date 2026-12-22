@@ -87,6 +87,18 @@
       ]
     },
     {
+      "id": "v0-6-generative-ui",
+      "title": "v0.6 生成式 UI 与双向交互协议（Generative UI）",
+      "target_version": "v0.6.0",
+      "acceptance": "完成声明式生成式 UI 渲染器、MCP Apps iframe 回传桥接及智能小窗/主窗分流端到端验收",
+      "checkpoint": "review",
+      "external_ref": null,
+      "tasks": [
+        "12-22-generative-ui-protocol-and-renderer",
+        "12-22-interactive-explainer-and-multifile-bundle"
+      ]
+    },
+    {
       "id": "v1-0-team-collab",
       "title": "v1.0 远期团队协作演进（待评估）",
       "target_version": "v1.0.0",

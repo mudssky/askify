@@ -1,0 +1,32 @@
+{
+  "id": "generative-ui-protocol-and-renderer",
+  "name": "generative-ui-protocol-and-renderer",
+  "title": "生成式 UI 交互协议（声明式组件 + MCP Apps 桥接）与弹窗动态渲染",
+  "description": "在桌面弹窗与工作台中支持 Agent 下发声明式 JSON UI 与可回传 HTML 桥接，实现多维参数采集、细粒度审批与强类型 JSON 回执闭环",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "checkpoint": "review",
+      "roadmap": "v0-workbench",
+      "milestone": "v0-6-generative-ui"
+    }
+  }
+}
