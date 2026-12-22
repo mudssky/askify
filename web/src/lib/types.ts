@@ -766,6 +766,64 @@ export interface NoticeListResult {
   offset: number
 }
 
+export type DeliveryPolicy = 'smart_single' | 'external_only' | 'broadcast'
+
+export type InboundWebhookFormat =
+  'auto' | 'json' | 'ntfy' | 'github' | 'gitea' | 'gatus' | 'alertmanager'
+
+export interface InboundWebhookTokenView {
+  id: string
+  name: string
+  enabled: boolean
+  has_token: boolean
+  token_preview?: string
+  default_source?: string
+  default_project?: string
+  default_format: InboundWebhookFormat
+  created_at?: string
+  updated_at?: string
+  last_used_at?: string
+}
+
+export type OutboundChannelType = 'dingtalk' | 'webhook' | 'ntfy'
+
+export interface OutboundChannelView {
+  id: string
+  name: string
+  type: OutboundChannelType
+  enabled: boolean
+  url: string
+  has_secret: boolean
+  headers?: Record<string, string>
+  events: string[]
+  levels?: NoticeLevel[]
+  projects?: string[]
+  created_at?: string
+  updated_at?: string
+}
+
+export interface NotificationRoutingStatus {
+  delivery_policy: DeliveryPolicy
+  active_desktop_count: number
+  enabled_outbound_count: number
+  effective_target: 'desktop' | 'external' | 'both'
+  public_url?: string
+}
+
+export interface NotificationConfigResponse {
+  delivery_policy: DeliveryPolicy
+  routing: NotificationRoutingStatus
+  inbound_tokens: InboundWebhookTokenView[]
+  outbound: OutboundChannelView[]
+}
+
+export interface OutboundDeliveryResult {
+  ok: boolean
+  status_code?: number
+  latency_ms: number
+  error?: string
+}
+
 export type DesktopPopupMode = 'background' | 'always' | 'off'
 
 export type DesktopPopupPosition =

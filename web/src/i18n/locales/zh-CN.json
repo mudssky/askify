@@ -309,6 +309,10 @@
       "label": "免打扰时段",
       "keywords": "免打扰 时段 静默 夜间 紧急穿透 汇总 通知 睡眠 quiet hours dnd schedule"
     },
+    "sec-notifications": {
+      "label": "外部通知与 Webhook",
+      "keywords": "通知 渠道 外部推送 钉钉 dingtalk webhook ntfy 智能单点 进站 令牌 告警 gatus alertmanager"
+    },
     "sec-task-sources": {
       "label": "外部任务源",
       "keywords": "任务源 外部 同步 标签映射 看板列 项目 群组 清理 测试连接 轮询"
@@ -2358,5 +2362,120 @@
     "timeMinutesAgo": "{{count}} 分钟前",
     "timeHoursAgo": "{{count}} 小时前",
     "timeDaysAgo": "{{count}} 天前"
+  },
+  "notificationHub": {
+    "title": "外部通知与 Webhook",
+    "desc": "配置进站只写 Webhook 令牌（接收 CI/监控/ntfy 告警）与出站推送渠道（钉钉 / 通用 Webhook / ntfy），并通过投递策略避免多端重复轰炸。",
+    "deliveryTitle": "提醒投递策略（桌面端 vs 外部渠道）",
+    "recommended": "推荐",
+    "effectiveDesktop": "当前生效：走 Askify 桌面端（{{desktops}} 台活跃在线）",
+    "effectiveExternal": "当前生效：走外部渠道（{{channels}} 个已启用）",
+    "effectiveBoth": "当前生效：桌面端（{{desktops}} 台）与外部渠道（{{channels}} 个）同时提醒",
+    "policies": {
+      "smart_single": {
+        "title": "智能单点",
+        "desc": "有活跃在线 Askify 桌面端时仅桌面弹窗、不吵外部渠道；离开电脑或全部离线时自动接力推送。"
+      },
+      "external_only": {
+        "title": "仅外部渠道",
+        "desc": "启用外部渠道后，Askify 本机静默入库不弹窗不响铃，提醒统一由外部渠道送达（无渠道时自动回退本机）。"
+      },
+      "broadcast": {
+        "title": "全渠道同时",
+        "desc": "Askify 桌面端与所有匹配的外部渠道同时推送，适合调试或双保险。"
+      }
+    },
+    "outboundTitle": "出站推送渠道（钉钉 / 通用 Webhook / ntfy）",
+    "outboundDesc": "当待审 Ask 或单向通知满足过滤条件时异步外推，失败绝不阻塞主流程。",
+    "addOutboundBtn": "新增渠道",
+    "outboundEmpty": "暂未配置外部推送渠道。点右上角「新增渠道」接入钉钉群机器人、通用 JSON Webhook 或 ntfy。",
+    "channelTypes": {
+      "dingtalk": "钉钉机器人",
+      "webhook": "通用 Webhook",
+      "ntfy": "ntfy"
+    },
+    "secretConfigured": "已配密钥",
+    "enabled": "已启用",
+    "disabled": "已停用",
+    "inboundTitle": "进站 Webhook 令牌（只写通知 · 与主 Token 隔离）",
+    "inboundDesc": "为外部监控、CI 或旧 ntfy 脚本生成独立只写令牌；支持标准通用 JSON 与 ntfy / GitHub / Gitea / Gatus / Alertmanager 自动适配。",
+    "addInboundBtn": "新建令牌",
+    "inboundEmpty": "暂未创建进站 Webhook 令牌。新建后可将独立 URL 直接贴给 Gatus、CI 或自定义脚本。",
+    "lastUsed": "最近调用 {{time}}",
+    "rotateToken": "重置令牌（旧令牌立即失效）",
+    "secretOnceBanner": "令牌「{{name}}」明文仅展示这一次，请立即复制保存：",
+    "copyJsonUrl": "复制接入 URL",
+    "copyRawToken": "仅复制 Token",
+    "copyCurlExample": "复制 JSON curl 示例",
+    "copyNtfyExample": "复制 ntfy 兼容 curl 示例",
+    "tokenCopied": "令牌已复制",
+    "curlCopied": "curl 命令已复制",
+    "createOutboundTitle": "新增外部通知渠道",
+    "editOutboundTitle": "编辑外部通知渠道",
+    "createInboundTitle": "新建进站 Webhook 令牌",
+    "editInboundTitle": "编辑进站 Webhook 令牌",
+    "fullscreen": "全屏编辑",
+    "exitFullscreen": "退出全屏",
+    "channelNameLabel": "渠道名称",
+    "channelNamePlaceholder": "如：研发告警钉钉群 / 本地 ntfy 调试",
+    "channelTypeLabel": "渠道类型",
+    "channelUrlLabel": "目标 Webhook / Topic 地址",
+    "urlPlaceholder": {
+      "dingtalk": "https://oapi.dingtalk.com/robot/send?access_token=...",
+      "webhook": "https://hooks.example.com/askify",
+      "ntfy": "http://ntfy.example/askify"
+    },
+    "secretLabel": {
+      "dingtalk": "加签密钥 Secret（可选，推荐开启钉钉加签安全设置）",
+      "webhook": "HMAC-SHA256 签名密钥（可选，写入 X-Askify-Signature）",
+      "ntfy": "Bearer Token（可选）"
+    },
+    "secretPlaceholder": {
+      "dingtalk": "SECxxxxxxxxxxxxxxxx",
+      "webhook": "输入共享签名密钥",
+      "ntfy": "输入 ntfy 访问令牌"
+    },
+    "secretKeepHint": "已配置密钥（留空则保持不变）",
+    "headersLabel": "自定义请求头（每行一条 Key: Value，可选）",
+    "headersPlaceholder": "X-Env: prod\nX-Source: askify",
+    "eventsLabel": "订阅事件",
+    "events": {
+      "item.created": "新待审 Ask / 审阅",
+      "notice.created": "单向通知与汇总"
+    },
+    "levelsLabel": "级别过滤（不选表示全部级别）",
+    "projectsLabel": "项目过滤（逗号分隔，留空表示全部项目）",
+    "projectsPlaceholder": "例如：askify, infra",
+    "enableChannelLabel": "启用此推送渠道",
+    "testSendBtn": "发送测试消息",
+    "testingBtn": "发送中…",
+    "testSuccess": "测试消息发送成功（耗时 {{ms}}ms）",
+    "testFailed": "测试发送失败：{{error}}",
+    "outboundRequiredError": "请填写渠道名称与有效的 http(s) 目标地址",
+    "outboundSavedToast": "外部推送渠道已保存",
+    "outboundDeletedToast": "已删除推送渠道",
+    "policySavedToast": "通知投递策略已更新",
+    "inboundNameLabel": "令牌名称",
+    "inboundNamePlaceholder": "如：Gatus 监控 / GitHub Actions / 定时备份脚本",
+    "inboundFormatLabel": "默认载荷格式",
+    "formats": {
+      "auto": "自动识别（推荐：JSON / ntfy / GitHub / Gitea / Gatus / Alertmanager）",
+      "json": "标准通用 JSON",
+      "ntfy": "ntfy 协议兼容（Header / JSON）",
+      "github": "GitHub Webhook",
+      "gitea": "Gitea Webhook",
+      "gatus": "Gatus 告警",
+      "alertmanager": "Prometheus Alertmanager"
+    },
+    "inboundSourceLabel": "默认来源标签（可选）",
+    "inboundSourcePlaceholder": "如：gatus / ci-bot",
+    "inboundProjectLabel": "默认归属项目（可选）",
+    "inboundProjectPlaceholder": "如：infra / askify",
+    "enableTokenLabel": "启用此进站令牌",
+    "inboundNameRequired": "请填写令牌名称",
+    "inboundCreatedToast": "进站 Webhook 令牌已创建",
+    "inboundSavedToast": "进站令牌配置已更新",
+    "inboundRotatedToast": "进站令牌已轮换，请更新外部系统配置",
+    "inboundDeletedToast": "已删除进站令牌"
   }
 }

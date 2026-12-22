@@ -166,8 +166,6 @@ func runServe(args []string, ioSet cliIO) error {
 		dataDirFlag   string
 		configFlag    string
 		tokenFlag     string
-		ntfyURLFlag   string
-		ntfyTokenFlag string
 		publicURLFlag string
 		workspaceFlag stringSliceFlag
 	)
@@ -175,9 +173,7 @@ func runServe(args []string, ioSet cliIO) error {
 	fs.StringVar(&dataDirFlag, "data-dir", "", "数据存储目录（默认 XDG 数据目录）")
 	fs.StringVar(&configFlag, "config", "", "配置文件路径（默认 ~/.config/askify/config.json）")
 	fs.StringVar(&tokenFlag, "token", "", "覆盖访问 Token（非 loopback 自动生成并持久化）")
-	fs.StringVar(&ntfyURLFlag, "ntfy-url", "", "可选 ntfy 门铃地址（如 https://ntfy.example/topic）")
-	fs.StringVar(&ntfyTokenFlag, "ntfy-token", "", "可选 ntfy Bearer Token")
-	fs.StringVar(&publicURLFlag, "public-url", "", "可选外部直达基址（用于 ntfy 通知点击跳转）")
+	fs.StringVar(&publicURLFlag, "public-url", "", "可选外部直达基址（用于外部通知点击跳转）")
 	fs.Var(&workspaceFlag, "workspace", "只读观测工作区根目录，格式 [name=]/abs/path（可重复传入）")
 
 	if err := fs.Parse(args); err != nil {
@@ -200,12 +196,6 @@ func runServe(args []string, ioSet cliIO) error {
 	}
 	if cfg.Listen == "" {
 		cfg.Listen = core.DefaultListenAddr
-	}
-	if ntfyURLFlag != "" {
-		cfg.NtfyURL = ntfyURLFlag
-	}
-	if ntfyTokenFlag != "" {
-		cfg.NtfyToken = ntfyTokenFlag
 	}
 	if publicURLFlag != "" {
 		cfg.PublicURL = publicURLFlag
@@ -243,7 +233,6 @@ func runServe(args []string, ioSet cliIO) error {
 	if publicBase == "" {
 		publicBase = listenToBaseURL(cfg.Listen)
 	}
-	notifier := core.NewNtfyNotifier(cfg.NtfyURL, cfg.NtfyToken, publicBase)
 
 	dataDir := dataDirFlag
 	if dataDir == "" {
@@ -251,9 +240,8 @@ func runServe(args []string, ioSet cliIO) error {
 	}
 
 	store, err := core.NewStore(core.StoreOptions{
-		DataDir:  dataDir,
-		Mode:     cfg.Mode,
-		Notifier: notifier,
+		DataDir: dataDir,
+		Mode:    cfg.Mode,
 		OnModeSave: func(updated core.ModeConfig) error {
 			latest, loadErr := core.LoadConfig(cfgPath)
 			if loadErr != nil {
@@ -323,6 +311,16 @@ func runServe(args []string, ioSet cliIO) error {
 		Version:         version,
 		WebFS:           webFS,
 		ReleasesDir:     releasesDir,
+		PublicURL:       publicBase,
+		Notifications:   cfg.Notifications,
+		OnNotificationsSave: func(updated core.NotificationHubConfig) error {
+			latest, loadErr := core.LoadConfig(cfgPath)
+			if loadErr != nil {
+				latest = core.DefaultConfig()
+			}
+			latest.Notifications = updated
+			return core.SaveConfig(cfgPath, latest)
+		},
 	})
 
 	ln, err := net.Listen("tcp", cfg.Listen)
@@ -356,9 +354,6 @@ func runServe(args []string, ioSet cliIO) error {
 		fmt.Fprintf(ioSet.err, "  auth:   disabled (loopback only)\n")
 		fmt.Fprintf(ioSet.err, "  open:   http://%s/\n", ln.Addr().String())
 	}
-	if cfg.NtfyURL != "" {
-		fmt.Fprintf(ioSet.err, "  ntfy:   %s\n", cfg.NtfyURL)
-	}
 	if wsRegistry != nil {
 		fmt.Fprintf(ioSet.err, "  ws:     %d workspace(s) synced in %dms (sqlite: %s, docs +%d, tasks +%d, events +%d)\n",
 			wsRegistry.Count(), bootSync.ElapsedMs, wsDBPath, bootSync.DocsUpserted, bootSync.TasksUpserted, bootSync.EventsInserted)
@@ -369,6 +364,7 @@ func runServe(args []string, ioSet cliIO) error {
 
 	wsRegistry.StartBackgroundSync(ctx, 2*time.Minute)
 	taskSourceMgr.StartBackgroundSync(ctx)
+	srv.StartNotificationHub(ctx)
 
 	errCh := make(chan error, 1)
 	go func() {

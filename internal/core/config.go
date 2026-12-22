@@ -579,25 +579,25 @@ func ParseWorkspaceSpecs(raw string) []WorkspaceMount {
 // Config 保存 askify 的持久化配置（存储在 config.json）。
 // 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .askify.json < ASKIFY_* 环境变量 < CLI 参数。
 type Config struct {
-	Listen      string                 `json:"listen,omitempty"`
-	Server      string                 `json:"server,omitempty"`
-	Token       string                 `json:"token,omitempty"`
-	NtfyURL     string                 `json:"ntfy_url,omitempty"`
-	NtfyToken   string                 `json:"ntfy_token,omitempty"`
-	PublicURL   string                 `json:"public_url,omitempty"`
-	SyncOnPush  bool                   `json:"sync_on_push,omitempty"`
-	Workspaces  []WorkspaceMount       `json:"workspaces,omitempty"`
-	TaskSources []TaskSourceConfig     `json:"task_sources,omitempty"`
-	TaskBoard   TaskBoardMappingConfig `json:"task_board,omitempty"`
-	Storage     StorageConfig          `json:"storage,omitempty"`
-	Desktop     DesktopConfig          `json:"desktop,omitempty"`
-	Mode        ModeConfig             `json:"mode"`
+	Listen        string                 `json:"listen,omitempty"`
+	Server        string                 `json:"server,omitempty"`
+	Token         string                 `json:"token,omitempty"`
+	PublicURL     string                 `json:"public_url,omitempty"`
+	SyncOnPush    bool                   `json:"sync_on_push,omitempty"`
+	Workspaces    []WorkspaceMount       `json:"workspaces,omitempty"`
+	TaskSources   []TaskSourceConfig     `json:"task_sources,omitempty"`
+	TaskBoard     TaskBoardMappingConfig `json:"task_board,omitzero"`
+	Notifications NotificationHubConfig  `json:"notifications,omitzero"`
+	Storage       StorageConfig          `json:"storage,omitzero"`
+	Desktop       DesktopConfig          `json:"desktop,omitzero"`
+	Mode          ModeConfig             `json:"mode"`
 }
 
 // DefaultConfig 返回带默认监听地址、默认存储阈值与默认人工路由模式的配置。
 func DefaultConfig() Config {
 	return Config{
-		Listen: DefaultListenAddr,
+		Listen:        DefaultListenAddr,
+		Notifications: DefaultNotificationHubConfig(),
 		Storage: StorageConfig{
 			MaxFileMB:    DefaultMaxFileMB,
 			MaxArchiveMB: DefaultMaxArchiveMB,
@@ -685,12 +685,6 @@ func mergeConfigFile(dst *Config, path string) error {
 	if _, ok := raw["token"]; ok && layer.Token != "" {
 		dst.Token = layer.Token
 	}
-	if _, ok := raw["ntfy_url"]; ok && layer.NtfyURL != "" {
-		dst.NtfyURL = layer.NtfyURL
-	}
-	if _, ok := raw["ntfy_token"]; ok && layer.NtfyToken != "" {
-		dst.NtfyToken = layer.NtfyToken
-	}
 	if _, ok := raw["public_url"]; ok && layer.PublicURL != "" {
 		dst.PublicURL = layer.PublicURL
 	}
@@ -708,6 +702,9 @@ func mergeConfigFile(dst *Config, path string) error {
 	}
 	if _, ok := raw["task_board"]; ok {
 		dst.TaskBoard = layer.TaskBoard.Clone()
+	}
+	if _, ok := raw["notifications"]; ok {
+		dst.Notifications = NormalizeNotificationHubConfig(layer.Notifications)
 	}
 	if _, ok := raw["storage"]; ok {
 		mergeStorage(&dst.Storage, layer.Storage)
@@ -925,8 +922,6 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) {
 	setStr("LISTEN", &cfg.Listen)
 	setStr("SERVER", &cfg.Server)
 	setStr("TOKEN", &cfg.Token)
-	setStr("NTFY_URL", &cfg.NtfyURL)
-	setStr("NTFY_TOKEN", &cfg.NtfyToken)
 	setStr("PUBLIC_URL", &cfg.PublicURL)
 	if v := strings.TrimSpace(getenv(EnvKey("SYNC_ON_PUSH"))); v != "" {
 		cfg.SyncOnPush = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
@@ -1027,6 +1022,7 @@ func normalizeConfig(cfg *Config) {
 		cfg.Mode.PopupRouting.Mode = PopupRoutingFollowActive
 	}
 	cfg.Mode.QuietHours = NormalizeQuietHoursConfig(cfg.Mode.QuietHours)
+	cfg.Notifications = NormalizeNotificationHubConfig(cfg.Notifications)
 }
 
 // SaveConfig 将配置以 0600 权限原子写入磁盘，避免 Token 或 S3 Secret 泄露或半写损坏。

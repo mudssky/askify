@@ -26,16 +26,19 @@ import (
 
 // Options 配置 HTTP 控制面服务。
 type Options struct {
-	Store           *core.Store
-	Blobs           blob.Store
-	Workspaces      *workspace.Registry
-	TaskSources     *tasksource.Manager
-	MaxFileBytes    int64
-	MaxArchiveBytes int64
-	Token           string
-	Version         string
-	WebFS           fs.FS
-	ReleasesDir     string
+	Store               *core.Store
+	Blobs               blob.Store
+	Workspaces          *workspace.Registry
+	TaskSources         *tasksource.Manager
+	MaxFileBytes        int64
+	MaxArchiveBytes     int64
+	Token               string
+	Version             string
+	WebFS               fs.FS
+	ReleasesDir         string
+	PublicURL           string
+	Notifications       core.NotificationHubConfig
+	OnNotificationsSave func(core.NotificationHubConfig) error
 }
 
 // Server 承载 askify 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + 外部任务源同步 + /mcp + 嵌入 WebUI）。
@@ -58,6 +61,7 @@ type Server struct {
 	releasesDir     string
 	releaseHashes   releaseHashCache
 	desktopDevices  *desktopDeviceRegistry
+	notifications   *notificationHub
 	syncProgress    *syncProgressHub
 	mux             *http.ServeMux
 	handler         http.Handler
@@ -127,6 +131,13 @@ func New(opts Options) *Server {
 		syncProgress:    newSyncProgressHub(),
 		mux:             http.NewServeMux(),
 	}
+	s.notifications = newNotificationHub(
+		opts.Notifications,
+		opts.PublicURL,
+		opts.Store,
+		s.desktopDevices,
+		opts.OnNotificationsSave,
+	)
 
 	if s.taskSources != nil {
 		s.taskSources.SetOnProgress(func(ev core.SyncProgressEvent) {
@@ -169,6 +180,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
+// StartNotificationHub 启动后台多渠道外推分发与免打扰结束汇总循环。
+func (s *Server) StartNotificationHub(ctx context.Context) {
+	if s.notifications != nil {
+		s.notifications.Start(ctx)
+	}
+}
+
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/items", s.handleListItems)
@@ -188,6 +206,21 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/notices/{id}/read", s.handleMarkNoticeRead)
 	s.mux.HandleFunc("DELETE /api/notices/{id}", s.handleDeleteNotice)
 	s.mux.HandleFunc("DELETE /api/notices", s.handleClearNotices)
+
+	// 通知中枢：独立只写 Inbound Webhook 与多渠道 Outbound / 投递路由管理接口。
+	s.mux.HandleFunc("POST /api/webhooks/notify", s.handleInboundWebhookNotify)
+	s.mux.HandleFunc("POST /api/webhooks/notify/{token}", s.handleInboundWebhookNotify)
+	s.mux.HandleFunc("POST /api/webhooks/ntfy/{topic}", s.handleInboundWebhookNtfy)
+	s.mux.HandleFunc("GET /api/notifications/config", s.handleGetNotificationConfig)
+	s.mux.HandleFunc("PUT /api/notifications/delivery", s.handleUpdateDeliveryPolicy)
+	s.mux.HandleFunc("POST /api/notifications/inbound", s.handleCreateInboundToken)
+	s.mux.HandleFunc("PUT /api/notifications/inbound/{id}", s.handleUpdateInboundToken)
+	s.mux.HandleFunc("POST /api/notifications/inbound/{id}/rotate", s.handleRotateInboundToken)
+	s.mux.HandleFunc("DELETE /api/notifications/inbound/{id}", s.handleDeleteInboundToken)
+	s.mux.HandleFunc("POST /api/notifications/outbound", s.handleCreateOutboundChannel)
+	s.mux.HandleFunc("PUT /api/notifications/outbound/{id}", s.handleUpdateOutboundChannel)
+	s.mux.HandleFunc("DELETE /api/notifications/outbound/{id}", s.handleDeleteOutboundChannel)
+	s.mux.HandleFunc("POST /api/notifications/outbound/test", s.handleTestOutboundChannel)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/mode", s.handleGetMode)
 	s.mux.HandleFunc("PUT /api/mode", s.handleSetMode)

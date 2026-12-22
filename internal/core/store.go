@@ -23,7 +23,6 @@ type StoreOptions struct {
 	DataDir    string
 	Repository Repository
 	Mode       ModeConfig
-	Notifier   Notifier
 	OnModeSave func(ModeConfig) error
 	Now        func() time.Time
 }
@@ -33,23 +32,23 @@ type StoreOptions struct {
 // - 维护内存状态机、每条目的等待广播通道与 SSE EventBus；
 // - 写操作先落盘再更新内存并广播，保证重启后历史完整可回看。
 type Store struct {
-	mu               sync.RWMutex
-	repo             Repository
-	ownsRepo         bool
-	items            map[string]*Item
-	artifacts        map[string]*StandaloneArtifact
-	waiters          map[string]chan struct{}
-	timeoutTimers    map[string]*time.Timer
-	seqByDay         map[string]int
-	artifactSeqByDay map[string]int
-	noticeSeqByDay   map[string]int
-	notices          []*Notice
-	mode             ModeConfig
-	bus              *EventBus
-	notifier         Notifier
-	onModeSave       func(ModeConfig) error
-	now              func() time.Time
-	closed           bool
+	mu                       sync.RWMutex
+	repo                     Repository
+	ownsRepo                 bool
+	items                    map[string]*Item
+	artifacts                map[string]*StandaloneArtifact
+	waiters                  map[string]chan struct{}
+	timeoutTimers            map[string]*time.Timer
+	seqByDay                 map[string]int
+	artifactSeqByDay         map[string]int
+	noticeSeqByDay           map[string]int
+	notices                  []*Notice
+	mode                     ModeConfig
+	bus                      *EventBus
+	onModeSave               func(ModeConfig) error
+	shouldSuppressLocalAlert func(time.Time) bool
+	now                      func() time.Time
+	closed                   bool
 }
 
 // NewStore 初始化持久化仓库（默认 SQLite）并加载全部历史记录。
@@ -108,7 +107,6 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		noticeSeqByDay:   make(map[string]int),
 		mode:             mode.Clone(),
 		bus:              NewEventBus(),
-		notifier:         opts.Notifier,
 		onModeSave:       opts.OnModeSave,
 		now:              nowFn,
 	}
@@ -141,6 +139,13 @@ func (s *Store) Close() error {
 // Bus 返回 SSE 事件总线，供 HTTP 层订阅。
 func (s *Store) Bus() *EventBus {
 	return s.bus
+}
+
+// SetLocalAlertSuppressor 注入外部投递路由对本机提醒的静默判定（例如「仅外部渠道」模式下 Askify 仅静默入库不弹窗）。
+func (s *Store) SetLocalAlertSuppressor(fn func(time.Time) bool) {
+	s.mu.Lock()
+	s.shouldSuppressLocalAlert = fn
+	s.mu.Unlock()
 }
 
 // DBDriver 返回当前持久化驱动标识（如 "sqlite"）。
@@ -292,8 +297,9 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		s.scheduleAskTimeoutLocked(item, now)
 	}
 	out := item.Clone()
-	notifier := s.notifier
-	suppressAlert := out.Status == StatusPending && s.mode.QuietHours.ShouldSuppressItem(out, now)
+	localSuppressor := s.shouldSuppressLocalAlert
+	suppressAlert := out.Status == StatusPending &&
+		(s.mode.QuietHours.ShouldSuppressItem(out, now) || (localSuppressor != nil && localSuppressor(now)))
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
@@ -302,10 +308,6 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		SuppressAlert: suppressAlert,
 		Timestamp:     now,
 	})
-
-	if out.Status == StatusPending && !suppressAlert && notifier != nil {
-		s.triggerNotifyAsync(notifier, out.Clone())
-	}
 
 	return out, nil
 }
@@ -496,7 +498,6 @@ func (s *Store) EscalateItem(id, by, note string) (*Item, error) {
 	s.items[id] = next
 	s.cancelAskTimeoutLocked(id)
 	out := next.Clone()
-	notifier := s.notifier
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
@@ -504,9 +505,6 @@ func (s *Store) EscalateItem(id, by, note string) (*Item, error) {
 		Item:      out.Clone(),
 		Timestamp: now,
 	})
-	if notifier != nil {
-		s.triggerNotifyAsync(notifier, out.Clone())
-	}
 	return out, nil
 }
 
@@ -965,7 +963,12 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 	}
 
 	unread := s.countUnreadNoticesLocked()
+	localSuppressor := s.shouldSuppressLocalAlert
 	s.mu.Unlock()
+
+	if !suppressAlert && localSuppressor != nil && localSuppressor(now) {
+		suppressAlert = true
+	}
 
 	s.bus.Publish(Event{
 		Type:              evType,
@@ -976,6 +979,29 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 		Timestamp:         now,
 	})
 	return result, nil
+}
+
+// ConsumeDeferredUnreadNotices 原子取出所有在免打扰时段内被推迟且仍未读的通知，并清除其 Deferred 标记防止重复汇总。
+func (s *Store) ConsumeDeferredUnreadNotices() []*Notice {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var out []*Notice
+	for i, n := range s.notices {
+		if n == nil || n.Read || !n.Deferred {
+			continue
+		}
+		updated := n.Clone()
+		updated.Deferred = false
+		if s.repo != nil {
+			if err := s.repo.UpsertNotice(updated); err != nil {
+				continue
+			}
+		}
+		s.notices[i] = updated
+		out = append(out, updated.Clone())
+	}
+	return out
 }
 
 type noticeWriteInput struct {
@@ -1888,12 +1914,4 @@ func cloneSession(src *SessionContext) *SessionContext {
 		copy(cp.Turns, src.Turns)
 	}
 	return &cp
-}
-
-func (s *Store) triggerNotifyAsync(notifier Notifier, item *Item) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		defer cancel()
-		_ = notifier.NotifyPending(ctx, item)
-	}()
 }

@@ -105,6 +105,7 @@ import type {
   UiDensity,
 } from '../lib/types'
 import { InterfaceAppearancePreview, TypographyReadingPreview } from './AppearancePreview'
+import { NotificationHubSection } from './NotificationHubSection'
 import { TaskSourcesSection } from './TaskSourcesSection'
 import { WindowRoutingPreview } from './WindowRoutingPreview'
 
@@ -3729,6 +3730,9 @@ export function SettingsView({
                 </label>
               </div>
             </section>
+
+            {/* 外部通知渠道与 Webhook（跨设备同步） */}
+            <NotificationHubSection scopeBadge={renderScopeBadge('synced')} />
 
             {/* 回复模式 */}
             <section

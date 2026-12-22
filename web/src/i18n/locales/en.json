@@ -309,6 +309,10 @@
       "label": "Quiet Hours",
       "keywords": "quiet hours dnd schedule mute night silence urgent bypass digest summary"
     },
+    "sec-notifications": {
+      "label": "Webhooks & Channels",
+      "keywords": "notification channel outbound inbound dingtalk webhook ntfy smart single token alert gatus alertmanager"
+    },
     "sec-task-sources": {
       "label": "External Task Sources",
       "keywords": "task source external gitlab gitea github issue sync token pat label mapping kanban column project group cleanup test poll"
@@ -2358,5 +2362,120 @@
     "timeMinutesAgo": "{{count}}m ago",
     "timeHoursAgo": "{{count}}h ago",
     "timeDaysAgo": "{{count}}d ago"
+  },
+  "notificationHub": {
+    "title": "Webhooks & Channels",
+    "desc": "Configure write-only inbound webhook tokens (CI/monitoring/ntfy) and outbound channels (DingTalk / generic Webhook / ntfy), with delivery routing to avoid duplicate pings.",
+    "deliveryTitle": "Delivery Routing (Desktop vs. External Channels)",
+    "recommended": "Recommended",
+    "effectiveDesktop": "Active target: Askify Desktop ({{desktops}} active online)",
+    "effectiveExternal": "Active target: External channels ({{channels}} enabled)",
+    "effectiveBoth": "Active target: Desktop ({{desktops}}) & External ({{channels}}) simultaneously",
+    "policies": {
+      "smart_single": {
+        "title": "Smart Single",
+        "desc": "Notify only Askify Desktop while an active device is online; automatically fail over to external channels when away or locked."
+      },
+      "external_only": {
+        "title": "External Only",
+        "desc": "Keep Askify desktop/web silent (inbox only) whenever external channels are enabled; falls back to Askify if none are enabled."
+      },
+      "broadcast": {
+        "title": "Broadcast All",
+        "desc": "Deliver to both Askify Desktop and all matching external channels simultaneously."
+      }
+    },
+    "outboundTitle": "Outbound Channels (DingTalk / Generic Webhook / ntfy)",
+    "outboundDesc": "Asynchronously push matching pending Asks and notices without blocking core workflows.",
+    "addOutboundBtn": "Add Channel",
+    "outboundEmpty": "No outbound channels configured yet. Click \"Add Channel\" to connect DingTalk, a generic JSON webhook, or ntfy.",
+    "channelTypes": {
+      "dingtalk": "DingTalk Bot",
+      "webhook": "Generic Webhook",
+      "ntfy": "ntfy"
+    },
+    "secretConfigured": "Secret set",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "inboundTitle": "Inbound Webhook Tokens (Write-Only · Isolated from Main Token)",
+    "inboundDesc": "Generate scoped tokens for CI, monitoring, or legacy ntfy scripts; auto-adapts standard JSON, ntfy, GitHub, Gitea, Gatus, and Alertmanager payloads.",
+    "addInboundBtn": "New Token",
+    "inboundEmpty": "No inbound webhook tokens yet. Create one to get a ready-to-paste URL for Gatus, CI, or scripts.",
+    "lastUsed": "Last used {{time}}",
+    "rotateToken": "Rotate token (revokes old secret immediately)",
+    "secretOnceBanner": "Token \"{{name}}\" secret is shown only once — copy it now:",
+    "copyJsonUrl": "Copy Webhook URL",
+    "copyRawToken": "Copy Token Only",
+    "copyCurlExample": "Copy JSON curl",
+    "copyNtfyExample": "Copy ntfy curl",
+    "tokenCopied": "Token copied",
+    "curlCopied": "curl command copied",
+    "createOutboundTitle": "Add Outbound Notification Channel",
+    "editOutboundTitle": "Edit Outbound Notification Channel",
+    "createInboundTitle": "Create Inbound Webhook Token",
+    "editInboundTitle": "Edit Inbound Webhook Token",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "channelNameLabel": "Channel Name",
+    "channelNamePlaceholder": "e.g. Ops DingTalk / Local ntfy Debug",
+    "channelTypeLabel": "Channel Type",
+    "channelUrlLabel": "Target Webhook / Topic URL",
+    "urlPlaceholder": {
+      "dingtalk": "https://oapi.dingtalk.com/robot/send?access_token=...",
+      "webhook": "https://hooks.example.com/askify",
+      "ntfy": "http://ntfy.example/askify"
+    },
+    "secretLabel": {
+      "dingtalk": "Signing Secret (optional, recommended for DingTalk)",
+      "webhook": "HMAC-SHA256 Secret (optional, sent via X-Askify-Signature)",
+      "ntfy": "Bearer Token (optional)"
+    },
+    "secretPlaceholder": {
+      "dingtalk": "SECxxxxxxxxxxxxxxxx",
+      "webhook": "Shared HMAC signing secret",
+      "ntfy": "ntfy access token"
+    },
+    "secretKeepHint": "Secret already set (leave blank to keep unchanged)",
+    "headersLabel": "Custom Headers (one Key: Value per line, optional)",
+    "headersPlaceholder": "X-Env: prod\nX-Source: askify",
+    "eventsLabel": "Subscribed Events",
+    "events": {
+      "item.created": "Pending Ask / Review",
+      "notice.created": "Notices & Digests"
+    },
+    "levelsLabel": "Level Filter (none = all levels)",
+    "projectsLabel": "Project Filter (comma-separated, empty = all projects)",
+    "projectsPlaceholder": "e.g. askify, infra",
+    "enableChannelLabel": "Enable this outbound channel",
+    "testSendBtn": "Send Test",
+    "testingBtn": "Sending…",
+    "testSuccess": "Test message delivered ({{ms}}ms)",
+    "testFailed": "Test delivery failed: {{error}}",
+    "outboundRequiredError": "Please enter a channel name and valid http(s) URL",
+    "outboundSavedToast": "Outbound channel saved",
+    "outboundDeletedToast": "Outbound channel deleted",
+    "policySavedToast": "Delivery routing policy updated",
+    "inboundNameLabel": "Token Name",
+    "inboundNamePlaceholder": "e.g. Gatus Monitor / GitHub Actions / Backup Cron",
+    "inboundFormatLabel": "Default Payload Format",
+    "formats": {
+      "auto": "Auto-detect (Recommended: JSON / ntfy / GitHub / Gitea / Gatus / Alertmanager)",
+      "json": "Standard Generic JSON",
+      "ntfy": "ntfy Protocol Compatible (Headers / JSON)",
+      "github": "GitHub Webhook",
+      "gitea": "Gitea Webhook",
+      "gatus": "Gatus Alert",
+      "alertmanager": "Prometheus Alertmanager"
+    },
+    "inboundSourceLabel": "Default Source Tag (optional)",
+    "inboundSourcePlaceholder": "e.g. gatus / ci-bot",
+    "inboundProjectLabel": "Default Project (optional)",
+    "inboundProjectPlaceholder": "e.g. infra / askify",
+    "enableTokenLabel": "Enable this inbound token",
+    "inboundNameRequired": "Please enter a token name",
+    "inboundCreatedToast": "Inbound webhook token created",
+    "inboundSavedToast": "Inbound token updated",
+    "inboundRotatedToast": "Token rotated — update your external sender",
+    "inboundDeletedToast": "Inbound token deleted"
   }
 }

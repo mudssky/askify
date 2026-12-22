@@ -8,6 +8,7 @@ import type {
   BuiltinTaskDoc,
   Candidate,
   CreateArtifactPayload,
+  DeliveryPolicy,
   DesktopBackgroundMemoryMode,
   DesktopClientEvent,
   DesktopLargeWindowTarget,
@@ -21,12 +22,18 @@ import type {
   DesktopWindowSplitPolicy,
   Feedback,
   HealthStatus,
+  InboundWebhookFormat,
+  InboundWebhookTokenView,
   Item,
   MediaAsset,
   ModeConfig,
   Notice,
   NoticeLevel,
   NoticeListResult,
+  NotificationConfigResponse,
+  OutboundChannelType,
+  OutboundChannelView,
+  OutboundDeliveryResult,
   ServerEvent,
   ServerHello,
   StandaloneArtifact,
@@ -198,6 +205,112 @@ export async function clearNotices(
       method: 'DELETE',
     },
   )
+}
+
+export interface InboundTokenInput {
+  name: string
+  enabled?: boolean
+  default_source?: string
+  default_project?: string
+  default_format?: InboundWebhookFormat
+}
+
+export interface OutboundChannelInput {
+  id?: string
+  name: string
+  type: OutboundChannelType
+  enabled?: boolean
+  url: string
+  secret?: string
+  headers?: Record<string, string>
+  events?: string[]
+  levels?: NoticeLevel[]
+  projects?: string[]
+}
+
+export async function fetchNotificationConfig(): Promise<NotificationConfigResponse> {
+  return requestJSON<NotificationConfigResponse>('/api/notifications/config')
+}
+
+export async function updateDeliveryPolicy(
+  deliveryPolicy: DeliveryPolicy,
+): Promise<NotificationConfigResponse> {
+  return requestJSON<NotificationConfigResponse>('/api/notifications/delivery', {
+    method: 'PUT',
+    body: JSON.stringify({ delivery_policy: deliveryPolicy }),
+  })
+}
+
+export async function createInboundToken(input: InboundTokenInput): Promise<{
+  token: InboundWebhookTokenView
+  secret: string
+  config: NotificationConfigResponse
+}> {
+  return requestJSON('/api/notifications/inbound', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function updateInboundToken(
+  id: string,
+  input: InboundTokenInput,
+): Promise<{ token: InboundWebhookTokenView; config: NotificationConfigResponse }> {
+  return requestJSON(`/api/notifications/inbound/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function rotateInboundToken(id: string): Promise<{
+  token: InboundWebhookTokenView
+  secret: string
+  config: NotificationConfigResponse
+}> {
+  return requestJSON(`/api/notifications/inbound/${encodeURIComponent(id)}/rotate`, {
+    method: 'POST',
+  })
+}
+
+export async function deleteInboundToken(id: string): Promise<NotificationConfigResponse> {
+  return requestJSON(`/api/notifications/inbound/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function createOutboundChannel(input: OutboundChannelInput): Promise<{
+  channel: OutboundChannelView
+  config: NotificationConfigResponse
+}> {
+  return requestJSON('/api/notifications/outbound', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function updateOutboundChannel(
+  id: string,
+  input: OutboundChannelInput,
+): Promise<{ channel: OutboundChannelView; config: NotificationConfigResponse }> {
+  return requestJSON(`/api/notifications/outbound/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function deleteOutboundChannel(id: string): Promise<NotificationConfigResponse> {
+  return requestJSON(`/api/notifications/outbound/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+}
+
+export async function testOutboundChannel(
+  input: OutboundChannelInput,
+): Promise<OutboundDeliveryResult> {
+  return requestJSON<OutboundDeliveryResult>('/api/notifications/outbound/test', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
 }
 
 export interface ArtifactQueryParams {

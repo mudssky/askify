@@ -118,6 +118,19 @@ func (r *desktopDeviceRegistry) deviceNameByID(id string) string {
 	return ""
 }
 
+// activeOnlineCount 返回当前在线、未锁屏且未开启勿扰的活跃桌面端数量（供通知智能单点路由判定）。
+func (r *desktopDeviceRegistry) activeOnlineCount(now time.Time) int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	count := 0
+	for _, rec := range r.devices {
+		if now.Sub(rec.lastSeenAt) <= r.ttl && !rec.dndActive && !rec.locked {
+			count++
+		}
+	}
+	return count
+}
+
 // snapshot 计算当前在线桌面端清单及最终生效的弹窗接收设备（effective_device_id）。
 func (r *desktopDeviceRegistry) snapshot(cfg core.DesktopPopupRoutingConfig, now time.Time) core.DesktopPopupRoutingSnapshot {
 	mode := cfg.EffectiveMode()

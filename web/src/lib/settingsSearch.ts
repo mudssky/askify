@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | 'sec-shortcuts'
   | 'sec-sounds'
   | 'sec-quiet-hours'
+  | 'sec-notifications'
   | 'sec-routing'
   | 'sec-queue'
   | 'sec-prompt'
@@ -83,6 +84,7 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
   makeSection('sec-shortcuts', 'general', 'local'),
   makeSection('sec-sounds', 'general', 'synced'),
   makeSection('sec-quiet-hours', 'general', 'synced'),
+  makeSection('sec-notifications', 'general', 'synced'),
   makeSection('sec-routing', 'review', 'synced'),
   makeSection('sec-queue', 'review', 'synced'),
   makeSection('sec-prompt', 'review', 'readonly'),

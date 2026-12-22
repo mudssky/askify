@@ -193,11 +193,15 @@ type embeddedBackend struct {
 	httpServer *http.Server
 	store      *core.Store
 	workspaces *workspace.Registry
+	stopHub    context.CancelFunc
 }
 
 func (e *embeddedBackend) shutdown(ctx context.Context) {
 	if e == nil {
 		return
+	}
+	if e.stopHub != nil {
+		e.stopHub()
 	}
 	if e.httpServer != nil {
 		_ = e.httpServer.Shutdown(ctx)
@@ -1402,11 +1406,9 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		}
 	}
 
-	notifier := core.NewNtfyNotifier(cfg.NtfyURL, cfg.NtfyToken, cfg.PublicURL)
 	store, err := core.NewStore(core.StoreOptions{
-		DataDir:  dataDir,
-		Mode:     cfg.Mode,
-		Notifier: notifier,
+		DataDir: dataDir,
+		Mode:    cfg.Mode,
 		OnModeSave: func(updated core.ModeConfig) error {
 			return c.persistDesktopFields(func(fileCfg *core.Config) {
 				fileCfg.Mode = updated
@@ -1458,6 +1460,13 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		Token:           "", // 仅监听本机回环，免鉴权
 		Version:         ver,
 		WebFS:           webFS,
+		PublicURL:       cfg.PublicURL,
+		Notifications:   cfg.Notifications,
+		OnNotificationsSave: func(updated core.NotificationHubConfig) error {
+			return c.persistDesktopFields(func(fileCfg *core.Config) {
+				fileCfg.Notifications = updated
+			})
+		},
 	})
 
 	// 优先绑定配置的 local_listen，若被其他非 askify 进程占用则自动回退到随机回环端口。
@@ -1473,6 +1482,9 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 			return nil, fmt.Errorf("listen local embedded backend: %w", err)
 		}
 	}
+
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	srv.StartNotificationHub(hubCtx)
 
 	httpSrv := &http.Server{
 		Handler:           srv,
@@ -1490,6 +1502,7 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		httpServer: httpSrv,
 		store:      store,
 		workspaces: wsRegistry,
+		stopHub:    stopHub,
 	}, nil
 }
 

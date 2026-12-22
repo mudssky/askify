@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -335,43 +333,6 @@ func TestConfigPersistenceAndNtfyDoorbell(t *testing.T) {
 	if loaded.Token != tok || loaded.Mode.DefaultMode != ModeSupervisor || loaded.Mode.Queue.AutoAdvance {
 		t.Fatalf("loaded config mismatch: %+v", loaded)
 	}
-
-	// 测试 ntfy 门铃异步触发
-	var gotTitle, gotClick, gotAuth string
-	done := make(chan struct{}, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotTitle = r.Header.Get("Title")
-		gotClick = r.Header.Get("Click")
-		gotAuth = r.Header.Get("Authorization")
-		w.WriteHeader(http.StatusOK)
-		select {
-		case done <- struct{}{}:
-		default:
-		}
-	}))
-	defer srv.Close()
-
-	store, err := NewStore(StoreOptions{
-		DataDir:  t.TempDir(),
-		Notifier: NewNtfyNotifier(srv.URL, "secret-ntfy", "http://127.0.0.1:4173"),
-	})
-	if err != nil {
-		t.Fatalf("NewStore with notifier failed: %v", err)
-	}
-	item, err := store.CreateItem(CreateItemRequest{Kind: KindAsk, Title: "需要人工确认"})
-	if err != nil {
-		t.Fatalf("CreateItem failed: %v", err)
-	}
-
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for ntfy webhook call")
-	}
-	if gotTitle != "[askify] 需要人工确认" || gotAuth != "Bearer secret-ntfy" || gotClick != "http://127.0.0.1:4173/?item="+item.ID {
-		t.Fatalf("unexpected ntfy headers: title=%q click=%q auth=%q", gotTitle, gotClick, gotAuth)
-	}
-	_ = store.Close()
 }
 
 func TestSQLiteSearchAndLayeredConfig(t *testing.T) {

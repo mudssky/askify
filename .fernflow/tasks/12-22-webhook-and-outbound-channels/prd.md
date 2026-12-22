@@ -29,3 +29,11 @@
 ## Dependency
 
 - `depends_on`: `12-22-notification-center-dnd-and-mcp`
+
+## Acceptance Criteria
+
+- [x] 独立只写 Inbound Webhook Token（`whk_*`）与 `/api/webhooks/notify`、`/api/webhooks/notify/{token}`、`/api/webhooks/ntfy/{topic}` 鉴权隔离及速率限流
+- [x] 内置通用 JSON + `ntfy` / GitHub / Gitea / Gatus / Alertmanager 载荷适配器，复用折叠去重与未读计数
+- [x] 清理旧顶层 `ntfy_url` / `ntfy_token`，统一重构为多渠道 Outbound 分发引擎（钉钉加签 Markdown / 通用 JSON Webhook + HMAC / `ntfy`）
+- [x] 实现默认 `smart_single`（智能单点）、`external_only`（仅外部渠道，无渠道自动回退）、`broadcast` 三档投递路由与免打扰结束轻量汇总推送
+- [x] 设置页「外部通知与 Webhook」区块 + 居中可全屏 Portal 弹窗 + 一键发送测试 + 中英双语对齐，全量测试与 lint 通过
