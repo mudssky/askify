@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>askify — Multi-Agent Review &amp; Ask Desk</title>
+    <meta
+      name="description"
+      content="A standalone, eye-friendly human-in-the-loop review desk and centralized Ask hub for multiple AI agents. Single Go binary, Wails v3 desktop client, 100% MIT open source."
+    />
+    <meta property="og:title" content="askify — Multi-Agent Review &amp; Ask Desk" />
+    <meta
+      property="og:description"
+      content="Gather pending AI questions, visual before/after diffs, and interactive HTML prototypes into one calm, warm-paper desktop workspace."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('askify-site:theme')
+          const theme = saved === 'sheet' || saved === 'darkroom' || saved === 'sepia' ? saved : 'sepia'
+          document.documentElement.setAttribute('data-theme', theme)
+        } catch (_e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>askify — 方案 S2 · 首屏即玩虚拟桌面工作室（Split Interactive Studio）</title>
+<style>
+  :root, [data-theme="sepia"] {
+    --bg: #f1ece2;
+    --surface: #fdfbf6;
+    --raised: #f6f2e9;
+    --well: #e7dfd0;
+    --border: #dfd6c5;
+    --border-strong: #c8bba4;
+    --text: #262018;
+    --muted: #6f6456;
+    --accent: #1f6f54;
+    --accent-soft: rgba(31, 111, 84, 0.12);
+    --accent-fg: #fdfbf6;
+    --desktop-wall: radial-gradient(circle at 20% 20%, #e4d9c5 0%, #d8cbb4 52%, #cbbca1 100%);
+    --shadow: 0 22px 48px rgba(38, 32, 24, 0.14);
+  }
+  [data-theme="sheet"] {
+    --bg: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --well: #e7edf2;
+    --border: #e1e7ec;
+    --border-strong: #c7d2dc;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-soft: rgba(27, 108, 128, 0.1);
+    --accent-fg: #ffffff;
+    --desktop-wall: radial-gradient(circle at 22% 18%, #e2edf3 0%, #d5e4ec 55%, #c7dae4 100%);
+    --shadow: 0 22px 48px rgba(19, 21, 24, 0.11);
+  }
+  [data-theme="darkroom"] {
+    --bg: #0e1013;
+    --surface: #15181d;
+    --raised: #1c2028;
+    --well: #090b0e;
+    --border: rgba(255,255,255,0.09);
+    --border-strong: rgba(255,255,255,0.18);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-soft: rgba(52, 211, 153, 0.15);
+    --accent-fg: #071410;
+    --desktop-wall: radial-gradient(circle at 22% 18%, #1a242b 0%, #12171e 55%, #0c0f14 100%);
+    --shadow: 0 24px 56px rgba(0, 0, 0, 0.5);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  .top {
+    position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .top-in { height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 16px; }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+  .seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+  .seg button.active { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .ghost-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+
+  /* Split Hero */
+  .hero { padding: 42px 0 56px; display: grid; grid-template-columns: 5fr 7fr; gap: 34px; align-items: center; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+    color: var(--accent); background: var(--accent-soft); padding: 4px 11px; border-radius: 99px; margin-bottom: 18px;
+  }
+  .hero h1 { font-size: clamp(30px, 3.8vw, 46px); line-height: 1.16; letter-spacing: -0.03em; margin-bottom: 16px; }
+  .hero p { font-size: 15.5px; color: var(--muted); margin-bottom: 24px; line-height: 1.68; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  .btn-main {
+    height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-fg);
+    font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  }
+  .btn-sub {
+    height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    font-size: 13.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  }
+  .sim-triggers {
+    padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border);
+  }
+  .sim-triggers-lbl { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .trigger-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .trig-btn {
+    border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
+    font-size: 12.5px; padding: 6px 11px; border-radius: 8px; cursor: pointer; font-weight: 500;
+  }
+  .trig-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Virtual Desktop Stage */
+  .vdesk {
+    height: 460px; border-radius: 18px; border: 1px solid var(--border-strong);
+    background: var(--desktop-wall); box-shadow: var(--shadow);
+    position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .vdesk-bg-wins { padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; opacity: 0.72; }
+  .bg-term {
+    background: rgba(18, 20, 25, 0.84); color: #cbd5e1; border-radius: 10px; padding: 12px;
+    border: 1px solid rgba(255,255,255,0.08); font-size: 11px; line-height: 1.7;
+  }
+  .bg-term strong { color: #f8fafc; display: block; margin-bottom: 4px; font-size: 11.5px; }
+
+  /* Animated Popup Card from Tray */
+  @keyframes trayBloom {
+    0% { opacity: 0; transform: translate(36px, 44px) scale(0.86); }
+    100% { opacity: 1; transform: translate(0, 0) scale(1); }
+  }
+  .float-popup {
+    position: absolute; right: 18px; bottom: 52px; width: 340px; max-width: calc(100% - 36px);
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 14px;
+    padding: 15px; box-shadow: var(--shadow); z-index: 8;
+    animation: trayBloom 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .float-popup.large {
+    inset: 14px 14px 48px 14px; width: auto; max-width: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .fp-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+  .fp-title { font-size: 14.5px; font-weight: 700; margin-bottom: 10px; }
+  .fp-opt {
+    width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--raised); color: var(--text); font-size: 12.5px; margin-bottom: 6px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .fp-opt:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .fp-opt.done { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+
+  /* Taskbar */
+  .taskbar {
+    height: 36px; background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-top: 1px solid var(--border); padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); z-index: 10;
+  }
+  .tray-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px;
+    background: var(--accent-soft); color: var(--accent); font-weight: 600;
+  }
+
+  /* Live Wipe Section inside S2 */
+  .strip { padding: 48px 0; border-top: 1px solid var(--border); }
+  .strip-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 28px; align-items: center; }
+  .wipe-mini {
+    position: relative; height: 270px; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--border-strong); cursor: ew-resize; user-select: none;
+  }
+  .wm-l { position: absolute; inset: 0; padding: 20px; display: flex; flex-direction: column; justify-content: center; }
+  .wm-before { background: #14171d; color: #cbd5e1; }
+  .wm-after { background: #fdfbf6; color: #262018; clip-path: inset(0 0 0 var(--p, 50%)); }
+  .wm-line { position: absolute; top: 0; bottom: 0; left: var(--p, 50%); width: 2px; background: var(--accent); pointer-events: none; }
+  .wm-dot { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+
+  /* 3 Audience Cards */
+  .cards-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 22px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+  }
+  .card h3 { font-size: 16px; }
+  .card p { font-size: 13.5px; color: var(--muted); }
+  .cmd {
+    background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    font-size: 11.5px; overflow-x: auto; line-height: 1.55;
+  }
+  .foot { padding: 28px 0 44px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .hero, .strip-grid, .cards-3 { grid-template-columns: 1fr; }
+    .vdesk { height: 420px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#">
+      <svg width="24" height="24" viewBox="0 0 128 128" aria-hidden="true">
+        <rect x="4" y="4" width="120" height="120" rx="28" fill="#1b6c80"/>
+        <path d="M29 96 L54.5 31.5 C56.2 27.2 61.8 27.2 63.5 31.5 L87 96" fill="none" stroke="#fff" stroke-width="13.5" stroke-linecap="round"/>
+        <path d="M44 74 L58 87.5 L100 45.5" fill="none" stroke="#5eead4" stroke-width="12" stroke-linecap="round"/>
+      </svg>
+      <span>askify</span>
+    </a>
+    <div class="controls">
+      <div class="seg">
+        <button class="active" data-theme-btn="sepia">暖纸</button>
+        <button data-theme-btn="sheet">浅纸</button>
+        <button data-theme-btn="darkroom">暗房</button>
+      </div>
+      <button class="ghost-btn mono" id="s2-lang">EN</button>
+      <a class="ghost-btn" href="#install" style="text-decoration:none;font-weight:600;">GitHub ↗</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <div class="badge mono">MIT 开源 · 本地单文件 · MCP + CLI</div>
+      <h1 id="s2-h1">别再去 6 个窗口里<br>找哪个 AI 在等你回复。</h1>
+      <p id="s2-p">
+        把 Claude Desktop、Cursor、Claude Code 与各类终端 Agent 的提问、截图对比与 HTML 原型收进同一张桌面审阅台——小事托盘浮窗秒回，复杂原型自动舒展全屏。
+      </p>
+      <div class="actions">
+        <a class="btn-main" href="#install">下载桌面端（Win / macOS）</a>
+        <a class="btn-sub" href="#install">CLI / Docker 安装</a>
+      </div>
+      <div class="sim-triggers">
+        <div class="sim-triggers-lbl">
+          <span>点一下试试右侧虚拟桌面的真实路由：</span>
+          <span class="mono" style="color:var(--accent)">托盘动效</span>
+        </div>
+        <div class="trigger-row">
+          <button class="trig-btn" id="btn-sim-small">① 模拟纯文字提问（走置顶小窗）</button>
+          <button class="trig-btn" id="btn-sim-large">② 模拟原型验收（托盘舒展大窗）</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Live Virtual Desktop -->
+    <div class="vdesk" id="vdesk">
+      <div class="vdesk-bg-wins">
+        <div class="bg-term mono">
+          <strong>Agent A · Claude Code</strong>
+          &gt; running refactor...<br>
+          &gt; askify ask "发布渠道?"<br>
+          <span id="term-a" style="color:#f59e0b;">● blocked waiting human</span>
+        </div>
+        <div class="bg-term mono">
+          <strong>Agent B · Claude Desktop (MCP)</strong>
+          &gt; connected 127.0.0.1:4173/mcp<br>
+          &gt; pushed prototype v2<br>
+          <span id="term-b" style="color:#34d399;">● ready for review</span>
+        </div>
+      </div>
+
+      <div id="popup-slot"></div>
+
+      <div class="taskbar">
+        <span class="mono">虚拟桌面 · Windows / macOS 托盘路由演示</span>
+        <span class="tray-pill mono" id="tray-pill">● Askify (1 待办)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Wipe + Annotation Showcase -->
+  <section class="strip">
+    <div class="strip-grid">
+      <div>
+        <div class="mono" style="font-size:12px;color:var(--accent);font-weight:700;margin-bottom:8px;">VISUAL REVIEW + BOX ANNOTATIONS</div>
+        <h2 style="font-size:28px;line-height:1.25;margin-bottom:12px;">肉眼难辨的 UI 改动，拉一下卷帘就清清楚楚。</h2>
+        <p style="font-size:14.5px;color:var(--muted);margin-bottom:14px;">
+          内置 5 种比选视图（网格 / 翻页 / 上下 / 左右 / 1v1 卷帘）、截图拖框标号 `1/2/3` 坐标回传、HTML 多视口沙箱与真全屏预览，以及统一产物库。
+        </p>
+        <span class="mono" style="font-size:12px;color:var(--muted);">← 直接在右侧画布左右拖动滑块试手感 →</span>
+      </div>
+      <div class="wipe-mini" id="s2-wipe" style="--p: 48%">
+        <div class="wm-l wm-before">
+          <span class="mono" style="font-size:11px;color:#94a3b8;margin-bottom:8px;">BEFORE · RAW OUTPUT</span>
+          <strong style="font-size:18px;margin-bottom:8px;">黑底刺眼终端 + 散落目录</strong>
+          <p style="font-size:13px;color:#94a3b8;max-width:360px;">图片在 /tmp，原型在临时端口，长方案在纯黑控制台里密密麻麻翻页，看半小时眼酸。</p>
+        </div>
+        <div class="wm-l wm-after">
+          <span class="mono" style="font-size:11px;color:#1f6f54;font-weight:700;margin-bottom:8px;">AFTER · ASKIFY DESK</span>
+          <strong style="font-size:18px;margin-bottom:8px;">暖纸护眼工作台 + 精确画框回执</strong>
+          <p style="font-size:13px;color:#6f6456;max-width:360px;">本机文件零上传即看，支持卷帘对比、拖框标号回传坐标，审完自动切下一条。</p>
+        </div>
+        <div class="wm-line"><div class="wm-dot">↔</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3-Way Install -->
+  <section id="install" class="strip">
+    <div class="mono" style="font-size:12px;color:var(--accent);font-weight:700;margin-bottom:6px;">GET STARTED · 100% MIT OPEN SOURCE</div>
+    <h2 style="font-size:26px;">三种上手姿势，零商业套路</h2>
+    <div class="cards-3">
+      <div class="card">
+        <div>
+          <span class="mono" style="font-size:11.5px;color:var(--accent);">非程序员首选 · 零终端</span>
+          <h3 style="margin:6px 0;">桌面端 + 本机 MCP</h3>
+          <p>下载 11 MB 桌面端双击启动，内置本地服务端，直接给 Claude Desktop / Cursor 贴入 `/mcp` 即可。</p>
+        </div>
+        <pre class="cmd mono">{"mcpServers":{"askify":{"url":"http://127.0.0.1:4173/mcp"}}}</pre>
+      </div>
+      <div class="card">
+        <div>
+          <span class="mono" style="font-size:11.5px;color:var(--accent);">工程师 · 国内镜像友好</span>
+          <h3 style="margin:6px 0;">askify 单二进制 CLI</h3>
+          <p>仅 8 MB 压缩包，零 CGO；规划同步发 npm，国内可走 npmmirror 满速安装。</p>
+        </div>
+        <pre class="cmd mono">npm i -g askify --registry=https://registry.npmmirror.com
+askify ask "部署前确认？" -o "go:继续" -o "hold:暂缓"</pre>
+      </div>
+      <div class="card">
+        <div>
+          <span class="mono" style="font-size:11.5px;color:var(--accent);">多设备自托管</span>
+          <h3 style="margin:6px 0;">Docker Compose 中心服</h3>
+          <p>Alpine 多架构精简镜像，拉取仅 ~15 MB，跨机自动开启 Token 鉴权，可选 S3/OSS 直传。</p>
+        </div>
+        <pre class="cmd mono">cp compose.example.yml compose.yml
+docker compose up -d</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>askify · 方案 S2 原型（首屏即玩虚拟桌面工作室 · Split Interactive Studio）</span>
+    <span class="mono">100% MIT · Pure Go + React + Wails v3</span>
+  </footer>
+</main>
+
+<script>
+  document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.documentElement.setAttribute('data-theme', btn.dataset.themeBtn);
+      document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  let isEn = false;
+  document.getElementById('s2-lang').addEventListener('click', (e) => {
+    isEn = !isEn;
+    e.target.textContent = isEn ? '中文' : 'EN';
+    document.getElementById('s2-h1').innerHTML = isEn
+      ? 'Stop hunting through 6 tabs<br>to see which AI is waiting.'
+      : '别再去 6 个窗口里<br>找哪个 AI 在等你回复。';
+    document.getElementById('s2-p').textContent = isEn
+      ? 'Gather questions, visual diffs, and HTML prototypes from Claude Desktop, Cursor, and terminal agents into one calm desk—quick popup for simple asks, full workspace for rich reviews.'
+      : '把 Claude Desktop、Cursor、Claude Code 与各类终端 Agent 的提问、截图对比与 HTML 原型收进同一张桌面审阅台——小事托盘浮窗秒回，复杂原型自动舒展全屏。';
+  });
+
+  const slot = document.getElementById('popup-slot');
+  function showSmallPopup() {
+    document.getElementById('term-a').textContent = '● blocked waiting human';
+    document.getElementById('term-a').style.color = '#f59e0b';
+    document.getElementById('tray-pill').textContent = '● Askify (1 待办)';
+    slot.innerHTML = `
+      <div class="float-popup">
+        <div class="fp-head"><span class="mono">极简纯文字 · 自动走置顶小窗</span><span class="mono" style="color:var(--accent)">AlwaysOnTop</span></div>
+        <div class="fp-title">本次打包优先发布哪些平台？</div>
+        <button class="fp-opt" data-pick="Win + macOS + Linux (推荐)"><span class="mono">1</span><span>Win + macOS + Linux（推荐）</span></button>
+        <button class="fp-opt" data-pick="仅本地验证构建"><span class="mono">2</span><span>仅本地验证构建</span></button>
+      </div>`;
+    slot.querySelectorAll('.fp-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        slot.querySelectorAll('.fp-opt').forEach(b => b.classList.remove('done'));
+        btn.classList.add('done');
+        document.getElementById('term-a').textContent = `✓ resumed: ${btn.dataset.pick}`;
+        document.getElementById('term-a').style.color = '#34d399';
+        document.getElementById('tray-pill').textContent = '✓ Askify (已清零)';
+      });
+    });
+  }
+
+  function showLargePopup() {
+    document.getElementById('tray-pill').textContent = '● Askify (大窗审阅中)';
+    slot.innerHTML = `
+      <div class="float-popup large">
+        <div>
+          <div class="fp-head"><span class="mono">检测到 HTML 原型 · 托盘舒展直开大窗</span><span class="mono" style="color:var(--accent)">桌面最大化 / 浏览器可配</span></div>
+          <div class="fp-title">首页交互原型 v2 验收（完整视口，无需二次点开）</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+            <div style="padding:14px;border-radius:10px;background:var(--raised);border:1px solid var(--border);height:165px;">
+              <div class="mono" style="font-size:11px;color:var(--muted);margin-bottom:6px;">候选 A · 暖纸编辑部</div>
+              <div style="height:14px;width:72%;border-radius:4px;background:var(--accent-soft);margin-bottom:8px;"></div>
+              <div style="height:9px;width:90%;border-radius:4px;background:var(--border);margin-bottom:6px;"></div>
+              <div style="height:56px;border-radius:8px;background:var(--surface);border:1px solid var(--border);"></div>
+            </div>
+            <div style="padding:14px;border-radius:10px;background:var(--raised);border:1px solid var(--accent);height:165px;">
+              <div class="mono" style="font-size:11px;color:var(--accent);font-weight:700;margin-bottom:6px;">候选 B · 分屏互动工作室 ✓</div>
+              <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:8px;height:110px;">
+                <div style="border-radius:6px;background:var(--surface);border:1px solid var(--border);"></div>
+                <div style="border-radius:6px;background:var(--accent-soft);border:1px solid var(--accent);"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
+          <span class="mono" style="font-size:11.5px;color:var(--muted);">支持快捷键 1–5 切视图 · F 键真全屏</span>
+          <button class="trig-btn" id="approve-large" style="background:var(--accent);color:var(--accent-fg);border-color:var(--accent);">采用方案 B 并放行 ✓</button>
+        </div>
+      </div>`;
+    document.getElementById('approve-large').addEventListener('click', () => {
+      document.getElementById('term-b').textContent = '✓ prototype v2 approved!';
+      document.getElementById('tray-pill').textContent = '✓ Askify (已清零)';
+      slot.innerHTML = '';
+    });
+  }
+
+  document.getElementById('btn-sim-small').addEventListener('click', showSmallPopup);
+  document.getElementById('btn-sim-large').addEventListener('click', showLargePopup);
+  showSmallPopup();
+
+  // Wipe slider
+  const w2 = document.getElementById('s2-wipe');
+  let d2 = false;
+  function upd(x) {
+    const r = w2.getBoundingClientRect();
+    w2.style.setProperty('--p', Math.max(8, Math.min(92, ((x - r.left) / r.width) * 100)).toFixed(1) + '%');
+  }
+  w2.addEventListener('pointerdown', (e) => { d2 = true; w2.setPointerCapture(e.pointerId); upd(e.clientX); });
+  w2.addEventListener('pointermove', (e) => { if (d2) upd(e.clientX); });
+  w2.addEventListener('pointerup', () => { d2 = false; });
+</script>
+</body>
+</html>

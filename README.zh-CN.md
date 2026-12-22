@@ -8,6 +8,21 @@
 
 > 单二进制 · 零 CGO · 框架无关 · Web + Wails v3 桌面端共享 100% 同一套前端 · 开源协议 [MIT](LICENSE)
 
+<p align="center">
+  <img src="site/public/screenshots/workbench-compare-sepia.png" alt="Askify 暖纸护眼主题下的改前改后对比审阅台" width="920" />
+</p>
+
+<details>
+<summary>展开更多实机截图（暗房低眩光模式、HTML 原型多视口沙箱、统一 Artifact 产物中心）</summary>
+
+| 暗房低眩光模式（darkroom） | HTML 交互原型多视口沙箱 |
+| --- | --- |
+| ![Askify 暗房模式](site/public/screenshots/workbench-compare-darkroom.png) | ![Askify HTML 原型沙箱](site/public/screenshots/workbench-prototype-sepia.png) |
+
+![Askify 统一 Artifact 产物中心](site/public/screenshots/artifacts-library-sepia.png)
+
+</details>
+
 ---
 
 ## 我该下载哪个安装包？

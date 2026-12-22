@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sheet">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>askify — 方案 S3 · 瑞士极净图录（Swiss Achromatic Craft）</title>
+<style>
+  :root, [data-theme="sheet"] {
+    --bg: #ffffff;
+    --grid-bg: #f6f8fa;
+    --surface: #ffffff;
+    --raised: #f4f6f8;
+    --border: #dfe5ea;
+    --border-strong: #c2ccd4;
+    --text: #111316;
+    --muted: #57606a;
+    --accent: #1b6c80;
+    --accent-soft: rgba(27, 108, 128, 0.09);
+    --accent-fg: #ffffff;
+  }
+  [data-theme="sepia"] {
+    --bg: #f4efe6;
+    --grid-bg: #ece5d8;
+    --surface: #fdfbf6;
+    --raised: #f3ede1;
+    --border: #ddd4c3;
+    --border-strong: #c7bba4;
+    --text: #262018;
+    --muted: #6e6355;
+    --accent: #1f6f54;
+    --accent-soft: rgba(31, 111, 84, 0.1);
+    --accent-fg: #fdfbf6;
+  }
+  [data-theme="darkroom"] {
+    --bg: #0c0e11;
+    --grid-bg: #111419;
+    --surface: #14181e;
+    --raised: #1a1f27;
+    --border: rgba(255,255,255,0.09);
+    --border-strong: rgba(255,255,255,0.2);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --accent-fg: #071410;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .shell { max-width: 1120px; margin: 0 auto; border-left: 1px solid var(--border); border-right: 1px solid var(--border); min-height: 100vh; }
+
+  /* Header Bar */
+  .bar {
+    position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 24px; height: 54px;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--text); text-decoration: none; letter-spacing: -0.02em; }
+  .bar-right { display: flex; align-items: center; gap: 8px; }
+  .chip-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    font-size: 12px; padding: 4px 10px; border-radius: 5px; cursor: pointer;
+  }
+  .chip-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  /* Grid Hero */
+  .hero-grid { display: grid; grid-template-columns: 1.15fr 1fr; border-bottom: 1px solid var(--border); }
+  .hero-left { padding: 52px 32px; border-right: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; gap: 28px; }
+  .idx-tag { font-size: 11.5px; color: var(--accent); font-weight: 700; letter-spacing: 0.06em; margin-bottom: 14px; }
+  .hero-left h1 { font-size: clamp(32px, 4vw, 48px); line-height: 1.1; letter-spacing: -0.035em; font-weight: 700; margin-bottom: 16px; }
+  .hero-left p { font-size: 15px; color: var(--muted); max-width: 480px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .b-solid {
+    height: 40px; padding: 0 18px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg);
+    font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+  }
+  .b-line {
+    height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    font-size: 13.5px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+  }
+  .spec-strip { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border); margin: 0 -32px -52px; }
+  .spec-cell { padding: 14px 18px; border-right: 1px solid var(--border); }
+  .spec-cell:last-child { border-right: 0; }
+  .spec-k { font-size: 11px; color: var(--muted); display: block; }
+  .spec-v { font-size: 13px; font-weight: 700; }
+
+  .hero-right { padding: 26px; background: var(--grid-bg); display: flex; flex-direction: column; gap: 14px; justify-content: center; }
+  .mini-frame {
+    background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden;
+  }
+  .mf-head {
+    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--raised);
+    display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted);
+  }
+  .wipe-box { position: relative; height: 220px; cursor: ew-resize; user-select: none; overflow: hidden; }
+  .wb-pane { position: absolute; inset: 0; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; }
+  .wb-a { background: #14161a; color: #d4d8e0; }
+  .wb-b { background: var(--surface); color: var(--text); clip-path: inset(0 0 0 var(--x, 54%)); }
+  .wb-split { position: absolute; top: 0; bottom: 0; left: var(--x, 54%); width: 2px; background: var(--accent); pointer-events: none; }
+  .wb-pill { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); padding: 3px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-fg); font-size: 11px; font-weight: 700; }
+
+  /* Numbered Rows */
+  .row-item { display: grid; grid-template-columns: 110px 1fr 1.1fr; border-bottom: 1px solid var(--border); }
+  .row-num { padding: 28px 24px; border-right: 1px solid var(--border); font-size: 13px; font-weight: 700; color: var(--accent); }
+  .row-desc { padding: 28px 28px; border-right: 1px solid var(--border); }
+  .row-desc h2 { font-size: 19px; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .row-desc p { font-size: 14px; color: var(--muted); }
+  .row-demo { padding: 24px 28px; background: var(--grid-bg); display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+
+  .q-opt {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  .q-opt:hover { border-color: var(--accent); }
+  .q-opt.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .code-cell {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px;
+    font-size: 12px; line-height: 1.6; overflow-x: auto;
+  }
+
+  /* Footer */
+  .foot-grid { display: grid; grid-template-columns: 1.5fr 1fr; }
+  .foot-cell { padding: 28px 32px; border-right: 1px solid var(--border); font-size: 13.5px; color: var(--muted); }
+  .foot-cell:last-child { border-right: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+
+  @media (max-width: 860px) {
+    .hero-grid, .row-item, .foot-grid { grid-template-columns: 1fr; }
+    .hero-left, .row-num, .row-desc, .foot-cell { border-right: 0; border-bottom: 1px solid var(--border); }
+    .spec-strip { margin: 0 -32px -52px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="bar">
+    <a class="brand" href="#">
+      <svg width="22" height="22" viewBox="0 0 128 128" aria-hidden="true">
+        <rect x="4" y="4" width="120" height="120" rx="28" fill="#1b6c80"/>
+        <path d="M29 96 L54.5 31.5 C56.2 27.2 61.8 27.2 63.5 31.5 L87 96" fill="none" stroke="#fff" stroke-width="13.5" stroke-linecap="round"/>
+        <path d="M44 74 L58 87.5 L100 45.5" fill="none" stroke="#5eead4" stroke-width="12" stroke-linecap="round"/>
+      </svg>
+      <span>askify</span>
+      <span class="mono" style="font-size:11.5px;color:var(--muted);font-weight:400;">/ REVIEW DESK</span>
+    </a>
+    <div class="bar-right">
+      <button class="chip-btn active" data-t="sheet">浅纸</button>
+      <button class="chip-btn" data-t="sepia">暖纸</button>
+      <button class="chip-btn" data-t="darkroom">暗房</button>
+      <button class="chip-btn mono" id="s3-lang">EN</button>
+    </div>
+  </header>
+
+  <section class="hero-grid">
+    <div class="hero-left">
+      <div>
+        <div class="idx-tag mono">OPEN SOURCE · LOCAL-FIRST · MIT</div>
+        <h1 id="s3-h1">多 Agent 时代的<br>统一 Ask 与视觉审阅台。</h1>
+        <p id="s3-p">单二进制 Go 控制面 + Wails v3 桌面壳。零云端依赖，用 MCP 或 CLI 把分散的 AI 提问、改前改后截图和 HTML 原型归拢到一处极净工作面。</p>
+      </div>
+      <div class="btn-row">
+        <a class="b-solid" href="#row-04">下载桌面端（内置服务端）</a>
+        <a class="b-line mono" href="#row-04">CLI / Docker</a>
+      </div>
+      <div class="spec-strip mono">
+        <div class="spec-cell"><span class="spec-k">CLI + SERVER</span><span class="spec-v">8.0 MB .tar.gz</span></div>
+        <div class="spec-cell"><span class="spec-k">DESKTOP</span><span class="spec-v">11 MB .zip</span></div>
+        <div class="spec-cell"><span class="spec-k">LICENSE</span><span class="spec-v">100% MIT</span></div>
+      </div>
+    </div>
+
+    <div class="hero-right">
+      <div class="mini-frame">
+        <div class="mf-head mono">
+          <span>INTERACTIVE · 1v1 WIPE COMPARE</span>
+          <span>← 拖动中间分隔线 →</span>
+        </div>
+        <div class="wipe-box" id="s3-wipe" style="--x: 54%">
+          <div class="wb-pane wb-a">
+            <span class="mono" style="font-size:11px;color:#94a3b8;">BEFORE · 散落终端</span>
+            <div>
+              <strong style="font-size:16px;display:block;margin-bottom:4px;">多窗口来回切，提示被刷屏</strong>
+              <span style="font-size:12.5px;color:#94a3b8;">高反差文字墙、无法并排看图、修改位置靠文字瞎比划。</span>
+            </div>
+          </div>
+          <div class="wb-pane wb-b">
+            <span class="mono" style="font-size:11px;color:var(--accent);font-weight:700;">AFTER · ASKIFY DESK</span>
+            <div>
+              <strong style="font-size:16px;display:block;margin-bottom:4px;">结构化对比 + 1/2/3 画框坐标</strong>
+              <span style="font-size:12.5px;color:var(--muted);">5 种比选模式、HTML 多视口真全屏、护眼暖纸随时切换。</span>
+            </div>
+          </div>
+          <div class="wb-split"><div class="wb-pill mono">↔</div></div>
+        </div>
+      </div>
+      <div class="mono" style="font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;">
+        <span>支持本机路径零上传代理</span>
+        <span>也支持 S3 / OSS 预签名直传</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Row 01 -->
+  <section class="row-item">
+    <div class="row-num mono">01</div>
+    <div class="row-desc">
+      <h2>置顶快回与智能窗口路由</h2>
+      <p>极简纯文字单选走无边框置顶小窗，键盘 1–4 秒回即刻唤醒 Agent；HTML 原型、图片和对比自动直开最大化桌面主窗或浏览器，不再多点一层。</p>
+    </div>
+    <div class="row-demo">
+      <div class="mono" style="font-size:11.5px;color:var(--muted);">点击下方选项，试一下秒回状态：</div>
+      <button class="q-opt" data-s3-opt="1"><span>1. 启用智能平衡预设（推荐）</span><span class="mono" style="font-size:11px;">Enter</span></button>
+      <button class="q-opt" data-s3-opt="2"><span>2. 仅托盘轻提醒，专注免打扰</span><span class="mono" style="font-size:11px;">2</span></button>
+      <div class="mono" id="s3-reply" style="font-size:11.5px;color:var(--accent);min-height:18px;"></div>
+    </div>
+  </section>
+
+  <!-- Row 02 -->
+  <section class="row-item">
+    <div class="row-num mono">02</div>
+    <div class="row-desc">
+      <h2>画框批注、统一产物库与护眼阅读</h2>
+      <p>截图直接拖框标号 `1/2/3` 回传精确像素坐标与合成图；历史推送自动汇总进统一 Artifact 产物中心，搭配 `sepia` 暖纸护眼模式读长方案不累眼。</p>
+    </div>
+    <div class="row-demo">
+      <div class="code-cell mono">
+        <div style="color:var(--accent);font-weight:700;margin-bottom:4px;">// 回传给 Agent 的结构化批注 JSON</div>
+        {"boxes":[{"id":1,"note":"按钮间距加宽 4px","rect":[48,120,164,38]}]}
+      </div>
+    </div>
+  </section>
+
+  <!-- Row 03 -->
+  <section class="row-item">
+    <div class="row-num mono">03</div>
+    <div class="row-desc">
+      <h2>非程序员零终端（MCP）与工程师 CLI 并行</h2>
+      <p>非程序员双击桌面端即可开启本机 `/mcp`，在设置页按需开关工具组；工程师可直接通过单文件 CLI 与 25 秒分段长轮询对接多机远程 Agent。</p>
+    </div>
+    <div class="row-demo">
+      <div class="code-cell mono">
+        <div style="color:var(--muted);margin-bottom:4px;"># 本机零配置 MCP（Claude Desktop / Cursor 通用）</div>
+        "askify": { "url": "http://127.0.0.1:4173/mcp" }
+      </div>
+    </div>
+  </section>
+
+  <!-- Row 04 -->
+  <section class="row-item" id="row-04">
+    <div class="row-num mono">04</div>
+    <div class="row-desc">
+      <h2>3 分钟安装（含国内镜像与自托管）</h2>
+      <p>Windows / macOS 桌面端双击即用；CLI 规划同步发 npm 借力国内 `npmmirror` 满速下载；Docker 提供 Alpine 多架构精简镜像。</p>
+    </div>
+    <div class="row-demo">
+      <div class="code-cell mono">
+        # CLI（支持 npmmirror 国内加速）<br>
+        npm i -g askify --registry=https://registry.npmmirror.com<br><br>
+        # Docker 自托管（~15 MB 拉取）<br>
+        cp compose.example.yml compose.yml &amp;&amp; docker compose up -d
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot-grid">
+    <div class="foot-cell">
+      <strong style="color:var(--text);">askify</strong> · 100% MIT 开源，无商业付费墙，数据完全留在你自己的设备。<br>
+      <span class="mono" style="font-size:12px;">方案 S3 原型（瑞士极净图录 · Swiss Achromatic Craft）</span>
+    </div>
+    <div class="foot-cell">
+      <a class="b-line" href="#">Releases</a>
+      <a class="b-solid" href="#">GitHub ↗</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+  document.querySelectorAll('[data-t]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.documentElement.setAttribute('data-theme', btn.dataset.t);
+      document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  let en = false;
+  document.getElementById('s3-lang').addEventListener('click', (e) => {
+    en = !en;
+    e.target.textContent = en ? '中文' : 'EN';
+    document.getElementById('s3-h1').innerHTML = en ? 'Unified Ask & Visual<br>Review Desk for AI Agents.' : '多 Agent 时代的<br>统一 Ask 与视觉审阅台。';
+    document.getElementById('s3-p').textContent = en
+      ? 'Single-binary Go control plane + Wails v3 desktop client. Zero cloud lock-in—connect via MCP or CLI to review diffs, prototypes, and questions in one calm workspace.'
+      : '单二进制 Go 控制面 + Wails v3 桌面壳。零云端依赖，用 MCP 或 CLI 把分散的 AI 提问、改前改后截图和 HTML 原型归拢到一处极净工作面。';
+  });
+
+  const w3 = document.getElementById('s3-wipe');
+  let drag3 = false;
+  function mv3(x) {
+    const r = w3.getBoundingClientRect();
+    w3.style.setProperty('--x', Math.max(8, Math.min(92, ((x - r.left) / r.width) * 100)).toFixed(1) + '%');
+  }
+  w3.addEventListener('pointerdown', (e) => { drag3 = true; w3.setPointerCapture(e.pointerId); mv3(e.clientX); });
+  w3.addEventListener('pointermove', (e) => { if (drag3) mv3(e.clientX); });
+  w3.addEventListener('pointerup', () => { drag3 = false; });
+
+  document.querySelectorAll('[data-s3-opt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-s3-opt]').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      document.getElementById('s3-reply').textContent = `✓ 已回执选项 #${btn.dataset.s3Opt}，后台 Agent 已恢复执行`;
+    });
+  });
+</script>
+</body>
+</html>

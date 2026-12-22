@@ -10,6 +10,21 @@ Built for software engineers and anyone running multiple AI agents in parallel w
 
 > Single Go binary · Zero CGO · Agent-agnostic · Web + Wails v3 Desktop share 100% of the same frontend · [MIT License](LICENSE)
 
+<p align="center">
+  <img src="site/public/screenshots/workbench-compare-sepia.png" alt="Askify Before/After visual comparison workbench in warm paper mode" width="920" />
+</p>
+
+<details>
+<summary>More real screenshots (Darkroom theme, HTML Prototype Sandbox, Unified Artifact Library)</summary>
+
+| Darkroom Low-Glare Mode | Interactive HTML Prototype Sandbox |
+| --- | --- |
+| ![Askify Darkroom Mode](site/public/screenshots/workbench-compare-darkroom.png) | ![Askify HTML Prototype Sandbox](site/public/screenshots/workbench-prototype-sepia.png) |
+
+![Askify Unified Artifact Library](site/public/screenshots/artifacts-library-sepia.png)
+
+</details>
+
 ---
 
 ## Which Package Should I Download?

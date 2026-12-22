@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>askify — 方案 S1 · 暖纸编辑部（Editorial Calm Desk）</title>
+<style>
+  :root, [data-theme="sepia"] {
+    --bg: #f1ece2;
+    --surface: #fdfbf6;
+    --raised: #f6f2e9;
+    --well: #ebe4d6;
+    --border: #dfd6c5;
+    --border-strong: #cfc3ae;
+    --text: #262018;
+    --muted: #6f6456;
+    --accent: #1f6f54;
+    --accent-soft: rgba(31, 111, 84, 0.11);
+    --accent-fg: #fdfbf6;
+    --pos: #1f6f54;
+    --warn: #9a5514;
+    --shadow: 0 18px 46px rgba(38, 32, 24, 0.08);
+    --shadow-sm: 0 6px 20px rgba(38, 32, 24, 0.07);
+  }
+  [data-theme="sheet"] {
+    --bg: #f3f6f8;
+    --surface: #ffffff;
+    --raised: #f7f9fb;
+    --well: #e9eff4;
+    --border: #e1e7ec;
+    --border-strong: #cad4dd;
+    --text: #131518;
+    --muted: #5a626b;
+    --accent: #1b6c80;
+    --accent-soft: rgba(27, 108, 128, 0.1);
+    --accent-fg: #ffffff;
+    --pos: #1e7b4f;
+    --warn: #92400e;
+    --shadow: 0 18px 46px rgba(19, 21, 24, 0.07);
+    --shadow-sm: 0 6px 20px rgba(19, 21, 24, 0.06);
+  }
+  [data-theme="darkroom"] {
+    --bg: #0e1013;
+    --surface: #15181d;
+    --raised: #1b1f26;
+    --well: #0a0c0f;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --text: #eef1f5;
+    --muted: #8a94a3;
+    --accent: #34d399;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --accent-fg: #081511;
+    --pos: #34d399;
+    --warn: #f59e0b;
+    --shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+    --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    transition: background-color 220ms ease, color 220ms ease;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .serif { font-family: "Newsreader", "Songti SC", "Noto Serif SC", Georgia, serif; }
+  .container { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+
+  /* Top Nav */
+  .nav {
+    position: sticky; top: 0; z-index: 40;
+    backdrop-filter: blur(12px);
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+  .brand-tag {
+    font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 99px;
+    background: var(--accent-soft); color: var(--accent);
+  }
+  .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; }
+  .nav-links a { color: var(--muted); text-decoration: none; transition: color 150ms; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-controls { display: flex; align-items: center; gap: 8px; }
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 99px;
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); font-size: 12px;
+    padding: 4px 10px; border-radius: 99px; cursor: pointer; transition: all 150ms;
+  }
+  .seg button.active { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .pill-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    font-size: 12px; padding: 5px 11px; border-radius: 99px; cursor: pointer; font-weight: 500;
+  }
+  .pill-btn:hover { border-color: var(--border-strong); }
+
+  /* Hero */
+  .hero { padding: 72px 0 44px; text-align: center; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px;
+    padding: 5px 14px; border-radius: 99px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--muted); margin-bottom: 24px;
+  }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .hero h1 {
+    font-size: clamp(34px, 5vw, 56px); line-height: 1.14; letter-spacing: -0.03em;
+    font-weight: 700; max-width: 820px; margin: 0 auto 20px;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub {
+    font-size: 17px; color: var(--muted); max-width: 650px; margin: 0 auto 30px; line-height: 1.7;
+  }
+  .cta-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-bottom: 14px; }
+  .btn-primary {
+    display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 22px;
+    border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-fg);
+    font-size: 14.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+    transition: transform 140ms, opacity 140ms;
+  }
+  .btn-primary:hover { transform: translateY(-1px); opacity: 0.94; }
+  .btn-secondary {
+    display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px;
+    border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none;
+  }
+  .btn-secondary:hover { background: var(--raised); }
+  .hero-meta { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+
+  /* Interactive Theater */
+  .theater-wrap { padding: 12px 0 64px; }
+  .theater {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .theater-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 18px; background: var(--raised); border-bottom: 1px solid var(--border);
+  }
+  .win-dots { display: flex; gap: 6px; align-items: center; }
+  .win-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); display: block; }
+  .theater-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .t-tab {
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    font-size: 13px; padding: 6px 13px; border-radius: 8px; cursor: pointer; font-weight: 500;
+  }
+  .t-tab.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
+  .theater-hint { font-size: 12px; color: var(--muted); }
+  .theater-body { padding: 26px; min-height: 410px; background: var(--well); position: relative; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  /* Demo 1: Quick-reply desk */
+  .desk-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; align-items: stretch; }
+  .agent-col { display: flex; flex-direction: column; gap: 10px; }
+  .agent-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .agent-card.waiting { border-color: var(--accent); background: color-mix(in srgb, var(--surface) 92%, var(--accent)); }
+  .agent-name { font-size: 13.5px; font-weight: 600; }
+  .agent-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .status-chip { font-size: 11.5px; padding: 3px 9px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+  .status-wait { background: var(--accent-soft); color: var(--accent); }
+  .status-done { background: rgba(30, 123, 79, 0.12); color: var(--pos); }
+  .popup-sim {
+    background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px;
+    padding: 18px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .popup-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .popup-q { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .popup-desc { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .opt-list { display: flex; flex-direction: column; gap: 8px; }
+  .opt-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--raised); color: var(--text); cursor: pointer; font-size: 13.5px; transition: all 140ms;
+  }
+  .opt-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .opt-btn.picked { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+  .kbd {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px;
+    border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface);
+    color: var(--muted); font-size: 11px; font-weight: 600;
+  }
+  .opt-btn.picked .kbd { background: rgba(255,255,255,0.2); border-color: transparent; color: var(--accent-fg); }
+  .popup-foot {
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted);
+  }
+  .mini-reset { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+
+  /* Demo 2: Wipe Slider */
+  .wipe-stage {
+    position: relative; height: 340px; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border-strong); user-select: none; cursor: ew-resize;
+    background: #181a1f;
+  }
+  .wipe-layer { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 22px; }
+  .wipe-before { background: #14161a; color: #d4d8e0; }
+  .wipe-after { background: #fdfbf6; color: #262018; clip-path: inset(0 0 0 var(--pos, 50%)); }
+  .wipe-badge {
+    position: absolute; top: 14px; padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; z-index: 4;
+  }
+  .wipe-badge.left { left: 14px; background: rgba(0,0,0,0.62); color: #e4e4e7; }
+  .wipe-badge.right { right: 14px; background: #1f6f54; color: #fdfbf6; }
+  .wipe-handle {
+    position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: var(--accent);
+    z-index: 5; pointer-events: none;
+  }
+  .wipe-knob {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff;
+    display: grid; place-items: center; font-size: 13px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+  .mock-ui { margin-top: 34px; display: grid; grid-template-columns: 200px 1fr; gap: 14px; height: 240px; }
+  .mock-box { border-radius: 10px; padding: 14px; }
+
+  /* Demo 3: Bounding-box Annotation */
+  .anno-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; align-items: stretch; }
+  .anno-canvas {
+    position: relative; height: 330px; border-radius: 12px; border: 1px solid var(--border-strong);
+    background: var(--surface); overflow: hidden; cursor: crosshair; padding: 18px;
+  }
+  .anno-box {
+    position: absolute; border: 2px solid var(--accent); background: var(--accent-soft);
+    border-radius: 6px; pointer-events: none;
+  }
+  .anno-num {
+    position: absolute; top: -11px; left: -11px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-fg); font-size: 11px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  .anno-side {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .anno-item {
+    padding: 9px 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--border);
+    font-size: 12.5px; margin-bottom: 8px;
+  }
+
+  /* Features Editorial 2x2 */
+  .section { padding: 64px 0; border-top: 1px solid var(--border); }
+  .sec-head { max-width: 640px; margin-bottom: 36px; }
+  .sec-kicker { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; margin-bottom: 8px; }
+  .sec-head h2 { font-size: clamp(24px, 3.2vw, 34px); letter-spacing: -0.025em; line-height: 1.22; margin-bottom: 10px; }
+  .sec-head p { color: var(--muted); font-size: 15px; }
+  .feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .feat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .feat-num { font-size: 12px; color: var(--accent); font-weight: 700; }
+  .feat-card h3 { font-size: 18px; letter-spacing: -0.015em; }
+  .feat-card p { font-size: 14px; color: var(--muted); line-height: 1.65; }
+  .feat-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .tag { font-size: 11.5px; padding: 3px 9px; border-radius: 6px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); }
+
+  /* Quick Start Tabs */
+  .qs-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .qs-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--raised); padding: 8px; gap: 6px; }
+  .qs-tab {
+    border: 1px solid transparent; background: transparent; color: var(--muted); padding: 8px 16px;
+    border-radius: 9px; font-size: 13.5px; font-weight: 500; cursor: pointer;
+  }
+  .qs-tab.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
+  .qs-panel { display: none; padding: 24px; }
+  .qs-panel.active { display: grid; grid-template-columns: 1fr 1.25fr; gap: 24px; align-items: center; }
+  .code-block {
+    background: var(--well); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+    position: relative; font-size: 12.5px; overflow-x: auto; line-height: 1.65;
+  }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--text); font-size: 11.5px; padding: 3px 9px; border-radius: 6px; cursor: pointer;
+  }
+
+  /* Open Source Footer */
+  .oss-banner {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
+  }
+  .footer { padding: 32px 0 48px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+
+  @media (max-width: 820px) {
+    .desk-grid, .anno-grid, .feat-grid, .qs-panel.active, .mock-ui { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#">
+      <svg width="26" height="26" viewBox="0 0 128 128" aria-hidden="true">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#24839b"/><stop offset="100%" stop-color="#104452"/></linearGradient>
+          <linearGradient id="g2" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#5eead4"/><stop offset="100%" stop-color="#cffafe"/></linearGradient>
+        </defs>
+        <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g1)"/>
+        <path d="M29 96 L54.5 31.5 C56.2 27.2 61.8 27.2 63.5 31.5 L87 96" fill="none" stroke="#fff" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M44 74 L58 87.5 L100 45.5" fill="none" stroke="url(#g2)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>askify</span>
+      <span class="brand-tag mono">MIT · v0.4</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#playground" data-i18n="navPlay">互动体验</a>
+      <a href="#features" data-i18n="navFeat">核心能力</a>
+      <a href="#quickstart" data-i18n="navStart">3 分钟上手</a>
+      <a href="#oss" data-i18n="navOss">开源</a>
+    </nav>
+    <div class="nav-controls">
+      <div class="seg" role="group" aria-label="Theme">
+        <button class="active" data-set-theme="sepia">暖纸</button>
+        <button data-set-theme="sheet">浅纸</button>
+        <button data-set-theme="darkroom">暗房</button>
+      </div>
+      <button class="pill-btn mono" id="lang-btn">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero container">
+    <div class="eyebrow">
+      <span class="dot-live"></span>
+      <span data-i18n="eyebrow">单文件纯 Go · 零 CGO · 100% MIT 开源 · 本地优先</span>
+    </div>
+    <h1 class="serif" data-i18n-html="heroTitle">给你的多个 AI Agent，<br>配一张<em>不费眼</em>的审阅与拍板桌。</h1>
+    <p class="hero-sub" data-i18n="heroSub">
+      不论你在用 Claude Desktop、Cursor、Claude Code 还是多个终端 Agent 并行干活，askify 把所有等待确认的提问、改前改后对比图与交互原型，收拢到一处安静、护眼、键盘秒回的桌面工作台。
+    </p>
+    <div class="cta-row">
+      <a class="btn-primary" href="#quickstart" data-i18n="ctaDesktop">下载桌面端（Win / macOS · 内置服务端）</a>
+      <a class="btn-secondary" href="#playground" data-i18n="ctaPlay">先在下方直接试玩 ↓</a>
+    </div>
+    <div class="hero-meta mono">
+      <span>CLI 仅 8 MB (.tar.gz)</span>
+      <span>Desktop 仅 11 MB (.zip)</span>
+      <span>支持 MCP + CLI</span>
+      <span>试着切换右上角「暖纸 / 浅纸 / 暗房」</span>
+    </div>
+  </section>
+
+  <!-- Interactive Playground -->
+  <section id="playground" class="theater-wrap container">
+    <div class="theater">
+      <div class="theater-bar">
+        <div class="win-dots"><i></i><i></i><i></i></div>
+        <div class="theater-tabs">
+          <button class="t-tab active" data-pane="pane-ask" data-i18n="tabAsk">① 置顶弹窗秒回</button>
+          <button class="t-tab" data-pane="pane-wipe" data-i18n="tabWipe">② 改前 / 改后卷帘对比</button>
+          <button class="t-tab" data-pane="pane-anno" data-i18n="tabAnno">③ 截图画框坐标批注</button>
+        </div>
+        <span class="theater-hint mono" data-i18n="playHint">真实交互 · 直接点按或拖动</span>
+      </div>
+
+      <div class="theater-body">
+        <!-- Pane 1: Quick Reply -->
+        <div class="pane active" id="pane-ask">
+          <div class="desk-grid">
+            <div class="agent-col">
+              <div class="agent-card waiting" id="ag-1">
+                <div>
+                  <div class="agent-name">Claude Code · 前端重构</div>
+                  <div class="agent-sub mono" id="ag-1-sub">askify_ask 等待拍板中…</div>
+                </div>
+                <span class="status-chip status-wait" id="ag-1-badge">等待你决定</span>
+              </div>
+              <div class="agent-card">
+                <div>
+                  <div class="agent-name">Cursor Agent · 数据报表</div>
+                  <div class="agent-sub mono">已推送 2 张改前/改后对比图</div>
+                </div>
+                <span class="status-chip status-done">待审阅</span>
+              </div>
+              <div class="agent-card">
+                <div>
+                  <div class="agent-name">Claude Desktop · 文案整理</div>
+                  <div class="agent-sub mono">通过本机 /mcp 零配置直连</div>
+                </div>
+                <span class="status-chip status-done">在线</span>
+              </div>
+            </div>
+
+            <div class="popup-sim">
+              <div>
+                <div class="popup-top">
+                  <span class="mono">Askify 置顶快回窗 · 键盘 1 / 2 / 3 秒回</span>
+                  <span class="mono" style="color:var(--accent)">AlwaysOnTop</span>
+                </div>
+                <div class="popup-q">文档导出默认采用哪种排版风格？</div>
+                <div class="popup-desc">点击任意选项即可即时回执给后台挂起的 Agent，无需切回终端或窗口。</div>
+                <div class="opt-list" id="opt-list">
+                  <button class="opt-btn" data-opt="1" data-val="暖纸护眼长文版（推荐）"><span class="kbd mono">1</span><span>暖纸护眼长文版（推荐）</span></button>
+                  <button class="opt-btn" data-opt="2" data-val="紧凑双栏摘要版"><span class="kbd mono">2</span><span>紧凑双栏摘要版</span></button>
+                  <button class="opt-btn" data-opt="3" data-val="保留原 Markdown 结构"><span class="kbd mono">3</span><span>保留原 Markdown 结构</span></button>
+                </div>
+              </div>
+              <div class="popup-foot">
+                <span id="reply-status" class="mono">等待点击或按键 1–3…</span>
+                <button class="mini-reset" id="reset-ask">重置试玩</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pane 2: Wipe Slider -->
+        <div class="pane" id="pane-wipe">
+          <div class="wipe-stage" id="wipe-stage" style="--pos: 52%">
+            <span class="wipe-badge left">改前 · 高反差杂乱终端风</span>
+            <span class="wipe-badge right">改后 · 暖纸克制工作台</span>
+            <div class="wipe-layer wipe-before">
+              <div class="mock-ui">
+                <div class="mock-box" style="background:#1e2028;border:1px solid #323644;">
+                  <div class="mono" style="font-size:12px;color:#8e95a8;margin-bottom:10px;">RAW TERMINAL LOGS</div>
+                  <div class="mono" style="font-size:11px;line-height:1.8;color:#7c8599;">
+                    [10:21] waiting input...<br>
+                    [10:22] diff 48 lines<br>
+                    [10:24] prompt buried!<br>
+                    [10:25] 4 buttons cramped
+                  </div>
+                </div>
+                <div class="mock-box" style="background:#1c1f26;border:1px solid #323644;">
+                  <div style="font-weight:700;margin-bottom:12px;color:#f4f4f5;">未整理的密集按钮区</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+                    <span style="padding:5px 8px;background:#2f3342;border-radius:4px;font-size:12px;">+ 新建项目</span>
+                    <span style="padding:5px 8px;background:#2f3342;border-radius:4px;font-size:12px;">+ 新建路线</span>
+                    <span style="padding:5px 8px;background:#2f3342;border-radius:4px;font-size:12px;">+ 新建里程碑</span>
+                    <span style="padding:5px 8px;background:#2f3342;border-radius:4px;font-size:12px;">+ 新建任务</span>
+                  </div>
+                  <p style="font-size:13px;color:#9ca3af;">长时间盯着高反差密排界面容易视觉疲劳，改动细节也很难肉眼核对。</p>
+                </div>
+              </div>
+            </div>
+            <div class="wipe-layer wipe-after">
+              <div class="mock-ui">
+                <div class="mock-box" style="background:#f6f2e9;border:1px solid #dfd6c5;">
+                  <div class="mono" style="font-size:12px;color:#1f6f54;font-weight:700;margin-bottom:10px;">ASKIFY · SEPIA</div>
+                  <div style="font-size:12.5px;line-height:1.85;color:#5d5346;">
+                    ✓ 队列清晰可清零<br>
+                    ✓ 暖纸低眩光阅读<br>
+                    ✓ 卷帘逐像素核对<br>
+                    ✓ 1 键直达下一条
+                  </div>
+                </div>
+                <div class="mock-box" style="background:#ffffff;border:1px solid #dfd6c5;">
+                  <div style="font-weight:700;margin-bottom:12px;color:#262018;">收拢后的主次清晰顶栏</div>
+                  <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;">
+                    <span style="padding:6px 14px;background:#1f6f54;color:#fff;border-radius:8px;font-size:12.5px;font-weight:600;">+ 新建任务 ▾</span>
+                    <span style="padding:5px 10px;background:#f6f2e9;border:1px solid #dfd6c5;border-radius:8px;font-size:12px;color:#6f6456;">5 视图自由切换</span>
+                  </div>
+                  <p style="font-size:13px;color:#6f6456;">左右拖动中间绿线，直接体验 Askify 内置的 1v1 PK 卷帘对比手感。</p>
+                </div>
+              </div>
+            </div>
+            <div class="wipe-handle"><div class="wipe-knob">↔</div></div>
+          </div>
+        </div>
+
+        <!-- Pane 3: Image Annotation -->
+        <div class="pane" id="pane-anno">
+          <div class="anno-grid">
+            <div class="anno-canvas" id="anno-canvas">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <strong style="font-size:14px;">点击画布任意处新增标号批注框</strong>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">960 × 540px</span>
+              </div>
+              <div style="height:52px;border-radius:8px;background:var(--raised);border:1px solid var(--border);margin-bottom:12px;"></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;height:185px;">
+                <div style="border-radius:8px;background:var(--raised);border:1px solid var(--border);"></div>
+                <div style="border-radius:8px;background:var(--raised);border:1px solid var(--border);"></div>
+              </div>
+              <div class="anno-box" style="left:22px;top:52px;width:210px;height:44px;"><span class="anno-num">1</span></div>
+              <div class="anno-box" style="left:54%;top:126px;width:155px;height:78px;"><span class="anno-num">2</span></div>
+            </div>
+            <div class="anno-side">
+              <div>
+                <div class="mono" style="font-size:12px;color:var(--accent);font-weight:700;margin-bottom:10px;">结构化坐标回传给 Agent</div>
+                <div id="anno-list">
+                  <div class="anno-item"><strong>#1</strong> 顶栏高度再收紧 4px <div class="mono" style="color:var(--muted);font-size:11px;">rect(22, 52, 210×44)</div></div>
+                  <div class="anno-item"><strong>#2</strong> 卡片圆角对齐 10px <div class="mono" style="color:var(--muted);font-size:11px;">rect(54%, 126, 155×78)</div></div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">同时自动合成带编号 PNG</span>
+                <button class="mini-reset" id="anno-clear">清空新增框</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="section container">
+    <div class="sec-head">
+      <div class="sec-kicker mono">WHY ASKIFY</div>
+      <h2 class="serif">把注意力留给人类判断，而不是在 8 个窗口里找谁在问你问题。</h2>
+      <p>面向同时驱动多个 AI Agent 的个人创作者与工程师，零云端绑定、零订阅付费墙。</p>
+    </div>
+    <div class="feat-grid">
+      <article class="feat-card">
+        <span class="feat-num mono">01 / SMART WINDOW ROUTING</span>
+        <h3>小事置顶小窗秒回，复杂原型直开全屏</h3>
+        <p>纯文字单选走托盘角或居中置顶快回窗，按数字键 1–4 瞬间唤醒 Agent；HTML 原型、多图对比可按配置直开最大化桌面主窗或浏览器标签页，配托盘舒展入场动效。</p>
+        <div class="feat-tags"><span class="tag">3 套一键预设</span><span class="tag">多设备互斥弹窗</span><span class="tag">锁屏自动静默</span></div>
+      </article>
+      <article class="feat-card">
+        <span class="feat-num mono">02 / VISUAL COMPARE & ANNOTATE</span>
+        <h3>5 种并排对比视图 + 截图画框坐标批注</h3>
+        <p>支持网格、翻页、上下、左右与 1v1 卷帘滑块 PK；在截图上拖框标号 1/2/3 直接回传精确坐标与合成图，告别“左上角那个按钮往右挪一点”。</p>
+        <div class="feat-tags"><span class="tag">HTML 多视口沙箱</span><span class="tag">真全屏预览</span><span class="tag">PDF / DOCX / 表格</span></div>
+      </article>
+      <article class="feat-card">
+        <span class="feat-num mono">03 / EYE-FRIENDLY & ARTIFACT DESK</span>
+        <h3>暖纸护眼长文阅读 & 统一产物中心</h3>
+        <p>为高频审阅 AI 长方案打造低眩光暖纸（sepia）、浅纸与暗房三套皮肤；所有推送过的截图、原型和报告自动归档进统一产物库，跨条目随时对比溯源。</p>
+        <div class="feat-tags"><span class="tag">KaTeX / Mermaid</span><span class="tag">中英双语</span><span class="tag">本地 LRU 缓存</span></div>
+      </article>
+      <article class="feat-card">
+        <span class="feat-num mono">04 / ZERO LOCK-IN</span>
+        <h3>MCP 零终端直连，也原生支持 CLI 与自托管</h3>
+        <p>桌面端内置服务端，非程序员装完贴一段 MCP 配置即可接入主流 AI 客户端；开发者则可用 8 MB 单二进制 CLI 接入 Claude Code / Codex / OpenCode 及多源只读看板。</p>
+        <div class="feat-tags"><span class="tag">Streamable HTTP /mcp</span><span class="tag">本地路径零上传</span><span class="tag">可选 S3 / OSS</span></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Quick Start -->
+  <section id="quickstart" class="section container">
+    <div class="sec-head">
+      <div class="sec-kicker mono">3-MINUTE START</div>
+      <h2 class="serif">按你的使用方式选一条路，3 分钟跑起来。</h2>
+      <p>个人单机免配置，自托管也只要一条 Docker 命令。</p>
+    </div>
+    <div class="qs-box">
+      <div class="qs-tabs">
+        <button class="qs-tab active" data-qs="qs-mcp">桌面端 + MCP（零终端推荐）</button>
+        <button class="qs-tab" data-qs="qs-cli">开发者 CLI（支持国内 npm 镜像）</button>
+        <button class="qs-tab" data-qs="qs-docker">自托管（Docker Compose）</button>
+      </div>
+      <div class="qs-panel active" id="qs-mcp">
+        <div>
+          <h3 style="margin-bottom:8px;">双击打开桌面端，把 MCP 地址填进你的 AI 客户端</h3>
+          <p style="font-size:14px;color:var(--muted);margin-bottom:14px;">Askify Desktop 内置本机服务端（默认监听 127.0.0.1:4173），无需命令行，也无需配置对象存储，本机文件直接安全预览。</p>
+          <a class="btn-primary" href="#oss" style="height:38px;font-size:13.5px;">下载 Windows / macOS 桌面端</a>
+        </div>
+        <pre class="code-block mono"><button class="copy-btn" data-copy>复制</button>{
+  "mcpServers": {
+    "askify": {
+      "url": "http://127.0.0.1:4173/mcp"
+    }
+  }
+}</pre>
+      </div>
+      <div class="qs-panel" id="qs-cli">
+        <div>
+          <h3 style="margin-bottom:8px;">单文件纯 Go CLI，接入任意终端编程 Agent</h3>
+          <p style="font-size:14px;color:var(--muted);">压缩包仅 8 MB；国内可通过 npmmirror 满速拉取，两行提示词接入 Claude Code / Codex / OpenCode。</p>
+        </div>
+        <pre class="code-block mono"><button class="copy-btn" data-copy>复制</button># 全球或国内 npmmirror 安装（规划落地）
+npm i -g askify --registry=https://registry.npmmirror.com
+
+# 启动本机控制面并运行 3 分钟离线演示
+askify serve &amp;
+./scripts/demo.sh</pre>
+      </div>
+      <div class="qs-panel" id="qs-docker">
+        <div>
+          <h3 style="margin-bottom:8px;">常驻 NAS / 局域网 / 云主机，多设备共享同一张审阅桌</h3>
+          <p style="font-size:14px;color:var(--muted);">Alpine 精简多架构镜像（linux/amd64 + arm64，下载仅 ~15 MB），非回环监听自动启用 Token 鉴权。</p>
+        </div>
+        <pre class="code-block mono"><button class="copy-btn" data-copy>复制</button>cp compose.example.yml compose.yml
+docker compose up -d
+# 默认暴露 127.0.0.1:4173，可按需配置反向代理或 Tailscale</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Open Source -->
+  <section id="oss" class="section container">
+    <div class="oss-banner">
+      <div style="max-width:620px;">
+        <div class="sec-kicker mono">100% OPEN SOURCE · MIT LICENSE</div>
+        <h2 class="serif" style="font-size:26px;margin-bottom:6px;">完全免费、完全本地、无商业套路。</h2>
+        <p style="font-size:14.5px;color:var(--muted);">所有代码、桌面壳与前端 100% 以 MIT 协议公开，数据留在你自己的 SQLite 与磁盘里。</p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a class="btn-primary" href="#">GitHub 仓库 ↗</a>
+        <a class="btn-secondary" href="#">查看 Releases</a>
+      </div>
+    </div>
+    <footer class="footer">
+      <span>askify · 方案 S1 原型（暖纸编辑部 · Editorial Calm Desk）</span>
+      <span class="mono">MIT License · Pure Go + React + Wails v3</span>
+    </footer>
+  </section>
+</main>
+
+<script>
+  // Theme switcher
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const t = btn.getAttribute('data-set-theme');
+      document.documentElement.setAttribute('data-theme', t);
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  // Simple EN/ZH toggle for key hero copy
+  const dict = {
+    zh: {
+      eyebrow: '单文件纯 Go · 零 CGO · 100% MIT 开源 · 本地优先',
+      heroTitle: '给你的多个 AI Agent，<br>配一张<em>不费眼</em>的审阅与拍板桌。',
+      heroSub: '不论你在用 Claude Desktop、Cursor、Claude Code 还是多个终端 Agent 并行干活，askify 把所有等待确认的提问、改前改后对比图与交互原型，收拢到一处安静、护眼、键盘秒回的桌面工作台。',
+      ctaDesktop: '下载桌面端（Win / macOS · 内置服务端）',
+      ctaPlay: '先在下方直接试玩 ↓',
+      navPlay: '互动体验', navFeat: '核心能力', navStart: '3 分钟上手', navOss: '开源',
+      tabAsk: '① 置顶弹窗秒回', tabWipe: '② 改前 / 改后卷帘对比', tabAnno: '③ 截图画框坐标批注',
+      playHint: '真实交互 · 直接点按或拖动'
+    },
+    en: {
+      eyebrow: 'Single Go Binary · Zero CGO · 100% MIT Open Source · Local-First',
+      heroTitle: 'One <em>eye-friendly</em> review & decision desk<br>for all your AI agents.',
+      heroSub: 'Whether you run Claude Desktop, Cursor, Claude Code, or parallel terminal agents, askify gathers every pending question, visual diff, and interactive HTML prototype into one calm desktop workspace.',
+      ctaDesktop: 'Download Desktop (Win / macOS · Built-in Server)',
+      ctaPlay: 'Try Interactive Demo Below ↓',
+      navPlay: 'Playground', navFeat: 'Features', navStart: 'Quick Start', navOss: 'Open Source',
+      tabAsk: '1. Quick-Reply Popup', tabWipe: '2. Before / After Wipe', tabAnno: '3. Box Annotations',
+      playHint: 'Live interactive · Click or drag'
+    }
+  };
+  let lang = 'zh';
+  document.getElementById('lang-btn').addEventListener('click', (e) => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    e.target.textContent = lang === 'zh' ? 'EN' : '中文';
+    const d = dict[lang];
+    document.querySelectorAll('[data-i18n]').forEach(el => { if (d[el.dataset.i18n]) el.textContent = d[el.dataset.i18n]; });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => { if (d[el.dataset.i18nHtml]) el.innerHTML = d[el.dataset.i18nHtml]; });
+  });
+
+  // Theater tabs
+  document.querySelectorAll('.t-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.t-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.pane).classList.add('active');
+    });
+  });
+
+  // Demo 1: Quick-reply interaction + keyboard 1-3
+  function pickOption(num) {
+    const btns = document.querySelectorAll('#opt-list .opt-btn');
+    const target = [...btns].find(b => b.dataset.opt === String(num));
+    if (!target) return;
+    btns.forEach(b => b.classList.remove('picked'));
+    target.classList.add('picked');
+    document.getElementById('reply-status').textContent = `✓ 已回执「${target.dataset.val}」· Agent 已在 18ms 内恢复执行`;
+    document.getElementById('ag-1').classList.remove('waiting');
+    document.getElementById('ag-1-sub').textContent = `已收到选择 #${num}，继续生成代码中…`;
+    const badge = document.getElementById('ag-1-badge');
+    badge.textContent = '已唤醒执行';
+    badge.className = 'status-chip status-done';
+  }
+  document.querySelectorAll('#opt-list .opt-btn').forEach(b => b.addEventListener('click', () => pickOption(b.dataset.opt)));
+  document.getElementById('reset-ask').addEventListener('click', () => {
+    document.querySelectorAll('#opt-list .opt-btn').forEach(b => b.classList.remove('picked'));
+    document.getElementById('reply-status').textContent = '等待点击或按键 1–3…';
+    document.getElementById('ag-1').classList.add('waiting');
+    document.getElementById('ag-1-sub').textContent = 'askify_ask 等待拍板中…';
+    const badge = document.getElementById('ag-1-badge');
+    badge.textContent = '等待你决定';
+    badge.className = 'status-chip status-wait';
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!document.getElementById('pane-ask').classList.contains('active')) return;
+    if (e.key === '1' || e.key === '2' || e.key === '3') pickOption(e.key);
+  });
+
+  // Demo 2: Wipe slider drag
+  const wipe = document.getElementById('wipe-stage');
+  let dragging = false;
+  function updateWipe(clientX) {
+    const rect = wipe.getBoundingClientRect();
+    const pct = Math.max(8, Math.min(92, ((clientX - rect.left) / rect.width) * 100));
+    wipe.style.setProperty('--pos', pct.toFixed(1) + '%');
+  }
+  wipe.addEventListener('pointerdown', (e) => { dragging = true; wipe.setPointerCapture(e.pointerId); updateWipe(e.clientX); });
+  wipe.addEventListener('pointermove', (e) => { if (dragging) updateWipe(e.clientX); });
+  wipe.addEventListener('pointerup', () => { dragging = false; });
+
+  // Demo 3: Click to add annotation box
+  const annoCanvas = document.getElementById('anno-canvas');
+  const annoList = document.getElementById('anno-list');
+  let annoCount = 2;
+  annoCanvas.addEventListener('click', (e) => {
+    const rect = annoCanvas.getBoundingClientRect();
+    const x = Math.max(12, Math.min(rect.width - 110, e.clientX - rect.left - 48));
+    const y = Math.max(44, Math.min(rect.height - 54, e.clientY - rect.top - 22));
+    annoCount += 1;
+    const box = document.createElement('div');
+    box.className = 'anno-box added-box';
+    box.style.left = x + 'px'; box.style.top = y + 'px'; box.style.width = '96px'; box.style.height = '44px';
+    box.innerHTML = `<span class="anno-num">${annoCount}</span>`;
+    annoCanvas.appendChild(box);
+    const item = document.createElement('div');
+    item.className = 'anno-item added-item';
+    item.innerHTML = `<strong>#${annoCount}</strong> 自定义视觉批注 <div class="mono" style="color:var(--muted);font-size:11px;">rect(${Math.round(x)}, ${Math.round(y)}, 96×44)</div>`;
+    annoList.appendChild(item);
+  });
+  document.getElementById('anno-clear').addEventListener('click', () => {
+    annoCanvas.querySelectorAll('.added-box').forEach(el => el.remove());
+    annoList.querySelectorAll('.added-item').forEach(el => el.remove());
+    annoCount = 2;
+  });
+
+  // Quick Start tabs & Copy
+  document.querySelectorAll('.qs-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.qs-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.qs-panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.qs).classList.add('active');
+    });
+  });
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const text = btn.parentElement.innerText.replace(/^复制\s*|^已复制\s*/, '').trim();
+      navigator.clipboard?.writeText(text).catch(() => {});
+      btn.textContent = '已复制 ✓';
+      setTimeout(() => btn.textContent = '复制', 1400);
+    });
+  });
+</script>
+</body>
+</html>

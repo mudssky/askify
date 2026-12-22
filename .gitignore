@@ -5,16 +5,20 @@
 desktop/build/bin/
 /abench
 /abench.exe
+/askify
 *.exe
 *.test
 *.out
 coverage.out
 
-# Frontend
+# Frontend & Website
 web/node_modules/
 web/dist/*
 !web/dist/.gitkeep
 web/.vite/
+site/node_modules/
+site/dist/
+site/.vite/
 
 # Local runtime & config
 .env

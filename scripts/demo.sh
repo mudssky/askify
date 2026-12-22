@@ -12,6 +12,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ASKIFY_SERVER="${ASKIFY_SERVER:-http://127.0.0.1:4173}"
+ASKIFY_DEMO_HOST="${ASKIFY_DEMO_HOST:-demo-workstation}"
 ASKIFY_BIN="${ASKIFY_BIN:-}"
 
 if [[ -z "${ASKIFY_BIN}" ]]; then
@@ -122,6 +123,7 @@ echo "==> Pushing 4 demo items to ${ASKIFY_SERVER} ..."
 
 "${ASKIFY_BIN}" push \
   --server "${ASKIFY_SERVER}" \
+  --host "${ASKIFY_DEMO_HOST}" \
   --project "askify-demo" \
   --title "Demo 2/4: Before vs. After Toolbar Redesign" \
   --summary "Try switching to 1v1 PK Wipe slider (press 5) or drag annotation boxes on the image." \
@@ -130,6 +132,7 @@ echo "==> Pushing 4 demo items to ${ASKIFY_SERVER} ..."
 
 "${ASKIFY_BIN}" push \
   --server "${ASKIFY_SERVER}" \
+  --host "${ASKIFY_DEMO_HOST}" \
   --project "askify-demo" \
   --title "Demo 3/4: Interactive HTML Prototype Preview" \
   --summary "Rendered in a sandboxed iframe with Full / 1280 / 820 / 390 viewport presets and true fullscreen." \
@@ -137,6 +140,7 @@ echo "==> Pushing 4 demo items to ${ASKIFY_SERVER} ..."
 
 "${ASKIFY_BIN}" notify "Demo 4/4: Sample items are ready" \
   --server "${ASKIFY_SERVER}" \
+  --host "${ASKIFY_DEMO_HOST}" \
   --project "askify-demo" \
   -m "Open ${ASKIFY_SERVER} to review the structured Ask, Before/After Wipe compare, and HTML prototype." \
   --level success >/dev/null
