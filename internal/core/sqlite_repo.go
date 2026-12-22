@@ -298,6 +298,7 @@ func (r *SQLiteRepository) SearchItemIDs(query string) (map[string]bool, error) 
 					hits[id] = true
 				}
 			}
+			_ = rows.Err()
 		}()
 	}
 

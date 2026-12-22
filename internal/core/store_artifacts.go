@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -35,32 +36,32 @@ func (s *Store) nextArtifactIDLocked(now time.Time) string {
 	}
 }
 
-// CreateArtifact 创建独立直推产物（非阻塞、不占待审红点），落盘并广播 artifact.created 事件。
-func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, error) {
-	refType := req.RefType
-	if refType == "" {
-		if strings.TrimSpace(req.Content) != "" {
-			refType = RefInline
-		} else if strings.HasPrefix(strings.ToLower(strings.TrimSpace(req.Ref)), "http://") ||
-			strings.HasPrefix(strings.ToLower(strings.TrimSpace(req.Ref)), "https://") {
-			refType = RefURL
-		} else {
-			refType = RefBlob
-		}
+func resolveArtifactRefType(req CreateArtifactRequest) RefType {
+	if req.RefType != "" {
+		return req.RefType
 	}
-	if !refType.IsValid() {
-		return nil, fmt.Errorf("%w: invalid artifact ref_type %q", ErrInvalidInput, refType)
+	trimmedRef := strings.ToLower(strings.TrimSpace(req.Ref))
+	switch {
+	case strings.TrimSpace(req.Content) != "":
+		return RefInline
+	case strings.HasPrefix(trimmedRef, "http://") || strings.HasPrefix(trimmedRef, "https://"):
+		return RefURL
+	default:
+		return RefBlob
 	}
-	ref := strings.TrimSpace(req.Ref)
-	content := req.Content
+}
+
+func validateArtifactRef(refType RefType, rawRef, rawContent string) (string, string, error) {
+	ref := strings.TrimSpace(rawRef)
+	content := rawContent
 	switch refType {
 	case RefBlob:
 		if ref == "" {
-			return nil, fmt.Errorf("%w: blob ref is required", ErrInvalidInput)
+			return "", "", fmt.Errorf("%w: blob ref is required", ErrInvalidInput)
 		}
 	case RefURL:
 		if err := ValidateURLRef(ref); err != nil {
-			return nil, err
+			return "", "", err
 		}
 	case RefInline:
 		if strings.TrimSpace(content) == "" && ref != "" {
@@ -68,13 +69,26 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 			ref = ""
 		}
 		if strings.TrimSpace(content) == "" {
-			return nil, fmt.Errorf("%w: inline artifact content is empty", ErrInvalidInput)
+			return "", "", fmt.Errorf("%w: inline artifact content is empty", ErrInvalidInput)
 		}
 	case RefPath:
 		if ref == "" {
-			return nil, fmt.Errorf("%w: path ref is required", ErrInvalidInput)
+			return "", "", fmt.Errorf("%w: path ref is required", ErrInvalidInput)
 		}
 		ref = filepath.Clean(ref)
+	}
+	return ref, content, nil
+}
+
+// CreateArtifact 创建独立直推产物（非阻塞、不占待审红点），落盘并广播 artifact.created 事件。
+func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, error) {
+	refType := resolveArtifactRefType(req)
+	if !refType.IsValid() {
+		return nil, fmt.Errorf("%w: invalid artifact ref_type %q", ErrInvalidInput, refType)
+	}
+	ref, content, err := validateArtifactRef(refType, req.Ref, req.Content)
+	if err != nil {
+		return nil, err
 	}
 
 	filename := strings.TrimSpace(req.Filename)
@@ -127,10 +141,7 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		UpdatedAt:   now,
 	}
 	if len(req.Meta) > 0 {
-		a.Meta = make(map[string]string, len(req.Meta))
-		for k, v := range req.Meta {
-			a.Meta[k] = v
-		}
+		a.Meta = maps.Clone(req.Meta)
 	}
 	if err := s.repo.UpsertArtifact(a); err != nil {
 		s.mu.Unlock()
