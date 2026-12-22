@@ -738,6 +738,8 @@ func runPush(args []string, ioSet cliIO) error {
 		markdownFlag   string
 		urlsFlag       stringSliceFlag
 		filesFlag      stringSliceFlag
+		entryFlag      string
+		bundleSingle   bool
 		requireHuman   bool
 		waitFlag       bool
 		timeoutFlag    string
@@ -771,6 +773,8 @@ func runPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&markdownFlag, "markdown", "", "Markdown 文件路径或内联文本")
 	fs.Var(&urlsFlag, "url", "待展示/对比的 http(s) URL（可重复传入）")
 	fs.Var(&filesFlag, "file", "待展示/对比的本地文件路径或静态 HTML 目录（可重复传入）")
+	fs.StringVar(&entryFlag, "entry", "", "目录归档的非根入口页相对路径（如 lessons/0001-raft.html）")
+	fs.BoolVar(&bundleSingle, "bundle-single", false, "将 HTML 引用的本地相对 CSS/JS/图片轻量内联为便携单文件后上传")
 	fs.BoolVar(&requireHuman, "require-human", false, "强制真人确认")
 	fs.BoolVar(&waitFlag, "wait", false, "阻塞等待反馈回执")
 	fs.StringVar(&timeoutFlag, "timeout", "0", "等待超时（如 10m、30s，0 表示无限等待）")
@@ -787,7 +791,7 @@ func runPush(args []string, ioSet cliIO) error {
 		"server": true, "token": true, "config": true, "title": true, "summary": true,
 		"kind": true, "project": true, "host": true, "source": true, "batch": true,
 		"session-key": true, "priority": true, "before": true, "after": true,
-		"manifest": true, "markdown": true, "url": true, "file": true, "timeout": true,
+		"manifest": true, "markdown": true, "url": true, "file": true, "entry": true, "timeout": true,
 		"serve-host": true, "session": true, "agent": true, "session-turns": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
@@ -960,7 +964,7 @@ func runPush(args []string, ioSet cliIO) error {
 			if c.RefType != core.RefPath {
 				continue
 			}
-			meta, upErr := client.uploadLocalPath(ctx, c.Ref, forceUpload)
+			ref, meta, upErr := client.uploadLocalPathWithOptions(ctx, c.Ref, entryFlag, bundleSingle, forceUpload)
 			if upErr != nil {
 				return fmt.Errorf("upload candidate %q (%s): %w", c.Label, c.Ref, upErr)
 			}
@@ -968,8 +972,11 @@ func runPush(args []string, ioSet cliIO) error {
 				c.Note = filepath.Base(c.Ref)
 			}
 			c.RefType = core.RefBlob
-			c.Ref = meta.ID
-			c.AssetID = meta.ID
+			c.Ref = ref
+			c.AssetID = ref
+			if meta != nil && meta.Kind == blob.KindArchive && req.Kind == "" {
+				req.Kind = core.KindPrototype
+			}
 		}
 	}
 

@@ -22,7 +22,8 @@ func (s *Server) artifactBlobResolver(ctx context.Context) core.ArtifactBlobReso
 		return nil
 	}
 	return func(blobID string) (core.ArtifactBlobMeta, bool) {
-		meta, err := s.blobs.Stat(ctx, blobID)
+		baseID, _, _ := strings.Cut(strings.TrimSpace(blobID), "/")
+		meta, err := s.blobs.Stat(ctx, baseID)
 		if err != nil || meta == nil {
 			return core.ArtifactBlobMeta{}, false
 		}
@@ -97,7 +98,7 @@ func buildArtifactCreateResponse(a *core.StandaloneArtifact) createArtifactRespo
 	switch a.RefType {
 	case core.RefBlob:
 		if a.Ref != "" {
-			if strings.HasPrefix(a.Ref, "d-") && !strings.HasSuffix(a.Ref, "/") {
+			if strings.HasPrefix(a.Ref, "d-") && !strings.Contains(a.Ref, "/") {
 				previewURL = "/api/blobs/" + a.Ref + "/"
 			} else {
 				previewURL = "/api/blobs/" + a.Ref
@@ -332,7 +333,8 @@ func (s *Server) prepareCreateArtifactRequest(ctx context.Context, req *core.Cre
 		}
 	}
 	if req.RefType == core.RefBlob && s.blobs != nil && strings.TrimSpace(req.Ref) != "" {
-		if meta, err := s.blobs.Stat(ctx, strings.TrimSpace(req.Ref)); err == nil && meta != nil {
+		baseID, _, _ := strings.Cut(strings.TrimSpace(req.Ref), "/")
+		if meta, err := s.blobs.Stat(ctx, baseID); err == nil && meta != nil {
 			applyBlobMetaToArtifactRequest(req, meta)
 		}
 	}

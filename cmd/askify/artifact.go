@@ -153,13 +153,17 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&descFlag, "desc", "", "产物简要说明")
 	fs.StringVar(&descFlag, "description", "", "同 --desc")
 	var (
-		taskFlag   string
-		issueFlag  string
-		folderFlag string
-		finalFlag  bool
+		taskFlag         string
+		issueFlag        string
+		folderFlag       string
+		entryFlag        string
+		bundleSingleFlag bool
+		finalFlag        bool
 	)
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
 	fs.StringVar(&folderFlag, "folder", "", "虚拟目录路径（如 prototypes/homepage）")
+	fs.StringVar(&entryFlag, "entry", "", "目录归档的非根入口页相对路径（如 lessons/0001-raft.html）")
+	fs.BoolVar(&bundleSingleFlag, "bundle-single", false, "将 HTML 引用的本地相对 CSS/JS/图片轻量内联为便携单文件后上传")
 	fs.StringVar(&taskFlag, "task", "", "关联内置或本地任务 ID（如 tsk-20261221-001）")
 	fs.StringVar(&issueFlag, "issue", "", "关联外部 Issue 编号或链接（如 owner/repo#42）")
 	fs.StringVar(&hostFlag, "host", "", "覆盖来源主机名（默认读取本机主机名）")
@@ -175,7 +179,7 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "file": true,
 		"url": true, "inline": true, "title": true, "desc": true,
-		"description": true, flagNameProject: true, "folder": true, flagNameTask: true, "issue": true,
+		"description": true, flagNameProject: true, "folder": true, "entry": true, flagNameTask: true, "issue": true,
 		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
@@ -238,13 +242,16 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 		if err != nil {
 			return fmt.Errorf("resolve path %q: %w", fileFlag, err)
 		}
-		meta, err := client.uploadLocalPath(ctx, absPath, forceUploadFlag)
+		ref, meta, err := client.uploadLocalPathWithOptions(ctx, absPath, entryFlag, bundleSingleFlag, forceUploadFlag)
 		if err != nil {
 			return fmt.Errorf("upload artifact %s: %w", fileFlag, err)
 		}
 		req.RefType = core.RefBlob
-		req.Ref = meta.ID
+		req.Ref = ref
 		req.Filename = meta.Filename
+		if strings.TrimSpace(entryFlag) != "" && !bundleSingleFlag {
+			req.Filename = filepath.Base(strings.TrimSpace(entryFlag))
+		}
 		if req.Filename == "" {
 			req.Filename = filepath.Base(absPath)
 		}

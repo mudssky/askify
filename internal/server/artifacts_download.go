@@ -55,9 +55,11 @@ func (s *Server) serveArtifactBlobDownload(w http.ResponseWriter, r *http.Reques
 		writeJSONError(w, http.StatusServiceUnavailable, "blob store not configured")
 		return
 	}
-	blobID := strings.TrimSpace(entry.BlobID)
-	if blobID == "" {
-		blobID = strings.TrimSpace(entry.Ref)
+	rawRef := firstNonEmpty(entry.BlobID, entry.Ref)
+	blobID, _, splitErr := blob.SplitBlobRef(rawRef)
+	if splitErr != nil {
+		writeBlobError(w, splitErr)
+		return
 	}
 	meta, err := s.blobs.Stat(r.Context(), blobID)
 	if err != nil {

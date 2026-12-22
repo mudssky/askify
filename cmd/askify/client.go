@@ -171,6 +171,77 @@ func (c *apiClient) uploadLocalPath(ctx context.Context, localPath string, force
 	return c.uploadSingleFile(ctx, localPath, info.Size(), force)
 }
 
+// uploadLocalPathWithOptions 扩展本地路径上传，支持：
+// - bundleSingle=true：将本地 HTML（或目录内指定 entry / index.html）的相对 CSS/JS/图片轻量内联为单个自包含 HTML 上传；
+// - entry != ""：上传整个静态目录为 archive（d-*），并校验 <dir>/<entry> 存在后返回 "<blobID>/<cleanEntry>"；
+// - 默认回退 uploadLocalPath，100% 兼容既有行为。
+func (c *apiClient) uploadLocalPathWithOptions(ctx context.Context, localPath, entry string, bundleSingle, force bool) (string, *blob.Meta, error) {
+	info, err := os.Stat(localPath)
+	if err != nil {
+		return "", nil, fmt.Errorf("stat %s: %w", localPath, err)
+	}
+	trimmedEntry := strings.TrimSpace(entry)
+	if bundleSingle {
+		return c.uploadBundledSingleHTML(ctx, localPath, info.IsDir(), trimmedEntry, force)
+	}
+	if trimmedEntry != "" {
+		return c.uploadDirectoryWithEntry(ctx, localPath, info.IsDir(), trimmedEntry, force)
+	}
+	meta, upErr := c.uploadLocalPath(ctx, localPath, force)
+	if upErr != nil {
+		return "", nil, upErr
+	}
+	return meta.ID, meta, nil
+}
+
+func (c *apiClient) uploadBundledSingleHTML(ctx context.Context, localPath string, isDir bool, entry string, force bool) (string, *blob.Meta, error) {
+	htmlPath := localPath
+	if isDir {
+		targetEntry := entry
+		if targetEntry == "" {
+			targetEntry = "index.html"
+		}
+		cleanEntry, cleanErr := blob.CleanSubPath(targetEntry)
+		if cleanErr != nil || cleanEntry == "" {
+			return "", nil, fmt.Errorf("invalid --entry path %q", entry)
+		}
+		htmlPath = filepath.Join(localPath, filepath.FromSlash(cleanEntry))
+	}
+	limit := c.maxFileBytes
+	if force || limit <= 0 {
+		limit = 50 * 1024 * 1024
+	}
+	bundled, inlineErr := blob.InlineLocalHTML(htmlPath, limit)
+	if inlineErr != nil {
+		return "", nil, fmt.Errorf("inline html %s: %w", htmlPath, inlineErr)
+	}
+	meta, upErr := c.uploadSingleFileBytes(ctx, filepath.Base(htmlPath), "text/html; charset=utf-8", bundled, force)
+	if upErr != nil {
+		return "", nil, upErr
+	}
+	return meta.ID, meta, nil
+}
+
+func (c *apiClient) uploadDirectoryWithEntry(ctx context.Context, localPath string, isDir bool, entry string, force bool) (string, *blob.Meta, error) {
+	if !isDir {
+		return "", nil, fmt.Errorf("--entry %q requires a directory path, got file %s", entry, localPath)
+	}
+	cleanEntry, cleanErr := blob.CleanSubPath(entry)
+	if cleanErr != nil || cleanEntry == "" {
+		return "", nil, fmt.Errorf("invalid --entry path %q", entry)
+	}
+	entryFull := filepath.Join(localPath, filepath.FromSlash(cleanEntry))
+	entryInfo, statErr := os.Stat(entryFull)
+	if statErr != nil || entryInfo.IsDir() {
+		return "", nil, fmt.Errorf("entry file %q not found in directory %s", cleanEntry, localPath)
+	}
+	meta, upErr := c.uploadDirectory(ctx, localPath, force)
+	if upErr != nil {
+		return "", nil, upErr
+	}
+	return meta.ID + "/" + cleanEntry, meta, nil
+}
+
 func (c *apiClient) uploadSingleFile(ctx context.Context, filePath string, size int64, force bool) (*blob.Meta, error) {
 	if !force && c.maxFileBytes > 0 && size > c.maxFileBytes {
 		return nil, fmt.Errorf("file %s (%.1f MB) exceeds limit (%d MB); pass --force-upload to upload anyway or --local-ref to keep a path reference",

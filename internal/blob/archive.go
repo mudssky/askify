@@ -209,6 +209,69 @@ func readAllForTar(r io.Reader, sizeHint int64) ([]byte, error) {
 	return io.ReadAll(r)
 }
 
+// MemoryFile 描述一条内存中的多文件静态资产（供远端 MCP 一次性打包上传为 archive）。
+type MemoryFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
+// PackMemoryFilesTarGz 将内存中的多文件集合打包为 .tar.gz 写入 w，自动校验相对路径安全与总大小上限。
+func PackMemoryFilesTarGz(files []MemoryFile, w io.Writer, maxBytes int64) (totalBytes int64, fileCount int, err error) {
+	if len(files) == 0 {
+		return 0, 0, fmt.Errorf("%w: files list is empty", ErrInvalidBlob)
+	}
+	gzw := gzip.NewWriter(w)
+	tw := tar.NewWriter(gzw)
+	seen := make(map[string]struct{}, len(files))
+
+	for _, f := range files {
+		cleanRel, cleanErr := CleanSubPath(f.Path)
+		if cleanErr != nil || cleanRel == "" {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return 0, 0, fmt.Errorf("%w: invalid file path %q", ErrInvalidBlob, f.Path)
+		}
+		if _, dup := seen[cleanRel]; dup {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return 0, 0, fmt.Errorf("%w: duplicate file path %q", ErrInvalidBlob, cleanRel)
+		}
+		seen[cleanRel] = struct{}{}
+
+		data := []byte(f.Content)
+		totalBytes += int64(len(data))
+		if maxBytes > 0 && totalBytes > maxBytes {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return totalBytes, fileCount, fmt.Errorf("%w: files size exceeds limit (%d MB)", ErrTooLarge, maxBytes/(1024*1024))
+		}
+		hdr := &tar.Header{
+			Name: cleanRel,
+			Mode: 0o644,
+			Size: int64(len(data)),
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return totalBytes, fileCount, err
+		}
+		if _, err := tw.Write(data); err != nil {
+			_ = tw.Close()
+			_ = gzw.Close()
+			return totalBytes, fileCount, err
+		}
+		fileCount++
+	}
+	if err := tw.Close(); err != nil {
+		_ = gzw.Close()
+		return totalBytes, fileCount, err
+	}
+	if err := gzw.Close(); err != nil {
+		return totalBytes, fileCount, err
+	}
+	return totalBytes, fileCount, nil
+}
+
 // ExtractTarGzToDir 安全解压 .tar.gz 归档至目标目录（复用 readSafeArchive 拒绝路径穿越、符号链接与超大炸弹）。
 func ExtractTarGzToDir(r io.Reader, destDir string, maxBytes int64) (fileCount int, totalBytes int64, err error) {
 	_, entries, total, err := readSafeArchive(r, maxBytes)

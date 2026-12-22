@@ -142,6 +142,14 @@ describe('workbench core logic', () => {
     ).toBe('/api/blobs/d-abcdef/')
     expect(
       resolveCandidateUrl('ask-1', {
+        id: 'c1-entry',
+        label: '课程页',
+        ref_type: 'blob',
+        ref: 'd-abcdef/lessons/0001-raft.html',
+      }),
+    ).toBe('/api/blobs/d-abcdef/lessons/0001-raft.html')
+    expect(
+      resolveCandidateUrl('ask-1', {
         id: 'c2',
         label: '截图',
         ref_type: 'blob',

@@ -195,10 +195,17 @@ func (s *Server) handleBlobRead(w http.ResponseWriter, r *http.Request) {
 		s.serveBlobArchiveDownload(w, r, meta, meta.Filename, r.URL.Query().Get("format"))
 		return
 	}
-	if meta.Kind == blob.KindArchive && subPath == "" && !strings.HasSuffix(r.URL.Path, "/") {
-		// 目录型 HTML 原型缺尾部斜杠时 302 补齐，确保 HTML 内部相对路径资源正确解析。
-		http.Redirect(w, r, r.URL.Path+"/", http.StatusFound)
-		return
+	if meta.Kind == blob.KindArchive && subPath == "" {
+		if strings.Contains(meta.EntryFile, "/") {
+			// 非根入口页重定向至规范子路径，保障页面内 ../assets/* 等相对路径正确解析。
+			http.Redirect(w, r, "/api/blobs/"+meta.ID+"/"+meta.EntryFile, http.StatusFound)
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/") {
+			// 目录型 HTML 原型缺尾部斜杠时使用服务端规范路径 302 补齐，避免开放重定向风险。
+			http.Redirect(w, r, "/api/blobs/"+meta.ID+"/", http.StatusFound)
+			return
+		}
 	}
 
 	rc, contentType, size, err := s.blobs.Open(r.Context(), blobID, subPath)

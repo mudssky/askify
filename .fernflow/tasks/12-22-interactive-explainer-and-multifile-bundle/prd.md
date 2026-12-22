@@ -51,3 +51,22 @@
 2. **讲解产物默认归属**：由讲解类 Skill 推送的交互式 HTML 讲解页，属于“长效学习参考资料”，默认是否走 `askify artifact add`（直接进产物库学习目录，不阻塞提问）而非阻塞式 `askify push --wait`？
 3. **官方配套 Skill 形态**：是直接在 `askify` 仓库下新增一个官方推荐的 `skills/askify-explainer/SKILL.md`（融合 `visual-explainer` 单文件优点 + 自动适配 Askify 三套皮肤与一键直推产物库），还是先在 `skills/askify/SKILL.md` 里以指引方式兼容用户自带的 `teach` / `visual-explainer`？
 4. **参考仓纳管**：是否需要把 `nicobailon/visual-explainer`、`ds-vibe/html-explainer`、`modelcontextprotocol/ext-apps` 纳入工作区 `reference/github/...`（`@reference`）便于本地直接读源码借鉴？
+
+## Delivery & Evidence
+- **官方配套讲解 Skill（前期已交付）**：`skills/askify-explainer/`（`SKILL.md`、`assets/explainer-kit.{css,js}`、`scripts/build_explainer.py`）并通过 `askify skill` 离线内置分发。
+- **目录归档非根入口 `--entry <rel-path>`**：
+  - `internal/blob/blob.go` 新增 `SplitBlobRef`；`internal/core/artifact.go`、`internal/core/store.go`、`internal/server/{artifacts,artifacts_download,blobs}.go` 与 `web/src/lib/api.ts` 全链路支持 `d-<hash>/<entry>` 规范子路径，确保 `lessons/0001-raft.html` 内 `../assets/theme.css` 等相对资源原生解析，且同一课程目录多课时共享同一 SHA-256 归档零重复存储；
+  - `cmd/askify/{client,main,artifact}.go` 在 `askify push` 与 `askify artifact push` 新增 `--entry` 参数并做上传前本地文件存在校验。
+- **纯 Go 轻量化单文件内联 `--bundle-single`**：
+  - `internal/blob/inline.go` 新增零外部依赖的 `InlineLocalHTML`，将相对本地 `<link rel="stylesheet">`、`<script src>` 与 ≤2MB 本地 `<img>` 自动内联为单文件便携 HTML（保留外网 URL，安全转义 `</script>` / `</style>`，遵守体积护栏）；
+  - `askify push --bundle-single` 与 `askify artifact push --bundle-single` 一键将目录/多文件 HTML 打包为可单文件下载离线阅读的 `f-*` Blob。
+- **MCP 多文件内存打包推送**：
+  - `internal/blob/archive.go` 新增 `PackMemoryFilesTarGz`（路径穿越与重名校验）；
+  - `internal/server/mcp.go` 为 `askify_push` 与 `askify_push_artifact` 新增可选 `files: [{path, content}]` 与 `entry` 字段及对应 JSON Schema，纯 HTTP MCP 远端场景可直接一次提交多文件微应用/讲解页。
+- **Verification（隔离 worktree 全量验证）**：
+  - `golangci-lint run --allow-parallel-runners --new-from-rev=HEAD ./...`：`0 issues`
+  - `go test -race ./internal/blob/... ./internal/core/... ./internal/server/... ./internal/desktop/... ./cmd/askify/...`：全部 PASS（含 `TestSplitBlobRefAndPackMemoryFiles`、`TestInlineLocalHTML`、`TestMCPMultiFilePushAndArtifactEntry`、`TestCLIMultiFileEntryAndBundleSingle`）
+  - `make desktop-check`：PASS
+  - `pnpm --dir web exec biome check ... && pnpm --dir web typecheck && pnpm --dir web test`：30 个测试文件 / 129 项测试全部 PASS。
+- 规范：严守单二进制与 Agent-agnostic 架构边界，教学提示词留在 `skills/askify-explainer/`，运行时通用交付能力沉淀进 `askify` 本体。
+

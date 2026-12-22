@@ -106,6 +106,27 @@ func ValidateBlobID(id string) error {
 	return nil
 }
 
+// SplitBlobRef 解析可能带有目录归档子入口路径的 Blob 引用（如 "d-<hash>/lessons/0001.html"）。
+// 若不带子路径，返回 (blobID, "", nil)；若带子路径，分别校验 BlobID 与相对路径防止穿越。
+func SplitBlobRef(ref string) (blobID, entryPath string, err error) {
+	trimmed := strings.TrimSpace(ref)
+	if trimmed == "" {
+		return "", "", fmt.Errorf("%w: empty blob ref", ErrInvalidBlob)
+	}
+	id, sub, hasSlash := strings.Cut(trimmed, "/")
+	if err := ValidateBlobID(id); err != nil {
+		return "", "", err
+	}
+	if !hasSlash || strings.TrimSpace(sub) == "" {
+		return id, "", nil
+	}
+	cleanSub, err := CleanSubPath(sub)
+	if err != nil {
+		return "", "", err
+	}
+	return id, cleanSub, nil
+}
+
 // CleanSubPath 清洗并校验目录资产的子路径，拒绝 ".."、反斜杠与空字节。
 func CleanSubPath(raw string) (string, error) {
 	if strings.ContainsRune(raw, 0) || strings.Contains(raw, `\`) {

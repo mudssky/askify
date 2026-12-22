@@ -1745,17 +1745,36 @@ export async function uploadBlobFile(file: File): Promise<UploadedBlobMeta> {
   return (await resp.json()) as UploadedBlobMeta
 }
 
+function buildBlobPreviewUrl(rawRef: string): string {
+  const trimmed = rawRef.trim()
+  if (!trimmed) {
+    return ''
+  }
+  const slashIdx = trimmed.indexOf('/')
+  if (slashIdx > 0) {
+    const id = trimmed.slice(0, slashIdx)
+    const sub = trimmed
+      .slice(slashIdx + 1)
+      .split('/')
+      .filter(Boolean)
+      .map(encodeURIComponent)
+      .join('/')
+    if (sub) {
+      return `/api/blobs/${encodeURIComponent(id)}/${sub}`
+    }
+    return `/api/blobs/${encodeURIComponent(id)}${id.startsWith('d-') ? '/' : ''}`
+  }
+  const suffix = trimmed.startsWith('d-') ? '/' : ''
+  return `/api/blobs/${encodeURIComponent(trimmed)}${suffix}`
+}
+
 /**
  * 将候选资源转换为浏览器可安全加载的 URL（已上传 blob 走 /api/blobs，本地路径走受控只读代理，外部链接直连）。
  */
 export function resolveCandidateUrl(itemId: string, candidate: Candidate): string {
   if (candidate.ref_type === 'blob') {
     const blobId = candidate.asset_id || candidate.ref
-    if (!blobId) {
-      return ''
-    }
-    const suffix = blobId.startsWith('d-') ? '/' : ''
-    return `/api/blobs/${encodeURIComponent(blobId)}${suffix}`
+    return buildBlobPreviewUrl(blobId)
   }
   if (candidate.ref_type === 'url') {
     return candidate.ref
@@ -1775,11 +1794,7 @@ export function resolveMediaAssetUrl(itemId: string, asset: MediaAsset | null | 
   }
   if (asset.ref_type === 'blob') {
     const blobId = asset.asset_id || asset.ref || ''
-    if (!blobId) {
-      return ''
-    }
-    const suffix = blobId.startsWith('d-') ? '/' : ''
-    return `/api/blobs/${encodeURIComponent(blobId)}${suffix}`
+    return buildBlobPreviewUrl(blobId)
   }
   if (asset.ref_type === 'url') {
     return asset.ref ?? ''

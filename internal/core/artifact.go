@@ -484,7 +484,7 @@ func resolveArtifactPreviewURL(itemID string, refType RefType, ref, assetID stri
 	switch refType {
 	case RefBlob:
 		if id := strings.TrimSpace(ref); id != "" {
-			if strings.HasPrefix(id, "d-") && !strings.HasSuffix(id, "/") {
+			if strings.HasPrefix(id, "d-") && !strings.Contains(id, "/") {
 				return "/api/blobs/" + id + "/"
 			}
 			return "/api/blobs/" + id

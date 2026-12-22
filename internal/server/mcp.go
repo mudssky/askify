@@ -1,17 +1,20 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
 	"github.com/mudssky/askify/internal/core"
 )
 
@@ -269,20 +272,39 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 
 	case "askify_push":
 		var args struct {
-			Kind           string           `json:"kind"`
-			Title          string           `json:"title"`
-			Summary        string           `json:"summary"`
-			Project        string           `json:"project"`
-			SessionKey     string           `json:"session_key"`
-			Batch          string           `json:"batch"`
-			Priority       string           `json:"priority"`
-			RequireHuman   bool             `json:"require_human"`
-			Candidates     []core.Candidate `json:"candidates"`
-			Wait           bool             `json:"wait"`
-			TimeoutSeconds int              `json:"timeout_seconds"`
+			Kind           string            `json:"kind"`
+			Title          string            `json:"title"`
+			Summary        string            `json:"summary"`
+			Project        string            `json:"project"`
+			SessionKey     string            `json:"session_key"`
+			Batch          string            `json:"batch"`
+			Priority       string            `json:"priority"`
+			RequireHuman   bool              `json:"require_human"`
+			Candidates     []core.Candidate  `json:"candidates"`
+			Files          []blob.MemoryFile `json:"files"`
+			Entry          string            `json:"entry"`
+			Wait           bool              `json:"wait"`
+			TimeoutSeconds int               `json:"timeout_seconds"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		if len(args.Files) > 0 {
+			ref, meta, upErr := s.uploadMCPMemoryFiles(ctx, args.Title, args.Files, args.Entry)
+			if upErr != nil {
+				return map[string]string{"error": upErr.Error()}, true
+			}
+			label := firstNonEmpty(strings.TrimSpace(args.Entry), meta.Filename, args.Title, "bundle")
+			args.Candidates = append(args.Candidates, core.Candidate{
+				ID:      fmt.Sprintf("bundle-%d", len(args.Candidates)+1),
+				Label:   label,
+				RefType: core.RefBlob,
+				Ref:     ref,
+				AssetID: ref,
+			})
+			if strings.TrimSpace(args.Kind) == "" {
+				args.Kind = string(core.KindPrototype)
+			}
 		}
 		kind := core.ItemKind(strings.TrimSpace(args.Kind))
 		if kind == "" {
@@ -399,11 +421,25 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 	case "askify_push_artifact":
 		var args struct {
 			core.CreateArtifactRequest
-			Task  string `json:"task"`
-			Issue string `json:"issue"`
+			Task  string            `json:"task"`
+			Issue string            `json:"issue"`
+			Files []blob.MemoryFile `json:"files"`
+			Entry string            `json:"entry"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		if len(args.Files) > 0 {
+			ref, meta, upErr := s.uploadMCPMemoryFiles(ctx, firstNonEmpty(args.Filename, args.Title), args.Files, args.Entry)
+			if upErr != nil {
+				return map[string]string{"error": upErr.Error()}, true
+			}
+			args.RefType = core.RefBlob
+			args.Ref = ref
+			applyBlobMetaToArtifactRequest(&args.CreateArtifactRequest, meta)
+			if strings.TrimSpace(args.Kind) == "" {
+				args.Kind = core.ArtifactKindHTML
+			}
 		}
 		if strings.TrimSpace(args.Source) == "" {
 			args.Source = "mcp"
@@ -845,6 +881,8 @@ func mcpToolDefinitions() []map[string]any {
 							},
 						},
 					},
+					"files":           mcpFilesInputSchema("可选：一次性提交多文件 HTML/CSS/JS 静态目录打包为 archive（如 [{path:'index.html',content:'...'},{path:'app.js',content:'...'}]）"),
+					"entry":           map[string]any{"type": "string", "description": "可选：配合 files 指定非根入口页相对路径（如 lessons/0001-raft.html）"},
 					"wait":            map[string]any{"type": "boolean", "default": false},
 					"timeout_seconds": map[string]any{"type": "integer", "minimum": 0},
 				},
@@ -910,6 +948,8 @@ func mcpToolDefinitions() []map[string]any {
 					"ref_type":    map[string]any{"type": "string", "enum": []string{"blob", "path", "url", "inline"}},
 					"ref":         map[string]any{"type": "string", "description": "blob_id、本地绝对路径或 http(s):// URL"},
 					"content":     map[string]any{"type": "string", "description": "当 ref_type=inline 时的内联内容"},
+					"files":       mcpFilesInputSchema("可选：一次性提交多文件 HTML/CSS/JS 打包为 archive（[{path, content}]）"),
+					"entry":       map[string]any{"type": "string", "description": "可选：配合 files 指定非根入口页相对路径（如 lessons/0001-raft.html）"},
 					"filename":    map[string]any{"type": "string"},
 					"project":     map[string]any{"type": "string"},
 					"folder_path": map[string]any{"type": "string", "description": "可选虚拟目录路径，如 prototypes/homepage（自动创建各级父目录）"},
@@ -1084,4 +1124,53 @@ func mcpToolDefinitions() []map[string]any {
 			},
 		},
 	}
+}
+
+func mcpFilesInputSchema(desc string) map[string]any {
+	return map[string]any{
+		"type":        "array",
+		"description": desc,
+		"items": map[string]any{
+			"type":     "object",
+			"required": []string{"path", "content"},
+			"properties": map[string]any{
+				"path":    map[string]any{"type": "string"},
+				"content": map[string]any{"type": "string"},
+			},
+		},
+	}
+}
+
+func (s *Server) uploadMCPMemoryFiles(ctx context.Context, name string, files []blob.MemoryFile, entry string) (string, *blob.Meta, error) {
+	if s.blobs == nil {
+		return "", nil, errors.New("blob store not configured")
+	}
+	limit := s.maxArchiveBytes
+	if limit <= 0 {
+		limit = 50 * 1024 * 1024
+	}
+	var buf bytes.Buffer
+	if _, _, err := blob.PackMemoryFilesTarGz(files, &buf, limit); err != nil {
+		return "", nil, err
+	}
+	archiveName := strings.TrimSpace(name)
+	if archiveName == "" {
+		archiveName = "mcp-bundle"
+	}
+	meta, err := s.blobs.PutArchive(ctx, archiveName, &buf, limit)
+	if err != nil {
+		return "", nil, err
+	}
+	cleanEntry := strings.TrimSpace(entry)
+	if cleanEntry == "" {
+		return meta.ID, meta, nil
+	}
+	normEntry, err := blob.CleanSubPath(cleanEntry)
+	if err != nil || normEntry == "" {
+		return "", nil, fmt.Errorf("invalid entry path %q", entry)
+	}
+	if len(meta.Files) > 0 && !slices.Contains(meta.Files, normEntry) {
+		return "", nil, fmt.Errorf("entry file %q not found in uploaded files", normEntry)
+	}
+	return meta.ID + "/" + normEntry, meta, nil
 }

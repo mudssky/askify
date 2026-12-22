@@ -413,7 +413,7 @@ func normalizeCandidates(in []Candidate) ([]Candidate, error) {
 		switch cp.RefType {
 		case RefBlob:
 			trimmed := strings.TrimSpace(cp.Ref)
-			if trimmed == "" || strings.Contains(trimmed, "..") || strings.ContainsAny(trimmed, `/\`) {
+			if !isValidCandidateBlobRef(trimmed) {
 				return nil, fmt.Errorf("%w: candidate %q invalid blob ref %q", ErrInvalidInput, cp.ID, cp.Ref)
 			}
 			cp.Ref = trimmed
@@ -452,6 +452,25 @@ func normalizeCandidates(in []Candidate) ([]Candidate, error) {
 		out[i] = cp
 	}
 	return out, nil
+}
+
+func isValidCandidateBlobRef(trimmed string) bool {
+	if trimmed == "" || strings.Contains(trimmed, "..") || strings.Contains(trimmed, `\`) {
+		return false
+	}
+	baseID, sub, hasSlash := strings.Cut(trimmed, "/")
+	if !hasSlash {
+		return true
+	}
+	if !strings.HasPrefix(baseID, "d-") || sub == "" || strings.HasPrefix(sub, "/") || strings.HasSuffix(sub, "/") {
+		return false
+	}
+	for part := range strings.SplitSeq(sub, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // SubmitFeedback 为指定 pending 条目提交结构化决策回执，落盘、广播并立刻唤醒所有阻塞等待者。

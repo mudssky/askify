@@ -92,6 +92,8 @@ const guidePush = `askify push — 推送截图、HTML 原型目录、Markdown �
 常用示例：
   askify push --title "首页修复验收" --before ./old.png --after ./new.png --wait
   askify push --title "新页面原型" --file ./dist-preview --wait
+  askify push --title "多课时讲解" --file ./my-course --entry lessons/0001-raft.html --wait
+  askify push --title "离线单文件讲解" --file ./my-course --entry lessons/0001-raft.html --bundle-single --wait
   askify push --title "方案对比" --manifest ./compare.json --wait
   askify push --title "本地开发预览" --url http://127.0.0.1:5173 --wait
   askify push --title "超大 3D 素材预览" --file ./scene.glb --serve-assets --wait
@@ -137,6 +139,8 @@ const guideArtifact = `askify artifact / share — 统一产物中心（非阻�
 
 常用示例：
   askify share ./dist-preview --title "新页面原型" --project my-app --tags ui,v2 --task tsk-20261221-001
+  askify artifact push ./my-course --entry lessons/0001-raft.html --title "Raft 课时" --folder learn
+  askify artifact push ./my-course --entry lessons/0001-raft.html --bundle-single --title "Raft 离线单文件"
   askify artifact push ./report.md --title "压测报告" --task tsk-20261221-001 --final
   askify artifact push --url https://example.com/demo --title "在线预览" --issue owner/repo#42
   askify artifact list --roadmap v1 --milestone m1 --json
