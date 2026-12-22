@@ -1053,17 +1053,18 @@ func runNotify(args []string, ioSet cliIO) error {
 	fs.SetOutput(ioSet.err)
 
 	var (
-		serverFlag  string
-		tokenFlag   string
-		configFlag  string
-		titleFlag   string
-		bodyFlag    string
-		levelFlag   string
-		projectFlag string
-		hostFlag    string
-		sourceFlag  string
-		urlFlag     string
-		jsonFlag    bool
+		serverFlag    string
+		tokenFlag     string
+		configFlag    string
+		titleFlag     string
+		bodyFlag      string
+		levelFlag     string
+		projectFlag   string
+		hostFlag      string
+		sourceFlag    string
+		urlFlag       string
+		dedupeKeyFlag string
+		jsonFlag      bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -1076,12 +1077,13 @@ func runNotify(args []string, ioSet cliIO) error {
 	fs.StringVar(&hostFlag, "host", "", "覆盖来源机器名（默认读取当前主机名）")
 	fs.StringVar(&sourceFlag, "source", "cli", "来源标识")
 	fs.StringVar(&urlFlag, "url", "", "可选外部跳转链接（仅允许 http/https）")
+	fs.StringVar(&dedupeKeyFlag, "dedupe-key", "", "可选折叠去重键（同 key 多次推送自动合并计数并防刷屏）")
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出通知回执")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "title": true,
 		"m": true, "body": true, "level": true, "project": true,
-		"host": true, "source": true, "url": true,
+		"host": true, "source": true, "url": true, "dedupe-key": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -1105,13 +1107,14 @@ func runNotify(args []string, ioSet cliIO) error {
 	defer cancel()
 
 	notice, err := client.createNotice(ctx, core.CreateNoticeRequest{
-		Title:   title,
-		Body:    strings.TrimSpace(bodyFlag),
-		Level:   core.NoticeLevel(strings.ToLower(strings.TrimSpace(levelFlag))),
-		Project: strings.TrimSpace(projectFlag),
-		Host:    host,
-		Source:  strings.TrimSpace(sourceFlag),
-		URL:     strings.TrimSpace(urlFlag),
+		Title:     title,
+		Body:      strings.TrimSpace(bodyFlag),
+		Level:     core.NoticeLevel(strings.ToLower(strings.TrimSpace(levelFlag))),
+		Project:   strings.TrimSpace(projectFlag),
+		Host:      host,
+		Source:    strings.TrimSpace(sourceFlag),
+		URL:       strings.TrimSpace(urlFlag),
+		DedupeKey: strings.TrimSpace(dedupeKeyFlag),
 	})
 	if err != nil {
 		return err

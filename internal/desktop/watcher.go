@@ -222,17 +222,21 @@ func (w *eventWatcher) streamOnce(
 				w.onPendingCount(len(pendingIDs))
 			}
 			if evType == string(core.EventItemCreated) && it.Status == core.StatusPending {
-				if w.markNotified(it.ID) && w.onItemCreated != nil {
+				if w.markNotified(it.ID) && !ev.SuppressAlert && w.onItemCreated != nil {
 					w.onItemCreated(it)
 				}
 			}
-		case string(core.EventNoticeCreated):
+		case string(core.EventNoticeCreated), string(core.EventNoticeUpdated):
 			var ev core.Event
 			if jsonErr := json.Unmarshal([]byte(rawData), &ev); jsonErr != nil || ev.Notice == nil {
 				return
 			}
 			n := ev.Notice
-			if n.ID != "" && w.markNotified("notice:"+n.ID) && w.onNotice != nil {
+			if ev.SuppressAlert {
+				return
+			}
+			key := fmt.Sprintf("notice:%s:%d", n.ID, n.OccurrenceCount)
+			if n.ID != "" && w.markNotified(key) && w.onNotice != nil {
 				w.onNotice(n)
 			}
 		case string(core.EventDesktopRoutingChanged):

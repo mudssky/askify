@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Bell,
   Check,
   ChevronRight,
   Copy,
@@ -65,6 +66,10 @@ interface AppTopBarProps {
   onChangeRoutingMode: (next: RoutingMode) => void
   soundEnabled: boolean
   onToggleSound: () => void
+  noticeUnreadCount: number
+  noticeDrawerOpen: boolean
+  quietHoursActive?: boolean
+  onToggleNoticeDrawer: () => void
   onOpenShortcuts: () => void
   sseConnected: boolean
   onReleaseMemory: () => void
@@ -112,6 +117,10 @@ export function AppTopBar({
   onChangeRoutingMode,
   soundEnabled,
   onToggleSound,
+  noticeUnreadCount,
+  noticeDrawerOpen,
+  quietHoursActive = false,
+  onToggleNoticeDrawer,
   onOpenShortcuts,
   sseConnected,
   onReleaseMemory,
@@ -450,6 +459,62 @@ export function AppTopBar({
         >
           {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
         </button>
+
+        {(() => {
+          const unreadFmt = formatCompactCount(noticeUnreadCount)
+          const titleText =
+            noticeUnreadCount > 0
+              ? quietHoursActive
+                ? t('noticeCenter.bellTitleUnreadQuiet', { count: unreadFmt.full })
+                : t('noticeCenter.bellTitleUnread', { count: unreadFmt.full })
+              : quietHoursActive
+                ? t('noticeCenter.bellTitleQuiet')
+                : t('noticeCenter.bellTitle')
+          return (
+            <button
+              type="button"
+              data-notice-bell-trigger="true"
+              onClick={onToggleNoticeDrawer}
+              title={titleText}
+              aria-label={titleText}
+              aria-expanded={noticeDrawerOpen}
+              className="relative inline-flex h-[26px] min-w-[26px] items-center justify-center gap-1 rounded-md border px-1.5 transition-colors hover:opacity-90"
+              style={{
+                borderColor: noticeDrawerOpen
+                  ? 'var(--askify-accent)'
+                  : noticeUnreadCount > 0
+                    ? 'color-mix(in srgb, var(--askify-accent) 45%, var(--askify-border))'
+                    : 'var(--askify-border)',
+                background: noticeDrawerOpen
+                  ? 'var(--askify-accent-soft)'
+                  : 'var(--askify-surface)',
+                color:
+                  noticeDrawerOpen || noticeUnreadCount > 0
+                    ? 'var(--askify-accent)'
+                    : 'var(--askify-muted)',
+              }}
+            >
+              <Bell className="h-3.5 w-3.5 shrink-0" />
+              {noticeUnreadCount > 0 && (
+                <span
+                  className="font-mono-tabular text-[11px] font-semibold leading-none"
+                  style={{ color: 'var(--askify-accent)' }}
+                >
+                  {unreadFmt.display}
+                </span>
+              )}
+              {quietHoursActive && (
+                <span
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full"
+                  style={{
+                    background: 'var(--askify-warning)',
+                    boxShadow: '0 0 0 1.5px var(--askify-surface)',
+                  }}
+                />
+              )}
+            </button>
+          )
+        })()}
 
         <button
           type="button"

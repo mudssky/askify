@@ -184,6 +184,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/tasks/links", s.handleGetTaskLinks)
 	s.mux.HandleFunc("GET /api/notices", s.handleListNotices)
 	s.mux.HandleFunc("POST /api/notices", s.handleCreateNotice)
+	s.mux.HandleFunc("POST /api/notices/read-all", s.handleMarkAllNoticesRead)
+	s.mux.HandleFunc("POST /api/notices/{id}/read", s.handleMarkNoticeRead)
+	s.mux.HandleFunc("DELETE /api/notices/{id}", s.handleDeleteNotice)
+	s.mux.HandleFunc("DELETE /api/notices", s.handleClearNotices)
 	s.mux.HandleFunc("GET /api/events", s.handleEvents)
 	s.mux.HandleFunc("GET /api/mode", s.handleGetMode)
 	s.mux.HandleFunc("PUT /api/mode", s.handleSetMode)
@@ -282,18 +286,19 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		workspaceCount = s.workspaces.Count()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":              true,
-		"version":         s.version,
-		"boot_id":         s.bootID,
-		"ui_hash":         s.uiHash,
-		"mode":            mode.DefaultMode,
-		"queue_order":     mode.Queue.Order,
-		"pending_count":   pending,
-		"auth_required":   s.token != "",
-		"db_driver":       s.store.DBDriver(),
-		"blob_driver":     blobDriver,
-		"direct_upload":   directUpload,
-		"workspace_count": workspaceCount,
+		"ok":                  true,
+		"version":             s.version,
+		"boot_id":             s.bootID,
+		"ui_hash":             s.uiHash,
+		"mode":                mode.DefaultMode,
+		"queue_order":         mode.Queue.Order,
+		"pending_count":       pending,
+		"unread_notice_count": s.store.UnreadNoticeCount(),
+		"auth_required":       s.token != "",
+		"db_driver":           s.store.DBDriver(),
+		"blob_driver":         blobDriver,
+		"direct_upload":       directUpload,
+		"workspace_count":     workspaceCount,
 	})
 }
 
@@ -464,34 +469,6 @@ func (s *Server) handleWaitItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
-}
-
-func (s *Server) handleListNotices(w http.ResponseWriter, r *http.Request) {
-	limit := 0
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			limit = n
-		}
-	}
-	notices := s.store.ListNotices(limit)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"notices": notices,
-		"count":   len(notices),
-	})
-}
-
-func (s *Server) handleCreateNotice(w http.ResponseWriter, r *http.Request) {
-	var req core.CreateNoticeRequest
-	if err := decodeJSONBody(r, &req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	notice, err := s.store.CreateNotice(req)
-	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, notice)
 }
 
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {

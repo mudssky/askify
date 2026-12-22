@@ -11,6 +11,7 @@ import {
   Languages,
   Link2,
   Monitor,
+  Moon,
   Palette,
   Play,
   RefreshCw,
@@ -62,6 +63,7 @@ import {
   UI_FONT_SCALE_OPTIONS,
 } from '../lib/appearance'
 import { copyToClipboard, emitToast } from '../lib/clipboard'
+import { isQuietHoursActiveAt, normalizeQuietHours } from '../lib/notices'
 import {
   filterSettingsSections,
   getAvailableSettingsSections,
@@ -95,6 +97,7 @@ import type {
   MotionPreference,
   NavRailState,
   QueueOrder,
+  QuietHoursConfig,
   RoutingMode,
   SoundAsset,
   SubmitShortcut,
@@ -707,6 +710,37 @@ export function SettingsView({
     await onSaveMode(nextConfig)
     if (previewCue) {
       playSoundCue(previewCue, soundSettings, nextSounds, true)
+    }
+  }
+
+  const quietHours = useMemo(() => normalizeQuietHours(draft.quiet_hours), [draft.quiet_hours])
+  const quietHoursNowActive = useMemo(() => isQuietHoursActiveAt(quietHours), [quietHours])
+  const browserTimezone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+    } catch {
+      return ''
+    }
+  }, [])
+
+  const persistQuietHours = async (patch: Partial<QuietHoursConfig>) => {
+    const prevDraft = draft
+    const nextQuiet = normalizeQuietHours({ ...quietHours, ...patch })
+    if (nextQuiet.enabled && nextQuiet.start === nextQuiet.end) {
+      emitToast(t('settingsView.quietHours.sameTimeError'), 'negative')
+      return
+    }
+    const nextConfig: ModeConfig = {
+      ...draft,
+      quiet_hours: nextQuiet,
+    }
+    setDraft(nextConfig)
+    try {
+      await onSaveMode(nextConfig)
+      emitToast(t('settingsView.quietHours.savedToast'), 'positive')
+    } catch (err) {
+      setDraft(prevDraft)
+      emitToast(err instanceof Error ? err.message : t('common.saveFailed'), 'negative')
     }
   }
 
@@ -3519,6 +3553,180 @@ export function SettingsView({
                     )
                   })}
                 </div>
+              </div>
+            </section>
+
+            {/* 免打扰时段（跨设备同步） */}
+            <section
+              id="sec-quiet-hours"
+              className="scroll-mt-4 rounded-xl border p-4"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  <Moon className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
+                  <span>{t('settingsView.quietHours.title')}</span>
+                  {renderScopeBadge('synced')}
+                  {quietHoursNowActive && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                      style={{
+                        background: 'var(--askify-warning-bg)',
+                        color: 'var(--askify-warning)',
+                      }}
+                    >
+                      {t('settingsView.quietHours.activeNow')}
+                    </span>
+                  )}
+                </div>
+
+                <label
+                  className="flex cursor-pointer items-center gap-2 text-xs font-medium"
+                  style={{ color: 'var(--askify-text)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={quietHours.enabled}
+                    disabled={saving}
+                    onChange={(e) => void persistQuietHours({ enabled: e.target.checked })}
+                    className="h-4 w-4 rounded accent-[var(--askify-accent)]"
+                  />
+                  <span>
+                    {quietHours.enabled
+                      ? t('settingsView.quietHours.enabledLabel')
+                      : t('settingsView.quietHours.disabledLabel')}
+                  </span>
+                </label>
+              </div>
+
+              <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
+                {t('settingsView.quietHours.desc')}
+              </p>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="flex flex-col gap-1 text-xs">
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('settingsView.quietHours.startLabel')}
+                  </span>
+                  <input
+                    type="time"
+                    value={quietHours.start || '23:00'}
+                    disabled={saving}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        void persistQuietHours({ start: e.target.value })
+                      }
+                    }}
+                    className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs">
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('settingsView.quietHours.endLabel')}
+                  </span>
+                  <input
+                    type="time"
+                    value={quietHours.end || '08:00'}
+                    disabled={saving}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        void persistQuietHours({ end: e.target.value })
+                      }
+                    }}
+                    className="font-mono-tabular h-8 rounded-md border px-2.5 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs">
+                  <span style={{ color: 'var(--askify-muted)' }}>
+                    {t('settingsView.quietHours.timezoneLabel')}
+                  </span>
+                  <select
+                    value={quietHours.timezone || ''}
+                    disabled={saving}
+                    onChange={(e) => void persistQuietHours({ timezone: e.target.value })}
+                    className="h-8 rounded-md border px-2 text-xs outline-none"
+                    style={{
+                      borderColor: 'var(--askify-control)',
+                      background: 'var(--askify-raised)',
+                      color: 'var(--askify-text)',
+                    }}
+                  >
+                    <option value="">{t('settingsView.quietHours.timezoneServerDefault')}</option>
+                    {browserTimezone &&
+                      ![
+                        'Asia/Shanghai',
+                        'Asia/Tokyo',
+                        'UTC',
+                        'America/Los_Angeles',
+                        'America/New_York',
+                        'Europe/London',
+                      ].includes(browserTimezone) && (
+                        <option value={browserTimezone}>{browserTimezone}</option>
+                      )}
+                    <option value="Asia/Shanghai">Asia/Shanghai (UTC+8)</option>
+                    <option value="Asia/Tokyo">Asia/Tokyo (UTC+9)</option>
+                    <option value="UTC">UTC</option>
+                    <option value="Europe/London">Europe/London</option>
+                    <option value="America/New_York">America/New_York</option>
+                    <option value="America/Los_Angeles">America/Los_Angeles</option>
+                  </select>
+                </label>
+              </div>
+
+              <div
+                className="mt-3 flex flex-col gap-2 rounded-lg border p-3 text-xs"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-raised)',
+                }}
+              >
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={quietHours.allow_urgent}
+                    disabled={saving}
+                    onChange={(e) => void persistQuietHours({ allow_urgent: e.target.checked })}
+                    className="mt-0.5 h-3.5 w-3.5 rounded accent-[var(--askify-accent)]"
+                  />
+                  <span>
+                    <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                      {t('settingsView.quietHours.allowUrgentTitle')}
+                    </span>
+                    <span className="block text-[11px]" style={{ color: 'var(--askify-muted)' }}>
+                      {t('settingsView.quietHours.allowUrgentDesc')}
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={quietHours.summary_on_end}
+                    disabled={saving}
+                    onChange={(e) => void persistQuietHours({ summary_on_end: e.target.checked })}
+                    className="mt-0.5 h-3.5 w-3.5 rounded accent-[var(--askify-accent)]"
+                  />
+                  <span>
+                    <span className="font-medium" style={{ color: 'var(--askify-text)' }}>
+                      {t('settingsView.quietHours.summaryOnEndTitle')}
+                    </span>
+                    <span className="block text-[11px]" style={{ color: 'var(--askify-muted)' }}>
+                      {t('settingsView.quietHours.summaryOnEndDesc')}
+                    </span>
+                  </span>
+                </label>
               </div>
             </section>
 

@@ -34,6 +34,8 @@
     "collapse": "Collapse",
     "optional": "Optional",
     "unknown": "Unknown",
+    "loadFailed": "Failed to load",
+    "saveFailed": "Failed to save",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items"
   },
@@ -302,6 +304,10 @@
     "sec-sounds": {
       "label": "Sound Cues",
       "keywords": "sound audio cue chime mute volume mp3 wav upload custom"
+    },
+    "sec-quiet-hours": {
+      "label": "Quiet Hours",
+      "keywords": "quiet hours dnd schedule mute night silence urgent bypass digest summary"
     },
     "sec-task-sources": {
       "label": "External Task Sources",
@@ -1522,6 +1528,23 @@
       "uploading": "Uploading…",
       "uploadBtn": "Upload Audio"
     },
+    "quietHours": {
+      "title": "Quiet Hours",
+      "desc": "During quiet hours, normal notices and pending reviews are still saved to your inbox without popups, sounds, or outbound pings.",
+      "activeNow": "Quiet hours active",
+      "enabledLabel": "Enabled",
+      "disabledLabel": "Off",
+      "startLabel": "Start time",
+      "endLabel": "End time",
+      "timezoneLabel": "Timezone",
+      "timezoneServerDefault": "Follow server timezone (default)",
+      "allowUrgentTitle": "Allow urgent alerts to bypass quiet hours",
+      "allowUrgentDesc": "Error notices and urgent / escalated pending Asks still alert normally",
+      "summaryOnEndTitle": "Send unread digest when quiet hours end",
+      "summaryOnEndDesc": "Summarize unread notices deferred during quiet hours into a single outbound digest (without sensitive body text)",
+      "sameTimeError": "Start and end time cannot be identical",
+      "savedToast": "Quiet hours settings saved"
+    },
     "routing": {
       "title": "Reply Mode",
       "modes": {
@@ -2282,5 +2305,49 @@
     "summaryBar": "{{count}} annotated image regions",
     "noComment": "(No note)",
     "viewBtnCount": "Annotations ({{count}})"
+  },
+  "noticeCenter": {
+    "title": "Notifications",
+    "bellTitle": "Notifications (no unread)",
+    "bellTitleUnread": "Notifications ({{count}} unread)",
+    "bellTitleQuiet": "Notifications (quiet hours active)",
+    "bellTitleUnreadQuiet": "Notifications ({{count}} unread · quiet hours active)",
+    "filterAll": "All",
+    "filterUnread": "Unread",
+    "filterRead": "Read",
+    "markAllRead": "Mark all read",
+    "markAllReadShort": "Read all",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "delete": "Delete notice",
+    "clearRead": "Clear read",
+    "openLink": "Open link",
+    "viewAllHistory": "View all notifications",
+    "quietHoursBadge": "Quiet hours",
+    "quietHoursActiveHint": "Quiet hours active — normal notices arrive silently (click to configure)",
+    "quietHoursAction": "Quiet hours settings",
+    "emptyAll": "No notifications yet",
+    "emptyUnread": "All caught up — no unread notifications",
+    "emptyHistory": "No matching notifications found",
+    "emptyHistoryHint": "Send non-blocking alerts via askify notify, MCP askify_notify, or webhooks.",
+    "foldedCountTooltip": "Folded {{count}} repeated occurrences",
+    "deferredBadge": "Deferred",
+    "deferredTooltip": "Arrived during quiet hours and stored silently",
+    "searchPlaceholder": "Search title, body, project, source, or dedupe key…",
+    "levelFilter": "Filter by notice level",
+    "levelAll": "All levels",
+    "levelInfo": "Info",
+    "levelSuccess": "Success",
+    "levelWarn": "Warning",
+    "levelError": "Error",
+    "historyTabReviews": "Review History",
+    "historyTabNotices": "Notifications",
+    "markedAllReadToast": "Marked {{count}} notification(s) as read",
+    "clearedReadToast": "Cleared {{count}} read notification(s)",
+    "nothingToClear": "No read notifications to clear",
+    "timeJustNow": "just now",
+    "timeMinutesAgo": "{{count}}m ago",
+    "timeHoursAgo": "{{count}}h ago",
+    "timeDaysAgo": "{{count}}d ago"
   }
 }

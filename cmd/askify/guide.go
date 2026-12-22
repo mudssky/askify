@@ -106,14 +106,15 @@ const guidePush = `askify push — 推送截图、HTML 原型目录、Markdown �
 manifest.json 极简结构（2..N 多方案对比）：
   {"candidates":[{"id":"a","label":"方案 A","ref":"./a.png"},{"id":"b","label":"方案 B","ref":"./b.html"}]}`
 
-const guideNotify = `askify notify — 发送单向非阻塞通知（不进审阅 pending 队列，不占待审数字）
+const guideNotify = `askify notify — 发送单向非阻塞通知（不进审阅 pending 队列，不占待审数字，支持折叠去重与免打扰静默）
 
 常用示例：
   askify notify "Windows 桌面壳编译完成" -m "产物已生成，可直接测试" --level success --project askify
-  askify notify "夜间构建失败" -m "测试 TestFoo 失败，已回滚" --level error --url https://ci.example/run/42
+  askify notify "夜间构建失败" -m "测试 TestFoo 失败，已回滚" --level error --dedupe-key ci:nightly --url https://ci.example/run/42
 
 适用边界：
-- 仅用于单向汇报/提醒（不需要用户点确认或输入反馈）；
+- 仅用于单向汇报/提醒（不需要用户点确认或输入反馈），MCP 侧对应工具为 askify_notify；
+- 同 dedupe-key 多次推送会自动折叠计数并在 60s 内防刷屏；
 - 若需要用户拍板或验收，请改用 askify ask 或 askify push --wait。`
 
 const guideWait = `askify wait / collect — 免输 ID 等待或批量拉取人工回执

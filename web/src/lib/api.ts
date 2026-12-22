@@ -25,6 +25,8 @@ import type {
   MediaAsset,
   ModeConfig,
   Notice,
+  NoticeLevel,
+  NoticeListResult,
   ServerEvent,
   ServerHello,
   StandaloneArtifact,
@@ -104,10 +106,98 @@ export async function fetchItem(itemId: string): Promise<Item> {
   return requestJSON<Item>(`/api/items/${encodeURIComponent(itemId)}`)
 }
 
-export async function fetchNotices(limit?: number): Promise<Notice[]> {
-  const qs = limit && limit > 0 ? `?limit=${limit}` : ''
-  const data = await requestJSON<{ notices: Notice[] }>(`/api/notices${qs}`)
-  return data.notices ?? []
+export interface NoticeQueryParams {
+  q?: string
+  level?: NoticeLevel | ''
+  source?: string
+  project?: string
+  unread?: boolean
+  limit?: number
+  offset?: number
+}
+
+export async function fetchNoticeList(params: NoticeQueryParams = {}): Promise<NoticeListResult> {
+  const qs = new URLSearchParams()
+  if (params.q && params.q.trim()) {
+    qs.set('q', params.q.trim())
+  }
+  if (params.level) {
+    qs.set('level', params.level)
+  }
+  if (params.source && params.source.trim()) {
+    qs.set('source', params.source.trim())
+  }
+  if (params.project && params.project.trim()) {
+    qs.set('project', params.project.trim())
+  }
+  if (typeof params.unread === 'boolean') {
+    qs.set('unread', params.unread ? 'true' : 'false')
+  }
+  if (params.limit && params.limit > 0) {
+    qs.set('limit', String(params.limit))
+  }
+  if (params.offset && params.offset > 0) {
+    qs.set('offset', String(params.offset))
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  const data = await requestJSON<NoticeListResult>(`/api/notices${suffix}`)
+  return {
+    notices: data.notices ?? [],
+    total: data.total ?? 0,
+    unread_count: data.unread_count ?? 0,
+    count: data.count ?? 0,
+    limit: data.limit ?? params.limit ?? 50,
+    offset: data.offset ?? params.offset ?? 0,
+  }
+}
+
+export async function markNoticeRead(
+  id: string,
+  read = true,
+): Promise<{ notice: Notice; unread_count: number }> {
+  return requestJSON<{ notice: Notice; unread_count: number }>(
+    `/api/notices/${encodeURIComponent(id)}/read`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ read }),
+    },
+  )
+}
+
+export async function markAllNoticesRead(params?: {
+  level?: NoticeLevel | ''
+  source?: string
+  project?: string
+}): Promise<{ updated: number; unread_count: number }> {
+  const payload: Record<string, string> = {}
+  if (params?.level) payload.level = params.level
+  if (params?.source?.trim()) payload.source = params.source.trim()
+  if (params?.project?.trim()) payload.project = params.project.trim()
+  return requestJSON<{ updated: number; unread_count: number }>('/api/notices/read-all', {
+    method: 'POST',
+    body: Object.keys(payload).length > 0 ? JSON.stringify(payload) : undefined,
+  })
+}
+
+export async function deleteNotice(id: string): Promise<{ deleted: string; unread_count: number }> {
+  return requestJSON<{ deleted: string; unread_count: number }>(
+    `/api/notices/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+  )
+}
+
+export async function clearNotices(
+  readOnly = false,
+): Promise<{ removed: number; read_only: boolean; unread_count: number }> {
+  const qs = readOnly ? '?read_only=true' : ''
+  return requestJSON<{ removed: number; read_only: boolean; unread_count: number }>(
+    `/api/notices${qs}`,
+    {
+      method: 'DELETE',
+    },
+  )
 }
 
 export interface ArtifactQueryParams {
@@ -1334,6 +1424,9 @@ export function subscribeEvents(
     current.addEventListener('preferences.updated', handleEvent as EventListener)
     current.addEventListener('workspace.updated', handleEvent as EventListener)
     current.addEventListener('notice.created', handleEvent as EventListener)
+    current.addEventListener('notice.updated', handleEvent as EventListener)
+    current.addEventListener('notice.read', handleEvent as EventListener)
+    current.addEventListener('notice.deleted', handleEvent as EventListener)
     current.addEventListener('task_source.sync_progress', handleEvent as EventListener)
     current.addEventListener('artifact.created', handleEvent as EventListener)
     current.addEventListener('artifact.updated', handleEvent as EventListener)

@@ -281,6 +281,15 @@ export interface UploadedBlobMeta {
   size: number
 }
 
+export interface QuietHoursConfig {
+  enabled: boolean
+  start?: string
+  end?: string
+  timezone?: string
+  allow_urgent: boolean
+  summary_on_end: boolean
+}
+
 export interface ModeConfig {
   default_mode: RoutingMode
   project_modes?: Record<string, RoutingMode>
@@ -288,6 +297,7 @@ export interface ModeConfig {
   auto_pick_recommended: boolean
   queue: QueueConfig
   sounds?: Record<string, SoundAsset>
+  quiet_hours?: QuietHoursConfig
 }
 
 export interface HealthStatus {
@@ -298,6 +308,7 @@ export interface HealthStatus {
   mode: RoutingMode
   queue_order: QueueOrder
   pending_count: number
+  unread_notice_count?: number
   auth_required: boolean
   db_driver?: string
   blob_driver?: string
@@ -735,7 +746,24 @@ export interface Notice {
   host?: string
   source?: string
   url?: string
+  dedupe_key?: string
+  group_key?: string
+  occurrence_count?: number
+  read?: boolean
+  read_at?: string
+  deferred?: boolean
   created_at: string
+  last_seen_at?: string
+  last_alert_at?: string
+}
+
+export interface NoticeListResult {
+  notices: Notice[]
+  total: number
+  unread_count: number
+  count: number
+  limit: number
+  offset: number
 }
 
 export type DesktopPopupMode = 'background' | 'always' | 'off'
@@ -1096,6 +1124,9 @@ export interface ServerEvent {
     | 'preferences.updated'
     | 'workspace.updated'
     | 'notice.created'
+    | 'notice.updated'
+    | 'notice.read'
+    | 'notice.deleted'
     | 'task_source.sync_progress'
     | 'artifact.created'
     | 'artifact.updated'
@@ -1105,6 +1136,9 @@ export interface ServerEvent {
   preferences?: UserPreferencesRecord
   workspace?: WorkspaceUpdatePayload
   notice?: Notice
+  notice_id?: string
+  notice_unread_count?: number
+  suppress_alert?: boolean
   sync_progress?: SyncProgressEvent
   artifact?: StandaloneArtifact
   artifact_id?: string

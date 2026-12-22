@@ -1,0 +1,34 @@
+{
+  "id": "webhook-and-outbound-channels",
+  "name": "webhook-and-outbound-channels",
+  "title": "Webhook 双向接入、多渠道外推与智能单点投递路由",
+  "description": "提供独立只写 Inbound Webhook Token（通用 JSON + ntfy/GitHub/Gitea/Gatus/Alertmanager 轻量适配器）、多渠道 Outbound（钉钉机器人/通用 Webhook/ntfy，清理旧顶层 ntfy_url）、默认智能单点投递路由与免打扰结束汇总发送，以及设置页弹窗管理与测试发送",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [
+        "12-22-notification-center-dnd-and-mcp"
+      ],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

@@ -440,7 +440,7 @@ type DesktopPopupRoutingSnapshot struct {
 	UpdatedAt           string                  `json:"updated_at,omitempty"`
 }
 
-// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好、提示音与多桌面端弹窗路由配置。
+// ModeConfig 描述全局默认、按项目覆盖的决策路由策略、队列调度偏好、提示音、多桌面端弹窗路由与免打扰时段配置。
 type ModeConfig struct {
 	DefaultMode         RoutingMode               `json:"default_mode"`
 	ProjectModes        map[string]RoutingMode    `json:"project_modes,omitempty"`
@@ -449,6 +449,7 @@ type ModeConfig struct {
 	Queue               QueueConfig               `json:"queue"`
 	Sounds              map[string]SoundAsset     `json:"sounds,omitempty"`
 	PopupRouting        DesktopPopupRoutingConfig `json:"popup_routing,omitempty"`
+	QuietHours          QuietHoursConfig          `json:"quiet_hours"`
 }
 
 // DefaultModeConfig 返回开箱即用的安全默认策略（默认人工模式 + 优先级 FIFO 队列 + 自动跟随最近活跃桌面端）。
@@ -463,6 +464,7 @@ func DefaultModeConfig() ModeConfig {
 		PopupRouting: DesktopPopupRoutingConfig{
 			Mode: PopupRoutingFollowActive,
 		},
+		QuietHours: DefaultQuietHoursConfig(),
 	}
 }
 
@@ -511,6 +513,9 @@ const (
 	EventPreferencesUpdated      EventType = "preferences.updated"
 	EventWorkspaceUpdated        EventType = "workspace.updated"
 	EventNoticeCreated           EventType = "notice.created"
+	EventNoticeUpdated           EventType = "notice.updated"
+	EventNoticeRead              EventType = "notice.read"
+	EventNoticeDeleted           EventType = "notice.deleted"
 	EventDesktopRoutingChanged   EventType = "desktop_routing.changed"
 	EventTaskSourceSyncRequested EventType = "task_source.sync_requested"
 	EventTaskSourceSyncProgress  EventType = "task_source.sync_progress"
@@ -535,17 +540,25 @@ func (l NoticeLevel) IsValid() bool {
 	}
 }
 
-// Notice 表示不进入审阅 pending 队列的单向轻量通知（用于 Agent 进度汇报、构建提醒等）。
+// Notice 表示不进入审阅 pending 队列的单向轻量通知（持久化于 SQLite，支持折叠计数、已读状态与免打扰推迟标记）。
 type Notice struct {
-	ID        string      `json:"id"`
-	Title     string      `json:"title"`
-	Body      string      `json:"body,omitempty"`
-	Level     NoticeLevel `json:"level"`
-	Project   string      `json:"project,omitempty"`
-	Host      string      `json:"host,omitempty"`
-	Source    string      `json:"source,omitempty"`
-	URL       string      `json:"url,omitempty"`
-	CreatedAt time.Time   `json:"created_at"`
+	ID              string      `json:"id"`
+	Title           string      `json:"title"`
+	Body            string      `json:"body,omitempty"`
+	Level           NoticeLevel `json:"level"`
+	Project         string      `json:"project,omitempty"`
+	Host            string      `json:"host,omitempty"`
+	Source          string      `json:"source,omitempty"`
+	URL             string      `json:"url,omitempty"`
+	DedupeKey       string      `json:"dedupe_key,omitempty"`
+	GroupKey        string      `json:"group_key,omitempty"`
+	OccurrenceCount int         `json:"occurrence_count"`
+	Read            bool        `json:"read"`
+	ReadAt          *time.Time  `json:"read_at,omitempty"`
+	Deferred        bool        `json:"deferred,omitempty"`
+	CreatedAt       time.Time   `json:"created_at"`
+	LastSeenAt      time.Time   `json:"last_seen_at"`
+	LastAlertAt     *time.Time  `json:"last_alert_at,omitempty"`
 }
 
 // Clone 返回 Notice 的深拷贝。
@@ -554,18 +567,27 @@ func (n *Notice) Clone() *Notice {
 		return nil
 	}
 	cp := *n
+	if n.ReadAt != nil {
+		t := *n.ReadAt
+		cp.ReadAt = &t
+	}
+	if n.LastAlertAt != nil {
+		t := *n.LastAlertAt
+		cp.LastAlertAt = &t
+	}
 	return &cp
 }
 
 // CreateNoticeRequest 是创建单向非阻塞通知时的输入负载。
 type CreateNoticeRequest struct {
-	Title   string      `json:"title"`
-	Body    string      `json:"body,omitempty"`
-	Level   NoticeLevel `json:"level,omitempty"`
-	Project string      `json:"project,omitempty"`
-	Host    string      `json:"host,omitempty"`
-	Source  string      `json:"source,omitempty"`
-	URL     string      `json:"url,omitempty"`
+	Title     string      `json:"title"`
+	Body      string      `json:"body,omitempty"`
+	Level     NoticeLevel `json:"level,omitempty"`
+	Project   string      `json:"project,omitempty"`
+	Host      string      `json:"host,omitempty"`
+	Source    string      `json:"source,omitempty"`
+	URL       string      `json:"url,omitempty"`
+	DedupeKey string      `json:"dedupe_key,omitempty"`
 }
 
 // WorkspaceUpdate 描述一次工作区增量同步的脱敏变更摘要（不携带文档正文或本地绝对路径）。
@@ -632,18 +654,21 @@ func (r *UserPreferencesRecord) Clone() *UserPreferencesRecord {
 
 // Event 是 SSE 广播帧携带的载荷结构。
 type Event struct {
-	Type           EventType                    `json:"type"`
-	Item           *Item                        `json:"item,omitempty"`
-	Artifact       *StandaloneArtifact          `json:"artifact,omitempty"`
-	ArtifactID     string                       `json:"artifact_id,omitempty"`
-	Mode           *ModeConfig                  `json:"mode,omitempty"`
-	Preferences    *UserPreferencesRecord       `json:"preferences,omitempty"`
-	Workspace      *WorkspaceUpdate             `json:"workspace,omitempty"`
-	Notice         *Notice                      `json:"notice,omitempty"`
-	DesktopRouting *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
-	SyncRequest    *TaskSourceSyncRequest       `json:"sync_request,omitempty"`
-	SyncProgress   *SyncProgressEvent           `json:"sync_progress,omitempty"`
-	Timestamp      time.Time                    `json:"timestamp"`
+	Type              EventType                    `json:"type"`
+	Item              *Item                        `json:"item,omitempty"`
+	Artifact          *StandaloneArtifact          `json:"artifact,omitempty"`
+	ArtifactID        string                       `json:"artifact_id,omitempty"`
+	Mode              *ModeConfig                  `json:"mode,omitempty"`
+	Preferences       *UserPreferencesRecord       `json:"preferences,omitempty"`
+	Workspace         *WorkspaceUpdate             `json:"workspace,omitempty"`
+	Notice            *Notice                      `json:"notice,omitempty"`
+	NoticeID          string                       `json:"notice_id,omitempty"`
+	NoticeUnreadCount *int                         `json:"notice_unread_count,omitempty"`
+	SuppressAlert     bool                         `json:"suppress_alert,omitempty"`
+	DesktopRouting    *DesktopPopupRoutingSnapshot `json:"desktop_routing,omitempty"`
+	SyncRequest       *TaskSourceSyncRequest       `json:"sync_request,omitempty"`
+	SyncProgress      *SyncProgressEvent           `json:"sync_progress,omitempty"`
+	Timestamp         time.Time                    `json:"timestamp"`
 }
 
 // ListFilter 定义查询条目列表时的过滤与全文检索条件。

@@ -30,6 +30,14 @@ type Repository interface {
 	UpsertArtifact(artifact *StandaloneArtifact) error
 	// DeleteArtifact 删除单条独立直推产物记录（不存在返回 ErrNotFound）。
 	DeleteArtifact(id string) error
+	// LoadAllNotices 加载全部持久化单向通知记录。
+	LoadAllNotices() ([]*Notice, error)
+	// UpsertNotice 原子写入或更新单条通知记录（含折叠计数、已读与免打扰标记）。
+	UpsertNotice(notice *Notice) error
+	// DeleteNotice 按 ID 删除单条通知记录（不存在返回 ErrNotFound）。
+	DeleteNotice(id string) error
+	// DeleteNotices 批量清理通知记录（readOnly=true 时仅删除已读记录），返回删除条数。
+	DeleteNotices(readOnly bool) (int, error)
 	// Close 释放底层数据库连接资源。
 	Close() error
 }

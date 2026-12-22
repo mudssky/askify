@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -88,6 +89,21 @@ func (r *SQLiteRepository) initSchema() error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_created ON standalone_artifacts(created_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_project ON standalone_artifacts(project);`,
+		`CREATE TABLE IF NOT EXISTS notices (
+			id           TEXT PRIMARY KEY,
+			level        TEXT NOT NULL DEFAULT 'info',
+			project      TEXT NOT NULL DEFAULT '',
+			source       TEXT NOT NULL DEFAULT '',
+			group_key    TEXT NOT NULL DEFAULT '',
+			read         INTEGER NOT NULL DEFAULT 0,
+			deferred     INTEGER NOT NULL DEFAULT 0,
+			payload      TEXT NOT NULL,
+			created_at   TEXT NOT NULL,
+			last_seen_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_notices_last_seen ON notices(last_seen_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_notices_read_seen ON notices(read, last_seen_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_notices_group_key ON notices(group_key, last_seen_at DESC);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := r.db.Exec(stmt); err != nil {
@@ -543,6 +559,133 @@ func (r *SQLiteRepository) DeleteArtifact(id string) error {
 		return fmt.Errorf("%w: artifact %s", ErrNotFound, target)
 	}
 	return nil
+}
+
+// LoadAllNotices 从 SQLite 加载全部历史通知记录（按 last_seen_at 升序返回）。
+func (r *SQLiteRepository) LoadAllNotices() ([]*Notice, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM notices ORDER BY last_seen_at ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("query notices: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*Notice
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("scan notice payload: %w", err)
+		}
+		var n Notice
+		if err := json.Unmarshal([]byte(raw), &n); err != nil || n.ID == "" {
+			continue
+		}
+		if n.OccurrenceCount <= 0 {
+			n.OccurrenceCount = 1
+		}
+		if n.LastSeenAt.IsZero() {
+			n.LastSeenAt = n.CreatedAt
+		}
+		cp := n
+		out = append(out, &cp)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate notices: %w", err)
+	}
+	return out, nil
+}
+
+// UpsertNotice 原子写入或更新单条通知记录。
+func (r *SQLiteRepository) UpsertNotice(n *Notice) error {
+	if n == nil || strings.TrimSpace(n.ID) == "" {
+		return fmt.Errorf("%w: notice id is empty", ErrInvalidInput)
+	}
+	payload, err := json.Marshal(n)
+	if err != nil {
+		return fmt.Errorf("marshal notice %s: %w", n.ID, err)
+	}
+	lastSeen := n.LastSeenAt
+	if lastSeen.IsZero() {
+		lastSeen = n.CreatedAt
+	}
+	readInt := 0
+	if n.Read {
+		readInt = 1
+	}
+	deferredInt := 0
+	if n.Deferred {
+		deferredInt = 1
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err = r.db.ExecContext(context.Background(), `
+		INSERT INTO notices (id, level, project, source, group_key, read, deferred, payload, created_at, last_seen_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			level        = excluded.level,
+			project      = excluded.project,
+			source       = excluded.source,
+			group_key    = excluded.group_key,
+			read         = excluded.read,
+			deferred     = excluded.deferred,
+			payload      = excluded.payload,
+			last_seen_at = excluded.last_seen_at
+	`,
+		n.ID,
+		string(n.Level),
+		n.Project,
+		n.Source,
+		n.GroupKey,
+		readInt,
+		deferredInt,
+		string(payload),
+		n.CreatedAt.UTC().Format(time.RFC3339Nano),
+		lastSeen.UTC().Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return fmt.Errorf("upsert notice %s: %w", n.ID, err)
+	}
+	return nil
+}
+
+// DeleteNotice 按 ID 删除单条通知记录。
+func (r *SQLiteRepository) DeleteNotice(id string) error {
+	target := strings.TrimSpace(id)
+	if target == "" {
+		return fmt.Errorf("%w: notice id is empty", ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	res, err := r.db.ExecContext(context.Background(), `DELETE FROM notices WHERE id = ?`, target)
+	if err != nil {
+		return fmt.Errorf("delete notice %s: %w", target, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: notice %s", ErrNotFound, target)
+	}
+	return nil
+}
+
+// DeleteNotices 批量清理通知记录（readOnly=true 时仅删除已读通知）。
+func (r *SQLiteRepository) DeleteNotices(readOnly bool) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	query := `DELETE FROM notices`
+	if readOnly {
+		query = `DELETE FROM notices WHERE read = 1`
+	}
+	res, err := r.db.ExecContext(context.Background(), query)
+	if err != nil {
+		return 0, fmt.Errorf("delete notices: %w", err)
+	}
+	affected, _ := res.RowsAffected()
+	return int(affected), nil
 }
 
 // Close 关闭底层 SQLite 连接。

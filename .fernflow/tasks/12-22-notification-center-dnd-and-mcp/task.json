@@ -1,0 +1,31 @@
+{
+  "id": "notification-center-dnd-and-mcp",
+  "name": "notification-center-dnd-and-mcp",
+  "title": "通知中心基建：持久化收件箱、折叠去重、免打扰时段与 MCP notify",
+  "description": "将 Notice 持久化到 SQLite，提供顶栏铃铛抽屉与历史页通知记录二级 Tab、dedupe_key/自动短窗折叠去重、可配置免打扰时段（含紧急穿透）及 MCP askify_notify 工具",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-4-ecosystem-and-launch"
+    }
+  }
+}

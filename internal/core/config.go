@@ -886,6 +886,34 @@ func mergeMode(dst *ModeConfig, src ModeConfig, rawMode json.RawMessage) {
 		dst.PopupRouting.ActiveDeviceName = strings.TrimSpace(src.PopupRouting.ActiveDeviceName)
 		dst.PopupRouting.UpdatedAt = strings.TrimSpace(src.PopupRouting.UpdatedAt)
 	}
+	if rawQuiet, ok := fields["quiet_hours"]; ok {
+		mergeQuietHours(&dst.QuietHours, src.QuietHours, rawQuiet)
+	}
+}
+
+func mergeQuietHours(dst *QuietHoursConfig, src QuietHoursConfig, raw json.RawMessage) {
+	var qFields map[string]json.RawMessage
+	if json.Unmarshal(raw, &qFields) != nil {
+		return
+	}
+	if _, ok := qFields["enabled"]; ok {
+		dst.Enabled = src.Enabled
+	}
+	if _, ok := qFields["start"]; ok && strings.TrimSpace(src.Start) != "" {
+		dst.Start = strings.TrimSpace(src.Start)
+	}
+	if _, ok := qFields["end"]; ok && strings.TrimSpace(src.End) != "" {
+		dst.End = strings.TrimSpace(src.End)
+	}
+	if _, ok := qFields["timezone"]; ok {
+		dst.Timezone = strings.TrimSpace(src.Timezone)
+	}
+	if _, ok := qFields["allow_urgent"]; ok {
+		dst.AllowUrgent = src.AllowUrgent
+	}
+	if _, ok := qFields["summary_on_end"]; ok {
+		dst.SummaryOnEnd = src.SummaryOnEnd
+	}
 }
 
 func applyEnvOverrides(cfg *Config, getenv func(string) string) {
@@ -998,6 +1026,7 @@ func normalizeConfig(cfg *Config) {
 	if !cfg.Mode.PopupRouting.Mode.IsValid() {
 		cfg.Mode.PopupRouting.Mode = PopupRoutingFollowActive
 	}
+	cfg.Mode.QuietHours = NormalizeQuietHoursConfig(cfg.Mode.QuietHours)
 }
 
 // SaveConfig 将配置以 0600 权限原子写入磁盘，避免 Token 或 S3 Secret 泄露或半写损坏。

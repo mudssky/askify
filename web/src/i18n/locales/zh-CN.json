@@ -34,6 +34,8 @@
     "collapse": "收起",
     "optional": "可选",
     "unknown": "未知",
+    "loadFailed": "加载失败",
+    "saveFailed": "保存失败",
     "items_one": "{{count}} 项",
     "items_other": "{{count}} 项"
   },
@@ -302,6 +304,10 @@
     "sec-sounds": {
       "label": "提示音效",
       "keywords": "音效 声音 提示音 铃声 静音 音量 上传 自定义音效"
+    },
+    "sec-quiet-hours": {
+      "label": "免打扰时段",
+      "keywords": "免打扰 时段 静默 夜间 紧急穿透 汇总 通知 睡眠 quiet hours dnd schedule"
     },
     "sec-task-sources": {
       "label": "外部任务源",
@@ -1522,6 +1528,23 @@
       "uploading": "上传中…",
       "uploadBtn": "上传音频"
     },
+    "quietHours": {
+      "title": "免打扰时段",
+      "desc": "在免打扰时段内，普通通知与待审条目仍会照常入库并出现在通知中心，但不会弹窗、响铃或主动外推打扰你。",
+      "activeNow": "当前免打扰生效中",
+      "enabledLabel": "已开启",
+      "disabledLabel": "未开启",
+      "startLabel": "开始时间",
+      "endLabel": "结束时间",
+      "timezoneLabel": "时区",
+      "timezoneServerDefault": "跟随服务端时区（默认）",
+      "allowUrgentTitle": "允许紧急提醒穿透免打扰",
+      "allowUrgentDesc": "error 级别通知，以及 urgent / 转人工待审 Ask 仍照常弹窗与提醒",
+      "summaryOnEndTitle": "时段结束时汇总未读通知",
+      "summaryOnEndDesc": "免打扰结束时，将期间被静默且仍未读的普通通知合并为一条轻量汇总推送到外部渠道（不含敏感正文）",
+      "sameTimeError": "免打扰开始与结束时间不能相同",
+      "savedToast": "免打扰时段配置已同步保存"
+    },
     "routing": {
       "title": "回复模式",
       "modes": {
@@ -2282,5 +2305,49 @@
     "summaryBar": "已标注 {{count}} 处图片区域",
     "noComment": "（未填备注）",
     "viewBtnCount": "查看批注 ({{count}})"
+  },
+  "noticeCenter": {
+    "title": "通知中心",
+    "bellTitle": "通知中心（暂无未读）",
+    "bellTitleUnread": "通知中心（{{count}} 条未读）",
+    "bellTitleQuiet": "通知中心（当前处于免打扰时段）",
+    "bellTitleUnreadQuiet": "通知中心（{{count}} 条未读 · 当前免打扰生效中）",
+    "filterAll": "全部",
+    "filterUnread": "未读",
+    "filterRead": "已读",
+    "markAllRead": "全部标为已读",
+    "markAllReadShort": "全部已读",
+    "markRead": "标为已读",
+    "markUnread": "标为未读",
+    "delete": "删除通知",
+    "clearRead": "清空已读",
+    "openLink": "打开外链",
+    "viewAllHistory": "查看全部通知记录",
+    "quietHoursBadge": "免打扰中",
+    "quietHoursActiveHint": "当前处于免打扰时段，普通通知仅静默入库（点击前往设置）",
+    "quietHoursAction": "免打扰时段设置",
+    "emptyAll": "暂时还没有通知记录",
+    "emptyUnread": "太棒了，所有通知都已读完",
+    "emptyHistory": "没有找到匹配的通知记录",
+    "emptyHistoryHint": "可通过 askify notify、MCP askify_notify 或 Webhook 推送非阻塞进度与告警通知。",
+    "foldedCountTooltip": "已自动折叠合并 {{count}} 次重复通知",
+    "deferredBadge": "免打扰推迟",
+    "deferredTooltip": "到达时处于免打扰时段，已静默入库",
+    "searchPlaceholder": "搜索通知标题、正文、项目、来源或去重键…",
+    "levelFilter": "按通知级别筛选",
+    "levelAll": "全部级别",
+    "levelInfo": "信息 (info)",
+    "levelSuccess": "成功 (success)",
+    "levelWarn": "警告 (warn)",
+    "levelError": "错误 (error)",
+    "historyTabReviews": "审阅历史",
+    "historyTabNotices": "通知记录",
+    "markedAllReadToast": "已将 {{count}} 条通知标为已读",
+    "clearedReadToast": "已清理 {{count}} 条已读通知",
+    "nothingToClear": "当前没有可清理的已读通知",
+    "timeJustNow": "刚刚",
+    "timeMinutesAgo": "{{count}} 分钟前",
+    "timeHoursAgo": "{{count}} 小时前",
+    "timeDaysAgo": "{{count}} 天前"
   }
 }

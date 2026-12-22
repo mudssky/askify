@@ -632,6 +632,39 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		return map[string]any{"doc": doc}, false
 
+	case "askify_notify":
+		var args struct {
+			Title     string `json:"title"`
+			Body      string `json:"body"`
+			Level     string `json:"level"`
+			Project   string `json:"project"`
+			Host      string `json:"host"`
+			Source    string `json:"source"`
+			URL       string `json:"url"`
+			DedupeKey string `json:"dedupe_key"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		src := strings.TrimSpace(args.Source)
+		if src == "" {
+			src = "mcp"
+		}
+		notice, err := s.store.CreateNotice(core.CreateNoticeRequest{
+			Title:     args.Title,
+			Body:      args.Body,
+			Level:     core.NoticeLevel(args.Level),
+			Project:   args.Project,
+			Host:      args.Host,
+			Source:    src,
+			URL:       args.URL,
+			DedupeKey: args.DedupeKey,
+		})
+		if err != nil {
+			return map[string]string{"error": err.Error()}, true
+		}
+		return notice, false
+
 	default:
 		return map[string]string{"error": fmt.Sprintf("unknown tool %q", name)}, true
 	}
@@ -670,8 +703,58 @@ func inferKindFromCandidates(cands []core.Candidate) core.ItemKind {
 	return core.KindVisual
 }
 
+type mcpToolSchemaProp struct {
+	Type        string   `json:"type"`
+	Description string   `json:"description,omitempty"`
+	Enum        []string `json:"enum,omitempty"`
+}
+
+type mcpToolInputSchema struct {
+	Type       string                       `json:"type"`
+	Required   []string                     `json:"required,omitempty"`
+	Properties map[string]mcpToolSchemaProp `json:"properties"`
+}
+
+func buildNotifyMCPToolDef() map[string]any {
+	const (
+		propTypeString = "string"
+		schemaObjType  = "object"
+		fieldTitle     = "title"
+		fieldProject   = "project"
+	)
+	var schema map[string]any
+	raw, err := json.Marshal(struct {
+		Name        string             `json:"name"`
+		Description string             `json:"description"`
+		InputSchema mcpToolInputSchema `json:"inputSchema"`
+	}{
+		Name:        "askify_notify",
+		Description: "向 askify 通知中心发送一条单向非阻塞提醒（不进入审阅 pending 队列，不阻塞等待回复；支持按 dedupe_key 折叠去重与免打扰时段静默）。",
+		InputSchema: mcpToolInputSchema{
+			Type:     schemaObjType,
+			Required: []string{fieldTitle},
+			Properties: map[string]mcpToolSchemaProp{
+				fieldTitle:   {Type: propTypeString, Description: "通知标题（必填）"},
+				"body":       {Type: propTypeString, Description: "可选正文说明"},
+				"level":      {Type: propTypeString, Enum: []string{"info", "success", "warn", "error"}, Description: "级别（默认 info；error 在免打扰开启紧急穿透时照常提醒）"},
+				fieldProject: {Type: propTypeString, Description: "所属项目名"},
+				"url":        {Type: propTypeString, Description: "可选外部跳转链接（仅允许 http/https）"},
+				"dedupe_key": {Type: propTypeString, Description: "可选折叠去重键（同 key 多次触发会合并计数并在 60s 内防刷屏）"},
+				"source":     {Type: propTypeString, Description: "可选来源标识（默认 mcp）"},
+				"host":       {Type: propTypeString, Description: "可选来源主机名"},
+			},
+		},
+	})
+	if err != nil {
+		return map[string]any{}
+	}
+	_ = json.Unmarshal(raw, &schema)
+	return schema
+}
+
 func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
+		buildNotifyMCPToolDef(),
 		{
 			"name":        "askify_ask",
 			"description": "向 askify 推送统一提问与验收卡（支持单题快选、1–4 题结构化连问、逐题 Note、异构富媒体预览、回到对话聊聊与异步超时自动放行）。",

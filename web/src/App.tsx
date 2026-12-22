@@ -23,6 +23,8 @@ import {
 import { CommandPaletteModal } from './components/CommandPaletteModal'
 import { DecisionBar } from './components/DecisionBar'
 import { ImageAnnotatorModal } from './components/ImageAnnotatorModal'
+import { NoticeCenterDrawer } from './components/NoticeCenterDrawer'
+import { NoticeHistoryPanel } from './components/NoticeHistoryPanel'
 import { SearchableSelect } from './components/SearchableSelect'
 import { getAppLocale, i18n, t as i18nT, setAppLocale } from './i18n'
 import {
@@ -35,13 +37,17 @@ import {
 import {
   checkDesktopUpdate,
   type DesktopMainWindowAction,
+  deleteNotice,
   fetchDesktopStatus,
   fetchHealth,
   fetchItems,
   fetchMode,
+  fetchNoticeList,
   fetchUserPreferences,
   fetchWorkspaceSyncProgress,
   fetchWorkspaces,
+  markAllNoticesRead,
+  markNoticeRead,
   notifyDesktopMainReady,
   openDesktopExternalURL,
   openDesktopItemPopup,
@@ -81,6 +87,13 @@ import {
   stepNavHistory,
   type WorkspaceSubTab,
 } from './lib/navigation'
+import {
+  isQuietHoursActiveAt,
+  markAllNoticesReadInList,
+  removeNoticeInList,
+  updateNoticeReadInList,
+  upsertNoticeInList,
+} from './lib/notices'
 import {
   applyRemotePreferences,
   areSyncedPreferencesEqual,
@@ -326,6 +339,13 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   const [incomingToastHovered, setIncomingToastHovered] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const [shortcutModalOpen, setShortcutModalOpen] = useState(false)
+  const [historySubTab, setHistorySubTab] = useState<'items' | 'notices'>('items')
+  const [noticeDrawerOpen, setNoticeDrawerOpen] = useState(false)
+  const [recentNotices, setRecentNotices] = useState<import('./lib/types').Notice[]>([])
+  const [noticeUnreadCount, setNoticeUnreadCount] = useState(0)
+  const [noticesLoading, setNoticesLoading] = useState(false)
+  const [noticeSyncTick, setNoticeSyncTick] = useState(0)
+  const [quietClockTick, setQuietClockTick] = useState(0)
   const [celebrationKind, setCelebrationKind] = useState<CelebrationKind>(() =>
     pickRandomCelebration(),
   )
@@ -867,6 +887,62 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
   }, [])
 
+  const refreshRecentNotices = useCallback(async () => {
+    setNoticesLoading(true)
+    try {
+      const res = await fetchNoticeList({ limit: 40 })
+      setRecentNotices(res.notices)
+      setNoticeUnreadCount(res.unread_count)
+    } catch {
+      // ignore transient network errors
+    } finally {
+      setNoticesLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const id = window.setInterval(() => setQuietClockTick((v) => v + 1), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const quietHoursActive = useMemo(() => {
+    void quietClockTick
+    return isQuietHoursActiveAt(mode.quiet_hours)
+  }, [mode.quiet_hours, quietClockTick])
+
+  const handleDrawerMarkRead = useCallback(async (id: string, read: boolean) => {
+    try {
+      const res = await markNoticeRead(id, read)
+      setRecentNotices((prev) => updateNoticeReadInList(prev, id, Boolean(res.notice.read)))
+      setNoticeUnreadCount(res.unread_count)
+      setNoticeSyncTick((v) => v + 1)
+    } catch (err) {
+      emitToast(err instanceof Error ? err.message : i18nT('common.saveFailed'), 'negative')
+    }
+  }, [])
+
+  const handleDrawerMarkAllRead = useCallback(async () => {
+    try {
+      const res = await markAllNoticesRead()
+      setRecentNotices((prev) => markAllNoticesReadInList(prev))
+      setNoticeUnreadCount(res.unread_count)
+      setNoticeSyncTick((v) => v + 1)
+    } catch (err) {
+      emitToast(err instanceof Error ? err.message : i18nT('common.saveFailed'), 'negative')
+    }
+  }, [])
+
+  const handleDrawerDeleteNotice = useCallback(async (id: string) => {
+    try {
+      const res = await deleteNotice(id)
+      setRecentNotices((prev) => removeNoticeInList(prev, id))
+      setNoticeUnreadCount(res.unread_count)
+      setNoticeSyncTick((v) => v + 1)
+    } catch (err) {
+      emitToast(err instanceof Error ? err.message : i18nT('common.saveFailed'), 'negative')
+    }
+  }, [])
+
   // 全量同步服务端状态（用于首次加载、SSE 断线重连补齐、窗口回到前台静默对账）
   const syncAll = useCallback(
     async (isInitial: boolean) => {
@@ -940,6 +1016,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
         setHealth(h)
         setMode(m)
+        if (typeof h.unread_notice_count === 'number') {
+          setNoticeUnreadCount(h.unread_notice_count)
+        }
+        void refreshRecentNotices()
         const sorted = sortItemsByQueue(list, m.queue)
         setItems(sorted)
 
@@ -1145,20 +1225,59 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           setSyncProgressItems((prev) => upsertSyncProgressEvent(prev, ev.sync_progress!))
           return
         }
-        if (ev.type === 'notice.created' && ev.notice) {
+        if ((ev.type === 'notice.created' || ev.type === 'notice.updated') && ev.notice) {
           const n = ev.notice
-          const prefix = n.project ? `[${n.project}] ` : ''
-          const detail = n.body ? ` · ${n.body}` : ''
-          const tone =
-            n.level === 'error' ? 'negative' : n.level === 'success' ? 'positive' : 'info'
-          emitToast(`${prefix}${n.title}${detail}`, tone)
-          if (claimSoundEvent(`notice:${n.id}`)) {
-            playSoundCue(
-              n.level === 'error' ? 'incoming_urgent' : 'incoming',
-              soundSettingsRef.current,
-              modeRef.current.sounds,
-            )
+          setRecentNotices((prev) => upsertNoticeInList(prev, n, 40))
+          if (typeof ev.notice_unread_count === 'number') {
+            setNoticeUnreadCount(ev.notice_unread_count)
+          } else {
+            setNoticeUnreadCount((prev) => prev + (ev.type === 'notice.created' ? 1 : 0))
           }
+          setNoticeSyncTick((v) => v + 1)
+          if (!ev.suppress_alert) {
+            const prefix = n.project ? `[${n.project}] ` : ''
+            const countBadge =
+              n.occurrence_count && n.occurrence_count > 1 ? ` (×${n.occurrence_count})` : ''
+            const detail = n.body ? ` · ${n.body}` : ''
+            const tone =
+              n.level === 'error' ? 'negative' : n.level === 'success' ? 'positive' : 'info'
+            emitToast(`${prefix}${n.title}${countBadge}${detail}`, tone)
+            if (claimSoundEvent(`notice:${n.id}:${n.occurrence_count ?? 1}`)) {
+              playSoundCue(
+                n.level === 'error' ? 'incoming_urgent' : 'incoming',
+                soundSettingsRef.current,
+                modeRef.current.sounds,
+              )
+            }
+          }
+          return
+        }
+        if (ev.type === 'notice.read') {
+          if (ev.notice) {
+            setRecentNotices((prev) =>
+              updateNoticeReadInList(prev, ev.notice!.id, Boolean(ev.notice!.read)),
+            )
+          } else if (ev.notice_id) {
+            setRecentNotices((prev) => updateNoticeReadInList(prev, ev.notice_id!, true))
+          } else {
+            setRecentNotices((prev) => markAllNoticesReadInList(prev))
+          }
+          if (typeof ev.notice_unread_count === 'number') {
+            setNoticeUnreadCount(ev.notice_unread_count)
+          }
+          setNoticeSyncTick((v) => v + 1)
+          return
+        }
+        if (ev.type === 'notice.deleted') {
+          if (ev.notice_id) {
+            setRecentNotices((prev) => removeNoticeInList(prev, ev.notice_id!))
+          } else {
+            void refreshRecentNotices()
+          }
+          if (typeof ev.notice_unread_count === 'number') {
+            setNoticeUnreadCount(ev.notice_unread_count)
+          }
+          setNoticeSyncTick((v) => v + 1)
           return
         }
         if (ev.type === 'mode.changed' && ev.mode) {
@@ -1191,7 +1310,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           if (ev.type === 'item.created' && incoming.status === 'pending') {
             const cue =
               incoming.escalated || incoming.priority === 'urgent' ? 'incoming_urgent' : 'incoming'
-            if (claimSoundEvent(`item:${incoming.id}`)) {
+            if (!ev.suppress_alert && claimSoundEvent(`item:${incoming.id}`)) {
               playSoundCue(cue, soundSettingsRef.current, modeRef.current.sounds)
             }
             const cur = itemsRef.current.find((it) => it.id === selectedIdRef.current)
@@ -2254,6 +2373,16 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           onChangeRoutingMode={(mKey) => void handleQuickRoutingMode(mKey)}
           soundEnabled={soundSettings.enabled}
           onToggleSound={handleToggleSound}
+          noticeUnreadCount={noticeUnreadCount}
+          noticeDrawerOpen={noticeDrawerOpen}
+          quietHoursActive={quietHoursActive}
+          onToggleNoticeDrawer={() => {
+            setNoticeDrawerOpen((prev) => {
+              const next = !prev
+              if (next) void refreshRecentNotices()
+              return next
+            })
+          }}
           onOpenShortcuts={() => setShortcutModalOpen(true)}
           sseConnected={sseConnected}
           onReleaseMemory={handleReleaseMemory}
@@ -2545,202 +2674,273 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
             {activeTab === 'history' && (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {/* 历史页二级 Tab：审阅历史 | 通知记录 */}
                 <div
-                  className="flex flex-wrap items-center gap-2 border-b px-4 py-3"
-                  style={{ borderColor: 'var(--askify-border)' }}
+                  className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                  }}
                 >
-                  <div className="relative min-w-[220px] flex-1">
-                    <Search
-                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                      style={{ color: 'var(--askify-muted)' }}
-                    />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={t('app.historySearchPlaceholder')}
-                      className="h-8 w-full rounded-md border pl-8 pr-3 text-xs outline-none"
-                      style={{
-                        borderColor: 'var(--askify-control)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-text)',
-                      }}
-                    />
-                  </div>
-                  {knownHosts.length > 0 && (
-                    <SearchableSelect
-                      ariaLabel={t('app.filterHostAria')}
-                      value={hostFilter}
-                      onChange={setHostFilter}
-                      placeholder={t('app.allHosts')}
-                      searchPlaceholder={t('app.searchHostPlaceholder')}
-                      emptyText={t('app.noMatchingHost')}
-                      options={[
-                        {
-                          value: '',
-                          label: t('app.allHosts'),
-                          badge: t('app.globalBadge'),
-                          pinned: true,
-                          keywords: ['all', t('common.all')],
-                        },
-                        ...knownHosts.map((h) => ({
-                          value: h,
-                          label: h,
-                        })),
-                      ]}
-                      triggerClassName="h-8 min-w-[140px] max-w-[220px]"
-                      popoverClassName="w-[240px]"
-                      align="right"
-                    />
-                  )}
-                </div>
-
-                <div ref={historyScrollRef} className="flex-1 overflow-y-auto">
-                  {visibleHistoryItems.map((it) => (
+                  <div
+                    className="inline-flex rounded-lg p-0.5 text-xs"
+                    style={{ background: 'var(--askify-raised)' }}
+                  >
                     <button
-                      key={it.id}
                       type="button"
-                      onClick={() => {
-                        navigateToRoute({ tab: 'workbench', itemId: it.id })
-                      }}
-                      className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
-                      style={{
-                        borderColor: 'var(--askify-rule)',
-                        background:
-                          it.id === selectedId ? 'var(--askify-accent-soft)' : 'transparent',
-                      }}
+                      onClick={() => setHistorySubTab('items')}
+                      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors"
+                      style={
+                        historySubTab === 'items'
+                          ? { background: 'var(--askify-surface)', color: 'var(--askify-text)' }
+                          : { color: 'var(--askify-muted)' }
+                      }
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
-                          <span
-                            className="font-mono-tabular"
-                            style={{ color: 'var(--askify-muted)' }}
-                          >
-                            {it.id}
-                          </span>
-                          {(() => {
-                            const meta = itemStatusMeta(it.status)
-                            return (
-                              <span
-                                className="rounded-full px-2 py-0.5 font-medium"
-                                style={{ background: meta.bg, color: meta.fg }}
-                              >
-                                {meta.label}
-                              </span>
-                            )
-                          })()}
-                          {renderPriorityBadge(it)}
-                          {it.project && (
-                            <span
-                              className="font-mono-tabular"
-                              style={{ color: 'var(--askify-accent)' }}
-                            >
-                              {it.project}
-                            </span>
-                          )}
-                          {it.host && (
-                            <span
-                              className="font-mono-tabular"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              @{it.host}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          className="mt-1 truncate text-[0.96rem] font-medium"
-                          style={{ color: 'var(--askify-text)' }}
-                        >
-                          {it.title}
-                        </div>
-                        {(() => {
-                          const summary = formatFeedbackSummary(it.feedback)
-                          return summary ? (
-                            <div
-                              className="mt-0.5 truncate text-xs"
-                              style={{ color: 'var(--askify-muted)' }}
-                            >
-                              {t('app.receiptPrefix', { comment: summary })}
-                            </div>
-                          ) : null
-                        })()}
-                      </div>
+                      <span>{t('noticeCenter.historyTabReviews')}</span>
                       <span
-                        className="font-mono-tabular shrink-0 text-[0.79rem]"
+                        className="font-mono-tabular text-[11px]"
                         style={{ color: 'var(--askify-muted)' }}
+                        title={formatCompactCount(filteredHistoryItems.length).full}
                       >
-                        {it.created_at.replace('T', ' ').slice(0, 16)}
+                        {formatCompactCount(filteredHistoryItems.length).display}
                       </span>
                     </button>
-                  ))}
-                  {filteredHistoryItems.length > 0 && (
-                    <div
-                      ref={historySentinelRef}
-                      className="flex items-center justify-center gap-2 py-4 text-xs"
-                      style={{ color: 'var(--askify-muted)' }}
+                    <button
+                      type="button"
+                      onClick={() => setHistorySubTab('notices')}
+                      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors"
+                      style={
+                        historySubTab === 'notices'
+                          ? { background: 'var(--askify-surface)', color: 'var(--askify-text)' }
+                          : { color: 'var(--askify-muted)' }
+                      }
                     >
-                      {visibleHistoryItems.length < filteredHistoryItems.length ? (
-                        <>
-                          <span>{t('artifactLibrary.autoLoadMoreHint')}</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setHistoryVisibleCount((prev) =>
-                                Math.min(filteredHistoryItems.length, prev + HISTORY_BATCH_SIZE),
-                              )
-                            }
-                            className="rounded-md border px-2 py-0.5 text-[0.74rem] transition-colors"
-                            style={{
-                              borderColor: 'var(--askify-border)',
-                              background: 'var(--askify-surface)',
-                              color: 'var(--askify-text)',
-                            }}
+                      <span>{t('noticeCenter.historyTabNotices')}</span>
+                      {noticeUnreadCount > 0 && (
+                        <span
+                          className="rounded-full px-1.5 py-0.2 font-mono-tabular text-[10px] font-semibold"
+                          style={{
+                            background: 'var(--askify-accent-soft)',
+                            color: 'var(--askify-accent)',
+                          }}
+                          title={formatCompactCount(noticeUnreadCount).full}
+                        >
+                          {formatCompactCount(noticeUnreadCount).display}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {historySubTab === 'notices' ? (
+                  <NoticeHistoryPanel
+                    syncTick={noticeSyncTick}
+                    onUnreadCountChange={setNoticeUnreadCount}
+                    onToast={emitToast}
+                  />
+                ) : (
+                  <>
+                    <div
+                      className="flex flex-wrap items-center gap-2 border-b px-4 py-3"
+                      style={{ borderColor: 'var(--askify-border)' }}
+                    >
+                      <div className="relative min-w-[220px] flex-1">
+                        <Search
+                          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                          style={{ color: 'var(--askify-muted)' }}
+                        />
+                        <input
+                          type="search"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder={t('app.historySearchPlaceholder')}
+                          className="h-8 w-full rounded-md border pl-8 pr-3 text-xs outline-none"
+                          style={{
+                            borderColor: 'var(--askify-control)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-text)',
+                          }}
+                        />
+                      </div>
+                      {knownHosts.length > 0 && (
+                        <SearchableSelect
+                          ariaLabel={t('app.filterHostAria')}
+                          value={hostFilter}
+                          onChange={setHostFilter}
+                          placeholder={t('app.allHosts')}
+                          searchPlaceholder={t('app.searchHostPlaceholder')}
+                          emptyText={t('app.noMatchingHost')}
+                          options={[
+                            {
+                              value: '',
+                              label: t('app.allHosts'),
+                              badge: t('app.globalBadge'),
+                              pinned: true,
+                              keywords: ['all', t('common.all')],
+                            },
+                            ...knownHosts.map((h) => ({
+                              value: h,
+                              label: h,
+                            })),
+                          ]}
+                          triggerClassName="h-8 min-w-[140px] max-w-[220px]"
+                          popoverClassName="w-[240px]"
+                          align="right"
+                        />
+                      )}
+                    </div>
+
+                    <div ref={historyScrollRef} className="flex-1 overflow-y-auto">
+                      {visibleHistoryItems.map((it) => (
+                        <button
+                          key={it.id}
+                          type="button"
+                          onClick={() => {
+                            navigateToRoute({ tab: 'workbench', itemId: it.id })
+                          }}
+                          className="flex w-full items-center justify-between gap-4 border-b px-4 py-3 text-left transition-colors hover:opacity-90"
+                          style={{
+                            borderColor: 'var(--askify-rule)',
+                            background:
+                              it.id === selectedId ? 'var(--askify-accent-soft)' : 'transparent',
+                          }}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-[0.79rem]">
+                              <span
+                                className="font-mono-tabular"
+                                style={{ color: 'var(--askify-muted)' }}
+                              >
+                                {it.id}
+                              </span>
+                              {(() => {
+                                const meta = itemStatusMeta(it.status)
+                                return (
+                                  <span
+                                    className="rounded-full px-2 py-0.5 font-medium"
+                                    style={{ background: meta.bg, color: meta.fg }}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                )
+                              })()}
+                              {renderPriorityBadge(it)}
+                              {it.project && (
+                                <span
+                                  className="font-mono-tabular"
+                                  style={{ color: 'var(--askify-accent)' }}
+                                >
+                                  {it.project}
+                                </span>
+                              )}
+                              {it.host && (
+                                <span
+                                  className="font-mono-tabular"
+                                  style={{ color: 'var(--askify-muted)' }}
+                                >
+                                  @{it.host}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className="mt-1 truncate text-[0.96rem] font-medium"
+                              style={{ color: 'var(--askify-text)' }}
+                            >
+                              {it.title}
+                            </div>
+                            {(() => {
+                              const summary = formatFeedbackSummary(it.feedback)
+                              return summary ? (
+                                <div
+                                  className="mt-0.5 truncate text-xs"
+                                  style={{ color: 'var(--askify-muted)' }}
+                                >
+                                  {t('app.receiptPrefix', { comment: summary })}
+                                </div>
+                              ) : null
+                            })()}
+                          </div>
+                          <span
+                            className="font-mono-tabular shrink-0 text-[0.79rem]"
+                            style={{ color: 'var(--askify-muted)' }}
                           >
-                            {t('artifactLibrary.loadMoreBatch')}
-                          </button>
-                        </>
-                      ) : (
-                        <span>
-                          {t('artifactLibrary.allLoadedHint', {
+                            {it.created_at.replace('T', ' ').slice(0, 16)}
+                          </span>
+                        </button>
+                      ))}
+                      {filteredHistoryItems.length > 0 && (
+                        <div
+                          ref={historySentinelRef}
+                          className="flex items-center justify-center gap-2 py-4 text-xs"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {visibleHistoryItems.length < filteredHistoryItems.length ? (
+                            <>
+                              <span>{t('artifactLibrary.autoLoadMoreHint')}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHistoryVisibleCount((prev) =>
+                                    Math.min(
+                                      filteredHistoryItems.length,
+                                      prev + HISTORY_BATCH_SIZE,
+                                    ),
+                                  )
+                                }
+                                className="rounded-md border px-2 py-0.5 text-[0.74rem] transition-colors"
+                                style={{
+                                  borderColor: 'var(--askify-border)',
+                                  background: 'var(--askify-surface)',
+                                  color: 'var(--askify-text)',
+                                }}
+                              >
+                                {t('artifactLibrary.loadMoreBatch')}
+                              </button>
+                            </>
+                          ) : (
+                            <span>
+                              {t('artifactLibrary.allLoadedHint', {
+                                total: filteredHistoryItems.length,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {filteredHistoryItems.length > 0 && (
+                      <div
+                        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs"
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-surface)',
+                          color: 'var(--askify-muted)',
+                        }}
+                      >
+                        <span className="font-mono-tabular text-[0.74rem]">
+                          {t('artifactLibrary.loadedSummary', {
+                            loaded: visibleHistoryItems.length,
                             total: filteredHistoryItems.length,
                           })}
                         </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {filteredHistoryItems.length > 0 && (
-                  <div
-                    className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs"
-                    style={{
-                      borderColor: 'var(--askify-border)',
-                      background: 'var(--askify-surface)',
-                      color: 'var(--askify-muted)',
-                    }}
-                  >
-                    <span className="font-mono-tabular text-[0.74rem]">
-                      {t('artifactLibrary.loadedSummary', {
-                        loaded: visibleHistoryItems.length,
-                        total: filteredHistoryItems.length,
-                      })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        historyScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-                      }
-                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
-                      style={{
-                        borderColor: 'var(--askify-border)',
-                        background: 'var(--askify-surface)',
-                        color: 'var(--askify-muted)',
-                      }}
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" />
-                      <span>{t('artifactLibrary.backToTop')}</span>
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            historyScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                          }
+                          className="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: 'var(--askify-surface)',
+                            color: 'var(--askify-muted)',
+                          }}
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                          <span>{t('artifactLibrary.backToTop')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -2977,6 +3177,30 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           />
         </Suspense>
       )}
+
+      <NoticeCenterDrawer
+        open={noticeDrawerOpen}
+        notices={recentNotices}
+        unreadCount={noticeUnreadCount}
+        loading={noticesLoading}
+        quietHoursActive={quietHoursActive}
+        onClose={() => setNoticeDrawerOpen(false)}
+        onMarkRead={(id, read) => void handleDrawerMarkRead(id, read)}
+        onMarkAllRead={() => void handleDrawerMarkAllRead()}
+        onDelete={(id) => void handleDrawerDeleteNotice(id)}
+        onOpenHistory={() => {
+          setHistorySubTab('notices')
+          navigateToRoute({ tab: 'history' })
+        }}
+        onOpenQuietHoursSettings={() => {
+          navigateToRoute({ tab: 'settings' })
+          window.setTimeout(() => {
+            document
+              .getElementById('sec-quiet-hours')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }, 120)
+        }}
+      />
 
       <CommandPaletteModal
         open={commandPaletteOpen}
