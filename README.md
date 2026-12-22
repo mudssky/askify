@@ -79,17 +79,21 @@ When you run multiple AI agents in parallel across windows or machines, the real
 
 ## 5-Minute Quick Start
 
-### Option A: Run from Source (Single Binary, Zero CGO)
+### Option A: Install CLI via npm or Build from Source (Zero CGO)
 
 ```bash
-# Build single binary with embedded React frontend (pure Go, zero CGO)
+# Install prebuilt native binary via npm (downloads only your OS/arch ~8 MB package)
+npm i -g @mudssky/askify
+# China mirror: npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
+
+# Or build single binary from source (pure Go, zero CGO)
 make build
 
 # Start local control plane (default 127.0.0.1:4173, no auth required on loopback)
-./askify serve
+askify serve
 
 # Listen on LAN / Tailscale (auto-generates access token)
-./askify serve --listen 0.0.0.0:4173
+askify serve --listen 0.0.0.0:4173
 ```
 
 Open `http://127.0.0.1:4173` in your browser (add `?embed=1` for frameless sidebar embedding or `?lang=en|zh-CN` to force UI language).

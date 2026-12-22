@@ -49,6 +49,9 @@ jobs:
         run: pnpm test
       - name: Production build
         run: pnpm build
+      - name: Test npm CLI wrapper
+        working-directory: .
+        run: node --test npm/askify/test/resolve.test.js
 
   go-test:
     name: Go (Mod + Race Tests + Build)

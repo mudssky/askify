@@ -1,0 +1,44 @@
+{
+  "name": "@mudssky/askify",
+  "version": "0.3.0-dev",
+  "description": "Standalone human-in-the-loop review desk and centralized Ask hub for multi-agent AI workflows (CLI + embedded server)",
+  "license": "MIT",
+  "bin": {
+    "askify": "bin/askify.js"
+  },
+  "files": [
+    "bin/askify.js",
+    "lib/resolve.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "askify",
+    "ai",
+    "agent",
+    "mcp",
+    "claude-code",
+    "codex",
+    "review",
+    "hitl"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mudssky/askify.git"
+  },
+  "homepage": "https://github.com/mudssky/askify#readme",
+  "bugs": {
+    "url": "https://github.com/mudssky/askify/issues"
+  },
+  "optionalDependencies": {
+    "@mudssky/askify-linux-x64": "0.3.0-dev",
+    "@mudssky/askify-linux-arm64": "0.3.0-dev",
+    "@mudssky/askify-darwin-arm64": "0.3.0-dev",
+    "@mudssky/askify-darwin-x64": "0.3.0-dev",
+    "@mudssky/askify-win32-x64": "0.3.0-dev",
+    "@mudssky/askify-win32-arm64": "0.3.0-dev"
+  }
+}

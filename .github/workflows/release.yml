@@ -317,3 +317,75 @@ jobs:
             VERSION=${{ needs.build-web.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  publish-npm:
+    name: Stage & Publish npm Packages (@mudssky/askify)
+    needs: [build-web, build-cli]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Run npm wrapper unit tests
+        run: node --test npm/askify/test/resolve.test.js
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-cli-*
+          merge-multiple: true
+          path: dist-cli-archives
+
+      - name: Unpack 6 cross-compiled binaries and stage npm packages
+        env:
+          VERSION: ${{ needs.build-web.outputs.version }}
+          NPM_SCOPE: ${{ vars.ASKIFY_NPM_SCOPE || '@mudssky' }}
+        run: |
+          mkdir -p dist-cli-bins
+          for f in dist-cli-archives/*.tar.gz; do
+            base="$(basename "$f" .tar.gz)"
+            # askify_<version>_<os>_<arch>
+            suffix="${base#askify_${VERSION}_}"
+            tmp="$(mktemp -d)"
+            tar -xzf "$f" -C "$tmp"
+            cp "$tmp/askify" "dist-cli-bins/askify_${suffix}"
+            chmod +x "dist-cli-bins/askify_${suffix}"
+            rm -rf "$tmp"
+          done
+          for f in dist-cli-archives/*.zip; do
+            base="$(basename "$f" .zip)"
+            suffix="${base#askify_${VERSION}_}"
+            tmp="$(mktemp -d)"
+            unzip -q "$f" -d "$tmp"
+            cp "$tmp/askify.exe" "dist-cli-bins/askify_${suffix}.exe"
+            rm -rf "$tmp"
+          done
+          node npm/scripts/stage-packages.mjs \
+            --version "${VERSION}" \
+            --scope "${NPM_SCOPE}" \
+            --binaries-dir dist-cli-bins \
+            --out-dir dist-npm
+          npm pack --dry-run ./dist-npm/askify
+
+      - name: Publish platform packages and main wrapper to npm
+        if: ${{ (github.event_name == 'push' || inputs.publish_release == true) && secrets.NPM_TOKEN != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.build-web.outputs.version }}
+        run: |
+          dist_tag="latest"
+          case "${VERSION}" in
+            *-*) dist_tag="next" ;;
+          esac
+          for dir in dist-npm/platforms/*; do
+            echo "==> Publishing ${dir} (tag=${dist_tag})..."
+            npm publish "${dir}" --access public --tag "${dist_tag}"
+          done
+          echo "==> Publishing dist-npm/askify (tag=${dist_tag})..."
+          npm publish dist-npm/askify --access public --tag "${dist_tag}"

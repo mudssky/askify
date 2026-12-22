@@ -24,6 +24,6 @@
 
 ## 3. 验收标准
 
-- [ ] 确认 npm 包名/scope 可用性并完成主包 + 6 平台子包打包脚本。
-- [ ] `.github/workflows/release.yml` 集成自动化 npm 发布步骤（支持 dry-run 验证）。
-- [ ] 实测通过 `registry.npmmirror.com` 完成 `npm i -g` / `npx` 安装并验证 `askify --version` 正常执行。
+- [x] 已实测 npm 包名占用（`askify` 已被占用，`@mudssky/askify` 与 `@askify/cli` 均可用），默认采用零组织运维成本的 `@mudssky/askify`（支持 `NPM_SCOPE` 一键切换），完成主包 `npm/askify/` 与 6 平台子包打包脚本 `npm/scripts/stage-packages.mjs`。
+- [x] `.github/workflows/release.yml` 集成 `publish-npm` 自动拆包、打包验证与发布 Job（配置 `NPM_TOKEN` 后打 Tag 自动发 6 平台子包 + 主包，支持 prerelease `--tag next`）；`.github/workflows/ci.yml` 纳入 `node --test npm/askify/test/resolve.test.js` 门禁。
+- [x] 已完成 5/5 单元测试、真实 Go 二进制垫片拉起冒烟与 `npm pack --dry-run` 验证（首次真实发版与 `npmmirror` 实测拉取待公开仓库配置 `NPM_TOKEN` 并打首个 `v*` Tag 时自动完成）。

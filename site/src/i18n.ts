@@ -270,15 +270,14 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
         },
         {
           id: 'cli',
-          label: '开发者 CLI（单文件 / 源码）',
-          heading: '8 MB 纯 Go 单文件，接入任意终端编程 Agent',
-          desc: '支持 Linux / macOS / Windows（amd64 & arm64），两行提示词接入 Claude Code / Codex / OpenCode；后续将同步支持 npm + 国内 npmmirror 满速安装。',
-          code: `# 下载 Release 或从源码一键构建
-make build
+          label: '开发者 CLI（npm / 国内镜像）',
+          heading: '8 MB 纯 Go 单文件，支持全球 npm 与国内 npmmirror 满速安装',
+          desc: '支持 Linux / macOS / Windows（amd64 & arm64），npm 按系统自动拉取当前平台 1 个原生二进制包；也支持从源码 make build 一键编译。',
+          code: `# 通过 npm 安装（国内可加 npmmirror 镜像满速下载）
+npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
 
-# 启动本机控制面并推送 4 条离线交互样例
-./askify serve &
-./scripts/demo.sh`,
+# 或免安装直接试跑
+npx @mudssky/askify --version`,
         },
         {
           id: 'docker',
@@ -482,15 +481,14 @@ docker compose up -d
         },
         {
           id: 'cli',
-          label: 'Developer CLI (Single Binary)',
-          heading: '8 MB pure-Go binary for every terminal coding agent',
-          desc: 'Cross-platform builds for Linux, macOS, and Windows (amd64 & arm64). Connect Claude Code, Codex, or OpenCode with a 2-line prompt snippet.',
-          code: `# Download a Release binary or build from source
-make build
+          label: 'Developer CLI (npm / Binary)',
+          heading: '8 MB pure-Go binary via npm or standalone Releases',
+          desc: 'Cross-platform builds for Linux, macOS, and Windows (amd64 & arm64) using optionalDependencies so npm downloads only your OS/arch binary.',
+          code: `# Install globally via npm (or add --registry=https://registry.npmmirror.com in China)
+npm i -g @mudssky/askify
 
-# Start local control plane and push 4 offline demo items
-./askify serve &
-./scripts/demo.sh`,
+# Or verify immediately with npx
+npx @mudssky/askify --version`,
         },
         {
           id: 'docker',

@@ -77,17 +77,20 @@
 
 ## 5 分钟快速开始
 
-### 方式一：源码构建单二进制（纯 Go 零 CGO）
+### 方式一：通过 npm（国内可走 npmmirror）或源码构建单二进制
 
 ```bash
-# 构建单二进制（内嵌 React 前端，纯 Go 零 CGO）
+# 通过 npm 安装预编译原生单文件（按系统自动只拉当前平台 ~8 MB 子包）
+npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
+
+# 或从源码构建单二进制（内嵌 React 前端，纯 Go 零 CGO）
 make build
 
 # 启动中心服务端（默认监听 127.0.0.1:4173，本机免鉴权）
-./askify serve
+askify serve
 
 # 若需跨局域网 / Tailscale 访问，监听 0.0.0.0 并自动生成访问 Token
-./askify serve --listen 0.0.0.0:4173
+askify serve --listen 0.0.0.0:4173
 ```
 
 浏览器打开 `http://127.0.0.1:4173` 即可进入工作台（支持 `?embed=1` 无外框嵌入与 `?lang=zh-CN|en` 语言指定）。

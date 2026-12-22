@@ -12,8 +12,8 @@
 - **面向开发者（桌面端按需安装 `askify` CLI）**：
   - 不把整份 CLI 二进制硬塞进桌面安装包（避免体积翻倍），改为在桌面端设置页 / macOS 菜单栏提供「安装 `askify` 命令到 PATH」入口（按当前版本自动从 Release 或 npmmirror 拉取校验并安装到用户 PATH，类似 VS Code 的 `Install 'code' command in PATH`）。
 
-### 2.2 MCP 工具集可视化开关与缺口补齐
-- **补齐工具缺口**：为 `/mcp` 补充 `askify_notify` 工具（目前仅有 CLI/HTTP，缺 MCP 入口）。
+### 2.2 MCP 工具集可视化开关与分组裁剪
+- **协作边界说明**：MCP `askify_notify` 工具由并行任务 `12-22-notification-center-dnd-and-mcp` 负责新增，本任务直接将其纳入 `core` 工具组，避免重复实现。
 - **分组可控（默认全开）**：
   - 将 17 个 MCP 工具按场景分为 3 组：
     1. `core`（核心 Ask / 评审 / 通知：`askify_ask`、`askify_push`、`askify_notify`、`askify_list`、`askify_collect`、`askify_reply`）
