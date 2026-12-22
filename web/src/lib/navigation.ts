@@ -1,6 +1,6 @@
 import type { DesktopStatus } from './types'
 
-export type AppTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'settings'
+export type AppTab = 'workbench' | 'history' | 'artifacts' | 'workspaces' | 'shares' | 'settings'
 export type WorkspaceSubTab = 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
 
 export interface AppRoute {
@@ -21,6 +21,7 @@ const VALID_TABS: readonly AppTab[] = [
   'history',
   'artifacts',
   'workspaces',
+  'shares',
   'settings',
 ]
 const VALID_WS_SUBS: readonly WorkspaceSubTab[] = ['tasks', 'roadmaps', 'specs', 'telemetry']

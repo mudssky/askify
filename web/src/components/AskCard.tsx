@@ -1721,6 +1721,7 @@ export function AskCard({
             <AskShareSummaryPanel
               itemId={item.id}
               itemTitle={item.title}
+              isTerminal={isTerminal}
               shareModalOpen={shareModalOpen}
               onCloseShareModal={() => setShareModalOpen(false)}
             />

@@ -46,6 +46,7 @@ type Store struct {
 	shareLinks               map[string]*ShareLink
 	shareCodeIndex           map[string]string
 	shareVotes               map[string]*ShareVote
+	shareVisits              []*ShareVisit
 	deviceAliases            map[string]*VoterDeviceAlias
 	shareInstanceSalt        string
 	mode                     ModeConfig
@@ -241,6 +242,16 @@ func (s *Store) loadInitial(_ string) error {
 	for _, a := range loadedAliases {
 		cp := a.Clone()
 		s.deviceAliases[cp.DeviceFPHash] = cp
+	}
+
+	loadedVisits, err := s.repo.LoadAllShareVisits()
+	if err != nil {
+		return err
+	}
+	for _, v := range loadedVisits {
+		if v != nil {
+			s.shareVisits = append(s.shareVisits, v.Clone())
+		}
 	}
 	return nil
 }

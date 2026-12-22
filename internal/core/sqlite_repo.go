@@ -136,6 +136,15 @@ func (r *SQLiteRepository) initSchema() error {
 			payload        TEXT NOT NULL,
 			updated_at     TEXT NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS share_visits (
+			id              TEXT PRIMARY KEY,
+			share_id        TEXT NOT NULL,
+			visitor_fp_hash TEXT NOT NULL,
+			ua_summary      TEXT NOT NULL DEFAULT '',
+			device_class    TEXT NOT NULL DEFAULT 'desktop',
+			visited_at      TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_share_visits_share_time ON share_visits(share_id, visited_at DESC);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := r.db.Exec(stmt); err != nil {
@@ -775,6 +784,9 @@ type storedShareLink struct {
 	ShortCode             string          `json:"short_code"`
 	TargetKind            ShareTargetKind `json:"target_kind"`
 	TargetID              string          `json:"target_id"`
+	Title                 string          `json:"title,omitempty"`
+	CompareArtifactIDs    []string        `json:"compare_artifact_ids,omitempty"`
+	IncludeDecision       bool            `json:"include_decision,omitempty"`
 	Mode                  ShareMode       `json:"mode"`
 	SignoffLabel          string          `json:"signoff_label,omitempty"`
 	HasPasscode           bool            `json:"has_passcode"`
@@ -799,6 +811,9 @@ func storedShareLinkFromDomain(l *ShareLink) storedShareLink {
 		ShortCode:             l.ShortCode,
 		TargetKind:            l.TargetKind,
 		TargetID:              l.TargetID,
+		Title:                 l.Title,
+		CompareArtifactIDs:    append([]string(nil), l.CompareArtifactIDs...),
+		IncludeDecision:       l.IncludeDecision,
 		Mode:                  l.Mode,
 		SignoffLabel:          l.SignoffLabel,
 		HasPasscode:           l.HasPasscode,
@@ -824,6 +839,9 @@ func (s storedShareLink) toDomain() *ShareLink {
 		ShortCode:             s.ShortCode,
 		TargetKind:            s.TargetKind,
 		TargetID:              s.TargetID,
+		Title:                 s.Title,
+		CompareArtifactIDs:    append([]string(nil), s.CompareArtifactIDs...),
+		IncludeDecision:       s.IncludeDecision,
 		Mode:                  s.Mode,
 		SignoffLabel:          s.SignoffLabel,
 		HasPasscode:           s.HasPasscode,
@@ -1070,6 +1088,61 @@ func (r *SQLiteRepository) DeleteDeviceAlias(deviceFPHash string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%w: device alias %s", ErrNotFound, target)
+	}
+	return nil
+}
+
+// LoadAllShareVisits 加载全部分享访问记录（按访问时间升序）。
+func (r *SQLiteRepository) LoadAllShareVisits() ([]*ShareVisit, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rows, err := r.db.QueryContext(
+		context.Background(),
+		`SELECT id, share_id, visitor_fp_hash, ua_summary, device_class, visited_at FROM share_visits ORDER BY visited_at ASC, id ASC`,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query share_visits: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []*ShareVisit
+	for rows.Next() {
+		var rec ShareVisit
+		var tsRaw string
+		if err := rows.Scan(&rec.ID, &rec.ShareID, &rec.VisitorFPHash, &rec.UASummary, &rec.DeviceClass, &tsRaw); err != nil {
+			return nil, fmt.Errorf("scan share_visit: %w", err)
+		}
+		if t, parseErr := time.Parse(time.RFC3339Nano, tsRaw); parseErr == nil {
+			rec.VisitedAt = t.UTC()
+		}
+		out = append(out, &rec)
+	}
+	return out, rows.Err()
+}
+
+// InsertShareVisit 追加写入单条真实访客访问记录。
+func (r *SQLiteRepository) InsertShareVisit(visit *ShareVisit) error {
+	if visit == nil || strings.TrimSpace(visit.ID) == "" {
+		return fmt.Errorf("%w: share visit is empty", ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	_, err := r.db.ExecContext(context.Background(), `
+		INSERT INTO share_visits (id, share_id, visitor_fp_hash, ua_summary, device_class, visited_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO NOTHING
+	`,
+		visit.ID,
+		visit.ShareID,
+		visit.VisitorFPHash,
+		visit.UASummary,
+		visit.DeviceClass,
+		visit.VisitedAt.UTC().Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return fmt.Errorf("insert share_visit %s: %w", visit.ID, err)
 	}
 	return nil
 }

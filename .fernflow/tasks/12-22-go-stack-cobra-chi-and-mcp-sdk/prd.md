@@ -15,9 +15,9 @@
    - 利用 `r.Group` / `r.Route` 将「公开分享域 `/s/` + `/api/share/`」「Webhook 独立令牌域 `/api/webhooks/`」「主工作台 Token 域 `/api/*` + `/mcp`」在路由树层面物理分块挂中间件，取代 `authMiddleware` 中的手工前缀白名单；
    - 保持所有 handler 使用标准库 `(w http.ResponseWriter, r *http.Request)` 签名，现有 `httptest` 单测零重写；
    - 顺手用 `golang.org/x/time/rate` 替换手写限流桶，并为 `askify share create --qr` 评估接入 `github.com/mdp/qrterminal/v3` 终端扫码。
-3. **MCP 协议层迁至官方 `github.com/modelcontextprotocol/go-sdk`**：
+3. **MCP 协议层迁至官方 `github.com/modelcontextprotocol/go-sdk` 并落地工具分组开关**：
    - 替换 `internal/server/mcp.go`（1,068 行）中的手写 JSON-RPC 分发与 `map[string]any` schema；
-   - 获得强类型工具入参校验与更干净的动态工具列表能力（无缝支撑按分组开关 MCP 工具）。
+   - 获得强类型工具入参校验与更干净的动态工具列表能力，并同步落地 **MCP 工具分组开关**（按 `core` / `artifacts` / `tasks` 分组默认全开、设置页可视化复选持久化 + `/mcp?groups=core,artifacts` 查询参数按客户端覆盖，从 `12-22-onboarding-mcp-profiles-and-local-files` 移入以免重复实现）。
 
 ## 3. 明确不做
 

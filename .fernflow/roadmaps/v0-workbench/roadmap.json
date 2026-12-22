@@ -46,43 +46,43 @@
     },
     {
       "id": "v0-4-ecosystem-and-launch",
-      "title": "v0.4 生态联动、通知扩展与开源发布（第二梯队）",
+      "title": "v0.4 核心闭环、通知中枢与开源 MVP 首发（第二梯队）",
       "target_version": "v0.4.0",
-      "acceptance": "完成 Webhook/Windows 通知扩展、Orca 面板接入、情绪正反馈评估与 macOS 真机验收，具备公开开源发布条件",
+      "acceptance": "完成通知中枢/Webhook、全形态分享与统计、安装引导与本机路径适配、Simplify 代码治理及 macOS 真机验收，正式开源首发 v0.4 MVP",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
         "12-22-desktop-window-routing-and-motion",
         "12-22-fullscreen-immersive-switching-and-hud",
         "12-22-oss-engineering-readiness",
-        "12-22-onboarding-mcp-profiles-and-local-files",
         "12-22-oss-showcase-media-and-site",
         "12-22-npm-package-and-cn-mirror-distribution",
         "12-20-webhook-and-windows-notification-hub",
-        "12-21-orca-sidebar-panel-plugin",
-        "12-21-praise-coach-emotional-feedback",
+        "12-22-notification-center-dnd-and-mcp",
+        "12-22-webhook-and-outbound-channels",
         "12-21-shareable-ask-voting-and-access-control",
         "12-22-universal-readonly-share-and-analytics",
-        "12-21-dsh-ecosystem-and-plugin-reuse",
+        "12-22-onboarding-mcp-profiles-and-local-files",
         "12-22-product-wide-motion-polish",
         "12-22-pre-launch-code-simplify-and-hygiene",
-        "12-21-macos-verification-and-oss-launch",
-        "12-22-promo-video-production",
-        "12-22-notification-center-dnd-and-mcp",
-        "12-22-webhook-and-outbound-channels"
+        "12-21-macos-verification-and-oss-launch"
       ]
     },
     {
       "id": "v0-5-frontend-arch-and-e2e",
-      "title": "v0.5 全栈架构底座升级、产物路径层级与 Playwright E2E（工程进阶）",
+      "title": "v0.5 架构底座升级、生态扩展与传播爆点（Post-MVP）",
       "target_version": "v0.5.0",
-      "acceptance": "完成前端 TanStack Router + TanStack Query + 产物目录路径层级升级、Go 侧 Cobra + chi/v5 + 官方 MCP SDK 底座对齐，以及 Playwright 核心交互 E2E 回归护栏",
+      "acceptance": "完成前端 TanStack Router/Query + 产物路径层级、Go Cobra + chi/v5 + 官方 MCP SDK（含工具集开关）、Playwright E2E，并推进夸夸师、宣传视频与 Orca/DSH 生态插件",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
         "12-22-frontend-router-query-and-artifact-paths",
         "12-22-go-stack-cobra-chi-and-mcp-sdk",
-        "12-22-playwright-e2e-regression-suite"
+        "12-22-playwright-e2e-regression-suite",
+        "12-21-praise-coach-emotional-feedback",
+        "12-22-promo-video-production",
+        "12-21-orca-sidebar-panel-plugin",
+        "12-21-dsh-ecosystem-and-plugin-reuse"
       ]
     },
     {

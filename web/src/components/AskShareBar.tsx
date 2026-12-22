@@ -9,6 +9,7 @@ import { ShareVotesDetailModal } from './ShareVotesDetailModal'
 export interface AskShareSummaryPanelProps {
   itemId: string
   itemTitle: string
+  isTerminal?: boolean
   shareModalOpen: boolean
   onCloseShareModal: () => void
 }
@@ -22,6 +23,7 @@ export interface AskShareSummaryPanelProps {
 export function AskShareSummaryPanel({
   itemId,
   itemTitle,
+  isTerminal = false,
   shareModalOpen,
   onCloseShareModal,
 }: AskShareSummaryPanelProps) {
@@ -137,6 +139,8 @@ export function AskShareSummaryPanel({
         <ShareLinkModal
           itemId={itemId}
           itemTitle={itemTitle}
+          defaultMode={isTerminal ? 'view' : 'vote'}
+          showDecisionToggle={isTerminal}
           onClose={onCloseShareModal}
           onChanged={(next) => setSummary(next)}
         />

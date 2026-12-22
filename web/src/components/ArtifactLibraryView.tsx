@@ -24,6 +24,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Share2,
   Sparkles,
   Trash2,
   Upload,
@@ -72,6 +73,7 @@ import { resolveTimeRangeBounds } from '../lib/workspace'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
 import { PaginationBar } from './PaginationBar'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
+import { ShareLinkModal } from './ShareLinkModal'
 import { TaskRefBadge } from './TaskRefBadge'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
 
@@ -211,6 +213,11 @@ export function ArtifactLibraryView({
   const [compareCache, setCompareCache] = useState<Record<string, ArtifactEntry>>({})
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareTone, setCompareTone] = useState<CanvasWellTone>(canvasTone)
+  const [shareTarget, setShareTarget] = useState<
+    | { kind: 'artifact'; id: string; title: string }
+    | { kind: 'compare'; ids: string[]; title: string }
+    | null
+  >(null)
 
   // 独立直推产物弹窗
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -2075,6 +2082,26 @@ export function ArtifactLibraryView({
 
                     <button
                       type="button"
+                      onClick={() =>
+                        setShareTarget({
+                          kind: 'artifact',
+                          id: selectedEntry.id,
+                          title: selectedEntry.title,
+                        })
+                      }
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2 font-medium transition-opacity hover:opacity-85"
+                      style={{
+                        borderColor: 'var(--askify-accent)',
+                        background: 'var(--askify-accent-soft)',
+                        color: 'var(--askify-accent)',
+                      }}
+                    >
+                      <Share2 className="h-3 w-3" />
+                      <span>{t('share.shareArtifactBtn')}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => handleCopyArtifactLink(selectedEntry, 'workbench')}
                       className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85"
                       style={{
@@ -2468,19 +2495,42 @@ export function ArtifactLibraryView({
                 <Columns2 className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
                 <span>{compareItem.title}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setCompareOpen(false)}
-                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
-                style={{
-                  borderColor: 'var(--askify-control)',
-                  background: 'var(--askify-surface)',
-                  color: 'var(--askify-text)',
-                }}
-              >
-                <X className="h-3.5 w-3.5" />
-                {t('common.close')}
-              </button>
+              <div className="flex items-center gap-2">
+                {compareIds.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShareTarget({
+                        kind: 'compare',
+                        ids: compareIds,
+                        title: compareItem.title,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--askify-accent)',
+                      background: 'var(--askify-accent-soft)',
+                      color: 'var(--askify-accent)',
+                    }}
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>{t('share.shareCompareBtn')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen(false)}
+                  className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-medium hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  {t('common.close')}
+                </button>
+              </div>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <Suspense
@@ -2794,6 +2844,17 @@ export function ArtifactLibraryView({
             </div>
           </div>
         </div>
+      )}
+      {/* 单产物 / 对比快照只读分享弹窗 */}
+      {shareTarget && (
+        <ShareLinkModal
+          targetKind={shareTarget.kind}
+          targetId={shareTarget.kind === 'artifact' ? shareTarget.id : undefined}
+          targetTitle={shareTarget.title}
+          compareArtifactIds={shareTarget.kind === 'compare' ? shareTarget.ids : undefined}
+          readonlyOnly={true}
+          onClose={() => setShareTarget(null)}
+        />
       )}
     </div>
   )

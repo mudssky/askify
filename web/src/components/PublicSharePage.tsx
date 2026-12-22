@@ -13,6 +13,12 @@ import {
   unlockPublicShare,
 } from '../lib/share'
 import type { QuestionAnswer } from '../lib/types'
+import {
+  PublicArtifactView,
+  PublicCompareView,
+  PublicDecisionRecapCard,
+  PublicTaskView,
+} from './PublicReadonlyViews'
 
 type PublicTheme = 'sepia' | 'sheet' | 'darkroom'
 
@@ -398,21 +404,36 @@ export function PublicSharePage() {
 
   const share = payload?.share
   const item = payload?.item
+  const artifact = payload?.artifact
+  const compareBundle = payload?.compare
+  const taskBundle = payload?.task
   const isSignoff = share?.mode === 'signoff'
+  const isViewOnly = share?.mode === 'view'
   const signoffBadgeText = (share?.signoff_label || '').trim() || t('share.defaultSignoffLabel')
   const isLockedDone = share?.inactive_reason === 'locked'
   const isHardInactive = Boolean(share?.inactive_reason && share.inactive_reason !== 'locked')
+  const wideStage = Boolean(artifact || compareBundle || taskBundle)
   const mySelectedKeys = useMemo(
     () => Object.values(payload?.my_vote?.answers ?? answers).flatMap((a) => a.selected ?? []),
     [answers, payload?.my_vote?.answers],
   )
+
+  const headerBadgeText = useMemo(() => {
+    if (!share) return ''
+    if (share.target_kind === 'artifact') return t('share.publicArtifactBadge')
+    if (share.target_kind === 'compare') return t('share.publicCompareBadge')
+    if (share.target_kind === 'task') return t('share.publicTaskBadge')
+    if (share.mode === 'signoff') return t('share.publicSignoffBadge', { label: signoffBadgeText })
+    if (share.mode === 'view') return t('share.publicReadonlyBadge')
+    return t('share.publicVoteBadge')
+  }, [share, signoffBadgeText, t])
 
   return (
     <div
       className="min-h-screen px-4 py-6 sm:px-6"
       style={{ background: 'var(--askify-ground)', color: 'var(--askify-text)' }}
     >
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className={`mx-auto ${wideStage ? 'max-w-5xl' : 'max-w-3xl'} space-y-4`}>
         {/* 顶栏：极简品牌标识 + 三套主题切换 */}
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -426,9 +447,7 @@ export function PublicSharePage() {
                   color: isSignoff ? 'var(--askify-warning)' : 'var(--askify-accent)',
                 }}
               >
-                {isSignoff
-                  ? t('share.publicSignoffBadge', { label: signoffBadgeText })
-                  : t('share.publicVoteBadge')}
+                {headerBadgeText}
               </span>
             )}
           </div>
@@ -549,7 +568,38 @@ export function PublicSharePage() {
           </form>
         )}
 
-        {/* 已解锁主体 */}
+        {/* 已解锁主体：单产物 / 对比快照 / 任务决策流只读展示 */}
+        {!loading &&
+          share &&
+          !item &&
+          (artifact || compareBundle || taskBundle) &&
+          !isHardInactive &&
+          share.unlocked && (
+            <div
+              className="space-y-5 rounded-2xl border p-5 shadow-sm sm:p-6"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+            >
+              {autoUnlocked && (
+                <div
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
+                  style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>{t('share.publicAutoUnlocked')}</span>
+                </div>
+              )}
+              {artifact && <PublicArtifactView artifact={artifact} />}
+              {compareBundle && <PublicCompareView bundle={compareBundle} />}
+              {taskBundle && (
+                <PublicTaskView
+                  task={taskBundle}
+                  renderBars={(sum) => <ShareMagazineBars summary={sum} />}
+                />
+              )}
+            </div>
+          )}
+
+        {/* 已解锁主体：Ask 投票 / 拍板 / 历史只读复盘 */}
         {!loading && share && item && !isHardInactive && share.unlocked && (
           <div
             className="space-y-5 rounded-2xl border p-5 shadow-sm sm:p-6"
@@ -608,6 +658,9 @@ export function PublicSharePage() {
               </div>
             )}
 
+            {/* 历史 Ask 结案结论 ADR 复盘卡 */}
+            {isViewOnly && item.decision && <PublicDecisionRecapCard decision={item.decision} />}
+
             {/* 拍板已锁定只读横幅 */}
             {isLockedDone && (
               <div
@@ -625,7 +678,7 @@ export function PublicSharePage() {
               </div>
             )}
 
-            {/* 问题与选项列表 */}
+            {/* 问题与选项列表（只读复盘模式禁用选择交互，仅展示候选与预览） */}
             {!isLockedDone &&
               (item.questions ?? []).map((q) => {
                 const selected = answers[q.id]?.selected ?? []
@@ -638,17 +691,25 @@ export function PublicSharePage() {
                     )}
                     <div className="space-y-2">
                       {(q.options ?? []).map((opt) => {
-                        const isPicked = selected.includes(opt.key)
+                        const isPicked = !isViewOnly && selected.includes(opt.key)
+                        const isFocused = focusedKey === opt.key
                         return (
                           <button
                             key={opt.key}
                             type="button"
-                            onClick={() => toggleSelect(q.id, opt.key, Boolean(q.multi_select))}
+                            onClick={() => {
+                              if (isViewOnly) {
+                                setFocusedPreviewByQ((prev) => ({ ...prev, [q.id]: opt.key }))
+                              } else {
+                                toggleSelect(q.id, opt.key, Boolean(q.multi_select))
+                              }
+                            }}
                             className="flex w-full items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors"
                             style={{
-                              borderColor: isPicked
-                                ? 'var(--askify-accent)'
-                                : 'var(--askify-border)',
+                              borderColor:
+                                isPicked || (isViewOnly && isFocused)
+                                  ? 'var(--askify-accent)'
+                                  : 'var(--askify-border)',
                               background: isPicked
                                 ? 'var(--askify-accent-soft)'
                                 : 'var(--askify-raised)',

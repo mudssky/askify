@@ -1,20 +1,30 @@
-import { Check, Copy, Download, Link2, QrCode, Share2, Trash2, X } from 'lucide-react'
+import { Check, Copy, Download, Link2, QrCode, RotateCcw, Share2, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   buildDirectShareUrl,
   createShareLink,
+  fetchAllShares,
   fetchItemShares,
   renderQrCodeSvg,
+  renewShareLink,
   revokeShareLink,
   type ShareLinkRecord,
   type ShareMode,
+  type ShareTargetKind,
   type ShareVoteSummary,
 } from '../lib/share'
 
 export interface ShareLinkModalProps {
-  itemId: string
-  itemTitle: string
+  itemId?: string
+  itemTitle?: string
+  targetKind?: ShareTargetKind
+  targetId?: string
+  targetTitle?: string
+  compareArtifactIds?: string[]
+  defaultMode?: ShareMode
+  readonlyOnly?: boolean
+  showDecisionToggle?: boolean
   onClose: () => void
   onChanged?: (summary: ShareVoteSummary) => void
 }
@@ -40,9 +50,30 @@ function resolveLinkStatusKey(link: ShareLinkRecord) {
   return 'share.statusActive'
 }
 
-export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareLinkModalProps) {
+export function ShareLinkModal({
+  itemId,
+  itemTitle,
+  targetKind = 'ask',
+  targetId,
+  targetTitle,
+  compareArtifactIds,
+  defaultMode,
+  readonlyOnly = false,
+  showDecisionToggle = false,
+  onClose,
+  onChanged,
+}: ShareLinkModalProps) {
   const { t } = useTranslation()
-  const [mode, setMode] = useState<ShareMode>('vote')
+  const resolvedTargetId = (targetId ?? itemId ?? '').trim()
+  const resolvedTitle = (targetTitle ?? itemTitle ?? '').trim()
+  const isForcedReadonly = readonlyOnly || targetKind === 'artifact' || targetKind === 'compare'
+  const initialMode: ShareMode = isForcedReadonly
+    ? 'view'
+    : (defaultMode ?? (targetKind === 'task' ? 'view' : 'vote'))
+
+  const [mode, setMode] = useState<ShareMode>(initialMode)
+  const [customTitle, setCustomTitle] = useState('')
+  const [includeDecision, setIncludeDecision] = useState(true)
   const [signoffLabel, setSignoffLabel] = useState('')
   const [usePasscode, setUsePasscode] = useState(false)
   const [passcode, setPasscode] = useState('')
@@ -61,13 +92,21 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
 
   const reload = useCallback(async () => {
     try {
-      const res = await fetchItemShares(itemId)
-      setLinks(res.shares ?? [])
-      onChanged?.(res.summary)
+      if (targetKind === 'ask' && resolvedTargetId) {
+        const res = await fetchItemShares(resolvedTargetId)
+        setLinks(res.shares ?? [])
+        onChanged?.(res.summary)
+      } else {
+        const res = await fetchAllShares({
+          target_kind: targetKind,
+          target_id: targetKind === 'compare' ? undefined : resolvedTargetId,
+        })
+        setLinks(res.shares ?? [])
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Load failed')
     }
-  }, [itemId, onChanged])
+  }, [targetKind, resolvedTargetId, onChanged])
 
   useEffect(() => {
     void reload()
@@ -98,18 +137,22 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
     setCreating(true)
     setErrorMsg('')
     try {
+      const effectiveMode: ShareMode = isForcedReadonly ? 'view' : mode
       const created = await createShareLink({
-        target_kind: 'ask',
-        target_id: itemId,
-        mode,
-        signoff_label: mode === 'signoff' ? signoffLabel.trim() : undefined,
+        target_kind: targetKind,
+        target_id: targetKind === 'compare' ? undefined : resolvedTargetId,
+        title: customTitle.trim() || undefined,
+        compare_artifact_ids: targetKind === 'compare' ? compareArtifactIds : undefined,
+        include_decision: effectiveMode === 'view' ? includeDecision : undefined,
+        mode: effectiveMode,
+        signoff_label: effectiveMode === 'signoff' ? signoffLabel.trim() : undefined,
         passcode: usePasscode ? passcode.trim() : undefined,
         auto_passcode: usePasscode && !passcode.trim(),
         max_visits: maxVisits,
         ttl_seconds: ttlSeconds,
-        one_time_lock: mode === 'signoff' ? oneTimeLock : false,
-        delegate_decision: mode === 'signoff' && delegateDecision,
-        show_results_before_vote: showBeforeVote,
+        one_time_lock: effectiveMode === 'signoff' ? oneTimeLock : false,
+        delegate_decision: effectiveMode === 'signoff' && delegateDecision,
+        show_results_before_vote: effectiveMode !== 'view' && showBeforeVote,
       })
       const direct = created.direct_url || buildDirectShareUrl(created.share_url, created.passcode)
       setJustCreated({ ...created, direct_url: direct })
@@ -119,6 +162,17 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
       setErrorMsg(err instanceof Error ? err.message : 'Create failed')
     } finally {
       setCreating(false)
+    }
+  }
+
+  const handleRenew = async (shareId: string) => {
+    try {
+      await renewShareLink(shareId, { ttl_seconds: 86400, unlock: true })
+      setCopiedMsg(t('share.renewedToast'))
+      window.setTimeout(() => setCopiedMsg(''), 1600)
+      await reload()
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Renew failed')
     }
   }
 
@@ -141,7 +195,7 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `askify-share-${itemId}.svg`
+    a.download = `askify-share-${resolvedTargetId || targetKind}.svg`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -168,7 +222,7 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
               <span>{t('share.modalTitle')}</span>
             </div>
             <div className="truncate text-xs" style={{ color: 'var(--askify-muted)' }}>
-              {itemTitle}
+              {resolvedTitle}
             </div>
           </div>
           <button
@@ -182,34 +236,91 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
         </div>
 
         <div className="space-y-4 overflow-y-auto p-5 text-xs">
-          {/* 模式切换：征集投票 vs 拍板模式 */}
-          <div>
-            <div className="mb-1.5 font-semibold" style={{ color: 'var(--askify-muted)' }}>
-              {t('share.modeLabel')}
-            </div>
+          {/* 模式切换：只读提示条 vs 投票/拍板/只读三模式 */}
+          {isForcedReadonly ? (
             <div
-              className="grid grid-cols-2 gap-1.5 rounded-lg border p-1"
-              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+              className="rounded-xl border px-3 py-2.5 text-xs font-medium"
+              style={{
+                borderColor: 'var(--askify-accent)',
+                background: 'var(--askify-accent-soft)',
+                color: 'var(--askify-accent)',
+              }}
             >
-              {(['vote', 'signoff'] as const).map((m) => {
-                const active = mode === m
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMode(m)}
-                    className="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-                    style={{
-                      background: active ? 'var(--askify-accent)' : 'transparent',
-                      color: active ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
-                    }}
-                  >
-                    {m === 'vote' ? t('share.modeVote') : t('share.modeSignoff')}
-                  </button>
-                )
-              })}
+              {t('share.readonlyModeBanner')}
             </div>
-          </div>
+          ) : (
+            <div>
+              <div className="mb-1.5 font-semibold" style={{ color: 'var(--askify-muted)' }}>
+                {t('share.modeLabel')}
+              </div>
+              <div
+                className="grid grid-cols-3 gap-1.5 rounded-lg border p-1"
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+              >
+                {(['vote', 'signoff', 'view'] as const).map((m) => {
+                  const active = mode === m
+                  const labelKey =
+                    m === 'vote'
+                      ? 'share.modeVote'
+                      : m === 'signoff'
+                        ? 'share.modeSignoff'
+                        : 'share.modeView'
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMode(m)}
+                      className="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+                      style={{
+                        background: active ? 'var(--askify-accent)' : 'transparent',
+                        color: active ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
+                      }}
+                    >
+                      {t(labelKey)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 自定义公开标题（特别适合对比快照与产物分享） */}
+          {(targetKind === 'compare' || targetKind === 'artifact') && (
+            <div>
+              <label
+                htmlFor="share-custom-title"
+                className="mb-1 block font-medium"
+                style={{ color: 'var(--askify-muted)' }}
+              >
+                {t('share.customTitleLabel')}
+              </label>
+              <input
+                id="share-custom-title"
+                type="text"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                placeholder={resolvedTitle || t('share.customTitlePlaceholder')}
+                className="h-8 w-full rounded-lg border px-2.5 text-xs outline-none"
+                style={{
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              />
+            </div>
+          )}
+
+          {(mode === 'view' || showDecisionToggle) &&
+            (targetKind === 'ask' || targetKind === 'task') && (
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3">
+                <span>{t('share.includeDecisionToggle')}</span>
+                <input
+                  type="checkbox"
+                  checked={includeDecision}
+                  onChange={(e) => setIncludeDecision(e.target.checked)}
+                />
+              </label>
+            )}
 
           {mode === 'signoff' && (
             <div
@@ -373,14 +484,16 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between gap-2">
-            <span>{t('share.showBeforeVote')}</span>
-            <input
-              type="checkbox"
-              checked={showBeforeVote}
-              onChange={(e) => setShowBeforeVote(e.target.checked)}
-            />
-          </label>
+          {!isForcedReadonly && mode !== 'view' && (
+            <label className="flex cursor-pointer items-center justify-between gap-2">
+              <span>{t('share.showBeforeVote')}</span>
+              <input
+                type="checkbox"
+                checked={showBeforeVote}
+                onChange={(e) => setShowBeforeVote(e.target.checked)}
+              />
+            </label>
+          )}
 
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs">
@@ -550,13 +663,19 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
                           <span style={{ color: 'var(--askify-muted)' }}>
                             {l.mode === 'signoff'
                               ? l.signoff_label || t('share.defaultSignoffLabel')
-                              : t('share.modeVote')}
+                              : l.mode === 'view'
+                                ? t('share.modeView')
+                                : t('share.modeVote')}
                           </span>
                           <span
                             className="font-mono-tabular"
                             style={{ color: 'var(--askify-muted)' }}
                           >
-                            · {t('share.visitsStat', { count: l.visit_count })}
+                            ·{' '}
+                            {t('share.centerPvUvInline', {
+                              pv: l.analytics?.pv ?? l.visit_count,
+                              uv: l.analytics?.uv ?? 0,
+                            })}
                           </span>
                         </div>
                       </div>
@@ -583,6 +702,20 @@ export function ShareLinkModal({ itemId, itemTitle, onClose, onChanged }: ShareL
                         >
                           <QrCode className="h-3 w-3" />
                         </button>
+                        {!l.revoked_at && !active && (
+                          <button
+                            type="button"
+                            title={t('share.renewBtn')}
+                            onClick={() => void handleRenew(l.id)}
+                            className="inline-flex h-6 items-center gap-1 rounded border px-2 text-[0.7rem]"
+                            style={{
+                              borderColor: 'var(--askify-control)',
+                              background: 'var(--askify-surface)',
+                            }}
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                          </button>
+                        )}
                         {active && (
                           <button
                             type="button"

@@ -22,13 +22,17 @@ const (
 	shareFlagSrv   = "server"
 	shareFlagTok   = "token"
 	shareFlagCfg   = "config"
+	shareFlagTitle = "title"
 )
 
 type cliShareLinkResp struct {
 	*core.ShareLink
-	ShareURL  string `json:"share_url"`
-	DirectURL string `json:"direct_url,omitempty"`
-	Passcode  string `json:"passcode,omitempty"`
+	ShareURL    string                   `json:"share_url"`
+	DirectURL   string                   `json:"direct_url,omitempty"`
+	Passcode    string                   `json:"passcode,omitempty"`
+	TargetTitle string                   `json:"target_title,omitempty"`
+	Status      string                   `json:"status,omitempty"`
+	Analytics   *core.ShareLinkAnalytics `json:"analytics,omitempty"`
 }
 
 func (c *apiClient) createShareLink(ctx context.Context, req core.CreateShareLinkRequest) (*cliShareLinkResp, error) {
@@ -68,6 +72,14 @@ func (c *apiClient) revokeShareLink(ctx context.Context, shareID string) (*core.
 	return &resp, nil
 }
 
+func (c *apiClient) renewShareLink(ctx context.Context, shareID string, req core.RenewShareLinkRequest) (*cliShareLinkResp, error) {
+	var resp cliShareLinkResp
+	if err := c.doJSON(ctx, "POST", "/api/shares/"+url.PathEscape(strings.TrimSpace(shareID))+"/renew", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 func (c *apiClient) listShareVotes(ctx context.Context, targetID string) (map[string]any, error) {
 	id := strings.TrimSpace(targetID)
 	path := "/api/items/" + url.PathEscape(id) + "/share-votes"
@@ -96,6 +108,8 @@ func runShare(args []string, ioSet cliIO) error {
 		return runShareList(args[1:], ioSet)
 	case "votes", "detail", "details":
 		return runShareVotes(args[1:], ioSet)
+	case "renew", "extend":
+		return runShareRenew(args[1:], ioSet)
 	case "revoke", "rm", shareCmdDelete:
 		return runShareRevoke(args[1:], ioSet)
 	case "-h", shareFlagHelp, shareCmdHelp:
@@ -108,12 +122,13 @@ func runShare(args []string, ioSet cliIO) error {
 }
 
 func printShareUsage(w ioWriter) {
-	fmt.Fprintln(w, `askify share — 创建与管理可分享 Ask 投票/拍板链接（向后兼容旧别名 askify share <文件>）
+	fmt.Fprintln(w, `askify share — 创建与管理可分享 Ask 投票/拍板及全形态只读链接（向后兼容旧别名 askify share <文件>）
 
 用法:
-  askify share create <item-id> [--mode vote|signoff] [--label "产品确认"] [--passcode auto|CODE] [--onetime] [--delegate] [--max-visits 10] [--ttl 24h] [--blind] [--json]
-  askify share list   [--item <item-id>] [--json]
+  askify share create <target-id> [--kind ask|artifact|compare|task] [--mode vote|signoff|view] [--title "标题"] [--compare id1,id2] [--label "产品确认"] [--passcode auto|CODE] [--onetime] [--delegate] [--max-visits 10] [--ttl 24h] [--no-decision] [--json]
+  askify share list   [--kind ask|artifact|compare|task] [--item <target-id>] [--json]
   askify share votes  <item-id|share-id> [--json]
+  askify share renew  <share-id> [--ttl 24h] [--max-visits 20] [--unlock] [--json]
   askify share revoke <share-id> [--json]
 
 提示: 运行 "askify guide share" 查看给非技术决策人/产品/客户写拍板文案的 ELI5 风格卡。`)
@@ -130,6 +145,9 @@ func runShareCreate(args []string, ioSet cliIO) error {
 		serverFlag   string
 		tokenFlag    string
 		configFlag   string
+		kindFlag     string
+		titleFlag    string
+		compareFlag  string
 		modeFlag     string
 		labelFlag    string
 		passcodeFlag string
@@ -140,12 +158,16 @@ func runShareCreate(args []string, ioSet cliIO) error {
 		delegate     bool
 		showBefore   bool
 		noRevote     bool
+		noDecision   bool
 		jsonOut      bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "配置文件路径")
-	fs.StringVar(&modeFlag, "mode", "vote", "分享模式（vote|signoff|view）")
+	fs.StringVar(&kindFlag, "kind", "", "分享目标类型（ask|artifact|compare|task，默认自动推断）")
+	fs.StringVar(&titleFlag, "title", "", "可选自定义分享标题")
+	fs.StringVar(&compareFlag, "compare", "", "多方案对比快照的产物 ID 列表（逗号分隔，自动使用 kind=compare）")
+	fs.StringVar(&modeFlag, "mode", "", "分享模式（vote|signoff|view，留空按目标自动选择）")
 	fs.StringVar(&labelFlag, "label", "", "拍板场景标签（如 产品确认 / 设计定稿 / 客户验收）")
 	fs.StringVar(&passcodeFlag, "passcode", "", "可选安全码（留空免密；传 auto 自动生成 4 位网盘风格字母数字码）")
 	fs.IntVar(&maxVisits, "max-visits", 0, "访问次数兜底上限（0 表示不限）")
@@ -155,21 +177,48 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	fs.BoolVar(&delegate, "delegate", false, "拍板模式显式让渡选择权（对方确认后直接唤醒 Agent）")
 	fs.BoolVar(&showBefore, "show-results-before-vote", false, "允许投票前即展示当前比例（默认投票后揭晓）")
 	fs.BoolVar(&noRevote, "no-revote", false, "严格单次锁定（禁止同一访客改票覆盖）")
+	fs.BoolVar(&noDecision, "no-decision", false, "只读复盘模式隐藏最终决策结论（默认展示脱敏结论）")
 	fs.BoolVar(&jsonOut, "json", false, "以 JSON 输出结果")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true,
+		flagNameKind: true, shareFlagTitle: true, "compare": true,
 		"mode": true, "label": true, "passcode": true,
 		"max-visits": true, "ttl": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
 	}
-	if fs.NArg() == 0 {
-		return errors.New("share create requires <item-id>")
+	targetID := ""
+	if fs.NArg() > 0 {
+		targetID = strings.TrimSpace(fs.Arg(0))
 	}
-	targetID := strings.TrimSpace(fs.Arg(0))
-	req, err := buildShareCreateReq(targetID, modeFlag, labelFlag, passcodeFlag, maxVisits, ttlFlag, oneTime, noOneTime, delegate, showBefore, noRevote)
+	var compareIDs []string
+	for part := range strings.SplitSeq(compareFlag, ",") {
+		if clean := strings.TrimSpace(part); clean != "" {
+			compareIDs = append(compareIDs, clean)
+		}
+	}
+	if targetID == "" && len(compareIDs) < 2 {
+		return errors.New("share create requires <target-id> or --compare id1,id2")
+	}
+	req, err := buildShareCreateReq(shareCreateOptions{
+		targetKind: kindFlag,
+		targetID:   targetID,
+		title:      titleFlag,
+		compareIDs: compareIDs,
+		mode:       modeFlag,
+		label:      labelFlag,
+		passcode:   passcodeFlag,
+		maxVisits:  maxVisits,
+		ttl:        ttlFlag,
+		oneTime:    oneTime,
+		noOneTime:  noOneTime,
+		delegate:   delegate,
+		showBefore: showBefore,
+		noRevote:   noRevote,
+		noDecision: noDecision,
+	})
 	if err != nil {
 		return err
 	}
@@ -186,21 +235,39 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	return nil
 }
 
-func buildShareCreateReq(
-	targetID, modeFlag, labelFlag, passcodeFlag string,
-	maxVisits int, ttlFlag string,
-	oneTime, noOneTime, delegate, showBefore, noRevote bool,
-) (core.CreateShareLinkRequest, error) {
-	mode := core.ShareMode(strings.ToLower(strings.TrimSpace(modeFlag)))
-	if mode == "" {
-		mode = core.ShareModeVote
+type shareCreateOptions struct {
+	targetKind string
+	targetID   string
+	title      string
+	compareIDs []string
+	mode       string
+	label      string
+	passcode   string
+	maxVisits  int
+	ttl        string
+	oneTime    bool
+	noOneTime  bool
+	delegate   bool
+	showBefore bool
+	noRevote   bool
+	noDecision bool
+}
+
+func buildShareCreateReq(opts shareCreateOptions) (core.CreateShareLinkRequest, error) {
+	kind := core.ShareTargetKind(strings.ToLower(strings.TrimSpace(opts.targetKind)))
+	if kind == "" && len(opts.compareIDs) >= 2 {
+		kind = core.ShareTargetCompare
 	}
-	ttlSeconds, err := parseShareTTLSeconds(ttlFlag)
+	if kind == "" {
+		kind = core.ShareTargetAsk
+	}
+	mode := core.ShareMode(strings.ToLower(strings.TrimSpace(opts.mode)))
+	ttlSeconds, err := parseShareTTLSeconds(opts.ttl)
 	if err != nil {
 		return core.CreateShareLinkRequest{}, err
 	}
 
-	pass := strings.TrimSpace(passcodeFlag)
+	pass := strings.TrimSpace(opts.passcode)
 	autoPass := false
 	if strings.EqualFold(pass, "auto") {
 		pass = ""
@@ -208,27 +275,33 @@ func buildShareCreateReq(
 	}
 
 	req := core.CreateShareLinkRequest{
-		TargetKind:            core.ShareTargetAsk,
-		TargetID:              strings.TrimSpace(targetID),
+		TargetKind:            kind,
+		TargetID:              strings.TrimSpace(opts.targetID),
+		Title:                 strings.TrimSpace(opts.title),
+		CompareArtifactIDs:    opts.compareIDs,
 		Mode:                  mode,
-		SignoffLabel:          strings.TrimSpace(labelFlag),
+		SignoffLabel:          strings.TrimSpace(opts.label),
 		Passcode:              pass,
 		AutoPasscode:          autoPass,
-		MaxVisits:             maxVisits,
+		MaxVisits:             opts.maxVisits,
 		TTLSeconds:            ttlSeconds,
-		DelegateDecision:      delegate,
-		ShowResultsBeforeVote: showBefore,
+		DelegateDecision:      opts.delegate,
+		ShowResultsBeforeVote: opts.showBefore,
 	}
-	if oneTime {
+	if opts.oneTime {
 		v := true
 		req.OneTimeLock = &v
-	} else if noOneTime {
+	} else if opts.noOneTime {
 		v := false
 		req.OneTimeLock = &v
 	}
-	if noRevote {
+	if opts.noRevote {
 		v := false
 		req.AllowRevote = &v
+	}
+	if opts.noDecision {
+		v := false
+		req.IncludeDecision = &v
 	}
 	return req, nil
 }
@@ -271,21 +344,23 @@ func runShareList(args []string, ioSet cliIO) error {
 		serverFlag string
 		tokenFlag  string
 		configFlag string
+		kindFlag   string
 		itemFlag   string
 		jsonOut    bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
 	fs.StringVar(&configFlag, "config", "", "配置文件路径")
-	fs.StringVar(&itemFlag, "item", "", "按 Ask ID 过滤")
+	fs.StringVar(&kindFlag, "kind", "", "按目标类型过滤（ask|artifact|compare|task）")
+	fs.StringVar(&itemFlag, "item", "", "按目标 ID 过滤")
 	fs.BoolVar(&jsonOut, "json", false, "以 JSON 输出")
 	if err := fs.Parse(reorderFlagArgs(args, map[string]bool{
-		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true, "item": true,
+		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true, flagNameKind: true, "item": true,
 	})); err != nil {
 		return err
 	}
 	client := newAPIClient(serverFlag, tokenFlag, configFlag)
-	list, err := client.listShareLinks(context.Background(), "", itemFlag)
+	list, err := client.listShareLinks(context.Background(), kindFlag, itemFlag)
 	if err != nil {
 		return err
 	}
@@ -297,12 +372,70 @@ func runShareList(args []string, ioSet cliIO) error {
 		return nil
 	}
 	for _, s := range list {
-		status := "active"
-		if r := s.InactiveReason(time.Now().UTC()); r != "" {
-			status = r
+		status := s.Status
+		if status == "" {
+			status = "active"
+			if r := s.InactiveReason(time.Now().UTC()); r != "" {
+				status = r
+			}
 		}
-		fmt.Fprintf(ioSet.out, "%s  %-7s  %-10s  visits=%d  target=%s  %s\n", s.ID, s.Mode, status, s.VisitCount, s.TargetID, s.ShareURL)
+		uv := s.VisitCount
+		if s.Analytics != nil {
+			uv = s.Analytics.UV
+		}
+		fmt.Fprintf(ioSet.out, "%s  %-8s %-7s  %-10s  pv=%d uv=%d  target=%s  %s\n",
+			s.ID, s.TargetKind, s.Mode, status, s.VisitCount, uv, s.TargetID, s.ShareURL)
 	}
+	return nil
+}
+
+func runShareRenew(args []string, ioSet cliIO) error {
+	fs := flag.NewFlagSet("share renew", flag.ContinueOnError)
+	fs.SetOutput(ioSet.err)
+	var (
+		serverFlag string
+		tokenFlag  string
+		configFlag string
+		ttlFlag    string
+		maxVisits  int
+		unlock     bool
+		jsonOut    bool
+	)
+	fs.StringVar(&serverFlag, "server", "", "服务端地址")
+	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
+	fs.StringVar(&configFlag, "config", "", "配置文件路径")
+	fs.StringVar(&ttlFlag, "ttl", "24h", "续期时长（如 24h / 7d / 0 表示永久）")
+	fs.IntVar(&maxVisits, "max-visits", -1, "调整访问次数上限（0 表示不限，负数表示保持不变）")
+	fs.BoolVar(&unlock, "unlock", false, "同时解除一次性锁定")
+	fs.BoolVar(&jsonOut, "json", false, "以 JSON 输出")
+	if err := fs.Parse(reorderFlagArgs(args, map[string]bool{
+		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true, "ttl": true, "max-visits": true,
+	})); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		return errors.New("share renew requires <share-id>")
+	}
+	ttlSec, err := parseShareTTLSeconds(ttlFlag)
+	if err != nil {
+		return err
+	}
+	req := core.RenewShareLinkRequest{TTLSeconds: &ttlSec}
+	if maxVisits >= 0 {
+		req.MaxVisits = &maxVisits
+	}
+	if unlock {
+		req.Unlock = &unlock
+	}
+	client := newAPIClient(serverFlag, tokenFlag, configFlag)
+	renewed, err := client.renewShareLink(context.Background(), fs.Arg(0), req)
+	if err != nil {
+		return err
+	}
+	if jsonOut {
+		return writePrettyJSON(ioSet.out, renewed)
+	}
+	fmt.Fprintf(ioSet.out, "renewed %s (%s)  %s\n", renewed.ID, renewed.Status, renewed.ShareURL)
 	return nil
 }
 

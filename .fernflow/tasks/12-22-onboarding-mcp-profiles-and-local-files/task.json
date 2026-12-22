@@ -1,8 +1,8 @@
 {
   "id": "onboarding-mcp-profiles-and-local-files",
   "name": "onboarding-mcp-profiles-and-local-files",
-  "title": "安装引导、桌面端安装 CLI、MCP 工具集开关与本机路径适配",
-  "description": "面向非程序员与开发者补齐零终端 MCP 接入向导与桌面端按需安装 CLI 到 PATH，在设置页提供 MCP 工具分组开关（默认全开）并补齐 askify_notify，同时打通同机绝对路径与跨机 MCP 桥接自动上传 Blob/OSS",
+  "title": "安装引导、桌面端安装 CLI 与本机路径适配（瘦身版）",
+  "description": "面向非程序员与开发者补齐零终端 MCP 接入向导与桌面端按需安装 CLI 到 PATH，同时打通同机绝对路径（含 askify_push_artifact）与跨机 MCP 桥接自动上传 Blob/OSS；MCP 工具分组开关已移至 v0.5 官方 MCP SDK 任务一次实现",
   "status": "planning",
   "dev_type": null,
   "scope": null,

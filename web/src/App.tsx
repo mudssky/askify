@@ -7,6 +7,7 @@ import {
   ListTodo,
   Search,
   Settings,
+  Share2,
   Sparkles,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -162,6 +163,9 @@ const LazyShortcutModal = lazy(() =>
 )
 const LazyWorkspaceView = lazy(() =>
   import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView })),
+)
+const LazyShareCenterView = lazy(() =>
+  import('./components/ShareCenterView').then((m) => ({ default: m.ShareCenterView })),
 )
 
 function StageChunkFallback({ label }: { label?: string }) {
@@ -1725,6 +1729,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       segs.push({ label: subLabel[wsRoute.subTab] ?? t('app.wsSubTasks') })
       return segs
     }
+    if (activeTab === 'shares') {
+      return [{ label: t('app.navShares') }]
+    }
     return [{ label: t('app.navSettings') }]
   }, [activeTab, selectedItem, hostFilter, wsRoute, selectedArtifactId, navigateToRoute, t])
 
@@ -2437,6 +2444,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                         ],
                       ] as const)
                     : []),
+                  ['shares', t('app.navShares'), Share2, null, null],
                   ['settings', t('app.navSettings'), Settings, null, null],
                 ] as const
               ).map(([tabKey, label, Icon, badge, customTitle]) => {
@@ -2655,6 +2663,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     navigateToRoute({ tab: 'artifacts', artifactId })
                   }
                 />
+              </Suspense>
+            )}
+
+            {activeTab === 'shares' && (
+              <Suspense fallback={<StageChunkFallback label={t('app.navShares')} />}>
+                <LazyShareCenterView />
               </Suspense>
             )}
 

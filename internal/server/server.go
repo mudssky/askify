@@ -314,10 +314,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/desktop/devices", s.handleListDesktopDevices)
 	s.mux.HandleFunc("PUT /api/desktop/popup-routing", s.handleUpdateDesktopPopupRouting)
 
-	// 可分享 Ask 投票链接与访问安全治理：管理端接口（强制主 Token 鉴权）+ 公开分享域（独立短码/安全码隔离）。
+	// 可分享 Ask 投票与全形态只读分享链接、访问统计与安全治理：管理端接口（强制主 Token 鉴权）+ 公开分享域（独立短码/安全码隔离）。
 	s.mux.HandleFunc("POST /api/shares", s.handleCreateShareLink)
 	s.mux.HandleFunc("GET /api/shares", s.handleListShareLinks)
+	s.mux.HandleFunc("POST /api/shares/batch-revoke", s.handleBatchRevokeShareLinks)
 	s.mux.HandleFunc("POST /api/shares/{id}/revoke", s.handleRevokeShareLink)
+	s.mux.HandleFunc("POST /api/shares/{id}/renew", s.handleRenewShareLink)
+	s.mux.HandleFunc("GET /api/shares/{id}/analytics", s.handleGetShareAnalytics)
 	s.mux.HandleFunc("GET /api/shares/{id}/votes", s.handleListShareVotesByShare)
 	s.mux.HandleFunc("GET /api/items/{id}/shares", s.handleListItemShares)
 	s.mux.HandleFunc("GET /api/items/{id}/share-summary", s.handleGetItemShareSummary)

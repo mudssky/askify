@@ -54,6 +54,10 @@ type Repository interface {
 	UpsertDeviceAlias(alias *VoterDeviceAlias) error
 	// DeleteDeviceAlias 删除指定设备指纹的别名标注。
 	DeleteDeviceAlias(deviceFPHash string) error
+	// LoadAllShareVisits 加载全部分享链接真实访客访问记录（已过滤爬虫）。
+	LoadAllShareVisits() ([]*ShareVisit, error)
+	// InsertShareVisit 追加单条真实访客访问记录。
+	InsertShareVisit(visit *ShareVisit) error
 	// Close 释放底层数据库连接资源。
 	Close() error
 }

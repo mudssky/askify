@@ -116,9 +116,12 @@ func buildShareDirectURL(baseURL, passcode string) string {
 
 type shareLinkWithURL struct {
 	*core.ShareLink
-	ShareURL  string `json:"share_url"`
-	DirectURL string `json:"direct_url,omitempty"`
-	Passcode  string `json:"passcode,omitempty"`
+	ShareURL    string                   `json:"share_url"`
+	DirectURL   string                   `json:"direct_url,omitempty"`
+	Passcode    string                   `json:"passcode,omitempty"`
+	TargetTitle string                   `json:"target_title,omitempty"`
+	Status      string                   `json:"status,omitempty"`
+	Analytics   *core.ShareLinkAnalytics `json:"analytics,omitempty"`
 }
 
 // --- 管理端接口（严格受主工作台 authMiddleware Token 保护） ---
@@ -129,48 +132,77 @@ func (s *Server) handleCreateShareLink(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if req.TargetKind == core.ShareTargetTask {
+		if status, msg := s.validateTaskShareRequest(req.TargetID); status != 0 {
+			writeJSONError(w, status, msg)
+			return
+		}
+	}
 	res, err := s.store.CreateShareLink(req)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	baseURL := s.buildShareBaseURL(r, res.Link.ShortCode)
-	writeJSON(w, http.StatusCreated, shareLinkWithURL{
-		ShareLink: res.Link,
-		ShareURL:  baseURL,
-		DirectURL: buildShareDirectURL(baseURL, res.Passcode),
-		Passcode:  res.Passcode,
-	})
+	writeJSON(w, http.StatusCreated, s.decorateShareLink(r.Context(), r, res.Link, res.Passcode, time.Now().UTC()))
 }
 
 func (s *Server) handleListShareLinks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	kind := core.ShareTargetKind(strings.TrimSpace(q.Get("target_kind")))
 	targetID := strings.TrimSpace(q.Get("target_id"))
+	statusFilter := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	modeFilter := strings.ToLower(strings.TrimSpace(q.Get("mode")))
+	keyword := strings.ToLower(strings.TrimSpace(q.Get("q")))
+
+	now := time.Now().UTC()
 	links := s.store.ListShareLinks(kind, targetID)
 	out := make([]shareLinkWithURL, 0, len(links))
 	for _, l := range links {
-		baseURL := s.buildShareBaseURL(r, l.ShortCode)
-		out = append(out, shareLinkWithURL{
-			ShareLink: l,
-			ShareURL:  baseURL,
-			DirectURL: baseURL,
-		})
+		if modeFilter != "" && modeFilter != shareFilterAll && string(l.Mode) != modeFilter {
+			continue
+		}
+		decorated := s.decorateShareLink(r.Context(), r, l, "", now)
+		if !matchesShareStatusFilter(decorated.Status, statusFilter) {
+			continue
+		}
+		if keyword != "" && !matchesShareKeyword(decorated, keyword) {
+			continue
+		}
+		out = append(out, decorated)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"shares": out})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"shares":   out,
+		"overview": s.store.GetShareCenterOverview(),
+	})
+}
+
+func matchesShareStatusFilter(status, filter string) bool {
+	if filter == "" || filter == shareFilterAll {
+		return true
+	}
+	if filter == "inactive" {
+		return status != shareStatusActive
+	}
+	return status == filter
+}
+
+func matchesShareKeyword(item shareLinkWithURL, keyword string) bool {
+	hay := strings.ToLower(strings.Join([]string{
+		item.TargetTitle,
+		item.TargetID,
+		item.ShortCode,
+		item.SignoffLabel,
+	}, " "))
+	return strings.Contains(hay, keyword)
 }
 
 func (s *Server) handleListItemShares(w http.ResponseWriter, r *http.Request) {
 	itemID := strings.TrimSpace(r.PathValue("id"))
+	now := time.Now().UTC()
 	links := s.store.ListShareLinks(core.ShareTargetAsk, itemID)
 	out := make([]shareLinkWithURL, 0, len(links))
 	for _, l := range links {
-		baseURL := s.buildShareBaseURL(r, l.ShortCode)
-		out = append(out, shareLinkWithURL{
-			ShareLink: l,
-			ShareURL:  baseURL,
-			DirectURL: baseURL,
-		})
+		out = append(out, s.decorateShareLink(r.Context(), r, l, "", now))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"shares":            out,
@@ -326,21 +358,26 @@ type publicCandidate struct {
 
 // publicShareItem 白名单脱敏后的公开审阅条目：物理剥离 host、session 对话、project、source、本地路径等敏感信息。
 type publicShareItem struct {
-	ID          string              `json:"id"`
-	Kind        core.ItemKind       `json:"kind"`
-	Title       string              `json:"title"`
-	Summary     string              `json:"summary,omitempty"`
-	Questions   []publicAskQuestion `json:"questions,omitempty"`
-	Candidates  []publicCandidate   `json:"candidates,omitempty"`
-	Attachments []publicMediaAsset  `json:"attachments,omitempty"`
-	Compare     *publicAskCompare   `json:"compare,omitempty"`
+	ID          string               `json:"id"`
+	Kind        core.ItemKind        `json:"kind"`
+	Status      core.ItemStatus      `json:"status,omitempty"`
+	Title       string               `json:"title"`
+	Summary     string               `json:"summary,omitempty"`
+	Questions   []publicAskQuestion  `json:"questions,omitempty"`
+	Candidates  []publicCandidate    `json:"candidates,omitempty"`
+	Attachments []publicMediaAsset   `json:"attachments,omitempty"`
+	Compare     *publicAskCompare    `json:"compare,omitempty"`
+	Decision    *publicDecisionRecap `json:"decision,omitempty"`
 }
 
 type publicSharePayload struct {
-	Share   publicShareMeta        `json:"share"`
-	Item    *publicShareItem       `json:"item,omitempty"`
-	Summary *core.ShareVoteSummary `json:"summary,omitempty"`
-	MyVote  *core.ShareVote        `json:"my_vote,omitempty"`
+	Share    publicShareMeta           `json:"share"`
+	Item     *publicShareItem          `json:"item,omitempty"`
+	Artifact *publicShareArtifact      `json:"artifact,omitempty"`
+	Compare  *publicShareCompareBundle `json:"compare,omitempty"`
+	Task     *publicShareTask          `json:"task,omitempty"`
+	Summary  *core.ShareVoteSummary    `json:"summary,omitempty"`
+	MyVote   *core.ShareVote           `json:"my_vote,omitempty"`
 }
 
 func (s *Server) isShareUnlocked(r *http.Request, link *core.ShareLink) bool {
@@ -366,9 +403,13 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	reason := link.InactiveReason(now)
 	unlocked := s.isShareUnlocked(r, link)
 
-	// 仅在链接有效、已解锁且非预览爬虫时递增访问计数（避免微信/钉钉抓取消耗次数）。
+	// 仅在链接有效、已解锁且非预览爬虫时递增 PV 并记录真实访客 UV 与客户端摘要（避免微信/钉钉抓取消耗次数）。
 	if reason == "" && unlocked && r.URL.Query().Get("count") != "0" {
-		if updated, err := s.store.RecordShareVisit(code, r.UserAgent()); err == nil && updated != nil {
+		visitorSeed := ""
+		if !core.IsLinkPreviewCrawler(r.UserAgent()) {
+			visitorSeed = ensureShareVisitorCookie(w, r)
+		}
+		if updated, err := s.store.RecordShareVisitDetailed(code, r.UserAgent(), visitorSeed, shareClientIP(r)); err == nil && updated != nil {
 			link = updated
 		}
 	}
@@ -405,17 +446,7 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if link.TargetKind == core.ShareTargetAsk {
-		if it, found := s.store.GetItem(link.TargetID); found && it != nil {
-			payload.Item = buildPublicShareItem(link.ShortCode, it)
-			if myVote := s.findGuestExistingVote(r, link, it.ID); myVote != nil {
-				payload.MyVote = myVote
-			}
-			if link.ShowResultsBeforeVote || payload.MyVote != nil || reason == "locked" {
-				payload.Summary = sanitizePublicSummary(s.store.GetItemShareSummary(it.ID))
-			}
-		}
-	}
+	s.populatePublicShareBody(r, link, reason, &payload)
 	writeJSON(w, http.StatusOK, payload)
 }
 
@@ -691,6 +722,7 @@ func buildPublicShareItem(shortCode string, it *core.Item) *publicShareItem {
 	out := &publicShareItem{
 		ID:      it.ID,
 		Kind:    it.Kind,
+		Status:  it.Status,
 		Title:   it.Title,
 		Summary: it.Summary,
 	}
@@ -741,14 +773,9 @@ func (s *Server) handlePublicShareMedia(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusForbidden, "passcode unlock required")
 		return
 	}
-	it, found := s.store.GetItem(link.TargetID)
-	if !found || it == nil {
-		writeJSONError(w, http.StatusNotFound, "shared item not found")
-		return
-	}
-	refType, refVal, matched := findSharedItemAsset(it, assetID)
+	refType, refVal, matched := s.resolveSharedAsset(r.Context(), link, assetID)
 	if !matched {
-		writeJSONError(w, http.StatusNotFound, "asset not part of shared item")
+		writeJSONError(w, http.StatusNotFound, "asset not part of shared target")
 		return
 	}
 	switch refType {

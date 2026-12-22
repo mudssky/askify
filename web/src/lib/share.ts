@@ -1,14 +1,55 @@
 import { encode } from 'uqr'
 import type { ItemKind, QuestionAnswer } from './types'
 
-export type ShareTargetKind = 'ask' | 'artifact' | 'task'
+export type ShareTargetKind = 'ask' | 'artifact' | 'compare' | 'task'
 export type ShareMode = 'vote' | 'signoff' | 'view'
+
+export interface ShareDeviceBucket {
+  label: string
+  count: number
+  percent: number
+}
+
+export interface ShareLinkAnalytics {
+  share_id: string
+  pv: number
+  uv: number
+  vote_count: number
+  conversion_rate: number
+  mobile_visits: number
+  desktop_visits: number
+  top_clients?: ShareDeviceBucket[]
+  last_visited_at?: string
+}
+
+export interface ShareCenterOverview {
+  total_links: number
+  active_links: number
+  total_pv: number
+  total_uv: number
+  total_votes: number
+  mobile_percent: number
+  desktop_percent: number
+  client_distribution?: ShareDeviceBucket[]
+}
+
+export interface ShareVisitRecord {
+  id: string
+  share_id: string
+  visitor_fp_hash: string
+  ua_summary?: string
+  device_class: 'mobile' | 'desktop' | string
+  visited_at: string
+}
 
 export interface ShareLinkRecord {
   id: string
   short_code: string
   target_kind: ShareTargetKind
   target_id: string
+  title?: string
+  compare_artifact_ids?: string[]
+  include_decision?: boolean
   mode: ShareMode
   signoff_label?: string
   has_passcode: boolean
@@ -26,11 +67,17 @@ export interface ShareLinkRecord {
   share_url: string
   direct_url?: string
   passcode?: string
+  target_title?: string
+  status?: string
+  analytics?: ShareLinkAnalytics
 }
 
 export interface CreateShareLinkPayload {
   target_kind?: ShareTargetKind
-  target_id: string
+  target_id?: string
+  title?: string
+  compare_artifact_ids?: string[]
+  include_decision?: boolean
   mode?: ShareMode
   signoff_label?: string
   passcode?: string
@@ -157,20 +204,79 @@ export interface PublicCandidate {
   note?: string
 }
 
+export interface PublicDecisionRecap {
+  status: string
+  winner?: string
+  winner_label?: string
+  comment?: string
+  answers?: Record<string, QuestionAnswer>
+  decided_at?: string
+}
+
 export interface PublicShareItem {
   id: string
   kind: ItemKind
+  status?: string
   title: string
   summary?: string
   questions?: PublicAskQuestion[]
   candidates?: PublicCandidate[]
   attachments?: PublicMediaAsset[]
   compare?: PublicAskCompare
+  decision?: PublicDecisionRecap
+}
+
+export interface PublicShareArtifact {
+  id: string
+  title: string
+  description?: string
+  kind: string
+  filename?: string
+  mime?: string
+  size?: number
+  tags?: string[]
+  created_at: string
+  media: PublicMediaAsset
+}
+
+export interface PublicShareCompareBundle {
+  title: string
+  items: PublicShareArtifact[]
+}
+
+export interface PublicTaskDoc {
+  path: string
+  title: string
+  content: string
+  updated_at?: string
+}
+
+export interface PublicTaskAskNode {
+  item: PublicShareItem
+  summary?: ShareVoteSummary
+  my_vote?: ShareVoteRecord
+}
+
+export interface PublicShareTask {
+  id: string
+  title: string
+  status: string
+  priority?: string
+  description?: string
+  roadmap?: string
+  milestone?: string
+  labels?: string[]
+  docs?: PublicTaskDoc[]
+  artifacts?: PublicShareArtifact[]
+  asks?: PublicTaskAskNode[]
 }
 
 export interface PublicSharePayload {
   share: PublicShareMeta
   item?: PublicShareItem
+  artifact?: PublicShareArtifact
+  compare?: PublicShareCompareBundle
+  task?: PublicShareTask
   summary?: ShareVoteSummary
   my_vote?: ShareVoteRecord
 }
@@ -382,6 +488,56 @@ export async function fetchItemShareVotes(
   )
 }
 
+export async function fetchAllShares(params?: {
+  target_kind?: string
+  target_id?: string
+  status?: string
+  mode?: string
+  q?: string
+}): Promise<{ shares: ShareLinkRecord[]; overview: ShareCenterOverview }> {
+  const qs = new URLSearchParams()
+  if (params?.target_kind && params.target_kind !== 'all') qs.set('target_kind', params.target_kind)
+  if (params?.target_id) qs.set('target_id', params.target_id)
+  if (params?.status && params.status !== 'all') qs.set('status', params.status)
+  if (params?.mode && params.mode !== 'all') qs.set('mode', params.mode)
+  if (params?.q?.trim()) qs.set('q', params.q.trim())
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return shareJSON<{ shares: ShareLinkRecord[]; overview: ShareCenterOverview }>(
+    `/api/shares${suffix}`,
+  )
+}
+
+export async function renewShareLink(
+  shareId: string,
+  payload?: { ttl_seconds?: number; max_visits?: number; unlock?: boolean },
+): Promise<ShareLinkRecord> {
+  return shareJSON<ShareLinkRecord>(`/api/shares/${encodeURIComponent(shareId)}/renew`, {
+    method: 'POST',
+    body: JSON.stringify(payload ?? {}),
+  })
+}
+
+export async function batchRevokeShareLinks(
+  ids: string[],
+): Promise<{ revoked_count: number; revoked_ids: string[] }> {
+  return shareJSON<{ revoked_count: number; revoked_ids: string[] }>('/api/shares/batch-revoke', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  })
+}
+
+export async function fetchShareAnalytics(shareId: string): Promise<{
+  share: ShareLinkRecord
+  analytics: ShareLinkAnalytics
+  visits: ShareVisitRecord[]
+}> {
+  return shareJSON<{
+    share: ShareLinkRecord
+    analytics: ShareLinkAnalytics
+    visits: ShareVisitRecord[]
+  }>(`/api/shares/${encodeURIComponent(shareId)}/analytics`)
+}
+
 export async function revokeShareLink(shareId: string): Promise<ShareLinkRecord> {
   return shareJSON<ShareLinkRecord>(`/api/shares/${encodeURIComponent(shareId)}/revoke`, {
     method: 'POST',
@@ -419,6 +575,7 @@ export async function unlockPublicShare(code: string, passcode: string): Promise
 export async function submitPublicShareVote(
   code: string,
   payload: {
+    item_id?: string
     option_key?: string
     answers?: Record<string, QuestionAnswer>
     voter_label?: string

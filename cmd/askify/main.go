@@ -715,10 +715,17 @@ func runAsk(args []string, ioSet cliIO) error {
 
 	var shareResp *cliShareLinkResp
 	if strings.TrimSpace(shareModeFlag) != "" {
-		shareReq, sErr := buildShareCreateReq(
-			item.ID, shareModeFlag, shareLabelFlag, sharePasscodeFlag,
-			shareMaxVisits, shareTTLFlag, shareOneTime, false, shareDelegate, false, false,
-		)
+		shareReq, sErr := buildShareCreateReq(shareCreateOptions{
+			targetKind: string(core.ShareTargetAsk),
+			targetID:   item.ID,
+			mode:       shareModeFlag,
+			label:      shareLabelFlag,
+			passcode:   sharePasscodeFlag,
+			maxVisits:  shareMaxVisits,
+			ttl:        shareTTLFlag,
+			oneTime:    shareOneTime,
+			delegate:   shareDelegate,
+		})
 		if sErr != nil {
 			return sErr
 		}

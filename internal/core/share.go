@@ -21,13 +21,14 @@ type ShareTargetKind string
 const (
 	ShareTargetAsk      ShareTargetKind = "ask"
 	ShareTargetArtifact ShareTargetKind = "artifact"
+	ShareTargetCompare  ShareTargetKind = "compare"
 	ShareTargetTask     ShareTargetKind = "task"
 )
 
 // IsValid 判断分享目标类型是否合法。
 func (k ShareTargetKind) IsValid() bool {
 	switch k {
-	case ShareTargetAsk, ShareTargetArtifact, ShareTargetTask:
+	case ShareTargetAsk, ShareTargetArtifact, ShareTargetCompare, ShareTargetTask:
 		return true
 	default:
 		return false
@@ -66,6 +67,9 @@ type ShareLink struct {
 	ShortCode             string          `json:"short_code"`
 	TargetKind            ShareTargetKind `json:"target_kind"`
 	TargetID              string          `json:"target_id"`
+	Title                 string          `json:"title,omitempty"`
+	CompareArtifactIDs    []string        `json:"compare_artifact_ids,omitempty"`
+	IncludeDecision       bool            `json:"include_decision,omitempty"`
 	Mode                  ShareMode       `json:"mode"`
 	SignoffLabel          string          `json:"signoff_label,omitempty"`
 	HasPasscode           bool            `json:"has_passcode"`
@@ -90,6 +94,9 @@ func (l *ShareLink) Clone() *ShareLink {
 		return nil
 	}
 	cp := *l
+	if l.CompareArtifactIDs != nil {
+		cp.CompareArtifactIDs = append([]string(nil), l.CompareArtifactIDs...)
+	}
 	if l.ExpiresAt != nil {
 		t := *l.ExpiresAt
 		cp.ExpiresAt = &t
@@ -129,6 +136,9 @@ func (l *ShareLink) InactiveReason(now time.Time) string {
 type CreateShareLinkRequest struct {
 	TargetKind            ShareTargetKind `json:"target_kind"`
 	TargetID              string          `json:"target_id"`
+	Title                 string          `json:"title,omitempty"`
+	CompareArtifactIDs    []string        `json:"compare_artifact_ids,omitempty"`
+	IncludeDecision       *bool           `json:"include_decision,omitempty"`
 	Mode                  ShareMode       `json:"mode"`
 	SignoffLabel          string          `json:"signoff_label,omitempty"`
 	Passcode              string          `json:"passcode,omitempty"`
@@ -426,56 +436,113 @@ func (s *Store) VerifySharePassCookie(link *ShareLink, cookieVal string) bool {
 	return subtle.ConstantTimeCompare([]byte(strings.TrimSpace(cookieVal)), []byte(expected)) == 1
 }
 
-func (s *Store) validateShareTarget(kind ShareTargetKind, targetID string) error {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func normalizeUniqueIDs(raw []string) []string {
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, id := range raw {
+		clean := strings.TrimSpace(id)
+		if clean == "" || seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		out = append(out, clean)
+	}
+	return out
+}
+
+func (s *Store) validateShareTarget(kind ShareTargetKind, targetID string, compareIDs []string) error {
 	switch kind {
 	case ShareTargetAsk:
-		if _, ok := s.items[targetID]; !ok {
+		s.mu.RLock()
+		_, ok := s.items[targetID]
+		s.mu.RUnlock()
+		if !ok {
 			return fmt.Errorf("%w: item %s", ErrNotFound, targetID)
 		}
 	case ShareTargetArtifact:
-		if _, ok := s.artifacts[targetID]; !ok {
-			return fmt.Errorf("%w: artifact %s", ErrNotFound, targetID)
+		s.mu.RLock()
+		_, ok := s.artifacts[targetID]
+		s.mu.RUnlock()
+		if !ok {
+			if _, found := s.GetArtifact(targetID, true, nil); !found {
+				return fmt.Errorf("%w: artifact %s", ErrNotFound, targetID)
+			}
+		}
+	case ShareTargetCompare:
+		if len(compareIDs) < 2 {
+			return fmt.Errorf("%w: compare share requires at least 2 distinct artifact IDs", ErrInvalidInput)
+		}
+		for _, cid := range compareIDs {
+			if _, found := s.GetArtifact(cid, true, nil); !found {
+				return fmt.Errorf("%w: compare artifact %s", ErrNotFound, cid)
+			}
 		}
 	case ShareTargetTask:
 	}
 	return nil
 }
 
-func resolveCreateShareParams(req CreateShareLinkRequest) (ShareTargetKind, ShareMode, string, error) {
+func (s *Store) resolveCreateShareParams(req CreateShareLinkRequest, idSuffix string) (ShareTargetKind, ShareMode, string, []string, error) {
 	kind := req.TargetKind
 	if kind == "" {
-		kind = ShareTargetAsk
+		if len(req.CompareArtifactIDs) >= 2 {
+			kind = ShareTargetCompare
+		} else {
+			kind = ShareTargetAsk
+		}
 	}
 	if !kind.IsValid() {
-		return "", "", "", fmt.Errorf("%w: invalid target_kind %q", ErrInvalidInput, kind)
+		return "", "", "", nil, fmt.Errorf("%w: invalid target_kind %q", ErrInvalidInput, kind)
 	}
+	compareIDs := normalizeUniqueIDs(req.CompareArtifactIDs)
 	targetID := strings.TrimSpace(req.TargetID)
+	if kind == ShareTargetCompare && targetID == "" {
+		targetID = "cmp-" + idSuffix
+	}
 	if targetID == "" {
-		return "", "", "", fmt.Errorf("%w: target_id is required", ErrInvalidInput)
+		return "", "", "", nil, fmt.Errorf("%w: target_id is required", ErrInvalidInput)
 	}
 	mode := req.Mode
 	if mode == "" {
-		if kind == ShareTargetArtifact {
-			mode = ShareModeView
-		} else {
-			mode = ShareModeVote
-		}
+		mode = s.defaultShareMode(kind, targetID)
+	}
+	if kind == ShareTargetArtifact || kind == ShareTargetCompare {
+		mode = ShareModeView
 	}
 	if !mode.IsValid() {
-		return "", "", "", fmt.Errorf("%w: invalid mode %q", ErrInvalidInput, mode)
+		return "", "", "", nil, fmt.Errorf("%w: invalid mode %q", ErrInvalidInput, mode)
 	}
-	return kind, mode, targetID, nil
+	return kind, mode, targetID, compareIDs, nil
 }
 
-// CreateShareLink 创建一条可分享链接（支持投票 / 拍板模式、可选网盘风格安全码、一次性锁定与 TTL）。
+func (s *Store) defaultShareMode(kind ShareTargetKind, targetID string) ShareMode {
+	switch kind {
+	case ShareTargetArtifact, ShareTargetCompare, ShareTargetTask:
+		return ShareModeView
+	case ShareTargetAsk:
+		s.mu.RLock()
+		it := s.items[targetID]
+		s.mu.RUnlock()
+		if it != nil && it.Status.IsTerminal() {
+			return ShareModeView
+		}
+		return ShareModeVote
+	default:
+		return ShareModeVote
+	}
+}
+
+// CreateShareLink 创建一条可分享链接（支持投票 / 拍板 / 全形态只读模式、可选网盘风格安全码、一次性锁定与 TTL）。
 func (s *Store) CreateShareLink(req CreateShareLinkRequest) (*CreateShareLinkResult, error) {
-	kind, mode, targetID, err := resolveCreateShareParams(req)
+	idSuffix, err := randomHex(6)
+	if err != nil {
+		return nil, fmt.Errorf("generate share id: %w", err)
+	}
+	kind, mode, targetID, compareIDs, err := s.resolveCreateShareParams(req, idSuffix)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateShareTarget(kind, targetID); err != nil {
+	if err := s.validateShareTarget(kind, targetID, compareIDs); err != nil {
 		return nil, err
 	}
 	code, err := GenerateShareCode()
@@ -486,16 +553,12 @@ func (s *Store) CreateShareLink(req CreateShareLinkRequest) (*CreateShareLinkRes
 	if err != nil {
 		return nil, fmt.Errorf("generate share salt: %w", err)
 	}
-	idSuffix, err := randomHex(6)
-	if err != nil {
-		return nil, fmt.Errorf("generate share id: %w", err)
-	}
 	rawPasscode, err := resolveSharePasscode(req.Passcode, req.AutoPasscode)
 	if err != nil {
 		return nil, err
 	}
 
-	link := buildNewShareLink(idSuffix, code, salt, rawPasscode, kind, mode, targetID, req, s.now().UTC())
+	link := buildNewShareLink(idSuffix, code, salt, rawPasscode, kind, mode, targetID, compareIDs, req, s.now().UTC())
 	if err := s.repo.UpsertShareLink(link); err != nil {
 		return nil, err
 	}
@@ -521,7 +584,7 @@ func resolveSharePasscode(raw string, auto bool) (string, error) {
 
 func buildNewShareLink(
 	idSuffix, code, salt, rawPasscode string,
-	kind ShareTargetKind, mode ShareMode, targetID string,
+	kind ShareTargetKind, mode ShareMode, targetID string, compareIDs []string,
 	req CreateShareLinkRequest, now time.Time,
 ) *ShareLink {
 	oneTimeLock := mode == ShareModeSignoff
@@ -535,6 +598,10 @@ func buildNewShareLink(
 	if mode == ShareModeSignoff && oneTimeLock {
 		allowRevote = false
 	}
+	includeDecision := mode == ShareModeView
+	if req.IncludeDecision != nil {
+		includeDecision = *req.IncludeDecision
+	}
 	var expiresAt *time.Time
 	if req.TTLSeconds > 0 {
 		t := now.Add(time.Duration(req.TTLSeconds) * time.Second)
@@ -545,6 +612,9 @@ func buildNewShareLink(
 		ShortCode:             code,
 		TargetKind:            kind,
 		TargetID:              targetID,
+		Title:                 strings.TrimSpace(req.Title),
+		CompareArtifactIDs:    compareIDs,
+		IncludeDecision:       includeDecision,
 		Mode:                  mode,
 		SignoffLabel:          strings.TrimSpace(req.SignoffLabel),
 		HasPasscode:           rawPasscode != "",
@@ -637,43 +707,7 @@ func (s *Store) RevokeShareLink(id string) (*ShareLink, error) {
 
 // RecordShareVisit 递增分享链接访问计数（自动忽略聊天软件预览爬虫）。
 func (s *Store) RecordShareVisit(code, userAgent string) (*ShareLink, error) {
-	if IsLinkPreviewCrawler(userAgent) {
-		l, ok := s.GetShareLinkByCode(code)
-		if !ok {
-			return nil, fmt.Errorf("%w: share link", ErrNotFound)
-		}
-		return l, nil
-	}
-
-	s.mu.Lock()
-	id, ok := s.shareCodeIndex[strings.TrimSpace(code)]
-	if !ok {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("%w: share link", ErrNotFound)
-	}
-	l := s.shareLinks[id]
-	if l == nil {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("%w: share link", ErrNotFound)
-	}
-	now := s.now().UTC()
-	if reason := l.InactiveReason(now); reason != "" {
-		cp := l.Clone()
-		s.mu.Unlock()
-		return cp, fmt.Errorf("%w: %s", ErrShareInactive, reason)
-	}
-	cp := l.Clone()
-	cp.VisitCount++
-	cp.UpdatedAt = now
-	s.mu.Unlock()
-
-	if err := s.repo.UpsertShareLink(cp); err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	s.shareLinks[cp.ID] = cp.Clone()
-	s.mu.Unlock()
-	return cp.Clone(), nil
+	return s.RecordShareVisitDetailed(code, userAgent, "", "")
 }
 
 type shareVoteContext struct {
@@ -706,6 +740,12 @@ func (s *Store) loadActiveShareVoteContext(code, reqItemID string) (*shareVoteCo
 	item, exists := s.items[itemID]
 	if !exists || item == nil {
 		return nil, fmt.Errorf("%w: item %s", ErrNotFound, itemID)
+	}
+	if link.TargetKind == ShareTargetTask {
+		taskRef := &TaskRef{TaskID: link.TargetID}
+		if !TaskRefMatches(item.TaskRef, taskRef) {
+			return nil, fmt.Errorf("%w: item %s is not linked to shared task", ErrInvalidInput, itemID)
+		}
 	}
 	return &shareVoteContext{
 		link:         link,

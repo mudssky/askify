@@ -28,33 +28,30 @@
 
 ## v0-4-ecosystem-and-launch
 
-第二梯队生态与发布准备，等 v0.3 审阅与路线图体验稳定后推进：
+第二梯队聚焦核心体验收口、通知与分享闭环以及开源 MVP 正式首发（非核心爆点与重底座改造已后置至 v0.5）：
 
-- **桌面端待办窗口路由可配置化与托盘舒展入场动效（`12-22-desktop-window-routing-and-motion` · 下一优先项）**：解决高频弹出看不全小窗导致多操作一步的痛点，将大窗载体（桌面自动最大化 / 记住尺寸 / 浏览器打开）、大小窗智能分流与打断方式全部做成可配置，窗口顶栏支持一键切换，并优先落地从托盘方向 GPU 舒展淡入的窗口动效；
-- **全屏沉浸模式增强：全屏内无缝切方案与防遮挡 HUD（`12-22-fullscreen-immersive-switching-and-hud` · P1）**：支持在真全屏（含原生 Fullscreen API）内直接切换同组其他方案/原型而不中断沉浸，并重构易遮挡右上角按钮的悬浮控制条（默认换位/收起展开 + 可拖拽避让）；
-- **外部入口与通知**：Webhook / Windows 系统通知接管，以及基于 Orca `worker-panel` 的侧边栏轻插件接入；
-- **DSH 生态接入与模块复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）**：沉淀轻量 SDK/CLI、统一事件总线与可嵌入路由三类无 UI 耦合原语，支撑 DSH 以薄插件完成通知/Ask 桥接、多方案赛马对比评审、独立面板聚合与跨端桌宠联动；
-- **可分享 Ask 投票与访问安全治理（`12-21-shareable-ask-voting-and-access-control`）**：支持把 Ask / 对比方案一键生成分享链接与二维码，呈现《底特律：变人》式分支百分比统计（不篡改本人对 Agent 的真实回复），配套局域网/公网安全模式、安全码、单链接访问次数上限、分层防重复投票与拍板模式（Sign-off）；
-- **全形态只读分享与链接统计中心（`12-22-universal-readonly-share-and-analytics`）**：复用 `share_links` 与公开分享域硬隔离底座，扩展单产物、历史 Ask 复盘、多方案对比快照与任务决策流的纯只读分享，并合批落地真实访客 PV/UV/设备分布统计与全站分享集中管理中心；
-- **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染及 GitHub Catalog 社区收录，后续可与拍板模式和 DSH 桌宠联动；
-- **全产品微动效体系统一打磨（`12-22-product-wide-motion-polish` · 发布前打磨）**：待核心功能与生态进一步完善后，统一梳理模态框、抽屉、下拉菜单与状态反馈的微动效曲线与 `reduced-motion` 降级策略；
-- **开源首发前 Simplify 全仓代码治理（`12-22-pre-launch-code-simplify-and-hygiene` · 功能封板后 / 公开发版前）**：在 v0.4 功能齐备后、正式公开仓库前执行一轮复用/质量/效率三维度 Simplify 治理，按 SAFE/CAREFUL 分级清理存量告警与重复代码、拆解超长前端文件并优化 chunk 体积；
-- **开源仓库工程基建与自动化发布（`12-22-oss-engineering-readiness`）**：先行补齐社区合规文档（`CONTRIBUTING.md` / `SECURITY.md` / `CHANGELOG.md` / Issue 与 PR 模板）、统一 CLI/桌面端版本注入、CI 桌面构建门禁、GitHub Release 跨平台自动发布流水线、Docker Compose 示例与离线快速体验脚本，并对齐中英文 README；
-- **接入体验、MCP 可控与零成本分发（新增三项协作任务）**：
-  - `12-22-onboarding-mcp-profiles-and-local-files`：面向非程序员的一键 MCP 接入引导、桌面端按需安装 `askify` CLI 到 PATH、设置页 MCP 工具分组开关（默认全开 + 补齐 `askify_notify`），以及同机本机路径与跨机 MCP 透明上传适配；
-  - `12-22-npm-package-and-cn-mirror-distribution`：采用 `optionalDependencies` 平台子包发布 npm，借力国内 `npmmirror` 零成本高速下载（Docker 维持 GHCR 不额外折腾）；
-  - `12-22-oss-showcase-media-and-site`：先行推进项目官网设计、自动部署流水线与核心基础功能高清截图；
-- **最终公开发版与宣传视频（后置收口）**：
-  - `12-21-macos-verification-and-oss-launch`：macOS 桌面端真机验收（签名、通知、托盘、自更新）与最终 GitHub 公开发版检查单；
-  - `12-22-promo-video-production`：待「可分享投票」「程序员夸夸师」等爆点功能齐备后，再统一拍摄制作宣传演示视频（PV）与宣发素材。
+- **桌面端待办窗口路由可配置化与托盘舒展入场动效（`12-22-desktop-window-routing-and-motion`）**：将大窗载体（桌面自动最大化 / 记住尺寸 / 浏览器打开）、大小窗智能分流与打断方式全部做成可配置，并落地从托盘方向 GPU 舒展淡入的窗口动效；
+- **全屏沉浸模式增强：全屏内无缝切方案与防遮挡 HUD（`12-22-fullscreen-immersive-switching-and-hud`）**：支持在真全屏内直接切换同组其他方案/原型，重构防遮挡可拖拽吸附 HUD；
+- **通知中枢、Webhook 与 Windows 系统通知接管**：持久化收件箱与 DND（`12-22-notification-center-dnd-and-mcp`）、Webhook 双向接入与多渠道外推（`12-22-webhook-and-outbound-channels`）以及 Windows 系统通知接管（`12-20-webhook-and-windows-notification-hub`）；
+- **可分享 Ask 投票与访问安全治理（`12-21-shareable-ask-voting-and-access-control`）**：支持把 Ask / 对比方案一键生成分享链接与二维码，呈现杂志进度条投票汇总与一次性拍板模式（Sign-off），配套公开域硬隔离与可选提取码；
+- **全形态只读分享与链接统计中心（`12-22-universal-readonly-share-and-analytics` · 当前推进）**：复用 `share_links` 与公开分享域硬隔离底座，扩展单产物、历史 Ask 复盘、多方案对比快照与任务决策流的纯只读分享，并合批落地真实访客 PV/UV/设备分布统计与全站分享集中管理中心；
+- **安装引导、桌面端安装 CLI 与本机路径适配（`12-22-onboarding-mcp-profiles-and-local-files` · 瘦身版）**：面向非程序员的一键 MCP 接入引导、桌面端按需安装 `askify` CLI 到 PATH，以及同机本机路径与跨机 MCP 透明上传适配（MCP 工具分组开关移至 v0.5 官方 MCP SDK 迁移后一次完成）；
+- **开源工程基建、官网与零成本分发**：工程基建与 Release 流水线（`12-22-oss-engineering-readiness`）、官网与高清截图（`12-22-oss-showcase-media-and-site`）、npm 跨平台分发与国内 `npmmirror` 加速（`12-22-npm-package-and-cn-mirror-distribution`）；
+- **公开发版前收口与门禁**：
+  - `12-22-product-wide-motion-polish`：全产品弹窗、抽屉、下拉菜单与状态反馈微动效统一打磨；
+  - `12-22-pre-launch-code-simplify-and-hygiene`：MVP 功能封板后、公开仓库前执行复用/质量/效率三维度 Simplify 治理与超大文件收敛；
+  - `12-21-macos-verification-and-oss-launch`：macOS 桌面端真机验收与 v0.4 公开开源首发检查单。
 
 ## v0-5-frontend-arch-and-e2e
 
-v0.4 公开首发稳定后的全栈工程底座进阶（对照 `/project-standards` 沉淀，不阻塞首发，同时为 v1.0 用户模式铺路）：
+v0.4 开源 MVP 首发与 Simplify 治理之后的架构底座进阶、生态扩展与传播爆点（对照 `/project-standards` 沉淀，不阻塞首发，同时为 v1.0 用户模式铺路）：
 
-- **前端路由与数据层升级 + 产物路径层级（`12-22-frontend-router-query-and-artifact-paths`）**：渐进引入 **TanStack Router**（类型安全嵌套路径与筛选搜索参数，向后兼容历史 `?tab=...` 深链）与 **TanStack Query**（对接 SSE 事件精准失效、收敛手写 fetch/syncTick 样板），同步落地产物虚拟目录路径层级（`folder_path`）与投票明细/任务决策树独立子页；
-- **Go 底座升级：Cobra CLI、chi/v5 安全分域与官方 MCP SDK（`12-22-go-stack-cobra-chi-and-mcp-sdk`）**：将 20+ CLI 子命令迁至 `cobra`（消除手工 `reorderFlagArgs` 并自动支持 shell 补全与遥测埋点）、用 `chi/v5` 在路由树层面物理隔离公开分享域/Webhook 域/主 Token 域、`/mcp` 迁至官方 `modelcontextprotocol/go-sdk`（同时保持零 CGO 与标准 `net/http` 风格，不引入 Gin/GORM）；
-- **Playwright 核心流程 E2E 回归与截图统一（`12-22-playwright-e2e-regression-suite`）**：建立真实浏览器 E2E 回归护栏（全屏居中 HUD、公开分享页 `/s/{code}` 隔离与投票、画框批注等），并替代手写 CDP 截图脚本。
+- **前端路由与数据层升级 + 产物路径层级（`12-22-frontend-router-query-and-artifact-paths`）**：渐进引入 **TanStack Router**（类型安全嵌套路径与筛选搜索参数，向后兼容历史 `?tab=...` 深链）与 **TanStack Query**（对接 SSE 事件精准失效、收敛手写 fetch/syncTick 样板），同步落地产物虚拟目录路径层级（`folder_path`）与 `/shares` 集中管理子页；
+- **Go 底座升级：Cobra CLI、chi/v5 安全分域与官方 MCP SDK（`12-22-go-stack-cobra-chi-and-mcp-sdk`）**：将 20+ CLI 子命令迁至 `cobra`、用 `chi/v5` 在路由树层面物理隔离公开分享域/Webhook 域/主 Token 域、`/mcp` 迁至官方 `modelcontextprotocol/go-sdk` 并同步落地 **MCP 工具分组开关**（`core` / `artifacts` / `tasks` + `/mcp?groups=...` 覆盖）；
+- **Playwright 核心流程 E2E 回归与截图统一（`12-22-playwright-e2e-regression-suite`）**：建立真实浏览器 E2E 回归护栏，并替代手写 CDP 截图脚本；
+- **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：程序员夸夸师快通道语音包 + 可选预生成 TTS，并规划低门槛 **Galgame 立绘差分** 与 **VRM 3D 桌宠** 插件化渲染；
+- **宣传演示视频制作与宣发（`12-22-promo-video-production`）**：待可分享投票、夸夸师等高传播爆点齐备后统一录制剪辑 PV 与宣发素材；
+- **外部生态插件适配**：Orca 侧边栏面板轻插件（`12-21-orca-sidebar-panel-plugin`）与 DSH 生态复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）。
 
 ## v1-0-team-collab
 

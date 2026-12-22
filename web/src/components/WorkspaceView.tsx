@@ -21,6 +21,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Share2,
   SlidersHorizontal,
   Tag,
   X,
@@ -112,6 +113,7 @@ import { PaginationBar } from './PaginationBar'
 import { RoadmapView } from './RoadmapView'
 import { SearchableMultiSelect } from './SearchableMultiSelect'
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
+import { ShareLinkModal } from './ShareLinkModal'
 import { SyncLookbackPicker } from './SyncLookbackPicker'
 import { TaskLinksSection } from './TaskLinksSection'
 import { TaskTimeRangePicker } from './TaskTimeRangePicker'
@@ -408,6 +410,7 @@ export function WorkspaceView({
 
   // 半屏抽屉 / 全屏铺满可切换文档抽屉（Drawer）
   const [drawerCtx, setDrawerCtx] = useState<DrawerContext | null>(null)
+  const [shareTaskTarget, setShareTaskTarget] = useState<{ id: string; title: string } | null>(null)
   const [drawerFullscreen, setDrawerFullscreen] = useState(false)
   const [activeDoc, setActiveDoc] = useState<WorkspaceDocResponse | null>(null)
   const [docLoading, setDocLoading] = useState(false)
@@ -4657,6 +4660,33 @@ export function WorkspaceView({
                   </button>
                 )}
                 {renderExternalLinkBtn(drawerCtx.task?.external_url, false)}
+                {drawerCtx.kind === 'task' &&
+                  drawerCtx.task &&
+                  !['github', 'gitlab', 'gitea'].includes(
+                    (drawerCtx.task.source_kind ?? '').toLowerCase(),
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (drawerCtx.task) {
+                          setShareTaskTarget({
+                            id: drawerCtx.task.id,
+                            title: drawerCtx.task.title,
+                          })
+                        }
+                      }}
+                      title={t('share.shareTaskBtn')}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-opacity hover:opacity-85"
+                      style={{
+                        borderColor: 'var(--askify-accent)',
+                        background: 'var(--askify-accent-soft)',
+                        color: 'var(--askify-accent)',
+                      }}
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">{t('share.shareTaskBtn')}</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   onClick={() => setDrawerFullscreen((v) => !v)}
@@ -4885,6 +4915,17 @@ export function WorkspaceView({
             </div>
           </aside>
         </div>
+      )}
+
+      {shareTaskTarget && (
+        <ShareLinkModal
+          targetKind="task"
+          targetId={shareTaskTarget.id}
+          targetTitle={shareTaskTarget.title}
+          defaultMode="view"
+          showDecisionToggle={true}
+          onClose={() => setShareTaskTarget(null)}
+        />
       )}
 
       <BuiltinCreateModal

@@ -12,15 +12,8 @@
 - **面向开发者（桌面端按需安装 `askify` CLI）**：
   - 不把整份 CLI 二进制硬塞进桌面安装包（避免体积翻倍），改为在桌面端设置页 / macOS 菜单栏提供「安装 `askify` 命令到 PATH」入口（按当前版本自动从 Release 或 npmmirror 拉取校验并安装到用户 PATH，类似 VS Code 的 `Install 'code' command in PATH`）。
 
-### 2.2 MCP 工具集可视化开关与分组裁剪
-- **协作边界说明**：MCP `askify_notify` 工具由并行任务 `12-22-notification-center-dnd-and-mcp` 负责新增，本任务直接将其纳入 `core` 工具组，避免重复实现。
-- **分组可控（默认全开）**：
-  - 将 17 个 MCP 工具按场景分为 3 组：
-    1. `core`（核心 Ask / 评审 / 通知：`askify_ask`、`askify_push`、`askify_notify`、`askify_list`、`askify_collect`、`askify_reply`）
-    2. `artifacts`（统一产物库：`askify_push_artifact`、`askify_list_artifacts`）
-    3. `tasks`（内置工作区、任务、路线图与关联：`askify_workspace_create` 等 9 个工具）
-  - **默认策略**：默认开启全部工具组，降低非程序员上手门槛；设置页提供复选开关（持久化至服务端配置）供希望节省上下文 Token 的用户按组关闭。
-  - **按客户端覆盖（可选）**：支持 `/mcp?groups=core,artifacts` 查询参数覆盖全局默认，便于同一台机器上不同 Agent 按职责加载不同工具子集。
+### 2.2 MCP 工具集可视化开关与分组裁剪（已移至 v0.5 `12-22-go-stack-cobra-chi-and-mcp-sdk`）
+- **决策记录**：`askify_notify` 已随 `12-22-notification-center-dnd-and-mcp` 落地；「MCP 工具分组开关（`core` / `artifacts` / `tasks` + `/mcp?groups=...`）」推迟至 v0.5 迁入官方 `github.com/modelcontextprotocol/go-sdk` 后一次性落地，避免在手写 JSON-RPC 与官方 SDK 上重复实现。
 
 ### 2.3 本机路径与跨机上传全链路适配
 - **现状核查结论**：
