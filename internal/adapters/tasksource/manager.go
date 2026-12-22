@@ -228,6 +228,30 @@ func (m *Manager) List() []SourceSummary {
 	return out
 }
 
+// DisabledWorkspaceIDs 返回当前已暂停（enabled=false）外部任务源对应的工作区 ID 集合，
+// 用于在任务页隐藏未启用来源同时保留其本地 SQLite 缓存以便重新开启后秒恢复。
+func (m *Manager) DisabledWorkspaceIDs() map[string]bool {
+	if m == nil {
+		return nil
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var disabled map[string]bool
+	for _, src := range m.sources {
+		if src.EffectiveEnabled() {
+			continue
+		}
+		if wsID := src.WorkspaceID(); wsID != "" {
+			if disabled == nil {
+				disabled = make(map[string]bool)
+			}
+			disabled[wsID] = true
+		}
+	}
+	return disabled
+}
+
 // Upsert 新增或更新外部任务源并持久化到 config.json。
 func (m *Manager) Upsert(input SourceUpsertInput) (SourceSummary, error) {
 	m.mu.Lock()

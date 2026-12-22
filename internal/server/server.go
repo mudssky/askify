@@ -33,6 +33,8 @@ type Options struct {
 	Store               *core.Store
 	Blobs               blob.Store
 	Workspaces          *workspace.Registry
+	OnWorkspacesSave    func([]core.WorkspaceMount) error
+	WorkspacesFromEnv   bool
 	TaskSources         *tasksource.Manager
 	MaxFileBytes        int64
 	MaxArchiveBytes     int64
@@ -47,35 +49,37 @@ type Options struct {
 
 // Server 承载 askify 单一控制面（REST + SSE + 受控资产与 Blob 存储 + 工作区只读观测 + 外部任务源同步 + /mcp + 嵌入 WebUI）。
 type Server struct {
-	store           *core.Store
-	blobs           blob.Store
-	workspaces      *workspace.Registry
-	taskSources     *tasksource.Manager
-	maxFileBytes    int64
-	maxArchiveBytes int64
-	token           string
-	version         string
-	bootID          string
-	uiHash          string
-	indexHTML       []byte
-	indexETag       string
-	popupHTML       []byte
-	popupETag       string
-	shareHTML       []byte
-	shareETag       string
-	webFS           fs.FS
-	releasesDir     string
-	releaseHashes   releaseHashCache
-	desktopDevices  *desktopDeviceRegistry
-	notifications   *notificationHub
-	syncProgress    *syncProgressHub
-	shareLimiter    *shareRateLimiter
-	publicURL       string
-	mcpHandler      http.Handler
-	mcpServersMu    sync.Mutex
-	mcpServers      map[uint8]*mcp.Server
-	router          chi.Router
-	handler         http.Handler
+	store             *core.Store
+	blobs             blob.Store
+	workspaces        *workspace.Registry
+	onWorkspacesSave  func([]core.WorkspaceMount) error
+	workspacesFromEnv bool
+	taskSources       *tasksource.Manager
+	maxFileBytes      int64
+	maxArchiveBytes   int64
+	token             string
+	version           string
+	bootID            string
+	uiHash            string
+	indexHTML         []byte
+	indexETag         string
+	popupHTML         []byte
+	popupETag         string
+	shareHTML         []byte
+	shareETag         string
+	webFS             fs.FS
+	releasesDir       string
+	releaseHashes     releaseHashCache
+	desktopDevices    *desktopDeviceRegistry
+	notifications     *notificationHub
+	syncProgress      *syncProgressHub
+	shareLimiter      *shareRateLimiter
+	publicURL         string
+	mcpHandler        http.Handler
+	mcpServersMu      sync.Mutex
+	mcpServers        map[uint8]*mcp.Server
+	router            chi.Router
+	handler           http.Handler
 }
 
 // New 创建并装配全部路由与安全中间件。
@@ -133,29 +137,31 @@ func New(opts Options) *Server {
 	}
 
 	s := &Server{
-		store:           opts.Store,
-		blobs:           opts.Blobs,
-		workspaces:      opts.Workspaces,
-		taskSources:     opts.TaskSources,
-		maxFileBytes:    maxFile,
-		maxArchiveBytes: maxArchive,
-		token:           strings.TrimSpace(opts.Token),
-		version:         ver,
-		bootID:          fmt.Sprintf("%d", time.Now().UTC().UnixNano()),
-		uiHash:          uiHash,
-		indexHTML:       indexHTML,
-		indexETag:       indexETag,
-		popupHTML:       popupHTML,
-		popupETag:       popupETag,
-		shareHTML:       shareHTML,
-		shareETag:       shareETag,
-		webFS:           opts.WebFS,
-		releasesDir:     strings.TrimSpace(opts.ReleasesDir),
-		desktopDevices:  newDesktopDeviceRegistry(),
-		syncProgress:    newSyncProgressHub(),
-		shareLimiter:    newShareRateLimiter(),
-		publicURL:       strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
-		router:          chi.NewRouter(),
+		store:             opts.Store,
+		blobs:             opts.Blobs,
+		workspaces:        opts.Workspaces,
+		onWorkspacesSave:  opts.OnWorkspacesSave,
+		workspacesFromEnv: opts.WorkspacesFromEnv,
+		taskSources:       opts.TaskSources,
+		maxFileBytes:      maxFile,
+		maxArchiveBytes:   maxArchive,
+		token:             strings.TrimSpace(opts.Token),
+		version:           ver,
+		bootID:            strconv.FormatInt(time.Now().UTC().UnixNano(), 10),
+		uiHash:            uiHash,
+		indexHTML:         indexHTML,
+		indexETag:         indexETag,
+		popupHTML:         popupHTML,
+		popupETag:         popupETag,
+		shareHTML:         shareHTML,
+		shareETag:         shareETag,
+		webFS:             opts.WebFS,
+		releasesDir:       strings.TrimSpace(opts.ReleasesDir),
+		desktopDevices:    newDesktopDeviceRegistry(),
+		syncProgress:      newSyncProgressHub(),
+		shareLimiter:      newShareRateLimiter(),
+		publicURL:         strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
+		router:            chi.NewRouter(),
 	}
 	s.notifications = newNotificationHub(
 		opts.Notifications,

@@ -1492,9 +1492,15 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 	})
 
 	srv := server.New(server.Options{
-		Store:           store,
-		Blobs:           blobStore,
-		Workspaces:      wsRegistry,
+		Store:             store,
+		Blobs:             blobStore,
+		Workspaces:        wsRegistry,
+		WorkspacesFromEnv: strings.TrimSpace(os.Getenv(core.EnvKey("WORKSPACES"))) != "",
+		OnWorkspacesSave: func(updated []core.WorkspaceMount) error {
+			return c.persistDesktopFields(func(fileCfg *core.Config) {
+				fileCfg.Workspaces = updated
+			})
+		},
 		TaskSources:     taskSourceMgr,
 		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),

@@ -1294,8 +1294,9 @@ func (s *Store) PruneArchivedTasks(workspaceID, olderThanDate string) (int, int,
 	return deletedTasks, deletedDocs, nil
 }
 
-// PruneLocalWorkspaces 清理在本地挂载扫描中已移除的工作区记录（保留 remote / external 工作区）。
-func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) error {
+// PruneLocalWorkspaces 清理在本地挂载扫描中已移除的工作区记录（保留 builtin / remote / external 工作区），
+// 返回实际被删除的工作区 ID 列表。
+func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1315,15 +1316,15 @@ func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) error {
 		return out, rows.Err()
 	}()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(stale) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() {
 		if tx != nil {
@@ -1337,15 +1338,15 @@ func (s *Store) PruneLocalWorkspaces(activeLocalIDs map[string]bool) error {
 				col = "id"
 			}
 			if _, err := tx.Exec("DELETE FROM "+tbl+" WHERE "+col+" = ?", id); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
 	tx = nil
-	return nil
+	return stale, nil
 }
 
 // ListWorkspaces 返回 SQLite 中全部已同步工作区的摘要列表。

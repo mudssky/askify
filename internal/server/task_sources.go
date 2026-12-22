@@ -95,6 +95,8 @@ func (s *Server) handleCreateTaskSource(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, summary)
 }
 
+const workspaceSourceModeExternal = "external"
+
 func (s *Server) handleUpdateTaskSource(w http.ResponseWriter, r *http.Request) {
 	if s.taskSources == nil {
 		writeJSONError(w, http.StatusNotFound, "task source manager is not configured")
@@ -115,6 +117,16 @@ func (s *Server) handleUpdateTaskSource(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		writeTaskSourceError(w, err)
 		return
+	}
+	if s.store != nil {
+		s.store.Bus().Publish(core.Event{
+			Type: core.EventWorkspaceUpdated,
+			Workspace: &core.WorkspaceUpdate{
+				WorkspaceIDs: []string{"src-" + summary.ID},
+				SourceMode:   workspaceSourceModeExternal,
+			},
+			Timestamp: time.Now().UTC(),
+		})
 	}
 	writeJSON(w, http.StatusOK, summary)
 }

@@ -148,9 +148,47 @@ func (r *Registry) notifyChanged(res SyncResult, sourceMode, sourceHost string) 
 	}
 }
 
-// StartBackgroundSync 启动轻量后台定时增量同步（默认仅在配置了本地挂载目录时运行）。
+func cloneMounts(src []core.WorkspaceMount) []core.WorkspaceMount {
+	if len(src) == 0 {
+		return []core.WorkspaceMount{}
+	}
+	out := make([]core.WorkspaceMount, len(src))
+	for i, m := range src {
+		cp := m
+		if m.ScanSub != nil {
+			v := *m.ScanSub
+			cp.ScanSub = &v
+		}
+		out[i] = cp
+	}
+	return out
+}
+
+// Mounts 返回当前已配置的本地工作区挂载目录副本。
+func (r *Registry) Mounts() []core.WorkspaceMount {
+	if r == nil {
+		return []core.WorkspaceMount{}
+	}
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+	return cloneMounts(r.mounts)
+}
+
+// SetMounts 动态更新本地只读挂载目录并立即执行一次全量对齐扫描（包括清理已移除挂载对应的本地工作区投影，保留 builtin / remote / external）。
+func (r *Registry) SetMounts(mounts []core.WorkspaceMount) (SyncResult, error) {
+	if r == nil {
+		return SyncResult{}, nil
+	}
+	r.syncMu.Lock()
+	r.mounts = cloneMounts(mounts)
+	r.synced = false
+	r.syncMu.Unlock()
+	return r.syncLocal(true)
+}
+
+// StartBackgroundSync 启动轻量后台定时增量同步；动态新增本地挂载后也会自动开始定时刷新。
 func (r *Registry) StartBackgroundSync(ctx context.Context, interval time.Duration) {
-	if r == nil || len(r.mounts) == 0 {
+	if r == nil {
 		return
 	}
 	if interval <= 0 {
@@ -164,6 +202,9 @@ func (r *Registry) StartBackgroundSync(ctx context.Context, interval time.Durati
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				if len(r.Mounts()) == 0 {
+					continue
+				}
 				_, _ = r.SyncLocal()
 			}
 		}
@@ -182,6 +223,10 @@ func (r *Registry) ensureInitialSync() {
 
 // SyncLocal 对全部本地只读挂载目录执行一次增量同步（按 size + mtime_ns 跳过未改动文件）。
 func (r *Registry) SyncLocal() (SyncResult, error) {
+	return r.syncLocal(false)
+}
+
+func (r *Registry) syncLocal(pruneWhenEmpty bool) (SyncResult, error) {
 	start := time.Now()
 	var total SyncResult
 
@@ -211,30 +256,17 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 			r.syncMu.Unlock()
 			return total, err
 		}
-		total.WorkspacesSynced += res.WorkspacesSynced
-		total.WorkspacesCreated += res.WorkspacesCreated
-		total.TasksUpserted += res.TasksUpserted
-		total.TasksDeleted += res.TasksDeleted
-		total.SpecsUpserted += res.SpecsUpserted
-		total.SpecsDeleted += res.SpecsDeleted
-		total.RoadmapsUpserted += res.RoadmapsUpserted
-		total.RoadmapsDeleted += res.RoadmapsDeleted
-		total.DocsUpserted += res.DocsUpserted
-		total.DocsDeleted += res.DocsDeleted
-		total.EventsInserted += res.EventsInserted
-		for _, id := range res.ChangedWorkspaceIDs {
-			if !changedSet[id] {
-				changedSet[id] = true
-				total.ChangedWorkspaceIDs = append(total.ChangedWorkspaceIDs, id)
-			}
-		}
+		mergeSyncResult(&total, res, changedSet)
 	}
 
-	if len(r.mounts) > 0 {
-		if err := r.store.PruneLocalWorkspaces(activeLocalIDs); err != nil {
+	if len(r.mounts) > 0 || pruneWhenEmpty {
+		prunedIDs, err := r.store.PruneLocalWorkspaces(activeLocalIDs)
+		if err != nil {
 			r.syncMu.Unlock()
 			return total, err
 		}
+		total.WorkspacesDeleted += len(prunedIDs)
+		appendUniqueWorkspaceIDs(&total.ChangedWorkspaceIDs, changedSet, prunedIDs)
 	}
 
 	r.synced = true
@@ -243,6 +275,30 @@ func (r *Registry) SyncLocal() (SyncResult, error) {
 	total.ElapsedMs = time.Since(start).Milliseconds()
 	r.notifyChanged(total, "local", r.hostName)
 	return total, nil
+}
+
+func mergeSyncResult(total *SyncResult, res SyncResult, changedSet map[string]bool) {
+	total.WorkspacesSynced += res.WorkspacesSynced
+	total.WorkspacesCreated += res.WorkspacesCreated
+	total.TasksUpserted += res.TasksUpserted
+	total.TasksDeleted += res.TasksDeleted
+	total.SpecsUpserted += res.SpecsUpserted
+	total.SpecsDeleted += res.SpecsDeleted
+	total.RoadmapsUpserted += res.RoadmapsUpserted
+	total.RoadmapsDeleted += res.RoadmapsDeleted
+	total.DocsUpserted += res.DocsUpserted
+	total.DocsDeleted += res.DocsDeleted
+	total.EventsInserted += res.EventsInserted
+	appendUniqueWorkspaceIDs(&total.ChangedWorkspaceIDs, changedSet, res.ChangedWorkspaceIDs)
+}
+
+func appendUniqueWorkspaceIDs(dst *[]string, seen map[string]bool, ids []string) {
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			*dst = append(*dst, id)
+		}
+	}
 }
 
 // SyncRemote 接收跨机 CLI（askify workspace sync / askify task-source sync）推送的增量批次并落盘 SQLite。

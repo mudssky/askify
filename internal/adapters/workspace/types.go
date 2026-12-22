@@ -443,6 +443,7 @@ func (p SyncPayload) HasChanges() bool {
 type SyncResult struct {
 	WorkspacesSynced    int      `json:"workspaces_synced"`
 	WorkspacesCreated   int      `json:"workspaces_created,omitempty"`
+	WorkspacesDeleted   int      `json:"workspaces_deleted,omitempty"`
 	ChangedWorkspaceIDs []string `json:"changed_workspace_ids,omitempty"`
 	TasksUpserted       int      `json:"tasks_upserted"`
 	TasksDeleted        int      `json:"tasks_deleted"`
@@ -459,6 +460,7 @@ type SyncResult struct {
 // HasChanges 判断本次同步是否在中心投影库产生了实质变更（用于决定是否广播 SSE 刷新事件）。
 func (r SyncResult) HasChanges() bool {
 	return r.WorkspacesCreated > 0 ||
+		r.WorkspacesDeleted > 0 ||
 		r.TasksUpserted > 0 ||
 		r.TasksDeleted > 0 ||
 		r.SpecsUpserted > 0 ||

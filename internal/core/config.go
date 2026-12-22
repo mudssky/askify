@@ -694,7 +694,7 @@ func mergeConfigFile(dst *Config, path string) error {
 	if _, ok := raw["sync_on_push"]; ok {
 		dst.SyncOnPush = layer.SyncOnPush
 	}
-	if _, ok := raw["workspaces"]; ok && len(layer.Workspaces) > 0 {
+	if _, ok := raw["workspaces"]; ok {
 		dst.Workspaces = append([]WorkspaceMount(nil), layer.Workspaces...)
 	}
 	if _, ok := raw["task_sources"]; ok {

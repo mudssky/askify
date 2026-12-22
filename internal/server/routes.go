@@ -178,9 +178,12 @@ func (s *Server) registerWorkspaceAndTaskRoutes(r chi.Router) {
 	// FernFlow / Trellis 多仓工作区只读观测与增量同步接口（SQLite 投影）。
 	r.Route("/api/workspaces", func(wr chi.Router) {
 		wr.Get("/", s.handleListWorkspaces)
+		wr.Get("/mounts", s.handleGetWorkspaceMounts)
+		wr.Put("/mounts", s.handlePutWorkspaceMounts)
 		wr.Post("/sync", s.handleSyncWorkspaces)
 		wr.Get("/sync/progress", s.handleGetWorkspaceSyncProgress)
 		wr.Post("/sync/progress", s.handlePostWorkspaceSyncProgress)
+		wr.Delete("/{id}", s.handleDeleteWorkspace)
 		wr.Get("/{id}/hashes", s.handleWorkspaceHashes)
 		wr.Get("/{id}/overview", s.handleWorkspaceOverview)
 		wr.Get("/{id}/roadmaps", s.handleWorkspaceRoadmaps)

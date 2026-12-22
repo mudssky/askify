@@ -6,25 +6,196 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/core"
 )
 
-func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
+func (s *Server) visibleWorkspaces() []workspace.WorkspaceSummary {
 	if s.workspaces == nil {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"workspaces": []workspace.WorkspaceSummary{},
-			"count":      0,
+		return []workspace.WorkspaceSummary{}
+	}
+	list := s.workspaces.List()
+	if s.taskSources == nil {
+		return list
+	}
+	disabled := s.taskSources.DisabledWorkspaceIDs()
+	if len(disabled) == 0 {
+		return list
+	}
+	out := make([]workspace.WorkspaceSummary, 0, len(list))
+	for _, ws := range list {
+		if disabled[ws.ID] {
+			continue
+		}
+		out = append(out, ws)
+	}
+	return out
+}
+
+type workspaceListResponse struct {
+	Workspaces []workspace.WorkspaceSummary `json:"workspaces"`
+	Count      int                          `json:"count"`
+}
+
+type workspaceMountsResponse struct {
+	Mounts      []core.WorkspaceMount `json:"mounts"`
+	Configured  bool                  `json:"configured"`
+	Editable    bool                  `json:"editable"`
+	EnvOverride bool                  `json:"env_override"`
+}
+
+type updateWorkspaceMountsResponse struct {
+	Mounts     []core.WorkspaceMount        `json:"mounts"`
+	Result     workspace.SyncResult         `json:"result"`
+	Workspaces []workspace.WorkspaceSummary `json:"workspaces"`
+}
+
+type deleteWorkspaceResponse struct {
+	Deleted    bool                         `json:"deleted"`
+	ID         string                       `json:"id"`
+	Workspaces []workspace.WorkspaceSummary `json:"workspaces"`
+}
+
+func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
+	list := s.visibleWorkspaces() //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+	writeJSON(w, http.StatusOK, workspaceListResponse{
+		Workspaces: list,
+		Count:      len(list),
+	})
+}
+
+func (s *Server) handleGetWorkspaceMounts(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSON(w, http.StatusOK, workspaceMountsResponse{
+			Mounts:      []core.WorkspaceMount{},
+			Configured:  false,
+			Editable:    false,
+			EnvOverride: s.workspacesFromEnv,
 		})
 		return
 	}
-	list := s.workspaces.List()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"workspaces": list,
-		"count":      len(list),
+	writeJSON(w, http.StatusOK, workspaceMountsResponse{
+		Mounts:      s.workspaces.Mounts(),
+		Configured:  true,
+		Editable:    true,
+		EnvOverride: s.workspacesFromEnv,
+	})
+}
+
+type updateWorkspaceMountsRequest struct {
+	Mounts []core.WorkspaceMount `json:"mounts"`
+}
+
+func (s *Server) handlePutWorkspaceMounts(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
+		return
+	}
+	var req updateWorkspaceMountsRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	cleaned := make([]core.WorkspaceMount, 0, len(req.Mounts))
+	seen := make(map[string]bool, len(req.Mounts))
+	for _, m := range req.Mounts {
+		rawPath := strings.TrimSpace(m.Path)
+		if rawPath == "" {
+			writeJSONError(w, http.StatusBadRequest, "workspace mount path is required")
+			return
+		}
+		absPath, err := filepath.Abs(rawPath)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid workspace mount path: "+rawPath)
+			return
+		}
+		info, err := os.Stat(absPath)
+		if err != nil || !info.IsDir() {
+			writeJSONError(w, http.StatusBadRequest, "workspace mount path is not an accessible directory: "+absPath)
+			return
+		}
+		if seen[absPath] {
+			continue
+		}
+		seen[absPath] = true
+		item := core.WorkspaceMount{
+			ID:   strings.TrimSpace(m.ID),
+			Name: strings.TrimSpace(m.Name),
+			Path: absPath,
+		}
+		if m.ScanSub != nil {
+			v := *m.ScanSub
+			item.ScanSub = &v
+		}
+		cleaned = append(cleaned, item)
+	}
+
+	if s.onWorkspacesSave != nil {
+		if err := s.onWorkspacesSave(cleaned); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "failed to persist workspace mounts: "+err.Error())
+			return
+		}
+	}
+	res, err := s.workspaces.SetMounts(cleaned) //nolint:contextcheck // workspace.Registry 本地扫描与落盘不透传请求 context
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, updateWorkspaceMountsResponse{
+		Mounts:     s.workspaces.Mounts(),
+		Result:     res,
+		Workspaces: s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+	})
+}
+
+func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	if s.workspaces == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace observer is not configured")
+		return
+	}
+	wsID := strings.TrimSpace(r.PathValue("id"))
+	if wsID == "" {
+		writeJSONError(w, http.StatusBadRequest, "workspace id is required")
+		return
+	}
+	var target *workspace.WorkspaceSummary
+	for _, ws := range s.workspaces.List() { //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+		if ws.ID == wsID {
+			cp := ws
+			target = &cp
+			break
+		}
+	}
+	if target == nil {
+		writeJSONError(w, http.StatusNotFound, "workspace not found")
+		return
+	}
+	if target.Kind == workspace.FrameworkBuiltin {
+		writeJSONError(w, http.StatusBadRequest, "built-in workspace must be deleted via /api/builtin/workspaces/{id}")
+		return
+	}
+	if target.Kind == workspace.FrameworkGitLab || target.Kind == workspace.FrameworkGitea || target.Kind == workspace.FrameworkGitHub {
+		writeJSONError(w, http.StatusBadRequest, "external task source workspace must be managed via /api/task-sources")
+		return
+	}
+	if target.SourceMode == "local" {
+		writeJSONError(w, http.StatusBadRequest, "local mounted workspace must be removed via /api/workspaces/mounts")
+		return
+	}
+	deleted, err := s.workspaces.DeleteWorkspace(wsID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, deleteWorkspaceResponse{
+		Deleted:    deleted,
+		ID:         wsID,
+		Workspaces: s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
 	})
 }
 
@@ -186,7 +357,7 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 						"source_id":   resolvedID,
 						"external_id": externalID,
 						"result":      res,
-						"workspaces":  s.workspaces.List(),
+						"workspaces":  s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
 					})
 					return
 				}
@@ -220,7 +391,7 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 		"full":          syncOpts.Full,
 		"since":         sinceStr,
 		"result":        res,
-		"workspaces":    s.workspaces.List(),
+		"workspaces":    s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
 		"edge_notified": edgeCount > 0,
 		"edge_count":    edgeCount,
 	})

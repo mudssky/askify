@@ -203,10 +203,20 @@ func runServe(args []string, ioSet cliIO) error {
 		releasesDir = filepath.Join(dataDir, "releases")
 	}
 
+	workspacesFromEnv := len(workspaceFlag) > 0 || strings.TrimSpace(os.Getenv(core.EnvKey("WORKSPACES"))) != ""
 	srv := server.New(server.Options{
-		Store:           store,
-		Blobs:           blobStore,
-		Workspaces:      wsRegistry,
+		Store:             store,
+		Blobs:             blobStore,
+		Workspaces:        wsRegistry,
+		WorkspacesFromEnv: workspacesFromEnv,
+		OnWorkspacesSave: func(updated []core.WorkspaceMount) error {
+			latest, loadErr := core.LoadConfig(cfgPath)
+			if loadErr != nil {
+				latest = core.DefaultConfig()
+			}
+			latest.Workspaces = updated
+			return core.SaveConfig(cfgPath, latest)
+		},
 		TaskSources:     taskSourceMgr,
 		MaxFileBytes:    cfg.Storage.MaxFileBytes(),
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
