@@ -36,7 +36,7 @@
 
 ## 4. 验收标准
 
-- [ ] SQLite 与 PostgreSQL 均接入 `goose/v3` 嵌入式 SQL 迁移，既有 SQLite 库升级零报错、零丢数据。
-- [ ] `sqlc generate` 产出两套独立方言的强类型查询代码，业务层无 driver 分支。
-- [ ] `ASKIFY_DB_DRIVER=postgres` + `ASKIFY_DATABASE_URL` 模式下，完整跑通单人/多用户认证、审阅队列、产物中心、通知、分享与内置工作区全链路契约测试。
-- [ ] 默认 SQLite 零配置模式、`golangci-lint`、`go test -race ./...` 与 Playwright E2E 全部零回归通过；同步补充 `docs/deploy-multi-user-dingtalk.md` 的 PostgreSQL Compose 配置段。
+- [x] SQLite 与 PostgreSQL 均接入 `goose/v3` 嵌入式 SQL 迁移，既有 SQLite 库升级零报错、零丢数据。
+- [x] `sqlc generate` 产出两套独立方言的强类型查询代码，业务层无 driver 分支。
+- [x] `ASKIFY_DB_DRIVER=postgres` + `ASKIFY_DATABASE_URL` 模式下，完整跑通单人/多用户认证、审阅队列、产物中心、通知、分享与内置工作区全链路契约测试。
+- [x] 默认 SQLite 零配置模式、`golangci-lint`、`go test -race ./...` 与 Playwright E2E 全部零回归通过；同步补充 `docs/deploy-multi-user-dingtalk.md` 的 PostgreSQL Compose 配置段。
