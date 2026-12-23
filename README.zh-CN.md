@@ -154,12 +154,29 @@ docker compose up -d
 ./askify notify "构建完成" -m "桌面安装包已就绪" --level success --project askify
 ```
 
-### 接入你的 AI Agent
+### 接入你的 AI Agent & 内置官方 Skill
+
+`askify` 单二进制内置了两套离线官方 Skill，一条命令即可安装到 Claude Code、Codex、OpenCode 等兼容宿主（`askify skill list` / `askify skill install`）：
+
+| Skill | 定位 | 能力说明 |
+| --- | --- | --- |
+| **`askify`**（[`skills/askify/SKILL.md`](skills/askify/SKILL.md)） | 核心默认 | 极薄 HITL 发现入口：不往上下文堆砌大段参数手册，只教 Agent 何时把提问拍板、改前改后对比、交互式微应用或对外投票链接交给 `askify`，需要具体参数时按需跑 `askify guide`。 |
+| **`askify-explainer`**（[`skills/askify-explainer/SKILL.md`](skills/askify-explainer/SKILL.md)） | 可选增强 | 零外网依赖单文件交互图解生成器：基于真实源码产出首屏 SVG 架构图、图文双向悬停高亮、单步推演器（Stepper），并原生支持暖纸 / 浅纸 / 暗房三套皮肤联动。 |
 
 ```bash
-./askify guide          # Agent 按需查看精简操作卡
-./askify guide snippet  # 输出 2 行可直接放入 AGENTS.md / CLAUDE.md 的提示词
+askify skill install          # 离线安装核心 askify Skill
+askify skill install --all    # 同时安装 askify-explainer 交互架构图解 Skill
+askify guide                  # Agent 按需查看精简操作卡
+askify guide snippet          # 输出 2 行可直接放入 AGENTS.md / CLAUDE.md 的提示词
 ```
+
+**由 `askify-explainer` Skill 基于源码直接生成的交互式架构图解**（点击下方预览图直达在线可交互 HTML 页面，可现场悬停 SVG 节点、点击卡片并切换「6 步唤醒推演」）：
+
+<p align="center">
+  <a href="https://mudssky.github.io/askify/demos/askify-architecture-explainer.html">
+    <img src="site/public/screenshots/explainer-architecture-sepia.png" alt="由 askify-explainer 生成的 Askify 交互式项目架构图解" width="920" />
+  </a>
+</p>
 
 ### 构建桌面客户端（Wails v3.1.0）
 

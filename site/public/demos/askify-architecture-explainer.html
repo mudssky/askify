@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Askify 架构交互图解 · 单二进制多 Agent 人机协作控制面</title>
+<style>
+:root {
+  --font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+}
+
+html[data-theme="sepia"] {
+  --askify-ground: #f1ece2;
+  --askify-surface: #fdfbf6;
+  --askify-raised: #f6f2e9;
+  --askify-canvas: #f3eee3;
+  --askify-border: #e2dacb;
+  --askify-rule: #ede6d9;
+  --askify-control: #cfc5b4;
+  --askify-text: #262018;
+  --askify-muted: #706556;
+  --askify-accent: #1f6f54;
+  --askify-accent-fg: #fdfbf6;
+  --askify-accent-soft: #e3f1eb;
+  --askify-secondary: #2f70bb;
+  --askify-secondary-soft: #e7f0fa;
+  --askify-positive: #1f6f54;
+  --askify-positive-bg: #e3f1eb;
+  --askify-warning: #9a5514;
+  --askify-warning-bg: #fbf0e1;
+  --askify-negative: #b42d2d;
+  --askify-negative-bg: #fceaea;
+}
+
+html[data-theme="sheet"] {
+  --askify-ground: #f3f6f8;
+  --askify-surface: #ffffff;
+  --askify-raised: #f7f9fb;
+  --askify-canvas: #f4f6f8;
+  --askify-border: #e3e8ec;
+  --askify-rule: #eef1f4;
+  --askify-control: #cdd4db;
+  --askify-text: #131518;
+  --askify-muted: #5a626b;
+  --askify-accent: #1b6c80;
+  --askify-accent-fg: #ffffff;
+  --askify-accent-soft: #e6f2f5;
+  --askify-secondary: #2f70bb;
+  --askify-secondary-soft: #e8f1fb;
+  --askify-positive: #1e7b4f;
+  --askify-positive-bg: #e3f7ec;
+  --askify-warning: #92400e;
+  --askify-warning-bg: #fef6e4;
+  --askify-negative: #c4242a;
+  --askify-negative-bg: #fdecec;
+}
+
+html[data-theme="darkroom"] {
+  --askify-ground: #0e1013;
+  --askify-surface: #15181d;
+  --askify-raised: #1b1f26;
+  --askify-canvas: #0a0c0f;
+  --askify-border: rgba(255, 255, 255, 0.1);
+  --askify-rule: rgba(255, 255, 255, 0.06);
+  --askify-control: rgba(255, 255, 255, 0.2);
+  --askify-text: #eef1f5;
+  --askify-muted: #8a94a3;
+  --askify-accent: #34d399;
+  --askify-accent-fg: #062117;
+  --askify-accent-soft: rgba(52, 211, 153, 0.14);
+  --askify-secondary: #60a5fa;
+  --askify-secondary-soft: rgba(96, 165, 250, 0.14);
+  --askify-positive: #34d399;
+  --askify-positive-bg: rgba(52, 211, 153, 0.14);
+  --askify-warning: #f59e0b;
+  --askify-warning-bg: rgba(245, 158, 11, 0.14);
+  --askify-negative: #f87171;
+  --askify-negative-bg: rgba(248, 113, 113, 0.15);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  background: var(--askify-ground);
+  color: var(--askify-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 顶部极简导航条 */
+.ex-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 44px;
+  padding: 0 18px;
+  background: var(--askify-surface);
+  border-bottom: 1px solid var(--askify-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ex-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+.ex-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--askify-accent);
+  flex-shrink: 0;
+}
+.ex-brand-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ex-nav-links a {
+  color: var(--askify-muted);
+  text-decoration: none;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  transition: background 120ms ease, color 120ms ease;
+}
+.ex-nav-links a:hover {
+  background: var(--askify-raised);
+  color: var(--askify-text);
+}
+
+.ex-theme-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--askify-border);
+  background: var(--askify-raised);
+  gap: 2px;
+}
+.ex-theme-btn {
+  border: 0;
+  background: transparent;
+  color: var(--askify-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ex-theme-btn.active {
+  background: var(--askify-surface);
+  color: var(--askify-accent);
+  font-weight: 600;
+}
+
+/* 主工作纸容器 */
+.ex-page {
+  max-width: 1120px;
+  margin: 18px auto 48px;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ex-card {
+  background: var(--askify-surface);
+  border: 1px solid var(--askify-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.ex-card-head {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--askify-rule);
+  background: var(--askify-raised);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ex-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ex-card-body {
+  padding: 18px;
+}
+
+/* 首屏 Figure-First 英雄区 */
+.ex-hero {
+  padding: 20px 22px 18px;
+  border-bottom: 1px solid var(--askify-rule);
+}
+.ex-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ex-h1 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  margin-bottom: 6px;
+}
+.ex-oneliner {
+  font-size: 14px;
+  color: var(--askify-muted);
+  max-width: 82ch;
+}
+
+/* 徽章与源码坐标 */
+.ex-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid var(--askify-border);
+  background: var(--askify-raised);
+  color: var(--askify-muted);
+}
+.ex-chip.accent { background: var(--askify-accent-soft); border-color: transparent; color: var(--askify-accent); }
+.ex-chip.info { background: var(--askify-secondary-soft); border-color: transparent; color: var(--askify-secondary); }
+.ex-chip.warn { background: var(--askify-warning-bg); border-color: transparent; color: var(--askify-warning); }
+.ex-chip.danger { background: var(--askify-negative-bg); border-color: transparent; color: var(--askify-negative); }
+
+.ex-code-ref {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--askify-canvas);
+  border: 1px solid var(--askify-border);
+  color: var(--askify-muted);
+}
+
+/* 图解画布槽 */
+.ex-figure-well {
+  background: var(--askify-canvas);
+  border: 1px solid var(--askify-border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  overflow-x: auto;
+}
+.ex-figure-well svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 720px;
+}
+
+/* 双向图文联动高亮 */
+.ex-term {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px dashed var(--askify-accent);
+  background: var(--askify-accent-soft);
+  color: var(--askify-accent);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+}
+.ex-term:hover,
+.ex-term.is-lit {
+  background: var(--askify-accent);
+  color: var(--askify-accent-fg);
+  border-style: solid;
+}
+
+.ex-link-card {
+  border: 1px solid var(--askify-border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  background: var(--askify-raised);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.ex-link-card:hover { border-color: var(--askify-control); }
+.ex-link-card.is-lit {
+  border-color: var(--askify-accent);
+  background: var(--askify-accent-soft);
+}
+.ex-link-card h4 {
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ex-link-card p {
+  font-size: 12.5px;
+  color: var(--askify-muted);
+}
+
+/* SVG 节点交互态 */
+svg [data-node] {
+  cursor: pointer;
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+svg.has-highlight [data-node] { opacity: 0.34; }
+svg.has-highlight [data-node].is-lit { opacity: 1; }
+svg [data-node].is-lit rect,
+svg [data-node].is-lit path.node-box {
+  stroke: var(--askify-accent) !important;
+  stroke-width: 2.2 !important;
+}
+svg [data-edge] {
+  transition: opacity 150ms ease, stroke 150ms ease, stroke-width 150ms ease;
+}
+svg.has-highlight [data-edge] { opacity: 0.22; }
+svg.has-highlight [data-edge].is-lit {
+  opacity: 1;
+  stroke: var(--askify-accent) !important;
+  stroke-width: 2.4 !important;
+}
+
+/* 栅格布局 */
+.ex-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ex-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ex-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+/* 单步推演器 Stepper */
+.ex-stepper-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ex-step-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ex-step-pill {
+  border: 1px solid var(--askify-border);
+  background: var(--askify-raised);
+  color: var(--askify-muted);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.ex-step-pill:hover { color: var(--askify-text); border-color: var(--askify-control); }
+.ex-step-pill.active {
+  border-color: var(--askify-accent);
+  background: var(--askify-accent);
+  color: var(--askify-accent-fg);
+  font-weight: 600;
+}
+
+.ex-btn {
+  border: 1px solid var(--askify-border);
+  background: var(--askify-surface);
+  color: var(--askify-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ex-btn:hover:not(:disabled) { background: var(--askify-raised); border-color: var(--askify-control); }
+.ex-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ex-btn.primary {
+  background: var(--askify-accent);
+  border-color: var(--askify-accent);
+  color: var(--askify-accent-fg);
+}
+
+.ex-step-panel {
+  display: none;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--askify-border);
+  border-left: 3px solid var(--askify-accent);
+  border-radius: var(--radius-md);
+  background: var(--askify-raised);
+}
+.ex-step-panel.active { display: block; }
+.ex-step-panel h4 {
+  font-size: 14px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ex-step-panel p {
+  font-size: 13px;
+  color: var(--askify-text);
+  margin-bottom: 8px;
+}
+
+/* 选项卡 Tabs */
+.ex-tab-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ex-tab-btn {
+  border: 1px solid var(--askify-border);
+  background: var(--askify-raised);
+  color: var(--askify-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ex-tab-btn.active {
+  border-color: var(--askify-accent);
+  background: var(--askify-accent-soft);
+  color: var(--askify-accent);
+  font-weight: 600;
+}
+.ex-tab-pane { display: none; }
+.ex-tab-pane.active { display: block; }
+
+/* 表格与代码块 */
+.ex-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ex-table th, .ex-table td {
+  text-align: left;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--askify-rule);
+  vertical-align: top;
+}
+.ex-table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--askify-muted);
+  background: var(--askify-raised);
+}
+.ex-table tr:last-child td { border-bottom: 0; }
+
+.ex-pre {
+  background: var(--askify-canvas);
+  border: 1px solid var(--askify-border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+  color: var(--askify-text);
+}
+
+.ex-callout {
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--askify-border);
+  background: var(--askify-raised);
+  font-size: 13px;
+}
+.ex-callout.accent {
+  border-color: var(--askify-accent);
+  background: var(--askify-accent-soft);
+}
+
+.ex-footer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--askify-muted);
+  padding: 8px 0 24px;
+}
+
+@media (max-width: 860px) {
+  .ex-grid-2, .ex-grid-3, .ex-grid-4 { grid-template-columns: 1fr; }
+  .ex-nav-links { display: none; }
+}
+
+</style>
+</head>
+<body>
+
+<header class="ex-topbar">
+  <div class="ex-brand">
+    <span class="ex-brand-dot"></span>
+    <span class="ex-brand-title">Askify 项目架构图解</span>
+    <span class="ex-chip accent">askify-explainer 实战生成</span>
+  </div>
+  <nav class="ex-nav-links" aria-label="章节导航">
+    <a href="#overview">全景架构</a>
+    <a href="#lifecycle">6 步唤醒推演</a>
+    <a href="#security">安全四分域</a>
+    <a href="#boundaries">核心边界与模块</a>
+  </nav>
+  <div class="ex-theme-switch" role="tablist" aria-label="皮肤切换">
+    <button class="ex-theme-btn active" data-theme-pick="sepia">Sepia</button>
+    <button class="ex-theme-btn" data-theme-pick="sheet">Sheet</button>
+    <button class="ex-theme-btn" data-theme-pick="darkroom">Darkroom</button>
+  </div>
+</header>
+
+<main class="ex-page">
+
+  <!-- 首屏 Figure-First：一句话定位 + 双向联动架构全景图 -->
+  <section class="ex-card" id="overview" data-link-scope>
+    <div class="ex-hero">
+      <div class="ex-kicker">
+        <span class="ex-chip accent mono">Go 1.26 · Zero CGO</span>
+        <span class="ex-chip mono">React 19 + TanStack</span>
+        <span class="ex-chip mono">Wails v3 Desktop</span>
+        <span class="ex-chip mono">SQLite WAL + FTS5</span>
+      </div>
+      <h1 class="ex-h1">Askify 是如何把多台机器上的并发 AI Agent 收口到一个平静桌面工作台的？</h1>
+      <p class="ex-oneliner">
+        一句话本质：<strong>以单个 Go 二进制控制面（<span class="mono">askify serve</span>）为唯一状态真源</strong>，前端 Web 与 Wails v3 桌面壳 100% 共享同一套 React SPA，靠 <span class="ex-term" data-highlight="bus,wait">SSE 广播 + 25s 分段长轮询</span> 串联起“Agent 发起阻塞提问 → 桌面智能弹窗 → 人类拍板 → 毫秒唤醒”的完整闭环。
+      </p>
+    </div>
+
+    <div class="ex-card-body">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="font-size:12.5px;color:var(--askify-muted);">
+          <strong>交互提示：</strong>悬停或点击图中的任意模块、或点击下方任意卡片，双向锁定高亮对应数据链路（再次点击空白取消锁定）。
+        </span>
+        <span class="ex-chip mono">源码实测 · 0 外网依赖</span>
+      </div>
+
+      <div class="ex-figure-well">
+        <svg viewBox="0 0 980 410" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Askify 全局系统架构图">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--askify-muted)" />
+            </marker>
+            <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--askify-accent)" />
+            </marker>
+          </defs>
+
+          <!-- 分区背景框 -->
+          <rect x="14" y="16" width="218" height="378" rx="10" fill="var(--askify-surface)" stroke="var(--askify-border)" stroke-dasharray="4 3" />
+          <text x="28" y="38" fill="var(--askify-muted)" font-size="11.5" font-weight="600">1. AGENT 与外部接入层</text>
+
+          <rect x="256" y="16" width="414" height="378" rx="10" fill="var(--askify-surface)" stroke="var(--askify-border)" stroke-width="1.4" />
+          <text x="272" y="38" fill="var(--askify-accent)" font-size="12" font-weight="700">2. 单一控制面 · askify serve（唯一写盘与真源）</text>
+
+          <rect x="694" y="16" width="272" height="378" rx="10" fill="var(--askify-surface)" stroke="var(--askify-border)" stroke-dasharray="4 3" />
+          <text x="708" y="38" fill="var(--askify-muted)" font-size="11.5" font-weight="600">3. 人类交互端与只读外部源</text>
+
+          <!-- 左侧节点：CLI / MCP / Webhook -->
+          <g data-node="cli">
+            <rect x="28" y="58" width="190" height="78" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="40" y="81" fill="var(--askify-text)" font-size="13" font-weight="600">askify CLI (Cobra)</text>
+            <text x="40" y="100" fill="var(--askify-muted)" font-size="11">ask / push / notify / wait</text>
+            <text x="40" y="118" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">cmd/askify/client.go</text>
+          </g>
+
+          <g data-node="mcp">
+            <rect x="28" y="158" width="190" height="82" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="40" y="181" fill="var(--askify-text)" font-size="13" font-weight="600">AI Agents (MCP)</text>
+            <text x="40" y="200" fill="var(--askify-muted)" font-size="11">Streamable HTTP /mcp</text>
+            <text x="40" y="218" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">+ stdio bridge · go-sdk</text>
+          </g>
+
+          <g data-node="webhook">
+            <rect x="28" y="262" width="190" height="74" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="40" y="285" fill="var(--askify-text)" font-size="13" font-weight="600">Inbound Webhooks</text>
+            <text x="40" y="304" fill="var(--askify-muted)" font-size="11">只写令牌 / ntfy 兼容接入</text>
+            <text x="40" y="321" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">/api/webhooks/*</text>
+          </g>
+
+          <!-- 中央控制面内部节点 -->
+          <g data-node="router">
+            <rect x="274" y="56" width="378" height="62" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="288" y="79" fill="var(--askify-text)" font-size="13" font-weight="600">chi/v5 物理安全四分域路由</text>
+            <text x="288" y="99" fill="var(--askify-muted)" font-size="11">公开分享域 /s/{code} · 只写 Webhook · 主 Token 域（连 404 都鉴权）</text>
+          </g>
+
+          <g data-node="core">
+            <rect x="274" y="138" width="182" height="104" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="288" y="161" fill="var(--askify-text)" font-size="13" font-weight="600">Core Store &amp; 状态机</text>
+            <text x="288" y="180" fill="var(--askify-muted)" font-size="11">Ask / 产物 / 通知 / 分享</text>
+            <text x="288" y="198" fill="var(--askify-muted)" font-size="11">优先级队列 · 路由模式</text>
+            <text x="288" y="218" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">internal/core/store.go</text>
+          </g>
+
+          <g data-node="bus">
+            <rect x="470" y="138" width="182" height="104" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="484" y="161" fill="var(--askify-text)" font-size="13" font-weight="600">EventBus + SSE + Wait</text>
+            <text x="484" y="180" fill="var(--askify-muted)" font-size="11">/api/events 实时推送</text>
+            <text x="484" y="198" fill="var(--askify-muted)" font-size="11">25s 分段长轮询唤醒</text>
+            <text x="484" y="218" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">internal/core/bus.go</text>
+          </g>
+
+          <g data-node="sqlite">
+            <rect x="274" y="264" width="182" height="106" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="288" y="287" fill="var(--askify-text)" font-size="13" font-weight="600">SQLite WAL + FTS5</text>
+            <text x="288" y="306" fill="var(--askify-muted)" font-size="11">纯 Go modernc.org/sqlite</text>
+            <text x="288" y="324" fill="var(--askify-muted)" font-size="11">零 CGO · 全文检索 · 目录表</text>
+            <text x="288" y="344" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">sqlite_repo.go</text>
+          </g>
+
+          <g data-node="blob">
+            <rect x="470" y="264" width="182" height="106" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="484" y="287" fill="var(--askify-text)" font-size="13" font-weight="600">Blob 与资源安全代理</text>
+            <text x="484" y="306" fill="var(--askify-muted)" font-size="11">SHA-256 秒传 / S3 直传</text>
+            <text x="484" y="324" fill="var(--askify-muted)" font-size="11">目录 tar.gz · 防软链逃逸</text>
+            <text x="484" y="344" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">internal/blob/*</text>
+          </g>
+
+          <!-- 右侧节点：WebUI / Desktop / Adapters -->
+          <g data-node="webui">
+            <rect x="708" y="56" width="244" height="86" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="720" y="79" fill="var(--askify-text)" font-size="13" font-weight="600">WebUI SPA（零桌面绑定）</text>
+            <text x="720" y="98" fill="var(--askify-muted)" font-size="11">React 19 · TanStack Router/Query</text>
+            <text x="720" y="116" fill="var(--askify-muted)" font-size="11">5 种对比器 · 画框批注 · 公开分享页</text>
+          </g>
+
+          <g data-node="desktop">
+            <rect x="708" y="162" width="244" height="114" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="720" y="185" fill="var(--askify-text)" font-size="13" font-weight="600">Wails v3 桌面端（独立子模块）</text>
+            <text x="720" y="204" fill="var(--askify-muted)" font-size="11">100% 复用 WebUI + 本地回环网关</text>
+            <text x="720" y="222" fill="var(--askify-muted)" font-size="11">智能小窗/主窗路由 · 多设备互斥</text>
+            <text x="720" y="240" fill="var(--askify-muted)" font-size="11">SHA-256 LRU 缓存 · 锁屏自动静默</text>
+            <text x="720" y="259" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">desktop/ + internal/desktop/</text>
+          </g>
+
+          <g data-node="adapters">
+            <rect x="708" y="296" width="244" height="78" rx="8" fill="var(--askify-raised)" stroke="var(--askify-border)" />
+            <text x="720" y="319" fill="var(--askify-text)" font-size="13" font-weight="600">只读外部任务源聚合</text>
+            <text x="720" y="338" fill="var(--askify-muted)" font-size="11">FernFlow / Trellis / GitHub / GitLab / Gitea</text>
+            <text x="720" y="356" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">只读消费契约 · 不反写平台</text>
+          </g>
+
+          <!-- 连线 -->
+          <path data-edge="cli,router,wait" d="M 218 96 L 272 86" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="mcp,router" d="M 218 192 C 245 192 245 96 272 96" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="webhook,router" d="M 218 296 C 248 296 248 108 272 108" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+
+          <path data-edge="router,core" d="M 365 118 L 365 136" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="router,bus" d="M 560 118 L 560 136" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="core,bus" d="M 456 190 L 468 190" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="core,sqlite" d="M 365 242 L 365 262" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="core,blob" d="M 432 242 L 505 262" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+
+          <path data-edge="bus,webui" d="M 652 170 C 680 170 680 98 706 98" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="bus,desktop" d="M 652 204 L 706 204" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+          <path data-edge="blob,desktop" d="M 652 308 C 680 308 680 238 706 238" fill="none" stroke="var(--askify-muted)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)" />
+          <path data-edge="core,adapters" d="M 706 335 C 675 335 675 248 456 226" fill="none" stroke="var(--askify-muted)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr)" />
+        </svg>
+      </div>
+
+      <!-- 与上图双向联动的 6 张速览卡 -->
+      <div class="ex-grid-3" style="margin-top:14px;">
+        <div class="ex-link-card" data-highlight="cli,mcp,router">
+          <h4><span>双轨 Agent 接入</span><span class="ex-chip mono">零框架绑定</span></h4>
+          <p>无论 Claude Code、Codex、OpenCode 还是 Shell 脚本，都走同一套 HTTP API：CLI 用 Cobra，MCP 用官方 <span class="mono">go-sdk</span>（Streamable HTTP + stdio 桥接）。</p>
+        </div>
+        <div class="ex-link-card" data-highlight="core,sqlite">
+          <h4><span>单二进制零 CGO 持久层</span><span class="ex-chip mono">WAL + FTS5</span></h4>
+          <p>用纯 Go <span class="mono">modernc.org/sqlite</span> 承接 Ask 队列、产物虚拟目录、通知收件箱、分享统计，单文件部署即可跨 Linux/macOS/Windows 交叉编译。</p>
+        </div>
+        <div class="ex-link-card" data-highlight="bus,webui,desktop">
+          <h4><span>EventBus 毫秒广播</span><span class="ex-chip mono">HTTP + SSE</span></h4>
+          <p>前后端绝不耦合桌面专属 API。Web 浏览器、嵌入面板与 Wails 弹窗全部订阅 <span class="mono">/api/events</span>，实时同步状态与皮肤偏好。</p>
+        </div>
+        <div class="ex-link-card" data-highlight="desktop,blob">
+          <h4><span>桌面端智能路由与本地缓存</span><span class="ex-chip mono">LRU + Range</span></h4>
+          <p><span class="mono">internal/desktop</span> 纯 Go 实现回环网关、SHA-256 磁盘 LRU（支持 HTTP 206）、大小窗分流、多设备互斥抢占与锁屏静默。</p>
+        </div>
+        <div class="ex-link-card" data-highlight="blob">
+          <h4><span>Reference-first &amp; 三级上传</span><span class="ex-chip mono">秒传 / 直传</span></h4>
+          <p>同机默认只记引用（严查路径白名单防软链逃逸）；跨机按 SHA-256 秒传、S3 Presigned 直传、目录自动打 <span class="mono">.tar.gz</span> 归档托管。</p>
+        </div>
+        <div class="ex-link-card" data-highlight="adapters,core">
+          <h4><span>只读聚合，不抢外部写路径</span><span class="ex-chip mono">低耦合</span></h4>
+          <p>读取本地 FernFlow/Trellis 与 GitHub/GitLab/Gitea Issues，同时自带独立可写的内置 Task/Roadmap，把 Task ↔ Ask ↔ 产物版本串成闭环。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 交互单步推演器：一次 askify ask 的完整 6 步生命周期 -->
+  <section class="ex-card" id="lifecycle" data-stepper tabindex="0">
+    <div class="ex-card-head">
+      <div class="ex-card-title">
+        <span>动态主链路推演：一次 <span class="mono">askify ask</span> 如何穿越反代、弹出桌面窗并毫秒唤醒 Agent？</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="ex-chip mono" data-step-counter>1 / 6</span>
+        <button class="ex-btn" data-step-prev>← 上一步</button>
+        <button class="ex-btn primary" data-step-next>下一步 →</button>
+      </div>
+    </div>
+
+    <div class="ex-card-body">
+      <div class="ex-stepper-bar">
+        <div class="ex-step-pills">
+          <button class="ex-step-pill" data-step-btn>1. 提交与秒传</button>
+          <button class="ex-step-pill" data-step-btn>2. 鉴权入库</button>
+          <button class="ex-step-pill" data-step-btn>3. SSE 广播</button>
+          <button class="ex-step-pill" data-step-btn>4. 智能弹窗路由</button>
+          <button class="ex-step-pill" data-step-btn>5. 25s 分段等待</button>
+          <button class="ex-step-pill" data-step-btn>6. 拍板与 &lt;10ms 唤醒</button>
+        </div>
+        <span style="font-size:11.5px;color:var(--askify-muted);">支持键盘 <span class="mono">← / →</span> 切步</span>
+      </div>
+
+      <div class="ex-figure-well">
+        <svg viewBox="0 0 960 158" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Askify 请求与唤醒时序链路图">
+          <defs>
+            <marker id="sarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--askify-muted)" />
+            </marker>
+          </defs>
+
+          <g data-node="s1">
+            <rect x="16" y="34" width="136" height="86" rx="8" fill="var(--askify-surface)" stroke="var(--askify-border)" />
+            <text x="28" y="59" fill="var(--askify-text)" font-size="12.5" font-weight="600">Agent / CLI</text>
+            <text x="28" y="79" fill="var(--askify-muted)" font-size="11">askify ask / MCP</text>
+            <text x="28" y="98" fill="var(--askify-muted)" font-size="10" font-family="var(--font-mono)">SHA-256 + Wait</text>
+          </g>
+
+          <g data-node="s2">
+            <rect x="192" y="34" width="146" height="86" rx="8" fill="var(--askify-surface)" stroke="var(--askify-border)" />
+            <text x="204" y="59" fill="var(--askify-text)" font-size="12.5" font-weight="600">chi/v5 + Store</text>
+            <text x="204" y="79" fill="var(--askify-muted)" font-size="11">Token 域鉴权</text>
+            <text x="204" y="98" fill="var(--askify-muted)" font-size="10" font-family="var(--font-mono)">SQLite WAL</text>
+          </g>
+
+          <g data-node="s3">
+            <rect x="378" y="34" width="150" height="86" rx="8" fill="var(--askify-surface)" stroke="var(--askify-border)" />
+            <text x="390" y="59" fill="var(--askify-text)" font-size="12.5" font-weight="600">core.EventBus</text>
+            <text x="390" y="79" fill="var(--askify-muted)" font-size="11">内存发布订阅</text>
+            <text x="390" y="98" fill="var(--askify-muted)" font-size="10" font-family="var(--font-mono)">SSE + Waiter Ch</text>
+          </g>
+
+          <g data-node="s4">
+            <rect x="568" y="34" width="160" height="86" rx="8" fill="var(--askify-surface)" stroke="var(--askify-border)" />
+            <text x="580" y="59" fill="var(--askify-text)" font-size="12.5" font-weight="600">Desktop Gateway</text>
+            <text x="580" y="79" fill="var(--askify-muted)" font-size="11">互斥抢占 + 智能分流</text>
+            <text x="580" y="98" fill="var(--askify-muted)" font-size="10" font-family="var(--font-mono)">Popup vs MainWin</text>
+          </g>
+
+          <g data-node="s5">
+            <rect x="768" y="34" width="176" height="86" rx="8" fill="var(--askify-surface)" stroke="var(--askify-border)" />
+            <text x="780" y="59" fill="var(--askify-text)" font-size="12.5" font-weight="600">人类审阅与拍板</text>
+            <text x="780" y="79" fill="var(--askify-muted)" font-size="11">快捷键速答 / 画框 / 投票</text>
+            <text x="780" y="98" fill="var(--askify-muted)" font-size="10" font-family="var(--font-mono)">POST /feedback</text>
+          </g>
+
+          <!-- 正向连线 -->
+          <path data-edge="e1" d="M 152 64 L 190 64" fill="none" stroke="var(--askify-muted)" stroke-width="1.6" marker-end="url(#sarr)" />
+          <path data-edge="e2" d="M 338 64 L 376 64" fill="none" stroke="var(--askify-muted)" stroke-width="1.6" marker-end="url(#sarr)" />
+          <path data-edge="e3" d="M 528 64 L 566 64" fill="none" stroke="var(--askify-muted)" stroke-width="1.6" marker-end="url(#sarr)" />
+          <path data-edge="e4" d="M 728 64 L 766 64" fill="none" stroke="var(--askify-muted)" stroke-width="1.6" marker-end="url(#sarr)" />
+
+          <!-- 长轮询等待回环 -->
+          <path data-edge="e5" d="M 84 120 C 84 146 452 146 452 122" fill="none" stroke="var(--askify-muted)" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#sarr)" />
+          <text x="206" y="148" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">GET /api/items/{id}/wait (25s 分段长轮询)</text>
+
+          <!-- 反向回执与唤醒 -->
+          <path data-edge="e6" d="M 856 34 C 856 10 265 10 265 32" fill="none" stroke="var(--askify-muted)" stroke-width="1.6" marker-end="url(#sarr)" />
+          <text x="485" y="16" fill="var(--askify-muted)" font-size="10.5" font-family="var(--font-mono)">POST /api/items/{id}/feedback → 写终态 → 唤醒 Waiter (&lt;10ms)</text>
+        </svg>
+      </div>
+
+      <div class="ex-step-panel" data-step-panel data-lit="s1,e1">
+        <h4><span>Step 1 · Agent 发起提问与智能附件上传</span><span class="ex-code-ref">cmd/askify/client.go</span></h4>
+        <p>Agent 调用 <span class="mono">askify ask</span> 或 MCP <span class="mono">askify_ask</span>。若附带截图/HTML 原型：单文件先算 SHA-256 调 <span class="mono">/api/blobs/presign</span>（命中 <span class="mono">exists</span> 秒传，命中 <span class="mono">direct</span> 直传 S3/RustFS）；目录自动跳过 <span class="mono">.git / node_modules</span> 打成 <span class="mono">.tar.gz</span> 上传为静态归档。</p>
+      </div>
+
+      <div class="ex-step-panel" data-step-panel data-lit="s2,e1">
+        <h4><span>Step 2 · 主 Token 域鉴权并落盘 SQLite WAL</span><span class="ex-code-ref">internal/server/routes.go</span><span class="ex-code-ref">internal/core/store.go</span></h4>
+        <p>请求进入 <span class="mono">chi/v5</span> 的主工作台鉴权组，通过 <span class="mono">requireTokenMiddleware</span> 后写入 SQLite（WAL 并发模式 + FTS5 全文索引），状态置为 <span class="mono">pending</span>，并按 <span class="mono">priority_fifo</span> 等策略排入多 Agent 并发待办队列。</p>
+      </div>
+
+      <div class="ex-step-panel" data-step-panel data-lit="s2,s3,e2">
+        <h4><span>Step 3 · 内存 EventBus 广播 SSE 事件</span><span class="ex-code-ref">internal/core/bus.go</span></h4>
+        <p>写入成功后，Store 向 <span class="mono">EventBus</span> 发出 <span class="mono">item.created</span> 事件，所有连接到 <span class="mono">/api/events</span> 的浏览器页签与桌面端网关立刻收到推送，前端 TanStack Query 精准失效刷新，无需盲目轮询。</p>
+      </div>
+
+      <div class="ex-step-panel" data-step-panel data-lit="s3,s4,e3,e4">
+        <h4><span>Step 4 · 桌面端多设备互斥与智能窗口分流</span><span class="ex-code-ref">internal/desktop/window_routing.go</span><span class="ex-code-ref">internal/desktop/popup_routing.go</span></h4>
+        <p>多台电脑同时开着桌面端时，只由当前活跃设备接管弹窗；锁屏状态（<span class="mono">screen_lock_*.go</span>）自动静默。纯文本短问直接路由到紧凑 AlwaysOnTop 速答弹窗（<span class="mono">↑/↓ + Enter</span>），含多图对比或 HTML 原型的条目自动在主窗口或浏览器展开。</p>
+      </div>
+
+      <div class="ex-step-panel" data-step-panel data-lit="s1,s3,e5">
+        <h4><span>Step 5 · Agent 侧 25 秒分段长轮询（穿越反代超时）</span><span class="ex-code-ref">cmd/askify/client.go</span></h4>
+        <p>普通长连接很容易被 Nginx / Cloudflare / Tailscale 反代在 60 秒掐断。Askify 采用 <strong>25s 分段长轮询</strong>（Chunked Long-Poll）：每次最多挂起 25 秒，未完成则 204 无缝重连，既省电又抗断网；若设了超时自动放行，当人类开始在界面上操作时还会自动调用 <span class="mono">/pause-timeout</span> 暂停倒计时。</p>
+      </div>
+
+      <div class="ex-step-panel" data-step-panel data-lit="s5,s2,s3,s1,e6,e5">
+        <h4><span>Step 6 · 人类提交拍板 → 终态落盘 → &lt;10ms 唤醒 Agent</span><span class="ex-code-ref">internal/core/responder.go</span></h4>
+        <p>你在弹窗按下回车、或在截图上画完编号框点提交，前端发送 <span class="mono">POST /api/items/{id}/feedback</span>。服务端将条目转入终态（<span class="mono">answered / approved / changes_requested / discuss</span>），EventBus 立刻唤醒挂起的 Waiter，在 10 毫秒内把强类型 JSON 回执交回 Agent 终端继续干活。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 选项卡交互：chi/v5 物理安全四分域 -->
+  <section class="ex-card" id="security" data-tabs>
+    <div class="ex-card-head">
+      <div class="ex-card-title">
+        <span>安全架构拆解：为什么 Askify 敢开启公网分享与 Webhook，却不泄漏主工作台？</span>
+        <span class="ex-code-ref">internal/server/routes.go</span>
+      </div>
+      <span class="ex-chip ok">物理路由组硬隔离</span>
+    </div>
+    <div class="ex-card-body">
+      <div class="ex-tab-list">
+        <button class="ex-tab-btn" data-tab-btn="d1">域 1 · 探活与构建静态资产</button>
+        <button class="ex-tab-btn" data-tab-btn="d2">域 2 · 公开分享隔离域 /s/{code}</button>
+        <button class="ex-tab-btn" data-tab-btn="d3">域 3 · Webhook 只写域</button>
+        <button class="ex-tab-btn" data-tab-btn="d4">域 4 · 主工作台 Token 域（含 404 兜底）</button>
+      </div>
+
+      <div class="ex-tab-pane" data-tab-pane="d1">
+        <div class="ex-callout">
+          <strong>开放路由：</strong><span class="mono">GET/HEAD /api/health</span>、<span class="mono">/assets/*</span>、<span class="mono">/favicon.*</span><br/>
+          <strong>设计意图：</strong>仅放行容器健康探针与公开分享页渲染所需的编译静态 JS/CSS 资产，绝不包含任何业务数据或接口列表。
+        </div>
+      </div>
+
+      <div class="ex-tab-pane" data-tab-pane="d2">
+        <div class="ex-callout accent">
+          <strong>开放路由：</strong><span class="mono">/s/{code}</span>、<span class="mono">/api/share/{code}/unlock</span>、<span class="mono">/vote</span>、<span class="mono">/media/{assetId}/*</span><br/>
+          <strong>设计意图：</strong>把“发给产品/队友投票拍板或只读看产物”的流量物理切离主工作台。访客只能拿到被显式授权的单个短码内容，配合可选提取码、次数限制与访问统计，无法横向越权读取其他 Ask 或工作区文件。
+        </div>
+      </div>
+
+      <div class="ex-tab-pane" data-tab-pane="d3">
+        <div class="ex-callout">
+          <strong>开放路由：</strong><span class="mono">POST /api/webhooks/notify[/{token}]</span>、<span class="mono">POST /api/webhooks/ntfy/{topic}</span><br/>
+          <strong>设计意图：</strong>专用于 CI、监控告警或外部脚本往通知中心推送消息，采用独立的只写作用域令牌（<span class="mono">whk_*</span>），即使外部脚本凭据泄漏也无法读取任何审阅历史或替你审批。
+        </div>
+      </div>
+
+      <div class="ex-tab-pane" data-tab-pane="d4">
+        <div class="ex-callout">
+          <strong>受控路由：</strong><span class="mono">/api/*</span>、<span class="mono">/mcp</span>、<span class="mono">/</span>、<span class="mono">/popup.html</span>，以及 <strong>所有未命中路径（<span class="mono">r.NotFound</span> 与 <span class="mono">r.MethodNotAllowed</span>）</strong>。<br/>
+          <strong>设计意图：</strong>所有核心接口与 SPA 深链统一挂在 <span class="mono">chi.Router.Group</span> + <span class="mono">requireTokenMiddleware</span> 下。连 404 都强制过主 Token 校验，彻底堵死未授权探测内部 API 路径的可能（本机回环 <span class="mono">127.0.0.1</span> 模式下免密开箱即用）。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 关键架构红线与代码地图速查 -->
+  <section class="ex-card" id="boundaries">
+    <div class="ex-card-head">
+      <div class="ex-card-title"><span>6 条不可妥协的架构红线 &amp; 源码速查地图</span></div>
+      <span class="ex-code-ref">AGENTS.md</span>
+    </div>
+    <div class="ex-card-body" style="padding:0;">
+      <table class="ex-table">
+        <thead>
+          <tr>
+            <th style="width:22%;">架构红线</th>
+            <th style="width:48%;">为什么这么设计（工程收益）</th>
+            <th style="width:30%;">关键源码位置</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>单一控制面</strong></td>
+            <td><span class="mono">askify serve</span> 是唯一写盘与状态真源，CLI 与 MCP 全部通过服务接口协作，绝不出现双写分叉与锁库冲突。</td>
+            <td><span class="ex-code-ref">internal/core/store.go</span></td>
+          </tr>
+          <tr>
+            <td><strong>前后端零桌面绑定</strong></td>
+            <td><span class="mono">web/</span> 只走标准 HTTP + SSE，禁止写入 Wails 专有 JS API，保证浏览器、嵌入侧栏与桌面弹窗运行 100% 同一套代码。</td>
+            <td><span class="ex-code-ref">web/src/lib/api.ts</span></td>
+          </tr>
+          <tr>
+            <td><strong>Wails v3 独立子模块</strong></td>
+            <td>桌面 GUI 隔离在 <span class="mono">desktop/go.mod</span>；根模块严禁 Wails/CGO，把纯 Go 桌面网关与 LRU 放进 <span class="mono">internal/desktop/</span>，无 GUI 也能跑 <span class="mono">go test -race</span>。</td>
+            <td><span class="ex-code-ref">desktop/main.go</span><br/><span class="ex-code-ref">internal/desktop/gateway.go</span></td>
+          </tr>
+          <tr>
+            <td><strong>Reference-first 安全代理</strong></td>
+            <td>本地截图/原型默认只记引用不拷贝；代理读取时严格校验 <span class="mono">item_id + asset_id</span> 登记表、<span class="mono">filepath.Clean</span>、白名单并拒绝符号链接逃逸。</td>
+            <td><span class="ex-code-ref">internal/server/assets.go</span></td>
+          </tr>
+          <tr>
+            <td><strong>与外部任务框架解耦</strong></td>
+            <td>绝不重写 FernFlow / Trellis / GitLab 写盘逻辑，只读消费其稳定 JSON/API 契约，避免跨系统状态撕裂。</td>
+            <td><span class="ex-code-ref">internal/server/task_sources.go</span></td>
+          </tr>
+          <tr>
+            <td><strong>设计系统克制用色</strong></td>
+            <td>页面层统一使用 <span class="mono">--askify-*</span> 语义 token，支持 <span class="mono">sepia / sheet / darkroom</span> 三套护眼皮肤无缝防闪切换，色彩预算 ≤ 5%。</td>
+            <td><span class="ex-code-ref">DESIGN.md</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="ex-footer">
+    由 <span class="mono">askify-explainer</span> Skill 编译生成（零外网依赖单文件 HTML）· 源码核实基准：<span class="mono">agents/askify</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // 1. 主题切换（支持 URL ?theme=、手动切换、以及来自 Askify 宿主的 postMessage 同步）
+  var VALID_THEMES = { sepia: true, sheet: true, darkroom: true };
+
+  function applyTheme(theme) {
+    if (!VALID_THEMES[theme]) return;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelectorAll('[data-theme-pick]').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-theme-pick') === theme);
+    });
+  }
+
+  var params = new URLSearchParams(window.location.search);
+  var queryTheme = params.get('theme');
+  if (queryTheme && VALID_THEMES[queryTheme]) {
+    applyTheme(queryTheme);
+  } else {
+    applyTheme(document.documentElement.getAttribute('data-theme') || 'sepia');
+  }
+
+  document.addEventListener('click', function (e) {
+    var themeBtn = e.target.closest('[data-theme-pick]');
+    if (themeBtn) {
+      applyTheme(themeBtn.getAttribute('data-theme-pick'));
+    }
+  });
+
+  window.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'askify:theme' && VALID_THEMES[e.data.theme]) {
+      applyTheme(e.data.theme);
+    }
+  });
+
+  // 2. 双向图文联动高亮：在容器 [data-link-scope] 内联动 [data-highlight] 与 SVG [data-node]/[data-edge]
+  document.querySelectorAll('[data-link-scope]').forEach(function (scope) {
+    var pinned = null;
+
+    function setHighlight(key) {
+      var svgs = scope.querySelectorAll('svg');
+      svgs.forEach(function (svg) {
+        svg.classList.toggle('has-highlight', Boolean(key));
+      });
+      var keys = key ? key.split(',').map(function (s) { return s.trim(); }) : [];
+      scope.querySelectorAll('[data-node],[data-edge],[data-highlight]').forEach(function (el) {
+        var raw = el.getAttribute('data-node') || el.getAttribute('data-edge') || el.getAttribute('data-highlight') || '';
+        var tokens = raw.split(',').map(function (s) { return s.trim(); });
+        var hit = keys.length > 0 && tokens.some(function (t) { return keys.indexOf(t) !== -1; });
+        el.classList.toggle('is-lit', hit);
+      });
+    }
+
+    scope.addEventListener('mouseover', function (e) {
+      if (pinned) return;
+      var target = e.target.closest('[data-highlight],[data-node]');
+      if (!target || !scope.contains(target)) return;
+      var key = target.getAttribute('data-highlight') || target.getAttribute('data-node');
+      setHighlight(key);
+    });
+
+    scope.addEventListener('mouseout', function (e) {
+      if (pinned) return;
+      var target = e.target.closest('[data-highlight],[data-node]');
+      if (!target || !scope.contains(target)) return;
+      setHighlight(null);
+    });
+
+    scope.addEventListener('click', function (e) {
+      var target = e.target.closest('[data-highlight],[data-node]');
+      if (!target || !scope.contains(target)) {
+        if (pinned) {
+          pinned = null;
+          setHighlight(null);
+        }
+        return;
+      }
+      var key = target.getAttribute('data-highlight') || target.getAttribute('data-node');
+      pinned = pinned === key ? null : key;
+      setHighlight(pinned);
+    });
+  });
+
+  // 3. 单步推演器 Stepper（[data-stepper] 内支持按钮、步骤条、键盘 ←/→ 与联动高亮 SVG）
+  document.querySelectorAll('[data-stepper]').forEach(function (stepper) {
+    var pills = Array.prototype.slice.call(stepper.querySelectorAll('[data-step-btn]'));
+    var panels = Array.prototype.slice.call(stepper.querySelectorAll('[data-step-panel]'));
+    var prevBtn = stepper.querySelector('[data-step-prev]');
+    var nextBtn = stepper.querySelector('[data-step-next]');
+    var counter = stepper.querySelector('[data-step-counter]');
+    var svg = stepper.querySelector('svg');
+    var current = 0;
+
+    function renderStep(idx) {
+      if (idx < 0 || idx >= panels.length) return;
+      current = idx;
+      pills.forEach(function (p, i) { p.classList.toggle('active', i === current); });
+      panels.forEach(function (p, i) { p.classList.toggle('active', i === current); });
+      if (prevBtn) prevBtn.disabled = current === 0;
+      if (nextBtn) nextBtn.disabled = current === panels.length - 1;
+      if (counter) counter.textContent = (current + 1) + ' / ' + panels.length;
+
+      if (svg) {
+        var litAttr = panels[current].getAttribute('data-lit') || '';
+        var litKeys = litAttr ? litAttr.split(',').map(function (s) { return s.trim(); }) : [];
+        svg.classList.toggle('has-highlight', litKeys.length > 0);
+        svg.querySelectorAll('[data-node],[data-edge]').forEach(function (el) {
+          var raw = el.getAttribute('data-node') || el.getAttribute('data-edge') || '';
+          var tokens = raw.split(',').map(function (s) { return s.trim(); });
+          var hit = litKeys.some(function (k) { return tokens.indexOf(k) !== -1; });
+          el.classList.toggle('is-lit', hit);
+        });
+      }
+    }
+
+    pills.forEach(function (p, i) {
+      p.addEventListener('click', function () { renderStep(i); });
+    });
+    if (prevBtn) prevBtn.addEventListener('click', function () { renderStep(current - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { renderStep(current + 1); });
+
+    stepper.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') renderStep(current - 1);
+      if (e.key === 'ArrowRight') renderStep(current + 1);
+    });
+
+    if (panels.length > 0) renderStep(0);
+  });
+
+  // 4. 轻量选项卡 Tabs（[data-tabs]）
+  document.querySelectorAll('[data-tabs]').forEach(function (group) {
+    var btns = Array.prototype.slice.call(group.querySelectorAll('[data-tab-btn]'));
+    var panes = Array.prototype.slice.call(group.querySelectorAll('[data-tab-pane]'));
+
+    function selectTab(id) {
+      btns.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab-btn') === id); });
+      panes.forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-tab-pane') === id); });
+    }
+
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () { selectTab(b.getAttribute('data-tab-btn')); });
+    });
+    if (btns.length > 0) selectTab(btns[0].getAttribute('data-tab-btn'));
+  });
+})();
+
+</script>
+</body>
+</html>
