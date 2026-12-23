@@ -142,22 +142,11 @@ func runServe(args []string, ioSet cliIO) error {
 		dataDir = core.DefaultDataDir()
 	}
 
-	store, err := core.NewStore(core.StoreOptions{
-		DataDir: dataDir,
-		Mode:    cfg.Mode,
-		OnModeSave: func(updated core.ModeConfig) error {
-			latest, loadErr := core.LoadConfig(cfgPath)
-			if loadErr != nil {
-				latest = core.DefaultConfig()
-			}
-			latest.Mode = updated
-			return core.SaveConfig(cfgPath, latest)
-		},
-	})
+	store, wsRegistry, closeDBs, err := initServerDatabases(dataDir, cfg, cfgPath)
 	if err != nil {
 		return err
 	}
-	defer store.Close()
+	defer closeDBs()
 
 	blobStore, err := initBlobStore(dataDir, cfg.Storage)
 	if err != nil {
@@ -168,13 +157,6 @@ func runServe(args []string, ioSet cliIO) error {
 	if err != nil {
 		return fmt.Errorf("load embedded web assets: %w", err)
 	}
-
-	wsDBPath := filepath.Join(dataDir, "workspaces.db")
-	wsRegistry, err := workspace.NewRegistryWithDB(wsDBPath, cfg.Workspaces)
-	if err != nil {
-		return fmt.Errorf("init workspace observer db: %w", err)
-	}
-	defer wsRegistry.Close()
 
 	var bootSync workspace.SyncResult
 	if len(cfg.Workspaces) > 0 {
@@ -273,8 +255,8 @@ func runServe(args []string, ioSet cliIO) error {
 		fmt.Fprintf(ioSet.err, "  open:   http://%s/\n", ln.Addr().String())
 	}
 	if wsRegistry != nil {
-		fmt.Fprintf(ioSet.err, "  ws:     %d workspace(s) synced in %dms (sqlite: %s, docs +%d, tasks +%d, events +%d)\n",
-			wsRegistry.Count(), bootSync.ElapsedMs, wsDBPath, bootSync.DocsUpserted, bootSync.TasksUpserted, bootSync.EventsInserted)
+		fmt.Fprintf(ioSet.err, "  ws:     %d workspace(s) synced in %dms (%s: %s, docs +%d, tasks +%d, events +%d)\n",
+			wsRegistry.Count(), bootSync.ElapsedMs, wsRegistry.DBDriver(), wsRegistry.StorageLocation(), bootSync.DocsUpserted, bootSync.TasksUpserted, bootSync.EventsInserted)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

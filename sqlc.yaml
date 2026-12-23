@@ -1,0 +1,31 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "internal/storage/sqlite/migrations"
+    queries: "internal/storage/sqlite/queries"
+    gen:
+      go:
+        package: "sqlitegen"
+        out: "internal/storage/sqlite/generated"
+        sql_package: "database/sql"
+        emit_empty_slices: true
+
+  - engine: "sqlite"
+    schema: "internal/storage/sqlite/ws_migrations"
+    queries: "internal/storage/sqlite/ws_queries"
+    gen:
+      go:
+        package: "sqlitewsgen"
+        out: "internal/storage/sqlite/ws_generated"
+        sql_package: "database/sql"
+        emit_empty_slices: true
+
+  - engine: "postgresql"
+    schema: "internal/storage/postgres/migrations"
+    queries: "internal/storage/postgres/queries"
+    gen:
+      go:
+        package: "pggen"
+        out: "internal/storage/postgres/generated"
+        sql_package: "database/sql"
+        emit_empty_slices: true

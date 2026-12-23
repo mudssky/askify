@@ -33,6 +33,11 @@ services:
       ASKIFY_AUTH_MODE: multi-user
       ASKIFY_AUTH_SESSION_DAYS: "30"
 
+      # 可选：切换 PostgreSQL 后端（默认零配置使用 /data 下的 SQLite）
+      # 开启后主库、认证表与工作区表将自动通过 goose/v3 嵌入式迁移写入同一 PostgreSQL 库
+      # ASKIFY_DB_DRIVER: postgres
+      # ASKIFY_DATABASE_URL: "${ASKIFY_DATABASE_URL}"
+
       # 可选：首次启动自动初始化首个管理员（不填则首次打开 Web 页通过界面创建）
       # ASKIFY_ADMIN_USERNAME: admin
       # ASKIFY_ADMIN_PASSWORD: "${ASKIFY_ADMIN_PASSWORD}"
@@ -95,3 +100,21 @@ curl -fsS -X POST https://askify.company.internal/api/admin/users/import \
      --use
    ```
 3. 桌面端：在「设置 → 连接」新增远端档案填入公司地址与个人 PAT；若已开启钉钉登录，也支持打开系统浏览器完成钉钉授权并自动回调桌面本地网关签发设备令牌。
+
+---
+
+## 5. 数据库选型：默认 SQLite vs 团队 PostgreSQL
+
+Askify 同时支持 **SQLite**（默认零 CGO 单文件，零外部依赖）与 **PostgreSQL**（`pgx/v5/stdlib` 零 CGO + `goose/v3` 自动迁移 + `sqlc` 强类型查询）：
+
+- **小团队快速起跑（默认）**：无需额外配置，`ASKIFY_DATA_DIR` 下自动维护 `askify.db` 与 `workspaces.db`（WAL 模式 + 自动 `goose/v3` 迁移）。
+- **接入公司现有 PostgreSQL（推荐用于长期多人并发与标准灾备）**：
+  1. 在 PostgreSQL 中为 Askify 创建独立库（如 `CREATE DATABASE askify;`）；
+  2. 在 Compose / `.env` 中配置：
+     ```bash
+     ASKIFY_DB_DRIVER=postgres
+     ASKIFY_DATABASE_URL=postgres://${PG_USER}:${PG_PASSWORD}@${PG_HOST}:5432/askify?sslmode=disable
+     ```
+  3. 启动服务时自动通过 `goose/v3` 执行嵌入式建表与索引迁移（含 `JSONB`、`TIMESTAMPTZ` 与 `tsvector` GIN 全文检索），无需手工跑外部迁移脚本。
+  4. 启动日志会自动对连接串密码脱敏输出，不会在终端或健康接口泄露明文口令。
+

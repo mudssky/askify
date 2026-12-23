@@ -590,6 +590,7 @@ type Config struct {
 	Profiles      map[string]ServerProfile `json:"profiles,omitempty"`
 	PublicURL     string                   `json:"public_url,omitempty"`
 	SyncOnPush    bool                     `json:"sync_on_push,omitempty"`
+	Database      DatabaseConfig           `json:"database,omitzero"`
 	Auth          AuthConfig               `json:"auth,omitzero"`
 	Workspaces    []WorkspaceMount         `json:"workspaces,omitempty"`
 	TaskSources   []TaskSourceConfig       `json:"task_sources,omitempty"`
@@ -703,6 +704,9 @@ func mergeConfigFile(dst *Config, path string) (configLayerFlags, error) {
 	}
 	if _, ok := raw["sync_on_push"]; ok {
 		dst.SyncOnPush = layer.SyncOnPush
+	}
+	if _, ok := raw["database"]; ok {
+		mergeDatabaseConfig(&dst.Database, layer.Database)
 	}
 	if rawAuth, ok := raw["auth"]; ok {
 		mergeAuthConfig(&dst.Auth, layer.Auth, rawAuth)
@@ -964,6 +968,7 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) configLayerFlags
 			cfg.Workspaces = mounts
 		}
 	}
+	applyDatabaseEnvOverrides(&cfg.Database, getenv)
 	applyAuthEnvOverrides(&cfg.Auth, getenv)
 	applyStorageEnvOverrides(&cfg.Storage, getenv)
 	applyDesktopEnvOverrides(&cfg.Desktop, getenv)

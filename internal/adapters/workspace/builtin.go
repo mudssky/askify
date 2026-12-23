@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	sqlitewsgen "github.com/mudssky/askify/internal/storage/sqlite/ws_generated"
 )
 
 var (
@@ -399,23 +401,23 @@ func (s *Store) requireBuiltinWorkspaceLocked(workspaceID string) (*WorkspaceSum
 }
 
 func (s *Store) nextSequenceLocked(tx *sql.Tx, prefix string) (int, error) {
-	var seq int
-	err := tx.QueryRow(`SELECT seq FROM ws_sequences WHERE prefix = ?`, prefix).Scan(&seq)
-	if err == sql.ErrNoRows {
-		seq = 1
-		if _, err := tx.Exec(`INSERT INTO ws_sequences (prefix, seq) VALUES (?, ?)`, prefix, seq); err != nil {
+	ctx := context.Background()
+	qtx := s.q.WithTx(tx)
+	seq, err := qtx.GetSequence(ctx, prefix)
+	if errors.Is(err, sql.ErrNoRows) {
+		if err := qtx.InsertSequence(ctx, sqlitewsgen.InsertSequenceParams{Prefix: prefix, Seq: 1}); err != nil {
 			return 0, err
 		}
-		return seq, nil
+		return 1, nil
 	}
 	if err != nil {
 		return 0, err
 	}
 	seq++
-	if _, err := tx.Exec(`UPDATE ws_sequences SET seq = ? WHERE prefix = ?`, seq, prefix); err != nil {
+	if err := qtx.UpdateSequence(ctx, sqlitewsgen.UpdateSequenceParams{Seq: seq, Prefix: prefix}); err != nil {
 		return 0, err
 	}
-	return seq, nil
+	return int(seq), nil
 }
 
 // CreateBuiltinWorkspace 创建内置原生可写工作区（kind=builtin）。
@@ -1157,30 +1159,29 @@ func (s *Store) hydrateSingleTaskCheckpointLocked(task *TaskNode) {
 }
 
 func (s *Store) listTaskDocsLocked(workspaceID, taskID string) ([]BuiltinTaskDoc, error) {
-	rows, err := s.db.Query(`
-		SELECT rel_path, title, content, size_bytes, updated_at
-		FROM ws_docs
-		WHERE workspace_id = ? AND kind = 'task' AND task_rel_dir = ?
-		ORDER BY CASE WHEN rel_path = ? THEN 0 ELSE 1 END, rel_path ASC
-	`, workspaceID, taskID, taskID+"/prd.md")
+	rows, err := s.q.ListTaskDocs(context.Background(), sqlitewsgen.ListTaskDocsParams{
+		WorkspaceID: workspaceID,
+		TaskRelDir:  taskID,
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
 	prefix := taskID + "/"
-	out := []BuiltinTaskDoc{}
-	for rows.Next() {
-		var d BuiltinTaskDoc
-		if err := rows.Scan(&d.RelPath, &d.Title, &d.Content, &d.SizeBytes, &d.UpdatedAt); err != nil {
-			return nil, err
-		}
-		d.WorkspaceID = workspaceID
-		d.TaskID = taskID
-		d.Path = strings.TrimPrefix(d.RelPath, prefix)
-		out = append(out, d)
+	out := make([]BuiltinTaskDoc, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, BuiltinTaskDoc{
+			WorkspaceID: workspaceID,
+			TaskID:      taskID,
+			Path:        strings.TrimPrefix(r.RelPath, prefix),
+			RelPath:     r.RelPath,
+			Title:       r.Title,
+			Content:     r.Content,
+			SizeBytes:   r.SizeBytes,
+			UpdatedAt:   r.UpdatedAt,
+		})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) syncTaskDocsColumnLocked(tx *sql.Tx, workspaceID, taskID string, ts string) ([]string, error) {
@@ -1676,22 +1677,26 @@ func (s *Store) GetBuiltinTaskDoc(taskID, docName string) (*BuiltinTaskDoc, erro
 		return nil, err
 	}
 	relPath := cur.RelDir + "/" + normName
-	var doc BuiltinTaskDoc
-	err = s.db.QueryRow(`
-		SELECT rel_path, title, content, size_bytes, updated_at
-		FROM ws_docs
-		WHERE workspace_id = ? AND kind = 'task' AND rel_path = ?
-	`, cur.WorkspaceID, relPath).Scan(&doc.RelPath, &doc.Title, &doc.Content, &doc.SizeBytes, &doc.UpdatedAt)
+	row, err := s.q.GetTaskDoc(context.Background(), sqlitewsgen.GetTaskDocParams{
+		WorkspaceID: cur.WorkspaceID,
+		RelPath:     relPath,
+	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, os.ErrNotExist
 		}
 		return nil, err
 	}
-	doc.WorkspaceID = cur.WorkspaceID
-	doc.TaskID = cur.ID
-	doc.Path = normName
-	return &doc, nil
+	return &BuiltinTaskDoc{
+		WorkspaceID: cur.WorkspaceID,
+		TaskID:      cur.ID,
+		Path:        normName,
+		RelPath:     row.RelPath,
+		Title:       row.Title,
+		Content:     row.Content,
+		SizeBytes:   row.SizeBytes,
+		UpdatedAt:   row.UpdatedAt,
+	}, nil
 }
 
 // PutBuiltinTaskDoc 创建或覆写内置任务的一篇命名 Markdown 文档。

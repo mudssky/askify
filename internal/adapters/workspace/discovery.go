@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -70,10 +71,10 @@ func (w *discoveredWorkspace) primaryDataDir() (string, string) {
 // ChangeCallback 在工作区同步产生实质增量变更时触发（用于广播 SSE 刷新事件）。
 type ChangeCallback func(res SyncResult, sourceMode, sourceHost string)
 
-// Registry 协调本地只读挂载目录增量扫描、跨机 CLI 增量推送与独立 SQLite 投影仓库。
+// Registry 协调本地只读挂载目录增量扫描、跨机 CLI 增量推送与底层工作区仓储（SQLite / PostgreSQL）。
 type Registry struct {
 	mounts    []core.WorkspaceMount
-	store     *Store
+	store     Repository
 	syncMu    sync.Mutex
 	cbMu      sync.RWMutex
 	onChanged ChangeCallback
@@ -88,7 +89,7 @@ func NewRegistry(mounts []core.WorkspaceMount) *Registry {
 	if err != nil {
 		panic(fmt.Sprintf("init in-memory workspace sqlite: %v", err))
 	}
-	return newRegistryWithStore(st, mounts)
+	return NewRegistryWithRepository(st, mounts)
 }
 
 // NewRegistryWithDB 打开持久化 SQLite 投影库（<dataDir>/workspaces.db）并绑定可选本地只读挂载目录。
@@ -98,17 +99,52 @@ func NewRegistryWithDB(dbPath string, mounts []core.WorkspaceMount) (*Registry, 
 	if err != nil {
 		return nil, err
 	}
-	return newRegistryWithStore(st, mounts), nil
+	return NewRegistryWithRepository(st, mounts), nil
 }
 
-func newRegistryWithStore(st *Store, mounts []core.WorkspaceMount) *Registry {
+// NewRegistryWithPostgres 连接 PostgreSQL 数据库并初始化工作区观测台注册表。
+func NewRegistryWithPostgres(dsn string, mounts []core.WorkspaceMount) (*Registry, error) {
+	st, err := NewPostgresStore(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return NewRegistryWithRepository(st, mounts), nil
+}
+
+// NewRegistryWithPostgresDB 复用已迁移就绪的 PostgreSQL *sql.DB 连接池创建工作区观测台注册表。
+func NewRegistryWithPostgresDB(db *sql.DB, location string, mounts []core.WorkspaceMount) (*Registry, error) {
+	st, err := NewPostgresStoreWithDB(db, location)
+	if err != nil {
+		return nil, err
+	}
+	return NewRegistryWithRepository(st, mounts), nil
+}
+
+// NewRegistryWithRepository 基于任意 workspace.Repository 实现构造观测台注册表。
+func NewRegistryWithRepository(repo Repository, mounts []core.WorkspaceMount) *Registry {
 	h, _ := os.Hostname()
 	return &Registry{
 		mounts:   append([]core.WorkspaceMount(nil), mounts...),
-		store:    st,
+		store:    repo,
 		hostName: strings.TrimSpace(h),
 		now:      time.Now,
 	}
+}
+
+// DBDriver 返回底层工作区仓储的驱动标识（如 "sqlite" / "postgres"）。
+func (r *Registry) DBDriver() string {
+	if r == nil || r.store == nil {
+		return "unknown"
+	}
+	return r.store.Driver()
+}
+
+// StorageLocation 返回底层工作区仓储的人类可读位置描述（已脱敏口令）。
+func (r *Registry) StorageLocation() string {
+	if r == nil || r.store == nil {
+		return ""
+	}
+	return r.store.Location()
 }
 
 // Close 关闭底层 SQLite 投影库连接。

@@ -14,6 +14,11 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/storage/migrate"
+	sqlitestorage "github.com/mudssky/askify/internal/storage/sqlite"
+	sqlitewsgen "github.com/mudssky/askify/internal/storage/sqlite/ws_generated"
 )
 
 // Store 是工作区观测台的独立 SQLite（WAL）增量投影仓库（<dataDir>/workspaces.db）。
@@ -23,6 +28,7 @@ type Store struct {
 	mu     sync.Mutex
 	dbPath string
 	db     *sql.DB
+	q      *sqlitewsgen.Queries
 }
 
 // NewStore 打开并初始化工作区 SQLite 投影库；传入 ":memory:" 可创建纯内存测试库。
@@ -43,12 +49,23 @@ func NewStore(dbPath string) (*Store, error) {
 	s := &Store{
 		dbPath: dbPath,
 		db:     db,
+		q:      sqlitewsgen.New(db),
 	}
 	if err := s.initSchema(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// Driver 返回 "sqlite"。
+func (s *Store) Driver() string {
+	return core.DBDriverSQLite
+}
+
+// Location 返回底层 SQLite 文件路径（或 ":memory:"）。
+func (s *Store) Location() string {
+	return s.dbPath
 }
 
 // Close 关闭底层 SQLite 连接。
@@ -62,197 +79,87 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) initSchema() error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS ws_workspaces (
-			id             TEXT PRIMARY KEY,
-			name           TEXT NOT NULL,
-			rel_path       TEXT NOT NULL DEFAULT '',
-			repo_key       TEXT NOT NULL DEFAULT '',
-			kind           TEXT NOT NULL,
-			data_dir_name  TEXT NOT NULL,
-			source_host    TEXT NOT NULL DEFAULT '',
-			source_mode    TEXT NOT NULL DEFAULT 'local',
-			last_synced_at TEXT NOT NULL DEFAULT ''
-		);`,
-		`CREATE TABLE IF NOT EXISTS ws_tasks (
-			workspace_id  TEXT NOT NULL,
-			rel_dir       TEXT NOT NULL,
-			dir_name      TEXT NOT NULL,
-			archived      INTEGER NOT NULL DEFAULT 0,
-			archive_month TEXT NOT NULL DEFAULT '',
-			id            TEXT NOT NULL,
-			name          TEXT NOT NULL,
-			title         TEXT NOT NULL,
-			description   TEXT NOT NULL DEFAULT '',
-			status        TEXT NOT NULL,
-			priority      TEXT NOT NULL DEFAULT '',
-			scope         TEXT NOT NULL DEFAULT '',
-			author        TEXT NOT NULL DEFAULT '',
-			assignee      TEXT NOT NULL DEFAULT '',
-			roadmap       TEXT NOT NULL DEFAULT '',
-			milestone     TEXT NOT NULL DEFAULT '',
-			checkpoint    TEXT NOT NULL DEFAULT '',
-			labels_json   TEXT NOT NULL DEFAULT '[]',
-			parent        TEXT NOT NULL DEFAULT '',
-			repos_json    TEXT NOT NULL DEFAULT '[]',
-			branch        TEXT NOT NULL DEFAULT '',
-			source_kind   TEXT NOT NULL DEFAULT '',
-			external_id   TEXT NOT NULL DEFAULT '',
-			external_url  TEXT NOT NULL DEFAULT '',
-			created_at    TEXT NOT NULL DEFAULT '',
-			updated_at    TEXT NOT NULL DEFAULT '',
-			completed_at  TEXT NOT NULL DEFAULT '',
-			docs_json     TEXT NOT NULL DEFAULT '[]',
-			source_host   TEXT NOT NULL DEFAULT '',
-			content_hash  TEXT NOT NULL DEFAULT '',
-			mtime_ns      INTEGER NOT NULL DEFAULT 0,
-			PRIMARY KEY (workspace_id, rel_dir)
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_arch ON ws_tasks(workspace_id, archived, archive_month);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_status ON ws_tasks(workspace_id, status);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_dirname ON ws_tasks(workspace_id, dir_name);`,
-		`CREATE TABLE IF NOT EXISTS ws_specs (
-			workspace_id    TEXT NOT NULL,
-			rel_path        TEXT NOT NULL,
-			title           TEXT NOT NULL,
-			status          TEXT NOT NULL,
-			scope           TEXT NOT NULL DEFAULT '',
-			repos_json      TEXT NOT NULL DEFAULT '[]',
-			last_verified   TEXT NOT NULL DEFAULT '',
-			has_frontmatter INTEGER NOT NULL DEFAULT 0,
-			legacy_format   INTEGER NOT NULL DEFAULT 0,
-			size_bytes      INTEGER NOT NULL DEFAULT 0,
-			line_count      INTEGER NOT NULL DEFAULT 0,
-			oversized       INTEGER NOT NULL DEFAULT 0,
-			template_stub   INTEGER NOT NULL DEFAULT 0,
-			unverified      INTEGER NOT NULL DEFAULT 0,
-			stale           INTEGER NOT NULL DEFAULT 0,
-			issues_json     TEXT NOT NULL DEFAULT '[]',
-			content_hash    TEXT NOT NULL DEFAULT '',
-			mtime_ns        INTEGER NOT NULL DEFAULT 0,
-			PRIMARY KEY (workspace_id, rel_path)
-		);`,
-		`CREATE TABLE IF NOT EXISTS ws_roadmaps (
-			workspace_id      TEXT NOT NULL,
-			id                TEXT NOT NULL,
-			slug              TEXT NOT NULL DEFAULT '',
-			title             TEXT NOT NULL,
-			description       TEXT NOT NULL DEFAULT '',
-			status            TEXT NOT NULL DEFAULT 'active',
-			scope             TEXT NOT NULL DEFAULT '',
-			naming            TEXT NOT NULL DEFAULT 'custom',
-			checkpoint_policy TEXT NOT NULL DEFAULT 'milestone',
-			created_at        TEXT NOT NULL DEFAULT '',
-			external_ref_json TEXT NOT NULL DEFAULT '',
-			doc_path          TEXT NOT NULL DEFAULT '',
-			doc_summary       TEXT NOT NULL DEFAULT '',
-			milestones_json   TEXT NOT NULL DEFAULT '[]',
-			content_hash      TEXT NOT NULL DEFAULT '',
-			mtime_ns          INTEGER NOT NULL DEFAULT 0,
-			PRIMARY KEY (workspace_id, id)
-		);`,
-		`CREATE TABLE IF NOT EXISTS ws_docs (
-			workspace_id TEXT NOT NULL,
-			kind         TEXT NOT NULL,
-			rel_path     TEXT NOT NULL,
-			task_rel_dir TEXT NOT NULL DEFAULT '',
-			title        TEXT NOT NULL DEFAULT '',
-			content      TEXT NOT NULL,
-			size_bytes   INTEGER NOT NULL DEFAULT 0,
-			content_hash TEXT NOT NULL DEFAULT '',
-			mtime_ns     INTEGER NOT NULL DEFAULT 0,
-			updated_at   TEXT NOT NULL DEFAULT '',
-			PRIMARY KEY (workspace_id, kind, rel_path)
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_docs_task ON ws_docs(workspace_id, kind, task_rel_dir);`,
-		`CREATE TABLE IF NOT EXISTS ws_events (
-			workspace_id TEXT NOT NULL,
-			event_id     TEXT NOT NULL,
-			ts           TEXT NOT NULL,
-			action       TEXT NOT NULL,
-			subaction    TEXT NOT NULL DEFAULT '',
-			duration_ms  REAL NOT NULL DEFAULT 0,
-			ok           INTEGER NOT NULL DEFAULT 1,
-			exit_code    INTEGER NOT NULL DEFAULT 0,
-			error_type   TEXT NOT NULL DEFAULT '',
-			error_code   TEXT NOT NULL DEFAULT '',
-			host         TEXT NOT NULL DEFAULT '',
-			cwd_rel      TEXT NOT NULL DEFAULT '',
-			scope        TEXT NOT NULL DEFAULT '',
-			repos_json   TEXT NOT NULL DEFAULT '[]',
-			task_id      TEXT NOT NULL DEFAULT '',
-			args_json    TEXT NOT NULL DEFAULT '[]',
-			payload_json TEXT NOT NULL DEFAULT '{}',
-			PRIMARY KEY (workspace_id, event_id)
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_events_ws_ts ON ws_events(workspace_id, ts DESC);`,
-		`CREATE TABLE IF NOT EXISTS ws_file_state (
-			workspace_id TEXT NOT NULL,
-			file_kind    TEXT NOT NULL,
-			rel_path     TEXT NOT NULL,
-			size_bytes   INTEGER NOT NULL DEFAULT 0,
-			mtime_ns     INTEGER NOT NULL DEFAULT 0,
-			content_hash TEXT NOT NULL DEFAULT '',
-			PRIMARY KEY (workspace_id, file_kind, rel_path)
-		);`,
-		`CREATE TABLE IF NOT EXISTS ws_sequences (
-			prefix TEXT PRIMARY KEY,
-			seq    INTEGER NOT NULL DEFAULT 0
-		);`,
-	}
-	for _, stmt := range stmts {
-		if _, err := s.db.Exec(stmt); err != nil {
-			return fmt.Errorf("init workspace sqlite schema: %w", err)
-		}
-	}
-	// 兼容旧版 workspaces.db：幂等补齐新增列与索引。
-	for _, col := range []struct {
-		name string
-		ddl  string
-	}{
-		{"repo_key", "TEXT NOT NULL DEFAULT ''"},
-		{"description", "TEXT NOT NULL DEFAULT ''"},
-		{"owner_user_id", "TEXT NOT NULL DEFAULT ''"},
-		{"created_at", "TEXT NOT NULL DEFAULT ''"},
-		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
-	} {
-		if err := s.ensureColumn("ws_workspaces", col.name, col.ddl); err != nil {
-			return err
-		}
-	}
-	for _, col := range []struct {
-		name string
-		ddl  string
-	}{
-		{"source_host", "TEXT NOT NULL DEFAULT ''"},
-		{"source_kind", "TEXT NOT NULL DEFAULT ''"},
-		{"external_id", "TEXT NOT NULL DEFAULT ''"},
-		{"external_url", "TEXT NOT NULL DEFAULT ''"},
-		{"labels_json", "TEXT NOT NULL DEFAULT '[]'"},
-		{"author", "TEXT NOT NULL DEFAULT ''"},
-		{"roadmap", "TEXT NOT NULL DEFAULT ''"},
-		{"milestone", "TEXT NOT NULL DEFAULT ''"},
-		{"checkpoint", "TEXT NOT NULL DEFAULT ''"},
-		{"updated_at", "TEXT NOT NULL DEFAULT ''"},
-		{"depends_on_json", "TEXT NOT NULL DEFAULT '[]'"},
-		{"external_ref_json", "TEXT NOT NULL DEFAULT ''"},
-	} {
-		if err := s.ensureColumn("ws_tasks", col.name, col.ddl); err != nil {
-			return err
-		}
-	}
-	if err := s.ensureColumn("ws_roadmaps", "updated_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
+	ctx := context.Background()
+	// 若是历史无 goose_db_version 的旧版 workspaces.db，先幂等补齐早期迭代新增列，
+	// 再交由 goose/v3 基线迁移统一创建索引与记录版本，确保零报错、零丢数据升级。
+	if err := s.ensureLegacyColumnsBeforeGoose(ctx); err != nil {
 		return err
 	}
-	for _, idxStmt := range []string{
-		`CREATE INDEX IF NOT EXISTS idx_ws_workspaces_repo_key ON ws_workspaces(repo_key);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_source_kind ON ws_tasks(source_kind);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_updated_at ON ws_tasks(updated_at);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws_milestone ON ws_tasks(workspace_id, milestone);`,
-		`CREATE INDEX IF NOT EXISTS idx_ws_tasks_id ON ws_tasks(id);`,
-	} {
-		if _, err := s.db.Exec(idxStmt); err != nil {
-			return fmt.Errorf("init workspace index: %w", err)
+	migFS, err := sqlitestorage.WorkspaceMigrationsFS()
+	if err != nil {
+		return fmt.Errorf("load workspace sqlite migrations: %w", err)
+	}
+	return migrate.UpSQLite(ctx, s.db, migFS)
+}
+
+func (s *Store) tableExists(ctx context.Context, table string) (bool, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return name != "", nil
+}
+
+func (s *Store) ensureLegacyColumnsBeforeGoose(ctx context.Context) error {
+	const textDefaultEmpty = "TEXT NOT NULL DEFAULT ''"
+	const textDefaultJSONArray = "TEXT NOT NULL DEFAULT '[]'"
+
+	hasGoose, err := s.tableExists(ctx, "goose_db_version")
+	if err != nil || hasGoose {
+		return err
+	}
+	if ok, err := s.tableExists(ctx, "ws_workspaces"); err != nil {
+		return err
+	} else if ok {
+		for _, col := range []struct {
+			name string
+			ddl  string
+		}{
+			{"repo_key", textDefaultEmpty},
+			{"description", textDefaultEmpty},
+			{"owner_user_id", textDefaultEmpty},
+			{"created_at", textDefaultEmpty},
+			{"updated_at", textDefaultEmpty},
+		} {
+			if err := s.ensureColumn("ws_workspaces", col.name, col.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	if ok, err := s.tableExists(ctx, "ws_tasks"); err != nil {
+		return err
+	} else if ok {
+		for _, col := range []struct {
+			name string
+			ddl  string
+		}{
+			{"source_host", textDefaultEmpty},
+			{"source_kind", textDefaultEmpty},
+			{"external_id", textDefaultEmpty},
+			{"external_url", textDefaultEmpty},
+			{"labels_json", textDefaultJSONArray},
+			{"author", textDefaultEmpty},
+			{"roadmap", textDefaultEmpty},
+			{"milestone", textDefaultEmpty},
+			{"checkpoint", textDefaultEmpty},
+			{"updated_at", textDefaultEmpty},
+			{"depends_on_json", textDefaultJSONArray},
+			{"external_ref_json", textDefaultEmpty},
+		} {
+			if err := s.ensureColumn("ws_tasks", col.name, col.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	if ok, err := s.tableExists(ctx, "ws_roadmaps"); err != nil {
+		return err
+	} else if ok {
+		if err := s.ensureColumn("ws_roadmaps", "updated_at", textDefaultEmpty); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -343,24 +250,21 @@ func (s *Store) LoadFileState(workspaceID string) (map[string]FileStateEntry, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	out := map[string]FileStateEntry{}
-	rows, err := s.db.Query(
-		`SELECT file_kind, rel_path, size_bytes, mtime_ns, content_hash FROM ws_file_state WHERE workspace_id = ?`,
-		workspaceID,
-	)
+	rows, err := s.q.LoadFileStates(context.Background(), workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var e FileStateEntry
-		if err := rows.Scan(&e.FileKind, &e.RelPath, &e.SizeBytes, &e.MtimeNs, &e.ContentHash); err != nil {
-			return nil, err
+	out := make(map[string]FileStateEntry, len(rows))
+	for _, r := range rows {
+		out[fileStateKey(r.FileKind, r.RelPath)] = FileStateEntry{
+			FileKind:    r.FileKind,
+			RelPath:     r.RelPath,
+			SizeBytes:   r.SizeBytes,
+			MtimeNs:     r.MtimeNs,
+			ContentHash: r.ContentHash,
 		}
-		out[fileStateKey(e.FileKind, e.RelPath)] = e
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // GetHashes 返回工作区的文件内容哈希映射，供跨机 CLI 增量比对。
@@ -378,31 +282,23 @@ func (s *Store) GetHashesWithRepoKey(workspaceID, repoKey string, explicitID boo
 		return nil, err
 	}
 
+	ctx := context.Background()
 	hashes := map[string]string{}
 	if exists {
-		rows, err := s.db.Query(
-			`SELECT file_kind, rel_path, content_hash FROM ws_file_state WHERE workspace_id = ?`,
-			resolvedID,
-		)
+		rows, err := s.q.LoadFileHashes(ctx, resolvedID)
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var kind, rel, h string
-			if err := rows.Scan(&kind, &rel, &h); err != nil {
-				return nil, err
-			}
-			hashes[fileStateKey(kind, rel)] = h
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
+		for _, r := range rows {
+			hashes[fileStateKey(r.FileKind, r.RelPath)] = r.ContentHash
 		}
 	}
 
 	var evCount int
 	if exists {
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM ws_events WHERE workspace_id = ?`, resolvedID).Scan(&evCount)
+		if n, err := s.q.CountWorkspaceEvents(ctx, resolvedID); err == nil {
+			evCount = int(n)
+		}
 	}
 
 	return &WorkspaceHashes{
@@ -1401,9 +1297,8 @@ func (s *Store) ListWorkspaces() ([]WorkspaceSummary, error) {
 func (s *Store) CountWorkspaces() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var n int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM ws_workspaces`).Scan(&n)
-	return n
+	n, _ := s.q.CountWorkspaces(context.Background())
+	return int(n)
 }
 
 const (
@@ -1964,43 +1859,50 @@ func (s *Store) ReadDocument(workspaceID, kind, relPath string) (*DocResponse, e
 		return nil, err
 	}
 
-	var doc DocResponse
-	err = s.db.QueryRow(`
-		SELECT title, content, size_bytes
-		FROM ws_docs
-		WHERE workspace_id = ? AND kind = ? AND rel_path = ?
-	`, workspaceID, normKind, normPath).Scan(&doc.Title, &doc.Content, &doc.SizeBytes)
+	row, err := s.q.GetDocument(context.Background(), sqlitewsgen.GetDocumentParams{
+		WorkspaceID: workspaceID,
+		Kind:        normKind,
+		RelPath:     normPath,
+	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, os.ErrNotExist
 		}
 		return nil, err
 	}
-	doc.WorkspaceID = workspaceID
-	doc.Kind = normKind
-	doc.RelPath = normPath
-	return &doc, nil
+	return &DocResponse{
+		WorkspaceID: workspaceID,
+		Kind:        normKind,
+		RelPath:     normPath,
+		Title:       row.Title,
+		Content:     row.Content,
+		SizeBytes:   row.SizeBytes,
+	}, nil
 }
 
 func (s *Store) getWorkspaceLocked(workspaceID string) (*WorkspaceSummary, error) {
-	var ws WorkspaceSummary
-	var kindStr string
-	err := s.db.QueryRow(`
-		SELECT id, owner_user_id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at
-		FROM ws_workspaces
-		WHERE id = ?
-	`, strings.TrimSpace(workspaceID)).Scan(
-		&ws.ID, &ws.OwnerUserID, &ws.Name, &ws.Description, &ws.RelPath, &ws.RepoKey, &kindStr, &ws.DataDirName,
-		&ws.SourceHost, &ws.SourceMode, &ws.LastSyncedAt, &ws.CreatedAt, &ws.UpdatedAt,
-	)
+	row, err := s.q.GetWorkspaceByID(context.Background(), strings.TrimSpace(workspaceID))
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrWorkspaceNotFound
 		}
 		return nil, err
 	}
-	ws.Kind = FrameworkKind(kindStr)
-	return &ws, nil
+	return &WorkspaceSummary{
+		ID:           row.ID,
+		OwnerUserID:  row.OwnerUserID,
+		Name:         row.Name,
+		Description:  row.Description,
+		RelPath:      row.RelPath,
+		RepoKey:      row.RepoKey,
+		Kind:         FrameworkKind(row.Kind),
+		DataDirName:  row.DataDirName,
+		SourceHost:   row.SourceHost,
+		SourceMode:   row.SourceMode,
+		LastSyncedAt: row.LastSyncedAt,
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
+	}, nil
 }
 
 // ClaimLegacyBuiltinWorkspaces 将历史未归属的内置工作区迁移认领给首个管理员。
@@ -2011,12 +1913,7 @@ func (s *Store) ClaimLegacyBuiltinWorkspaces(adminUserID string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.ExecContext(
-		context.Background(),
-		`UPDATE ws_workspaces SET owner_user_id = ? WHERE kind = 'builtin' AND (owner_user_id = '' OR owner_user_id = 'default')`,
-		uid,
-	)
-	return err
+	return s.q.ClaimLegacyBuiltinWorkspaces(context.Background(), uid)
 }
 
 func (s *Store) queryTasksLocked(workspaceID string, archived bool) ([]*TaskNode, error) {

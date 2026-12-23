@@ -7,134 +7,71 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	sqlitegen "github.com/mudssky/askify/internal/storage/sqlite/generated"
 )
 
-// initAuthSchema 初始化多用户账号、Web 会话与个人访问令牌（PAT）表。
-func (r *SQLiteRepository) initAuthSchema() error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS users (
-			id                TEXT PRIMARY KEY,
-			username          TEXT UNIQUE NOT NULL,
-			display_name      TEXT NOT NULL DEFAULT '',
-			avatar_url        TEXT NOT NULL DEFAULT '',
-			role              TEXT NOT NULL DEFAULT 'member',
-			password_hash     TEXT NOT NULL DEFAULT '',
-			dingtalk_union_id TEXT,
-			dingtalk_open_id  TEXT NOT NULL DEFAULT '',
-			disabled          INTEGER NOT NULL DEFAULT 0,
-			created_at        TEXT NOT NULL,
-			updated_at        TEXT NOT NULL,
-			last_login_at     TEXT NOT NULL DEFAULT ''
-		);`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_dingtalk_union ON users(dingtalk_union_id) WHERE dingtalk_union_id IS NOT NULL AND dingtalk_union_id != '';`,
-		`CREATE TABLE IF NOT EXISTS user_sessions (
-			id           TEXT PRIMARY KEY,
-			user_id      TEXT NOT NULL,
-			token_hash   TEXT UNIQUE NOT NULL,
-			user_agent   TEXT NOT NULL DEFAULT '',
-			expires_at   TEXT NOT NULL,
-			created_at   TEXT NOT NULL,
-			last_seen_at TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);`,
-		`CREATE TABLE IF NOT EXISTS user_tokens (
-			id           TEXT PRIMARY KEY,
-			user_id      TEXT NOT NULL,
-			name         TEXT NOT NULL,
-			prefix       TEXT NOT NULL,
-			token_hash   TEXT UNIQUE NOT NULL,
-			last_used_at TEXT NOT NULL DEFAULT '',
-			expires_at   TEXT NOT NULL DEFAULT '',
-			revoked_at   TEXT NOT NULL DEFAULT '',
-			created_at   TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_user_tokens_user ON user_tokens(user_id);`,
-		`CREATE TABLE IF NOT EXISTS user_invites (
-			id                 TEXT PRIMARY KEY,
-			code               TEXT UNIQUE NOT NULL,
-			role               TEXT NOT NULL DEFAULT 'member',
-			note               TEXT NOT NULL DEFAULT '',
-			max_uses           INTEGER NOT NULL DEFAULT 1,
-			used_count         INTEGER NOT NULL DEFAULT 0,
-			created_by_user_id TEXT NOT NULL DEFAULT '',
-			expires_at         TEXT NOT NULL DEFAULT '',
-			revoked_at         TEXT NOT NULL DEFAULT '',
-			created_at         TEXT NOT NULL
-		);`,
-	}
-	for _, stmt := range stmts {
-		if _, err := r.db.ExecContext(context.Background(), stmt); err != nil {
-			return fmt.Errorf("init auth sqlite schema: %w", err)
-		}
-	}
-	return nil
-}
-
-// AuthStore 提供多用户身份、Web 会话与个人 PAT 的持久化管理（复用核心 SQLiteRepository）。
+// AuthStore 提供基于 SQLite + sqlc 的多用户身份、Web 会话、个人 PAT 与邀请码持久化管理。
 type AuthStore struct {
 	repo *SQLiteRepository
 }
 
-// Auth 返回与当前 Store 共享 SQLite 连接的多用户认证存储（纯内存模式下返回 nil）。
-func (s *Store) Auth() *AuthStore {
-	if s == nil || s.repo == nil {
-		return nil
+func sqliteUserToDomain(row sqlitegen.User) *User {
+	role := UserRole(row.Role)
+	if !role.IsValid() {
+		role = UserRoleMember
 	}
-	sqlRepo, ok := s.repo.(*SQLiteRepository)
-	if !ok {
-		return nil
+	u := &User{
+		ID:              row.ID,
+		Username:        row.Username,
+		DisplayName:     row.DisplayName,
+		AvatarURL:       row.AvatarUrl,
+		Role:            role,
+		PasswordHash:    row.PasswordHash,
+		DingTalkUnionID: row.DingtalkUnionID.String,
+		DingTalkOpenID:  row.DingtalkOpenID,
+		Disabled:        row.Disabled != 0,
 	}
-	return &AuthStore{repo: sqlRepo}
-}
-
-func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*User, error) {
-	var u User
-	var role string
-	var unionID sql.NullString
-	var disabled int
-	var createdStr, updatedStr, lastLoginStr string
-	if err := scanner.Scan(
-		&u.ID,
-		&u.Username,
-		&u.DisplayName,
-		&u.AvatarURL,
-		&role,
-		&u.PasswordHash,
-		&unionID,
-		&u.DingTalkOpenID,
-		&disabled,
-		&createdStr,
-		&updatedStr,
-		&lastLoginStr,
-	); err != nil {
-		return nil, err
-	}
-	u.Role = UserRole(role)
-	if !u.Role.IsValid() {
-		u.Role = UserRoleMember
-	}
-	if unionID.Valid {
-		u.DingTalkUnionID = unionID.String
-	}
-	u.Disabled = disabled != 0
-	u.CreatedAt, _ = time.Parse(time.RFC3339Nano, createdStr)
-	u.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updatedStr)
-	if lastLoginStr != "" {
-		if t, err := time.Parse(time.RFC3339Nano, lastLoginStr); err == nil {
+	u.CreatedAt, _ = time.Parse(time.RFC3339Nano, row.CreatedAt)
+	u.UpdatedAt, _ = time.Parse(time.RFC3339Nano, row.UpdatedAt)
+	if row.LastLoginAt != "" {
+		if t, err := time.Parse(time.RFC3339Nano, row.LastLoginAt); err == nil {
 			u.LastLoginAt = &t
 		}
 	}
-	return &u, nil
+	return u
 }
 
-const userSelectCols = `id, username, display_name, avatar_url, role, password_hash, dingtalk_union_id, dingtalk_open_id, disabled, created_at, updated_at, last_login_at`
+func sqliteInviteToDomain(row sqlitegen.UserInvite) *UserInvite {
+	inv := &UserInvite{
+		ID:              row.ID,
+		Code:            row.Code,
+		Role:            UserRole(row.Role),
+		Note:            row.Note,
+		MaxUses:         int(row.MaxUses),
+		UsedCount:       int(row.UsedCount),
+		CreatedByUserID: row.CreatedByUserID,
+	}
+	inv.CreatedAt, _ = time.Parse(time.RFC3339Nano, row.CreatedAt)
+	if row.ExpiresAt != "" {
+		if t, err := time.Parse(time.RFC3339Nano, row.ExpiresAt); err == nil {
+			inv.ExpiresAt = &t
+		}
+	}
+	if row.RevokedAt != "" {
+		if t, err := time.Parse(time.RFC3339Nano, row.RevokedAt); err == nil {
+			inv.RevokedAt = &t
+		}
+	}
+	return inv
+}
 
 // HasAnyUsers 返回当前实例是否已有至少一个成员账号。
 func (a *AuthStore) HasAnyUsers(ctx context.Context) (bool, error) {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	var n int
-	if err := a.repo.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM users`).Scan(&n); err != nil {
+	n, err := a.repo.q.CountUsers(ctx)
+	if err != nil {
 		return false, err
 	}
 	return n > 0, nil
@@ -148,25 +85,28 @@ func (a *AuthStore) GetUserByID(ctx context.Context, id string) (*User, error) {
 }
 
 func (a *AuthStore) getUserByIDLocked(ctx context.Context, id string) (*User, error) {
-	row := a.repo.db.QueryRowContext(ctx, `SELECT `+userSelectCols+` FROM users WHERE id = ?`, strings.TrimSpace(id))
-	u, err := scanUserRow(row)
+	row, err := a.repo.q.GetUserByID(ctx, strings.TrimSpace(id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return sqliteUserToDomain(row), nil
 }
 
 // GetUserByUsername 按规范化用户名查询账号。
 func (a *AuthStore) GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	u := strings.ToLower(strings.TrimSpace(username))
-	row := a.repo.db.QueryRowContext(ctx, `SELECT `+userSelectCols+` FROM users WHERE username = ?`, u)
-	res, err := scanUserRow(row)
+	row, err := a.repo.q.GetUserByUsername(ctx, strings.ToLower(strings.TrimSpace(username)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return res, err
+	if err != nil {
+		return nil, err
+	}
+	return sqliteUserToDomain(row), nil
 }
 
 // GetUserByDingTalkUnionID 按钉钉 unionId 查询账号。
@@ -181,30 +121,14 @@ func (a *AuthStore) getUserByDingTalkUnionIDLocked(ctx context.Context, unionID 
 	if uid == "" {
 		return nil, ErrNotFound
 	}
-	row := a.repo.db.QueryRowContext(ctx, `SELECT `+userSelectCols+` FROM users WHERE dingtalk_union_id = ?`, uid)
-	res, err := scanUserRow(row)
+	row, err := a.repo.q.GetUserByDingTalkUnionID(ctx, sql.NullString{String: uid, Valid: true})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return res, err
-}
-
-func (a *AuthStore) countActiveTokensByUserLocked(ctx context.Context) map[string]int {
-	tokenCounts := map[string]int{}
-	cRows, err := a.repo.db.QueryContext(ctx, `SELECT user_id, COUNT(1) FROM user_tokens WHERE revoked_at = '' GROUP BY user_id`)
 	if err != nil {
-		return tokenCounts
+		return nil, err
 	}
-	defer func() { _ = cRows.Close() }()
-	for cRows.Next() {
-		var uid string
-		var cnt int
-		if scanErr := cRows.Scan(&uid, &cnt); scanErr == nil {
-			tokenCounts[uid] = cnt
-		}
-	}
-	_ = cRows.Err()
-	return tokenCounts
+	return sqliteUserToDomain(row), nil
 }
 
 // ListUsers 返回全部成员脱敏摘要（按角色 admin 优先、创建时间升序排列）。
@@ -212,27 +136,37 @@ func (a *AuthStore) ListUsers(ctx context.Context) ([]UserSummary, error) {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
 
-	tokenCounts := a.countActiveTokensByUserLocked(ctx)
+	tokenCounts := map[string]int{}
+	if counts, err := a.repo.q.CountActiveTokensByUser(ctx); err == nil {
+		for _, c := range counts {
+			tokenCounts[c.UserID] = int(c.Cnt)
+		}
+	}
 
-	rows, err := a.repo.db.QueryContext(ctx, `SELECT `+userSelectCols+` FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC`)
+	rows, err := a.repo.q.ListUsers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-
-	out := make([]UserSummary, 0)
-	for rows.Next() {
-		u, scanErr := scanUserRow(rows)
-		if scanErr != nil {
-			return nil, scanErr
-		}
+	out := make([]UserSummary, 0, len(rows))
+	for _, row := range rows {
+		u := sqliteUserToDomain(row)
 		out = append(out, u.Summary(tokenCounts[u.ID]))
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
-// CreateUser 创建新成员账号（用户名唯一校验 + bcrypt 密码哈希）。
+// CreateUser 创建新成员账号（用户名唯一校验 + Argon2id 密码哈希）。
 func (a *AuthStore) CreateUser(ctx context.Context, input CreateUserInput) (*User, error) {
+	u, err := buildNewUser(input)
+	if err != nil {
+		return nil, err
+	}
+	a.repo.mu.Lock()
+	defer a.repo.mu.Unlock()
+	return a.insertUserLocked(ctx, u)
+}
+
+func buildNewUser(input CreateUserInput) (*User, error) {
 	username, err := NormalizeUsername(input.Username)
 	if err != nil {
 		return nil, err
@@ -259,7 +193,7 @@ func (a *AuthStore) CreateUser(ctx context.Context, input CreateUserInput) (*Use
 		displayName = username
 	}
 	now := time.Now().UTC()
-	u := &User{
+	return &User{
 		ID:              GenerateEntityID("usr_"),
 		Username:        username,
 		DisplayName:     displayName,
@@ -270,27 +204,26 @@ func (a *AuthStore) CreateUser(ctx context.Context, input CreateUserInput) (*Use
 		DingTalkOpenID:  strings.TrimSpace(input.DingTalkOpenID),
 		CreatedAt:       now,
 		UpdatedAt:       now,
-	}
-
-	a.repo.mu.Lock()
-	defer a.repo.mu.Unlock()
-	return a.insertUserLocked(ctx, u)
+	}, nil
 }
 
 func (a *AuthStore) insertUserLocked(ctx context.Context, u *User) (*User, error) {
-	var unionParam any
+	unionParam := sql.NullString{}
 	if u.DingTalkUnionID != "" {
-		unionParam = u.DingTalkUnionID
+		unionParam = sql.NullString{String: u.DingTalkUnionID, Valid: true}
 	}
-	_, err := a.repo.db.ExecContext(ctx, `
-		INSERT INTO users (
-			id, username, display_name, avatar_url, role, password_hash,
-			dingtalk_union_id, dingtalk_open_id, disabled, created_at, updated_at, last_login_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, '')`,
-		u.ID, u.Username, u.DisplayName, u.AvatarURL, string(u.Role), u.PasswordHash,
-		unionParam, u.DingTalkOpenID,
-		u.CreatedAt.Format(time.RFC3339Nano), u.UpdatedAt.Format(time.RFC3339Nano),
-	)
+	err := a.repo.q.InsertUser(ctx, sqlitegen.InsertUserParams{
+		ID:              u.ID,
+		Username:        u.Username,
+		DisplayName:     u.DisplayName,
+		AvatarUrl:       u.AvatarURL,
+		Role:            string(u.Role),
+		PasswordHash:    u.PasswordHash,
+		DingtalkUnionID: unionParam,
+		DingtalkOpenID:  u.DingTalkOpenID,
+		CreatedAt:       u.CreatedAt.Format(time.RFC3339Nano),
+		UpdatedAt:       u.UpdatedAt.Format(time.RFC3339Nano),
+	})
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return nil, fmt.Errorf("%w: username or dingtalk identity already exists", ErrConflict)
@@ -311,25 +244,14 @@ func (a *AuthStore) UpdateUser(ctx context.Context, id string, input UpdateUserI
 		return nil, false, err
 	}
 
-	nextRole := cur.Role
-	if input.Role != nil {
-		if !input.Role.IsValid() {
-			return nil, false, fmt.Errorf("%w: invalid role %q", ErrInvalidInput, *input.Role)
-		}
-		nextRole = *input.Role
-	}
-	nextDisabled := cur.Disabled
-	if input.Disabled != nil {
-		nextDisabled = *input.Disabled
+	nextDisplay, nextRole, nextDisabled, nextHash, err := resolveUserUpdateFields(cur, input)
+	if err != nil {
+		return nil, false, err
 	}
 
-	// 保护最后一名活跃管理员不被禁用或降权
 	if cur.Role == UserRoleAdmin && !cur.Disabled && (nextRole != UserRoleAdmin || nextDisabled) {
-		var activeAdmins int
-		if qErr := a.repo.db.QueryRowContext(
-			ctx,
-			`SELECT COUNT(1) FROM users WHERE role = 'admin' AND disabled = 0`,
-		).Scan(&activeAdmins); qErr != nil {
+		activeAdmins, qErr := a.repo.q.CountActiveAdmins(ctx)
+		if qErr != nil {
 			return nil, false, qErr
 		}
 		if activeAdmins <= 1 {
@@ -337,6 +259,48 @@ func (a *AuthStore) UpdateUser(ctx context.Context, id string, input UpdateUserI
 		}
 	}
 
+	now := time.Now().UTC()
+	var disabledInt int64
+	if nextDisabled {
+		disabledInt = 1
+	}
+	if err := a.repo.q.UpdateUser(ctx, sqlitegen.UpdateUserParams{
+		DisplayName:  nextDisplay,
+		Role:         string(nextRole),
+		PasswordHash: nextHash,
+		Disabled:     disabledInt,
+		UpdatedAt:    now.Format(time.RFC3339Nano),
+		ID:           cur.ID,
+	}); err != nil {
+		return nil, false, err
+	}
+
+	revoked := false
+	if nextDisabled && !cur.Disabled {
+		_ = a.repo.q.DeleteSessionsByUserID(ctx, cur.ID)
+		_ = a.repo.q.RevokeAllPersonalTokensByUser(ctx, sqlitegen.RevokeAllPersonalTokensByUserParams{
+			RevokedAt: now.Format(time.RFC3339Nano),
+			UserID:    cur.ID,
+		})
+		revoked = true
+	}
+
+	updated, err := a.getUserByIDLocked(ctx, cur.ID)
+	return updated, revoked, err
+}
+
+func resolveUserUpdateFields(cur *User, input UpdateUserInput) (string, UserRole, bool, string, error) {
+	nextRole := cur.Role
+	if input.Role != nil {
+		if !input.Role.IsValid() {
+			return "", "", false, "", fmt.Errorf("%w: invalid role %q", ErrInvalidInput, *input.Role)
+		}
+		nextRole = *input.Role
+	}
+	nextDisabled := cur.Disabled
+	if input.Disabled != nil {
+		nextDisabled = *input.Disabled
+	}
 	nextDisplay := cur.DisplayName
 	if input.DisplayName != nil {
 		if trimmed := strings.TrimSpace(*input.DisplayName); trimmed != "" {
@@ -345,36 +309,13 @@ func (a *AuthStore) UpdateUser(ctx context.Context, id string, input UpdateUserI
 	}
 	nextHash := cur.PasswordHash
 	if input.NewPassword != nil {
-		hashed, hErr := HashPassword(*input.NewPassword)
-		if hErr != nil {
-			return nil, false, hErr
+		hashed, err := HashPassword(*input.NewPassword)
+		if err != nil {
+			return "", "", false, "", err
 		}
 		nextHash = hashed
 	}
-
-	now := time.Now().UTC()
-	disabledInt := 0
-	if nextDisabled {
-		disabledInt = 1
-	}
-	if _, err := a.repo.db.ExecContext(ctx, `
-		UPDATE users
-		SET display_name = ?, role = ?, password_hash = ?, disabled = ?, updated_at = ?
-		WHERE id = ?`,
-		nextDisplay, string(nextRole), nextHash, disabledInt, now.Format(time.RFC3339Nano), cur.ID,
-	); err != nil {
-		return nil, false, err
-	}
-
-	revoked := false
-	if nextDisabled && !cur.Disabled {
-		_, _ = a.repo.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE user_id = ?`, cur.ID)
-		_, _ = a.repo.db.ExecContext(ctx, `UPDATE user_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at = ''`, now.Format(time.RFC3339Nano), cur.ID)
-		revoked = true
-	}
-
-	updated, err := a.getUserByIDLocked(ctx, cur.ID)
-	return updated, revoked, err
+	return nextDisplay, nextRole, nextDisabled, nextHash, nil
 }
 
 // AuthenticatePassword 校验用户名与密码；账号被禁用时返回 ErrForbidden。
@@ -417,12 +358,15 @@ func (a *AuthStore) FindOrCreateDingTalkUser(ctx context.Context, profile DingTa
 		if av := strings.TrimSpace(profile.AvatarURL); av != "" {
 			avatar = av
 		}
-		_, _ = a.repo.db.ExecContext(ctx, `
-			UPDATE users SET display_name = ?, avatar_url = ?, dingtalk_open_id = ?, last_login_at = ?, updated_at = ?
-			WHERE id = ?`,
-			display, avatar, strings.TrimSpace(profile.OpenID),
-			now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), existing.ID,
-		)
+		nowStr := now.Format(time.RFC3339Nano)
+		_ = a.repo.q.UpdateUserDingTalkLogin(ctx, sqlitegen.UpdateUserDingTalkLoginParams{
+			DisplayName:    display,
+			AvatarUrl:      avatar,
+			DingtalkOpenID: strings.TrimSpace(profile.OpenID),
+			LastLoginAt:    nowStr,
+			UpdatedAt:      nowStr,
+			ID:             existing.ID,
+		})
 		u, gErr := a.getUserByIDLocked(ctx, existing.ID)
 		return u, false, gErr
 	}
@@ -431,8 +375,8 @@ func (a *AuthStore) FindOrCreateDingTalkUser(ctx context.Context, profile DingTa
 		return nil, false, ErrForbidden
 	}
 
-	var totalUsers int
-	if err := a.repo.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM users`).Scan(&totalUsers); err != nil {
+	totalUsers, err := a.repo.q.CountUsers(ctx)
+	if err != nil {
 		return nil, false, err
 	}
 	role := UserRoleMember
@@ -463,7 +407,10 @@ func (a *AuthStore) FindOrCreateDingTalkUser(ctx context.Context, profile DingTa
 	if err != nil {
 		return nil, false, err
 	}
-	_, _ = a.repo.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, now.Format(time.RFC3339Nano), inserted.ID)
+	_ = a.repo.q.UpdateUserLastLoginOnly(ctx, sqlitegen.UpdateUserLastLoginOnlyParams{
+		LastLoginAt: now.Format(time.RFC3339Nano),
+		ID:          inserted.ID,
+	})
 	return inserted, true, nil
 }
 
@@ -485,8 +432,7 @@ func matchesDingTalkAdmin(p DingTalkProfile, adminUnions []string) bool {
 func (a *AuthStore) allocateUniqueUsernameLocked(ctx context.Context, base string) string {
 	candidate := base
 	for i := range 20 {
-		var exists int
-		err := a.repo.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE username = ?`, candidate).Scan(&exists)
+		exists, err := a.repo.q.CountUsersByUsername(ctx, candidate)
 		if err == nil && exists == 0 {
 			return candidate
 		}
@@ -499,7 +445,11 @@ func (a *AuthStore) touchLastLogin(ctx context.Context, userID string) {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, _ = a.repo.db.ExecContext(ctx, `UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`, now, now, userID)
+	_ = a.repo.q.TouchUserLastLogin(ctx, sqlitegen.TouchUserLastLoginParams{
+		LastLoginAt: now,
+		UpdatedAt:   now,
+		ID:          userID,
+	})
 }
 
 // CreateSession 创建 Web 会话并返回明文 Cookie 值（仅本次返回，数据库只存哈希）。
@@ -524,15 +474,15 @@ func (a *AuthStore) CreateSession(ctx context.Context, userID, userAgent string,
 
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	_, err = a.repo.db.ExecContext(ctx, `
-		INSERT INTO user_sessions (id, user_id, token_hash, user_agent, expires_at, created_at, last_seen_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		sess.ID, sess.UserID, sess.TokenHash, sess.UserAgent,
-		sess.ExpiresAt.Format(time.RFC3339Nano),
-		sess.CreatedAt.Format(time.RFC3339Nano),
-		sess.LastSeenAt.Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := a.repo.q.InsertSession(ctx, sqlitegen.InsertSessionParams{
+		ID:         sess.ID,
+		UserID:     sess.UserID,
+		TokenHash:  sess.TokenHash,
+		UserAgent:  sess.UserAgent,
+		ExpiresAt:  sess.ExpiresAt.Format(time.RFC3339Nano),
+		CreatedAt:  sess.CreatedAt.Format(time.RFC3339Nano),
+		LastSeenAt: sess.LastSeenAt.Format(time.RFC3339Nano),
+	}); err != nil {
 		return "", nil, err
 	}
 	return raw, sess, nil
@@ -547,20 +497,19 @@ func (a *AuthStore) ValidateSession(ctx context.Context, rawToken string) (*User
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
 
-	var userID, expStr string
-	err := a.repo.db.QueryRowContext(ctx, `SELECT user_id, expires_at FROM user_sessions WHERE token_hash = ?`, hash).Scan(&userID, &expStr)
+	row, err := a.repo.q.GetSessionByTokenHash(ctx, hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
 	if err != nil {
 		return nil, err
 	}
-	exp, err := time.Parse(time.RFC3339Nano, expStr)
+	exp, err := time.Parse(time.RFC3339Nano, row.ExpiresAt)
 	if err != nil || time.Now().UTC().After(exp) {
-		_, _ = a.repo.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE token_hash = ?`, hash)
+		_ = a.repo.q.DeleteSessionByTokenHash(ctx, hash)
 		return nil, ErrUnauthorized
 	}
-	u, err := a.getUserByIDLocked(ctx, userID)
+	u, err := a.getUserByIDLocked(ctx, row.UserID)
 	if err != nil || u.Disabled {
 		return nil, ErrUnauthorized
 	}
@@ -574,20 +523,20 @@ func (a *AuthStore) DeleteSession(ctx context.Context, rawToken string) error {
 	}
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	_, err := a.repo.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE token_hash = ?`, HashSecretToken(rawToken))
-	return err
+	return a.repo.q.DeleteSessionByTokenHash(ctx, HashSecretToken(rawToken))
 }
 
 // RevokeUserAccess 强制下线指定成员：清空其全部 Web 会话并吊销全部 PAT。
 func (a *AuthStore) RevokeUserAccess(ctx context.Context, userID string) error {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err := a.repo.db.ExecContext(ctx, `DELETE FROM user_sessions WHERE user_id = ?`, userID); err != nil {
+	if err := a.repo.q.DeleteSessionsByUserID(ctx, userID); err != nil {
 		return err
 	}
-	_, err := a.repo.db.ExecContext(ctx, `UPDATE user_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at = ''`, now, userID)
-	return err
+	return a.repo.q.RevokeAllPersonalTokensByUser(ctx, sqlitegen.RevokeAllPersonalTokensByUserParams{
+		RevokedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		UserID:    userID,
+	})
 }
 
 // CreatePersonalToken 为成员签发新的个人访问令牌（明文仅本次返回）。
@@ -624,12 +573,15 @@ func (a *AuthStore) CreatePersonalToken(ctx context.Context, userID, name string
 
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	_, err = a.repo.db.ExecContext(ctx, `
-		INSERT INTO user_tokens (id, user_id, name, prefix, token_hash, last_used_at, expires_at, revoked_at, created_at)
-		VALUES (?, ?, ?, ?, ?, '', ?, '', ?)`,
-		tok.ID, tok.UserID, tok.Name, tok.Prefix, tok.TokenHash, expStr, now.Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := a.repo.q.InsertPersonalToken(ctx, sqlitegen.InsertPersonalTokenParams{
+		ID:        tok.ID,
+		UserID:    tok.UserID,
+		Name:      tok.Name,
+		Prefix:    tok.Prefix,
+		TokenHash: tok.TokenHash,
+		ExpiresAt: expStr,
+		CreatedAt: now.Format(time.RFC3339Nano),
+	}); err != nil {
 		return nil, err
 	}
 	return &CreatedPersonalAccessToken{Token: tok, Plaintext: plain}, nil
@@ -639,42 +591,37 @@ func (a *AuthStore) CreatePersonalToken(ctx context.Context, userID, name string
 func (a *AuthStore) ListPersonalTokens(ctx context.Context, userID string) ([]PersonalAccessToken, error) {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	rows, err := a.repo.db.QueryContext(ctx, `
-		SELECT id, user_id, name, prefix, last_used_at, expires_at, revoked_at, created_at
-		FROM user_tokens
-		WHERE user_id = ?
-		ORDER BY created_at DESC`, userID)
+	rows, err := a.repo.q.ListPersonalTokensByUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-
-	out := make([]PersonalAccessToken, 0)
-	for rows.Next() {
-		var tok PersonalAccessToken
-		var lastUsedStr, expStr, revStr, createdStr string
-		if scanErr := rows.Scan(&tok.ID, &tok.UserID, &tok.Name, &tok.Prefix, &lastUsedStr, &expStr, &revStr, &createdStr); scanErr != nil {
-			return nil, scanErr
+	out := make([]PersonalAccessToken, 0, len(rows))
+	for _, row := range rows {
+		tok := PersonalAccessToken{
+			ID:     row.ID,
+			UserID: row.UserID,
+			Name:   row.Name,
+			Prefix: row.Prefix,
 		}
-		tok.CreatedAt, _ = time.Parse(time.RFC3339Nano, createdStr)
-		if lastUsedStr != "" {
-			if t, pErr := time.Parse(time.RFC3339Nano, lastUsedStr); pErr == nil {
+		tok.CreatedAt, _ = time.Parse(time.RFC3339Nano, row.CreatedAt)
+		if row.LastUsedAt != "" {
+			if t, pErr := time.Parse(time.RFC3339Nano, row.LastUsedAt); pErr == nil {
 				tok.LastUsedAt = &t
 			}
 		}
-		if expStr != "" {
-			if t, pErr := time.Parse(time.RFC3339Nano, expStr); pErr == nil {
+		if row.ExpiresAt != "" {
+			if t, pErr := time.Parse(time.RFC3339Nano, row.ExpiresAt); pErr == nil {
 				tok.ExpiresAt = &t
 			}
 		}
-		if revStr != "" {
-			if t, pErr := time.Parse(time.RFC3339Nano, revStr); pErr == nil {
+		if row.RevokedAt != "" {
+			if t, pErr := time.Parse(time.RFC3339Nano, row.RevokedAt); pErr == nil {
 				tok.RevokedAt = &t
 			}
 		}
 		out = append(out, tok)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ValidatePersonalToken 校验个人 PAT 并返回对应活跃用户。
@@ -686,30 +633,29 @@ func (a *AuthStore) ValidatePersonalToken(ctx context.Context, rawToken string) 
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
 
-	var tokID, userID, expStr, revStr string
-	err := a.repo.db.QueryRowContext(ctx, `
-		SELECT id, user_id, expires_at, revoked_at
-		FROM user_tokens WHERE token_hash = ?`, hash).Scan(&tokID, &userID, &expStr, &revStr)
+	row, err := a.repo.q.GetPersonalTokenByHash(ctx, hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
 	if err != nil {
 		return nil, err
 	}
-	if revStr != "" {
+	if row.RevokedAt != "" {
 		return nil, ErrUnauthorized
 	}
-	if expStr != "" {
-		if exp, pErr := time.Parse(time.RFC3339Nano, expStr); pErr == nil && time.Now().UTC().After(exp) {
+	if row.ExpiresAt != "" {
+		if exp, pErr := time.Parse(time.RFC3339Nano, row.ExpiresAt); pErr == nil && time.Now().UTC().After(exp) {
 			return nil, ErrUnauthorized
 		}
 	}
-	u, err := a.getUserByIDLocked(ctx, userID)
+	u, err := a.getUserByIDLocked(ctx, row.UserID)
 	if err != nil || u.Disabled {
 		return nil, ErrUnauthorized
 	}
-	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
-	_, _ = a.repo.db.ExecContext(ctx, `UPDATE user_tokens SET last_used_at = ? WHERE id = ?`, nowStr, tokID)
+	_ = a.repo.q.TouchPersonalTokenLastUsed(ctx, sqlitegen.TouchPersonalTokenLastUsedParams{
+		LastUsedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		ID:         row.ID,
+	})
 	return u, nil
 }
 
@@ -717,14 +663,14 @@ func (a *AuthStore) ValidatePersonalToken(ctx context.Context, rawToken string) 
 func (a *AuthStore) RevokePersonalToken(ctx context.Context, userID, tokenID string) error {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
-	res, err := a.repo.db.ExecContext(ctx, `
-		UPDATE user_tokens SET revoked_at = ?
-		WHERE id = ? AND user_id = ? AND revoked_at = ''`, nowStr, strings.TrimSpace(tokenID), userID)
+	affected, err := a.repo.q.RevokePersonalToken(ctx, sqlitegen.RevokePersonalTokenParams{
+		RevokedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		ID:        strings.TrimSpace(tokenID),
+		UserID:    userID,
+	})
 	if err != nil {
 		return err
 	}
-	affected, _ := res.RowsAffected()
 	if affected == 0 {
 		return ErrNotFound
 	}
@@ -771,13 +717,16 @@ func (a *AuthStore) CreateInvite(ctx context.Context, createdByUserID string, ro
 
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	_, err = a.repo.db.ExecContext(ctx, `
-		INSERT INTO user_invites (id, code, role, note, max_uses, used_count, created_by_user_id, expires_at, revoked_at, created_at)
-		VALUES (?, ?, ?, ?, ?, 0, ?, ?, '', ?)`,
-		inv.ID, inv.Code, string(inv.Role), inv.Note, inv.MaxUses,
-		inv.CreatedByUserID, expStr, now.Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := a.repo.q.InsertInvite(ctx, sqlitegen.InsertInviteParams{
+		ID:              inv.ID,
+		Code:            inv.Code,
+		Role:            string(inv.Role),
+		Note:            inv.Note,
+		MaxUses:         int64(inv.MaxUses),
+		CreatedByUserID: inv.CreatedByUserID,
+		ExpiresAt:       expStr,
+		CreatedAt:       now.Format(time.RFC3339Nano),
+	}); err != nil {
 		return nil, err
 	}
 	return inv, nil
@@ -787,43 +736,15 @@ func (a *AuthStore) CreateInvite(ctx context.Context, createdByUserID string, ro
 func (a *AuthStore) ListInvites(ctx context.Context) ([]UserInvite, error) {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	rows, err := a.repo.db.QueryContext(ctx, `
-		SELECT id, code, role, note, max_uses, used_count, created_by_user_id, expires_at, revoked_at, created_at
-		FROM user_invites ORDER BY created_at DESC`)
+	rows, err := a.repo.q.ListInvites(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	out := make([]UserInvite, 0)
-	for rows.Next() {
-		inv, scanErr := scanInviteRow(rows)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		out = append(out, *inv)
+	out := make([]UserInvite, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *sqliteInviteToDomain(row))
 	}
-	return out, rows.Err()
-}
-
-func scanInviteRow(scanner interface{ Scan(dest ...any) error }) (*UserInvite, error) {
-	var inv UserInvite
-	var role, expStr, revStr, createdStr string
-	if err := scanner.Scan(&inv.ID, &inv.Code, &role, &inv.Note, &inv.MaxUses, &inv.UsedCount, &inv.CreatedByUserID, &expStr, &revStr, &createdStr); err != nil {
-		return nil, err
-	}
-	inv.Role = UserRole(role)
-	inv.CreatedAt, _ = time.Parse(time.RFC3339Nano, createdStr)
-	if expStr != "" {
-		if t, err := time.Parse(time.RFC3339Nano, expStr); err == nil {
-			inv.ExpiresAt = &t
-		}
-	}
-	if revStr != "" {
-		if t, err := time.Parse(time.RFC3339Nano, revStr); err == nil {
-			inv.RevokedAt = &t
-		}
-	}
-	return &inv, nil
+	return out, nil
 }
 
 // GetInviteByCode 按邀请码查询记录。
@@ -834,26 +755,27 @@ func (a *AuthStore) GetInviteByCode(ctx context.Context, code string) (*UserInvi
 }
 
 func (a *AuthStore) getInviteByCodeLocked(ctx context.Context, code string) (*UserInvite, error) {
-	row := a.repo.db.QueryRowContext(ctx, `
-		SELECT id, code, role, note, max_uses, used_count, created_by_user_id, expires_at, revoked_at, created_at
-		FROM user_invites WHERE code = ?`, strings.TrimSpace(code))
-	inv, err := scanInviteRow(row)
+	row, err := a.repo.q.GetInviteByCode(ctx, strings.TrimSpace(code))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return inv, err
+	if err != nil {
+		return nil, err
+	}
+	return sqliteInviteToDomain(row), nil
 }
 
 // RevokeInvite 吊销指定邀请码。
 func (a *AuthStore) RevokeInvite(ctx context.Context, inviteID string) error {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
-	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
-	res, err := a.repo.db.ExecContext(ctx, `UPDATE user_invites SET revoked_at = ? WHERE id = ? AND revoked_at = ''`, nowStr, strings.TrimSpace(inviteID))
+	n, err := a.repo.q.RevokeInvite(ctx, sqlitegen.RevokeInviteParams{
+		RevokedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		ID:        strings.TrimSpace(inviteID),
+	})
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
 	if n == 0 {
 		return ErrNotFound
 	}
@@ -896,17 +818,38 @@ func (a *AuthStore) RegisterWithInvite(ctx context.Context, code, username, disp
 	if err != nil {
 		return nil, err
 	}
-	_, _ = a.repo.db.ExecContext(ctx, `UPDATE user_invites SET used_count = used_count + 1 WHERE id = ?`, inv.ID)
+	_ = a.repo.q.IncrementInviteUsedCount(ctx, inv.ID)
 	return inserted, nil
 }
 
 // ImportUsers 批量导入或同步成员名单（按 username 或 dingtalk_union_id 幂等匹配：已存在则按需更新资料/钉钉绑定，不存在则新建）。
 func (a *AuthStore) ImportUsers(ctx context.Context, records []ImportUserRecord, updateExisting bool) (ImportUsersResult, []string) {
+	return runImportUsers(ctx, a, a.bindDingTalk, records, updateExisting)
+}
+
+func (a *AuthStore) bindDingTalk(ctx context.Context, userID, unionID, openID string) {
+	a.repo.mu.Lock()
+	defer a.repo.mu.Unlock()
+	_ = a.repo.q.BindUserDingTalk(ctx, sqlitegen.BindUserDingTalkParams{
+		DingtalkUnionID: sql.NullString{String: unionID, Valid: true},
+		DingtalkOpenID:  openID,
+		UpdatedAt:       time.Now().UTC().Format(time.RFC3339Nano),
+		ID:              userID,
+	})
+}
+
+func runImportUsers(
+	ctx context.Context,
+	auth AuthRepository,
+	bindFn func(ctx context.Context, userID, unionID, openID string),
+	records []ImportUserRecord,
+	updateExisting bool,
+) (ImportUsersResult, []string) {
 	var res ImportUsersResult
 	var disabledUserIDs []string
 
 	for i, rec := range records {
-		u, disabled, status, err := a.importSingleUser(ctx, rec, updateExisting)
+		u, disabled, status, err := importSingleUser(ctx, auth, bindFn, rec, updateExisting)
 		if err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d (%s): %v", i+1, strings.TrimSpace(rec.Username), err))
 			continue
@@ -926,28 +869,34 @@ func (a *AuthStore) ImportUsers(ctx context.Context, records []ImportUserRecord,
 	return res, disabledUserIDs
 }
 
-func (a *AuthStore) importSingleUser(ctx context.Context, rec ImportUserRecord, updateExisting bool) (*User, bool, string, error) {
+func importSingleUser(
+	ctx context.Context,
+	auth AuthRepository,
+	bindFn func(ctx context.Context, userID, unionID, openID string),
+	rec ImportUserRecord,
+	updateExisting bool,
+) (*User, bool, string, error) {
 	normUser, err := NormalizeUsername(rec.Username)
 	if err != nil {
 		return nil, false, "", err
 	}
-	existing, findErr := a.GetUserByUsername(ctx, normUser)
+	existing, findErr := auth.GetUserByUsername(ctx, normUser)
 	if findErr != nil && strings.TrimSpace(rec.DingTalkUnionID) != "" {
-		existing, findErr = a.GetUserByDingTalkUnionID(ctx, rec.DingTalkUnionID)
+		existing, findErr = auth.GetUserByDingTalkUnionID(ctx, rec.DingTalkUnionID)
 	}
 
 	if findErr == nil && existing != nil {
 		if !updateExisting {
 			return existing, false, "skipped", nil
 		}
-		return a.updateImportedUser(ctx, existing, rec)
+		return updateImportedUser(ctx, auth, bindFn, existing, rec)
 	}
 
 	role := rec.Role
 	if role == "" {
 		role = UserRoleMember
 	}
-	created, err := a.CreateUser(ctx, CreateUserInput{
+	created, err := auth.CreateUser(ctx, CreateUserInput{
 		Username:        normUser,
 		DisplayName:     rec.DisplayName,
 		Password:        rec.Password,
@@ -962,7 +911,13 @@ func (a *AuthStore) importSingleUser(ctx context.Context, rec ImportUserRecord, 
 	return created, false, "created", nil
 }
 
-func (a *AuthStore) updateImportedUser(ctx context.Context, existing *User, rec ImportUserRecord) (*User, bool, string, error) {
+func updateImportedUser(
+	ctx context.Context,
+	auth AuthRepository,
+	bindFn func(ctx context.Context, userID, unionID, openID string),
+	existing *User,
+	rec ImportUserRecord,
+) (*User, bool, string, error) {
 	upd := UpdateUserInput{}
 	if d := strings.TrimSpace(rec.DisplayName); d != "" {
 		upd.DisplayName = &d
@@ -979,18 +934,12 @@ func (a *AuthStore) updateImportedUser(ctx context.Context, existing *User, rec 
 		p := rec.Password
 		upd.NewPassword = &p
 	}
-	updated, revoked, err := a.UpdateUser(ctx, existing.ID, upd)
+	updated, revoked, err := auth.UpdateUser(ctx, existing.ID, upd)
 	if err != nil {
 		return nil, false, "", err
 	}
-	if uid := strings.TrimSpace(rec.DingTalkUnionID); uid != "" && existing.DingTalkUnionID == "" {
-		a.repo.mu.Lock()
-		_, _ = a.repo.db.ExecContext(ctx,
-			`UPDATE users SET dingtalk_union_id = ?, dingtalk_open_id = ?, updated_at = ? WHERE id = ?`,
-			uid, strings.TrimSpace(rec.DingTalkOpenID),
-			time.Now().UTC().Format(time.RFC3339Nano), existing.ID,
-		)
-		a.repo.mu.Unlock()
+	if uid := strings.TrimSpace(rec.DingTalkUnionID); uid != "" && existing.DingTalkUnionID == "" && bindFn != nil {
+		bindFn(ctx, existing.ID, uid, strings.TrimSpace(rec.DingTalkOpenID))
 	}
 	return updated, revoked, "updated", nil
 }

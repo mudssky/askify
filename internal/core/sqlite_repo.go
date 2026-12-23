@@ -13,17 +13,22 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/mudssky/askify/internal/storage/migrate"
+	sqlitestorage "github.com/mudssky/askify/internal/storage/sqlite"
+	sqlitegen "github.com/mudssky/askify/internal/storage/sqlite/generated"
 )
 
-// SQLiteRepository 基于纯 Go 零 CGO 的 modernc.org/sqlite 实现持久化与 FTS5 全文检索。
-// 开启 WAL 模式与 busy_timeout，支持多机并发推送与零外部依赖单二进制部署。
+// SQLiteRepository 基于纯 Go 零 CGO 的 modernc.org/sqlite、goose/v3 嵌入式迁移与 sqlc 生成查询
+// 实现核心持久化与 FTS5 全文检索。开启 WAL 模式与 busy_timeout，支持单二进制零外部依赖部署。
 type SQLiteRepository struct {
 	mu     sync.Mutex
 	dbPath string
 	db     *sql.DB
+	q      *sqlitegen.Queries
 }
 
-// NewSQLiteRepository 打开并初始化 SQLite 数据库与 FTS5 索引表。
+// NewSQLiteRepository 打开并初始化 SQLite 数据库，自动通过 goose/v3 执行嵌入式迁移。
 func NewSQLiteRepository(dbPath string) (*SQLiteRepository, error) {
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return nil, fmt.Errorf("create sqlite dir: %w", err)
@@ -37,131 +42,31 @@ func NewSQLiteRepository(dbPath string) (*SQLiteRepository, error) {
 	// 单连接串行写避免 SQLite 内部锁争用，WAL 模式下性能已足够支撑高频并发推送。
 	db.SetMaxOpenConns(1)
 
-	repo := &SQLiteRepository{
-		dbPath: dbPath,
-		db:     db,
+	migFS, err := sqlitestorage.CoreMigrationsFS()
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("load sqlite migrations: %w", err)
 	}
-	if err := repo.initSchema(); err != nil {
+	if err := migrate.UpSQLite(context.Background(), db, migFS); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return repo, nil
+
+	return &SQLiteRepository{
+		dbPath: dbPath,
+		db:     db,
+		q:      sqlitegen.New(db),
+	}, nil
 }
 
-func (r *SQLiteRepository) initSchema() error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS items (
-			id          TEXT PRIMARY KEY,
-			kind        TEXT NOT NULL,
-			status      TEXT NOT NULL,
-			priority    TEXT NOT NULL DEFAULT 'normal',
-			project     TEXT NOT NULL DEFAULT '',
-			host        TEXT NOT NULL DEFAULT '',
-			source      TEXT NOT NULL DEFAULT '',
-			title       TEXT NOT NULL,
-			search_text TEXT NOT NULL DEFAULT '',
-			payload     TEXT NOT NULL,
-			created_at  TEXT NOT NULL,
-			updated_at  TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_items_status_created ON items(status, created_at);`,
-		`CREATE INDEX IF NOT EXISTS idx_items_project ON items(project);`,
-		`CREATE INDEX IF NOT EXISTS idx_items_host ON items(host);`,
-		`CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
-			id UNINDEXED,
-			search_text,
-			tokenize = 'unicode61'
-		);`,
-		`CREATE TABLE IF NOT EXISTS user_preferences (
-			user_id    TEXT PRIMARY KEY,
-			payload    TEXT NOT NULL,
-			version    INTEGER NOT NULL DEFAULT 1,
-			updated_at TEXT NOT NULL
-		);`,
-		`CREATE TABLE IF NOT EXISTS standalone_artifacts (
-			id         TEXT PRIMARY KEY,
-			kind       TEXT NOT NULL,
-			project    TEXT NOT NULL DEFAULT '',
-			pinned     INTEGER NOT NULL DEFAULT 0,
-			payload    TEXT NOT NULL,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_created ON standalone_artifacts(created_at);`,
-		`CREATE INDEX IF NOT EXISTS idx_standalone_artifacts_project ON standalone_artifacts(project);`,
-		`CREATE TABLE IF NOT EXISTS artifact_folders (
-			path       TEXT PRIMARY KEY,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
-		);`,
-		`CREATE TABLE IF NOT EXISTS notices (
-			id           TEXT PRIMARY KEY,
-			level        TEXT NOT NULL DEFAULT 'info',
-			project      TEXT NOT NULL DEFAULT '',
-			source       TEXT NOT NULL DEFAULT '',
-			group_key    TEXT NOT NULL DEFAULT '',
-			read         INTEGER NOT NULL DEFAULT 0,
-			deferred     INTEGER NOT NULL DEFAULT 0,
-			payload      TEXT NOT NULL,
-			created_at   TEXT NOT NULL,
-			last_seen_at TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_notices_last_seen ON notices(last_seen_at DESC);`,
-		`CREATE INDEX IF NOT EXISTS idx_notices_read_seen ON notices(read, last_seen_at DESC);`,
-		`CREATE INDEX IF NOT EXISTS idx_notices_group_key ON notices(group_key, last_seen_at DESC);`,
-		`CREATE TABLE IF NOT EXISTS share_meta (
-			key   TEXT PRIMARY KEY,
-			value TEXT NOT NULL
-		);`,
-		`CREATE TABLE IF NOT EXISTS share_links (
-			id          TEXT PRIMARY KEY,
-			short_code  TEXT UNIQUE NOT NULL,
-			target_kind TEXT NOT NULL,
-			target_id   TEXT NOT NULL,
-			payload     TEXT NOT NULL,
-			created_at  TEXT NOT NULL,
-			updated_at  TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_share_links_target ON share_links(target_kind, target_id);`,
-		`CREATE TABLE IF NOT EXISTS share_votes (
-			id             TEXT PRIMARY KEY,
-			share_id       TEXT NOT NULL,
-			item_id        TEXT NOT NULL,
-			voter_key_hash TEXT NOT NULL,
-			device_fp_hash TEXT NOT NULL DEFAULT '',
-			role           TEXT NOT NULL DEFAULT 'voter',
-			payload        TEXT NOT NULL,
-			created_at     TEXT NOT NULL,
-			updated_at     TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_share_votes_item ON share_votes(item_id, updated_at DESC);`,
-		`CREATE INDEX IF NOT EXISTS idx_share_votes_share ON share_votes(share_id, updated_at DESC);`,
-		`CREATE TABLE IF NOT EXISTS voter_device_aliases (
-			device_fp_hash TEXT PRIMARY KEY,
-			payload        TEXT NOT NULL,
-			updated_at     TEXT NOT NULL
-		);`,
-		`CREATE TABLE IF NOT EXISTS share_visits (
-			id              TEXT PRIMARY KEY,
-			share_id        TEXT NOT NULL,
-			visitor_fp_hash TEXT NOT NULL,
-			ua_summary      TEXT NOT NULL DEFAULT '',
-			device_class    TEXT NOT NULL DEFAULT 'desktop',
-			visited_at      TEXT NOT NULL
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_share_visits_share_time ON share_visits(share_id, visited_at DESC);`,
-	}
-	for _, stmt := range stmts {
-		if _, err := r.db.Exec(stmt); err != nil {
-			return fmt.Errorf("init sqlite schema: %w", err)
-		}
-	}
-	return r.initAuthSchema()
+// AuthRepository 返回复用当前 SQLite 连接的多用户认证仓储。
+func (r *SQLiteRepository) AuthRepository() AuthRepository {
+	return &AuthStore{repo: r}
 }
 
 // Driver 返回 "sqlite"。
 func (r *SQLiteRepository) Driver() string {
-	return "sqlite"
+	return DBDriverSQLite
 }
 
 // Location 返回当前 SQLite 文件路径。
@@ -174,30 +79,18 @@ func (r *SQLiteRepository) LoadAll() ([]*Item, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.Query(`SELECT payload FROM items ORDER BY created_at ASC, id ASC`)
+	payloads, err := r.q.ListItemPayloads(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query items: %w", err)
 	}
-	defer rows.Close()
-
-	var out []*Item
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("scan item payload: %w", err)
-		}
+	out := make([]*Item, 0, len(payloads))
+	for _, raw := range payloads {
 		var item Item
-		if err := json.Unmarshal([]byte(raw), &item); err != nil {
-			continue
-		}
-		if item.ID == "" {
+		if err := json.Unmarshal([]byte(raw), &item); err != nil || item.ID == "" {
 			continue
 		}
 		cp := item
 		out = append(out, &cp)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate items: %w", err)
 	}
 	return out, nil
 }
@@ -224,7 +117,8 @@ func (r *SQLiteRepository) UpsertItem(item *Item) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	tx, err := r.db.Begin()
+	ctx := context.Background()
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
@@ -232,42 +126,28 @@ func (r *SQLiteRepository) UpsertItem(item *Item) error {
 		_ = tx.Rollback()
 	}()
 
-	_, err = tx.Exec(`
-		INSERT INTO items (id, kind, status, priority, project, host, source, title, search_text, payload, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			kind        = excluded.kind,
-			status      = excluded.status,
-			priority    = excluded.priority,
-			project     = excluded.project,
-			host        = excluded.host,
-			source      = excluded.source,
-			title       = excluded.title,
-			search_text = excluded.search_text,
-			payload     = excluded.payload,
-			updated_at  = excluded.updated_at
-	`,
-		item.ID,
-		string(item.Kind),
-		string(item.Status),
-		priority,
-		item.Project,
-		item.Host,
-		item.Source,
-		item.Title,
-		searchText,
-		string(payload),
-		item.CreatedAt.UTC().Format("2006-01-02T15:04:05.999999999Z"),
-		updatedAt.UTC().Format("2006-01-02T15:04:05.999999999Z"),
-	)
-	if err != nil {
+	qtx := r.q.WithTx(tx)
+	if err := qtx.UpsertItem(ctx, sqlitegen.UpsertItemParams{
+		ID:         item.ID,
+		Kind:       string(item.Kind),
+		Status:     string(item.Status),
+		Priority:   priority,
+		Project:    item.Project,
+		Host:       item.Host,
+		Source:     item.Source,
+		Title:      item.Title,
+		SearchText: searchText,
+		Payload:    string(payload),
+		CreatedAt:  item.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:  updatedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert item %s: %w", item.ID, err)
 	}
 
-	if _, err := tx.Exec(`DELETE FROM items_fts WHERE id = ?`, item.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM items_fts WHERE id = ?`, item.ID); err != nil {
 		return fmt.Errorf("clear fts %s: %w", item.ID, err)
 	}
-	if _, err := tx.Exec(`INSERT INTO items_fts (id, search_text) VALUES (?, ?)`, item.ID, searchText); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO items_fts (id, search_text) VALUES (?, ?)`, item.ID, searchText); err != nil {
 		return fmt.Errorf("insert fts %s: %w", item.ID, err)
 	}
 
@@ -288,54 +168,57 @@ func (r *SQLiteRepository) SearchItemIDs(query string) (map[string]bool, error) 
 	defer r.mu.Unlock()
 
 	hits := make(map[string]bool)
+	ctx := context.Background()
 
-	// 1. 尝试 FTS5 前缀匹配（适合英文标识符、项目名、ID 前缀）
 	if ftsExpr := buildFTSQuery(q); ftsExpr != "" {
-		func() {
-			rows, err := r.db.QueryContext(context.Background(), `SELECT id FROM items_fts WHERE items_fts MATCH ?`, ftsExpr)
-			if err != nil {
-				return
-			}
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var id string
-				if rows.Scan(&id) == nil {
-					hits[id] = true
-				}
-			}
-			_ = rows.Err()
-		}()
+		r.collectFTSHitsLocked(ctx, ftsExpr, hits)
 	}
 
-	// 2. 结合大小写不敏感的 LIKE 子串匹配，确保中文词组和符号子串精准命中
 	tokens := strings.Fields(strings.ToLower(q))
 	if len(tokens) > 0 {
-		var clauses []string
-		var args []any
+		clauses := make([]string, 0, len(tokens))
+		args := make([]any, 0, len(tokens))
 		for _, tok := range tokens {
 			clauses = append(clauses, `LOWER(search_text) LIKE ? ESCAPE '\'`)
 			args = append(args, "%"+escapeLike(tok)+"%")
 		}
 		sqlStr := `SELECT id FROM items WHERE ` + strings.Join(clauses, ` AND `)
-		if err := func() error {
-			rows, qErr := r.db.QueryContext(context.Background(), sqlStr, args...)
-			if qErr != nil {
-				return fmt.Errorf("search items: %w", qErr)
-			}
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var id string
-				if rows.Scan(&id) == nil {
-					hits[id] = true
-				}
-			}
-			return rows.Err()
-		}(); err != nil {
+		if err := r.collectLikeHitsLocked(ctx, sqlStr, args, hits); err != nil {
 			return nil, err
 		}
 	}
 
 	return hits, nil
+}
+
+func (r *SQLiteRepository) collectFTSHitsLocked(ctx context.Context, ftsExpr string, hits map[string]bool) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM items_fts WHERE items_fts MATCH ?`, ftsExpr)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			hits[id] = true
+		}
+	}
+	_ = rows.Err()
+}
+
+func (r *SQLiteRepository) collectLikeHitsLocked(ctx context.Context, sqlStr string, args []any, hits map[string]bool) error {
+	rows, err := r.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return fmt.Errorf("search items: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			hits[id] = true
+		}
+	}
+	return rows.Err()
 }
 
 const maxUserPreferencesPayloadBytes = 256 * 1024
@@ -406,15 +289,7 @@ func (r *SQLiteRepository) GetUserPreferences(userID string) (*UserPreferencesRe
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	var (
-		rawPayload string
-		version    int64
-		rawUpdated string
-	)
-	err = r.db.QueryRow(
-		`SELECT payload, version, updated_at FROM user_preferences WHERE user_id = ?`,
-		uid,
-	).Scan(&rawPayload, &version, &rawUpdated)
+	row, err := r.q.GetUserPreferences(context.Background(), uid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &UserPreferencesRecord{
 			UserID:  uid,
@@ -425,12 +300,12 @@ func (r *SQLiteRepository) GetUserPreferences(userID string) (*UserPreferencesRe
 	if err != nil {
 		return nil, fmt.Errorf("query user preferences %s: %w", uid, err)
 	}
-	updatedAt, _ := time.Parse(time.RFC3339Nano, rawUpdated)
+	updatedAt, _ := time.Parse(time.RFC3339Nano, row.UpdatedAt)
 	return &UserPreferencesRecord{
 		UserID:      uid,
 		Exists:      true,
-		Version:     version,
-		Preferences: json.RawMessage(rawPayload),
+		Version:     row.Version,
+		Preferences: json.RawMessage(row.Payload),
 		UpdatedAt:   updatedAt,
 	}, nil
 }
@@ -458,7 +333,8 @@ func (r *SQLiteRepository) UpsertUserPreferences(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	tx, err := r.db.Begin()
+	ctx := context.Background()
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin preferences tx: %w", err)
 	}
@@ -466,22 +342,16 @@ func (r *SQLiteRepository) UpsertUserPreferences(
 		_ = tx.Rollback()
 	}()
 
-	var (
-		prevPayload string
-		prevVersion int64
-	)
-	err = tx.QueryRow(
-		`SELECT payload, version FROM user_preferences WHERE user_id = ?`,
-		uid,
-	).Scan(&prevPayload, &prevVersion)
+	qtx := r.q.WithTx(tx)
+	prev, err := qtx.GetUserPreferencesPayloadVersion(ctx, uid)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("read existing preferences %s: %w", uid, err)
 	}
 
 	finalObj := incomingObj
-	if merge && prevPayload != "" {
+	if merge && prev.Payload != "" {
 		var prevObj map[string]any
-		if json.Unmarshal([]byte(prevPayload), &prevObj) == nil && prevObj != nil {
+		if json.Unmarshal([]byte(prev.Payload), &prevObj) == nil && prevObj != nil {
 			finalObj = mergePreferenceObjects(prevObj, incomingObj)
 		}
 	}
@@ -494,17 +364,13 @@ func (r *SQLiteRepository) UpsertUserPreferences(
 		return nil, fmt.Errorf("%w: merged preferences payload exceeds %d bytes", ErrInvalidInput, maxUserPreferencesPayloadBytes)
 	}
 
-	nextVersion := prevVersion + 1
-	tsStr := ts.Format(time.RFC3339Nano)
-	_, err = tx.Exec(`
-		INSERT INTO user_preferences (user_id, payload, version, updated_at)
-		VALUES (?, ?, ?, ?)
-		ON CONFLICT(user_id) DO UPDATE SET
-			payload    = excluded.payload,
-			version    = excluded.version,
-			updated_at = excluded.updated_at
-	`, uid, string(encoded), nextVersion, tsStr)
-	if err != nil {
+	nextVersion := prev.Version + 1
+	if err := qtx.UpsertUserPreferences(ctx, sqlitegen.UpsertUserPreferencesParams{
+		UserID:    uid,
+		Payload:   string(encoded),
+		Version:   nextVersion,
+		UpdatedAt: ts.Format(time.RFC3339Nano),
+	}); err != nil {
 		return nil, fmt.Errorf("upsert user preferences %s: %w", uid, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -525,27 +391,18 @@ func (r *SQLiteRepository) LoadAllArtifacts() ([]*StandaloneArtifact, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.Query(`SELECT payload FROM standalone_artifacts ORDER BY created_at ASC, id ASC`)
+	payloads, err := r.q.ListArtifactPayloads(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query standalone_artifacts: %w", err)
 	}
-	defer rows.Close()
-
-	var out []*StandaloneArtifact
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("scan standalone_artifact payload: %w", err)
-		}
+	out := make([]*StandaloneArtifact, 0, len(payloads))
+	for _, raw := range payloads {
 		var a StandaloneArtifact
 		if err := json.Unmarshal([]byte(raw), &a); err != nil || a.ID == "" {
 			continue
 		}
 		cp := a
 		out = append(out, &cp)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate standalone_artifacts: %w", err)
 	}
 	return out, nil
 }
@@ -563,7 +420,7 @@ func (r *SQLiteRepository) UpsertArtifact(a *StandaloneArtifact) error {
 	if updatedAt.IsZero() {
 		updatedAt = a.CreatedAt
 	}
-	pinned := 0
+	var pinned int64
 	if a.Pinned {
 		pinned = 1
 	}
@@ -571,25 +428,15 @@ func (r *SQLiteRepository) UpsertArtifact(a *StandaloneArtifact) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err = r.db.Exec(`
-		INSERT INTO standalone_artifacts (id, kind, project, pinned, payload, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			kind       = excluded.kind,
-			project    = excluded.project,
-			pinned     = excluded.pinned,
-			payload    = excluded.payload,
-			updated_at = excluded.updated_at
-	`,
-		a.ID,
-		a.Kind,
-		a.Project,
-		pinned,
-		string(payload),
-		a.CreatedAt.UTC().Format(time.RFC3339Nano),
-		updatedAt.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := r.q.UpsertArtifact(context.Background(), sqlitegen.UpsertArtifactParams{
+		ID:        a.ID,
+		Kind:      a.Kind,
+		Project:   a.Project,
+		Pinned:    pinned,
+		Payload:   string(payload),
+		CreatedAt: a.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt: updatedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert artifact %s: %w", a.ID, err)
 	}
 	return nil
@@ -604,11 +451,11 @@ func (r *SQLiteRepository) DeleteArtifact(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	res, err := r.db.Exec(`DELETE FROM standalone_artifacts WHERE id = ?`, target)
+	n, err := r.q.DeleteArtifact(context.Background(), target)
 	if err != nil {
 		return fmt.Errorf("delete artifact %s: %w", target, err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return fmt.Errorf("%w: artifact %s", ErrNotFound, target)
 	}
 	return nil
@@ -619,34 +466,25 @@ func (r *SQLiteRepository) LoadAllArtifactFolders() ([]*ArtifactFolder, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.QueryContext(context.Background(), `SELECT path, created_at, updated_at FROM artifact_folders ORDER BY path ASC`)
+	rows, err := r.q.ListArtifactFolders(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query artifact_folders: %w", err)
 	}
-	defer rows.Close()
-
-	var out []*ArtifactFolder
-	for rows.Next() {
-		var p, rawCreated, rawUpdated string
-		if err := rows.Scan(&p, &rawCreated, &rawUpdated); err != nil {
-			return nil, fmt.Errorf("scan artifact_folder: %w", err)
-		}
-		ownerID, rawPath := ParseScopedFolderKey(p)
+	out := make([]*ArtifactFolder, 0, len(rows))
+	for _, row := range rows {
+		ownerID, rawPath := ParseScopedFolderKey(row.Path)
 		norm, err := NormalizeArtifactFolderPath(rawPath)
 		if err != nil || norm == "" {
 			continue
 		}
-		createdAt, _ := time.Parse(time.RFC3339Nano, rawCreated)
-		updatedAt, _ := time.Parse(time.RFC3339Nano, rawUpdated)
+		createdAt, _ := time.Parse(time.RFC3339Nano, row.CreatedAt)
+		updatedAt, _ := time.Parse(time.RFC3339Nano, row.UpdatedAt)
 		out = append(out, &ArtifactFolder{
 			OwnerUserID: ownerID,
 			Path:        norm,
 			CreatedAt:   createdAt,
 			UpdatedAt:   updatedAt,
 		})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate artifact_folders: %w", err)
 	}
 	return out, nil
 }
@@ -676,13 +514,11 @@ func (r *SQLiteRepository) UpsertArtifactFolder(f *ArtifactFolder) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err = r.db.ExecContext(context.Background(), `
-		INSERT INTO artifact_folders (path, created_at, updated_at)
-		VALUES (?, ?, ?)
-		ON CONFLICT(path) DO UPDATE SET
-			updated_at = excluded.updated_at
-	`, dbKey, createdAt.UTC().Format(time.RFC3339Nano), updatedAt.UTC().Format(time.RFC3339Nano))
-	if err != nil {
+	if err := r.q.UpsertArtifactFolder(context.Background(), sqlitegen.UpsertArtifactFolderParams{
+		Path:      dbKey,
+		CreatedAt: createdAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt: updatedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert artifact_folder %s: %w", dbKey, err)
 	}
 	return nil
@@ -702,7 +538,7 @@ func (r *SQLiteRepository) DeleteArtifactFolder(rawPath string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if _, err := r.db.ExecContext(context.Background(), `DELETE FROM artifact_folders WHERE path = ?`, dbKey); err != nil {
+	if err := r.q.DeleteArtifactFolder(context.Background(), dbKey); err != nil {
 		return fmt.Errorf("delete artifact_folder %s: %w", dbKey, err)
 	}
 	return nil
@@ -713,18 +549,12 @@ func (r *SQLiteRepository) LoadAllNotices() ([]*Notice, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM notices ORDER BY last_seen_at ASC, id ASC`)
+	payloads, err := r.q.ListNoticePayloads(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query notices: %w", err)
 	}
-	defer rows.Close()
-
-	var out []*Notice
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("scan notice payload: %w", err)
-		}
+	out := make([]*Notice, 0, len(payloads))
+	for _, raw := range payloads {
 		var n Notice
 		if err := json.Unmarshal([]byte(raw), &n); err != nil || n.ID == "" {
 			continue
@@ -737,9 +567,6 @@ func (r *SQLiteRepository) LoadAllNotices() ([]*Notice, error) {
 		}
 		cp := n
 		out = append(out, &cp)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate notices: %w", err)
 	}
 	return out, nil
 }
@@ -757,11 +584,10 @@ func (r *SQLiteRepository) UpsertNotice(n *Notice) error {
 	if lastSeen.IsZero() {
 		lastSeen = n.CreatedAt
 	}
-	readInt := 0
+	var readInt, deferredInt int64
 	if n.Read {
 		readInt = 1
 	}
-	deferredInt := 0
 	if n.Deferred {
 		deferredInt = 1
 	}
@@ -769,31 +595,18 @@ func (r *SQLiteRepository) UpsertNotice(n *Notice) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err = r.db.ExecContext(context.Background(), `
-		INSERT INTO notices (id, level, project, source, group_key, read, deferred, payload, created_at, last_seen_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			level        = excluded.level,
-			project      = excluded.project,
-			source       = excluded.source,
-			group_key    = excluded.group_key,
-			read         = excluded.read,
-			deferred     = excluded.deferred,
-			payload      = excluded.payload,
-			last_seen_at = excluded.last_seen_at
-	`,
-		n.ID,
-		string(n.Level),
-		n.Project,
-		n.Source,
-		n.GroupKey,
-		readInt,
-		deferredInt,
-		string(payload),
-		n.CreatedAt.UTC().Format(time.RFC3339Nano),
-		lastSeen.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := r.q.UpsertNotice(context.Background(), sqlitegen.UpsertNoticeParams{
+		ID:         n.ID,
+		Level:      string(n.Level),
+		Project:    n.Project,
+		Source:     n.Source,
+		GroupKey:   n.GroupKey,
+		Read:       readInt,
+		Deferred:   deferredInt,
+		Payload:    string(payload),
+		CreatedAt:  n.CreatedAt.UTC().Format(time.RFC3339Nano),
+		LastSeenAt: lastSeen.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert notice %s: %w", n.ID, err)
 	}
 	return nil
@@ -808,11 +621,11 @@ func (r *SQLiteRepository) DeleteNotice(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	res, err := r.db.ExecContext(context.Background(), `DELETE FROM notices WHERE id = ?`, target)
+	n, err := r.q.DeleteNotice(context.Background(), target)
 	if err != nil {
 		return fmt.Errorf("delete notice %s: %w", target, err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return fmt.Errorf("%w: notice %s", ErrNotFound, target)
 	}
 	return nil
@@ -823,15 +636,18 @@ func (r *SQLiteRepository) DeleteNotices(readOnly bool) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	query := `DELETE FROM notices`
+	var (
+		affected int64
+		err      error
+	)
 	if readOnly {
-		query = `DELETE FROM notices WHERE read = 1`
+		affected, err = r.q.DeleteReadNotices(context.Background())
+	} else {
+		affected, err = r.q.DeleteAllNotices(context.Background())
 	}
-	res, err := r.db.ExecContext(context.Background(), query)
 	if err != nil {
 		return 0, fmt.Errorf("delete notices: %w", err)
 	}
-	affected, _ := res.RowsAffected()
 	return int(affected), nil
 }
 
@@ -844,15 +660,15 @@ func (r *SQLiteRepository) GetOrCreateShareMeta(key, defaultValue string) (strin
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	var val string
-	err := r.db.QueryRowContext(context.Background(), `SELECT value FROM share_meta WHERE key = ?`, k).Scan(&val)
+	ctx := context.Background()
+	val, err := r.q.GetShareMeta(ctx, k)
 	if err == nil {
 		return val, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("query share_meta %s: %w", k, err)
 	}
-	if _, err := r.db.ExecContext(context.Background(), `INSERT INTO share_meta (key, value) VALUES (?, ?)`, k, defaultValue); err != nil {
+	if err := r.q.InsertShareMeta(ctx, sqlitegen.InsertShareMetaParams{Key: k, Value: defaultValue}); err != nil {
 		return "", fmt.Errorf("insert share_meta %s: %w", k, err)
 	}
 	return defaultValue, nil
@@ -863,25 +679,19 @@ func (r *SQLiteRepository) LoadAllShareLinks() ([]*ShareLink, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM share_links ORDER BY created_at ASC, id ASC`)
+	payloads, err := r.q.ListShareLinkPayloads(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query share_links: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	var out []*ShareLink
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("scan share_link: %w", err)
-		}
+	out := make([]*ShareLink, 0, len(payloads))
+	for _, raw := range payloads {
 		var rec storedShareLink
 		if err := json.Unmarshal([]byte(raw), &rec); err != nil {
 			return nil, fmt.Errorf("decode share_link: %w", err)
 		}
 		out = append(out, rec.toDomain())
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // storedShareLink 负责将包含敏感内部字段（PasscodeHash/Salt，对外 JSON 已隐去）的 ShareLink 完整序列化落盘。
@@ -979,25 +789,15 @@ func (r *SQLiteRepository) UpsertShareLink(link *ShareLink) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err = r.db.ExecContext(context.Background(), `
-		INSERT INTO share_links (id, short_code, target_kind, target_id, payload, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			short_code  = excluded.short_code,
-			target_kind = excluded.target_kind,
-			target_id   = excluded.target_id,
-			payload     = excluded.payload,
-			updated_at  = excluded.updated_at
-	`,
-		link.ID,
-		link.ShortCode,
-		string(link.TargetKind),
-		link.TargetID,
-		string(payload),
-		link.CreatedAt.UTC().Format(time.RFC3339Nano),
-		link.UpdatedAt.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := r.q.UpsertShareLink(context.Background(), sqlitegen.UpsertShareLinkParams{
+		ID:         link.ID,
+		ShortCode:  link.ShortCode,
+		TargetKind: string(link.TargetKind),
+		TargetID:   link.TargetID,
+		Payload:    string(payload),
+		CreatedAt:  link.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:  link.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert share_link %s: %w", link.ID, err)
 	}
 	return nil
@@ -1066,25 +866,19 @@ func (r *SQLiteRepository) LoadAllShareVotes() ([]*ShareVote, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM share_votes ORDER BY created_at ASC, id ASC`)
+	payloads, err := r.q.ListShareVotePayloads(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query share_votes: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	var out []*ShareVote
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("scan share_vote: %w", err)
-		}
+	out := make([]*ShareVote, 0, len(payloads))
+	for _, raw := range payloads {
 		var rec storedShareVote
 		if err := json.Unmarshal([]byte(raw), &rec); err != nil {
 			return nil, fmt.Errorf("decode share_vote: %w", err)
 		}
 		out = append(out, rec.toDomain())
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // UpsertShareVote 写入或更新单条投票/拍板记录。
@@ -1099,26 +893,17 @@ func (r *SQLiteRepository) UpsertShareVote(vote *ShareVote) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err = r.db.ExecContext(context.Background(), `
-		INSERT INTO share_votes (id, share_id, item_id, voter_key_hash, device_fp_hash, role, payload, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET
-			device_fp_hash = excluded.device_fp_hash,
-			role           = excluded.role,
-			payload        = excluded.payload,
-			updated_at     = excluded.updated_at
-	`,
-		vote.ID,
-		vote.ShareID,
-		vote.ItemID,
-		vote.VoterKeyHash,
-		vote.DeviceFPHash,
-		vote.Role,
-		string(payload),
-		vote.CreatedAt.UTC().Format(time.RFC3339Nano),
-		vote.UpdatedAt.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := r.q.UpsertShareVote(context.Background(), sqlitegen.UpsertShareVoteParams{
+		ID:           vote.ID,
+		ShareID:      vote.ShareID,
+		ItemID:       vote.ItemID,
+		VoterKeyHash: vote.VoterKeyHash,
+		DeviceFpHash: vote.DeviceFPHash,
+		Role:         vote.Role,
+		Payload:      string(payload),
+		CreatedAt:    vote.CreatedAt.UTC().Format(time.RFC3339Nano),
+		UpdatedAt:    vote.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert share_vote %s: %w", vote.ID, err)
 	}
 	return nil
@@ -1129,25 +914,19 @@ func (r *SQLiteRepository) LoadAllDeviceAliases() ([]*VoterDeviceAlias, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.QueryContext(context.Background(), `SELECT payload FROM voter_device_aliases ORDER BY updated_at DESC`)
+	payloads, err := r.q.ListDeviceAliasPayloads(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query voter_device_aliases: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	var out []*VoterDeviceAlias
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("scan voter_device_alias: %w", err)
-		}
+	out := make([]*VoterDeviceAlias, 0, len(payloads))
+	for _, raw := range payloads {
 		var rec VoterDeviceAlias
 		if err := json.Unmarshal([]byte(raw), &rec); err != nil {
 			return nil, fmt.Errorf("decode voter_device_alias: %w", err)
 		}
 		out = append(out, &rec)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // UpsertDeviceAlias 写入或更新设备指纹别名标注。
@@ -1162,18 +941,11 @@ func (r *SQLiteRepository) UpsertDeviceAlias(alias *VoterDeviceAlias) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err = r.db.ExecContext(context.Background(), `
-		INSERT INTO voter_device_aliases (device_fp_hash, payload, updated_at)
-		VALUES (?, ?, ?)
-		ON CONFLICT(device_fp_hash) DO UPDATE SET
-			payload    = excluded.payload,
-			updated_at = excluded.updated_at
-	`,
-		alias.DeviceFPHash,
-		string(payload),
-		alias.UpdatedAt.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := r.q.UpsertDeviceAlias(context.Background(), sqlitegen.UpsertDeviceAliasParams{
+		DeviceFpHash: alias.DeviceFPHash,
+		Payload:      string(payload),
+		UpdatedAt:    alias.UpdatedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("upsert voter_device_alias: %w", err)
 	}
 	return nil
@@ -1188,11 +960,11 @@ func (r *SQLiteRepository) DeleteDeviceAlias(deviceFPHash string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	res, err := r.db.ExecContext(context.Background(), `DELETE FROM voter_device_aliases WHERE device_fp_hash = ?`, target)
+	n, err := r.q.DeleteDeviceAlias(context.Background(), target)
 	if err != nil {
 		return fmt.Errorf("delete voter_device_alias: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return fmt.Errorf("%w: device alias %s", ErrNotFound, target)
 	}
 	return nil
@@ -1203,28 +975,25 @@ func (r *SQLiteRepository) LoadAllShareVisits() ([]*ShareVisit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	rows, err := r.db.QueryContext(
-		context.Background(),
-		`SELECT id, share_id, visitor_fp_hash, ua_summary, device_class, visited_at FROM share_visits ORDER BY visited_at ASC, id ASC`,
-	)
+	rows, err := r.q.ListShareVisits(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("query share_visits: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	var out []*ShareVisit
-	for rows.Next() {
-		var rec ShareVisit
-		var tsRaw string
-		if err := rows.Scan(&rec.ID, &rec.ShareID, &rec.VisitorFPHash, &rec.UASummary, &rec.DeviceClass, &tsRaw); err != nil {
-			return nil, fmt.Errorf("scan share_visit: %w", err)
+	out := make([]*ShareVisit, 0, len(rows))
+	for _, row := range rows {
+		rec := &ShareVisit{
+			ID:            row.ID,
+			ShareID:       row.ShareID,
+			VisitorFPHash: row.VisitorFpHash,
+			UASummary:     row.UaSummary,
+			DeviceClass:   row.DeviceClass,
 		}
-		if t, parseErr := time.Parse(time.RFC3339Nano, tsRaw); parseErr == nil {
+		if t, parseErr := time.Parse(time.RFC3339Nano, row.VisitedAt); parseErr == nil {
 			rec.VisitedAt = t.UTC()
 		}
-		out = append(out, &rec)
+		out = append(out, rec)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // InsertShareVisit 追加写入单条真实访客访问记录。
@@ -1235,19 +1004,14 @@ func (r *SQLiteRepository) InsertShareVisit(visit *ShareVisit) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	_, err := r.db.ExecContext(context.Background(), `
-		INSERT INTO share_visits (id, share_id, visitor_fp_hash, ua_summary, device_class, visited_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO NOTHING
-	`,
-		visit.ID,
-		visit.ShareID,
-		visit.VisitorFPHash,
-		visit.UASummary,
-		visit.DeviceClass,
-		visit.VisitedAt.UTC().Format(time.RFC3339Nano),
-	)
-	if err != nil {
+	if err := r.q.InsertShareVisit(context.Background(), sqlitegen.InsertShareVisitParams{
+		ID:            visit.ID,
+		ShareID:       visit.ShareID,
+		VisitorFpHash: visit.VisitorFPHash,
+		UaSummary:     visit.UASummary,
+		DeviceClass:   visit.DeviceClass,
+		VisitedAt:     visit.VisitedAt.UTC().Format(time.RFC3339Nano),
+	}); err != nil {
 		return fmt.Errorf("insert share_visit %s: %w", visit.ID, err)
 	}
 	return nil

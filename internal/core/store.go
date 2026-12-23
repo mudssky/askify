@@ -21,18 +21,24 @@ var ErrAlreadyDecided = errors.New("item already decided")
 type StoreOptions struct {
 	DataDir    string
 	Repository Repository
+	AuthRepo   AuthRepository
 	Mode       ModeConfig
 	OnModeSave func(ModeConfig) error
 	Now        func() time.Time
 }
 
+type authRepositoryProvider interface {
+	AuthRepository() AuthRepository
+}
+
 // Store 是 askify 唯一的写盘与状态真源：
-// - 通过 Repository 接口持久化（V1.0 默认内置纯 Go SQLite WAL + FTS5，保留未来扩展 PostgreSQL 的口子）；
+// - 通过 Repository 接口持久化（默认内置纯 Go SQLite，亦可无感切换 PostgreSQL）；
 // - 维护内存状态机、每条目的等待广播通道与 SSE EventBus；
 // - 写操作先落盘再更新内存并广播，保证重启后历史完整可回看。
 type Store struct {
 	mu                       sync.RWMutex
 	repo                     Repository
+	authRepo                 AuthRepository
 	ownsRepo                 bool
 	items                    map[string]*Item
 	artifacts                map[string]*StandaloneArtifact
@@ -105,6 +111,7 @@ func NewStore(opts StoreOptions) (*Store, error) {
 
 	s := &Store{
 		repo:             repo,
+		authRepo:         opts.AuthRepo,
 		ownsRepo:         ownsRepo,
 		items:            make(map[string]*Item),
 		artifacts:        make(map[string]*StandaloneArtifact),
@@ -169,12 +176,26 @@ func (s *Store) DBDriver() string {
 	return s.repo.Driver()
 }
 
-// StoragePath 返回底层数据库落盘路径描述。
+// StoragePath 返回底层数据库落盘路径或脱敏连接描述。
 func (s *Store) StoragePath() string {
 	if s.repo == nil {
 		return ""
 	}
 	return s.repo.Location()
+}
+
+// Auth 返回与当前 Store 绑定的多用户认证仓储（无持久化驱动时返回 nil）。
+func (s *Store) Auth() AuthRepository {
+	if s == nil {
+		return nil
+	}
+	if s.authRepo != nil {
+		return s.authRepo
+	}
+	if p, ok := s.repo.(authRepositoryProvider); ok {
+		return p.AuthRepository()
+	}
+	return nil
 }
 
 func (s *Store) loadInitial(_ string) error {
