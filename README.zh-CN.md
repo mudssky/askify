@@ -255,18 +255,6 @@ askify/
 
 ---
 
-## 路线图
-
-- [x] **v0.1–v0.3 核心审阅台、桌面端与产物中心**：`askify serve`（HTTP + SSE + `/mcp`）、五大对比视图、HTML 原型沙箱、Wails v3 独立桌面壳、多设备互斥弹窗、三层本地缓存、桌面自更新、工作区路线图/内置任务系统、统一 Artifact 产物中心、截图画框坐标批注与真全屏预览。
-- [x] **v0.4–v0.6 生态扩展、对外分享与交互式微应用**：可配置桌面窗口路由与托盘 GPU 动效、通知中心与多格式 Webhook / Windows 通知接管、`/s/{code}` 对外投票与一次性拍板链接、Askify Interactive Bridge v1 双向微应用回传、多文件 `--entry` / `--bundle-single` 离线打包、命名多实例档案（`profile`）与跨实例产物复制、离线内置 Skill 管理（`askify skill`）。
-- [x] **v0.7 多用户团队版、PostgreSQL 双库迁移、可观测审计与正式开源发布**：开局单人/多用户模式向导、Argon2id + 邀请链接 + 钉钉 OAuth、独立 `/profile` 头像页与设置三层归属、PostgreSQL 双库驱动与 `askify db migrate-to-postgres` 24 表原子迁移、零正文 Agent 遥测与敏感操作审计管理台、桌面开机自启动与 `nopostgres` 瘦身构建、GitHub Release / GHCR / 官网上线。
-- [ ] **后续演进**：
-  - [ ] macOS 实机全链路验收与桌面端 GitHub Releases 直连自更新源；
-  - [ ] npm Trusted Publishing（OIDC）零 Token 自动发版；
-  - [ ] 「程序员夸夸师」情绪正反馈系统与多 Agent 协作收件箱编排（[`docs/roadmap-v2-praise-coach.md`](docs/roadmap-v2-praise-coach.md)）。
-
----
-
 ## 参与贡献、安全与变更记录
 
 - **贡献指南与多语言翻译**：参见 [`CONTRIBUTING.md`](CONTRIBUTING.md)
