@@ -261,6 +261,7 @@ jobs:
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build-web.outputs.tag }}
           VERSION: ${{ needs.build-web.outputs.version }}
           EVENT_NAME: ${{ github.event_name }}
@@ -270,7 +271,7 @@ jobs:
             *-*) flags="${flags} --prerelease" ;;
           esac
           # shellcheck disable=SC2086
-          gh release create "${TAG}" dist-release/* --title "askify ${TAG}" ${flags}
+          gh release create "${TAG}" dist-release/* --repo "${GH_REPO}" --title "askify ${TAG}" ${flags}
 
   publish-docker:
     name: Build & Push Multi-Arch Docker Image (GHCR)
@@ -380,11 +381,15 @@ jobs:
           npm pack --dry-run ./dist-npm/askify
 
       - name: Publish platform packages and main wrapper to npm
-        if: ${{ (github.event_name == 'push' || inputs.publish_release == true) && secrets.NPM_TOKEN != '' }}
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.build-web.outputs.version }}
         run: |
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "NPM_TOKEN secret is not configured; skipping npm publish."
+            exit 0
+          fi
           dist_tag="latest"
           case "${VERSION}" in
             *-*) dist_tag="next" ;;
