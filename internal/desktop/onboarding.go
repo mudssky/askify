@@ -548,7 +548,9 @@ func isDirInPATH(targetDir string) bool {
 func probeCLIVersion(ctx context.Context, binPath string) string {
 	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(probeCtx, binPath, "--version").Output()
+	cmd := exec.CommandContext(probeCtx, binPath, "--version")
+	hideCommandWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

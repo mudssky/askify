@@ -676,6 +676,7 @@ func parseSessionFile(path, agent, matchedBy string, opts Options) *core.Session
 func openSessionStream(path string) (io.Reader, func(), error) {
 	if strings.HasSuffix(strings.ToLower(path), ".zstd") || strings.HasSuffix(strings.ToLower(path), ".zst") {
 		cmd := exec.Command("zstd", "-dc", path)
+		hideCommandWindow(cmd)
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
 			return nil, func() {}, err

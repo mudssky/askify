@@ -335,3 +335,19 @@ func TestSyncMacOSBundleInfoPlist(t *testing.T) {
 		t.Fatalf("expected non-bundle binary skipped, got bundle=%q ok=%v", b, ok)
 	}
 }
+
+func TestIsUpdateCheckDue(t *testing.T) {
+	now := time.Date(2026, 12, 23, 5, 0, 0, 0, time.UTC)
+	if !isUpdateCheckDue("", now) {
+		t.Fatal("empty lastCheckedAt should be due")
+	}
+	if !isUpdateCheckDue("invalid-ts", now) {
+		t.Fatal("invalid timestamp should be due")
+	}
+	if isUpdateCheckDue(now.Add(-10*time.Minute).Format(time.RFC3339), now) {
+		t.Fatal("10m ago should not be due for 30m interval")
+	}
+	if !isUpdateCheckDue(now.Add(-31*time.Minute).Format(time.RFC3339), now) {
+		t.Fatal("31m ago should be due for 30m interval")
+	}
+}

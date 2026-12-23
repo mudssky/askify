@@ -703,7 +703,10 @@ func runHiddenPowerShell(ctx context.Context, script string) (string, error) {
 		"-ExecutionPolicy", "Bypass",
 		"-Command", script,
 	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: 0x08000000, // CREATE_NO_WINDOW，避免 Windows 11 Windows Terminal 忽略 SW_HIDE 闪窗
+	}
 	outBytes, err := cmd.CombinedOutput()
 	out := strings.TrimSpace(string(outBytes))
 	if err != nil {

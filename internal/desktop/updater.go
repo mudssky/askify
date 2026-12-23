@@ -251,6 +251,7 @@ func (c *Controller) launchSelfProcess(exePath string, launchArgs []string, spaw
 	}
 	cmd := exec.Command(exePath, launchArgs...)
 	cmd.Dir = filepath.Dir(exePath)
+	hideCommandWindow(cmd)
 	return cmd.Start()
 }
 
@@ -676,6 +677,24 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 	return nil
 }
 
+const (
+	autoUpdateInterval  = 30 * time.Minute
+	autoUpdateProbeTick = 1 * time.Minute
+)
+
+// isUpdateCheckDue 按墙钟时间（而非易受系统休眠暂停影响的单调时钟）判断后台检查是否到期。
+func isUpdateCheckDue(lastCheckedAt string, now time.Time) bool {
+	ts := strings.TrimSpace(lastCheckedAt)
+	if ts == "" {
+		return true
+	}
+	parsed, err := time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return true
+	}
+	return now.UTC().Sub(parsed.UTC()) >= autoUpdateInterval
+}
+
 func (c *Controller) startAutoUpdateLoop() {
 	c.mu.Lock()
 	if c.updateLoopStop != nil {
@@ -699,13 +718,24 @@ func (c *Controller) startAutoUpdateLoop() {
 			cancel()
 		}
 
-		ticker := time.NewTicker(30 * time.Minute)
+		// 每分钟比对一次墙钟时间，避免 Windows/macOS 休眠唤醒后 30 分钟单调定时器停滞。
+		ticker := time.NewTicker(autoUpdateProbeTick)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-stopCh:
 				return
 			case <-ticker.C:
+				c.mu.RLock()
+				lastChecked := c.updateState.LastCheckedAt
+				st := c.updateState.Status
+				c.mu.RUnlock()
+				if st == UpdateStatusChecking || st == UpdateStatusDownloading || st == UpdateStatusApplying {
+					continue
+				}
+				if !isUpdateCheckDue(lastChecked, time.Now()) {
+					continue
+				}
 				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 				_, _ = c.CheckForUpdate(ctx)
 				cancel()
