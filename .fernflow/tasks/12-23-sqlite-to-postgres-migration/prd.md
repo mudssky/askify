@@ -28,6 +28,7 @@
 - 新增 `askify db migrate-to-postgres`：
   - 参数：`--data-dir`、`--core-db`、`--workspaces-db`、`--target`（默认读 `ASKIFY_DATABASE_URL` 或配置文件 `database.url`）、`--mode`（`empty|upsert|replace`）、`--dry-run`、`--json`。
 
-### 2.3 验证与 ser8 切库
-- 真实 PostgreSQL 集成测试：覆盖 `importCatalog` 全部 24 张表（每表非空），校验逐表行数一致，并通过 `core.NewPostgresRepository` 与 `workspace.NewPostgresStoreWithDB` 读回校验（含 `items` `search_tsv` 全文检索）。
-- `ser8` 切库：停机刷盘 → 完整备份 SQLite 原文件 → 迁移至 `shared-paradedb` 专属 `askify` 库与角色 → 切换 `compose.yaml` + 启动验证 → 配置 `retention_days = 0`（不清理）。
+### 2.3 验证与 ser8 切库（已完成）
+- **真实 PostgreSQL 集成测试**：`internal/storage/pgmigrate/migrator_postgres_test.go` 针对真实 PostgreSQL 覆盖 `importCatalog` 全部 24 张表（每表非空），校验 `--dry-run`、`empty`（含非空拒绝）、`upsert`、`replace` 逐表行数一致，并通过 `core.NewPostgresRepository` 与 `workspace.NewPostgresStore` 读回校验（含 `items` 生成列 `search_tsv` 全文检索）。
+- **单测与多标签门禁**：`go test -race ./...`、`go test -tags nopostgres ./internal/storage/pgmigrate ./cmd/askify`、Windows `nopostgres` 桌面端编译、`golangci-lint`（默认与 `nopostgres` 双标签 0 issues）全部通过。
+- **`ser8` 切库验收**：停机冷备 `/mnt/data/docker_data/askify/sqlite-backup-*` 后通过 `askify db migrate-to-postgres --mode empty` 原子迁移 28,732 行（3.8s，24 表行数 100% 吻合）至 `shared-paradedb` 专属 `askify` 库与角色；切换容器上线后 `/api/health` 显示 `db_driver: "postgres"`、`workspace_count: 22`、`items: 40`，`search_tsv` 全文检索正常，并将 `ser8` 遥测清理周期设为 `0`（永不清理）且审计留痕已落库。
