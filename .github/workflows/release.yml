@@ -424,7 +424,7 @@ jobs:
             echo "==> Publishing ${pkg_name}@${VERSION} (tag=${dist_tag})..."
             npm publish "${dir}" --provenance --access public --tag "${dist_tag}" --registry="${registry}"
           }
-          for dir in dist-npm/platforms/*; do
+          for dir in ./dist-npm/platforms/*; do
             publish_one "${dir}"
           done
-          publish_one "dist-npm/askify"
+          publish_one "./dist-npm/askify"
