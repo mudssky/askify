@@ -18,10 +18,10 @@
 
 ## 3. Status
 
-- 当前阶段：`in_progress`（2026-12-22 已完成自动化公开发布前预检：
+- 当前阶段：`completed`（2026-12-23 已完成全量验收与公开发版闭环）：
   - [x] `betterleaks git` 全历史扫描（8.92 MB）：`no leaks found`；
-  - [x] `CHANGELOG.md` 补齐 v0.4–v0.6 全部已交付功能摘要；
+  - [x] `CHANGELOG.md` 补齐 `v0.7.0` / `v0.7.1` 全部已交付功能摘要；
   - [x] 清洗测试文件与文档中的私有域名/主机名占位符（统一为 `askify.example.com` / `node-1`）；
   - [x] 核对开源工程件齐全（`LICENSE` / 中英文 `README` / `SECURITY` / `CONTRIBUTING` / `ci.yml` / `release.yml` / `site/` / `npm/askify/`）；
-  - [ ] 待真机完成：macOS 实机验证桌面自更新、托盘/顶栏多实例切换与全屏 Space 浮窗；
-  - [x] 已准备公开首版 `v0.7.0` 发布与 GitHub Public 仓库推送）。
+  - [x] macOS 实机体验验收通过（托盘、通知、窗口交互与自更新链路均正常，并在 `v0.7.1` 补齐双源自托管优先回落 GitHub Releases 与 macOS `.app.tar.gz` 校验解包替换）；
+  - [x] GitHub Public 仓库（`mudssky/askify`）、正式 Release（`v0.7.0` / `v0.7.1` 全平台 9 资产 + `SHA256SUMS.txt`）、GHCR 多架构 Docker 镜像、npm 7 包 OIDC 免 Token 自动发版（带 Sigstore Provenance）与 GitHub Pages 官网全部上线。
