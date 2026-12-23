@@ -136,7 +136,9 @@ func (s *Server) buildMCPServer(groups core.MCPToolGroupsConfig) *mcp.Server {
 			if req != nil && req.Params != nil {
 				rawArgs = req.Params.Arguments
 			}
+			startedAt := time.Now()
 			res, isErr := s.executeMCPTool(ctx, toolName, rawArgs)
+			s.recordMCPTelemetry(ctx, toolName, rawArgs, res, isErr, time.Since(startedAt).Milliseconds())
 			payloadBytes, marshalErr := json.MarshalIndent(res, "", "  ")
 			if marshalErr != nil {
 				payloadBytes = []byte(fmt.Sprintf(`{"error":%q}`, marshalErr.Error()))

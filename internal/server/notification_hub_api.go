@@ -223,6 +223,9 @@ func (s *Server) handleRotateInboundToken(w http.ResponseWriter, r *http.Request
 		writeStoreError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategorySecurity, "security.webhook_token.rotate", "webhook_token", updated.ID, "rotated inbound webhook token "+updated.Name, map[string]any{
+		auditMetaName: updated.Name,
+	})
 	writeJSON(w, http.StatusOK, struct {
 		Token  core.InboundWebhookTokenView `json:"token"`
 		Secret string                       `json:"secret"`
@@ -247,6 +250,7 @@ func (s *Server) handleDeleteInboundToken(w http.ResponseWriter, r *http.Request
 		writeStoreError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategorySecurity, "security.webhook_token.delete", "webhook_token", id, "deleted inbound webhook token", nil)
 	writeJSON(w, http.StatusOK, s.buildNotificationConfigResponse())
 }
 

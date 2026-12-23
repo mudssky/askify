@@ -1,5 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import {
+  Activity,
   ArrowUp,
   CheckCircle2,
   Clock,
@@ -176,6 +177,9 @@ const LazyWorkspaceView = lazy(() =>
 )
 const LazyShareCenterView = lazy(() =>
   import('./components/ShareCenterView').then((m) => ({ default: m.ShareCenterView })),
+)
+const LazyObservabilityView = lazy(() =>
+  import('./components/ObservabilityView').then((m) => ({ default: m.ObservabilityView })),
 )
 const LazyProfilePage = lazy(() =>
   import('./components/ProfilePage').then((m) => ({ default: m.ProfilePage })),
@@ -1895,6 +1899,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     if (activeTab === 'shares') {
       return [{ label: t('app.navShares') }]
     }
+    if (activeTab === 'observability') {
+      return [{ label: t('app.navObservability') }]
+    }
     if (activeTab === 'profile') {
       return [{ label: t('profilePage.title') }]
     }
@@ -2715,6 +2722,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     tasksTooltipDetail,
                   ],
                   ['shares', t('app.navShares'), Share2, null, null],
+                  ['observability', t('app.navObservability'), Activity, null, null],
                   ['settings', t('app.navSettings'), Settings, null, null],
                 ] as const
               ).map(([tabKey, label, Icon, badge, customTitle]) => {
@@ -2916,6 +2924,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             {activeTab === 'shares' && (
               <Suspense fallback={<StageChunkFallback label={t('app.navShares')} />}>
                 <LazyShareCenterView />
+              </Suspense>
+            )}
+
+            {activeTab === 'observability' && (
+              <Suspense fallback={<StageChunkFallback label={t('app.navObservability')} />}>
+                <LazyObservabilityView />
               </Suspense>
             )}
 

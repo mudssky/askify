@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -138,6 +139,7 @@ func (s *Server) handleDeleteNotice(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryDestructive, "destructive.notice.delete", "notice", id, "deleted notice", nil)
 	writeJSON(w, http.StatusOK, struct {
 		Deleted     string `json:"deleted"`
 		UnreadCount int    `json:"unread_count"`
@@ -154,6 +156,12 @@ func (s *Server) handleClearNotices(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeStoreError(w, err)
 		return
+	}
+	if removed > 0 {
+		s.recordAuditFromRequest(r, core.AuditCategoryDestructive, "destructive.notices.clear", "notice", "bulk", fmt.Sprintf("cleared %d notices", removed), map[string]any{
+			"removed":   removed,
+			"read_only": readOnly,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"removed":      removed,

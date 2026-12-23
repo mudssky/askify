@@ -169,6 +169,15 @@ func (s *Server) handleCreateShareLink(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryShare, "share.create", "share_link", res.Link.ID, fmt.Sprintf("created %s share link for %s:%s", res.Link.Mode, res.Link.TargetKind, res.Link.TargetID), map[string]any{
+		"short_code":        res.Link.ShortCode,
+		"target_kind":       string(res.Link.TargetKind),
+		"target_id":         res.Link.TargetID,
+		auditMetaMode:       string(res.Link.Mode),
+		"delegate_decision": res.Link.DelegateDecision,
+		"has_passcode":      res.Link.HasPasscode,
+		"one_time_lock":     res.Link.OneTimeLock,
+	})
 	writeJSON(w, http.StatusCreated, s.decorateShareLink(r.Context(), r, res.Link, res.Passcode, time.Now().UTC()))
 }
 
@@ -282,6 +291,11 @@ func (s *Server) handleRevokeShareLink(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryShare, "share.revoke", "share_link", link.ID, fmt.Sprintf("revoked share link %s", link.ShortCode), map[string]any{
+		"short_code":  link.ShortCode,
+		"target_kind": string(link.TargetKind),
+		"target_id":   link.TargetID,
+	})
 	writeJSON(w, http.StatusOK, link)
 }
 
@@ -591,6 +605,51 @@ func (s *Server) handlePublicShareVote(w http.ResponseWriter, r *http.Request) {
 			writeStoreError(w, err)
 		}
 		return
+	}
+
+	// 若为拍板模式或触发了「让渡选择权」唤醒 Agent，记录只追加高敏感审计轨迹
+	if res.DelegatedToAgent || (res.Vote != nil && res.Vote.Role == "signoff") {
+		action := "share.signoff"
+		summary := "public share signoff submitted"
+		if res.DelegatedToAgent {
+			action = "share.delegate_decision"
+			summary = "delegated decision finalized via share link"
+		}
+		actorName := "guest"
+		if res.Vote != nil && strings.TrimSpace(res.Vote.VoterLabel) != "" {
+			actorName = strings.TrimSpace(res.Vote.VoterLabel)
+		}
+		cm := s.extractRequestClientMeta(r)
+		if res.Vote != nil && res.Vote.DeviceFPHash != "" {
+			cm.DeviceFPHash = res.Vote.DeviceFPHash
+		}
+		ownerUID := ""
+		if link, ok := s.store.GetShareLinkByCode(code); ok && link != nil {
+			ownerUID = link.OwnerUserID
+		}
+		s.recordAuditWithActor(
+			RequestIdentity{
+				UserID:     ownerUID,
+				Username:   actorName,
+				AuthSource: "share_token",
+			},
+			cm,
+			core.AuditCategoryShare,
+			action,
+			core.AuditResultSuccess,
+			"item",
+			res.Vote.ItemID,
+			summary,
+			map[string]any{
+				"share_id":           res.Vote.ShareID,
+				"short_code":         code,
+				"vote_id":            res.Vote.ID,
+				"voter_label":        actorName,
+				"delegated_to_agent": res.DelegatedToAgent,
+				"link_locked":        res.LinkLocked,
+				"updated_existing":   res.UpdatedExisting,
+			},
+		)
 	}
 
 	// 对外返回前脱敏：不暴露所有者私有设备别名。

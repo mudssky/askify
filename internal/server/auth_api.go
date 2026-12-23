@@ -308,6 +308,16 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := s.authRepo.AuthenticatePassword(r.Context(), req.Username, req.Password)
 	if err != nil {
+		resCode := core.AuditResultFailed
+		if errors.Is(err, core.ErrForbidden) {
+			resCode = core.AuditResultDenied
+		}
+		s.recordAuditWithActor(
+			RequestIdentity{Username: strings.TrimSpace(req.Username), AuthSource: "password"},
+			s.extractRequestClientMeta(r),
+			core.AuditCategoryAuth, "auth.login", resCode, "user", strings.TrimSpace(req.Username),
+			"password login failed", map[string]any{"reason": err.Error()},
+		)
 		if errors.Is(err, core.ErrForbidden) {
 			writeJSONError(w, http.StatusForbidden, "account is disabled")
 			return
@@ -321,6 +331,12 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, r, rawSess)
+	s.recordAuditWithActor(
+		RequestIdentity{UserID: u.ID, Username: u.Username, Role: u.Role, AuthSource: "session"},
+		s.extractRequestClientMeta(r),
+		core.AuditCategoryAuth, "auth.login", core.AuditResultSuccess, "user", u.ID,
+		"password login succeeded", nil,
+	)
 	writeJSON(w, http.StatusOK, authUserResponse{
 		User: u.Summary(0),
 	})
@@ -715,6 +731,7 @@ func (s *Server) handleRevokeMySession(w http.ResponseWriter, r *http.Request) {
 		writeAuthRepoError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.session.revoke", "session", sessID, "revoked personal session", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": sessID})
 }
 
@@ -758,6 +775,11 @@ func (s *Server) handleCreateMyToken(w http.ResponseWriter, r *http.Request) {
 		writeAuthRepoError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.pat.create", "pat", created.Token.ID, "created personal access token", map[string]any{
+		"token_id":     created.Token.ID,
+		"token_prefix": created.Token.Prefix,
+		"token_name":   created.Token.Name,
+	})
 	writeJSON(w, http.StatusCreated, created)
 }
 
@@ -772,6 +794,7 @@ func (s *Server) handleRevokeMyToken(w http.ResponseWriter, r *http.Request) {
 		writeAuthRepoError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.pat.revoke", "pat", tokID, "revoked personal access token", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": tokID})
 }
 
@@ -827,6 +850,10 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 		writeAuthRepoError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.user.create", "user", u.ID, "admin created user "+u.Username, map[string]any{
+		"username": u.Username,
+		"role":     string(u.Role),
+	})
 	writeJSON(w, http.StatusCreated, authUserResponse{User: u.Summary(0)})
 }
 
@@ -864,6 +891,13 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if revoked {
 		s.disconnectUserEverywhere(uid)
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.user.update", "user", uid, "admin updated user "+updated.Username, map[string]any{
+		"username":       updated.Username,
+		"role":           string(updated.Role),
+		"disabled":       updated.Disabled,
+		"password_reset": req.NewPassword != nil && strings.TrimSpace(*req.NewPassword) != "",
+		"revoked":        revoked,
+	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":    updated.Summary(0),
 		"revoked": revoked,
@@ -884,6 +918,7 @@ func (s *Server) handleAdminRevokeUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.disconnectUserEverywhere(uid)
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.user.revoke", "user", uid, "admin revoked all sessions and PATs for user", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": uid})
 }
 
@@ -966,6 +1001,10 @@ func (s *Server) handleAdminCreateInvite(w http.ResponseWriter, r *http.Request)
 		writeAuthRepoError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.invite.create", "invite", inv.ID, "admin created invite link", map[string]any{
+		"role":     string(inv.Role),
+		"max_uses": inv.MaxUses,
+	})
 	writeJSON(w, http.StatusCreated, map[string]any{"invite": inv})
 }
 
@@ -982,6 +1021,7 @@ func (s *Server) handleAdminRevokeInvite(w http.ResponseWriter, r *http.Request)
 		writeAuthRepoError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.invite.revoke", "invite", invID, "admin revoked invite link", nil)
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": invID})
 }
 

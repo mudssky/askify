@@ -2378,6 +2378,7 @@
     "navArtifacts": "产物",
     "navWorkspaces": "任务",
     "navShares": "分享",
+    "navObservability": "观测与审计",
     "navSettings": "设置",
     "navTasksTooltip": "活跃任务 {{tasks}} · 共 {{sources}} 个工作区",
     "inboxZeroBreadcrumb": "待审清零",
@@ -3177,5 +3178,121 @@
     "inviteCreated": "已生成新的邀请链接",
     "inviteRevoked": "已吊销邀请链接",
     "actionFailed": "操作失败"
+  },
+  "observability": {
+    "title": "观测与审计",
+    "subtitle": "追踪 Agent CLI / MCP 调用习惯、参数报错与人工响应时长；只追加留存安全与拍板敏感操作审计日志。",
+    "refresh": "刷新",
+    "empty": "当前时间范围内暂无记录",
+    "scope": {
+      "local": "单机全量视图",
+      "global": "全团队全局视图",
+      "self": "仅限本人记录"
+    },
+    "tabs": {
+      "telemetry": "Agent 遥测",
+      "audit": "敏感操作审计"
+    },
+    "time": {
+      "1d": "1天",
+      "7d": "7天",
+      "30d": "30天",
+      "custom": "自定义",
+      "customTitle": "自定义日期区间",
+      "from": "开始日期",
+      "to": "结束日期",
+      "apply": "应用",
+      "invalidRange": "请选择有效的起止日期区间"
+    },
+    "privacy": {
+      "banner": "零正文采集：仅记录命令、参数名、错误分类、耗时与脱敏设备/指纹哈希，绝不采集提问正文、文件路径或凭据；仅落当前实例库（滚动保留 {{days}} 天）。",
+      "bannerNeverPrune": "零正文采集：仅记录命令、参数名、错误分类、耗时与脱敏设备/指纹哈希，绝不采集提问正文、文件路径或凭据；仅落当前实例库（当前已设为永久保留，不自动清理）。",
+      "envDisabled": "已由 ASKIFY_TELEMETRY=0 关闭",
+      "retentionLabel": "自动清理",
+      "retentionNever": "不清理（永久保留）",
+      "retentionDays": "保留 {{days}} 天",
+      "retentionNeverToast": "已将遥测数据设为永久保留（不自动清理）",
+      "retentionUpdatedToast": "已将遥测滚动保留周期调整为 {{days}} 天",
+      "toggleOn": "本地遥测：已开启",
+      "toggleOff": "本地遥测：已关闭",
+      "statusOn": "实例遥测：已开启",
+      "statusOff": "实例遥测：已关闭",
+      "enabledToast": "已开启本地调用遥测",
+      "disabledToast": "已关闭本地调用遥测"
+    },
+    "kpi": {
+      "totalCalls": "总调用次数",
+      "avgLatency": "平均耗时 {{ms}}",
+      "successRate": "调用成功率",
+      "failedCount": "失败 {{count}} 次",
+      "humanWait": "平均人工等待",
+      "samples": "{{count}} 条人工回复样本",
+      "autoRelease": "超时自动放行",
+      "autoReleaseCount": "自动放行 {{count}} 次",
+      "devicesAndUsers": "活跃设备 / 账户",
+      "devicesUsersHint": "设备数 / 活跃成员数",
+      "devicesOnlyHint": "当前窗口活跃设备数"
+    },
+    "charts": {
+      "dailyTrend": "每日调用成功 / 失败趋势",
+      "topErrors": "高频错误分类 TopN",
+      "clickToFilter": "点击条形可下钻筛选",
+      "noErrors": "当前窗口零报错，运行非常健康"
+    },
+    "status": {
+      "ok": "成功",
+      "fail": "失败",
+      "autoReleased": "超时放行"
+    },
+    "breakdown": {
+      "agentAndEntry": "Agent 与调用入口",
+      "devices": "活跃设备",
+      "users": "成员调用分布",
+      "commands": "高频子命令 / 工具"
+    },
+    "filters": {
+      "entry": "入口",
+      "allEntries": "全部入口",
+      "agent": "Agent",
+      "allAgents": "全部 Agent",
+      "user": "账户",
+      "allUsers": "全部成员",
+      "failOnly": "仅看失败",
+      "reset": "重置筛选"
+    },
+    "table": {
+      "time": "时间",
+      "source": "入口 / Agent",
+      "command": "子命令 / 工具",
+      "result": "结果",
+      "duration": "耗时",
+      "waitShort": "等待",
+      "actorDevice": "账户 / 设备"
+    },
+    "pagination": {
+      "total": "共 {{count}} 条"
+    },
+    "audit": {
+      "catAll": "全部",
+      "catAuth": "认证与权限",
+      "catShare": "分享与拍板",
+      "catSecurity": "安全与配置",
+      "catDestructive": "破坏性删除",
+      "catSystem": "系统",
+      "searchPlaceholder": "搜索动作、目标 ID、摘要或指纹哈希…",
+      "actorPlaceholder": "筛选操作者…",
+      "colCategory": "分类",
+      "colAction": "动作 / 摘要",
+      "colActor": "操作者 / 凭据",
+      "colDeviceFp": "设备 / 指纹 / IP 哈希",
+      "colTarget": "目标对象",
+      "empty": "当前时间范围内暂无敏感操作审计记录"
+    },
+    "drawer": {
+      "telemetryTitle": "遥测事件详情（已脱敏）",
+      "auditTitle": "审计日志详情（只追加）",
+      "copyJson": "复制 JSON",
+      "copied": "已复制脱敏 JSON"
+    }
   }
 }

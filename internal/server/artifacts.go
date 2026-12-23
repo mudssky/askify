@@ -468,6 +468,7 @@ func (s *Server) handleDeleteArtifact(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryDestructive, "destructive.artifact.delete", "artifact", id, "deleted standalone artifact", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"deleted": true,
 		"id":      id,
@@ -637,6 +638,10 @@ func (s *Server) handleDeleteArtifactFolder(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	norm, _ := core.NormalizeArtifactFolderPath(target)
+	s.recordAuditFromRequest(r, core.AuditCategoryDestructive, "destructive.artifact_folder.delete", "artifact_folder", norm, "deleted artifact folder", map[string]any{
+		"removed_folders": removedFolders,
+		"moved_artifacts": movedArtifacts,
+	})
 	type deleteFolderResponse struct {
 		Path           string `json:"path"`
 		RemovedFolders int    `json:"removed_folders"`

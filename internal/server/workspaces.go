@@ -232,6 +232,10 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategoryDestructive, "destructive.workspace.delete", "workspace", wsID, "deleted workspace "+target.Name, map[string]any{
+		auditMetaName: target.Name,
+		auditMetaKind: string(target.Kind),
+	})
 	writeJSON(w, http.StatusOK, deleteWorkspaceResponse{
 		Deleted:    deleted,
 		ID:         wsID,

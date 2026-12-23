@@ -154,6 +154,21 @@ func (s *Server) registerCoreAPIRoutes(r chi.Router) {
 	s.registerArtifactAndAssetRoutes(r)
 	s.registerWorkspaceAndTaskRoutes(r)
 	s.registerDesktopAndShareAdminRoutes(r)
+	s.registerObservabilityRoutes(r)
+}
+
+func (s *Server) registerObservabilityRoutes(r chi.Router) {
+	r.Route("/api/telemetry", func(tr chi.Router) {
+		tr.Post("/events", s.handleIngestTelemetryEvent)
+		tr.Get("/events", s.handleListTelemetryEvents)
+		tr.Get("/summary", s.handleGetTelemetrySummary)
+		tr.Get("/config", s.handleGetTelemetryConfig)
+		tr.Put("/config", s.handleUpdateTelemetryConfig)
+	})
+	r.Route("/api/audit-logs", func(ar chi.Router) {
+		ar.Get("/", s.handleListAuditLogs)
+		ar.Get("/export", s.handleExportAuditLogs)
+	})
 }
 
 func (s *Server) registerNotificationAdminRoutes(r chi.Router) {

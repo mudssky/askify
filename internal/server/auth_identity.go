@@ -18,6 +18,7 @@ type RequestIdentity struct {
 	AvatarURL   string        `json:"avatar_url,omitempty"`
 	Role        core.UserRole `json:"role"`
 	AuthSource  string        `json:"auth_source"` // "single" | "session" | "pat"
+	TokenID     string        `json:"token_id,omitempty"`
 }
 
 func withIdentity(ctx context.Context, id RequestIdentity) context.Context {
@@ -155,6 +156,10 @@ func (s *Server) resolveMultiUserIdentity(r *http.Request) (RequestIdentity, boo
 	if rawTok := extractBearerOrHeaderToken(r); rawTok != "" {
 		u, err := s.authRepo.ValidatePersonalToken(r.Context(), rawTok)
 		if err == nil && u != nil && !u.Disabled {
+			tokPrefix := rawTok
+			if maxPrefix := len(core.PersonalTokenPrefix) + 6; len(tokPrefix) > maxPrefix {
+				tokPrefix = tokPrefix[:maxPrefix]
+			}
 			return RequestIdentity{
 				UserID:      u.ID,
 				Username:    u.Username,
@@ -162,6 +167,7 @@ func (s *Server) resolveMultiUserIdentity(r *http.Request) (RequestIdentity, boo
 				AvatarURL:   u.AvatarURL,
 				Role:        u.Role,
 				AuthSource:  "pat",
+				TokenID:     tokPrefix,
 			}, true
 		}
 		return RequestIdentity{}, false
@@ -214,7 +220,9 @@ func (s *Server) authMiddleware() func(http.Handler) http.Handler {
 
 			if cfg.IsMultiUser() && s.authRepo != nil {
 				if id, ok := s.resolveMultiUserIdentity(r); ok {
-					next.ServeHTTP(w, r.WithContext(withIdentity(r.Context(), id)))
+					ctx := withIdentity(r.Context(), id)
+					ctx = withClientMeta(ctx, s.extractRequestClientMeta(r))
+					next.ServeHTTP(w, r.WithContext(ctx))
 					return
 				}
 				if isAPIRoute(r.URL.Path) {
@@ -244,7 +252,9 @@ func (s *Server) authMiddleware() func(http.Handler) http.Handler {
 					Role:        core.UserRoleAdmin,
 					AuthSource:  "single",
 				}
-				next.ServeHTTP(w, r.WithContext(withIdentity(r.Context(), id)))
+				ctx := withIdentity(r.Context(), id)
+				ctx = withClientMeta(ctx, s.extractRequestClientMeta(r))
+				next.ServeHTTP(w, r.WithContext(ctx))
 			})).ServeHTTP(w, r)
 		})
 	}

@@ -1528,3 +1528,145 @@ export interface ImportUsersResult {
   skipped: number
   errors?: string[]
 }
+
+export type ObservabilityScope = 'local' | 'global' | 'self'
+
+export interface TelemetryConfig {
+  enabled: boolean
+  retention_days: number
+  env_disabled?: boolean
+}
+
+export interface TelemetryEventRecord {
+  id: string
+  created_at: string
+  entry: string
+  agent: string
+  command: string
+  ok: boolean
+  exit_code: number
+  error_code?: string
+  duration_ms: number
+  human_wait_ms?: number
+  auto_released?: boolean
+  asset_kind?: string
+  user_id?: string
+  username?: string
+  auth_source?: string
+  token_id?: string
+  device_id?: string
+  device_name?: string
+  device_fp_hash?: string
+  host?: string
+  os?: string
+  arch?: string
+  client_version?: string
+  meta?: Record<string, unknown>
+}
+
+export interface TelemetryDailyPoint {
+  date: string
+  total: number
+  success: number
+  failed: number
+}
+
+export interface TelemetryBucket {
+  key: string
+  count: number
+  failed: number
+  avg_ms?: number
+}
+
+export interface TelemetryDeviceBucket {
+  device_id: string
+  device_name?: string
+  host?: string
+  os?: string
+  arch?: string
+  count: number
+  failed: number
+  last_seen_at: string
+}
+
+export interface TelemetryUserBucket {
+  user_id: string
+  username?: string
+  count: number
+  failed: number
+  last_seen_at: string
+}
+
+export interface TelemetrySummary {
+  from: string
+  to: string
+  total_calls: number
+  success_calls: number
+  failed_calls: number
+  success_rate: number
+  avg_duration_ms: number
+  avg_human_wait_ms: number
+  human_wait_samples: number
+  auto_released_count: number
+  auto_release_rate: number
+  unique_users: number
+  unique_devices: number
+  daily: TelemetryDailyPoint[]
+  top_errors: TelemetryBucket[]
+  by_agent: TelemetryBucket[]
+  by_entry: TelemetryBucket[]
+  by_command: TelemetryBucket[]
+  by_asset_kind: TelemetryBucket[]
+  by_device: TelemetryDeviceBucket[]
+  by_user: TelemetryUserBucket[]
+}
+
+export interface TelemetrySummaryResponse {
+  scope: ObservabilityScope
+  can_manage: boolean
+  config: TelemetryConfig
+  summary: TelemetrySummary
+}
+
+export interface TelemetryEventsResponse {
+  scope: ObservabilityScope
+  events: TelemetryEventRecord[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export type AuditCategory = 'auth' | 'share' | 'security' | 'destructive' | 'system'
+export type AuditResult = 'success' | 'denied' | 'failed'
+
+export interface AuditLogEntry {
+  id: string
+  created_at: string
+  category: AuditCategory
+  action: string
+  result: AuditResult
+  actor_user_id?: string
+  actor_username?: string
+  actor_role?: string
+  auth_source?: string
+  token_id?: string
+  device_id?: string
+  device_name?: string
+  device_fp_hash?: string
+  client_ip_hash?: string
+  user_agent?: string
+  target_type?: string
+  target_id?: string
+  summary?: string
+  meta?: Record<string, unknown>
+}
+
+export interface AuditLogsResponse {
+  scope: ObservabilityScope
+  can_manage: boolean
+  entries: AuditLogEntry[]
+  total: number
+  page: number
+  page_size: number
+  category_counts?: Record<string, number>
+}

@@ -93,6 +93,12 @@ const sharesRoute = createRoute({
   component: emptyRouteView,
 })
 
+const observabilityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/observability',
+  component: emptyRouteView,
+})
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
@@ -121,6 +127,7 @@ const routeTree = rootRoute.addChildren([
   workspaceSubRoute,
   historyRoute,
   sharesRoute,
+  observabilityRoute,
   settingsRoute,
   profileRoute,
   catchAllRoute,

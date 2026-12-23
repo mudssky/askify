@@ -1,7 +1,14 @@
 import type { DesktopStatus } from './types'
 
 export type AppTab =
-  'workbench' | 'history' | 'artifacts' | 'workspaces' | 'shares' | 'settings' | 'profile'
+  | 'workbench'
+  | 'history'
+  | 'artifacts'
+  | 'workspaces'
+  | 'shares'
+  | 'observability'
+  | 'settings'
+  | 'profile'
 export type WorkspaceSubTab = 'tasks' | 'roadmaps' | 'specs' | 'telemetry'
 
 export interface AppRoute {
@@ -24,6 +31,7 @@ const VALID_TABS: readonly AppTab[] = [
   'artifacts',
   'workspaces',
   'shares',
+  'observability',
   'settings',
   'profile',
 ]
@@ -134,7 +142,13 @@ export function parseAppRouteFromLocation(pathname: string, search = ''): AppRou
         : undefined
       return normalizeAppRoute({ tab: 'workspaces', wsId, wsSub })
     }
-    if (head === 'history' || head === 'shares' || head === 'settings' || head === 'profile') {
+    if (
+      head === 'history' ||
+      head === 'shares' ||
+      head === 'observability' ||
+      head === 'settings' ||
+      head === 'profile'
+    ) {
       return { tab: head }
     }
   }
@@ -204,6 +218,9 @@ export function buildAppRoutePath(route: AppRoute, preserveSearch?: string): str
       break
     case 'shares':
       path = '/shares'
+      break
+    case 'observability':
+      path = '/observability'
       break
     case 'settings':
       path = '/settings'

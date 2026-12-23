@@ -22,6 +22,10 @@ import (
 type apiClient struct {
 	baseURL         string
 	token           string
+	deviceID        string
+	deviceName      string
+	host            string
+	agent           string
 	maxFileBytes    int64
 	maxArchiveBytes int64
 	syncOnPush      bool
@@ -64,9 +68,15 @@ func newAPIClient(serverFlag, tokenFlag, configPath string) *apiClient {
 		token = strings.TrimSpace(cfg.Token)
 	}
 
+	host, _ := os.Hostname()
+	devID := resolveCLIDeviceID(cfg.Desktop.DeviceID, host)
 	return &apiClient{
 		baseURL:         base,
 		token:           token,
+		deviceID:        devID,
+		deviceName:      strings.TrimSpace(cfg.Desktop.DeviceName),
+		host:            strings.TrimSpace(host),
+		agent:           detectCLIAgent("", os.Getenv),
 		maxFileBytes:    cfg.Storage.MaxFileBytes(),
 		maxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		syncOnPush:      cfg.SyncOnPush,
@@ -120,6 +130,7 @@ func (c *apiClient) doJSON(ctx context.Context, method, path string, reqBody any
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	c.applyClientMetaHeaders(req)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -360,6 +371,7 @@ func (c *apiClient) uploadRawBlob(ctx context.Context, kind, filename, contentTy
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	c.applyClientMetaHeaders(req)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("upload blob failed: %w", err)
@@ -506,6 +518,7 @@ func (c *apiClient) waitItemOnce(ctx context.Context, id string, slice time.Dura
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	c.applyClientMetaHeaders(req)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -669,6 +682,7 @@ func (c *apiClient) forwardMCP(ctx context.Context, rawLine []byte) ([]byte, int
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	c.applyClientMetaHeaders(req)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, 0, err

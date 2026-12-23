@@ -55,9 +55,12 @@ func main() {
 }
 
 func runCLI(args []string, ioSet cliIO) error {
+	startedAt := time.Now()
 	root := newRootCmd(ioSet)
 	root.SetArgs(args)
-	return root.Execute()
+	err := root.Execute()
+	reportCLITelemetry(args, time.Since(startedAt), err)
+	return err
 }
 
 func runServe(args []string, ioSet cliIO) error {

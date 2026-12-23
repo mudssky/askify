@@ -55,6 +55,9 @@ type Store struct {
 	shareVisits              []*ShareVisit
 	deviceAliases            map[string]*VoterDeviceAlias
 	shareInstanceSalt        string
+	telemetryCfg             TelemetryConfig
+	telemetryQueue           chan TelemetryEvent
+	telemetryDone            chan struct{}
 	mode                     ModeConfig
 	userModes                map[string]ModeConfig
 	bus                      *EventBus
@@ -128,6 +131,9 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		deviceAliases:    make(map[string]*VoterDeviceAlias),
 		mode:             mode.Clone(),
 		userModes:        make(map[string]ModeConfig),
+		telemetryCfg:     NormalizeTelemetryConfig(DefaultTelemetryConfig(), IsTelemetryDisabledByEnv(os.Getenv)),
+		telemetryQueue:   make(chan TelemetryEvent, 512),
+		telemetryDone:    make(chan struct{}),
 		bus:              NewEventBus(),
 		onModeSave:       opts.OnModeSave,
 		now:              nowFn,
@@ -139,19 +145,24 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		}
 		return nil, err
 	}
+	s.startTelemetryWorker()
 	s.reschedulePendingTimeouts()
 	return s, nil
 }
 
-// Close 释放 Store 拥有的异步超时定时器与底层数据库连接。
+// Close 释放 Store 拥有的异步超时定时器、遥测后台队列与底层数据库连接。
 func (s *Store) Close() error {
 	s.mu.Lock()
+	alreadyClosed := s.closed
 	s.closed = true
 	for id, timer := range s.timeoutTimers {
 		timer.Stop()
 		delete(s.timeoutTimers, id)
 	}
 	s.mu.Unlock()
+	if !alreadyClosed {
+		s.stopTelemetryWorker()
+	}
 	if s.ownsRepo && s.repo != nil {
 		return s.repo.Close()
 	}
@@ -253,6 +264,7 @@ func (s *Store) loadInitial(_ string) error {
 		return err
 	}
 	s.shareInstanceSalt = instSalt
+	s.loadTelemetryConfig()
 
 	loadedLinks, err := s.repo.LoadAllShareLinks()
 	if err != nil {

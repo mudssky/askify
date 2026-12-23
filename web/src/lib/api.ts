@@ -1,9 +1,11 @@
 import { t } from '../i18n'
+import { collectLightweightDeviceFingerprint } from './share'
 import type {
   ArtifactEntry,
   ArtifactListResult,
   ArtifactSortOrder,
   AskDraft,
+  AuditLogsResponse,
   AuthInitModeResponse,
   AuthStatusResponse,
   BuiltinTaskDetail,
@@ -62,6 +64,9 @@ import type {
   TaskSourceSyncResult,
   TaskSourceTestResult,
   TaskSourceUpsertPayload,
+  TelemetryConfig,
+  TelemetryEventsResponse,
+  TelemetrySummaryResponse,
   ThemeName,
   UpdateArtifactPayload,
   UpdateWorkspaceMountsResponse,
@@ -85,12 +90,31 @@ import type {
   WorkspaceTelemetryEvent,
 } from './types'
 
+let cachedWebDeviceFP: string | null = null
+
+function getCachedWebDeviceFP(): string {
+  if (cachedWebDeviceFP !== null) {
+    return cachedWebDeviceFP
+  }
+  if (typeof window === 'undefined') {
+    return ''
+  }
+  try {
+    cachedWebDeviceFP = collectLightweightDeviceFingerprint()
+  } catch {
+    cachedWebDeviceFP = ''
+  }
+  return cachedWebDeviceFP
+}
+
 async function requestJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const deviceFP = getCachedWebDeviceFP()
   const resp = await fetch(url, {
     credentials: 'same-origin',
     ...init,
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(deviceFP ? { 'X-Askify-Device-FP': deviceFP } : {}),
       ...(init?.headers ?? {}),
     },
   })
@@ -2158,4 +2182,111 @@ export async function createAdminInvite(payload: {
 
 export async function revokeAdminInvite(id: string): Promise<void> {
   await requestJSON(`/api/admin/invites/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export interface ObservabilityTimeParams {
+  days?: number
+  from?: string
+  to?: string
+}
+
+export interface TelemetryFilterParams extends ObservabilityTimeParams {
+  entry?: string
+  agent?: string
+  command?: string
+  error_code?: string
+  user_id?: string
+  device_id?: string
+  fail_only?: boolean
+  page?: number
+  page_size?: number
+}
+
+export interface AuditFilterParams extends ObservabilityTimeParams {
+  category?: string
+  action?: string
+  result?: string
+  actor?: string
+  target_type?: string
+  q?: string
+  page?: number
+  page_size?: number
+}
+
+function appendObservabilityTime(qs: URLSearchParams, params: ObservabilityTimeParams): void {
+  if (params.from?.trim()) {
+    qs.set('from', params.from.trim())
+  }
+  if (params.to?.trim()) {
+    qs.set('to', params.to.trim())
+  }
+  if (!params.from?.trim() && !params.to?.trim() && params.days && params.days > 0) {
+    qs.set('days', String(params.days))
+  }
+}
+
+function buildTelemetryQueryString(params: TelemetryFilterParams): string {
+  const qs = new URLSearchParams()
+  appendObservabilityTime(qs, params)
+  if (params.entry?.trim()) qs.set('entry', params.entry.trim())
+  if (params.agent?.trim()) qs.set('agent', params.agent.trim())
+  if (params.command?.trim()) qs.set('command', params.command.trim())
+  if (params.error_code?.trim()) qs.set('error_code', params.error_code.trim())
+  if (params.user_id?.trim()) qs.set('user_id', params.user_id.trim())
+  if (params.device_id?.trim()) qs.set('device_id', params.device_id.trim())
+  if (params.fail_only) qs.set('fail_only', '1')
+  if (params.page && params.page > 0) qs.set('page', String(params.page))
+  if (params.page_size && params.page_size > 0) qs.set('page_size', String(params.page_size))
+  return qs.toString()
+}
+
+function buildAuditQueryString(params: AuditFilterParams): string {
+  const qs = new URLSearchParams()
+  appendObservabilityTime(qs, params)
+  if (params.category?.trim()) qs.set('category', params.category.trim())
+  if (params.action?.trim()) qs.set('action', params.action.trim())
+  if (params.result?.trim()) qs.set('result', params.result.trim())
+  if (params.actor?.trim()) qs.set('actor', params.actor.trim())
+  if (params.target_type?.trim()) qs.set('target_type', params.target_type.trim())
+  if (params.q?.trim()) qs.set('q', params.q.trim())
+  if (params.page && params.page > 0) qs.set('page', String(params.page))
+  if (params.page_size && params.page_size > 0) qs.set('page_size', String(params.page_size))
+  return qs.toString()
+}
+
+export async function fetchTelemetrySummary(
+  params: TelemetryFilterParams = {},
+): Promise<TelemetrySummaryResponse> {
+  const q = buildTelemetryQueryString(params)
+  return requestJSON<TelemetrySummaryResponse>(`/api/telemetry/summary${q ? `?${q}` : ''}`)
+}
+
+export async function fetchTelemetryEvents(
+  params: TelemetryFilterParams = {},
+): Promise<TelemetryEventsResponse> {
+  const q = buildTelemetryQueryString(params)
+  return requestJSON<TelemetryEventsResponse>(`/api/telemetry/events${q ? `?${q}` : ''}`)
+}
+
+export async function updateTelemetryConfig(payload: {
+  enabled?: boolean
+  retention_days?: number
+}): Promise<{ config: TelemetryConfig; can_manage: boolean }> {
+  return requestJSON<{ config: TelemetryConfig; can_manage: boolean }>('/api/telemetry/config', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function fetchAuditLogs(params: AuditFilterParams = {}): Promise<AuditLogsResponse> {
+  const q = buildAuditQueryString(params)
+  return requestJSON<AuditLogsResponse>(`/api/audit-logs${q ? `?${q}` : ''}`)
+}
+
+export function buildAuditExportUrl(params: AuditFilterParams, format: 'jsonl' | 'csv'): string {
+  const qs = new URLSearchParams(buildAuditQueryString(params))
+  qs.delete('page')
+  qs.delete('page_size')
+  qs.set('format', format)
+  return `/api/audit-logs/export?${qs.toString()}`
 }

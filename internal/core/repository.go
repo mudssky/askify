@@ -46,6 +46,20 @@ type Repository interface {
 	DeleteNotices(readOnly bool) (int, error)
 	// GetOrCreateShareMeta 读取或初始化分享模块内部元数据键值（如实例级私有设备指纹盐值）。
 	GetOrCreateShareMeta(key, defaultValue string) (string, error)
+	// SetShareMeta 写入或更新实例级内部元数据键值（如遥测开关配置）。
+	SetShareMeta(key, value string) error
+	// InsertTelemetryEvent 写入单条脱敏后的 Agent CLI/MCP 遥测事件。
+	InsertTelemetryEvent(event *TelemetryEvent) error
+	// QueryTelemetryEvents 按时间窗口与多维条件分页检索遥测事件明细。
+	QueryTelemetryEvents(q TelemetryQuery) (*TelemetryListResult, error)
+	// SummarizeTelemetry 按时间窗口与权限作用域聚合遥测 KPI、趋势与多维分布。
+	SummarizeTelemetry(q TelemetryQuery) (*TelemetrySummary, error)
+	// PruneTelemetryEventsBefore 清理早于截止时间的历史遥测事件并返回删除行数。
+	PruneTelemetryEventsBefore(cutoff time.Time) (int64, error)
+	// InsertAuditLog 追加写入单条不可篡改的敏感操作审计日志。
+	InsertAuditLog(entry *AuditLogEntry) error
+	// QueryAuditLogs 按时间窗口、分类、操作者与关键词分页检索审计日志。
+	QueryAuditLogs(q AuditQuery) (*AuditListResult, error)
 	// LoadAllShareLinks 加载全部分享链接记录。
 	LoadAllShareLinks() ([]*ShareLink, error)
 	// UpsertShareLink 写入或更新单条分享链接记录。

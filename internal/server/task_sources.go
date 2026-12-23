@@ -95,6 +95,10 @@ func (s *Server) handleCreateTaskSource(w http.ResponseWriter, r *http.Request) 
 		writeTaskSourceError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategorySecurity, "security.task_source.create", "task_source", summary.ID, "created external task source "+summary.Name, map[string]any{
+		auditMetaKind: string(summary.Kind),
+		auditMetaName: summary.Name,
+	})
 	writeJSON(w, http.StatusCreated, summary)
 }
 
@@ -150,6 +154,7 @@ func (s *Server) handleDeleteTaskSource(w http.ResponseWriter, r *http.Request) 
 		writeTaskSourceError(w, err)
 		return
 	}
+	s.recordAuditFromRequest(r, core.AuditCategorySecurity, "security.task_source.delete", "task_source", id, "deleted external task source", nil)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"deleted": true,
 		"id":      id,

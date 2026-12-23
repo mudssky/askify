@@ -2378,6 +2378,7 @@
     "navArtifacts": "Artifacts",
     "navWorkspaces": "Tasks",
     "navShares": "Shares",
+    "navObservability": "Observability",
     "navSettings": "Settings",
     "navTasksTooltip": "{{tasks}} active tasks · {{sources}} workspaces",
     "inboxZeroBreadcrumb": "Inbox zero",
@@ -3177,5 +3178,121 @@
     "inviteCreated": "Invite link generated",
     "inviteRevoked": "Invite link revoked",
     "actionFailed": "Operation failed"
+  },
+  "observability": {
+    "title": "Observability & Audit",
+    "subtitle": "Track Agent CLI / MCP usage habits, flag errors, and human wait latency; keep append-only audit trails for sensitive operations.",
+    "refresh": "Refresh",
+    "empty": "No records found in this time range",
+    "scope": {
+      "local": "Local Full View",
+      "global": "Team Global View",
+      "self": "Personal Records Only"
+    },
+    "tabs": {
+      "telemetry": "Agent Telemetry",
+      "audit": "Audit Logs"
+    },
+    "time": {
+      "1d": "1d",
+      "7d": "7d",
+      "30d": "30d",
+      "custom": "Custom",
+      "customTitle": "Custom Date Range",
+      "from": "Start date",
+      "to": "End date",
+      "apply": "Apply",
+      "invalidRange": "Please choose a valid start and end date"
+    },
+    "privacy": {
+      "banner": "Zero content collection: records only commands, flag names, error classes, durations, and salted device/fingerprint hashes. Never stores prompts, file paths, or secrets; stored locally only ({{days}}-day rolling retention).",
+      "bannerNeverPrune": "Zero content collection: records only commands, flag names, error classes, durations, and salted device/fingerprint hashes. Never stores prompts, file paths, or secrets; stored locally only (kept indefinitely, auto-prune disabled).",
+      "envDisabled": "Disabled via ASKIFY_TELEMETRY=0",
+      "retentionLabel": "Retention",
+      "retentionNever": "Never prune (keep forever)",
+      "retentionDays": "Keep {{days}} days",
+      "retentionNeverToast": "Telemetry retention set to never prune",
+      "retentionUpdatedToast": "Telemetry rolling retention updated to {{days}} days",
+      "toggleOn": "Local Telemetry: ON",
+      "toggleOff": "Local Telemetry: OFF",
+      "statusOn": "Instance Telemetry: ON",
+      "statusOff": "Instance Telemetry: OFF",
+      "enabledToast": "Local telemetry enabled",
+      "disabledToast": "Local telemetry disabled"
+    },
+    "kpi": {
+      "totalCalls": "Total Calls",
+      "avgLatency": "Avg duration {{ms}}",
+      "successRate": "Success Rate",
+      "failedCount": "{{count}} failed",
+      "humanWait": "Avg Human Wait",
+      "samples": "{{count}} human replies",
+      "autoRelease": "Timeout Auto-Release",
+      "autoReleaseCount": "{{count}} auto-released",
+      "devicesAndUsers": "Active Devices / Users",
+      "devicesUsersHint": "Devices / Active members",
+      "devicesOnlyHint": "Active devices in window"
+    },
+    "charts": {
+      "dailyTrend": "Daily Success / Failure Trend",
+      "topErrors": "Top Error Categories",
+      "clickToFilter": "Click a bar to filter",
+      "noErrors": "Zero errors in this time window"
+    },
+    "status": {
+      "ok": "OK",
+      "fail": "Failed",
+      "autoReleased": "Auto-released"
+    },
+    "breakdown": {
+      "agentAndEntry": "Agents & Entries",
+      "devices": "Active Devices",
+      "users": "Calls by Member",
+      "commands": "Top Commands / Tools"
+    },
+    "filters": {
+      "entry": "Entry",
+      "allEntries": "All entries",
+      "agent": "Agent",
+      "allAgents": "All agents",
+      "user": "Member",
+      "allUsers": "All members",
+      "failOnly": "Failures only",
+      "reset": "Reset filters"
+    },
+    "table": {
+      "time": "Time",
+      "source": "Entry / Agent",
+      "command": "Command / Tool",
+      "result": "Result",
+      "duration": "Duration",
+      "waitShort": "wait",
+      "actorDevice": "Actor / Device"
+    },
+    "pagination": {
+      "total": "{{count}} total"
+    },
+    "audit": {
+      "catAll": "All",
+      "catAuth": "Auth & Access",
+      "catShare": "Shares & Sign-off",
+      "catSecurity": "Security & Config",
+      "catDestructive": "Destructive",
+      "catSystem": "System",
+      "searchPlaceholder": "Search action, target ID, summary, or fingerprint hash…",
+      "actorPlaceholder": "Filter actor…",
+      "colCategory": "Category",
+      "colAction": "Action / Summary",
+      "colActor": "Actor / Auth",
+      "colDeviceFp": "Device / FP / IP Hash",
+      "colTarget": "Target",
+      "empty": "No sensitive audit entries in this time range"
+    },
+    "drawer": {
+      "telemetryTitle": "Telemetry Event Details (Sanitized)",
+      "auditTitle": "Audit Log Details (Append-only)",
+      "copyJson": "Copy JSON",
+      "copied": "Sanitized JSON copied"
+    }
   }
 }
