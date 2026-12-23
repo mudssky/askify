@@ -89,6 +89,25 @@ func (m DesktopBackgroundMemoryMode) IsValid() bool {
 	}
 }
 
+// DesktopUpdateSource 控制桌面端自动更新检查与下载来源。
+// 默认 auto：优先检查当前自托管服务端的 /api/desktop/release，若单机模式或服务端未托管更新包则自动回落到 GitHub Releases。
+type DesktopUpdateSource string
+
+const (
+	UpdateSourceAuto   DesktopUpdateSource = "auto"
+	UpdateSourceGitHub DesktopUpdateSource = "github"
+	UpdateSourceServer DesktopUpdateSource = "server"
+)
+
+func (s DesktopUpdateSource) IsValid() bool {
+	switch s {
+	case UpdateSourceAuto, UpdateSourceGitHub, UpdateSourceServer:
+		return true
+	default:
+		return false
+	}
+}
+
 // DesktopMode 控制桌面客户端的默认连接策略。
 type DesktopMode string
 
@@ -256,6 +275,8 @@ type DesktopConfig struct {
 	LocalListen          string                      `json:"local_listen,omitempty"`
 	// GatewayPort 指定桌面端本地回环网关首选端口（默认 41740），用于保住 WebView2 跨重启 HTTP 缓存；占用时自动回退随机端口。
 	GatewayPort int `json:"gateway_port,omitempty"`
+	// UpdateSource 指定桌面端自动更新源（auto / github / server，默认 auto）。
+	UpdateSource DesktopUpdateSource `json:"update_source,omitempty"`
 	// WindowsNotifyBridge 保存 Windows 桌面端系统通知接管、应用白/黑名单与隐私脱敏配置（仅本机生效）。
 	WindowsNotifyBridge WindowsNotifyBridgeConfig `json:"windows_notify_bridge,omitzero"`
 }
@@ -362,6 +383,14 @@ func (d DesktopConfig) EffectiveGatewayPort() int {
 		return d.GatewayPort
 	}
 	return DefaultDesktopGatewayPort
+}
+
+// EffectiveUpdateSource 返回生效的桌面端自动更新源（非法或空值默认 auto）。
+func (d DesktopConfig) EffectiveUpdateSource() DesktopUpdateSource {
+	if d.UpdateSource.IsValid() {
+		return d.UpdateSource
+	}
+	return UpdateSourceAuto
 }
 
 // EffectiveTheme 返回最近同步的有效皮肤，非法或空值默认 sheet。

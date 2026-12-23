@@ -1,7 +1,9 @@
 package desktop
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -349,5 +351,242 @@ func TestIsUpdateCheckDue(t *testing.T) {
 	}
 	if !isUpdateCheckDue(now.Add(-31*time.Minute).Format(time.RFC3339), now) {
 		t.Fatal("31m ago should be due for 30m interval")
+	}
+}
+
+func TestCompareSemVerAndReleaseNewer(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+		ok   bool
+	}{
+		{"0.7.0", "0.6.9", 1, true},
+		{"v0.7.0", "0.7.0", 0, true},
+		{"0.7.0", "0.7.0-dev-abc123", 1, true},
+		{"0.7.0-rc.1", "0.7.0", -1, true},
+		{"0.7.0", "0.8.0-dev", -1, true},
+		{"1.0.0", "0.99.99", 1, true},
+		{"dev", "0.7.0", 0, false},
+	}
+	for _, tc := range cases {
+		got, ok := compareSemVer(tc.a, tc.b)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("compareSemVer(%q, %q) = (%d, %v), want (%d, %v)", tc.a, tc.b, got, ok, tc.want, tc.ok)
+		}
+	}
+
+	ghRel := DesktopReleaseInfo{
+		Available: true,
+		Source:    "github",
+		Version:   "0.7.0",
+		SHA256:    strings.Repeat("a", 64),
+	}
+	if !isReleaseNewer(ghRel, "0.6.1", strings.Repeat("b", 64)) {
+		t.Fatal("0.7.0 should be newer than 0.6.1")
+	}
+	if isReleaseNewer(ghRel, "0.7.0", strings.Repeat("b", 64)) {
+		t.Fatal("0.7.0 macOS archive with different SHA should NOT re-trigger update when version is already 0.7.0")
+	}
+	if isReleaseNewer(ghRel, "0.8.0-dev", strings.Repeat("b", 64)) {
+		t.Fatal("0.7.0 should NOT downgrade 0.8.0-dev")
+	}
+}
+
+func buildTestMacOSAppTarGz(t *testing.T, machOBin []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gzw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gzw)
+	hdr := &tar.Header{
+		Name:     "Askify.app/Contents/MacOS/Askify",
+		Mode:     0o755,
+		Size:     int64(len(machOBin)),
+		Typeflag: tar.TypeReg,
+	}
+	if err := tw.WriteHeader(hdr); err != nil {
+		t.Fatalf("tar WriteHeader: %v", err)
+	}
+	if _, err := tw.Write(machOBin); err != nil {
+		t.Fatalf("tar Write: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("tar Close: %v", err)
+	}
+	if err := gzw.Close(); err != nil {
+		t.Fatalf("gzip Close: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestDesktopGitHubFallbackAndMacOSTarGzSelfUpdate(t *testing.T) {
+	// 1. 构造模拟远端控制面（未配置 ReleasesDir，返回 available=false）
+	remoteStore, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { _ = remoteStore.Close() })
+
+	srv := server.New(server.Options{
+		Store:   remoteStore,
+		Token:   "secret-selfhosted-token",
+		Version: "0.7.0",
+	})
+	remoteTS := httptest.NewServer(srv)
+	t.Cleanup(remoteTS.Close)
+
+	// 2. 构造模拟 GitHub Releases API + SHA256SUMS.txt + macOS .app.tar.gz 资产
+	newMachO := append([]byte{0xcf, 0xfa, 0xed, 0xfe}, bytes.Repeat([]byte("MACOS-NEW-BIN!"), 128)...)
+	archiveBytes := buildTestMacOSAppTarGz(t, newMachO)
+	archiveSum := sha256.Sum256(archiveBytes)
+	archiveSHA := hex.EncodeToString(archiveSum[:])
+
+	var leakedAuth atomic.Bool
+	var ghHits atomic.Int32
+	var ghTS *httptest.Server
+	ghTS = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
+			leakedAuth.Store(true)
+		}
+		switch r.URL.Path {
+		case "/repos/mudssky/askify/releases/latest":
+			ghHits.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name":     "v0.7.0",
+				"published_at": "2026-12-23T08:00:00Z",
+				"body":         "## v0.7.0\n- Dual DB migration & GitHub auto-updater",
+				"assets": []map[string]any{
+					{
+						"name":                 "askify-desktop-darwin-arm64.app.tar.gz",
+						"size":                 len(archiveBytes),
+						"browser_download_url": ghTS.URL + "/download/askify-desktop-darwin-arm64.app.tar.gz",
+					},
+					{
+						"name":                 "SHA256SUMS.txt",
+						"size":                 120,
+						"browser_download_url": ghTS.URL + "/download/SHA256SUMS.txt",
+					},
+				},
+			})
+		case "/download/SHA256SUMS.txt":
+			_, _ = fmt.Fprintf(w, "%s  askify-desktop-darwin-arm64.app.tar.gz\n", archiveSHA)
+		case "/download/askify-desktop-darwin-arm64.app.tar.gz":
+			w.Header().Set("Content-Type", "application/gzip")
+			_, _ = w.Write(archiveBytes)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ghTS.Close)
+
+	// 3. 构造模拟本地 Askify.app/Contents/MacOS/Askify 与 Info.plist
+	appDir := filepath.Join(t.TempDir(), "Askify.app")
+	macosDir := filepath.Join(appDir, "Contents", "MacOS")
+	if err := os.MkdirAll(macosDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeExe := filepath.Join(macosDir, "Askify")
+	oldMachO := append([]byte{0xcf, 0xfa, 0xed, 0xfe}, bytes.Repeat([]byte("MACOS-OLD-BIN!"), 128)...)
+	if err := os.WriteFile(fakeExe, oldMachO, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := core.DefaultConfig()
+	cfg.Server = remoteTS.URL
+	cfg.Token = "secret-selfhosted-token"
+	cfg.Desktop.Mode = core.DesktopModeRemote
+	cfg.Desktop.CacheDir = filepath.Join(t.TempDir(), "cache")
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	var restartCalled atomic.Bool
+	spawnCh := make(chan []string, 2)
+	ctrl := NewController(Options{
+		ConfigPath: cfgPath,
+		DataDir:    t.TempDir(),
+		Version:    "0.6.1",
+		OnRequestRestart: func() {
+			restartCalled.Store(true)
+		},
+	})
+	ctrl.mu.Lock()
+	ctrl.selfExePath = fakeExe
+	ctrl.selfOS = "darwin"
+	ctrl.selfArch = "arm64"
+	ctrl.minReleaseBytes = 128
+	ctrl.selfSHA256 = ""
+	ctrl.githubReleaseAPIURL = ghTS.URL + "/repos/mudssky/askify/releases/latest"
+	ctrl.spawnRestart = func(exePath string, args []string) error {
+		spawnCh <- append([]string{exePath}, args...)
+		return nil
+	}
+	ctrl.initSelfBinaryInfo()
+	ctrl.mu.Unlock()
+
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("ctrl.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = ctrl.Shutdown(context.Background()) })
+
+	// 4. 默认 auto 模式：远端服务端无包 -> 自动回落 GitHub Releases
+	st, err := ctrl.CheckForUpdate(context.Background())
+	if err != nil {
+		t.Fatalf("CheckForUpdate(auto): %v", err)
+	}
+	if st.Status != UpdateStatusAvailable || st.Source != "github" || st.LatestVersion != "0.7.0" || st.LatestSHA256 != archiveSHA {
+		t.Fatalf("expected github fallback available v0.7.0, got %+v", st)
+	}
+
+	// 5. 下载 .app.tar.gz -> 校验 SHA256 -> 提取 Mach-O -> 原子替换 -> 拉起重启
+	if _, err := ctrl.StartApplyUpdate(); err != nil {
+		t.Fatalf("StartApplyUpdate: %v", err)
+	}
+	select {
+	case spawned := <-spawnCh:
+		if len(spawned) == 0 || spawned[0] != fakeExe || !slices.Contains(spawned, "--wait-pid") {
+			t.Fatalf("unexpected spawn args: %+v", spawned)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for macOS update spawn; state=%+v", ctrl.Snapshot().Update)
+	}
+
+	if leakedAuth.Load() {
+		t.Fatal("SECURITY VIOLATION: self-hosted Bearer token was leaked to GitHub Releases!")
+	}
+	gotBin, err := os.ReadFile(fakeExe)
+	if err != nil || !bytes.Equal(gotBin, newMachO) {
+		t.Fatalf("extracted macOS binary mismatch: err=%v len=%d", err, len(gotBin))
+	}
+	if _, err := os.Stat(fakeExe + ".download.tmp"); !os.IsNotExist(err) {
+		t.Fatalf("expected temporary archive cleaned up, stat err=%v", err)
+	}
+
+	// 6. 模拟重启后版本号已变为 0.7.0：再次检查应返回 up_to_date（不会因为 .app.tar.gz 哈希不同而循环更新）
+	ctrl.mu.Lock()
+	ctrl.version = "0.7.0"
+	ctrl.updateState.Status = UpdateStatusIdle
+	ctrl.mu.Unlock()
+	st2, err := ctrl.CheckForUpdate(context.Background())
+	if err != nil || st2.Status != UpdateStatusUpToDate || st2.Source != "github" {
+		t.Fatalf("expected up_to_date for v0.7.0, got err=%v st=%+v", err, st2)
+	}
+
+	// 7. 切到仅自托管服务端（server）模式：不应再访问 GitHub，返回 unavailable
+	hitsBefore := ghHits.Load()
+	serverOnly := core.UpdateSourceServer
+	if err := ctrl.UpdatePrefs(PrefsPatch{UpdateSource: &serverOnly}); err != nil {
+		t.Fatalf("UpdatePrefs(server): %v", err)
+	}
+	if ctrl.Snapshot().UpdateSource != core.UpdateSourceServer {
+		t.Fatalf("expected snapshot update_source=server, got %q", ctrl.Snapshot().UpdateSource)
+	}
+	st3, err := ctrl.CheckForUpdate(context.Background())
+	if err != nil || st3.Status != UpdateStatusUnavailable {
+		t.Fatalf("expected unavailable in server-only mode, got err=%v st=%+v", err, st3)
+	}
+	if ghHits.Load() != hitsBefore {
+		t.Fatal("server-only mode must not contact GitHub API")
 	}
 }

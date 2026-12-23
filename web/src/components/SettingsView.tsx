@@ -1223,9 +1223,11 @@ export function SettingsView({
                                 }}
                               >
                                 {t('settingsView.desktop.updateFoundNew', {
-                                  version: desktopStatus.update.latest_sha256
-                                    ? desktopStatus.update.latest_sha256.slice(0, 8)
-                                    : (desktopStatus.update.latest_version ?? ''),
+                                  version:
+                                    desktopStatus.update.latest_version ||
+                                    (desktopStatus.update.latest_sha256
+                                      ? desktopStatus.update.latest_sha256.slice(0, 8)
+                                      : ''),
                                 })}
                               </span>
                             )}
@@ -1238,6 +1240,20 @@ export function SettingsView({
                                 }}
                               >
                                 {t('settingsView.desktop.upToDateBadge')}
+                              </span>
+                            )}
+                            {(desktopStatus.update.source === 'github' ||
+                              desktopStatus.update.source === 'server') && (
+                              <span
+                                className="rounded px-1.5 py-0.5 text-[0.72rem] font-normal"
+                                style={{
+                                  background: 'var(--askify-surface)',
+                                  color: 'var(--askify-muted)',
+                                }}
+                              >
+                                {desktopStatus.update.source === 'github'
+                                  ? t('settingsView.desktop.updateSourceTagGitHub')
+                                  : t('settingsView.desktop.updateSourceTagServer')}
                               </span>
                             )}
                           </div>
@@ -1260,7 +1276,37 @@ export function SettingsView({
                             )}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 text-[0.78rem]">
+                            <span style={{ color: 'var(--askify-muted)' }}>
+                              {t('settingsView.desktop.updateSourceLabel')}
+                            </span>
+                            <select
+                              aria-label={t('settingsView.desktop.updateSourceLabel')}
+                              disabled={desktopSaving || checkingUpdate || applyingUpdate}
+                              value={desktopStatus.update_source ?? 'auto'}
+                              onChange={(ev) => {
+                                const nextSource = ev.target.value as 'auto' | 'github' | 'server'
+                                void handleDesktopPrefPatch({ update_source: nextSource })
+                              }}
+                              className="h-8 rounded-md border px-2 text-xs font-normal outline-none disabled:opacity-50"
+                              style={{
+                                borderColor: 'var(--askify-control)',
+                                background: 'var(--askify-surface)',
+                                color: 'var(--askify-text)',
+                              }}
+                            >
+                              <option value="auto">
+                                {t('settingsView.desktop.updateSourceAuto')}
+                              </option>
+                              <option value="github">
+                                {t('settingsView.desktop.updateSourceGitHub')}
+                              </option>
+                              <option value="server">
+                                {t('settingsView.desktop.updateSourceServer')}
+                              </option>
+                            </select>
+                          </label>
                           <button
                             type="button"
                             disabled={

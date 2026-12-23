@@ -1,6 +1,8 @@
 package desktop
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,12 +15,15 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mudssky/askify/internal/core"
 )
 
 var (
@@ -84,9 +89,10 @@ const (
 	UpdateStatusError       UpdateStatus = "error"
 )
 
-// DesktopReleaseInfo 与服务端 GET /api/desktop/release 响应保持一致。
+// DesktopReleaseInfo 与服务端 GET /api/desktop/release 响应保持一致，并支持标注 GitHub Releases 来源。
 type DesktopReleaseInfo struct {
 	Available   bool   `json:"available"`
+	Source      string `json:"source,omitempty"` // "server" 或 "github"
 	OS          string `json:"os"`
 	Arch        string `json:"arch"`
 	Version     string `json:"version,omitempty"`
@@ -101,6 +107,7 @@ type DesktopReleaseInfo struct {
 // UpdateState 描述桌面端自更新的实时状态与下载进度。
 type UpdateState struct {
 	Status          UpdateStatus `json:"status"`
+	Source          string       `json:"source,omitempty"`
 	CurrentVersion  string       `json:"current_version"`
 	CurrentSHA256   string       `json:"current_sha256,omitempty"`
 	LatestVersion   string       `json:"latest_version,omitempty"`
@@ -115,9 +122,16 @@ type UpdateState struct {
 	LastCheckedAt   string       `json:"last_checked_at,omitempty"`
 }
 
-const defaultMinReleaseBinaryBytes int64 = 1 << 20 // 1 MiB 防截断/误下 HTML 页面
+const (
+	defaultMinReleaseBinaryBytes int64 = 1 << 20   // 1 MiB 防截断/误下 HTML 页面
+	maxExtractedBinaryBytes      int64 = 256 << 20 // 256 MiB 防压缩炸弹
+	maxSHA256SumsBytes           int64 = 256 << 10 // 256 KiB
+	defaultGitHubReleaseAPIURL         = "https://api.github.com/repos/mudssky/askify/releases/latest"
+	releaseSourceGitHub                = "github"
+	releaseSourceServer                = "server"
+)
 
-// CleanupOldExecutable 在启动时静默清理上一次自更新遗留的 .old / .new 临时文件。
+// CleanupOldExecutable 在启动时静默清理上一次自更新遗留的 .old / .new / .download.tmp 临时文件。
 func CleanupOldExecutable() {
 	exe, err := os.Executable()
 	if err != nil || strings.TrimSpace(exe) == "" {
@@ -128,6 +142,7 @@ func CleanupOldExecutable() {
 	}
 	_ = os.Remove(exe + ".old")
 	_ = os.Remove(exe + ".new")
+	_ = os.Remove(exe + ".download.tmp")
 }
 
 func computeFileSHA256(path string) (string, error) {
@@ -294,7 +309,433 @@ func (c *Controller) setUpdateState(st UpdateState) {
 	c.emitStateChange()
 }
 
-// CheckForUpdate 向当前已连接的上游控制面查询适用于本机 OS/Arch 的最新桌面端产物。
+func isValidSHA256Hex(s string) bool {
+	s = strings.TrimSpace(s)
+	if len(s) != 64 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func parseSemVer(raw string) (major, minor, patch int, prerelease string, ok bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
+	if idx := strings.IndexByte(s, '+'); idx >= 0 {
+		s = s[:idx]
+	}
+	if s == "" {
+		return 0, 0, 0, "", false
+	}
+	corePart := s
+	if idx := strings.IndexByte(s, '-'); idx >= 0 {
+		corePart = s[:idx]
+		prerelease = s[idx+1:]
+	}
+	parts := strings.Split(corePart, ".")
+	if len(parts) != 3 {
+		return 0, 0, 0, "", false
+	}
+	maj, err1 := strconv.Atoi(parts[0])
+	mnr, err2 := strconv.Atoi(parts[1])
+	pat, err3 := strconv.Atoi(parts[2])
+	if err1 != nil || err2 != nil || err3 != nil || maj < 0 || mnr < 0 || pat < 0 {
+		return 0, 0, 0, "", false
+	}
+	return maj, mnr, pat, prerelease, true
+}
+
+// compareSemVer 比较两个 SemVer 字符串（a > b 返回 1，a < b 返回 -1，相等返回 0）。
+// 当主次修订号一致时，正式版高于预发布版（如 0.7.0 > 0.7.0-dev）。
+func compareSemVer(a, b string) (int, bool) {
+	aMaj, aMin, aPat, aPre, okA := parseSemVer(a)
+	bMaj, bMin, bPat, bPre, okB := parseSemVer(b)
+	if !okA || !okB {
+		return 0, false
+	}
+	if aMaj != bMaj {
+		if aMaj > bMaj {
+			return 1, true
+		}
+		return -1, true
+	}
+	if aMin != bMin {
+		if aMin > bMin {
+			return 1, true
+		}
+		return -1, true
+	}
+	if aPat != bPat {
+		if aPat > bPat {
+			return 1, true
+		}
+		return -1, true
+	}
+	switch {
+	case aPre == "" && bPre == "":
+		return 0, true
+	case aPre == "":
+		return 1, true
+	case bPre == "":
+		return -1, true
+	default:
+		return strings.Compare(aPre, bPre), true
+	}
+}
+
+func isReleaseNewer(rel DesktopReleaseInfo, curVer, curSHA string) bool {
+	relSHA := strings.ToLower(strings.TrimSpace(rel.SHA256))
+	if curSHA != "" && relSHA != "" && strings.EqualFold(curSHA, relSHA) {
+		return false
+	}
+	if rel.Source == releaseSourceGitHub {
+		if cmp, ok := compareSemVer(rel.Version, curVer); ok {
+			return cmp > 0
+		}
+		relVer := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(rel.Version), "v"), "V")
+		curNorm := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(curVer), "v"), "V")
+		return relVer != "" && !strings.EqualFold(relVer, curNorm)
+	}
+	return true
+}
+
+func githubDesktopAssetCandidates(goos, goarch string) []string {
+	prefix := fmt.Sprintf("%s%s-%s", core.DesktopBinaryPrefix, goos, goarch)
+	switch goos {
+	case "windows":
+		return []string{prefix + ".exe"}
+	case "darwin":
+		return []string{prefix + ".app.tar.gz", prefix}
+	default:
+		return []string{prefix}
+	}
+}
+
+func parseSHA256Sums(content, filename string) string {
+	target := strings.TrimSpace(filename)
+	for line := range strings.SplitSeq(content, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		sum := strings.ToLower(strings.TrimSpace(fields[0]))
+		name := strings.TrimPrefix(strings.TrimSpace(fields[1]), "*")
+		name = strings.TrimPrefix(name, "./")
+		if name == target && isValidSHA256Hex(sum) {
+			return sum
+		}
+	}
+	return ""
+}
+
+func summarizeReleaseNotes(body string) string {
+	var kept []string
+	for raw := range strings.SplitSeq(body, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "<!--") || strings.HasPrefix(line, "---") {
+			continue
+		}
+		line = strings.TrimLeft(line, "#*- ")
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		kept = append(kept, line)
+		if len(kept) >= 2 {
+			break
+		}
+	}
+	summary := strings.Join(kept, " · ")
+	runes := []rune(summary)
+	if len(runes) > 220 {
+		return string(runes[:217]) + "..."
+	}
+	return summary
+}
+
+type githubReleaseAsset struct {
+	Name               string `json:"name"`
+	Size               int64  `json:"size"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Digest             string `json:"digest"`
+}
+
+type githubReleasePayload struct {
+	TagName     string               `json:"tag_name"`
+	Name        string               `json:"name"`
+	Body        string               `json:"body"`
+	PublishedAt string               `json:"published_at"`
+	Draft       bool                 `json:"draft"`
+	Prerelease  bool                 `json:"prerelease"`
+	Assets      []githubReleaseAsset `json:"assets"`
+}
+
+func fetchServerDesktopRelease(ctx context.Context, targetURL, token, goos, goarch string) (DesktopReleaseInfo, error) {
+	reqURL := fmt.Sprintf(
+		"%s/api/desktop/release?os=%s&arch=%s",
+		strings.TrimRight(targetURL, "/"),
+		url.QueryEscape(goos),
+		url.QueryEscape(goarch),
+	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, http.NoBody)
+	if err != nil {
+		return DesktopReleaseInfo{}, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	client := &http.Client{Timeout: 12 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return DesktopReleaseInfo{}, fmt.Errorf("检查服务端更新失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return DesktopReleaseInfo{Available: false, Source: releaseSourceServer, OS: goos, Arch: goarch}, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return DesktopReleaseInfo{}, fmt.Errorf("检查服务端更新返回 HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+	}
+
+	var rel DesktopReleaseInfo
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
+		return DesktopReleaseInfo{}, fmt.Errorf("解析服务端更新清单失败: %w", err)
+	}
+	rel.Source = releaseSourceServer
+	if !rel.Available || strings.TrimSpace(rel.DownloadURL) == "" || !isValidSHA256Hex(rel.SHA256) {
+		rel.Available = false
+		return rel, nil
+	}
+	rel.SHA256 = strings.ToLower(strings.TrimSpace(rel.SHA256))
+	return rel, nil
+}
+
+func matchGitHubDesktopAsset(assets []githubReleaseAsset, goos, goarch string) (matched, sumsAsset *githubReleaseAsset) {
+	for i := range assets {
+		if assets[i].Name == "SHA256SUMS.txt" {
+			sumsAsset = &assets[i]
+			break
+		}
+	}
+	for _, want := range githubDesktopAssetCandidates(goos, goarch) {
+		for i := range assets {
+			if assets[i].Name == want {
+				return &assets[i], sumsAsset
+			}
+		}
+	}
+	return nil, sumsAsset
+}
+
+func resolveGitHubAssetSHA256(ctx context.Context, client *http.Client, ua string, matched, sumsAsset *githubReleaseAsset) (string, error) {
+	if rawDigest := strings.TrimSpace(matched.Digest); strings.HasPrefix(strings.ToLower(rawDigest), "sha256:") {
+		cand := strings.ToLower(strings.TrimSpace(rawDigest[len("sha256:"):]))
+		if isValidSHA256Hex(cand) {
+			return cand, nil
+		}
+	}
+	if sumsAsset == nil || strings.TrimSpace(sumsAsset.BrowserDownloadURL) == "" {
+		return "", fmt.Errorf("GitHub Release 缺少有效的 SHA-256 校验值（%s）", matched.Name)
+	}
+	sumReq, err := http.NewRequestWithContext(ctx, http.MethodGet, sumsAsset.BrowserDownloadURL, http.NoBody)
+	if err != nil {
+		return "", fmt.Errorf("构造 SHA256SUMS 请求失败: %w", err)
+	}
+	sumReq.Header.Set("User-Agent", ua)
+	sumResp, err := client.Do(sumReq)
+	if err != nil {
+		return "", fmt.Errorf("下载 SHA256SUMS.txt 失败: %w", err)
+	}
+	sumBody, _ := io.ReadAll(io.LimitReader(sumResp.Body, maxSHA256SumsBytes))
+	_ = sumResp.Body.Close()
+	if sumResp.StatusCode == http.StatusOK {
+		if sha := parseSHA256Sums(string(sumBody), matched.Name); isValidSHA256Hex(sha) {
+			return sha, nil
+		}
+	}
+	return "", fmt.Errorf("GitHub Release 缺少有效的 SHA-256 校验值（%s）", matched.Name)
+}
+
+func fetchGitHubDesktopRelease(ctx context.Context, apiURL, curVer, goos, goarch string) (DesktopReleaseInfo, error) {
+	endpoint := strings.TrimSpace(apiURL)
+	if endpoint == "" {
+		endpoint = defaultGitHubReleaseAPIURL
+	}
+	uaVer := strings.TrimSpace(curVer)
+	if uaVer == "" {
+		uaVer = "dev"
+	}
+	ua := "askify-desktop/" + uaVer
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
+	if err != nil {
+		return DesktopReleaseInfo{}, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", ua)
+
+	client := &http.Client{Timeout: 12 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return DesktopReleaseInfo{}, fmt.Errorf("检查 GitHub Releases 更新失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return DesktopReleaseInfo{Available: false, Source: releaseSourceGitHub, OS: goos, Arch: goarch}, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return DesktopReleaseInfo{}, fmt.Errorf("GitHub Releases API 返回 HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+	}
+
+	var payload githubReleasePayload
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&payload); err != nil {
+		return DesktopReleaseInfo{}, fmt.Errorf("解析 GitHub Release 元数据失败: %w", err)
+	}
+	if payload.Draft {
+		return DesktopReleaseInfo{Available: false, Source: releaseSourceGitHub, OS: goos, Arch: goarch}, nil
+	}
+
+	matched, sumsAsset := matchGitHubDesktopAsset(payload.Assets, goos, goarch)
+	if matched == nil || strings.TrimSpace(matched.BrowserDownloadURL) == "" {
+		return DesktopReleaseInfo{Available: false, Source: releaseSourceGitHub, OS: goos, Arch: goarch}, nil
+	}
+	sha, err := resolveGitHubAssetSHA256(ctx, client, ua, matched, sumsAsset)
+	if err != nil {
+		return DesktopReleaseInfo{}, err
+	}
+
+	version := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(payload.TagName), "v"), "V")
+	if version == "" {
+		version = strings.TrimSpace(payload.Name)
+	}
+	return DesktopReleaseInfo{
+		Available:   true,
+		Source:      releaseSourceGitHub,
+		OS:          goos,
+		Arch:        goarch,
+		Version:     version,
+		SHA256:      sha,
+		Size:        matched.Size,
+		Filename:    matched.Name,
+		PublishedAt: strings.TrimSpace(payload.PublishedAt),
+		Notes:       summarizeReleaseNotes(payload.Body),
+		DownloadURL: strings.TrimSpace(matched.BrowserDownloadURL),
+	}, nil
+}
+
+func isMatchingMacOSAppBinary(tarEntryName, exePath string) bool {
+	cleaned := path.Clean(strings.ReplaceAll(strings.TrimSpace(tarEntryName), "\\", "/"))
+	cleaned = strings.TrimPrefix(cleaned, "./")
+	if cleaned == "" || strings.HasPrefix(cleaned, "/") || strings.HasPrefix(cleaned, "..") {
+		return false
+	}
+	parts := strings.Split(cleaned, "/")
+	if len(parts) < 4 {
+		return false
+	}
+	appDir := parts[len(parts)-4]
+	contentsDir := parts[len(parts)-3]
+	macosDir := parts[len(parts)-2]
+	binName := parts[len(parts)-1]
+	if !strings.HasSuffix(strings.ToLower(appDir), ".app") || contentsDir != "Contents" || macosDir != "MacOS" {
+		return false
+	}
+	wantBase := filepath.Base(strings.TrimSpace(exePath))
+	return strings.EqualFold(binName, "Askify") || (wantBase != "" && strings.EqualFold(binName, wantBase))
+}
+
+func writeExtractedBinary(src io.Reader, outPath, goos string, minBytes int64) (int64, error) {
+	outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return 0, fmt.Errorf("创建解压后的临时程序失败: %w", err)
+	}
+	var header [8]byte
+	headerLen := 0
+	var written int64
+	buf := make([]byte, 64*1024)
+	limited := io.LimitReader(src, maxExtractedBinaryBytes+1)
+	for {
+		n, rErr := limited.Read(buf)
+		if n > 0 {
+			chunk := buf[:n]
+			if headerLen < len(header) {
+				headerLen += copy(header[headerLen:], chunk)
+			}
+			if _, wErr := outFile.Write(chunk); wErr != nil {
+				_ = outFile.Close()
+				return 0, fmt.Errorf("写入解压后的程序失败: %w", wErr)
+			}
+			written += int64(n)
+			if written > maxExtractedBinaryBytes {
+				_ = outFile.Close()
+				return 0, errors.New("解压后的程序体积超出安全上限，已取消替换")
+			}
+		}
+		if errors.Is(rErr, io.EOF) {
+			break
+		}
+		if rErr != nil {
+			_ = outFile.Close()
+			return 0, fmt.Errorf("读取归档内程序流失败: %w", rErr)
+		}
+	}
+	if err := outFile.Sync(); err != nil {
+		_ = outFile.Close()
+		return 0, fmt.Errorf("落盘解压后的程序失败: %w", err)
+	}
+	if err := outFile.Close(); err != nil {
+		return 0, fmt.Errorf("关闭解压后的程序失败: %w", err)
+	}
+	if written < minBytes {
+		return 0, fmt.Errorf("解压后的程序体积异常（仅 %d 字节），已取消替换", written)
+	}
+	if err := validateBinaryHeader(goos, header[:headerLen]); err != nil {
+		return 0, err
+	}
+	return written, nil
+}
+
+func extractMacOSAppBinary(archivePath, outPath, exePath, goos string, minBytes int64) (int64, error) {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return 0, fmt.Errorf("打开更新压缩包失败: %w", err)
+	}
+	defer f.Close()
+
+	gzr, err := gzip.NewReader(f)
+	if err != nil {
+		return 0, fmt.Errorf("解压 gzip 更新包失败: %w", err)
+	}
+	defer gzr.Close()
+
+	tr := tar.NewReader(gzr)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return 0, fmt.Errorf("读取 tar 更新包失败: %w", err)
+		}
+		if hdr.Typeflag == tar.TypeReg && isMatchingMacOSAppBinary(hdr.Name, exePath) {
+			return writeExtractedBinary(tr, outPath, goos, minBytes)
+		}
+	}
+	return 0, errors.New("更新压缩包内未找到 Askify.app/Contents/MacOS/Askify 可执行程序")
+}
+
+// CheckForUpdate 按配置的更新源（auto / github / server）查询适用于本机 OS/Arch 的最新桌面端产物。
 func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 	targetURL, token, _, _, connected := c.activeUpstream()
 	c.mu.RLock()
@@ -303,6 +744,8 @@ func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 	goarch := c.selfArch
 	curVer := c.version
 	curSHA := c.selfSHA256
+	updateSource := c.cfg.Desktop.EffectiveUpdateSource()
+	ghAPIURL := c.githubReleaseAPIURL
 	c.mu.RUnlock()
 
 	if prev.Status == UpdateStatusDownloading || prev.Status == UpdateStatusApplying {
@@ -310,9 +753,10 @@ func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 	}
 
 	nowStr := time.Now().UTC().Format(time.RFC3339)
-	if !connected || strings.TrimSpace(targetURL) == "" {
+	if updateSource == core.UpdateSourceServer && (!connected || strings.TrimSpace(targetURL) == "") {
 		st := UpdateState{
 			Status:         UpdateStatusUnavailable,
+			Source:         releaseSourceServer,
 			CurrentVersion: curVer,
 			CurrentSHA256:  curSHA,
 			LastCheckedAt:  nowStr,
@@ -324,6 +768,7 @@ func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 
 	c.setUpdateState(UpdateState{
 		Status:         UpdateStatusChecking,
+		Source:         prev.Source,
 		CurrentVersion: curVer,
 		CurrentSHA256:  curSHA,
 		LatestVersion:  prev.LatestVersion,
@@ -333,84 +778,46 @@ func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 		LastCheckedAt:  prev.LastCheckedAt,
 	})
 
-	reqURL := fmt.Sprintf(
-		"%s/api/desktop/release?os=%s&arch=%s",
-		strings.TrimRight(targetURL, "/"),
-		url.QueryEscape(goos),
-		url.QueryEscape(goarch),
-	)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		st := UpdateState{
-			Status:         UpdateStatusError,
-			CurrentVersion: curVer,
-			CurrentSHA256:  curSHA,
-			LastCheckedAt:  nowStr,
-			Error:          err.Error(),
-		}
-		c.setUpdateState(st)
-		return st, err
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-
-	client := &http.Client{Timeout: 12 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		st := UpdateState{
-			Status:         UpdateStatusError,
-			CurrentVersion: curVer,
-			CurrentSHA256:  curSHA,
-			LastCheckedAt:  nowStr,
-			Error:          fmt.Sprintf("检查更新失败: %v", err),
-		}
-		c.setUpdateState(st)
-		return st, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusNotFound {
-		st := UpdateState{
-			Status:         UpdateStatusUnavailable,
-			CurrentVersion: curVer,
-			CurrentSHA256:  curSHA,
-			LastCheckedAt:  nowStr,
-			Error:          "服务端暂未启用桌面端发布分发接口",
-		}
-		c.setUpdateState(st)
-		return st, nil
-	}
-	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		msg := fmt.Sprintf("检查更新返回 HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
-		st := UpdateState{
-			Status:         UpdateStatusError,
-			CurrentVersion: curVer,
-			CurrentSHA256:  curSHA,
-			LastCheckedAt:  nowStr,
-			Error:          msg,
-		}
-		c.setUpdateState(st)
-		return st, errors.New(msg)
-	}
-
 	var rel DesktopReleaseInfo
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
+	var checkErr error
+
+	switch updateSource {
+	case core.UpdateSourceServer:
+		rel, checkErr = fetchServerDesktopRelease(ctx, targetURL, token, goos, goarch)
+	case core.UpdateSourceGitHub:
+		rel, checkErr = fetchGitHubDesktopRelease(ctx, ghAPIURL, curVer, goos, goarch)
+	default: // core.UpdateSourceAuto：自托管服务端优先，无包或单机模式自动回落 GitHub Releases
+		var srvErr error
+		if connected && strings.TrimSpace(targetURL) != "" {
+			rel, srvErr = fetchServerDesktopRelease(ctx, targetURL, token, goos, goarch)
+		}
+		if srvErr != nil || !rel.Available {
+			ghRel, ghErr := fetchGitHubDesktopRelease(ctx, ghAPIURL, curVer, goos, goarch)
+			if ghErr == nil {
+				rel = ghRel
+				checkErr = nil
+			} else {
+				checkErr = ghErr
+			}
+		}
+	}
+
+	if checkErr != nil {
 		st := UpdateState{
 			Status:         UpdateStatusError,
 			CurrentVersion: curVer,
 			CurrentSHA256:  curSHA,
 			LastCheckedAt:  nowStr,
-			Error:          fmt.Sprintf("解析更新清单失败: %v", err),
+			Error:          checkErr.Error(),
 		}
 		c.setUpdateState(st)
-		return st, err
+		return st, checkErr
 	}
 
-	if !rel.Available || strings.TrimSpace(rel.DownloadURL) == "" || len(strings.TrimSpace(rel.SHA256)) != 64 {
+	if !rel.Available || strings.TrimSpace(rel.DownloadURL) == "" || !isValidSHA256Hex(rel.SHA256) {
 		st := UpdateState{
 			Status:         UpdateStatusUnavailable,
+			Source:         rel.Source,
 			CurrentVersion: curVer,
 			CurrentSHA256:  curSHA,
 			LastCheckedAt:  nowStr,
@@ -420,13 +827,14 @@ func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 	}
 
 	relSHA := strings.ToLower(strings.TrimSpace(rel.SHA256))
-	status := UpdateStatusAvailable
-	if curSHA != "" && strings.EqualFold(curSHA, relSHA) {
-		status = UpdateStatusUpToDate
+	status := UpdateStatusUpToDate
+	if isReleaseNewer(rel, curVer, curSHA) {
+		status = UpdateStatusAvailable
 	}
 
 	st := UpdateState{
 		Status:         status,
+		Source:         rel.Source,
 		CurrentVersion: curVer,
 		CurrentSHA256:  curSHA,
 		LatestVersion:  rel.Version,
@@ -506,11 +914,12 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		return err
 	}
 
-	if !connected || targetURL == "" {
-		return fail(errors.New("尚未连接到上游服务端"))
-	}
 	if rel == nil || !rel.Available || rel.DownloadURL == "" {
 		return fail(errors.New("未找到可用的桌面端更新包"))
+	}
+	isGitHub := rel.Source == releaseSourceGitHub
+	if !isGitHub && (!connected || targetURL == "") {
+		return fail(errors.New("尚未连接到上游服务端"))
 	}
 	if strings.TrimSpace(exePath) == "" {
 		return fail(errors.New("无法定位当前桌面端可执行文件路径"))
@@ -518,18 +927,25 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 
 	dlURL := strings.TrimSpace(rel.DownloadURL)
 	if !strings.HasPrefix(dlURL, "http://") && !strings.HasPrefix(dlURL, "https://") {
+		if isGitHub {
+			return fail(errors.New("GitHub Release 下载地址无效"))
+		}
 		if !strings.HasPrefix(dlURL, "/") {
 			dlURL = "/" + dlURL
 		}
 		dlURL = strings.TrimRight(targetURL, "/") + dlURL
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dlURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dlURL, http.NoBody)
 	if err != nil {
 		return fail(fmt.Errorf("构造下载请求失败: %w", err))
 	}
-	if token != "" {
+	// 仅向已绑定的自托管服务端携带 Bearer Token，绝不向 GitHub 等第三方主机外泄凭据。
+	if !isGitHub && token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if isGitHub {
+		req.Header.Set("User-Agent", "askify-desktop/"+strings.TrimSpace(baseState.CurrentVersion))
 	}
 
 	client := &http.Client{Timeout: 5 * time.Minute}
@@ -543,9 +959,17 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		return fail(fmt.Errorf("下载更新包返回 HTTP %d", resp.StatusCode))
 	}
 
+	isTarGz := strings.HasSuffix(strings.ToLower(strings.TrimSpace(rel.Filename)), ".tar.gz")
 	tmpPath := exePath + ".new"
+	downloadPath := tmpPath
+	if isTarGz {
+		downloadPath = exePath + ".download.tmp"
+	}
 	_ = os.Remove(tmpPath)
-	outFile, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if isTarGz {
+		_ = os.Remove(downloadPath)
+	}
+	outFile, err := os.OpenFile(downloadPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fail(fmt.Errorf("创建临时更新文件失败（请确认程序目录可写）: %w", err))
 	}
@@ -553,6 +977,9 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 	defer func() {
 		if cleanupTmp {
 			_ = os.Remove(tmpPath)
+		}
+		if isTarGz {
+			_ = os.Remove(downloadPath)
 		}
 	}()
 
@@ -621,12 +1048,18 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 	if written < minBytes {
 		return fail(fmt.Errorf("下载文件体积异常（仅 %d 字节），已取消替换", written))
 	}
-	if err := validateBinaryHeader(goos, header[:headerLen]); err != nil {
-		return fail(err)
-	}
 	actualSHA := hex.EncodeToString(hasher.Sum(nil))
 	if !strings.EqualFold(actualSHA, strings.TrimSpace(rel.SHA256)) {
 		return fail(fmt.Errorf("SHA-256 校验失败：期望 %s，实际 %s", rel.SHA256[:12], actualSHA[:12]))
+	}
+	if isTarGz {
+		if _, err := extractMacOSAppBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
+			return fail(err)
+		}
+	} else {
+		if err := validateBinaryHeader(goos, header[:headerLen]); err != nil {
+			return fail(err)
+		}
 	}
 
 	if runtime.GOOS != "windows" {

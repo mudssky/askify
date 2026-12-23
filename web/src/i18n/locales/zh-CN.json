@@ -1387,6 +1387,12 @@
       "updateAndRestart": "一键更新并重启",
       "applyingUpdate": "SHA-256 校验通过，正在原子替换程序并自动重启…",
       "downloadingUpdate": "正在下载新版桌面端（{{progress}}%）…",
+      "updateSourceLabel": "更新源",
+      "updateSourceAuto": "自动（自托管优先 → GitHub）",
+      "updateSourceGitHub": "仅 GitHub Releases",
+      "updateSourceServer": "仅当前服务端",
+      "updateSourceTagGitHub": "GitHub Releases",
+      "updateSourceTagServer": "自托管服务端",
       "remoteCardTitle": "远端服务端（LAN / Tailnet / HTTPS）",
       "profiles": {
         "title": "命名实例档案（多实例一键切换）",

@@ -93,6 +93,7 @@ type Snapshot struct {
 	BlobDriver           string                            `json:"blob_driver,omitempty"`
 	DesktopVersion       string                            `json:"desktop_version"`
 	DesktopSHA256        string                            `json:"desktop_sha256,omitempty"`
+	UpdateSource         core.DesktopUpdateSource          `json:"update_source"`
 	Update               UpdateState                       `json:"update"`
 	AutoStart            AutoStartStatus                   `json:"auto_start"`
 }
@@ -113,6 +114,7 @@ type PrefsPatch struct {
 	BackgroundMemoryMode *core.DesktopBackgroundMemoryMode `json:"background_memory_mode,omitempty"`
 	IdleReleaseMinutes   *int                              `json:"idle_release_minutes,omitempty"`
 	PopupIdleRelease     *bool                             `json:"popup_idle_release,omitempty"`
+	UpdateSource         *core.DesktopUpdateSource         `json:"update_source,omitempty"`
 }
 
 // DesktopClientEvent 表示桌面壳经本地回环网关 SSE 下发给主窗前端的软导航/控制事件（零 Wails JS 绑定）。
@@ -280,6 +282,7 @@ type Controller struct {
 	latestRelease        *DesktopReleaseInfo
 	updateState          UpdateState
 	updateLoopStop       chan struct{}
+	githubReleaseAPIURL  string
 	screenLockChecker    func() bool
 	lastActiveAt         time.Time
 	lastActiveReportedAt time.Time
@@ -1056,6 +1059,7 @@ func (c *Controller) Snapshot() Snapshot {
 		BlobDriver:           c.blobDriver,
 		DesktopVersion:       c.version,
 		DesktopSHA256:        c.selfSHA256,
+		UpdateSource:         c.cfg.Desktop.EffectiveUpdateSource(),
 		Update:               c.updateState,
 		AutoStart:            c.autoStartState,
 	}
@@ -1194,6 +1198,13 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 			return fmt.Errorf("无效的 idle_release_minutes: %d（范围 %d–%d 分钟）", mins, core.MinDesktopIdleReleaseMins, core.MaxDesktopIdleReleaseMins)
 		}
 	}
+	if patch.UpdateSource != nil {
+		src := core.DesktopUpdateSource(strings.ToLower(strings.TrimSpace(string(*patch.UpdateSource))))
+		if !src.IsValid() {
+			return fmt.Errorf("无效的 update_source: %q（可选 auto | github | server）", *patch.UpdateSource)
+		}
+		patch.UpdateSource = &src
+	}
 
 	memoryPolicyChanged := patch.BackgroundMemoryMode != nil ||
 		patch.IdleReleaseMinutes != nil ||
@@ -1247,6 +1258,9 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 		v := *patch.PopupIdleRelease
 		c.cfg.Desktop.PopupIdleRelease = &v
 	}
+	if patch.UpdateSource != nil {
+		c.cfg.Desktop.UpdateSource = *patch.UpdateSource
+	}
 	diskCache := c.cache
 	cfgSnapshot := c.cfg
 	c.mu.Unlock()
@@ -1266,6 +1280,7 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 		fileCfg.Desktop.BackgroundMemoryMode = cfgSnapshot.Desktop.BackgroundMemoryMode
 		fileCfg.Desktop.IdleReleaseMinutes = cfgSnapshot.Desktop.IdleReleaseMinutes
 		fileCfg.Desktop.PopupIdleRelease = cfgSnapshot.Desktop.PopupIdleRelease
+		fileCfg.Desktop.UpdateSource = cfgSnapshot.Desktop.UpdateSource
 	}); err != nil {
 		return err
 	}

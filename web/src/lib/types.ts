@@ -1009,8 +1009,11 @@ export type DesktopUpdateStatus =
   | 'unavailable'
   | 'error'
 
+export type DesktopUpdateSource = 'auto' | 'github' | 'server'
+
 export interface DesktopUpdateState {
   status: DesktopUpdateStatus
+  source?: 'server' | 'github' | string
   current_version: string
   current_sha256?: string
   latest_version?: string
@@ -1077,6 +1080,7 @@ export interface DesktopStatus {
   platform?: string
   frameless_main?: boolean
   main_window_maximised?: boolean
+  update_source?: DesktopUpdateSource
   update?: DesktopUpdateState
   auto_start?: DesktopAutoStartStatus
 }

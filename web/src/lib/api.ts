@@ -29,6 +29,7 @@ import type {
   DesktopPopupRoutingSnapshot,
   DesktopRemoteProbeResult,
   DesktopStatus,
+  DesktopUpdateSource,
   DesktopWindowInterruptMode,
   DesktopWindowMotionStyle,
   DesktopWindowSplitPolicy,
@@ -753,6 +754,7 @@ export async function updateDesktopPrefs(patch: {
   background_memory_mode?: DesktopBackgroundMemoryMode
   idle_release_minutes?: number
   popup_idle_release?: boolean
+  update_source?: DesktopUpdateSource
 }): Promise<DesktopStatus> {
   return requestJSON<DesktopStatus>('/_desktop/api/prefs', {
     method: 'POST',

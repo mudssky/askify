@@ -1387,6 +1387,12 @@
       "updateAndRestart": "Update & Restart",
       "applyingUpdate": "SHA-256 verified. Replacing binary and restarting…",
       "downloadingUpdate": "Downloading desktop update ({{progress}}%)…",
+      "updateSourceLabel": "Update Source",
+      "updateSourceAuto": "Auto (Server first → GitHub)",
+      "updateSourceGitHub": "GitHub Releases only",
+      "updateSourceServer": "Current server only",
+      "updateSourceTagGitHub": "GitHub Releases",
+      "updateSourceTagServer": "Self-Hosted Server",
       "remoteCardTitle": "Remote Server (LAN / Tailnet / HTTPS)",
       "profiles": {
         "title": "Named Server Profiles (One-Click Switch)",
