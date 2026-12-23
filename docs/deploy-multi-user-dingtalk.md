@@ -1,6 +1,11 @@
-# 多用户团队模式与钉钉 OAuth 部署指南（适用于 `work-dev-compose`）
+# 自托管多用户团队模式、开局引导与钉钉 OAuth 部署指南
 
-Askify 默认保持**单人单机零配置**（`ASKIFY_AUTH_MODE=single`）。当公司或团队希望多人共用同一台中心实例（如部署在 `AI admin` 的 `/home/administrator/projects/xh-workspace/personal/work-dev-compose`）时，仅需通过环境变量开启 `ASKIFY_AUTH_MODE=multi-user` 即可启用：
+Askify 同时支持**单人模式**与**多用户团队模式**，并提供两种开启方式：
+
+1. **零环境变量开局引导（推荐全新自托管试用）**：监听 `0.0.0.0:4173` 且**不设置** `ASKIFY_AUTH_MODE` / `ASKIFY_TOKEN` 启动后，首次打开浏览器会出现一次性「选择运行模式」引导页——选择**团队多用户模式**并创建首个管理员，系统自动将 `auth.mode = "multi-user"` 写入 `/data/config.json` 并立即生效（后续重启自动沿用）；
+2. **环境变量锁定（推荐生产团队部署）**：在 Docker Compose 中显式配置 `ASKIFY_AUTH_MODE=multi-user`，跳过开局选择页并固定运行在团队模式。
+
+开启多用户团队模式后具备以下能力：
 
 - **默认按人硬隔离**：每位成员的待审队列、历史、通知中心、产物库与虚拟目录、内置项目、个人偏好、SSE 事件流与桌面端弹窗完全互不干扰；
 - **匿名外部分享 100% 保留**：`/s/{code}` 公开只读分享、投票与一次性拍板继续免登录可用；
@@ -10,7 +15,7 @@ Askify 默认保持**单人单机零配置**（`ASKIFY_AUTH_MODE=single`）。�
 
 ---
 
-## 1. Docker Compose 示例（可直接放入 `work-dev-compose`）
+## 1. Docker Compose 示例
 
 ```yaml
 services:
@@ -27,10 +32,10 @@ services:
       ASKIFY_DATA_DIR: /data
       ASKIFY_CONFIG_DIR: /data
       # 对外访问的完整域名（用于分享链接与自动推导钉钉回调 URL）
-      ASKIFY_PUBLIC_URL: https://askify.company.internal
+      ASKIFY_PUBLIC_URL: https://askify.example.com
 
-      # 开启团队多用户模式（单人模式不设置此项即可）
-      ASKIFY_AUTH_MODE: multi-user
+      # 可选：显式锁定团队多用户模式；若留空且未设 ASKIFY_TOKEN，首次打开 Web 页可交互式二选一
+      # ASKIFY_AUTH_MODE: multi-user
       ASKIFY_AUTH_SESSION_DAYS: "30"
 
       # 可选：切换 PostgreSQL 后端（默认零配置使用 /data 下的 SQLite）
@@ -46,7 +51,7 @@ services:
       # ASKIFY_DINGTALK_CLIENT_ID: "${ASKIFY_DINGTALK_CLIENT_ID}"
       # ASKIFY_DINGTALK_CLIENT_SECRET: "${ASKIFY_DINGTALK_CLIENT_SECRET}"
       # 可选：显式指定回调地址（默认自动推导为 ${ASKIFY_PUBLIC_URL}/api/auth/dingtalk/callback）
-      # ASKIFY_DINGTALK_REDIRECT_URL: https://askify.company.internal/api/auth/dingtalk/callback
+      # ASKIFY_DINGTALK_REDIRECT_URL: https://askify.example.com/api/auth/dingtalk/callback
       # 可选：限定仅指定企业 CorpID 登录
       # ASKIFY_DINGTALK_CORP_ID: "${ASKIFY_DINGTALK_CORP_ID}"
       # 可选：首次钉钉登录是否自动建普通成员号（默认 true；设为 false 则仅允许已导入/已建档成员登录）
@@ -75,7 +80,7 @@ services:
 管理员除了在设置页粘贴 CSV/JSON 批量导入外，也可用个人 PAT 直接调用同步脚本：
 
 ```bash
-curl -fsS -X POST https://askify.company.internal/api/admin/users/import \
+curl -fsS -X POST https://askify.example.com/api/admin/users/import \
   -H "Authorization: Bearer ${ASKIFY_ADMIN_PAT}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -89,17 +94,18 @@ curl -fsS -X POST https://askify.company.internal/api/admin/users/import \
 
 ---
 
-## 4. 成员 CLI / MCP 与桌面端接入
+## 4. 成员 CLI / MCP 与桌面端接入（支持单人/多人实例混连）
 
-1. 成员登录 Web 工作台 →「设置」→「账号与个人令牌」→ 点击「生成新令牌」得到 `askify_pat_...`；
-2. 终端一条命令写入命名档案（与个人实例零冲突，随时可切换）：
+1. **桌面端直连（推荐）**：打开桌面端「设置 → 连接 → 命名实例档案 → 新增实例」，填入服务端地址并点击「检测模式」：
+   - 检测到多用户团队实例时，可直接输入**用户名 + 密码**（调用 `POST /api/auth/token` 自动签发并保存设备 PAT）或点击**钉钉一键登录**（跳系统浏览器授权后自动回调写入档案），也可手动粘贴已有 PAT；
+   - 可在同一桌面端内同时保存个人单人服、团队多用户服并随时切换回本机独立 Local 模式。
+2. **CLI / MCP 接入**：成员登录 Web 工作台 →「设置」→「账号与个人令牌」→ 点击「生成新令牌」得到 `askify_pat_...`，终端一条命令写入命名档案（与个人实例零冲突，随时可切换）：
    ```bash
    askify profile add company \
-     --server https://askify.company.internal \
+     --server https://askify.example.com \
      --token askify_pat_... \
      --use
    ```
-3. 桌面端：在「设置 → 连接」新增远端档案填入公司地址与个人 PAT；若已开启钉钉登录，也支持打开系统浏览器完成钉钉授权并自动回调桌面本地网关签发设备令牌。
 
 ---
 

@@ -1,18 +1,33 @@
-import { AlertCircle, KeyRound, Lock, LogIn, ShieldCheck, UserPlus } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  Copy,
+  KeyRound,
+  Lock,
+  LogIn,
+  ShieldCheck,
+  User,
+  UserPlus,
+  Users,
+} from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   fetchInviteInfo,
+  initInstanceMode,
   loginWithPassword,
   registerWithInvite,
   setupInitialAdmin,
 } from '../lib/api'
+import { copyToClipboard } from '../lib/clipboard'
 import type { AuthStatusResponse, InviteValidationResponse, UserSummary } from '../lib/types'
 import { AskifyMark } from './AskifyMark'
 
 interface AuthGatePageProps {
   authStatus: AuthStatusResponse
   onAuthenticated: (user: UserSummary) => void
+  onSingleModeInitialized?: () => void
 }
 
 function readInviteCodeFromURL(): string {
@@ -30,10 +45,19 @@ function readAuthErrorFromURL(): string {
   return (new URLSearchParams(window.location.search).get('auth_error') || '').trim()
 }
 
-export function AuthGatePage({ authStatus, onAuthenticated }: AuthGatePageProps) {
+export function AuthGatePage({
+  authStatus,
+  onAuthenticated,
+  onSingleModeInitialized,
+}: AuthGatePageProps) {
   const { t } = useTranslation()
   const inviteCodeFromURL = readInviteCodeFromURL()
   const authErrorFromURL = readAuthErrorFromURL()
+
+  const [wizardStep, setWizardStep] = useState<'choose' | 'multi-user' | 'single'>('choose')
+  const [customSingleToken, setCustomSingleToken] = useState('')
+  const [issuedSingleToken, setIssuedSingleToken] = useState('')
+  const [copiedSingleToken, setCopiedSingleToken] = useState(false)
 
   const [inviteInfo, setInviteInfo] = useState<InviteValidationResponse | null>(null)
   const [checkingInvite, setCheckingInvite] = useState(Boolean(inviteCodeFromURL))
@@ -44,8 +68,10 @@ export function AuthGatePage({ authStatus, onAuthenticated }: AuthGatePageProps)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState(authErrorFromURL ? t('auth.oauthErrorBanner') : '')
 
+  const isModeChoice = Boolean(authStatus.needs_mode_choice)
+
   useEffect(() => {
-    if (!inviteCodeFromURL) {
+    if (!inviteCodeFromURL || isModeChoice) {
       setCheckingInvite(false)
       return
     }
@@ -70,13 +96,312 @@ export function AuthGatePage({ authStatus, onAuthenticated }: AuthGatePageProps)
     return () => {
       cancelled = true
     }
-  }, [inviteCodeFromURL])
+  }, [inviteCodeFromURL, isModeChoice])
 
-  const mode: 'setup' | 'invite' | 'login' = authStatus.needs_setup
-    ? 'setup'
-    : inviteCodeFromURL
-      ? 'invite'
-      : 'login'
+  const handleInitSingleMode = async (e: FormEvent) => {
+    e.preventDefault()
+    if (submitting) {
+      return
+    }
+    setErrorMsg('')
+    setSubmitting(true)
+    try {
+      const res = await initInstanceMode({
+        mode: 'single',
+        token: customSingleToken.trim() || undefined,
+      })
+      if (res.token) {
+        setIssuedSingleToken(res.token)
+      } else {
+        onSingleModeInitialized?.()
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : t('auth.errGeneric'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleCopySingleToken = async () => {
+    if (!issuedSingleToken) {
+      return
+    }
+    const ok = await copyToClipboard(issuedSingleToken, t('auth.copyTokenSuccess'))
+    if (ok) {
+      setCopiedSingleToken(true)
+      window.setTimeout(() => setCopiedSingleToken(false), 1800)
+    }
+  }
+
+  // 1. 全新自托管开局一次性模式引导（类 New API）
+  if (isModeChoice && wizardStep === 'choose') {
+    return (
+      <div
+        className="flex min-h-screen w-full items-center justify-center px-4 py-8"
+        style={{ background: 'var(--askify-ground)', color: 'var(--askify-text)' }}
+      >
+        <div
+          data-motion-surface="modal-panel"
+          className="w-full max-w-2xl rounded-2xl border p-6 shadow-xl"
+          style={{
+            background: 'var(--askify-surface)',
+            borderColor: 'var(--askify-border)',
+          }}
+        >
+          <div className="mb-5 flex items-center gap-3">
+            <AskifyMark className="h-8 w-8 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-base font-semibold tracking-tight">
+                {t('auth.chooseModeTitle')}
+              </h1>
+              <p className="text-xs" style={{ color: 'var(--askify-muted)' }}>
+                {t('auth.chooseModeSubtitle')}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div
+              className="flex flex-col justify-between rounded-xl border p-4"
+              style={{
+                borderColor: 'var(--askify-accent)',
+                background: 'var(--askify-raised)',
+              }}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                    <Users className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
+                    <span>{t('auth.chooseMultiTitle')}</span>
+                  </span>
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[0.68rem] font-semibold"
+                    style={{
+                      background: 'var(--askify-accent-soft)',
+                      color: 'var(--askify-accent)',
+                    }}
+                  >
+                    {t('auth.chooseMultiBadge')}
+                  </span>
+                </div>
+                <p
+                  className="mt-2 text-xs leading-relaxed"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {t('auth.chooseMultiDesc')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('')
+                  setWizardStep('multi-user')
+                }}
+                className="mt-4 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{t('auth.chooseMultiBtn')}</span>
+              </button>
+            </div>
+
+            <div
+              className="flex flex-col justify-between rounded-xl border p-4"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+              }}
+            >
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold">
+                  <User className="h-4 w-4" style={{ color: 'var(--askify-muted)' }} />
+                  <span>{t('auth.chooseSingleTitle')}</span>
+                </div>
+                <p
+                  className="mt-2 text-xs leading-relaxed"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {t('auth.chooseSingleDesc')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('')
+                  setWizardStep('single')
+                }}
+                className="mt-4 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-surface)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>{t('auth.chooseSingleBtn')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="mt-4 flex items-center gap-1.5 text-[0.72rem]"
+            style={{ color: 'var(--askify-muted)' }}
+          >
+            <Lock className="h-3 w-3 shrink-0" />
+            <span>{t('auth.isolationFooterHint')}</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // 2. 开局选择「单人模式」初始化与一次性 Token 展示
+  if (isModeChoice && wizardStep === 'single') {
+    return (
+      <div
+        className="flex min-h-screen w-full items-center justify-center px-4 py-8"
+        style={{ background: 'var(--askify-ground)', color: 'var(--askify-text)' }}
+      >
+        <div
+          data-motion-surface="modal-panel"
+          className="w-full max-w-md rounded-2xl border p-6 shadow-xl"
+          style={{
+            background: 'var(--askify-surface)',
+            borderColor: 'var(--askify-border)',
+          }}
+        >
+          {!issuedSingleToken && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg('')
+                setWizardStep('choose')
+              }}
+              className="mb-3 inline-flex items-center gap-1 text-xs transition-opacity hover:opacity-80"
+              style={{ color: 'var(--askify-muted)' }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{t('auth.backToModeChoice')}</span>
+            </button>
+          )}
+
+          <div className="mb-5 flex items-center gap-3">
+            <AskifyMark className="h-8 w-8 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-base font-semibold tracking-tight">
+                {issuedSingleToken ? t('auth.singleInitDoneTitle') : t('auth.singleInitTitle')}
+              </h1>
+              <p className="text-xs" style={{ color: 'var(--askify-muted)' }}>
+                {issuedSingleToken ? t('auth.singleInitDoneNotice') : t('auth.singleInitSubtitle')}
+              </p>
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div
+              className="mb-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
+              style={{
+                background: 'var(--askify-negative-bg)',
+                borderColor: 'var(--askify-negative)',
+                color: 'var(--askify-negative)',
+              }}
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {issuedSingleToken ? (
+            <div className="space-y-4">
+              <div
+                className="flex items-center gap-2 rounded-lg border p-2.5"
+                style={{
+                  borderColor: 'var(--askify-accent)',
+                  background: 'var(--askify-raised)',
+                }}
+              >
+                <code className="font-mono-tabular min-w-0 flex-1 break-all text-xs">
+                  {issuedSingleToken}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void handleCopySingleToken()}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-text)',
+                  }}
+                >
+                  {copiedSingleToken ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>{t('accountSection.copyTokenBtn')}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSingleModeInitialized?.()}
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <span>{t('auth.singleInitEnterBtn')}</span>
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleInitSingleMode(e)} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="single-init-token"
+                  className="mb-1 block text-xs font-medium"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {t('auth.singleCustomTokenLabel')}
+                </label>
+                <input
+                  id="single-init-token"
+                  type="text"
+                  autoComplete="off"
+                  value={customSingleToken}
+                  onChange={(e) => setCustomSingleToken(e.target.value)}
+                  placeholder={t('auth.singleCustomTokenPlaceholder')}
+                  className="font-mono-tabular h-9 w-full rounded-lg border px-3 text-xs outline-none"
+                  style={{
+                    borderColor: 'var(--askify-control)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-text)',
+                  }}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{submitting ? t('auth.submitting') : t('auth.singleInitSubmitBtn')}</span>
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const mode: 'setup' | 'invite' | 'login' =
+    isModeChoice || authStatus.needs_setup ? 'setup' : inviteCodeFromURL ? 'invite' : 'login'
   const pwdAutoComplete = mode === 'login' ? 'current-password' : 'off'
 
   const handleSubmit = async (e: FormEvent) => {
@@ -94,6 +419,18 @@ export function AuthGatePage({ authStatus, onAuthenticated }: AuthGatePageProps)
     setSubmitting(true)
     try {
       if (mode === 'setup') {
+        if (isModeChoice) {
+          const res = await initInstanceMode({
+            mode: 'multi-user',
+            username: username.trim(),
+            display_name: displayName.trim() || undefined,
+            password,
+          })
+          if (res.user) {
+            onAuthenticated(res.user)
+          }
+          return
+        }
         const res = await setupInitialAdmin({
           username: username.trim(),
           display_name: displayName.trim() || undefined,
@@ -140,6 +477,21 @@ export function AuthGatePage({ authStatus, onAuthenticated }: AuthGatePageProps)
           borderColor: 'var(--askify-border)',
         }}
       >
+        {isModeChoice && (
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg('')
+              setWizardStep('choose')
+            }}
+            className="mb-3 inline-flex items-center gap-1 text-xs transition-opacity hover:opacity-80"
+            style={{ color: 'var(--askify-muted)' }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{t('auth.backToModeChoice')}</span>
+          </button>
+        )}
+
         <div className="mb-5 flex items-center gap-3">
           <AskifyMark className="h-8 w-8 shrink-0" />
           <div className="min-w-0">
@@ -320,7 +672,7 @@ export function AuthGatePage({ authStatus, onAuthenticated }: AuthGatePageProps)
               <input
                 id="auth-confirm-password"
                 type="password"
-                autoComplete="new-password"
+                autoComplete="off"
                 required
                 minLength={6}
                 value={confirmPassword}

@@ -2451,22 +2451,44 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     })
   }, [])
 
-  if (authStatus?.auth_mode === 'multi-user' && !authStatus.authenticated) {
+  if (
+    authStatus?.needs_mode_choice ||
+    (authStatus?.auth_mode === 'multi-user' && !authStatus.authenticated)
+  ) {
     return (
       <AuthGatePage
         authStatus={authStatus}
         onAuthenticated={(user) => {
           setAuthStatus((prev) =>
             prev
-              ? { ...prev, authenticated: true, needs_setup: false, user }
+              ? {
+                  ...prev,
+                  auth_mode: 'multi-user',
+                  authenticated: true,
+                  needs_setup: false,
+                  needs_mode_choice: false,
+                  user,
+                }
               : {
                   auth_mode: 'multi-user',
                   needs_setup: false,
+                  needs_mode_choice: false,
                   dingtalk_enabled: false,
                   authenticated: true,
                   user,
                 },
           )
+          void syncAll(false)
+          void refreshWorkspaces()
+        }}
+        onSingleModeInitialized={() => {
+          setAuthStatus({
+            auth_mode: 'token',
+            needs_setup: false,
+            needs_mode_choice: false,
+            dingtalk_enabled: false,
+            authenticated: true,
+          })
           void syncAll(false)
           void refreshWorkspaces()
         }}

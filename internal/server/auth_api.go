@@ -17,6 +17,7 @@ type authStatusResponse struct {
 	AuthMode            string            `json:"auth_mode"`
 	Providers           []string          `json:"auth_providers,omitempty"`
 	NeedsSetup          bool              `json:"needs_setup"`
+	NeedsModeChoice     bool              `json:"needs_mode_choice"`
 	DingTalkEnabled     bool              `json:"dingtalk_enabled"`
 	DingTalkRedirectURL string            `json:"dingtalk_redirect_url,omitempty"`
 	Authenticated       bool              `json:"authenticated"`
@@ -24,11 +25,21 @@ type authStatusResponse struct {
 }
 
 func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
-	if !s.isMultiUser() {
+	needsChoice, cfg, tok := s.currentAuthState()
+	if needsChoice {
+		writeJSON(w, http.StatusOK, authStatusResponse{
+			AuthMode:        "setup",
+			NeedsSetup:      true,
+			NeedsModeChoice: true,
+			Authenticated:   false,
+		})
+		return
+	}
+	if !cfg.IsMultiUser() || s.authRepo == nil {
 		writeJSON(w, http.StatusOK, authStatusResponse{
 			AuthMode:      s.authModeLabel(),
 			NeedsSetup:    false,
-			Authenticated: s.token == "" || hasValidCredentials(r, s.token),
+			Authenticated: tok == "" || hasValidCredentials(r, tok),
 		})
 		return
 	}
@@ -37,7 +48,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		AuthMode:        core.AuthModeMultiUser,
 		Providers:       s.authProviders(),
 		NeedsSetup:      !hasUsers,
-		DingTalkEnabled: s.authCfg.DingTalk.IsConfigured(),
+		DingTalkEnabled: cfg.DingTalk.IsConfigured(),
 	}
 	if id, ok := s.resolveMultiUserIdentity(r); ok {
 		resp.Authenticated = true
@@ -50,6 +61,182 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+type authInitModeRequest struct {
+	Mode        string `json:"mode"` // "multi-user" | "single"
+	Username    string `json:"username,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	Password    string `json:"password,omitempty"`
+	Token       string `json:"token,omitempty"`
+}
+
+type authInitModeResponse struct {
+	AuthMode string            `json:"auth_mode"`
+	User     *core.UserSummary `json:"user,omitempty"`
+	Token    string            `json:"token,omitempty"`
+}
+
+// handleAuthInitMode 处理全新自托管实例的开局一次性模式选择（类 New API，初始化后即永久锁定）。
+func (s *Server) handleAuthInitMode(w http.ResponseWriter, r *http.Request) {
+	if !s.isModeChoicePending() {
+		writeJSONError(w, http.StatusConflict, "instance mode is already initialized")
+		return
+	}
+	var req authInitModeRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	switch mode {
+	case core.AuthModeMultiUser, "multi", "team":
+		s.initModeMultiUser(w, r, req)
+	case core.AuthModeSingle:
+		s.initModeSingle(w, r, req)
+	default:
+		writeJSONError(w, http.StatusBadRequest, "mode must be 'multi-user' or 'single'")
+	}
+}
+
+func (s *Server) initModeMultiUser(w http.ResponseWriter, r *http.Request, req authInitModeRequest) {
+	if s.authRepo == nil {
+		writeJSONError(w, http.StatusInternalServerError, "auth repository is unavailable")
+		return
+	}
+	s.authMu.Lock()
+	if !s.needsModeChoice {
+		s.authMu.Unlock()
+		writeJSONError(w, http.StatusConflict, "instance mode is already initialized")
+		return
+	}
+	created, err := s.authRepo.CreateUser(r.Context(), core.CreateUserInput{
+		Username:    req.Username,
+		DisplayName: req.DisplayName,
+		Password:    req.Password,
+		Role:        core.UserRoleAdmin,
+	})
+	if err != nil {
+		s.authMu.Unlock()
+		writeAuthRepoError(w, err)
+		return
+	}
+	nextCfg := s.authCfg.Clone()
+	nextCfg.Mode = core.AuthModeMultiUser
+	if s.onAuthSave != nil {
+		if saveErr := s.onAuthSave(nextCfg, ""); saveErr != nil {
+			s.authMu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, "failed to persist auth config: "+saveErr.Error())
+			return
+		}
+	}
+	s.authCfg = nextCfg
+	s.needsModeChoice = false
+	ttl := s.authCfg.EffectiveSessionTTL()
+	s.authMu.Unlock()
+
+	s.claimAllLegacyData(created.ID)
+	rawSess, _, err := s.authRepo.CreateSession(r.Context(), created.ID, r.UserAgent(), ttl)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.setSessionCookie(w, r, rawSess)
+	summary := created.Summary(0)
+	writeJSON(w, http.StatusCreated, authInitModeResponse{
+		AuthMode: core.AuthModeMultiUser,
+		User:     &summary,
+	})
+}
+
+func (s *Server) initModeSingle(w http.ResponseWriter, r *http.Request, req authInitModeRequest) {
+	tok := strings.TrimSpace(req.Token)
+	if tok != "" && len(tok) < 8 {
+		writeJSONError(w, http.StatusBadRequest, "custom token must be at least 8 characters")
+		return
+	}
+	if tok == "" {
+		generated, err := core.GenerateToken()
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		tok = generated
+	}
+
+	s.authMu.Lock()
+	if !s.needsModeChoice {
+		s.authMu.Unlock()
+		writeJSONError(w, http.StatusConflict, "instance mode is already initialized")
+		return
+	}
+	nextCfg := s.authCfg.Clone()
+	nextCfg.Mode = core.AuthModeSingle
+	if s.onAuthSave != nil {
+		if saveErr := s.onAuthSave(nextCfg, tok); saveErr != nil {
+			s.authMu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, "failed to persist auth config: "+saveErr.Error())
+			return
+		}
+	}
+	s.authCfg = nextCfg
+	s.token = tok
+	s.needsModeChoice = false
+	s.authMu.Unlock()
+
+	setSingleAuthCookie(w, r, tok)
+	writeJSON(w, http.StatusCreated, authInitModeResponse{
+		AuthMode: "token",
+		Token:    tok,
+	})
+}
+
+type authExchangeTokenRequest struct {
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	DeviceName string `json:"device_name,omitempty"`
+}
+
+type authExchangeTokenResponse struct {
+	Token     core.PersonalAccessToken `json:"token"`
+	Plaintext string                   `json:"plaintext"`
+	User      core.UserSummary         `json:"user"`
+}
+
+// handleAuthExchangeToken 允许桌面端与 CLI 在多用户模式下凭用户名密码直接签发个人设备 PAT。
+func (s *Server) handleAuthExchangeToken(w http.ResponseWriter, r *http.Request) {
+	if !s.isMultiUser() {
+		writeJSONError(w, http.StatusBadRequest, "multi-user auth mode is not enabled")
+		return
+	}
+	var req authExchangeTokenRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	u, err := s.authRepo.AuthenticatePassword(r.Context(), req.Username, req.Password)
+	if err != nil {
+		if errors.Is(err, core.ErrForbidden) {
+			writeJSONError(w, http.StatusForbidden, "account is disabled")
+			return
+		}
+		writeJSONError(w, http.StatusUnauthorized, "invalid username or password")
+		return
+	}
+	deviceName := strings.TrimSpace(req.DeviceName)
+	if deviceName == "" {
+		deviceName = "Askify Desktop"
+	}
+	created, err := s.authRepo.CreatePersonalToken(r.Context(), u.ID, deviceName, nil)
+	if err != nil {
+		writeAuthRepoError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, authExchangeTokenResponse{
+		Token:     created.Token,
+		Plaintext: created.Plaintext,
+		User:      u.Summary(0),
+	})
 }
 
 type authSetupRequest struct {
@@ -89,7 +276,7 @@ func (s *Server) handleAuthSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.claimAllLegacyData(created.ID) //nolint:contextcheck // workspace.Registry 认领接口为本地 SQLite 操作，不透传请求 ctx
 
-	rawSess, _, err := s.authRepo.CreateSession(r.Context(), created.ID, r.UserAgent(), s.authCfg.EffectiveSessionTTL())
+	rawSess, _, err := s.authRepo.CreateSession(r.Context(), created.ID, r.UserAgent(), s.currentAuthConfig().EffectiveSessionTTL())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -124,7 +311,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
-	rawSess, _, err := s.authRepo.CreateSession(r.Context(), u.ID, r.UserAgent(), s.authCfg.EffectiveSessionTTL())
+	rawSess, _, err := s.authRepo.CreateSession(r.Context(), u.ID, r.UserAgent(), s.currentAuthConfig().EffectiveSessionTTL())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -187,7 +374,7 @@ func (s *Server) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
 		writeAuthRepoError(w, err)
 		return
 	}
-	rawSess, _, err := s.authRepo.CreateSession(r.Context(), created.ID, r.UserAgent(), s.authCfg.EffectiveSessionTTL())
+	rawSess, _, err := s.authRepo.CreateSession(r.Context(), created.ID, r.UserAgent(), s.currentAuthConfig().EffectiveSessionTTL())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return

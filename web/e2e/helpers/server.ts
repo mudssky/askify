@@ -8,6 +8,7 @@ import { E2E_STATE_FILE } from '../global-setup'
 
 export interface EphemeralServerOptions {
   token?: string
+  listenHost?: string
   env?: Record<string, string>
 }
 
@@ -140,10 +141,11 @@ export async function startEphemeralServer(
   const configPath = join(tmpDir, 'config.json')
   const baseURL = `http://127.0.0.1:${port}`
 
+  const listenHost = options.listenHost || '127.0.0.1'
   const args = [
     'serve',
     '--listen',
-    `127.0.0.1:${port}`,
+    `${listenHost}:${port}`,
     '--data-dir',
     dataDir,
     '--config',

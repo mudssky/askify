@@ -89,7 +89,7 @@ make build
 # 启动中心服务端（默认监听 127.0.0.1:4173，本机免鉴权）
 askify serve
 
-# 若需跨局域网 / Tailscale 访问，监听 0.0.0.0 并自动生成访问 Token
+# 若需跨局域网 / Tailscale 自托管，监听 0.0.0.0；首次打开网页可选择「多用户」或「单人」模式
 askify serve --listen 0.0.0.0:4173
 ```
 
@@ -101,6 +101,23 @@ askify serve --listen 0.0.0.0:4173
 cp compose.example.yml compose.yml
 docker compose up -d --build
 ```
+
+### 自托管模式、数据库与多实例混连
+
+全新自托管实例（监听 `0.0.0.0` 且未通过环境变量固定模式或令牌）在首次打开浏览器时会进入**开局一次性模式引导**，选定后写入 `/data/config.json` 即刻生效且不再重复弹出；本机 `127.0.0.1` 与桌面端独立 Local 模式始终保持免登录零配置。
+
+| 维度 | 个人单人模式（`single`） | 团队多用户模式（`multi-user`） |
+| --- | --- | --- |
+| **适用场景** | 个人本机 / 个人自托管节点 | 团队或公司多人共用同一台中心实例 |
+| **认证与隔离** | 本机免鉴权，对外由单一 `ASKIFY_TOKEN` 保护；零登录页、无成员管理菜单 | Argon2id 本地账号、邀请链接、批量导入与可选钉钉 OAuth 2.0；按人硬隔离待审队列、通知、产物库与内置项目，`/s/{code}` 公开分享仍免登录可用 |
+| **配置方式** | 开局引导选「单人」，或设置 `ASKIFY_AUTH_MODE=single` / `ASKIFY_TOKEN` | 开局引导选「多用户」创建管理员，或设置 `ASKIFY_AUTH_MODE=multi-user`（详见 [`docs/deploy-multi-user-dingtalk.md`](docs/deploy-multi-user-dingtalk.md)） |
+
+- **双数据库后端（零 CGO · 嵌入式 `goose/v3` 自动迁移）**：
+  - 默认 **SQLite**（`modernc.org/sqlite`，WAL + FTS5）：零外部依赖，开箱即用；
+  - 可选 **PostgreSQL**（`pgx/v5/stdlib` + `sqlc`，原生 `JSONB` / `TIMESTAMPTZ` / `tsvector` GIN 全文索引）：设置 `ASKIFY_DB_DRIVER=postgres` 与 `ASKIFY_DATABASE_URL` 即可无缝切换，启动自动建表迁移。
+- **桌面端与 CLI 多实例混连**：
+  - 同一台电脑的桌面端与 CLI 共享 `~/.config/askify/config.json` 命名档案，可同时登记**个人单人服 + 团队多用户服 + 本机独立 Local 模式**并在顶栏/托盘一键热切换；
+  - 桌面端新增远端档案时会自动探测目标服务端认证模式：连单人服填访问 Token，连多用户服可直接用**账号密码**或**钉钉一键登录**自动签发并保存设备 PAT（`askify_pat_...`），CLI 亦可用 `askify profile add work --server <url> --token <pat> --use` 绑定。
 
 ### 3 分钟离线交互体验（Demo 脚本）
 
@@ -181,7 +198,7 @@ make desktop-mac
                                                                                 ▲
 各类 AI Agent ───── MCP（/mcp Streamable HTTP + stdio 桥接）────────────────────┘
                                                                                 │
-                              SQLite WAL + FTS5 / 本地 Blobs 或 S3 预签名直传 ◀──┘
+                      SQLite (WAL+FTS5) / PostgreSQL (pgx+goose) + Local/S3 Blobs ◀──┘
 ```
 
 ### 目录结构

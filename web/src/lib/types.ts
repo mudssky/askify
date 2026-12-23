@@ -1391,7 +1391,7 @@ export interface DesktopCLIInstallResult {
   error?: string
 }
 
-export type AuthMode = 'none' | 'token' | 'multi-user' | string
+export type AuthMode = 'none' | 'token' | 'multi-user' | 'setup' | string
 export type UserRole = 'admin' | 'member'
 
 export interface UserSummary {
@@ -1413,10 +1413,34 @@ export interface AuthStatusResponse {
   auth_mode: AuthMode
   auth_providers?: string[]
   needs_setup: boolean
+  needs_mode_choice?: boolean
   dingtalk_enabled: boolean
   dingtalk_redirect_url?: string
   authenticated: boolean
   user?: UserSummary
+}
+
+export interface AuthInitModeResponse {
+  auth_mode: AuthMode
+  user?: UserSummary
+  token?: string
+}
+
+export interface DesktopRemoteProbeResult {
+  reachable: boolean
+  server: string
+  version?: string
+  auth_mode?: AuthMode
+  needs_setup?: boolean
+  needs_mode_choice?: boolean
+  dingtalk_enabled?: boolean
+  error?: string
+}
+
+export interface DesktopPasswordLoginResult {
+  status: DesktopStatus
+  user?: UserSummary
+  profile_name?: string
 }
 
 export interface PersonalAccessToken {

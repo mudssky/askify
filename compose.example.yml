@@ -3,8 +3,9 @@
 #   cp compose.example.yml compose.yml
 #   docker compose up -d --build
 #
-# When listening on 0.0.0.0:4173, askify requires an access token.
-# Set ASKIFY_TOKEN below or let askify auto-generate one in /data/config.json.
+# When listening on 0.0.0.0:4173 without ASKIFY_AUTH_MODE or ASKIFY_TOKEN set,
+# opening the Web UI for the first time presents a one-time mode setup wizard
+# (Multi-User Team Mode vs. Single-User Token Mode) and persists your choice to /data/config.json.
 
 services:
   askify:
@@ -12,7 +13,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: "0.3.0-dev"
+        VERSION: "0.7.0-dev"
     image: askify:local
     container_name: askify
     restart: unless-stopped
@@ -22,9 +23,14 @@ services:
       ASKIFY_LISTEN: "0.0.0.0:4173"
       ASKIFY_DATA_DIR: "/data"
       ASKIFY_CONFIG_DIR: "/data"
-      # Recommended for LAN / reverse-proxy access (replace with a strong random token):
-      # ASKIFY_TOKEN: "replace-with-a-random-token"
-      # Optional: external public URL used for deep links and desktop copy-link actions:
+      # Optional: lock instance mode via env var (leave unset to choose in the first-run Web UI wizard):
+      # ASKIFY_AUTH_MODE: "multi-user" # or "single"
+      # Optional for single-user mode: lock a fixed access token (skips the first-run wizard):
+      # ASKIFY_TOKEN: "${ASKIFY_TOKEN}"
+      # Optional: switch database backend from default SQLite to PostgreSQL (auto-migrated via goose/v3):
+      # ASKIFY_DB_DRIVER: "postgres"
+      # ASKIFY_DATABASE_URL: "${ASKIFY_DATABASE_URL}"
+      # Optional: external public URL used for deep links, share links, and OAuth callback derivation:
       # ASKIFY_PUBLIC_URL: "https://askify.example.com"
       # Optional: S3-compatible object storage (MinIO / RustFS / R2 / OSS) for presigned direct uploads:
       # ASKIFY_STORAGE_DRIVER: "s3"

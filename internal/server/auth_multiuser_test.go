@@ -329,3 +329,151 @@ func TestDingTalkOAuthWebAndDesktopLoopbackFlow(t *testing.T) {
 	}
 	_ = meResp.Body.Close()
 }
+
+func TestFirstRunSetupWizardAndPasswordTokenExchange(t *testing.T) {
+	t.Run("choose multi-user mode then exchange password for device PAT", func(t *testing.T) {
+		store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+		if err != nil {
+			t.Fatalf("NewStore: %v", err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+
+		var savedAuth core.AuthConfig
+		srv := New(Options{
+			Store:           store,
+			Version:         "test-wizard",
+			NeedsModeChoice: true,
+			OnAuthSave: func(auth core.AuthConfig, _ string) error {
+				savedAuth = auth.Clone()
+				return nil
+			},
+		})
+		ts := httptest.NewServer(srv)
+		t.Cleanup(ts.Close)
+
+		// 1. Status & health report needs_mode_choice=true; /api/items returns 401
+		stResp, err := http.Get(ts.URL + "/api/auth/status")
+		if err != nil {
+			t.Fatalf("GET /api/auth/status: %v", err)
+		}
+		var st authStatusResponse
+		_ = json.NewDecoder(stResp.Body).Decode(&st)
+		_ = stResp.Body.Close()
+		if !st.NeedsModeChoice || !st.NeedsSetup || st.AuthMode != "setup" {
+			t.Fatalf("unexpected initial setup status: %+v", st)
+		}
+
+		unauthItems, _ := http.Get(ts.URL + "/api/items")
+		_ = unauthItems.Body.Close()
+		if unauthItems.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("expected 401 on /api/items before mode init, got %d", unauthItems.StatusCode)
+		}
+
+		// 2. Choose multi-user mode and create initial admin
+		jar, _ := cookiejar.New(nil)
+		client := &http.Client{Jar: jar}
+		initBody, _ := json.Marshal(map[string]string{
+			"mode":         "multi-user",
+			"username":     "founder",
+			"display_name": "Founder Admin",
+			"password":     strings.Repeat("f", 10),
+		})
+		initResp, err := client.Post(ts.URL+"/api/auth/init-mode", "application/json", bytes.NewReader(initBody))
+		if err != nil || initResp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /api/auth/init-mode multi-user failed: err=%v status=%v", err, initResp.StatusCode)
+		}
+		_ = initResp.Body.Close()
+		if savedAuth.Mode != core.AuthModeMultiUser {
+			t.Fatalf("expected OnAuthSave mode=multi-user, got %+v", savedAuth)
+		}
+
+		// 3. Re-calling init-mode must return 409 Conflict
+		dupResp, _ := client.Post(ts.URL+"/api/auth/init-mode", "application/json", bytes.NewReader(initBody))
+		_ = dupResp.Body.Close()
+		if dupResp.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409 on duplicate init-mode, got %d", dupResp.StatusCode)
+		}
+
+		// 4. Cookie works immediately without server restart
+		itemsResp, err := client.Get(ts.URL + "/api/items")
+		if err != nil || itemsResp.StatusCode != http.StatusOK {
+			t.Fatalf("expected authenticated /api/items after init-mode, status=%v err=%v", itemsResp.StatusCode, err)
+		}
+		_ = itemsResp.Body.Close()
+
+		// 5. Desktop/CLI password-to-PAT exchange via POST /api/auth/token
+		tokBody, _ := json.Marshal(map[string]string{
+			"username":    "founder",
+			"password":    strings.Repeat("f", 10),
+			"device_name": "My Test Desktop",
+		})
+		tokResp, err := http.Post(ts.URL+"/api/auth/token", "application/json", bytes.NewReader(tokBody))
+		if err != nil || tokResp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /api/auth/token failed: status=%v err=%v", tokResp.StatusCode, err)
+		}
+		var exchanged authExchangeTokenResponse
+		_ = json.NewDecoder(tokResp.Body).Decode(&exchanged)
+		_ = tokResp.Body.Close()
+		if !strings.HasPrefix(exchanged.Plaintext, core.PersonalTokenPrefix) || exchanged.User.Username != "founder" {
+			t.Fatalf("unexpected exchanged PAT payload: %+v", exchanged)
+		}
+
+		meReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/me", nil)
+		meReq.Header.Set("Authorization", "Bearer "+exchanged.Plaintext)
+		meResp, err := http.DefaultClient.Do(meReq)
+		if err != nil || meResp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /api/me with exchanged PAT failed: status=%v err=%v", meResp.StatusCode, err)
+		}
+		_ = meResp.Body.Close()
+	})
+
+	t.Run("choose single-user mode sets cookie and persists token", func(t *testing.T) {
+		store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+		if err != nil {
+			t.Fatalf("NewStore: %v", err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+
+		var savedAuth core.AuthConfig
+		var savedToken string
+		srv := New(Options{
+			Store:           store,
+			Version:         "test-wizard-single",
+			NeedsModeChoice: true,
+			OnAuthSave: func(auth core.AuthConfig, singleTok string) error {
+				savedAuth = auth.Clone()
+				savedToken = singleTok
+				return nil
+			},
+		})
+		ts := httptest.NewServer(srv)
+		t.Cleanup(ts.Close)
+
+		jar, _ := cookiejar.New(nil)
+		client := &http.Client{Jar: jar}
+		initResp, err := client.Post(ts.URL+"/api/auth/init-mode", "application/json", strings.NewReader(`{"mode":"single"}`))
+		if err != nil || initResp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /api/auth/init-mode single failed: err=%v status=%v", err, initResp.StatusCode)
+		}
+		var initPayload authInitModeResponse
+		_ = json.NewDecoder(initResp.Body).Decode(&initPayload)
+		_ = initResp.Body.Close()
+		if initPayload.AuthMode != "token" || initPayload.Token == "" || savedAuth.Mode != core.AuthModeSingle || savedToken != initPayload.Token {
+			t.Fatalf("unexpected single init result: payload=%+v savedAuth=%+v savedToken=%q", initPayload, savedAuth, savedToken)
+		}
+
+		// Cookie set by init-mode grants immediate access to /api/items
+		okResp, err := client.Get(ts.URL + "/api/items")
+		if err != nil || okResp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 with single auth cookie, status=%v err=%v", okResp.StatusCode, err)
+		}
+		_ = okResp.Body.Close()
+
+		// Unauthenticated request without cookie/token is rejected with 401
+		unauthResp, _ := http.Get(ts.URL + "/api/items")
+		_ = unauthResp.Body.Close()
+		if unauthResp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("expected 401 without single token, got %d", unauthResp.StatusCode)
+		}
+	})
+}

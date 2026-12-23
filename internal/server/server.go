@@ -45,6 +45,8 @@ type Options struct {
 	PublicURL           string
 	Auth                core.AuthConfig
 	AuthRepo            core.AuthRepository
+	NeedsModeChoice     bool
+	OnAuthSave          func(auth core.AuthConfig, singleToken string) error
 	Notifications       core.NotificationHubConfig
 	OnNotificationsSave func(core.NotificationHubConfig) error
 }
@@ -59,8 +61,11 @@ type Server struct {
 	taskSources       *tasksource.Manager
 	maxFileBytes      int64
 	maxArchiveBytes   int64
+	authMu            sync.RWMutex
 	token             string
 	authCfg           core.AuthConfig
+	needsModeChoice   bool
+	onAuthSave        func(auth core.AuthConfig, singleToken string) error
 	authRepo          core.AuthRepository
 	dingTalk          *dingTalkOAuthManager
 	version           string
@@ -159,6 +164,8 @@ func New(opts Options) *Server {
 		maxArchiveBytes:   maxArchive,
 		token:             strings.TrimSpace(opts.Token),
 		authCfg:           opts.Auth.Clone(),
+		needsModeChoice:   opts.NeedsModeChoice && authRepo != nil,
+		onAuthSave:        opts.OnAuthSave,
 		authRepo:          authRepo,
 		dingTalk:          newDingTalkOAuthManager(),
 		version:           ver,
@@ -242,8 +249,12 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	unreadNotices := 0
 	workspaceCount := 0
 	needsSetup := false
+	needsChoice := s.isModeChoicePending()
 
-	if s.isMultiUser() {
+	switch {
+	case needsChoice:
+		needsSetup = true
+	case s.isMultiUser():
 		hasUsers, _ := s.authRepo.HasAnyUsers(r.Context())
 		needsSetup = !hasUsers
 		if id, ok := s.resolveMultiUserIdentity(r); ok {
@@ -254,7 +265,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			unreadNotices = s.store.UnreadNoticeCountForUser(id.UserID)
 			workspaceCount = len(s.visibleWorkspacesForIdentity(id)) //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
 		}
-	} else {
+	default:
 		pending = len(s.store.ListItems(core.ListFilter{Status: string(core.StatusPending)}))
 		unreadNotices = s.store.UnreadNoticeCount()
 		if s.workspaces != nil {
@@ -279,9 +290,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"queue_order":         mode.Queue.Order,
 		"pending_count":       pending,
 		"unread_notice_count": unreadNotices,
-		"auth_required":       s.isMultiUser() || s.token != "",
+		"auth_required":       needsChoice || s.isMultiUser() || s.currentToken() != "",
 		"auth_mode":           s.authModeLabel(),
 		"needs_setup":         needsSetup,
+		"needs_mode_choice":   needsChoice,
 		"db_driver":           s.store.DBDriver(),
 		"blob_driver":         blobDriver,
 		"direct_upload":       directUpload,

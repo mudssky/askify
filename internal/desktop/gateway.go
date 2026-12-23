@@ -93,6 +93,8 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("GET /_desktop/api/events", gw.handleDesktopEvents)
 	mux.HandleFunc("GET /_desktop/api/popup-event", gw.handlePopupEvent)
 	mux.HandleFunc("POST /_desktop/api/connect", gw.handleConnect)
+	mux.HandleFunc("POST /_desktop/api/probe", gw.handleRemoteProbe)
+	mux.HandleFunc("POST /_desktop/api/auth/password-login", gw.handleRemotePasswordLogin)
 	mux.HandleFunc("POST /_desktop/api/profiles/switch", gw.handleProfileSwitch)
 	mux.HandleFunc("POST /_desktop/api/profiles/upsert", gw.handleProfileUpsert)
 	mux.HandleFunc("POST /_desktop/api/profiles/delete", gw.handleProfileDelete)
@@ -174,10 +176,19 @@ func (g *gatewayServer) handleAuthCallback(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "remote server is not configured", http.StatusBadRequest)
 		return
 	}
-	if err := g.ctrl.SwitchToRemote(r.Context(), targetServer, token, true); err != nil {
+	profileName := strings.TrimSpace(r.URL.Query().Get("profile"))
+	profileLabel := strings.TrimSpace(r.URL.Query().Get("label"))
+	activateProfile := r.URL.Query().Get("activate") != "0"
+	var connErr error
+	if profileName != "" {
+		_, connErr = g.ctrl.UpsertProfile(r.Context(), profileName, profileLabel, targetServer, token, activateProfile)
+	} else {
+		connErr = g.ctrl.SwitchToRemote(r.Context(), targetServer, token, true)
+	}
+	if connErr != nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusBadGateway)
-		_, _ = fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Askify Desktop</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:24px;color:#131518"><h2>桌面端授权连接失败</h2><p>%s</p></body></html>`, html.EscapeString(err.Error()))
+		_, _ = fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Askify Desktop</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:24px;color:#131518"><h2>桌面端授权连接失败</h2><p>%s</p></body></html>`, html.EscapeString(connErr.Error()))
 		return
 	}
 	display := strings.TrimSpace(r.URL.Query().Get("display_name"))

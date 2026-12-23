@@ -92,7 +92,7 @@ make build
 # Start local control plane (default 127.0.0.1:4173, no auth required on loopback)
 askify serve
 
-# Listen on LAN / Tailscale (auto-generates access token)
+# Listen on LAN / Tailscale (opens first-run Single vs. Multi-User setup wizard in browser)
 askify serve --listen 0.0.0.0:4173
 ```
 
@@ -104,6 +104,23 @@ Open `http://127.0.0.1:4173` in your browser (add `?embed=1` for frameless sideb
 cp compose.example.yml compose.yml
 docker compose up -d --build
 ```
+
+### Self-Hosting Modes, Database Backends & Multi-Instance Mixing
+
+When a fresh self-hosted instance listens on `0.0.0.0` without `ASKIFY_AUTH_MODE` or `ASKIFY_TOKEN` pinned via environment variables, opening the Web UI shows a **one-time first-run mode wizard** and saves your choice into `/data/config.json`. Localhost (`127.0.0.1`) and Desktop standalone Local mode always skip the wizard for zero-config startup.
+
+| Dimension | Single-User Mode (`single`) | Multi-User Team Mode (`multi-user`) |
+| --- | --- | --- |
+| **Best For** | Personal workstation or private single-owner hub | Shared team / company control plane |
+| **Auth & Isolation** | Loopback no-auth or single `ASKIFY_TOKEN`; no sign-in page or member admin UI | Argon2id accounts, invite links, batch user import, and optional DingTalk OAuth 2.0; strict per-user isolation for items, notices, artifacts, and built-in workspaces while `/s/{code}` public share links remain anonymous |
+| **How to Enable** | Pick "Single-User" in first-run wizard, or set `ASKIFY_AUTH_MODE=single` / `ASKIFY_TOKEN` | Pick "Multi-User" in first-run wizard to create the first admin, or set `ASKIFY_AUTH_MODE=multi-user` (see [`docs/deploy-multi-user-dingtalk.md`](docs/deploy-multi-user-dingtalk.md)) |
+
+- **Dual Database Backends (Zero CGO · Embedded `goose/v3` Migrations)**:
+  - **SQLite** (default, `modernc.org/sqlite`, WAL + FTS5): single-file zero external dependencies;
+  - **PostgreSQL** (`pgx/v5/stdlib` + `sqlc`, native `JSONB` / `TIMESTAMPTZ` / `tsvector` GIN full-text index): set `ASKIFY_DB_DRIVER=postgres` and `ASKIFY_DATABASE_URL`; migrations apply automatically on startup.
+- **Mixing Single-User, Multi-User & Local Instances on Desktop & CLI**:
+  - Desktop and CLI share named profiles in `~/.config/askify/config.json`, allowing one-click switching between **Local standalone mode**, a **personal single-user hub**, and a **team multi-user hub**;
+  - Adding a remote profile in Desktop automatically probes the server's `auth_mode`: single-user servers accept an access token, while multi-user servers support direct **username/password sign-in** or **DingTalk OAuth** to mint and store a device Personal Access Token (`askify_pat_...`). For CLI, run `askify profile add work --server <url> --token <pat> --use`.
 
 ### Try the 3-Minute Offline Demo
 
@@ -162,7 +179,7 @@ Scripts/Shell ──┴── CLI (ask / push / notify / wait / sync) ─── 
                                                                                ▲
 AI Agents ───────── MCP (/mcp Streamable HTTP + stdio bridge) ─────────────────┘
                                                                                │
-                             SQLite WAL + FTS5 / Local Blobs or S3 Direct ◀────┘
+                     SQLite (WAL+FTS5) / PostgreSQL (pgx+goose) + Local/S3 Blobs ◀───┘
 ```
 
 ---

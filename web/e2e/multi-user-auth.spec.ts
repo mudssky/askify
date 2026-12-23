@@ -77,3 +77,56 @@ test.describe('多用户模式全闭环：初始化管理员、邀请注册、PA
     await adminCtx.close()
   })
 })
+
+test.describe('全新自托管开局模式引导（无环境变量自动进入模式二选一）', () => {
+  let srv: EphemeralAskifyServer
+
+  test.beforeAll(async () => {
+    srv = await startEphemeralServer({
+      listenHost: '0.0.0.0',
+    })
+  })
+
+  test.afterAll(async () => {
+    await srv.stop()
+  })
+
+  test('首次打开网页展示模式选择 -> 选多用户创建管理员 -> 进入工作台且不可重复初始化', async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext()
+    const page = await ctx.newPage()
+    await page.goto(`${srv.baseURL}/?lang=zh-CN`)
+
+    await expect(
+      page.getByRole('heading', { name: '欢迎部署 Askify · 选择运行模式' }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: '选择多用户模式并创建管理员' }).click()
+
+    await expect(page.getByRole('heading', { name: '初始化团队管理员' })).toBeVisible()
+    const initPwd = 'x'.repeat(10)
+    await page.locator('#auth-username').fill('owner')
+    await page.locator('#auth-display-name').fill('Team Owner')
+    await page.locator('#auth-password').fill(initPwd)
+    await page.locator('#auth-confirm-password').fill(initPwd)
+    await page.getByRole('button', { name: '创建管理员并进入工作台' }).click()
+    await expect(page.getByRole('heading', { name: '初始化团队管理员' })).toHaveCount(0)
+
+    await page.goto(`${srv.baseURL}/?tab=settings&lang=zh-CN`)
+    await expect(page.locator('#sec-account')).toBeVisible()
+    await expect(page.locator('#sec-team-admin')).toBeVisible()
+
+    // 确认 init-mode 已被永久锁定
+    const repeatStatus = await page.evaluate(async () => {
+      const r = await fetch('/api/auth/init-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'single' }),
+      })
+      return r.status
+    })
+    expect(repeatStatus).toBe(409)
+
+    await ctx.close()
+  })
+})

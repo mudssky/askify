@@ -115,22 +115,10 @@ func runServe(args []string, ioSet cliIO) error {
 
 	needAuth := !server.IsLoopbackListen(cfg.Listen)
 	activeToken := strings.TrimSpace(tokenFlag)
-	tokenGenerated := false
 	if activeToken == "" && needAuth {
 		activeToken = strings.TrimSpace(cfg.Token)
-		if activeToken == "" {
-			generated, genErr := core.GenerateToken()
-			if genErr != nil {
-				return genErr
-			}
-			activeToken = generated
-			cfg.Token = generated
-			tokenGenerated = true
-			if saveErr := core.SaveConfig(cfgPath, cfg); saveErr != nil {
-				fmt.Fprintf(ioSet.err, "warning: failed to persist generated token to %s: %v\n", cfgPath, saveErr)
-			}
-		}
 	}
+	tokenGenerated := false
 
 	publicBase := cfg.PublicURL
 	if publicBase == "" {
@@ -147,6 +135,31 @@ func runServe(args []string, ioSet cliIO) error {
 		return err
 	}
 	defer closeDBs()
+
+	needsModeChoice := false
+	if needAuth && activeToken == "" && strings.TrimSpace(cfg.Auth.Mode) == "" {
+		hasUsers := false
+		if authRepo := store.Auth(); authRepo != nil {
+			hasUsers, _ = authRepo.HasAnyUsers(context.Background())
+		}
+		if hasUsers {
+			cfg.Auth.Mode = core.AuthModeMultiUser
+		} else {
+			needsModeChoice = true
+		}
+	}
+	if needAuth && !needsModeChoice && !cfg.Auth.IsMultiUser() && activeToken == "" {
+		generated, genErr := core.GenerateToken()
+		if genErr != nil {
+			return genErr
+		}
+		activeToken = generated
+		cfg.Token = generated
+		tokenGenerated = true
+		if saveErr := core.SaveConfig(cfgPath, cfg); saveErr != nil {
+			fmt.Fprintf(ioSet.err, "warning: failed to persist generated token to %s: %v\n", cfgPath, saveErr)
+		}
+	}
 
 	blobStore, err := initBlobStore(dataDir, cfg.Storage)
 	if err != nil {
@@ -204,11 +217,23 @@ func runServe(args []string, ioSet cliIO) error {
 		MaxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		Token:           activeToken,
 		Auth:            cfg.Auth,
-		Version:         version,
-		WebFS:           webFS,
-		ReleasesDir:     releasesDir,
-		PublicURL:       publicBase,
-		Notifications:   cfg.Notifications,
+		NeedsModeChoice: needsModeChoice,
+		OnAuthSave: func(updated core.AuthConfig, singleToken string) error {
+			latest, loadErr := core.LoadConfig(cfgPath)
+			if loadErr != nil {
+				latest = core.DefaultConfig()
+			}
+			latest.Auth = updated
+			if strings.TrimSpace(singleToken) != "" {
+				latest.Token = strings.TrimSpace(singleToken)
+			}
+			return core.SaveConfig(cfgPath, latest)
+		},
+		Version:       version,
+		WebFS:         webFS,
+		ReleasesDir:   releasesDir,
+		PublicURL:     publicBase,
+		Notifications: cfg.Notifications,
 		OnNotificationsSave: func(updated core.NotificationHubConfig) error {
 			latest, loadErr := core.LoadConfig(cfgPath)
 			if loadErr != nil {
@@ -240,6 +265,9 @@ func runServe(args []string, ioSet cliIO) error {
 	fmt.Fprintf(ioSet.err, "  mode:   %s (queue=%s, auto_advance=%v)\n",
 		cfg.Mode.DefaultMode, cfg.Mode.Queue.Order, cfg.Mode.Queue.AutoAdvance)
 	switch {
+	case needsModeChoice:
+		fmt.Fprintf(ioSet.err, "  auth:   setup required (open %s/ to choose single or multi-user mode)\n", strings.TrimRight(publicBase, "/"))
+		fmt.Fprintf(ioSet.err, "  open:   %s/\n", strings.TrimRight(publicBase, "/"))
 	case cfg.Auth.IsMultiUser():
 		fmt.Fprintf(ioSet.err, "  auth:   multi-user (dingtalk=%v)\n", cfg.Auth.DingTalk.IsConfigured())
 		fmt.Fprintf(ioSet.err, "  open:   %s/\n", strings.TrimRight(publicBase, "/"))

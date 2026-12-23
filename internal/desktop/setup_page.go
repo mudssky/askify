@@ -384,18 +384,40 @@ func renderSetupPage(initial Snapshot) string {
     <div class="grid">
       <section class="card">
         <h2>远端控制面模式</h2>
-        <p class="desc">连接自托管中心服（如局域网或 Tailscale 节点），自动注入 Bearer Token 并缓存大体积资产。</p>
+        <p class="desc">连接自托管中心服（支持单人 Token 与团队多用户实例），自动识别认证模式并缓存大体积资产。</p>
         <form id="remoteForm">
           <div class="field">
             <label for="serverInput">服务端地址</label>
-            <input id="serverInput" type="url" placeholder="http://127.0.0.1:4173" required />
+            <div style="display:flex;gap:8px">
+              <input id="serverInput" type="url" placeholder="http://127.0.0.1:4173" required style="flex:1" />
+              <button id="probeServerBtn" type="button" style="white-space:nowrap">检测模式</button>
+            </div>
+            <div id="probeHint" class="mono" style="margin-top:6px;display:none"></div>
           </div>
-          <div class="field">
-            <label for="tokenInput">访问 Token（留空保持已保存凭据）</label>
-            <input id="tokenInput" type="password" autocomplete="off" placeholder="输入 ASKIFY_TOKEN 或留空" />
+          <div id="multiUserAuthBox" style="display:none">
+            <div class="btn-row" style="margin-top:6px;margin-bottom:10px">
+              <button id="authTabPassword" type="button" class="primary" style="padding:5px 10px;font-size:12px">账号密码登录</button>
+              <button id="authTabToken" type="button" style="padding:5px 10px;font-size:12px">粘贴个人 PAT</button>
+              <button id="dingtalkLoginBtn" type="button" style="padding:5px 10px;font-size:12px;display:none">钉钉一键登录</button>
+            </div>
+            <div id="passwordFields">
+              <div class="field">
+                <label for="usernameInput">用户名</label>
+                <input id="usernameInput" type="text" autocomplete="username" placeholder="输入团队账号用户名" />
+              </div>
+              <div class="field">
+                <label for="passwordInput">密码</label>
+                <input id="passwordInput" type="password" autocomplete="current-password" placeholder="输入登录密码（自动签发设备 PAT）" />
+              </div>
+            </div>
+          </div>
+          <div id="tokenFieldWrap" class="field">
+            <label for="tokenInput" id="tokenInputLabel">访问 Token（留空保持已保存凭据）</label>
+            <input id="tokenInput" type="password" autocomplete="off" placeholder="输入 ASKIFY_TOKEN 或个人 PAT" />
           </div>
           <div class="btn-row">
             <button id="remoteSubmitBtn" class="primary" type="submit">连接并保存</button>
+            <button id="openInitBrowserBtn" type="button" style="display:none">在浏览器完成首次初始化</button>
           </div>
         </form>
       </section>
@@ -712,15 +734,123 @@ func renderSetupPage(initial Snapshot) string {
       return data;
     }
 
+    let probedState = null;
+    let multiAuthMethod = 'password';
+
+    function updateRemoteAuthUI() {
+      const multiBox = document.getElementById('multiUserAuthBox');
+      const pwdFields = document.getElementById('passwordFields');
+      const tokenWrap = document.getElementById('tokenFieldWrap');
+      const tokenLabel = document.getElementById('tokenInputLabel');
+      const tabPwd = document.getElementById('authTabPassword');
+      const tabTok = document.getElementById('authTabToken');
+      const dingBtn = document.getElementById('dingtalkLoginBtn');
+      const initBtn = document.getElementById('openInitBrowserBtn');
+      const submitBtn = document.getElementById('remoteSubmitBtn');
+
+      const isMulti = probedState && probedState.reachable && probedState.auth_mode === 'multi-user';
+      const needsInit = probedState && probedState.reachable && (probedState.needs_mode_choice || probedState.needs_setup);
+      initBtn.style.display = needsInit ? 'inline-flex' : 'none';
+
+      if (isMulti && !needsInit) {
+        multiBox.style.display = 'block';
+        dingBtn.style.display = probedState.dingtalk_enabled ? 'inline-flex' : 'none';
+        const usePwd = multiAuthMethod === 'password';
+        pwdFields.style.display = usePwd ? 'block' : 'none';
+        tokenWrap.style.display = usePwd ? 'none' : 'block';
+        tokenLabel.textContent = '个人访问令牌（askify_pat_...）';
+        tabPwd.className = usePwd ? 'primary' : '';
+        tabTok.className = usePwd ? '' : 'primary';
+        submitBtn.textContent = usePwd ? '登录并连接' : '使用 PAT 连接';
+      } else {
+        multiBox.style.display = 'none';
+        tokenWrap.style.display = (probedState && probedState.reachable && probedState.auth_mode === 'none') ? 'none' : 'block';
+        tokenLabel.textContent = '访问 Token（留空保持已保存凭据）';
+        submitBtn.textContent = '连接并保存';
+      }
+    }
+
+    async function probeRemoteTarget() {
+      const serverVal = document.getElementById('serverInput').value.trim();
+      const hint = document.getElementById('probeHint');
+      if (!serverVal) {
+        probedState = null;
+        hint.style.display = 'none';
+        updateRemoteAuthUI();
+        return;
+      }
+      hint.style.display = 'block';
+      hint.textContent = '正在探测远端模式…';
+      try {
+        const res = await postJSON('/_desktop/api/probe', { server: serverVal });
+        probedState = res;
+        if (!res.reachable) {
+          hint.textContent = '探测失败：' + (res.error || '无法连接');
+        } else if (res.needs_mode_choice) {
+          hint.textContent = '检测到全新自托管实例（尚未选择单人/多人模式），请先在浏览器完成初始化。';
+        } else if (res.needs_setup) {
+          hint.textContent = '检测到多用户实例尚未创建初始管理员，请先在浏览器完成初始化。';
+        } else if (res.auth_mode === 'multi-user') {
+          hint.textContent = '检测到多用户团队实例' + (res.dingtalk_enabled ? '（支持账号密码 / 钉钉登录 / PAT）' : '（支持账号密码或个人 PAT 登录）');
+        } else if (res.auth_mode === 'none') {
+          hint.textContent = '检测到免鉴权实例，可直接连接。';
+        } else {
+          hint.textContent = '检测到单人 Token 实例，请输入访问 Token 连接。';
+        }
+      } catch (err) {
+        probedState = null;
+        hint.textContent = '探测失败：' + (err.message || String(err));
+      }
+      updateRemoteAuthUI();
+    }
+
+    document.getElementById('probeServerBtn').addEventListener('click', () => { void probeRemoteTarget(); });
+    document.getElementById('serverInput').addEventListener('blur', () => { void probeRemoteTarget(); });
+    document.getElementById('authTabPassword').addEventListener('click', () => {
+      multiAuthMethod = 'password';
+      updateRemoteAuthUI();
+    });
+    document.getElementById('authTabToken').addEventListener('click', () => {
+      multiAuthMethod = 'token';
+      updateRemoteAuthUI();
+    });
+    document.getElementById('openInitBrowserBtn').addEventListener('click', () => {
+      const serverVal = (probedState && probedState.server) || document.getElementById('serverInput').value.trim();
+      if (!serverVal) return;
+      void postJSON('/_desktop/api/open-url', { url: serverVal }).catch(() => { window.open(serverVal, '_blank'); });
+    });
+    document.getElementById('dingtalkLoginBtn').addEventListener('click', () => {
+      const serverVal = ((probedState && probedState.server) || document.getElementById('serverInput').value.trim()).replace(/\/+$/, '');
+      if (!serverVal) return;
+      const cb = window.location.origin + '/_desktop/auth/callback?server=' + encodeURIComponent(serverVal);
+      const startURL = serverVal + '/api/auth/dingtalk/start?desktop_callback=' + encodeURIComponent(cb);
+      void postJSON('/_desktop/api/open-url', { url: startURL }).catch(() => { window.open(startURL, '_blank'); });
+      showAlert('ok', '已打开系统浏览器进行钉钉登录，授权完成后桌面端将自动连接。');
+    });
+
     document.getElementById('remoteForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('remoteSubmitBtn');
       btn.disabled = true;
       showAlert('', '');
       try {
+        const serverVal = document.getElementById('serverInput').value.trim();
+        const isMultiPwd = probedState && probedState.reachable && probedState.auth_mode === 'multi-user' && !probedState.needs_setup && multiAuthMethod === 'password';
+        if (isMultiPwd) {
+          const loginRes = await postJSON('/_desktop/api/auth/password-login', {
+            server: serverVal,
+            username: document.getElementById('usernameInput').value.trim(),
+            password: document.getElementById('passwordInput').value,
+            activate: true
+          });
+          render(loginRes.status);
+          showAlert('ok', '账号登录成功并已签发设备令牌，正在进入工作台…');
+          setTimeout(() => { window.location.href = '/'; }, 350);
+          return;
+        }
         const snap = await postJSON('/_desktop/connect', {
           mode: 'remote',
-          server: document.getElementById('serverInput').value.trim(),
+          server: serverVal,
           token: document.getElementById('tokenInput').value.trim(),
           save: true
         });

@@ -52,8 +52,10 @@ func (s *Server) registerRoutes() {
 func (s *Server) registerPublicAuthRoutes(pub chi.Router) {
 	pub.Route("/api/auth", func(ar chi.Router) {
 		ar.Get("/status", s.handleAuthStatus)
+		ar.Post("/init-mode", s.handleAuthInitMode)
 		ar.Post("/setup", s.handleAuthSetup)
 		ar.Post("/login", s.handleAuthLogin)
+		ar.Post("/token", s.handleAuthExchangeToken)
 		ar.Post("/logout", s.handleAuthLogout)
 		ar.Get("/invite/{code}", s.handleAuthGetInvite)
 		ar.Post("/register", s.handleAuthRegister)

@@ -39,8 +39,40 @@ func identityFromRequest(r *http.Request) (RequestIdentity, bool) {
 	return identityFromContext(r.Context())
 }
 
+func (s *Server) currentAuthState() (bool, core.AuthConfig, string) {
+	if s == nil {
+		return false, core.AuthConfig{}, ""
+	}
+	s.authMu.RLock()
+	defer s.authMu.RUnlock()
+	return s.needsModeChoice, s.authCfg.Clone(), s.token
+}
+
+func (s *Server) currentAuthConfig() core.AuthConfig {
+	_, cfg, _ := s.currentAuthState()
+	return cfg
+}
+
+func (s *Server) currentToken() string {
+	_, _, tok := s.currentAuthState()
+	return tok
+}
+
+func (s *Server) isModeChoicePending() bool {
+	if s == nil {
+		return false
+	}
+	s.authMu.RLock()
+	defer s.authMu.RUnlock()
+	return s.needsModeChoice
+}
+
 func (s *Server) isMultiUser() bool {
-	return s != nil && s.authCfg.IsMultiUser() && s.authRepo != nil
+	if s == nil || s.authRepo == nil {
+		return false
+	}
+	needsChoice, cfg, _ := s.currentAuthState()
+	return !needsChoice && cfg.IsMultiUser()
 }
 
 // ownerScopeFromRequest 返回当前请求在多用户模式下的隔离归属 ID；
@@ -79,10 +111,14 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Server) authModeLabel() string {
-	if s.isMultiUser() {
+	needsChoice, cfg, tok := s.currentAuthState()
+	if needsChoice {
+		return "setup"
+	}
+	if cfg.IsMultiUser() && s.authRepo != nil {
 		return core.AuthModeMultiUser
 	}
-	if s.token != "" {
+	if tok != "" {
 		return "token"
 	}
 	return "none"
@@ -92,8 +128,9 @@ func (s *Server) authProviders() []string {
 	if !s.isMultiUser() {
 		return nil
 	}
+	cfg := s.currentAuthConfig()
 	providers := []string{"password"}
-	if s.authCfg.DingTalk.IsConfigured() {
+	if cfg.DingTalk.IsConfigured() {
 		providers = append(providers, "dingtalk")
 	}
 	return providers
@@ -145,15 +182,61 @@ func (s *Server) resolveMultiUserIdentity(r *http.Request) (RequestIdentity, boo
 	return RequestIdentity{}, false
 }
 
-// authMiddleware 统一保护主工作台路由：
-//   - 单人模式：沿用既有 requireTokenMiddleware 行为并注入默认管理员身份；
+// authMiddleware 按请求实时模式统一保护主工作台路由：
+//   - 开局未初始化模式（needsModeChoice）：API/MCP 返回 401，浏览器 SPA 放行渲染模式选择向导；
+//   - 单人模式：沿用单 Token 鉴权并注入默认管理员身份；
 //   - 多用户模式：校验个人 PAT 或 Web Session Cookie；API/MCP 未登录返回 401 JSON，
 //     浏览器访问 SPA 路由时放行前端外壳以渲染登录/初始化/邀请注册界面。
 func (s *Server) authMiddleware() func(http.Handler) http.Handler {
-	if !s.isMultiUser() {
-		tokenGuard := requireTokenMiddleware(s.token)
-		return func(next http.Handler) http.Handler {
-			return tokenGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			needsChoice, cfg, tok := s.currentAuthState()
+			if needsChoice {
+				if isAPIRoute(r.URL.Path) {
+					writeJSON(w, http.StatusUnauthorized, struct {
+						Error           string `json:"error"`
+						AuthMode        string `json:"auth_mode"`
+						NeedsModeChoice bool   `json:"needs_mode_choice"`
+					}{
+						Error:           "setup required: choose single or multi-user mode in web UI",
+						AuthMode:        "setup",
+						NeedsModeChoice: true,
+					})
+					return
+				}
+				if r.Method == http.MethodGet || r.Method == http.MethodHead {
+					s.handleWebUI(w, r)
+					return
+				}
+				writeJSONError(w, http.StatusUnauthorized, "setup required")
+				return
+			}
+
+			if cfg.IsMultiUser() && s.authRepo != nil {
+				if id, ok := s.resolveMultiUserIdentity(r); ok {
+					next.ServeHTTP(w, r.WithContext(withIdentity(r.Context(), id)))
+					return
+				}
+				if isAPIRoute(r.URL.Path) {
+					writeJSON(w, http.StatusUnauthorized, struct {
+						Error    string `json:"error"`
+						AuthMode string `json:"auth_mode"`
+					}{
+						Error:    "unauthorized: sign in or provide a personal access token",
+						AuthMode: core.AuthModeMultiUser,
+					})
+					return
+				}
+				// 浏览器访问 SPA 页面时渲染前端应用（由前端呈现登录/初始化/邀请页）
+				if r.Method == http.MethodGet || r.Method == http.MethodHead {
+					s.handleWebUI(w, r)
+					return
+				}
+				writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+
+			requireTokenMiddleware(tok)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				id := RequestIdentity{
 					UserID:      core.DefaultUserID,
 					Username:    core.DefaultUserID,
@@ -162,32 +245,7 @@ func (s *Server) authMiddleware() func(http.Handler) http.Handler {
 					AuthSource:  "single",
 				}
 				next.ServeHTTP(w, r.WithContext(withIdentity(r.Context(), id)))
-			}))
-		}
-	}
-
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if id, ok := s.resolveMultiUserIdentity(r); ok {
-				next.ServeHTTP(w, r.WithContext(withIdentity(r.Context(), id)))
-				return
-			}
-			if isAPIRoute(r.URL.Path) {
-				writeJSON(w, http.StatusUnauthorized, struct {
-					Error    string `json:"error"`
-					AuthMode string `json:"auth_mode"`
-				}{
-					Error:    "unauthorized: sign in or provide a personal access token",
-					AuthMode: core.AuthModeMultiUser,
-				})
-				return
-			}
-			// 浏览器访问 SPA 页面时渲染前端应用（由前端呈现登录/初始化/邀请页）
-			if r.Method == http.MethodGet || r.Method == http.MethodHead {
-				s.handleWebUI(w, r)
-				return
-			}
-			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			})).ServeHTTP(w, r)
 		})
 	}
 }
@@ -197,7 +255,7 @@ func isAPIRoute(p string) bool {
 }
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, rawToken string) {
-	ttl := s.authCfg.EffectiveSessionTTL()
+	ttl := s.currentAuthConfig().EffectiveSessionTTL()
 	//nolint:gosec // G124: Secure 动态跟随 TLS / X-Forwarded-Proto 以兼容内网 HTTP 与反代 HTTPS
 	http.SetCookie(w, &http.Cookie{
 		Name:     core.SessionCookieName,
@@ -207,6 +265,19 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, rawTok
 		SameSite: http.SameSiteLaxMode,
 		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
 		MaxAge:   int(ttl.Seconds()),
+	})
+}
+
+func setSingleAuthCookie(w http.ResponseWriter, r *http.Request, token string) {
+	//nolint:gosec // G124: Secure 动态跟随 TLS / X-Forwarded-Proto 以兼容内网 HTTP 与反代 HTTPS
+	http.SetCookie(w, &http.Cookie{
+		Name:     authCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		MaxAge:   30 * 24 * 3600,
 	})
 }
 

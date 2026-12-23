@@ -4,6 +4,7 @@ import type {
   ArtifactListResult,
   ArtifactSortOrder,
   AskDraft,
+  AuthInitModeResponse,
   AuthStatusResponse,
   BuiltinTaskDetail,
   BuiltinTaskDoc,
@@ -18,10 +19,12 @@ import type {
   DesktopMCPTestResult,
   DesktopMCPWriteResult,
   DesktopOnboardingStatus,
+  DesktopPasswordLoginResult,
   DesktopPopupEvent,
   DesktopPopupMode,
   DesktopPopupPosition,
   DesktopPopupRoutingMode,
+  DesktopRemoteProbeResult,
   DesktopStatus,
   DesktopWindowInterruptMode,
   DesktopWindowMotionStyle,
@@ -1919,6 +1922,40 @@ export function subscribeEvents(
 
 export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
   return requestJSON<AuthStatusResponse>('/api/auth/status')
+}
+
+export async function initInstanceMode(payload: {
+  mode: 'multi-user' | 'single'
+  username?: string
+  display_name?: string
+  password?: string
+  token?: string
+}): Promise<AuthInitModeResponse> {
+  return requestJSON<AuthInitModeResponse>('/api/auth/init-mode', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function probeDesktopRemote(server: string): Promise<DesktopRemoteProbeResult> {
+  return requestJSON<DesktopRemoteProbeResult>('/_desktop/api/probe', {
+    method: 'POST',
+    body: JSON.stringify({ server }),
+  })
+}
+
+export async function loginDesktopRemoteWithPassword(payload: {
+  server: string
+  username: string
+  password: string
+  profile_name?: string
+  label?: string
+  activate?: boolean
+}): Promise<DesktopPasswordLoginResult> {
+  return requestJSON<DesktopPasswordLoginResult>('/_desktop/api/auth/password-login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
 }
 
 export async function setupInitialAdmin(payload: {

@@ -82,7 +82,8 @@ func (m *dingTalkOAuthManager) consumeState(state string, now time.Time) (oauthP
 }
 
 func (s *Server) effectiveDingTalkRedirectURL(r *http.Request) string {
-	if u := s.authCfg.DingTalk.EffectiveRedirectURL(s.publicURL); u != "" {
+	cfg := s.currentAuthConfig()
+	if u := cfg.DingTalk.EffectiveRedirectURL(s.publicURL); u != "" {
 		return u
 	}
 	scheme := "http"
@@ -123,7 +124,8 @@ func validateDesktopLoopbackCallback(raw string) (string, bool) {
 }
 
 func (s *Server) handleDingTalkStart(w http.ResponseWriter, r *http.Request) {
-	if !s.isMultiUser() || !s.authCfg.DingTalk.IsConfigured() {
+	cfg := s.currentAuthConfig()
+	if !s.isMultiUser() || !cfg.DingTalk.IsConfigured() {
 		writeJSONError(w, http.StatusNotFound, "dingtalk oauth is not enabled")
 		return
 	}
@@ -147,11 +149,11 @@ func (s *Server) handleDingTalkStart(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{}
 	q.Set("redirect_uri", redirectURI)
 	q.Set("response_type", "code")
-	q.Set("client_id", strings.TrimSpace(s.authCfg.DingTalk.ClientID))
+	q.Set("client_id", strings.TrimSpace(cfg.DingTalk.ClientID))
 	q.Set("scope", "openid")
 	q.Set("state", state)
 	q.Set("prompt", "consent")
-	if corpID := strings.TrimSpace(s.authCfg.DingTalk.CorpID); corpID != "" {
+	if corpID := strings.TrimSpace(cfg.DingTalk.CorpID); corpID != "" {
 		q.Set("scope", "openid corpid")
 		q.Set("org_type", "management")
 		q.Set("corpId", corpID)
@@ -161,7 +163,8 @@ func (s *Server) handleDingTalkStart(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) {
-	if !s.isMultiUser() || !s.authCfg.DingTalk.IsConfigured() {
+	cfg := s.currentAuthConfig()
+	if !s.isMultiUser() || !cfg.DingTalk.IsConfigured() {
 		writeJSONError(w, http.StatusNotFound, "dingtalk oauth is not enabled")
 		return
 	}
@@ -176,7 +179,7 @@ func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	accessToken, err := s.dingTalk.exchangeAuthCode(r.Context(), s.authCfg.DingTalk, code)
+	accessToken, err := s.dingTalk.exchangeAuthCode(r.Context(), cfg.DingTalk, code)
 	if err != nil {
 		http.Redirect(w, r, "/?auth_error=dingtalk_token_failed", http.StatusFound)
 		return
@@ -187,7 +190,7 @@ func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	user, created, err := s.authRepo.FindOrCreateDingTalkUser(r.Context(), profile, s.authCfg.DingTalk)
+	user, created, err := s.authRepo.FindOrCreateDingTalkUser(r.Context(), profile, cfg.DingTalk)
 	if err != nil {
 		codeKey := "dingtalk_login_failed"
 		if errors.Is(err, core.ErrForbidden) {
@@ -216,7 +219,7 @@ func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rawSess, _, err := s.authRepo.CreateSession(r.Context(), user.ID, r.UserAgent(), s.authCfg.EffectiveSessionTTL())
+	rawSess, _, err := s.authRepo.CreateSession(r.Context(), user.ID, r.UserAgent(), cfg.EffectiveSessionTTL())
 	if err != nil {
 		http.Redirect(w, r, "/?auth_error=session_create_failed", http.StatusFound)
 		return
