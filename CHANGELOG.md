@@ -9,10 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Core Review Desk & CLI/MCP Control Plane**:
-  - Single-binary pure-Go `askify serve` (embedded React SPA, SQLite WAL + FTS5, `chi/v5` security-domain HTTP routing, SSE bus, official `modelcontextprotocol/go-sdk` Streamable HTTP `/mcp` with per-group toggles + stdio bridge).
-  - Cobra-powered CLI workflows: `ask`, `push`, `notify`, `wait`, `collect`, `artifact`, `share`, `profile`, `skill`, `workspace`, `task`, `roadmap`, `milestone`, `task-source`, `storage`, `guide`, and `healthcheck`.
+  - Single-binary pure-Go `askify serve` (embedded React SPA, dual-database `goose/v3` + `sqlc` storage supporting zero-config SQLite WAL + FTS5 and unified PostgreSQL via `pgx/v5`, `chi/v5` security-domain HTTP routing, SSE bus, official `modelcontextprotocol/go-sdk` Streamable HTTP `/mcp` with per-group toggles + stdio bridge).
+  - Cobra-powered CLI workflows: `ask`, `push`, `notify`, `wait`, `collect`, `artifact`, `share`, `profile`, `skill`, `workspace`, `task`, `roadmap`, `milestone`, `task-source`, `storage`, `db`, `guide`, and `healthcheck`.
+  - Built-in atomic SQLite → PostgreSQL migration tool (`askify db migrate-to-postgres`) with an explicit 24-table fail-closed whitelist, cross-dialect type conversion, `--dry-run`, and `--mode empty|upsert|replace`.
   - Five comparison views (Grid Gallery, Flip, Vertical Snap, Horizontal Gallery, 1v1 PK with interactive Wipe slider) and heterogeneous previews (Images, multi-viewport HTML prototypes with rendered/source toggle, Markdown with KaTeX/Mermaid, Code, PDF, CSV/TSV/XLSX, DOCX/PPTX).
   - Reference-first local file proxy with allowlist + symlink escape protection, plus local blob deduplication and S3/RustFS/OSS presigned direct upload.
+- **Multi-User Team Mode, Self-Host Onboarding & Profile Management**:
+  - Optional multi-user team isolation alongside zero-config single-user local/token mode: first-run self-host setup wizard, username/password auth, invite-link registration, DingTalk OAuth/SSO with optional `corpId` restriction, personal access tokens (PATs), and admin user management console.
+  - Dedicated `/profile` page with offline procedural avatars (`monogram`, `bauhaus`, `orbit`, `identicon`) and custom cropped avatar upload, plus three-tier settings scoping (Synced personal / Local device / Admin instance).
+  - Desktop client remote probe and direct username/password → PAT login flow for seamless multi-user onboarding.
+- **Agent CLI/MCP Local Observability & Append-Only Audit Logs**:
+  - Zero-content local telemetry for Agent CLI/MCP invocations (command, agent, exit/error taxonomy, duration, human wait latency, client/device metadata) with configurable retention policy (`7` / `30` / `90` / `180` / `365` days or `0` = never prune) and one-click toggle / `ASKIFY_TELEMETRY=0` opt-out.
+  - Append-only sensitive operation audit logs covering auth, PAT/invite changes, share creation/sign-off, security config updates, and destructive deletes, with salted lightweight browser fingerprint hashing (`X-Askify-Device-Fp`) and automatic secret redaction.
+  - Dedicated `/observability` view with `1d` / `7d` / `30d` / custom date range filters, multi-dimensional KPI & breakdown charts, and slide-over raw JSON detail drawer.
 - **Generative UI Bridge, Multi-File Explainers & Multi-Instance Collaboration**:
   - **Askify Interactive Bridge v1 (`askify.bridge.v1`)**: nonce-verified `postMessage` bridge and zero-boilerplate `window.askify.submit(payload, summary)` for interactive micro-apps inside `PrototypeFrame`, live `--askify-*` theme CSS variable sync, automatic secret redaction (`***`) on persisted `feedback.data`, and one-click save to Artifact Library.
   - **Multi-File Delivery & Inliner**: non-root archive entry paths (`--entry lessons/0001.html`), zero-dependency pure-Go single-file HTML inliner (`--bundle-single`), and MCP `files: [{path, content}]` in-memory archive bundling.
@@ -27,7 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Interactive image bounding-box annotations (`1/2/3` numbered boxes) with structured coordinate feedback and composited annotated PNG upload.
 - **Desktop Client (Wails v3.1.0)**:
   - Standalone `desktop/` Go module sharing 100% of the same frontend via a pure-Go loopback gateway (`internal/desktop/`).
-  - System tray, native OS notifications, frameless AlwaysOnTop quick-reply popup, multi-device exclusive popup routing, lock-screen auto-mute, content-addressed SHA-256 LRU disk cache (with HTTP `Range` 206), one-click CLI PATH install & MCP client onboarding wizard, and background self-updater (with macOS `Info.plist` version sync).
+  - System tray, native OS notifications, frameless AlwaysOnTop quick-reply popup, multi-device exclusive popup routing, lock-screen auto-mute, Windows/macOS launch-at-login autostart, content-addressed SHA-256 LRU disk cache (with HTTP `Range` 206), one-click CLI PATH install & MCP client onboarding wizard, and wall-clock background self-updater (with Windows no-flash subprocess spawning and macOS `Info.plist` version sync).
+  - Slim desktop builds via `-tags "production,nopostgres"` trimming PostgreSQL driver dependencies (~3.9 MiB smaller binaries) without affecting server/CLI builds.
   - Configurable desktop window routing & GPU-composited entrance motion, plus unified product-wide micro-motion tokens for modals, drawers, and dropdowns.
 - **Multi-Source Task & Roadmap Board**:
   - Built-in writable projects, tasks, roadmaps, and milestones alongside Task ↔ Ask ↔ Artifact version binding.

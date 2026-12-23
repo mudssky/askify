@@ -1332,7 +1332,7 @@ function currentUrlPath() {
 }
 
 function copyCurrentUrl() {
-  const u = 'http://askify.internal' + currentUrlPath();
+  const u = 'https://askify.example.com' + currentUrlPath();
   toast('已复制深链：' + u);
   document.getElementById('copy-lbl').textContent = '已复制';
   setTimeout(() => { document.getElementById('copy-lbl').textContent = '复制链接'; }, 1400);

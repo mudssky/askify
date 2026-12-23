@@ -82,7 +82,7 @@ func seedFullSQLiteFixture(t *testing.T, dataDir string) (string, string) {
 
 	coreStmts := []string{
 		`INSERT INTO items (id, kind, status, priority, project, host, source, title, search_text, payload, created_at, updated_at)
-		 VALUES ('it-mig-1', 'ask', 'pending', 'normal', 'askify', 'ser8', 'cli', 'Migration FullText Check', 'Migration FullText Check PostgreSQL',
+		 VALUES ('it-mig-1', 'ask', 'pending', 'normal', 'askify', 'node-1', 'cli', 'Migration FullText Check', 'Migration FullText Check PostgreSQL',
 		 '{"id":"it-mig-1","kind":"ask","status":"pending","priority":"normal","project":"askify","title":"Migration FullText Check","created_at":"` + nowStr + `","updated_at":"` + nowStr + `"}',
 		 '` + nowStr + `', '` + nowStr + `')`,
 		`INSERT INTO user_preferences (user_id, payload, version, updated_at)
@@ -120,9 +120,9 @@ func seedFullSQLiteFixture(t *testing.T, dataDir string) (string, string) {
 		`INSERT INTO user_invites (id, code, role, note, max_uses, used_count, created_by_user_id, expires_at, revoked_at, created_at)
 		 VALUES ('inv-mig-1', 'INVITE-MIG-1', 'member', 'team invite', 5, 1, 'usr-mig-1', '', '', '` + nowStr + `')`,
 		`INSERT INTO telemetry_events (id, created_at, entry, agent, command, ok, exit_code, error_code, duration_ms, human_wait_ms, auto_released, asset_kind, user_id, username, auth_source, token_id, device_id, device_name, device_fp_hash, host, os, arch, client_version, meta)
-		 VALUES ('tel-mig-1', '` + nowStr + `', 'cli', 'claude-code', 'ask', 1, 0, '', 120, 45, 0, 'markdown', 'usr-mig-1', 'admin', 'pat', 'pat-mig-1', 'dev-1', 'ser8', 'dfp-1', 'ser8', 'linux', 'amd64', '0.5.0', '{"from":"test"}')`,
+		 VALUES ('tel-mig-1', '` + nowStr + `', 'cli', 'claude-code', 'ask', 1, 0, '', 120, 45, 0, 'markdown', 'usr-mig-1', 'admin', 'pat', 'pat-mig-1', 'dev-1', 'node-1', 'dfp-1', 'node-1', 'linux', 'amd64', '0.5.0', '{"from":"test"}')`,
 		`INSERT INTO audit_logs (id, created_at, category, action, result, actor_user_id, actor_username, actor_role, auth_source, token_id, device_id, device_name, device_fp_hash, client_ip_hash, user_agent, target_type, target_id, summary, meta)
-		 VALUES ('aud-mig-1', '` + nowStr + `', 'security', 'telemetry.config.update', 'success', 'usr-mig-1', 'admin', 'admin', 'session', '', 'dev-1', 'ser8', 'dfp-1', 'ip-hash-1', 'Mozilla', 'telemetry_config', 'global', 'updated retention', '{"retention_days":0}')`,
+		 VALUES ('aud-mig-1', '` + nowStr + `', 'security', 'telemetry.config.update', 'success', 'usr-mig-1', 'admin', 'admin', 'session', '', 'dev-1', 'node-1', 'dfp-1', 'ip-hash-1', 'Mozilla', 'telemetry_config', 'global', 'updated retention', '{"retention_days":0}')`,
 	}
 	for i, stmt := range coreStmts {
 		if _, err := cdb.ExecContext(ctx, stmt); err != nil {
@@ -139,9 +139,9 @@ func seedFullSQLiteFixture(t *testing.T, dataDir string) (string, string) {
 
 	wsStmts := []string{
 		`INSERT INTO ws_workspaces (id, owner_user_id, name, description, rel_path, repo_key, kind, data_dir_name, source_host, source_mode, last_synced_at, created_at, updated_at)
-		 VALUES ('ws-mig-1', 'usr-mig-1', 'askify', 'Askify repo', '/repo/askify', 'github.com/mudssky/askify', 'fernflow', '.fernflow', 'ser8', 'synced', '` + nowStr + `', '` + nowStr + `', '` + nowStr + `')`,
+		 VALUES ('ws-mig-1', 'usr-mig-1', 'askify', 'Askify repo', '/repo/askify', 'github.com/mudssky/askify', 'fernflow', '.fernflow', 'node-1', 'synced', '` + nowStr + `', '` + nowStr + `', '` + nowStr + `')`,
 		`INSERT INTO ws_tasks (workspace_id, rel_dir, dir_name, archived, archive_month, id, name, title, description, status, priority, scope, author, assignee, roadmap, milestone, checkpoint, labels_json, parent, depends_on_json, repos_json, branch, source_kind, external_id, external_url, external_ref_json, created_at, updated_at, completed_at, docs_json, source_host, content_hash, mtime_ns)
-		 VALUES ('ws-mig-1', 'tasks/12-23-pg-mig', '12-23-pg-mig', 0, '', '12-23-pg-mig', 'pg-mig', 'PG Migration', 'Move to PG', 'in_progress', 'P0', '', 'mudssky', 'mudssky', 'v0-workbench', 'v0-7', '', '["db"]', '', '[]', '["askify"]', 'main', '', '', '', '', '` + nowStr + `', '` + nowStr + `', '', '["prd.md"]', 'ser8', 'sha-task-1', 1798011000)`,
+		 VALUES ('ws-mig-1', 'tasks/12-23-pg-mig', '12-23-pg-mig', 0, '', '12-23-pg-mig', 'pg-mig', 'PG Migration', 'Move to PG', 'in_progress', 'P0', '', 'mudssky', 'mudssky', 'v0-workbench', 'v0-7', '', '["db"]', '', '[]', '["askify"]', 'main', '', '', '', '', '` + nowStr + `', '` + nowStr + `', '', '["prd.md"]', 'node-1', 'sha-task-1', 1798011000)`,
 		`INSERT INTO ws_specs (workspace_id, rel_path, title, status, scope, repos_json, last_verified, has_frontmatter, legacy_format, size_bytes, line_count, oversized, template_stub, unverified, stale, issues_json, content_hash, mtime_ns)
 		 VALUES ('ws-mig-1', '.fernflow/spec/db.md', 'DB Spec', 'ok', '', '["askify"]', '2026-12-23', 1, 0, 1024, 80, 0, 0, 0, 0, '[]', 'sha-spec-1', 1798011000)`,
 		`INSERT INTO ws_roadmaps (workspace_id, id, slug, title, description, status, scope, naming, checkpoint_policy, created_at, updated_at, external_ref_json, doc_path, doc_summary, milestones_json, content_hash, mtime_ns)
@@ -149,7 +149,7 @@ func seedFullSQLiteFixture(t *testing.T, dataDir string) (string, string) {
 		`INSERT INTO ws_docs (workspace_id, kind, rel_path, task_rel_dir, title, content, size_bytes, content_hash, mtime_ns, updated_at)
 		 VALUES ('ws-mig-1', 'task', 'tasks/12-23-pg-mig/prd.md', 'tasks/12-23-pg-mig', 'PRD', '# Migration PRD', 16, 'sha-doc-1', 1798011000, '` + nowStr + `')`,
 		`INSERT INTO ws_events (workspace_id, event_id, ts, action, subaction, duration_ms, ok, exit_code, error_type, error_code, host, cwd_rel, scope, repos_json, task_id, args_json, payload_json)
-		 VALUES ('ws-mig-1', 'ev-mig-1', '` + nowStr + `', 'task', 'update', 25.5, 1, 0, '', '', 'ser8', '.', '', '["askify"]', '12-23-pg-mig', '["--status","in_progress"]', '{"ok":true}')`,
+		 VALUES ('ws-mig-1', 'ev-mig-1', '` + nowStr + `', 'task', 'update', 25.5, 1, 0, '', '', 'node-1', '.', '', '["askify"]', '12-23-pg-mig', '["--status","in_progress"]', '{"ok":true}')`,
 		`INSERT INTO ws_file_state (workspace_id, file_kind, rel_path, size_bytes, mtime_ns, content_hash)
 		 VALUES ('ws-mig-1', 'doc', 'tasks/12-23-pg-mig/prd.md', 16, 1798011000, 'sha-doc-1')`,
 		`INSERT INTO ws_sequences (prefix, seq)

@@ -395,7 +395,7 @@ export function ProfilePage({ user, onUserUpdated, onOpenSettings, onLogout }: P
   }
 
   const serverOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://askify.internal'
+    typeof window !== 'undefined' ? window.location.origin : 'https://askify.example.com'
   const cliSnippet = justCreated
     ? `askify profile add team --server ${serverOrigin} --token ${justCreated.plaintext} --use`
     : ''
