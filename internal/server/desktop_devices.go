@@ -148,11 +148,6 @@ func (r *desktopDeviceRegistry) deviceNameByIDForUser(userID, id string) string 
 	return ""
 }
 
-// activeOnlineCount 返回当前在线、未锁屏且未开启勿扰的活跃桌面端数量（供通知智能单点路由判定）。
-func (r *desktopDeviceRegistry) activeOnlineCount(now time.Time) int {
-	return r.activeOnlineCountForUser("", now)
-}
-
 func (r *desktopDeviceRegistry) activeOnlineCountForUser(userID string, now time.Time) int {
 	targetUser := strings.TrimSpace(userID)
 	r.mu.RLock()

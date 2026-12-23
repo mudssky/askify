@@ -73,7 +73,7 @@ func (s *Server) handleUpdateBuiltinWorkspace(w http.ResponseWriter, r *http.Req
 		return
 	}
 	wsID := strings.TrimSpace(r.PathValue("id"))
-	if !s.requireOwnedBuiltinWorkspace(w, r, wsID) { //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+	if !s.requireOwnedBuiltinWorkspace(w, r, wsID) {
 		return
 	}
 	var req workspace.UpdateBuiltinWorkspaceRequest
@@ -94,7 +94,7 @@ func (s *Server) handleDeleteBuiltinWorkspace(w http.ResponseWriter, r *http.Req
 		return
 	}
 	wsID := strings.TrimSpace(r.PathValue("id"))
-	if !s.requireOwnedBuiltinWorkspace(w, r, wsID) { //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+	if !s.requireOwnedBuiltinWorkspace(w, r, wsID) {
 		return
 	}
 	if err := s.workspaces.DeleteBuiltinWorkspace(wsID); err != nil {

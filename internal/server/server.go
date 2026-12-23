@@ -264,13 +264,13 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 				Status:      string(core.StatusPending),
 			}))
 			unreadNotices = s.store.UnreadNoticeCountForUser(id.UserID)
-			workspaceCount = len(s.visibleWorkspacesForIdentity(id)) //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+			workspaceCount = len(s.visibleWorkspacesForIdentity(id))
 		}
 	default:
 		pending = len(s.store.ListItems(core.ListFilter{Status: string(core.StatusPending)}))
 		unreadNotices = s.store.UnreadNoticeCount()
 		if s.workspaces != nil {
-			workspaceCount = s.workspaces.Count() //nolint:contextcheck // workspace.Registry 本地查询不透传 ctx
+			workspaceCount = s.workspaces.Count()
 		}
 	}
 

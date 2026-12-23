@@ -324,6 +324,7 @@ func fetchPendingIDs(ctx context.Context, client *http.Client, targetURL, token 
 }
 
 func fetchPreferencesLocale(ctx context.Context, client *http.Client, targetURL, token string) string {
+	//nolint:gosec // G704: targetURL is the desktop client's own configured Askify control plane endpoint
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL+"/api/preferences", http.NoBody)
 	if err != nil {
 		return ""
@@ -331,6 +332,7 @@ func fetchPreferencesLocale(ctx context.Context, client *http.Client, targetURL,
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	//nolint:gosec // G704: targetURL is the desktop client's own configured Askify control plane endpoint
 	resp, err := client.Do(req)
 	if err != nil {
 		return ""

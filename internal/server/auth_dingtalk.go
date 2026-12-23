@@ -200,7 +200,7 @@ func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if created && user.Role == core.UserRoleAdmin {
-		s.claimAllLegacyData(user.ID) //nolint:contextcheck // workspace.Registry 认领接口为本地 SQLite 操作，不透传请求 ctx
+		s.claimAllLegacyData(user.ID)
 	}
 
 	if pending.desktopCallback != "" {

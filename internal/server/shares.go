@@ -608,49 +608,7 @@ func (s *Server) handlePublicShareVote(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 若为拍板模式或触发了「让渡选择权」唤醒 Agent，记录只追加高敏感审计轨迹
-	if res.DelegatedToAgent || (res.Vote != nil && res.Vote.Role == "signoff") {
-		action := "share.signoff"
-		summary := "public share signoff submitted"
-		if res.DelegatedToAgent {
-			action = "share.delegate_decision"
-			summary = "delegated decision finalized via share link"
-		}
-		actorName := "guest"
-		if res.Vote != nil && strings.TrimSpace(res.Vote.VoterLabel) != "" {
-			actorName = strings.TrimSpace(res.Vote.VoterLabel)
-		}
-		cm := s.extractRequestClientMeta(r)
-		if res.Vote != nil && res.Vote.DeviceFPHash != "" {
-			cm.DeviceFPHash = res.Vote.DeviceFPHash
-		}
-		ownerUID := ""
-		if link, ok := s.store.GetShareLinkByCode(code); ok && link != nil {
-			ownerUID = link.OwnerUserID
-		}
-		s.recordAuditWithActor(
-			RequestIdentity{
-				UserID:     ownerUID,
-				Username:   actorName,
-				AuthSource: "share_token",
-			},
-			cm,
-			core.AuditCategoryShare,
-			action,
-			core.AuditResultSuccess,
-			"item",
-			res.Vote.ItemID,
-			summary,
-			map[string]any{
-				"share_id":           res.Vote.ShareID,
-				"short_code":         code,
-				"vote_id":            res.Vote.ID,
-				"voter_label":        actorName,
-				"delegated_to_agent": res.DelegatedToAgent,
-				"link_locked":        res.LinkLocked,
-				"updated_existing":   res.UpdatedExisting,
-			},
-		)
-	}
+	s.recordPublicShareVoteAudit(r, code, res)
 
 	// 对外返回前脱敏：不暴露所有者私有设备别名。
 	publicVote := res.Vote.Clone()
@@ -662,6 +620,53 @@ func (s *Server) handlePublicShareVote(w http.ResponseWriter, r *http.Request) {
 		DelegatedToAgent: res.DelegatedToAgent,
 		Summary:          sanitizePublicSummary(res.Summary),
 	})
+}
+
+func (s *Server) recordPublicShareVoteAudit(r *http.Request, code string, res *core.SubmitShareVoteResult) {
+	if !res.DelegatedToAgent && (res.Vote == nil || res.Vote.Role != "signoff") {
+		return
+	}
+	action := "share.signoff"
+	summary := "public share signoff submitted"
+	if res.DelegatedToAgent {
+		action = "share.delegate_decision"
+		summary = "delegated decision finalized via share link"
+	}
+	actorName := "guest"
+	if res.Vote != nil && strings.TrimSpace(res.Vote.VoterLabel) != "" {
+		actorName = strings.TrimSpace(res.Vote.VoterLabel)
+	}
+	cm := s.extractRequestClientMeta(r)
+	if res.Vote != nil && res.Vote.DeviceFPHash != "" {
+		cm.DeviceFPHash = res.Vote.DeviceFPHash
+	}
+	ownerUID := ""
+	if link, ok := s.store.GetShareLinkByCode(code); ok && link != nil {
+		ownerUID = link.OwnerUserID
+	}
+	s.recordAuditWithActor(
+		RequestIdentity{
+			UserID:     ownerUID,
+			Username:   actorName,
+			AuthSource: "share_token",
+		},
+		cm,
+		core.AuditCategoryShare,
+		action,
+		core.AuditResultSuccess,
+		"item",
+		res.Vote.ItemID,
+		summary,
+		map[string]any{
+			"share_id":           res.Vote.ShareID,
+			"short_code":         code,
+			"vote_id":            res.Vote.ID,
+			"voter_label":        actorName,
+			"delegated_to_agent": res.DelegatedToAgent,
+			"link_locked":        res.LinkLocked,
+			"updated_existing":   res.UpdatedExisting,
+		},
+	)
 }
 
 func (s *Server) findGuestExistingVote(r *http.Request, link *core.ShareLink, itemID string) *core.ShareVote {
@@ -942,7 +947,6 @@ func servePublicSharePath(w http.ResponseWriter, r *http.Request, refVal, subPat
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	//nolint:gosec // G703: targetPath is canonicalized and symlink-verified by resolveSafeAssetPath
 	http.ServeFile(w, r, targetPath)
 }
 

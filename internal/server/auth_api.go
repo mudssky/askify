@@ -13,6 +13,8 @@ import (
 	"github.com/mudssky/askify/internal/core"
 )
 
+const authFieldRevoked = "revoked"
+
 type authUserResponse struct {
 	User core.UserSummary `json:"user"`
 }
@@ -278,7 +280,7 @@ func (s *Server) handleAuthSetup(w http.ResponseWriter, r *http.Request) {
 		writeAuthRepoError(w, err)
 		return
 	}
-	s.claimAllLegacyData(created.ID) //nolint:contextcheck // workspace.Registry 认领接口为本地 SQLite 操作，不透传请求 ctx
+	s.claimAllLegacyData(created.ID)
 
 	rawSess, _, err := s.authRepo.CreateSession(r.Context(), created.ID, r.UserAgent(), s.currentAuthConfig().EffectiveSessionTTL())
 	if err != nil {
@@ -732,7 +734,7 @@ func (s *Server) handleRevokeMySession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.session.revoke", "session", sessID, "revoked personal session", nil)
-	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": sessID})
+	writeJSON(w, http.StatusOK, map[string]any{authFieldRevoked: true, "id": sessID})
 }
 
 func (s *Server) handleListMyTokens(w http.ResponseWriter, r *http.Request) {
@@ -795,7 +797,7 @@ func (s *Server) handleRevokeMyToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.pat.revoke", "pat", tokID, "revoked personal access token", nil)
-	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": tokID})
+	writeJSON(w, http.StatusOK, map[string]any{authFieldRevoked: true, "id": tokID})
 }
 
 // --- 管理员成员、邀请与批量导入接口（/api/admin/*） ---
@@ -896,11 +898,11 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		"role":           string(updated.Role),
 		"disabled":       updated.Disabled,
 		"password_reset": req.NewPassword != nil && strings.TrimSpace(*req.NewPassword) != "",
-		"revoked":        revoked,
+		authFieldRevoked: revoked,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":    updated.Summary(0),
-		"revoked": revoked,
+		"user":           updated.Summary(0),
+		authFieldRevoked: revoked,
 	})
 }
 
@@ -1022,7 +1024,7 @@ func (s *Server) handleAdminRevokeInvite(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.invite.revoke", "invite", invID, "admin revoked invite link", nil)
-	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": invID})
+	writeJSON(w, http.StatusOK, map[string]any{authFieldRevoked: true, "id": invID})
 }
 
 func writeAuthRepoError(w http.ResponseWriter, err error) {

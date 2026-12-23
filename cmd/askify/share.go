@@ -193,18 +193,9 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	if err := fs.Parse(normalized); err != nil {
 		return err
 	}
-	targetID := ""
-	if fs.NArg() > 0 {
-		targetID = strings.TrimSpace(fs.Arg(0))
-	}
-	var compareIDs []string
-	for part := range strings.SplitSeq(compareFlag, ",") {
-		if clean := strings.TrimSpace(part); clean != "" {
-			compareIDs = append(compareIDs, clean)
-		}
-	}
-	if targetID == "" && len(compareIDs) < 2 {
-		return errors.New("share create requires <target-id> or --compare id1,id2")
+	targetID, compareIDs, err := parseShareCreateTargets(fs, compareFlag)
+	if err != nil {
+		return err
 	}
 	explicitFlags := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) {
@@ -231,8 +222,33 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	if err != nil {
 		return err
 	}
+	return submitAndPrintShareCreate(ioSet, newAPIClient(serverFlag, tokenFlag, configFlag), req, explicitFlags, jsonOut, qrOut)
+}
 
-	client := newAPIClient(serverFlag, tokenFlag, configFlag)
+func parseShareCreateTargets(fs *flag.FlagSet, compareFlag string) (string, []string, error) {
+	targetID := ""
+	if fs.NArg() > 0 {
+		targetID = strings.TrimSpace(fs.Arg(0))
+	}
+	var compareIDs []string
+	for part := range strings.SplitSeq(compareFlag, ",") {
+		if clean := strings.TrimSpace(part); clean != "" {
+			compareIDs = append(compareIDs, clean)
+		}
+	}
+	if targetID == "" && len(compareIDs) < 2 {
+		return "", nil, errors.New("share create requires <target-id> or --compare id1,id2")
+	}
+	return targetID, compareIDs, nil
+}
+
+func submitAndPrintShareCreate(
+	ioSet cliIO,
+	client *apiClient,
+	req core.CreateShareLinkRequest,
+	explicitFlags map[string]bool,
+	jsonOut, qrOut bool,
+) error {
 	ctx := context.Background()
 	defaults := core.DefaultShareDefaultsConfig()
 	if modeCfg, mErr := client.getMode(ctx); mErr == nil && modeCfg.ShareDefaults != nil {

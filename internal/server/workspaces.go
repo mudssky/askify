@@ -90,7 +90,7 @@ type deleteWorkspaceResponse struct {
 }
 
 func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
-	list := s.visibleWorkspacesForRequest(r) //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+	list := s.visibleWorkspacesForRequest(r)
 	writeJSON(w, http.StatusOK, workspaceListResponse{
 		Workspaces: list,
 		Count:      len(list),
@@ -178,7 +178,7 @@ func (s *Server) handlePutWorkspaceMounts(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	res, err := s.workspaces.SetMounts(cleaned) //nolint:contextcheck // workspace.Registry 本地扫描与落盘不透传请求 context
+	res, err := s.workspaces.SetMounts(cleaned)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -186,7 +186,7 @@ func (s *Server) handlePutWorkspaceMounts(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, updateWorkspaceMountsResponse{
 		Mounts:     s.workspaces.Mounts(),
 		Result:     res,
-		Workspaces: s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+		Workspaces: s.visibleWorkspaces(),
 	})
 }
 
@@ -204,7 +204,7 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var target *workspace.WorkspaceSummary
-	for _, ws := range s.workspaces.List() { //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+	for _, ws := range s.workspaces.List() {
 		if ws.ID == wsID {
 			cp := ws
 			target = &cp
@@ -239,7 +239,7 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, deleteWorkspaceResponse{
 		Deleted:    deleted,
 		ID:         wsID,
-		Workspaces: s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+		Workspaces: s.visibleWorkspaces(),
 	})
 }
 
@@ -401,7 +401,7 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 						"source_id":   resolvedID,
 						"external_id": externalID,
 						"result":      res,
-						"workspaces":  s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+						"workspaces":  s.visibleWorkspaces(),
 					})
 					return
 				}
@@ -435,7 +435,7 @@ func (s *Server) handleWorkspaceTriggerSync(w http.ResponseWriter, r *http.Reque
 		"full":          syncOpts.Full,
 		"since":         sinceStr,
 		"result":        res,
-		"workspaces":    s.visibleWorkspaces(), //nolint:contextcheck // workspace.Registry 为本地 SQLite 投影接口，不透传请求 context
+		"workspaces":    s.visibleWorkspaces(),
 		"edge_notified": edgeCount > 0,
 		"edge_count":    edgeCount,
 	})

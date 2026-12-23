@@ -497,7 +497,7 @@ func (s *Server) handleArtifactRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	if redirectToDir && !strings.HasSuffix(r.URL.Path, "/") {
 		// 仅使用服务端生成的规范路径补尾斜杠，避免外部 Host 跳转
-		http.Redirect(w, r, "/api/artifacts/"+a.ID+"/raw/", http.StatusFound) //nolint:gosec // G710: same-origin canonical artifact directory path
+		http.Redirect(w, r, "/api/artifacts/"+a.ID+"/raw/", http.StatusFound)
 		return
 	}
 

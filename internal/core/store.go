@@ -212,11 +212,17 @@ func (s *Store) Auth() AuthRepository {
 }
 
 func (s *Store) loadInitial(_ string) error {
+	if err := s.loadInitialCoreData(); err != nil {
+		return err
+	}
+	return s.loadInitialShareData()
+}
+
+func (s *Store) loadInitialCoreData() error {
 	loaded, err := s.repo.LoadAll()
 	if err != nil {
 		return err
 	}
-
 	for _, item := range loaded {
 		cp := item.Clone()
 		s.items[cp.ID] = cp
@@ -254,7 +260,10 @@ func (s *Store) loadInitial(_ string) error {
 		s.notices = append(s.notices, cp)
 		s.trackNoticeIDSequence(cp.ID)
 	}
+	return nil
+}
 
+func (s *Store) loadInitialShareData() error {
 	defaultSalt, err := randomHex(32)
 	if err != nil {
 		return fmt.Errorf("generate share instance salt: %w", err)
