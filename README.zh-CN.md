@@ -32,7 +32,7 @@
 | 产物 | 角色定位 | 适合场景 |
 | --- | --- | --- |
 | **Askify 桌面端**（`askify-desktop-windows-amd64.exe` / `askify-desktop-darwin-arm64.app.tar.gz`） | 系统托盘 + 置顶快回弹窗 + **内置本机服务端** | 日常盯屏的 Windows / macOS 电脑（纯单机双击即用，也可连远端中心服） |
-| **`askify` CLI & 中心服务端**（`askify_<ver>_<os>_<arch>.tar.gz` / `.zip`） | 终端命令（`ask` / `push` / `notify` / `wait` / `mcp`）+ 无头服务端（`serve`） | 每台跑 AI Agent 的本机 / WSL / 远程 Linux 开发机（支持 Linux/macOS/Windows 的 amd64 & arm64） |
+| **`askify` CLI & 中心服务端**（`npm i -g @mudssky/askify` 或 `askify_<ver>_<os>_<arch>.tar.gz` / `.zip`） | 终端命令（`ask` / `push` / `notify` / `wait` / `mcp`）+ 无头服务端（`serve`） | 每台跑 AI Agent 的本机 / WSL / 远程 Linux 开发机（按 OS/架构精准下发纯 Go 二进制，零 `postinstall` 脚本，支持 `npmmirror`） |
 | **Docker 镜像**（`ghcr.io/mudssky/askify`，`linux/amd64` + `linux/arm64`） | 自托管中心控制面 | 常驻 NAS / 局域网主机 / 云服务器，配合 [`compose.example.yml`](compose.example.yml) 一键启动 |
 
 ---
@@ -79,10 +79,15 @@
 
 ## 5 分钟快速开始
 
-### 方式一：下载 GitHub Releases 预编译单文件或源码构建（零 CGO）
+### 方式一：通过 npm 一行安装 CLI（推荐）、Releases 单文件或源码构建
 
 ```bash
-# 从 GitHub Releases 下载对应系统与架构的预编译单文件（支持 Linux / macOS / Windows 的 amd64 & arm64）
+# 通过 npm 安装（按系统/架构自动匹配预编译纯 Go 二进制，零 postinstall 脚本）
+npm i -g @mudssky/askify
+# 国内网络可直接使用 npmmirror 镜像加速：
+# npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
+
+# 或从 GitHub Releases 直接下载预编译单文件（支持 Linux / macOS / Windows 的 amd64 & arm64）
 # https://github.com/mudssky/askify/releases/latest
 curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
 sudo mv askify /usr/local/bin/

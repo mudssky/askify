@@ -331,13 +331,13 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
         },
         {
           id: 'cli',
-          label: '开发者 CLI（预编译单文件 / 源码）',
-          heading: '单文件纯 Go 二进制，零 CGO 跨平台开箱即用',
-          desc: 'GitHub Releases 提供 Linux / macOS / Windows（amd64 & arm64）预编译压缩包与 SHA256SUMS 校验；也可从源码 make build 一键编译。',
+          label: '开发者 CLI（npm / 预编译单文件）',
+          heading: '一条 npm 命令安装纯 Go 单二进制，零 CGO 跨平台即用',
+          desc: '通过 optionalDependencies 仅拉取当前系统架构的原生二进制（零 postinstall 脚本，原生兼容 npmmirror）；也可前往 GitHub Releases 下载离线压缩包。',
           cta: '前往 Releases 下载 CLI ↗',
-          code: `# 下载对应系统架构压缩包并解压到 PATH（以 Linux amd64 v0.7.0 为例）
-curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
-sudo mv askify /usr/local/bin/
+          code: `# 通过 npm 一键安装（支持 Linux / macOS / Windows 的 amd64 & arm64）
+npm i -g @mudssky/askify
+# 国内镜像加速：npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
 
 # 安装内置 Agent Skill 并启动本机工作台
 askify skill install && askify serve`,
@@ -589,13 +589,12 @@ cp compose.example.yml compose.yml && docker compose up -d`,
         },
         {
           id: 'cli',
-          label: 'Developer CLI (Prebuilt Binary / Source)',
-          heading: 'Zero-CGO single Go binary from GitHub Releases or source',
-          desc: 'Prebuilt cross-platform archives for Linux, macOS, and Windows (amd64 & arm64) with SHA256SUMS verification, or compile locally via make build.',
+          label: 'Developer CLI (npm / Prebuilt Binary)',
+          heading: 'One-line npm install for a zero-CGO single Go binary',
+          desc: 'Downloads only the native binary for your OS/arch via optionalDependencies (zero postinstall scripts), or grab standalone archives with SHA256SUMS from GitHub Releases.',
           cta: 'Download CLI Releases ↗',
-          code: `# Download the prebuilt archive for your OS/arch (e.g. Linux amd64 v0.7.0)
-curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
-sudo mv askify /usr/local/bin/
+          code: `# Install globally via npm (Linux / macOS / Windows · amd64 & arm64)
+npm i -g @mudssky/askify
 
 # Install embedded Agent skills and start the local workbench
 askify skill install && askify serve`,
