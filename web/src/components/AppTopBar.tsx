@@ -314,7 +314,7 @@ export function AppTopBar({
       <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden px-1">
         <div
           data-no-drag="true"
-          className="flex h-[26px] min-w-0 max-w-[540px] items-center gap-1 rounded-md border px-2 text-[0.79rem]"
+          className="flex h-[26px] min-w-0 max-w-[540px] items-center gap-1 rounded-md border px-2 text-[0.8572rem] leading-none"
           style={{
             borderColor: 'var(--askify-border)',
             background: 'var(--askify-surface)',
@@ -330,14 +330,14 @@ export function AppTopBar({
               return (
                 <span
                   key={`${seg.label}-${seg.mono ? 'm' : 't'}`}
-                  className="flex min-w-0 items-center gap-1"
+                  className="inline-flex min-w-0 items-center gap-1 leading-none"
                 >
                   {idx > 0 && <ChevronRight className="h-3 w-3 shrink-0 opacity-45" />}
                   {seg.onClick && !isLast ? (
                     <button
                       type="button"
                       onClick={seg.onClick}
-                      className={`truncate rounded px-1 py-0.5 transition-colors hover:underline ${
+                      className={`inline-flex h-5 items-center truncate rounded px-1 leading-none transition-colors hover:underline ${
                         seg.mono ? 'font-mono-tabular' : ''
                       }`}
                       style={{ color: 'var(--askify-muted)' }}
@@ -346,7 +346,9 @@ export function AppTopBar({
                     </button>
                   ) : (
                     <span
-                      className={`truncate ${seg.mono ? 'font-mono-tabular' : ''}`}
+                      className={`inline-flex h-5 items-center truncate leading-none ${
+                        seg.mono ? 'font-mono-tabular' : ''
+                      }`}
                       style={{
                         color: isLast ? 'var(--askify-text)' : 'var(--askify-muted)',
                         fontWeight: isLast ? 600 : 400,
@@ -376,7 +378,7 @@ export function AppTopBar({
                 : t('topBar.copyLinkTitle', { url: publicWebUrl })
             }
             aria-label={t('topBar.copyLinkAria')}
-            className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[0.74rem] transition-colors hover:opacity-90"
+            className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[0.8572rem] leading-none transition-colors hover:opacity-90"
             style={{
               background: copiedRecently ? 'var(--askify-positive-bg)' : 'transparent',
               color: copiedRecently ? 'var(--askify-positive)' : 'var(--askify-muted)',
@@ -407,12 +409,12 @@ export function AppTopBar({
           onClick={onOpenCommandPalette}
           title={t('topBar.commandPaletteTitle')}
           aria-label={t('topBar.commandPaletteAria')}
-          className="hidden h-[26px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-[0.76rem] transition-colors hover:opacity-90 md:inline-flex"
+          className="hidden h-[26px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-[0.8572rem] leading-none transition-colors hover:opacity-90 md:inline-flex"
           style={iconBtnStyle}
         >
           <Search className="h-3 w-3" />
           <span className="hidden lg:inline">{t('topBar.jump')}</span>
-          <kbd className="font-mono-tabular text-[0.7rem] opacity-75">Ctrl+K</kbd>
+          <kbd className="font-mono-tabular text-[0.7858rem] opacity-75">Ctrl+K</kbd>
         </button>
       </div>
 

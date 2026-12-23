@@ -21,7 +21,7 @@ import type {
 export const APPEARANCE_STORAGE_KEY = storageKey('appearance')
 
 export const DEFAULT_UI_FONT_STACK =
-  '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
+  '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif'
 
 export const DEFAULT_MONO_FONT_STACK =
   '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'

@@ -4,7 +4,8 @@
  */
 :root {
   --askify-font-sans:
-    "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    "IBM Plex Sans", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui,
+    -apple-system, sans-serif;
   --askify-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --askify-font-scale: 1;
   --askify-md-font-size: 14px;

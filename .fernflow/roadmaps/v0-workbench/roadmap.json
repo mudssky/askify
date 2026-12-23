@@ -64,8 +64,7 @@
         "12-22-universal-readonly-share-and-analytics",
         "12-22-onboarding-mcp-profiles-and-local-files",
         "12-22-product-wide-motion-polish",
-        "12-22-pre-launch-code-simplify-and-hygiene",
-        "12-21-macos-verification-and-oss-launch"
+        "12-22-pre-launch-code-simplify-and-hygiene"
       ]
     },
     {
@@ -98,16 +97,19 @@
     },
     {
       "id": "v0-7-multi-user-and-team-auth",
-      "title": "v0.7 多用户团队模式（内置账号、钉钉 OAuth 与按人硬隔离）",
+      "title": "v0.7 多用户团队模式、桌面开机自启、遥测审计与开源首发收官",
       "target_version": "v0.7.0",
-      "acceptance": "保持单人单机默认零回归，通过 auth_mode=multi-user 支持内置账号、钉钉 OAuth 2.0、个人 PAT、全量数据/SSE/桌面设备按人硬隔离与成员管理，可直接上线公司共享实例",
+      "acceptance": "完成多用户与 PG 双引擎、桌面端开机自启动、Agent CLI/MCP 遥测与敏感操作审计日志，并通过 macOS 真机验收后正式发布 GitHub 开源首版",
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
         "12-21-multi-user-team-mode",
         "12-22-goose-pgx-sqlc-dual-db",
         "12-23-selfhost-setup-wizard-and-desktop-auth",
-        "12-23-multi-user-avatar-profile-and-settings-scope"
+        "12-23-multi-user-avatar-profile-and-settings-scope",
+        "12-23-desktop-launch-at-login",
+        "12-22-agent-cli-telemetry-and-audit-log",
+        "12-21-macos-verification-and-oss-launch"
       ]
     },
     {
@@ -132,8 +134,7 @@
       "checkpoint": "review",
       "external_ref": null,
       "tasks": [
-        "12-21-multi-agent-inbox-orchestration",
-        "12-22-agent-cli-telemetry-and-audit-log"
+        "12-21-multi-agent-inbox-orchestration"
       ]
     }
   ]

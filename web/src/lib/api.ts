@@ -1076,6 +1076,13 @@ export async function applyDesktopUpdate(): Promise<DesktopStatus> {
   })
 }
 
+export async function setDesktopAutoStart(enabled: boolean): Promise<DesktopStatus> {
+  return requestJSON<DesktopStatus>('/_desktop/api/autostart', {
+    method: 'POST',
+    body: JSON.stringify({ enabled }),
+  })
+}
+
 export async function fetchWindowsNotifyStatus(): Promise<WindowsNotifyBridgeStatus | null> {
   try {
     const resp = await fetch('/_desktop/api/windows-notify', {

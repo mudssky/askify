@@ -1,0 +1,45 @@
+{
+  "id": "desktop-launch-at-login",
+  "name": "desktop-launch-at-login",
+  "title": "桌面端开机自启动（Windows 注册表 + macOS LaunchAgent）",
+  "description": "支持 Windows HKCU Run 与 macOS LaunchAgent 原生零依赖开机自启动（默认 --minimized 驻留托盘），自动检测系统真实状态与路径漂移，并在设置页与托盘菜单提供双开关。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-23",
+  "completedAt": "2026-12-23",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/desktop/autostart.go",
+    "internal/desktop/autostart_windows.go",
+    "internal/desktop/autostart_darwin.go",
+    "internal/desktop/autostart_other.go",
+    "internal/desktop/autostart_test.go",
+    "internal/desktop/runtime.go",
+    "internal/desktop/gateway.go",
+    "internal/desktop/i18n.go",
+    "desktop/tray.go",
+    "web/src/components/SettingsView.tsx",
+    "web/src/lib/types.ts",
+    "web/src/lib/api.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "depends_on": [],
+      "roadmap": "v0-workbench",
+      "milestone": "v0-7-multi-user-and-team-auth"
+    }
+  }
+}

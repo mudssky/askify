@@ -1078,6 +1078,15 @@ export interface DesktopStatus {
   frameless_main?: boolean
   main_window_maximised?: boolean
   update?: DesktopUpdateState
+  auto_start?: DesktopAutoStartStatus
+}
+
+export interface DesktopAutoStartStatus {
+  supported: boolean
+  enabled: boolean
+  command?: string
+  path_stale?: boolean
+  error?: string
 }
 
 export interface DesktopPopupEvent {

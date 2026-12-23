@@ -31,6 +31,7 @@ import {
   fetchDesktopStatus,
   refreshDesktopHeartbeat,
   releaseDesktopMemory,
+  setDesktopAutoStart,
   setDesktopDND,
   triggerDesktopTestPopup,
   updateDesktopPopupRouting,
@@ -438,6 +439,27 @@ export function SettingsView({
     } catch (err: unknown) {
       emitToast(
         err instanceof Error ? err.message : t('settingsView.toast.desktopPrefsSaveFailed'),
+        'negative',
+      )
+    } finally {
+      setDesktopSaving(false)
+    }
+  }
+
+  const handleToggleDesktopAutoStart = async (enabled: boolean) => {
+    setDesktopSaving(true)
+    try {
+      const next = await setDesktopAutoStart(enabled)
+      setDesktopStatus(next)
+      emitToast(
+        enabled
+          ? t('settingsView.desktop.toastAutoStartEnabled')
+          : t('settingsView.desktop.toastAutoStartDisabled'),
+        'positive',
+      )
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('settingsView.desktop.toastAutoStartFailed'),
         'negative',
       )
     } finally {
@@ -1681,6 +1703,18 @@ export function SettingsView({
                         />
                         <span>{t('settingsView.desktop.closeToTrayLabel')}</span>
                       </label>
+
+                      {desktopStatus.auto_start?.supported && (
+                        <label className="flex cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={desktopSaving}
+                            checked={desktopStatus.auto_start.enabled}
+                            onChange={(e) => void handleToggleDesktopAutoStart(e.target.checked)}
+                          />
+                          <span>{t('settingsView.desktop.autoStartLabel')}</span>
+                        </label>
+                      )}
                     </div>
                   </div>
 

@@ -94,6 +94,7 @@ type Snapshot struct {
 	DesktopVersion       string                            `json:"desktop_version"`
 	DesktopSHA256        string                            `json:"desktop_sha256,omitempty"`
 	Update               UpdateState                       `json:"update"`
+	AutoStart            AutoStartStatus                   `json:"auto_start"`
 }
 
 // PrefsPatch 描述一次桌面端偏好热更新请求（字段均可选）。
@@ -286,6 +287,8 @@ type Controller struct {
 	heartbeatStop        chan struct{}
 	winNotifyProvider    WindowsNotifyProvider
 	winNotify            *winNotifyBridge
+	autoStartBackend     autoStartBackend
+	autoStartState       AutoStartStatus
 }
 
 // NewController 创建一个新的桌面运行时控制器实例。
@@ -329,6 +332,8 @@ func NewController(opts Options) *Controller {
 		state:                 StateConnecting,
 	}
 	c.initSelfBinaryInfo()
+	c.autoStartBackend = defaultAutoStartBackend()
+	c.RefreshAutoStart()
 	return c
 }
 
@@ -420,6 +425,7 @@ func (c *Controller) Start(ctx context.Context) error {
 
 	c.startAutoUpdateLoop()
 	c.startHeartbeatLoop()
+	c.syncAutoStartPathIfEnabled()
 	winBridge.Start(ctx)
 	return nil
 }
@@ -1051,6 +1057,7 @@ func (c *Controller) Snapshot() Snapshot {
 		DesktopVersion:       c.version,
 		DesktopSHA256:        c.selfSHA256,
 		Update:               c.updateState,
+		AutoStart:            c.autoStartState,
 	}
 	c.mu.RUnlock()
 

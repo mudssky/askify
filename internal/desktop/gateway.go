@@ -115,6 +115,7 @@ func newGatewayServer(ctrl *Controller) (*gatewayServer, error) {
 	mux.HandleFunc("POST /_desktop/api/heartbeat", gw.handleTriggerHeartbeat)
 	mux.HandleFunc("POST /_desktop/api/update/check", gw.handleUpdateCheck)
 	mux.HandleFunc("POST /_desktop/api/update/apply", gw.handleUpdateApply)
+	mux.HandleFunc("POST /_desktop/api/autostart", gw.handleSetAutoStart)
 	mux.HandleFunc("POST /_desktop/api/restart", gw.handleRestart)
 	mux.HandleFunc("GET /_desktop/api/windows-notify", gw.handleWindowsNotifyStatus)
 	mux.HandleFunc("PUT /_desktop/api/windows-notify/config", gw.handleWindowsNotifyConfig)
@@ -567,6 +568,28 @@ func (g *gatewayServer) handleUpdateApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeDesktopJSON(w, http.StatusAccepted, g.ctrl.Snapshot())
+}
+
+func (g *gatewayServer) handleSetAutoStart(w http.ResponseWriter, r *http.Request) {
+	if !g.verifyDesktopMutation(w, r) {
+		return
+	}
+	var payload struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4*1024)).Decode(&payload); err != nil {
+		writeDesktopJSON(w, http.StatusBadRequest, map[string]string{"error": "请求体 JSON 无效"})
+		return
+	}
+	if _, err := g.ctrl.SetAutoStart(payload.Enabled); err != nil {
+		status := http.StatusInternalServerError
+		if !g.ctrl.AutoStartStatus().Supported {
+			status = http.StatusNotImplemented
+		}
+		writeDesktopJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	writeDesktopJSON(w, http.StatusOK, g.ctrl.Snapshot())
 }
 
 func (g *gatewayServer) handleRestart(w http.ResponseWriter, r *http.Request) {

@@ -34,7 +34,7 @@
         "12-22-oss-engineering-readiness"
       ],
       "roadmap": "v0-workbench",
-      "milestone": "v0-4-ecosystem-and-launch"
+      "milestone": "v0-7-multi-user-and-team-auth"
     }
   }
 }

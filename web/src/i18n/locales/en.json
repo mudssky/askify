@@ -296,7 +296,7 @@
     },
     "sec-desktop-popup": {
       "label": "Desktop Popups",
-      "keywords": "popup overlay alwaysontop tray notify notification position grid test close dnd quiet lockscreen multi-device device claim follow_active single_device mute"
+      "keywords": "popup overlay alwaysontop tray notify notification position grid test close autostart startup launch login dnd quiet lockscreen multi-device device claim follow_active single_device mute"
     },
     "sec-desktop-win-notify": {
       "label": "Windows Notifications",
@@ -1505,6 +1505,10 @@
       "toastTestToastSent": "Tray toast preview triggered",
       "notifyEnabledLabel": "Also send native OS notification banners",
       "closeToTrayLabel": "Minimize to system tray when closing main window",
+      "autoStartLabel": "Launch at system login (minimized to tray)",
+      "toastAutoStartEnabled": "Launch at login enabled",
+      "toastAutoStartDisabled": "Launch at login disabled",
+      "toastAutoStartFailed": "Failed to update launch at login",
       "askPopupPosTitle": "Ask / Review Popup Position",
       "askPopupPosCurrent": "Current: {{pos}} (default Center)",
       "poppingUp": "Showing…",

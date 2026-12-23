@@ -296,7 +296,7 @@
     },
     "sec-desktop-popup": {
       "label": "桌面弹窗",
-      "keywords": "弹窗 浮窗 置顶 托盘 通知 位置 九宫格 测试弹窗 关闭到托盘 勿扰 静默 锁屏 多设备 设备 接管 自动跟随"
+      "keywords": "弹窗 浮窗 置顶 托盘 通知 位置 九宫格 测试弹窗 关闭到托盘 开机自启动 自启动 启动 勿扰 静默 锁屏 多设备 设备 接管 自动跟随 autostart"
     },
     "sec-desktop-win-notify": {
       "label": "Windows 通知接管",
@@ -1505,6 +1505,10 @@
       "toastTestToastSent": "已发送托盘轻通知试演",
       "notifyEnabledLabel": "同时发送系统原生通知横幅",
       "closeToTrayLabel": "关闭主窗时最小化到系统托盘",
+      "autoStartLabel": "开机自动启动（静默驻留托盘）",
+      "toastAutoStartEnabled": "已开启开机自动启动",
+      "toastAutoStartDisabled": "已关闭开机自动启动",
+      "toastAutoStartFailed": "切换开机自启动失败",
       "askPopupPosTitle": "提问 / 待审弹窗位置",
       "askPopupPosCurrent": "当前：{{pos}}（默认正中）",
       "poppingUp": "弹出中…",

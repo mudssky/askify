@@ -27,20 +27,22 @@ type trayController struct {
 	restartApp  func()
 	quitApp     func()
 
-	mu             sync.Mutex
-	statusItem     *application.MenuItem
-	openItem       *application.MenuItem
-	openPopupItem  *application.MenuItem
-	claimPopupItem *application.MenuItem
-	dndStatusItem  *application.MenuItem
-	dndOffItem     *application.MenuItem
-	updateItem     *application.MenuItem
-	remoteItem     *application.MenuItem
-	localItem      *application.MenuItem
-	cacheStatIt    *application.MenuItem
-	profiles       []desktop.ProfileSummary
-	profilesSig    string
-	profileItems   map[string]*application.MenuItem
+	mu                 sync.Mutex
+	statusItem         *application.MenuItem
+	openItem           *application.MenuItem
+	openPopupItem      *application.MenuItem
+	claimPopupItem     *application.MenuItem
+	dndStatusItem      *application.MenuItem
+	dndOffItem         *application.MenuItem
+	autoStartItem      *application.MenuItem
+	autoStartSupported bool
+	updateItem         *application.MenuItem
+	remoteItem         *application.MenuItem
+	localItem          *application.MenuItem
+	cacheStatIt        *application.MenuItem
+	profiles           []desktop.ProfileSummary
+	profilesSig        string
+	profileItems       map[string]*application.MenuItem
 }
 
 func newTrayController(
@@ -69,17 +71,19 @@ func newTrayController(
 		resolvedLocale = desktop.NormalizeLocale(resolvedLocale)
 	}
 
+	initSnap := ctrl.Snapshot()
 	tc := &trayController{
-		app:         app,
-		ctrl:        ctrl,
-		tray:        tray,
-		locale:      resolvedLocale,
-		openMain:    openMain,
-		reloadMain:  reloadMain,
-		openSetup:   openSetup,
-		rebuildMain: rebuildMain,
-		restartApp:  restartApp,
-		quitApp:     quitApp,
+		app:                app,
+		ctrl:               ctrl,
+		tray:               tray,
+		locale:             resolvedLocale,
+		openMain:           openMain,
+		reloadMain:         reloadMain,
+		openSetup:          openSetup,
+		rebuildMain:        rebuildMain,
+		restartApp:         restartApp,
+		quitApp:            quitApp,
+		autoStartSupported: initSnap.AutoStart.Supported,
 	}
 
 	tc.buildMenuLocked()
@@ -90,7 +94,7 @@ func newTrayController(
 		})
 	}
 
-	tc.Update(ctrl.Snapshot())
+	tc.Update(initSnap)
 	return tc
 }
 
@@ -157,6 +161,19 @@ func (tc *trayController) buildMenuLocked() {
 			_ = tc.ctrl.SetDND(false, 0)
 		}()
 	})
+
+	tc.autoStartItem = nil
+	if tc.autoStartSupported {
+		tc.autoStartItem = tc.menu.AddCheckbox(tc.menuLabelLocked("tray.autostart"), false).OnClick(func(_ *application.Context) {
+			go func() {
+				cur := tc.ctrl.Snapshot().AutoStart.Enabled
+				if _, err := tc.ctrl.SetAutoStart(!cur); err != nil {
+					tc.ctrl.SendLocalNotification("askify-autostart-err", tc.t("notify.autostart_failed.title"), err.Error())
+				}
+				tc.Update(tc.ctrl.Snapshot())
+			}()
+		})
+	}
 
 	tc.updateItem = tc.menu.Add(tc.menuLabelLocked("tray.update.check")).OnClick(func(_ *application.Context) {
 		go tc.handleUpdateClick()
@@ -413,6 +430,10 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 			tc.profilesSig = nextSig
 			rebuildMenu = true
 		}
+		if snap.AutoStart.Supported != tc.autoStartSupported {
+			tc.autoStartSupported = snap.AutoStart.Supported
+			rebuildMenu = true
+		}
 		if rebuildMenu {
 			tc.buildMenuLocked()
 			tc.tray.SetMenu(tc.menu)
@@ -512,6 +533,9 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		cacheUsed := formatCompactBytes(snap.Cache.TotalBytes)
 		cacheMax := formatCompactBytes(snap.Cache.MaxBytes)
 		tc.cacheStatIt.SetLabel(tc.menuLabelLocked("tray.tools.cache_stats", cacheUsed, cacheMax, snap.Cache.EntryCount))
+		if tc.autoStartItem != nil {
+			tc.autoStartItem.SetChecked(snap.AutoStart.Enabled)
+		}
 		if tc.updateItem != nil {
 			switch snap.Update.Status {
 			case desktop.UpdateStatusAvailable:
