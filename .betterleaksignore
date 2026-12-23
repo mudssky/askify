@@ -1,16 +1,16 @@
 # Synthetic unit-test fixtures that specifically verify credential stripping / token redaction.
-# Never add real secrets or broad path allowlists; ignore only exact test fixture fingerprints.
+# Betterleaks 2.x uses 64-hex SHA-256 value fingerprints (one per line), generated via:
+#   printf '%s' '<value>' | betterleaks fingerprint
+# Never add real secrets or broad path allowlists; ignore only exact synthetic test fixtures.
 
-# Working tree (betterleaks dir) fingerprints:
-# - SanitizeRepoKey credential stripping test URLs
-internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:23
-internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:47
-# - Synthetic fake GitLab PAT strings for redaction unit tests
-internal/adapters/tasksource/gitlab_test.go:gitlab-pat:18
-cmd/askify/task_source_test.go:gitlab-pat:21
+# Synthetic GitLab PAT in cmd/abench/task_source_test.go & cmd/askify/task_source_test.go
+aef412325941e8a8a6b301ae944c83fdeb1e944c718e446e375eb100a541cf4d
 
-# Git history (betterleaks git) fingerprints for the same 4 synthetic unit-test fixtures:
-122637aafdac6c8fe0d658a132d62f44ff79c50b:cmd/abench/task_source_test.go:gitlab-pat:19
-59cfe7fd284dc679f70b29bfbf3327a7ebff10fd:internal/adapters/tasksource/gitlab_test.go:gitlab-pat:18
-0c421aba355d170ca5156fab3503ba9021ef4711:internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:22
-0c421aba355d170ca5156fab3503ba9021ef4711:internal/adapters/workspace/live_tracking_test.go:generic-credential-uri:46
+# Synthetic GitLab PAT in internal/adapters/tasksource/gitlab_test.go
+a64ffcf1a43be6bc468695a888bbb89ad54e75fb1f52a6cf1785d35b7a5a5752
+
+# Synthetic credential-stripping test URL password in internal/adapters/workspace/live_tracking_test.go
+15d232e24b53aa5a803501164350a642d765ac87db643db8a587da0fc8949055
+
+# Synthetic credential-stripping test URL literal ("secret") in internal/adapters/workspace/live_tracking_test.go
+2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b

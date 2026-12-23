@@ -8,7 +8,7 @@ Thank you for your interest in contributing to **askify**!
 - **Node.js** `24+` and **pnpm** `10+` (for `web/`)
 - Optional quality tools:
   - [`golangci-lint`](https://golangci-lint.run/) v2 (Go formatting & lint)
-  - [`betterleaks`](https://github.com/betterleaks/betterleaks) (secret scanning in pre-commit hooks)
+  - [`betterleaks`](https://github.com/betterleaks/betterleaks) v2 (`2.0.3+`, secret scanning in pre-commit hooks)
 
 ## Repository Layout
 
