@@ -10,7 +10,7 @@ import {
   Wand2,
   XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   fetchDesktopOnboardingStatus,
@@ -42,6 +42,8 @@ export interface OnboardingSectionProps {
   autoSnapshotLocalFiles: boolean
   mcpToolGroups: MCPToolGroupsConfig
   savingMode?: boolean
+  canEditInstanceSettings?: boolean
+  instanceScopeBadge?: ReactNode
   onToggleAutoSnapshot: (next: boolean) => Promise<void>
   onUpdateMCPToolGroups: (next: MCPToolGroupsConfig) => Promise<void>
 }
@@ -67,6 +69,8 @@ export function OnboardingSection({
   autoSnapshotLocalFiles,
   mcpToolGroups,
   savingMode = false,
+  canEditInstanceSettings = true,
+  instanceScopeBadge,
   onToggleAutoSnapshot,
   onUpdateMCPToolGroups,
 }: OnboardingSectionProps) {
@@ -649,16 +653,21 @@ export function OnboardingSection({
           }}
         >
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold">
                 <FolderArchive className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
                 <span>{t('settingsView.onboarding.localFilesTitle')}</span>
+                {instanceScopeBadge}
               </span>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <label
+                className={`inline-flex items-center gap-1.5 ${
+                  canEditInstanceSettings ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                }`}
+              >
                 <input
                   type="checkbox"
                   checked={autoSnapshotLocalFiles}
-                  disabled={savingMode}
+                  disabled={savingMode || !canEditInstanceSettings}
                   onChange={(e) => void onToggleAutoSnapshot(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[var(--askify-accent)]"
                 />
@@ -667,6 +676,11 @@ export function OnboardingSection({
                 </span>
               </label>
             </div>
+            {!canEditInstanceSettings && (
+              <p className="text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
+                {t('settingsView.scope.adminReadOnlyHint')}
+              </p>
+            )}
             <p className="text-[0.74rem] leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
               {t('settingsView.onboarding.localFilesDesc')}
             </p>
@@ -695,9 +709,10 @@ export function OnboardingSection({
         }}
       >
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 font-semibold">
+          <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold">
             <PlugZap className="h-3.5 w-3.5" style={{ color: 'var(--askify-accent)' }} />
             <span>{t('settingsView.onboarding.mcpGroupsTitle')}</span>
+            {instanceScopeBadge}
           </span>
         </div>
         <p
@@ -706,6 +721,11 @@ export function OnboardingSection({
         >
           {t('settingsView.onboarding.mcpGroupsDesc')}
         </p>
+        {!canEditInstanceSettings && (
+          <p className="mb-2 text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
+            {t('settingsView.scope.adminReadOnlyHint')}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           {(
             [
@@ -714,11 +734,16 @@ export function OnboardingSection({
               ['tasks', 'settingsView.onboarding.mcpGroupTasks'],
             ] as const
           ).map(([key, labelKey]) => (
-            <label key={key} className="inline-flex cursor-pointer items-center gap-1.5">
+            <label
+              key={key}
+              className={`inline-flex items-center gap-1.5 ${
+                canEditInstanceSettings ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={mcpToolGroups[key]}
-                disabled={savingMode}
+                disabled={savingMode || !canEditInstanceSettings}
                 onChange={(e) =>
                   void onUpdateMCPToolGroups({
                     ...mcpToolGroups,

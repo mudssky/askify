@@ -150,10 +150,18 @@ func (r *desktopDeviceRegistry) deviceNameByIDForUser(userID, id string) string 
 
 // activeOnlineCount 返回当前在线、未锁屏且未开启勿扰的活跃桌面端数量（供通知智能单点路由判定）。
 func (r *desktopDeviceRegistry) activeOnlineCount(now time.Time) int {
+	return r.activeOnlineCountForUser("", now)
+}
+
+func (r *desktopDeviceRegistry) activeOnlineCountForUser(userID string, now time.Time) int {
+	targetUser := strings.TrimSpace(userID)
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	count := 0
 	for _, rec := range r.devices {
+		if targetUser != "" && rec.userID != targetUser {
+			continue
+		}
 		if now.Sub(rec.lastSeenAt) <= r.ttl && !rec.dndActive && !rec.locked {
 			count++
 		}
@@ -244,7 +252,7 @@ func (r *desktopDeviceRegistry) snapshotForUser(userID string, cfg core.DesktopP
 }
 
 func (s *Server) desktopRoutingSnapshotForUser(userID string) core.DesktopPopupRoutingSnapshot {
-	cfg := s.store.GetDesktopPopupRouting()
+	cfg := s.store.GetDesktopPopupRoutingForUser(userID)
 	return s.desktopDevices.snapshotForUser(userID, cfg, time.Now().UTC())
 }
 
@@ -275,7 +283,7 @@ func (s *Server) handleDesktopDeviceHeartbeat(w http.ResponseWriter, r *http.Req
 
 	ownerID := s.ownerScopeFromRequest(r)
 	now := time.Now().UTC()
-	cfg := s.store.GetDesktopPopupRouting()
+	cfg := s.store.GetDesktopPopupRoutingForUser(ownerID)
 	prevSnap := s.desktopDevices.snapshotForUser(ownerID, cfg, now)
 	changed := s.desktopDevices.heartbeatForUser(ownerID, req, now)
 	nextSnap := s.desktopDevices.snapshotForUser(ownerID, cfg, now)
@@ -308,7 +316,7 @@ func (s *Server) handleUpdateDesktopPopupRouting(w http.ResponseWriter, r *http.
 		activeName = s.desktopDevices.deviceNameByIDForUser(ownerID, activeID)
 	}
 
-	updatedCfg, err := s.store.SetDesktopPopupRouting(core.DesktopPopupRoutingConfig{
+	updatedCfg, err := s.store.SetDesktopPopupRoutingForUser(ownerID, core.DesktopPopupRoutingConfig{
 		Mode:             req.Mode,
 		ActiveDeviceID:   activeID,
 		ActiveDeviceName: activeName,

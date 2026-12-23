@@ -12,7 +12,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   createAdminInvite,
@@ -32,10 +32,12 @@ import type {
   UserRole,
   UserSummary,
 } from '../../lib/types'
+import { UserAvatar } from '../UserAvatar'
 
 interface TeamAdminSectionProps {
   currentUser: UserSummary
   authStatus: AuthStatusResponse
+  scopeBadge?: ReactNode
   hidden?: boolean
 }
 
@@ -77,6 +79,7 @@ function parseImportText(raw: string): ImportUserRecord[] {
 export function TeamAdminSection({
   currentUser,
   authStatus,
+  scopeBadge,
   hidden = false,
 }: TeamAdminSectionProps) {
   const { t } = useTranslation()
@@ -268,9 +271,10 @@ export function TeamAdminSection({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Users className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
             <h2 className="text-sm font-semibold">{t('teamAdmin.title')}</h2>
+            {scopeBadge}
             <span
               className="rounded-full px-2 py-0.5 font-mono-tabular text-[0.72rem]"
               style={{
@@ -413,55 +417,58 @@ export function TeamAdminSection({
               key={u.id}
               className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold">{u.display_name || u.username}</span>
-                  <code
-                    className="font-mono-tabular text-[0.72rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    @{u.username}
-                  </code>
-                  <span
-                    className="rounded-full px-1.5 py-0.5 text-[0.7rem] font-medium"
-                    style={{
-                      background:
-                        u.role === 'admin' ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
-                      color: u.role === 'admin' ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                    }}
-                  >
-                    {u.role === 'admin' ? t('auth.roleAdmin') : t('auth.roleMember')}
-                  </span>
-                  {u.dingtalk_bound && (
+              <div className="flex min-w-0 items-center gap-2.5">
+                <UserAvatar user={u} size={30} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold">{u.display_name || u.username}</span>
+                    <code
+                      className="font-mono-tabular text-[0.72rem]"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
+                      @{u.username}
+                    </code>
                     <span
-                      className="rounded px-1.5 py-0.5 text-[0.68rem]"
+                      className="rounded-full px-1.5 py-0.5 text-[0.7rem] font-medium"
                       style={{
-                        background: 'var(--askify-positive-bg)',
-                        color: 'var(--askify-positive)',
+                        background:
+                          u.role === 'admin' ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
+                        color: u.role === 'admin' ? 'var(--askify-accent)' : 'var(--askify-muted)',
                       }}
                     >
-                      DingTalk
+                      {u.role === 'admin' ? t('auth.roleAdmin') : t('auth.roleMember')}
                     </span>
-                  )}
-                  {u.disabled && (
-                    <span
-                      className="rounded px-1.5 py-0.5 text-[0.68rem]"
-                      style={{
-                        background: 'var(--askify-negative-bg)',
-                        color: 'var(--askify-negative)',
-                      }}
-                    >
-                      {t('teamAdmin.disabledBadge')}
-                    </span>
-                  )}
-                </div>
-                <div className="mt-0.5 text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
-                  {t('teamAdmin.userMeta', {
-                    tokens: u.active_token_count,
-                    lastLogin: u.last_login_at
-                      ? new Date(u.last_login_at).toLocaleString()
-                      : t('teamAdmin.neverLoggedIn'),
-                  })}
+                    {u.dingtalk_bound && (
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[0.68rem]"
+                        style={{
+                          background: 'var(--askify-positive-bg)',
+                          color: 'var(--askify-positive)',
+                        }}
+                      >
+                        DingTalk
+                      </span>
+                    )}
+                    {u.disabled && (
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[0.68rem]"
+                        style={{
+                          background: 'var(--askify-negative-bg)',
+                          color: 'var(--askify-negative)',
+                        }}
+                      >
+                        {t('teamAdmin.disabledBadge')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
+                    {t('teamAdmin.userMeta', {
+                      tokens: u.active_token_count,
+                      lastLogin: u.last_login_at
+                        ? new Date(u.last_login_at).toLocaleString()
+                        : t('teamAdmin.neverLoggedIn'),
+                    })}
+                  </div>
                 </div>
               </div>
 

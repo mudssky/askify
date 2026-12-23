@@ -258,6 +258,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		hasUsers, _ := s.authRepo.HasAnyUsers(r.Context())
 		needsSetup = !hasUsers
 		if id, ok := s.resolveMultiUserIdentity(r); ok {
+			mode = s.store.GetModeForUser(id.UserID)
 			pending = len(s.store.ListItems(core.ListFilter{
 				OwnerUserID: id.UserID,
 				Status:      string(core.StatusPending),
@@ -554,7 +555,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetMode(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.GetMode())
+	writeJSON(w, http.StatusOK, s.store.GetModeForUser(s.ownerScopeFromRequest(r)))
 }
 
 func (s *Server) handleSetMode(w http.ResponseWriter, r *http.Request) {
@@ -563,7 +564,12 @@ func (s *Server) handleSetMode(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	updated, err := s.store.SetMode(next)
+	ownerID := s.ownerScopeFromRequest(r)
+	isAdmin := !s.isMultiUser()
+	if id, ok := identityFromRequest(r); ok && id.Role == core.UserRoleAdmin {
+		isAdmin = true
+	}
+	updated, err := s.store.SetModeForUser(ownerID, next, isAdmin)
 	if err != nil {
 		writeStoreError(w, err)
 		return

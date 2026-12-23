@@ -177,6 +177,9 @@ const LazyWorkspaceView = lazy(() =>
 const LazyShareCenterView = lazy(() =>
   import('./components/ShareCenterView').then((m) => ({ default: m.ShareCenterView })),
 )
+const LazyProfilePage = lazy(() =>
+  import('./components/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+)
 
 function StageChunkFallback({ label }: { label?: string }) {
   const { t } = useTranslation()
@@ -1892,6 +1895,9 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     if (activeTab === 'shares') {
       return [{ label: t('app.navShares') }]
     }
+    if (activeTab === 'profile') {
+      return [{ label: t('profilePage.title') }]
+    }
     return [{ label: t('app.navSettings') }]
   }, [
     activeTab,
@@ -2790,13 +2796,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 <SidebarAccountMenu
                   user={authStatus.user}
                   navState={navState}
-                  onOpenAccountSettings={() => {
-                    setSettingsNavTarget((prev) => ({
-                      sectionId: 'sec-account',
-                      seq: prev.seq + 1,
-                    }))
-                    navigateToRoute({ tab: 'settings' })
-                  }}
+                  onOpenProfile={() => navigateToRoute({ tab: 'profile' })}
                   onOpenTeamAdminSettings={() => {
                     setSettingsNavTarget((prev) => ({
                       sectionId: 'sec-team-admin',
@@ -2939,11 +2939,43 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   targetSectionId={settingsNavTarget.sectionId}
                   targetSectionSeq={settingsNavTarget.seq}
                   authStatus={authStatus}
-                  onAuthUserUpdated={(nextUser) =>
-                    setAuthStatus((prev) => (prev ? { ...prev, user: nextUser } : prev))
-                  }
+                  onOpenProfile={() => navigateToRoute({ tab: 'profile' })}
                   onLogout={handleMultiUserLogout}
                 />
+              </Suspense>
+            )}
+
+            {activeTab === 'profile' && (
+              <Suspense fallback={<StageChunkFallback label={t('app.loadingModule')} />}>
+                {authStatus?.auth_mode === 'multi-user' && authStatus.user ? (
+                  <LazyProfilePage
+                    user={authStatus.user}
+                    onUserUpdated={(nextUser) =>
+                      setAuthStatus((prev) => (prev ? { ...prev, user: nextUser } : prev))
+                    }
+                    onOpenSettings={() => navigateToRoute({ tab: 'settings' })}
+                    onLogout={handleMultiUserLogout}
+                  />
+                ) : (
+                  <div
+                    className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-xs"
+                    style={{ color: 'var(--askify-muted)' }}
+                  >
+                    <p>{t('profilePage.singleUserUnavailable')}</p>
+                    <button
+                      type="button"
+                      onClick={() => navigateToRoute({ tab: 'settings' })}
+                      className="rounded-lg border px-3 py-1.5 text-xs font-medium"
+                      style={{
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-raised)',
+                        color: 'var(--askify-text)',
+                      }}
+                    >
+                      {t('profilePage.openSettingsBtn')}
+                    </button>
+                  </div>
+                )}
               </Suspense>
             )}
 

@@ -3,6 +3,10 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -12,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mudssky/askify/internal/adapters/workspace"
+	"github.com/mudssky/askify/internal/blob"
 	"github.com/mudssky/askify/internal/core"
 )
 
@@ -561,4 +566,323 @@ func TestFirstRunSetupWizardAndPasswordTokenExchange(t *testing.T) {
 			t.Fatalf("expected 401 without single token, got %d", unauthResp.StatusCode)
 		}
 	})
+}
+
+func TestMultiUserAvatarUploadSessionsAndStats(t *testing.T) {
+	dataDir := t.TempDir()
+	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	blobs, err := blob.NewLocalStore(filepath.Join(dataDir, "blobs"))
+	if err != nil {
+		t.Fatalf("NewLocalStore: %v", err)
+	}
+
+	srv := New(Options{
+		Store:   store,
+		Blobs:   blobs,
+		Version: "test-profile",
+		Auth:    core.AuthConfig{Mode: core.AuthModeMultiUser},
+	})
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+
+	aliceCred := strings.Repeat("a", 10)
+	jar1, _ := cookiejar.New(nil)
+	client1 := &http.Client{Jar: jar1}
+	setupBody, _ := json.Marshal(map[string]string{
+		"username":     "alice",
+		"display_name": "Alice Admin",
+		"password":     aliceCred,
+	})
+	resp, err := client1.Post(ts.URL+"/api/auth/setup", "application/json", bytes.NewReader(setupBody))
+	if err != nil || resp.StatusCode != http.StatusCreated {
+		t.Fatalf("setup alice failed: status=%v err=%v", resp.StatusCode, err)
+	}
+	var setupOut authUserResponse
+	_ = json.NewDecoder(resp.Body).Decode(&setupOut)
+	_ = resp.Body.Close()
+
+	// Create a second web session for Alice so we can verify current-session marking & revoking.
+	jar2, _ := cookiejar.New(nil)
+	client2 := &http.Client{Jar: jar2}
+	loginBody, _ := json.Marshal(map[string]string{
+		"username": "alice",
+		"password": aliceCred,
+	})
+	loginResp, err := client2.Post(ts.URL+"/api/auth/login", "application/json", bytes.NewReader(loginBody))
+	if err != nil || loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("second login failed: status=%v err=%v", loginResp.StatusCode, err)
+	}
+	_ = loginResp.Body.Close()
+
+	// Create one pending item owned by Alice to check /api/me stats.
+	_, err = store.CreateItem(core.CreateItemRequest{
+		OwnerUserID: setupOut.User.ID,
+		Kind:        core.KindAsk,
+		Title:       "Alice pending item",
+		Ask: &core.AskSpec{
+			Options: []core.AskOption{{Key: "ok", Label: "OK"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem: %v", err)
+	}
+
+	// 1. Update preset avatar via PATCH /api/me and reject invalid schemes.
+	badPatchReq, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/me", strings.NewReader(`{"avatar_url":"javascript:alert(1)"}`))
+	badPatchReq.Header.Set("Content-Type", "application/json")
+	badPatchResp, err := client1.Do(badPatchReq)
+	if err != nil || badPatchResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid avatar_url, got status=%v err=%v", badPatchResp.StatusCode, err)
+	}
+	_ = badPatchResp.Body.Close()
+
+	presetPatchReq, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/me", strings.NewReader(`{"avatar_url":"preset:bauhaus:alice-seed"}`))
+	presetPatchReq.Header.Set("Content-Type", "application/json")
+	presetPatchResp, err := client1.Do(presetPatchReq)
+	if err != nil || presetPatchResp.StatusCode != http.StatusOK {
+		t.Fatalf("PATCH preset avatar failed: status=%v err=%v", presetPatchResp.StatusCode, err)
+	}
+	var presetOut authUserResponse
+	_ = json.NewDecoder(presetPatchResp.Body).Decode(&presetOut)
+	_ = presetPatchResp.Body.Close()
+	if presetOut.User.AvatarURL != "preset:bauhaus:alice-seed" {
+		t.Fatalf("expected preset avatar_url, got %q", presetOut.User.AvatarURL)
+	}
+
+	// 2. Reject non-image avatar upload.
+	badUploadResp, err := client1.Post(ts.URL+"/api/me/avatar", "text/plain", strings.NewReader("not an image"))
+	if err != nil || badUploadResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-image upload, got status=%v err=%v", badUploadResp.StatusCode, err)
+	}
+	_ = badUploadResp.Body.Close()
+
+	// 3. Upload a valid PNG via multipart/form-data and verify GET /api/users/{id}/avatar.
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	img.Set(0, 0, color.RGBA{R: 34, G: 139, B: 230, A: 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("png.Encode: %v", err)
+	}
+	var mpBody bytes.Buffer
+	mw := multipart.NewWriter(&mpBody)
+	part, err := mw.CreateFormFile("file", "avatar.png")
+	if err != nil {
+		t.Fatalf("CreateFormFile: %v", err)
+	}
+	_, _ = part.Write(pngBuf.Bytes())
+	_ = mw.Close()
+
+	upResp, err := client1.Post(ts.URL+"/api/me/avatar", mw.FormDataContentType(), &mpBody)
+	if err != nil || upResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /api/me/avatar failed: status=%v err=%v", upResp.StatusCode, err)
+	}
+	var upOut authUserResponse
+	_ = json.NewDecoder(upResp.Body).Decode(&upOut)
+	_ = upResp.Body.Close()
+	if !strings.HasPrefix(upOut.User.AvatarURL, "/api/users/"+setupOut.User.ID+"/avatar?v=") {
+		t.Fatalf("unexpected uploaded avatar_url: %q", upOut.User.AvatarURL)
+	}
+
+	getAvResp, err := client1.Get(ts.URL + upOut.User.AvatarURL)
+	if err != nil || getAvResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET uploaded avatar failed: status=%v err=%v", getAvResp.StatusCode, err)
+	}
+	if ct := getAvResp.Header.Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("expected image/png, got %q", ct)
+	}
+	if cc := getAvResp.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("expected immutable cache control for versioned avatar, got %q", cc)
+	}
+	_ = getAvResp.Body.Close()
+
+	// 4. Verify GET /api/me stats & GET /api/me/sessions + revoking the other session.
+	meResp, err := client1.Get(ts.URL + "/api/me")
+	if err != nil || meResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/me failed: status=%v err=%v", meResp.StatusCode, err)
+	}
+	var mePayload struct {
+		User  core.UserSummary `json:"user"`
+		Stats struct {
+			PendingItems   int `json:"pending_items"`
+			ReviewedItems  int `json:"reviewed_items"`
+			ActiveSessions int `json:"active_sessions"`
+		} `json:"stats"`
+	}
+	_ = json.NewDecoder(meResp.Body).Decode(&mePayload)
+	_ = meResp.Body.Close()
+	if mePayload.Stats.PendingItems != 1 || mePayload.Stats.ActiveSessions != 2 {
+		t.Fatalf("unexpected /api/me stats: %+v", mePayload.Stats)
+	}
+
+	sessResp, err := client1.Get(ts.URL + "/api/me/sessions")
+	if err != nil || sessResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/me/sessions failed: status=%v err=%v", sessResp.StatusCode, err)
+	}
+	var sessOut struct {
+		Sessions []core.UserSession `json:"sessions"`
+	}
+	_ = json.NewDecoder(sessResp.Body).Decode(&sessOut)
+	_ = sessResp.Body.Close()
+	if len(sessOut.Sessions) != 2 {
+		t.Fatalf("expected 2 sessions, got %d", len(sessOut.Sessions))
+	}
+	var currentCount int
+	var otherSessionID string
+	for _, s := range sessOut.Sessions {
+		if s.Current {
+			currentCount++
+		} else {
+			otherSessionID = s.ID
+		}
+	}
+	if currentCount != 1 || otherSessionID == "" {
+		t.Fatalf("expected exactly 1 current session and 1 other session, got %+v", sessOut.Sessions)
+	}
+
+	delReq, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/me/sessions/"+otherSessionID, nil)
+	delResp, err := client1.Do(delReq)
+	if err != nil || delResp.StatusCode != http.StatusOK {
+		t.Fatalf("DELETE /api/me/sessions failed: status=%v err=%v", delResp.StatusCode, err)
+	}
+	_ = delResp.Body.Close()
+
+	// client2 should now be unauthorized, while client1 remains valid.
+	c2Check, _ := client2.Get(ts.URL + "/api/me")
+	_ = c2Check.Body.Close()
+	if c2Check.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected revoked session to return 401, got %d", c2Check.StatusCode)
+	}
+	c1Check, _ := client1.Get(ts.URL + "/api/me")
+	_ = c1Check.Body.Close()
+	if c1Check.StatusCode != http.StatusOK {
+		t.Fatalf("expected current session to remain 200, got %d", c1Check.StatusCode)
+	}
+}
+
+func TestMultiUserPerUserModeAndAdminGuard(t *testing.T) {
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	srv := New(Options{
+		Store:   store,
+		Version: "test-mode-scope",
+		Auth:    core.AuthConfig{Mode: core.AuthModeMultiUser},
+	})
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+
+	aliceCred := strings.Repeat("a", 10)
+	bobCred := strings.Repeat("b", 10)
+
+	aliceJar, _ := cookiejar.New(nil)
+	aliceClient := &http.Client{Jar: aliceJar}
+	setupBody, _ := json.Marshal(map[string]string{
+		"username":     "alice",
+		"display_name": "Alice Admin",
+		"password":     aliceCred,
+	})
+	resp, err := aliceClient.Post(ts.URL+"/api/auth/setup", "application/json", bytes.NewReader(setupBody))
+	if err != nil || resp.StatusCode != http.StatusCreated {
+		t.Fatalf("setup alice failed: status=%v err=%v", resp.StatusCode, err)
+	}
+	_ = resp.Body.Close()
+
+	createBobBody, _ := json.Marshal(map[string]string{
+		"username":     "bob",
+		"display_name": "Bob Member",
+		"password":     bobCred,
+		"role":         string(core.UserRoleMember),
+	})
+	cbResp, err := aliceClient.Post(ts.URL+"/api/admin/users", "application/json", bytes.NewReader(createBobBody))
+	if err != nil || cbResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create bob failed: status=%v err=%v", cbResp.StatusCode, err)
+	}
+	_ = cbResp.Body.Close()
+
+	bobJar, _ := cookiejar.New(nil)
+	bobClient := &http.Client{Jar: bobJar}
+	bobLoginBody, _ := json.Marshal(map[string]string{
+		"username": "bob",
+		"password": bobCred,
+	})
+	blResp, err := bobClient.Post(ts.URL+"/api/auth/login", "application/json", bytes.NewReader(bobLoginBody))
+	if err != nil || blResp.StatusCode != http.StatusOK {
+		t.Fatalf("bob login failed: status=%v err=%v", blResp.StatusCode, err)
+	}
+	_ = blResp.Body.Close()
+
+	// 1. Alice (admin) sets instance-level AutoSnapshotLocalFiles=true and her own default_mode=manual.
+	aliceModeReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/mode", strings.NewReader(`{
+		"default_mode": "manual",
+		"auto_snapshot_local_files": true,
+		"quiet_hours": {"enabled": false, "start": "23:00", "end": "08:00"}
+	}`))
+	aliceModeReq.Header.Set("Content-Type", "application/json")
+	amResp, err := aliceClient.Do(aliceModeReq)
+	if err != nil || amResp.StatusCode != http.StatusOK {
+		t.Fatalf("alice PUT /api/mode failed: status=%v err=%v", amResp.StatusCode, err)
+	}
+	_ = amResp.Body.Close()
+
+	// 2. Bob (member) sets his own default_mode=auto and quiet_hours.enabled=true,
+	// and attempts to turn off instance-level auto_snapshot_local_files=false.
+	bobModeReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/mode", strings.NewReader(`{
+		"default_mode": "auto",
+		"auto_snapshot_local_files": false,
+		"quiet_hours": {"enabled": true, "start": "22:00", "end": "07:00"}
+	}`))
+	bobModeReq.Header.Set("Content-Type", "application/json")
+	bmResp, err := bobClient.Do(bobModeReq)
+	if err != nil || bmResp.StatusCode != http.StatusOK {
+		t.Fatalf("bob PUT /api/mode failed: status=%v err=%v", bmResp.StatusCode, err)
+	}
+	var bobSaved core.ModeConfig
+	_ = json.NewDecoder(bmResp.Body).Decode(&bobSaved)
+	_ = bmResp.Body.Close()
+	if bobSaved.DefaultMode != core.ModeAuto || !bobSaved.QuietHours.Enabled {
+		t.Fatalf("expected bob's personal mode saved, got %+v", bobSaved)
+	}
+	if !bobSaved.AutoSnapshotLocalFiles {
+		t.Fatalf("non-admin bob must not override instance-level auto_snapshot_local_files")
+	}
+
+	// 3. Alice's mode must remain completely unaffected by Bob's changes.
+	aliceGetResp, err := aliceClient.Get(ts.URL + "/api/mode")
+	if err != nil || aliceGetResp.StatusCode != http.StatusOK {
+		t.Fatalf("alice GET /api/mode failed: status=%v err=%v", aliceGetResp.StatusCode, err)
+	}
+	var aliceMode core.ModeConfig
+	_ = json.NewDecoder(aliceGetResp.Body).Decode(&aliceMode)
+	_ = aliceGetResp.Body.Close()
+	if aliceMode.DefaultMode != core.ModeManual || aliceMode.QuietHours.Enabled || !aliceMode.AutoSnapshotLocalFiles {
+		t.Fatalf("alice's mode was polluted by bob: %+v", aliceMode)
+	}
+
+	// 4. Desktop popup routing is also isolated per user.
+	bobPopupReq, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/desktop/popup-routing", strings.NewReader(`{"mode":"mute_all"}`))
+	bobPopupReq.Header.Set("Content-Type", "application/json")
+	bpResp, err := bobClient.Do(bobPopupReq)
+	if err != nil || bpResp.StatusCode != http.StatusOK {
+		t.Fatalf("bob PUT popup-routing failed: status=%v err=%v", bpResp.StatusCode, err)
+	}
+	_ = bpResp.Body.Close()
+
+	alicePopupResp, err := aliceClient.Get(ts.URL + "/api/desktop/devices")
+	if err != nil || alicePopupResp.StatusCode != http.StatusOK {
+		t.Fatalf("alice GET popup-routing failed: status=%v err=%v", alicePopupResp.StatusCode, err)
+	}
+	var alicePopup core.DesktopPopupRoutingSnapshot
+	_ = json.NewDecoder(alicePopupResp.Body).Decode(&alicePopup)
+	_ = alicePopupResp.Body.Close()
+	if alicePopup.Mode == core.PopupRoutingMuteAll {
+		t.Fatalf("bob's popup routing polluted alice: %+v", alicePopup)
+	}
 }

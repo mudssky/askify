@@ -99,6 +99,12 @@ const settingsRoute = createRoute({
   component: emptyRouteView,
 })
 
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/profile',
+  component: emptyRouteView,
+})
+
 const catchAllRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '$',
@@ -116,6 +122,7 @@ const routeTree = rootRoute.addChildren([
   historyRoute,
   sharesRoute,
   settingsRoute,
+  profileRoute,
   catchAllRoute,
 ])
 

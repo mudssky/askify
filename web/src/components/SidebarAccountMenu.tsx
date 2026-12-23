@@ -1,42 +1,22 @@
-import { ChevronUp, KeyRound, LogOut, ShieldCheck, Users } from 'lucide-react'
+import { ChevronUp, LogOut, ShieldCheck, UserCircle2, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { NavRailState, UserSummary } from '../lib/types'
+import { UserAvatar } from './UserAvatar'
 
 interface SidebarAccountMenuProps {
   user: UserSummary
   navState: NavRailState
-  onOpenAccountSettings: () => void
+  onOpenProfile: () => void
   onOpenTeamAdminSettings: () => void
   onLogout: () => void
-}
-
-function initialsOf(user: UserSummary): string {
-  const source = (user.display_name || user.username || '?').trim()
-  if (!source) {
-    return '?'
-  }
-  const chars = Array.from(source)
-  if (chars.length === 1) {
-    return chars[0].toUpperCase()
-  }
-  const first = chars[0]
-  // 中文/日韩名取首字更干净，拉丁词组取首字母
-  if (first.charCodeAt(0) > 0x7f) {
-    return first
-  }
-  const words = source.split(/[\s._-]+/).filter(Boolean)
-  if (words.length >= 2) {
-    return (words[0][0] + words[1][0]).toUpperCase()
-  }
-  return source.slice(0, 2).toUpperCase()
 }
 
 export function SidebarAccountMenu({
   user,
   navState,
-  onOpenAccountSettings,
+  onOpenProfile,
   onOpenTeamAdminSettings,
   onLogout,
 }: SidebarAccountMenuProps) {
@@ -104,26 +84,6 @@ export function SidebarAccountMenu({
     }
   }, [open])
 
-  const avatarEl = user.avatar_url ? (
-    <img
-      src={user.avatar_url}
-      alt={displayName}
-      className="h-7 w-7 shrink-0 rounded-full object-cover"
-      referrerPolicy="no-referrer"
-    />
-  ) : (
-    <span
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.75rem] font-semibold"
-      style={{
-        background: 'var(--askify-accent-soft)',
-        color: 'var(--askify-accent)',
-        border: '1px solid var(--askify-border)',
-      }}
-    >
-      {initialsOf(user)}
-    </span>
-  )
-
   return (
     <>
       <button
@@ -146,7 +106,7 @@ export function SidebarAccountMenu({
         }}
       >
         <span className="flex min-w-0 items-center gap-2">
-          {avatarEl}
+          <UserAvatar user={user} size={28} />
           {navState === 'expanded' && (
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[0.84rem] font-medium leading-tight">
@@ -184,12 +144,12 @@ export function SidebarAccountMenu({
               color: 'var(--askify-text)',
             }}
           >
-            {/* 当前登录身份摘要 */}
+            {/* Current signed-in identity summary */}
             <div
               className="mb-1 flex items-center gap-2.5 rounded-lg px-2.5 py-2"
               style={{ background: 'var(--askify-bg)' }}
             >
-              {avatarEl}
+              <UserAvatar user={user} size={32} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-[0.88rem] font-semibold">{displayName}</span>
@@ -230,12 +190,12 @@ export function SidebarAccountMenu({
               role="menuitem"
               onClick={() => {
                 setOpen(false)
-                onOpenAccountSettings()
+                onOpenProfile()
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[0.84rem] transition-colors hover:bg-[var(--askify-active)]"
             >
-              <KeyRound className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-muted)' }} />
-              <span className="truncate">{t('accountSection.menuAccountPat')}</span>
+              <UserCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--askify-accent)' }} />
+              <span className="truncate">{t('accountSection.menuProfile')}</span>
             </button>
 
             {isAdmin && (

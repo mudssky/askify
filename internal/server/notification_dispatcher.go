@@ -148,17 +148,25 @@ func (h *notificationHub) RoutingStatus(now time.Time) NotificationRoutingStatus
 }
 
 func (h *notificationHub) activeDesktopCount(now time.Time) int {
+	return h.activeDesktopCountForUser("", now)
+}
+
+func (h *notificationHub) activeDesktopCountForUser(ownerID string, now time.Time) int {
 	if h.desktopDevices == nil || h.store == nil {
 		return 0
 	}
-	routingCfg := h.store.GetDesktopPopupRouting()
+	routingCfg := h.store.GetDesktopPopupRoutingForUser(ownerID)
 	if routingCfg.EffectiveMode() == core.PopupRoutingMuteAll {
 		return 0
 	}
-	return h.desktopDevices.activeOnlineCount(now)
+	return h.desktopDevices.activeOnlineCountForUser(ownerID, now)
 }
 
 func (h *notificationHub) shouldDeliverExternal(now time.Time) bool {
+	return h.shouldDeliverExternalForUser("", now)
+}
+
+func (h *notificationHub) shouldDeliverExternalForUser(ownerID string, now time.Time) bool {
 	h.mu.RLock()
 	policy := h.cfg.EffectiveDeliveryPolicy()
 	hasOutbound := h.cfg.HasEnabledOutbound()
@@ -170,8 +178,21 @@ func (h *notificationHub) shouldDeliverExternal(now time.Time) bool {
 	case core.DeliveryBroadcast, core.DeliveryExternalOnly:
 		return true
 	default: // DeliverySmartSingle：有活跃桌面端则仅走桌面端，无活跃桌面端则自动接力外部渠道
-		return h.activeDesktopCount(now) == 0
+		return h.activeDesktopCountForUser(ownerID, now) == 0
 	}
+}
+
+func eventOwnerUserID(ev core.Event) string {
+	if uid := strings.TrimSpace(ev.OwnerUserID); uid != "" {
+		return uid
+	}
+	if ev.Item != nil && strings.TrimSpace(ev.Item.OwnerUserID) != "" {
+		return strings.TrimSpace(ev.Item.OwnerUserID)
+	}
+	if ev.Notice != nil && strings.TrimSpace(ev.Notice.OwnerUserID) != "" {
+		return strings.TrimSpace(ev.Notice.OwnerUserID)
+	}
+	return ""
 }
 
 // HandleEvent 消费 Store 事件总线并按免打扰、折叠冷却与投递策略执行异步外部推送。
@@ -183,7 +204,8 @@ func (h *notificationHub) HandleEvent(ctx context.Context, ev core.Event) {
 	if now.IsZero() {
 		now = h.now().UTC()
 	}
-	mode := h.store.GetMode()
+	ownerID := eventOwnerUserID(ev)
+	mode := h.store.GetModeForUser(ownerID)
 
 	switch ev.Type {
 	case core.EventItemCreated:
@@ -193,7 +215,7 @@ func (h *notificationHub) HandleEvent(ctx context.Context, ev core.Event) {
 		if mode.QuietHours.ShouldSuppressItem(ev.Item, now) {
 			return
 		}
-		if !h.shouldDeliverExternal(now) {
+		if !h.shouldDeliverExternalForUser(ownerID, now) {
 			return
 		}
 		msg := core.BuildItemOutboundMessage(ev.Item, h.publicURL)
@@ -211,7 +233,7 @@ func (h *notificationHub) HandleEvent(ctx context.Context, ev core.Event) {
 		if ev.Type == core.EventNoticeUpdated && ev.SuppressAlert && !h.ShouldSuppressLocalAlert(now) {
 			return
 		}
-		if !h.shouldDeliverExternal(now) {
+		if !h.shouldDeliverExternalForUser(ownerID, now) {
 			return
 		}
 		msg := core.BuildNoticeOutboundMessage(ev.Notice, h.publicURL)

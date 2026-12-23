@@ -1459,6 +1459,31 @@ export interface CreatedPersonalAccessToken {
   plaintext: string
 }
 
+export interface UserSession {
+  id: string
+  user_id: string
+  user_agent?: string
+  expires_at: string
+  created_at: string
+  last_seen_at?: string
+  current?: boolean
+}
+
+export interface MeProfileStats {
+  pending_items: number
+  reviewed_items: number
+  active_tokens: number
+  active_sessions: number
+  online_devices: number
+}
+
+export interface MeProfileResponse {
+  auth_mode: AuthMode
+  auth_source?: string
+  user: UserSummary | null
+  stats?: MeProfileStats
+}
+
 export interface UserInvite {
   id: string
   code: string

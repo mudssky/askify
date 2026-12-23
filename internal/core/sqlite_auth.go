@@ -274,6 +274,17 @@ func (a *AuthStore) UpdateUser(ctx context.Context, id string, input UpdateUserI
 	}); err != nil {
 		return nil, false, err
 	}
+	if input.AvatarURL != nil {
+		if _, err := a.repo.db.ExecContext(
+			ctx,
+			`UPDATE users SET avatar_url = ?, updated_at = ? WHERE id = ?`,
+			strings.TrimSpace(*input.AvatarURL),
+			now.Format(time.RFC3339Nano),
+			cur.ID,
+		); err != nil {
+			return nil, false, err
+		}
+	}
 
 	revoked := false
 	if nextDisabled && !cur.Disabled {
@@ -355,7 +366,9 @@ func (a *AuthStore) FindOrCreateDingTalkUser(ctx context.Context, profile DingTa
 			display = nick
 		}
 		avatar := existing.AvatarURL
-		if av := strings.TrimSpace(profile.AvatarURL); av != "" {
+		if av := strings.TrimSpace(profile.AvatarURL); av != "" &&
+			!strings.HasPrefix(avatar, "/api/users/") &&
+			!strings.HasPrefix(avatar, "preset:") {
 			avatar = av
 		}
 		nowStr := now.Format(time.RFC3339Nano)
@@ -524,6 +537,76 @@ func (a *AuthStore) DeleteSession(ctx context.Context, rawToken string) error {
 	a.repo.mu.Lock()
 	defer a.repo.mu.Unlock()
 	return a.repo.q.DeleteSessionByTokenHash(ctx, HashSecretToken(rawToken))
+}
+
+// ListUserSessions 列出指定成员当前活跃（未过期）的 Web 登录会话。
+func (a *AuthStore) ListUserSessions(ctx context.Context, userID, currentRawToken string) ([]UserSession, error) {
+	a.repo.mu.Lock()
+	defer a.repo.mu.Unlock()
+
+	currentHash := ""
+	if strings.TrimSpace(currentRawToken) != "" {
+		currentHash = HashSecretToken(currentRawToken)
+	}
+	rows, err := a.repo.db.QueryContext(
+		ctx,
+		`SELECT id, user_id, token_hash, user_agent, expires_at, created_at, last_seen_at
+		 FROM user_sessions WHERE user_id = ? ORDER BY created_at DESC`,
+		strings.TrimSpace(userID),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	now := time.Now().UTC()
+	out := make([]UserSession, 0)
+	for rows.Next() {
+		var (
+			sess      UserSession
+			expRaw    string
+			createRaw string
+			seenRaw   string
+		)
+		if scanErr := rows.Scan(
+			&sess.ID, &sess.UserID, &sess.TokenHash, &sess.UserAgent,
+			&expRaw, &createRaw, &seenRaw,
+		); scanErr != nil {
+			return nil, scanErr
+		}
+		exp, parseErr := time.Parse(time.RFC3339Nano, expRaw)
+		if parseErr != nil || now.After(exp) {
+			continue
+		}
+		sess.ExpiresAt = exp
+		sess.CreatedAt, _ = time.Parse(time.RFC3339Nano, createRaw)
+		sess.LastSeenAt, _ = time.Parse(time.RFC3339Nano, seenRaw)
+		sess.Current = currentHash != "" && sess.TokenHash == currentHash
+		sess.TokenHash = ""
+		out = append(out, sess)
+	}
+	return out, rows.Err()
+}
+
+// RevokeUserSession 注销属于指定成员的单条 Web 会话。
+func (a *AuthStore) RevokeUserSession(ctx context.Context, userID, sessionID string) error {
+	a.repo.mu.Lock()
+	defer a.repo.mu.Unlock()
+
+	res, err := a.repo.db.ExecContext(
+		ctx,
+		`DELETE FROM user_sessions WHERE id = ? AND user_id = ?`,
+		strings.TrimSpace(sessionID),
+		strings.TrimSpace(userID),
+	)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // RevokeUserAccess 强制下线指定成员：清空其全部 Web 会话并吊销全部 PAT。

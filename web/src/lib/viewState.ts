@@ -2,7 +2,7 @@ import { storageKey } from './brand'
 import type { DesktopClientEvent } from './types'
 
 export type MainViewTab =
-  'workbench' | 'history' | 'artifacts' | 'workspaces' | 'shares' | 'settings'
+  'workbench' | 'history' | 'artifacts' | 'workspaces' | 'shares' | 'settings' | 'profile'
 
 export const VIEW_STATE_STORAGE_KEY = storageKey('view-state')
 
@@ -22,7 +22,8 @@ function isMainViewTab(v: unknown): v is MainViewTab {
     v === 'artifacts' ||
     v === 'workspaces' ||
     v === 'shares' ||
-    v === 'settings'
+    v === 'settings' ||
+    v === 'profile'
   )
 }
 

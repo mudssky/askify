@@ -24,6 +24,7 @@ import type {
   DesktopPopupMode,
   DesktopPopupPosition,
   DesktopPopupRoutingMode,
+  DesktopPopupRoutingSnapshot,
   DesktopRemoteProbeResult,
   DesktopStatus,
   DesktopWindowInterruptMode,
@@ -38,6 +39,7 @@ import type {
   InviteValidationResponse,
   Item,
   MediaAsset,
+  MeProfileResponse,
   ModeConfig,
   Notice,
   NoticeLevel,
@@ -67,6 +69,7 @@ import type {
   UserInvite,
   UserPreferencesRecord,
   UserRole,
+  UserSession,
   UserSummary,
   WindowsNotifyBridgeConfig,
   WindowsNotifyBridgeStatus,
@@ -2002,8 +2005,13 @@ export async function registerWithInvite(payload: {
   })
 }
 
+export async function fetchMeProfile(): Promise<MeProfileResponse> {
+  return requestJSON<MeProfileResponse>('/api/me')
+}
+
 export async function updateMyProfile(payload: {
   display_name?: string
+  avatar_url?: string
   current_password?: string
   new_password?: string
 }): Promise<{ user: UserSummary }> {
@@ -2011,6 +2019,45 @@ export async function updateMyProfile(payload: {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+}
+
+export async function uploadMyAvatar(
+  file: Blob,
+  filename = 'avatar.png',
+): Promise<{ user: UserSummary }> {
+  const form = new FormData()
+  form.append('file', file, filename)
+  const resp = await fetch('/api/me/avatar', {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: form,
+  })
+  if (!resp.ok) {
+    let message = t('api.uploadFailed', { status: resp.status })
+    try {
+      const payload = (await resp.json()) as { error?: string }
+      if (payload.error) {
+        message = payload.error
+      }
+    } catch {
+      // ignore non-json error
+    }
+    throw new Error(message)
+  }
+  return (await resp.json()) as { user: UserSummary }
+}
+
+export async function fetchMySessions(): Promise<UserSession[]> {
+  const data = await requestJSON<{ sessions?: UserSession[] }>('/api/me/sessions')
+  return data.sessions ?? []
+}
+
+export async function revokeMySession(id: string): Promise<void> {
+  await requestJSON(`/api/me/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export async function fetchOnlineDesktopDevices(): Promise<DesktopPopupRoutingSnapshot> {
+  return requestJSON<DesktopPopupRoutingSnapshot>('/api/desktop/devices')
 }
 
 export async function fetchMyTokens(): Promise<PersonalAccessToken[]> {

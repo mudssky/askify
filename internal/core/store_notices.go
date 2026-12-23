@@ -84,12 +84,12 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 	now := s.now().UTC()
 
 	s.mu.Lock()
-	quietSuppressed := s.mode.QuietHours.ShouldSuppressNotice(level, now)
+	ownerID := strings.TrimSpace(req.OwnerUserID)
+	quietSuppressed := s.getModeForUserLocked(ownerID).QuietHours.ShouldSuppressNotice(level, now)
 
 	// 查找可折叠的既有通知（仅在同归属用户内折叠，绝不跨用户合并）：
 	// - 显式 dedupe_key：匹配最新一条同 groupKey；
 	// - 未显式指定 dedupe_key：仅匹配最近 DefaultNoticeAutoMergeWindow（10 分钟）内同 (source, project, title)。
-	ownerID := strings.TrimSpace(req.OwnerUserID)
 	matchIdx := -1
 	for i, cand := range slices.Backward(s.notices) {
 		if cand == nil || cand.GroupKey != groupKey || strings.TrimSpace(cand.OwnerUserID) != ownerID {

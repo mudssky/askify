@@ -56,6 +56,7 @@ type Store struct {
 	deviceAliases            map[string]*VoterDeviceAlias
 	shareInstanceSalt        string
 	mode                     ModeConfig
+	userModes                map[string]ModeConfig
 	bus                      *EventBus
 	onModeSave               func(ModeConfig) error
 	shouldSuppressLocalAlert func(time.Time) bool
@@ -126,6 +127,7 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		shareVotes:       make(map[string]*ShareVote),
 		deviceAliases:    make(map[string]*VoterDeviceAlias),
 		mode:             mode.Clone(),
+		userModes:        make(map[string]ModeConfig),
 		bus:              NewEventBus(),
 		onModeSave:       opts.OnModeSave,
 		now:              nowFn,
@@ -351,10 +353,12 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 	}
 
 	s.mu.Lock()
-	priority := resolvePriority(req.Priority, req.Kind, project, s.mode.Queue)
+	ownerUID := strings.TrimSpace(req.OwnerUserID)
+	effectiveMode := s.getModeForUserLocked(ownerUID)
+	priority := resolvePriority(req.Priority, req.Kind, project, effectiveMode.Queue)
 	item := &Item{
 		ID:           s.nextIDLocked(now),
-		OwnerUserID:  strings.TrimSpace(req.OwnerUserID),
+		OwnerUserID:  ownerUID,
 		Kind:         req.Kind,
 		Title:        title,
 		Summary:      req.Summary,
@@ -377,7 +381,7 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		item.Source = "cli"
 	}
 
-	if autoFB := EvaluateAutoResponse(item, s.mode, now); autoFB != nil {
+	if autoFB := EvaluateAutoResponse(item, effectiveMode, now); autoFB != nil {
 		item.Status = autoFB.Decision
 		item.Feedback = autoFB
 	}
@@ -394,7 +398,7 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 	out := item.Clone()
 	localSuppressor := s.shouldSuppressLocalAlert
 	suppressAlert := out.Status == StatusPending &&
-		(s.mode.QuietHours.ShouldSuppressItem(out, now) || (localSuppressor != nil && localSuppressor(now)))
+		(effectiveMode.QuietHours.ShouldSuppressItem(out, now) || (localSuppressor != nil && localSuppressor(now)))
 	s.mu.Unlock()
 
 	s.bus.Publish(Event{
@@ -857,7 +861,7 @@ func (s *Store) ListItems(filter ListFilter) []*Item {
 	kindFilter := strings.TrimSpace(strings.ToLower(filter.Kind))
 	sessionFilter := strings.TrimSpace(filter.SessionKey)
 	batchFilter := strings.TrimSpace(filter.Batch)
-	queueCfg := s.mode.Queue
+	queueCfg := s.getModeForUserReadLocked(filter.OwnerUserID).Queue
 
 	result := make([]*Item, 0, len(s.items))
 	for _, item := range s.items {
@@ -1079,15 +1083,17 @@ func compareTimeDesc(a, b *Item) bool {
 	return a.ID > b.ID
 }
 
-// GetMode 返回当前生效的决策路由模式配置副本。
-func (s *Store) GetMode() ModeConfig {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.mode.Clone()
+const userModePrefKeyPrefix = "mode:"
+
+func isScopedMultiUserID(userID string) (string, bool) {
+	uid := strings.TrimSpace(userID)
+	if uid == "" || uid == DefaultUserID {
+		return "", false
+	}
+	return uid, true
 }
 
-// SetMode 更新决策路由策略与队列配置、触发可选持久化回调并向前端广播 mode.changed 事件。
-func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
+func validateAndNormalizeModeInput(next ModeConfig) (ModeConfig, error) {
 	if !next.DefaultMode.IsValid() {
 		return ModeConfig{}, fmt.Errorf("%w: invalid default_mode %q", ErrInvalidInput, next.DefaultMode)
 	}
@@ -1143,6 +1149,119 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 	if err := ValidateQuietHoursConfig(clean.QuietHours); err != nil {
 		return ModeConfig{}, err
 	}
+	return clean, nil
+}
+
+func (s *Store) mergeInstanceModeFieldsLocked(base ModeConfig) ModeConfig {
+	out := base.Clone()
+	out.AutoSnapshotLocalFiles = s.mode.AutoSnapshotLocalFiles
+	out.MCPToolGroups = NormalizeMCPToolGroupsConfig(s.mode.MCPToolGroups)
+	return out
+}
+
+func (s *Store) defaultUserModeLocked() ModeConfig {
+	return s.mergeInstanceModeFieldsLocked(DefaultModeConfig())
+}
+
+func (s *Store) loadUserModeFromRepo(uid string) (ModeConfig, bool) {
+	if s.repo == nil {
+		return ModeConfig{}, false
+	}
+	rec, err := s.repo.GetUserPreferences(userModePrefKeyPrefix + uid)
+	if err != nil || rec == nil || !rec.Exists || len(rec.Preferences) == 0 {
+		return ModeConfig{}, false
+	}
+	var loaded ModeConfig
+	if err := json.Unmarshal(rec.Preferences, &loaded); err != nil {
+		return ModeConfig{}, false
+	}
+	if !loaded.DefaultMode.IsValid() {
+		loaded.DefaultMode = ModeManual
+	}
+	if strings.TrimSpace(loaded.AutoReply) == "" {
+		loaded.AutoReply = DefaultModeConfig().AutoReply
+	}
+	if loaded.ProjectModes == nil {
+		loaded.ProjectModes = map[string]RoutingMode{}
+	}
+	if !loaded.Queue.Order.IsValid() {
+		loaded.Queue = DefaultQueueConfig()
+	}
+	if loaded.Queue.ProjectPriorities == nil {
+		loaded.Queue.ProjectPriorities = map[string]ItemPriority{}
+	}
+	if !loaded.PopupRouting.Mode.IsValid() {
+		loaded.PopupRouting.Mode = PopupRoutingFollowActive
+	}
+	loaded.QuietHours = NormalizeQuietHoursConfig(loaded.QuietHours)
+	loaded.ShareDefaults = NormalizeShareDefaultsConfig(loaded.ShareDefaults)
+	return loaded, true
+}
+
+// getModeForUserReadLocked 在持有 s.mu.RLock 或 s.mu.Lock 时安全读取用户专属模式配置。
+func (s *Store) getModeForUserReadLocked(userID string) ModeConfig {
+	uid, scoped := isScopedMultiUserID(userID)
+	if !scoped {
+		return s.mode.Clone()
+	}
+	if cached, ok := s.userModes[uid]; ok {
+		return s.mergeInstanceModeFieldsLocked(cached)
+	}
+	if loaded, ok := s.loadUserModeFromRepo(uid); ok {
+		return s.mergeInstanceModeFieldsLocked(loaded)
+	}
+	return s.defaultUserModeLocked()
+}
+
+// getModeForUserLocked 在持有 s.mu.Lock 时读取并缓存用户专属模式配置。
+func (s *Store) getModeForUserLocked(userID string) ModeConfig {
+	uid, scoped := isScopedMultiUserID(userID)
+	if !scoped {
+		return s.mode.Clone()
+	}
+	if cached, ok := s.userModes[uid]; ok {
+		return s.mergeInstanceModeFieldsLocked(cached)
+	}
+	if loaded, ok := s.loadUserModeFromRepo(uid); ok {
+		s.userModes[uid] = loaded.Clone()
+		return s.mergeInstanceModeFieldsLocked(loaded)
+	}
+	return s.defaultUserModeLocked()
+}
+
+// GetMode 返回当前生效的决策路由模式配置副本。
+func (s *Store) GetMode() ModeConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mode.Clone()
+}
+
+// GetModeForUser 按用户返回隔离的决策路由、免打扰与桌面弹窗策略；
+// 单人模式（userID 为空或 default）退回实例全局 s.mode，保持 100% 兼容。
+func (s *Store) GetModeForUser(userID string) ModeConfig {
+	uid, scoped := isScopedMultiUserID(userID)
+	if !scoped {
+		return s.GetMode()
+	}
+	s.mu.RLock()
+	if cached, ok := s.userModes[uid]; ok {
+		out := s.mergeInstanceModeFieldsLocked(cached)
+		s.mu.RUnlock()
+		return out
+	}
+	s.mu.RUnlock()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.getModeForUserLocked(uid)
+}
+
+// SetMode 更新决策路由策略与队列配置、触发可选持久化回调并向前端广播 mode.changed 事件。
+func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
+	clean, err := validateAndNormalizeModeInput(next)
+	if err != nil {
+		return ModeConfig{}, err
+	}
 	now := s.now().UTC()
 
 	s.mu.Lock()
@@ -1183,11 +1302,86 @@ func (s *Store) SetMode(next ModeConfig) (ModeConfig, error) {
 	return out, nil
 }
 
+// SetModeForUser 按用户独立持久化审阅路由、队列、免打扰与分享默认策略；
+// 实例级字段（AutoSnapshotLocalFiles、MCPToolGroups）仅在 isAdmin=true 时允许修改并落盘。
+func (s *Store) SetModeForUser(userID string, next ModeConfig, isAdmin bool) (ModeConfig, error) {
+	uid, scoped := isScopedMultiUserID(userID)
+	if !scoped {
+		return s.SetMode(next)
+	}
+	clean, err := validateAndNormalizeModeInput(next)
+	if err != nil {
+		return ModeConfig{}, err
+	}
+	now := s.now().UTC()
+
+	s.mu.Lock()
+	prev := s.getModeForUserLocked(uid)
+	if clean.PopupRouting.Mode == "" && strings.TrimSpace(clean.PopupRouting.ActiveDeviceID) == "" {
+		clean.PopupRouting = prev.PopupRouting
+	} else if !clean.PopupRouting.Mode.IsValid() {
+		clean.PopupRouting.Mode = PopupRoutingFollowActive
+	}
+	if clean.ShareDefaults == nil {
+		clean.ShareDefaults = NormalizeShareDefaultsConfig(prev.ShareDefaults)
+	} else {
+		clean.ShareDefaults = NormalizeShareDefaultsConfig(clean.ShareDefaults)
+	}
+
+	// 实例级配置收口：仅管理员可改，普通成员沿用当前实例策略
+	if isAdmin {
+		inst := s.mode.Clone()
+		inst.AutoSnapshotLocalFiles = clean.AutoSnapshotLocalFiles
+		if clean.MCPToolGroups != nil {
+			inst.MCPToolGroups = NormalizeMCPToolGroupsConfig(clean.MCPToolGroups)
+		}
+		if s.onModeSave != nil {
+			if saveErr := s.onModeSave(inst.Clone()); saveErr != nil {
+				s.mu.Unlock()
+				return ModeConfig{}, saveErr
+			}
+		}
+		s.mode = inst
+	}
+	clean = s.mergeInstanceModeFieldsLocked(clean)
+
+	if s.repo != nil {
+		encoded, encErr := json.Marshal(clean)
+		if encErr != nil {
+			s.mu.Unlock()
+			return ModeConfig{}, encErr
+		}
+		if _, saveErr := s.repo.UpsertUserPreferences(userModePrefKeyPrefix+uid, encoded, false, now); saveErr != nil {
+			s.mu.Unlock()
+			return ModeConfig{}, saveErr
+		}
+	}
+	s.userModes[uid] = clean.Clone()
+	out := clean.Clone()
+	s.mu.Unlock()
+
+	modeCopy := out.Clone()
+	s.bus.Publish(Event{
+		Type:        EventModeChanged,
+		OwnerUserID: uid,
+		Mode:        &modeCopy,
+		Timestamp:   now,
+	})
+	return out, nil
+}
+
 // GetDesktopPopupRouting 返回当前持久化的多桌面端弹窗路由策略。
 func (s *Store) GetDesktopPopupRouting() DesktopPopupRoutingConfig {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	cfg := s.mode.PopupRouting
+	cfg.Mode = cfg.EffectiveMode()
+	return cfg
+}
+
+// GetDesktopPopupRoutingForUser 返回指定用户的多桌面端弹窗路由策略。
+func (s *Store) GetDesktopPopupRoutingForUser(userID string) DesktopPopupRoutingConfig {
+	cfg := s.GetModeForUser(userID).PopupRouting
 	cfg.Mode = cfg.EffectiveMode()
 	return cfg
 }
@@ -1212,6 +1406,39 @@ func (s *Store) SetDesktopPopupRouting(next DesktopPopupRoutingConfig) (DesktopP
 		}
 	}
 	s.mode = updatedMode
+	s.mu.Unlock()
+	return next, nil
+}
+
+// SetDesktopPopupRoutingForUser 按用户独立持久化多桌面端弹窗路由策略。
+func (s *Store) SetDesktopPopupRoutingForUser(userID string, next DesktopPopupRoutingConfig) (DesktopPopupRoutingConfig, error) {
+	uid, scoped := isScopedMultiUserID(userID)
+	if !scoped {
+		return s.SetDesktopPopupRouting(next)
+	}
+	if !next.Mode.IsValid() {
+		return DesktopPopupRoutingConfig{}, fmt.Errorf("%w: invalid popup routing mode %q", ErrInvalidInput, next.Mode)
+	}
+	now := s.now().UTC()
+	next.ActiveDeviceID = strings.TrimSpace(next.ActiveDeviceID)
+	next.ActiveDeviceName = strings.TrimSpace(next.ActiveDeviceName)
+	next.UpdatedAt = now.Format(time.RFC3339)
+
+	s.mu.Lock()
+	updatedMode := s.getModeForUserLocked(uid)
+	updatedMode.PopupRouting = next
+	if s.repo != nil {
+		encoded, encErr := json.Marshal(updatedMode)
+		if encErr != nil {
+			s.mu.Unlock()
+			return DesktopPopupRoutingConfig{}, encErr
+		}
+		if _, saveErr := s.repo.UpsertUserPreferences(userModePrefKeyPrefix+uid, encoded, false, now); saveErr != nil {
+			s.mu.Unlock()
+			return DesktopPopupRoutingConfig{}, saveErr
+		}
+	}
+	s.userModes[uid] = updatedMode.Clone()
 	s.mu.Unlock()
 	return next, nil
 }

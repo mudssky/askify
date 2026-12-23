@@ -104,6 +104,7 @@ type UserSession struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 	CreatedAt  time.Time `json:"created_at"`
 	LastSeenAt time.Time `json:"last_seen_at"`
+	Current    bool      `json:"current,omitempty"`
 }
 
 // PersonalAccessToken 表示成员自主签发的个人访问令牌（用于 CLI / MCP / 桌面端）。
@@ -139,6 +140,7 @@ type CreateUserInput struct {
 // UpdateUserInput 是管理员更新成员信息或成员修改个人资料时的输入。
 type UpdateUserInput struct {
 	DisplayName *string
+	AvatarURL   *string
 	Role        *UserRole
 	Disabled    *bool
 	NewPassword *string
@@ -209,6 +211,8 @@ type AuthRepository interface {
 	CreateSession(ctx context.Context, userID, userAgent string, ttl time.Duration) (string, *UserSession, error)
 	ValidateSession(ctx context.Context, rawToken string) (*User, error)
 	DeleteSession(ctx context.Context, rawToken string) error
+	ListUserSessions(ctx context.Context, userID, currentRawToken string) ([]UserSession, error)
+	RevokeUserSession(ctx context.Context, userID, sessionID string) error
 	RevokeUserAccess(ctx context.Context, userID string) error
 	CreatePersonalToken(ctx context.Context, userID, name string, expiresAt *time.Time) (*CreatedPersonalAccessToken, error)
 	ListPersonalTokens(ctx context.Context, userID string) ([]PersonalAccessToken, error)

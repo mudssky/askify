@@ -1,11 +1,15 @@
 package server
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
+	"github.com/mudssky/askify/internal/blob"
 	"github.com/mudssky/askify/internal/core"
 )
 
@@ -402,21 +406,150 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tokens, _ := s.authRepo.ListPersonalTokens(r.Context(), u.ID)
-	activeCnt := 0
-	for _, tok := range tokens {
-		if tok.RevokedAt == nil {
-			activeCnt++
+	activeCnt := countActiveTokens(tokens)
+	sessions, _ := s.authRepo.ListUserSessions(r.Context(), u.ID, s.sessionCookieFromRequest(r))
+	allItems := s.store.ListItems(core.ListFilter{OwnerUserID: u.ID})
+	pendingCount, reviewedCount := 0, 0
+	for _, it := range allItems {
+		switch {
+		case it.Status == core.StatusPending:
+			pendingCount++
+		case it.Status.IsTerminal():
+			reviewedCount++
 		}
 	}
+	desktopSnap := s.desktopRoutingSnapshotForUser(u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"auth_mode":   core.AuthModeMultiUser,
 		"auth_source": id.AuthSource,
 		"user":        u.Summary(activeCnt),
+		"stats": map[string]int{
+			"pending_items":   pendingCount,
+			"reviewed_items":  reviewedCount,
+			"active_tokens":   activeCnt,
+			"active_sessions": len(sessions),
+			"online_devices":  len(desktopSnap.Devices),
+		},
 	})
+}
+
+func countActiveTokens(tokens []core.PersonalAccessToken) int {
+	n := 0
+	for _, tok := range tokens {
+		if tok.RevokedAt == nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *Server) sessionCookieFromRequest(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	c, err := r.Cookie(core.SessionCookieName)
+	if err != nil || strings.TrimSpace(c.Value) == "" {
+		return ""
+	}
+	return strings.TrimSpace(c.Value)
+}
+
+const maxAvatarUploadBytes = 2 << 20 // 2 MiB
+
+func sanitizeAvatarURLInput(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if len(trimmed) > 512 {
+		return "", errors.New("avatar_url is too long")
+	}
+	if strings.HasPrefix(trimmed, "preset:") {
+		parts := strings.SplitN(trimmed, ":", 3)
+		if len(parts) != 3 {
+			return "", errors.New("invalid preset avatar format")
+		}
+		switch parts[1] {
+		case "monogram", "bauhaus", "orbit", "identicon":
+		default:
+			return "", errors.New("unsupported preset avatar style")
+		}
+		seed := strings.TrimSpace(parts[2])
+		if seed == "" || len(seed) > 128 {
+			return "", errors.New("invalid preset avatar seed")
+		}
+		return "preset:" + parts[1] + ":" + seed, nil
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme != "https" || strings.TrimSpace(parsed.Host) == "" {
+		return "", errors.New("avatar_url must be empty, preset:<style>:<seed>, or an https URL")
+	}
+	return trimmed, nil
+}
+
+func readAvatarUploadBytes(r *http.Request) ([]byte, error) {
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		if err := r.ParseMultipartForm(maxAvatarUploadBytes + (64 << 10)); err != nil {
+			return nil, errors.New("failed to parse multipart avatar upload")
+		}
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			return nil, errors.New("missing multipart field 'file'")
+		}
+		defer func() { _ = file.Close() }()
+		return readLimitedAvatarBytes(file)
+	}
+	return readLimitedAvatarBytes(r.Body)
+}
+
+func readLimitedAvatarBytes(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxAvatarUploadBytes+1))
+	if err != nil {
+		return nil, errors.New("failed to read avatar body")
+	}
+	if len(data) == 0 {
+		return nil, errors.New("avatar file is empty")
+	}
+	if int64(len(data)) > maxAvatarUploadBytes {
+		return nil, errors.New("avatar exceeds 2MB limit")
+	}
+	return data, nil
+}
+
+func detectAvatarImageType(data []byte) (mimeType, ext string, ok bool) {
+	detected := http.DetectContentType(data)
+	switch detected {
+	case "image/png":
+		return "image/png", ".png", true
+	case "image/jpeg":
+		return "image/jpeg", ".jpg", true
+	case "image/webp":
+		return "image/webp", ".webp", true
+	default:
+		return "", "", false
+	}
+}
+
+func extractAvatarBlobID(userID, avatarURL string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(avatarURL))
+	if err != nil {
+		return "", false
+	}
+	expectedPath := "/api/users/" + strings.TrimSpace(userID) + "/avatar"
+	if parsed.Path != expectedPath {
+		return "", false
+	}
+	blobID := strings.TrimSpace(parsed.Query().Get("v"))
+	if blobID == "" || blob.ValidateBlobID(blobID) != nil {
+		return "", false
+	}
+	return blobID, true
 }
 
 type updateMeRequest struct {
 	DisplayName     *string `json:"display_name,omitempty"`
+	AvatarURL       *string `json:"avatar_url,omitempty"`
 	CurrentPassword string  `json:"current_password,omitempty"`
 	NewPassword     *string `json:"new_password,omitempty"`
 }
@@ -432,6 +565,15 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	var cleanAvatar *string
+	if req.AvatarURL != nil {
+		v, err := sanitizeAvatarURLInput(*req.AvatarURL)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		cleanAvatar = &v
+	}
 	if req.NewPassword != nil {
 		cur, err := s.authRepo.GetUserByID(r.Context(), id.UserID)
 		if err != nil {
@@ -445,15 +587,135 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, _, err := s.authRepo.UpdateUser(r.Context(), id.UserID, core.UpdateUserInput{
 		DisplayName: req.DisplayName,
+		AvatarURL:   cleanAvatar,
 		NewPassword: req.NewPassword,
 	})
 	if err != nil {
 		writeAuthRepoError(w, err)
 		return
 	}
+	tokens, _ := s.authRepo.ListPersonalTokens(r.Context(), updated.ID)
 	writeJSON(w, http.StatusOK, authUserResponse{
-		User: updated.Summary(0),
+		User: updated.Summary(countActiveTokens(tokens)),
 	})
+}
+
+func (s *Server) handleUploadMyAvatar(w http.ResponseWriter, r *http.Request) {
+	if !s.isMultiUser() {
+		writeJSONError(w, http.StatusBadRequest, "multi-user auth mode is not enabled")
+		return
+	}
+	if s.blobs == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "blob storage is not available")
+		return
+	}
+	id, _ := identityFromRequest(r)
+	data, err := readAvatarUploadBytes(r)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	mimeType, ext, ok := detectAvatarImageType(data)
+	if !ok {
+		writeJSONError(w, http.StatusBadRequest, "avatar must be PNG, JPEG, or WebP")
+		return
+	}
+	meta, err := s.blobs.PutFile(
+		r.Context(),
+		"avatar-"+id.UserID+ext,
+		mimeType,
+		bytes.NewReader(data),
+		maxAvatarUploadBytes,
+	)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	avatarURL := "/api/users/" + id.UserID + "/avatar?v=" + url.QueryEscape(meta.ID)
+	updated, _, err := s.authRepo.UpdateUser(r.Context(), id.UserID, core.UpdateUserInput{
+		AvatarURL: &avatarURL,
+	})
+	if err != nil {
+		writeAuthRepoError(w, err)
+		return
+	}
+	tokens, _ := s.authRepo.ListPersonalTokens(r.Context(), updated.ID)
+	writeJSON(w, http.StatusOK, authUserResponse{
+		User: updated.Summary(countActiveTokens(tokens)),
+	})
+}
+
+func (s *Server) handleGetUserAvatar(w http.ResponseWriter, r *http.Request) {
+	if !s.isMultiUser() || s.blobs == nil {
+		http.NotFound(w, r)
+		return
+	}
+	targetID := strings.TrimSpace(r.PathValue("id"))
+	if targetID == "" {
+		http.NotFound(w, r)
+		return
+	}
+	u, err := s.authRepo.GetUserByID(r.Context(), targetID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	blobID, ok := extractAvatarBlobID(u.ID, u.AvatarURL)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	rc, contentType, _, err := s.blobs.Open(r.Context(), blobID, "")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = rc.Close() }()
+	if contentType == "" {
+		contentType = "image/png"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if strings.TrimSpace(r.URL.Query().Get("v")) == blobID {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = io.Copy(w, rc)
+	}
+}
+
+func (s *Server) handleListMySessions(w http.ResponseWriter, r *http.Request) {
+	if !s.isMultiUser() {
+		writeJSON(w, http.StatusOK, map[string]any{"sessions": []core.UserSession{}})
+		return
+	}
+	id, _ := identityFromRequest(r)
+	sessions, err := s.authRepo.ListUserSessions(r.Context(), id.UserID, s.sessionCookieFromRequest(r))
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if sessions == nil {
+		sessions = []core.UserSession{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func (s *Server) handleRevokeMySession(w http.ResponseWriter, r *http.Request) {
+	if !s.isMultiUser() {
+		writeJSONError(w, http.StatusBadRequest, "multi-user auth mode is not enabled")
+		return
+	}
+	id, _ := identityFromRequest(r)
+	sessID := strings.TrimSpace(r.PathValue("id"))
+	if err := s.authRepo.RevokeUserSession(r.Context(), id.UserID, sessID); err != nil {
+		writeAuthRepoError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revoked": true, "id": sessID})
 }
 
 func (s *Server) handleListMyTokens(w http.ResponseWriter, r *http.Request) {

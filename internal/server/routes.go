@@ -68,10 +68,14 @@ func (s *Server) registerProtectedAuthRoutes(r chi.Router) {
 	r.Route("/api/me", func(mr chi.Router) {
 		mr.Get("/", s.handleGetMe)
 		mr.Patch("/", s.handleUpdateMe)
+		mr.Post("/avatar", s.handleUploadMyAvatar)
+		mr.Get("/sessions", s.handleListMySessions)
+		mr.Delete("/sessions/{id}", s.handleRevokeMySession)
 		mr.Get("/tokens", s.handleListMyTokens)
 		mr.Post("/tokens", s.handleCreateMyToken)
 		mr.Delete("/tokens/{id}", s.handleRevokeMyToken)
 	})
+	getAndHead(r, "/api/users/{id}/avatar", s.handleGetUserAvatar)
 	r.Route("/api/admin", func(ar chi.Router) {
 		ar.Get("/users", s.handleAdminListUsers)
 		ar.Post("/users", s.handleAdminCreateUser)

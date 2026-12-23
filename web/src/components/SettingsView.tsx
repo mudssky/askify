@@ -67,7 +67,6 @@ import type {
   SoundAsset,
   SubmitShortcut,
   ThemeName,
-  UserSummary,
   WorkspaceSummary,
 } from '../lib/types'
 import { NotificationHubSection } from './NotificationHubSection'
@@ -100,7 +99,7 @@ interface SettingsViewProps {
   targetSectionId?: string
   targetSectionSeq?: number
   authStatus?: AuthStatusResponse | null
-  onAuthUserUpdated?: (next: UserSummary) => void
+  onOpenProfile?: () => void
   onLogout?: () => void
 }
 
@@ -210,7 +209,7 @@ export function SettingsView({
   targetSectionId,
   targetSectionSeq = 0,
   authStatus = null,
-  onAuthUserUpdated,
+  onOpenProfile,
   onLogout,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
@@ -776,20 +775,30 @@ export function SettingsView({
     }
   }
 
-  const renderScopeBadge = (scope: 'synced' | 'local') => (
+  const renderScopeBadge = (scope: 'synced' | 'local' | 'admin') => (
     <span
       className="rounded-full px-2 py-0.5 text-[0.72rem] font-medium"
       style={
         scope === 'synced'
           ? { background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }
-          : {
-              background: 'var(--askify-raised)',
-              color: 'var(--askify-muted)',
-              border: '1px solid var(--askify-border)',
-            }
+          : scope === 'admin'
+            ? { background: 'var(--askify-warning-bg)', color: 'var(--askify-warning)' }
+            : {
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-muted)',
+                border: '1px solid var(--askify-border)',
+              }
       }
     >
-      {t(scope === 'synced' ? 'settingsView.scope.synced' : 'settingsView.scope.local')}
+      {t(
+        scope === 'synced'
+          ? isMultiUser
+            ? 'settingsView.scope.userSynced'
+            : 'settingsView.scope.synced'
+          : scope === 'admin'
+            ? 'settingsView.scope.admin'
+            : 'settingsView.scope.local',
+      )}
     </span>
   )
 
@@ -1029,7 +1038,7 @@ export function SettingsView({
             {isMultiUser && currentUser && (
               <AccountAndTokensSection
                 user={currentUser}
-                onUserUpdated={(next) => onAuthUserUpdated?.(next)}
+                onOpenProfile={() => onOpenProfile?.()}
                 onLogout={() => onLogout?.()}
                 hidden={!visibleSectionIds.has('sec-account')}
               />
@@ -1039,6 +1048,7 @@ export function SettingsView({
               <TeamAdminSection
                 currentUser={currentUser}
                 authStatus={authStatus}
+                scopeBadge={renderScopeBadge('admin')}
                 hidden={!visibleSectionIds.has('sec-team-admin')}
               />
             )}
@@ -1050,6 +1060,8 @@ export function SettingsView({
               autoSnapshotLocalFiles={Boolean(draft.auto_snapshot_local_files)}
               mcpToolGroups={draft.mcp_tool_groups ?? { core: true, artifacts: true, tasks: true }}
               savingMode={saving}
+              canEditInstanceSettings={isAdmin}
+              instanceScopeBadge={isMultiUser ? renderScopeBadge('admin') : undefined}
               onToggleAutoSnapshot={persistAutoSnapshotLocalFiles}
               onUpdateMCPToolGroups={persistMCPToolGroups}
             />

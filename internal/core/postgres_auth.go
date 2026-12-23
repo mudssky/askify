@@ -223,6 +223,17 @@ func (a *PostgresAuthStore) UpdateUser(ctx context.Context, id string, input Upd
 	}); err != nil {
 		return nil, false, err
 	}
+	if input.AvatarURL != nil {
+		if _, err := tx.ExecContext(
+			ctx,
+			`UPDATE users SET avatar_url = $1, updated_at = $2 WHERE id = $3`,
+			strings.TrimSpace(*input.AvatarURL),
+			now,
+			cur.ID,
+		); err != nil {
+			return nil, false, err
+		}
+	}
 
 	revoked := false
 	if nextDisabled && !cur.Disabled {
@@ -286,7 +297,9 @@ func (a *PostgresAuthStore) FindOrCreateDingTalkUser(ctx context.Context, profil
 			display = nick
 		}
 		avatar := existing.AvatarURL
-		if av := strings.TrimSpace(profile.AvatarURL); av != "" {
+		if av := strings.TrimSpace(profile.AvatarURL); av != "" &&
+			!strings.HasPrefix(avatar, "/api/users/") &&
+			!strings.HasPrefix(avatar, "preset:") {
 			avatar = av
 		}
 		_ = a.repo.q.UpdateUserDingTalkLogin(ctx, pggen.UpdateUserDingTalkLoginParams{
@@ -420,6 +433,58 @@ func (a *PostgresAuthStore) DeleteSession(ctx context.Context, rawToken string) 
 		return nil
 	}
 	return a.repo.q.DeleteSessionByTokenHash(ctx, HashSecretToken(rawToken))
+}
+
+// ListUserSessions 列出指定成员当前活跃（未过期）的 Web 登录会话。
+func (a *PostgresAuthStore) ListUserSessions(ctx context.Context, userID, currentRawToken string) ([]UserSession, error) {
+	currentHash := ""
+	if strings.TrimSpace(currentRawToken) != "" {
+		currentHash = HashSecretToken(currentRawToken)
+	}
+	rows, err := a.repo.db.QueryContext(
+		ctx,
+		`SELECT id, user_id, token_hash, user_agent, expires_at, created_at, last_seen_at
+		 FROM user_sessions WHERE user_id = $1 AND expires_at > $2 ORDER BY created_at DESC`,
+		strings.TrimSpace(userID),
+		time.Now().UTC(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]UserSession, 0)
+	for rows.Next() {
+		var sess UserSession
+		if scanErr := rows.Scan(
+			&sess.ID, &sess.UserID, &sess.TokenHash, &sess.UserAgent,
+			&sess.ExpiresAt, &sess.CreatedAt, &sess.LastSeenAt,
+		); scanErr != nil {
+			return nil, scanErr
+		}
+		sess.Current = currentHash != "" && sess.TokenHash == currentHash
+		sess.TokenHash = ""
+		out = append(out, sess)
+	}
+	return out, rows.Err()
+}
+
+// RevokeUserSession 注销属于指定成员的单条 Web 会话。
+func (a *PostgresAuthStore) RevokeUserSession(ctx context.Context, userID, sessionID string) error {
+	res, err := a.repo.db.ExecContext(
+		ctx,
+		`DELETE FROM user_sessions WHERE id = $1 AND user_id = $2`,
+		strings.TrimSpace(sessionID),
+		strings.TrimSpace(userID),
+	)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // RevokeUserAccess 强制下线指定成员：清空其全部 Web 会话并吊销全部 PAT。

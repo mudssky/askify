@@ -73,6 +73,38 @@ test.describe('多用户模式全闭环：初始化管理员、邀请注册、PA
     await expect(bobPage.locator('#sec-account')).toBeVisible()
     await expect(bobPage.locator('#sec-team-admin')).toHaveCount(0)
 
+    // 验证多用户模式下 /api/mode 按人隔离且普通成员不可修改实例级策略
+    await adminPage.evaluate(async () => {
+      await fetch('/api/mode', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          default_mode: 'manual',
+          auto_snapshot_local_files: true,
+        }),
+      })
+    })
+    const bobSavedMode = await bobPage.evaluate(async () => {
+      const r = await fetch('/api/mode', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          default_mode: 'auto',
+          auto_snapshot_local_files: false,
+        }),
+      })
+      return (await r.json()) as { default_mode: string; auto_snapshot_local_files: boolean }
+    })
+    expect(bobSavedMode.default_mode).toBe('auto')
+    expect(bobSavedMode.auto_snapshot_local_files).toBe(true)
+
+    const aliceModeAfterBob = await adminPage.evaluate(async () => {
+      const r = await fetch('/api/mode')
+      return (await r.json()) as { default_mode: string; auto_snapshot_local_files: boolean }
+    })
+    expect(aliceModeAfterBob.default_mode).toBe('manual')
+    expect(aliceModeAfterBob.auto_snapshot_local_files).toBe(true)
+
     await bobCtx.close()
     await adminCtx.close()
   })
@@ -112,12 +144,30 @@ test.describe('全新自托管开局模式引导（无环境变量自动进入�
     await page.getByRole('button', { name: '创建管理员并进入工作台' }).click()
     await expect(page.getByRole('heading', { name: '初始化团队管理员' })).toHaveCount(0)
 
-    // 验证左侧栏左下角账号头像入口与弹层直达团队管理
+    // 验证左侧栏左下角账号头像入口 -> 独立 /profile 资料页（切换离线头像风格 + 当前会话）
     const accountTrigger = page.getByRole('button', { name: /当前账号：Team Owner/ })
     await expect(accountTrigger).toBeVisible()
     await accountTrigger.click()
-    await expect(page.getByRole('menuitem', { name: '账号与个人令牌（PAT）' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: '个人资料与头像' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: '退出登录' })).toBeVisible()
+    await page.getByRole('menuitem', { name: '个人资料与头像' }).click()
+    await expect(page.getByRole('heading', { name: '个人资料与账号' })).toBeVisible()
+    await expect(page.getByText('当前会话')).toBeVisible()
+
+    // 切换离线生成头像风格为「纸艺几何」并验证持久化至 /api/me
+    await page.getByRole('button', { name: '纸艺几何' }).click()
+    await expect
+      .poll(async () => {
+        const me = await page.evaluate(async () => {
+          const r = await fetch('/api/me')
+          return (await r.json()) as { user?: { avatar_url?: string } }
+        })
+        return me.user?.avatar_url ?? ''
+      })
+      .toMatch(/^preset:bauhaus:/)
+
+    // 从左下角账号菜单直达团队管理
+    await accountTrigger.click()
     await page.getByRole('menuitem', { name: '团队与成员管理' }).click()
     await expect(page.locator('#sec-account')).toBeVisible()
     await expect(page.locator('#sec-team-admin')).toBeVisible()
