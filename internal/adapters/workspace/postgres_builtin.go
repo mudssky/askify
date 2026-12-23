@@ -1,3 +1,5 @@
+//go:build !nopostgres
+
 package workspace
 
 import (

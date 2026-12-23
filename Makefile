@@ -12,7 +12,7 @@ build: web-build
 
 desktop-win: web-build
 	mkdir -p dist
-	cd desktop && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath \
+	cd desktop && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags "production,nopostgres" -trimpath \
 		-ldflags="-H windowsgui -s -w -X main.version=$(VERSION)" \
 		-o ../dist/askify-desktop-windows-amd64.exe .
 
@@ -21,7 +21,7 @@ desktop-mac: web-build
 
 desktop-check:
 	mkdir -p web/dist && touch web/dist/.gitkeep
-	cd desktop && go mod verify && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags production -trimpath -o /dev/null .
+	cd desktop && go mod verify && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags "production,nopostgres" -trimpath -o /dev/null .
 
 fmt-check:
 	golangci-lint fmt --diff

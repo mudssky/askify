@@ -27,7 +27,7 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 (
   cd "${DESKTOP_DIR}"
   CGO_ENABLED=1 go build \
-    -tags production \
+    -tags "production,nopostgres" \
     -trimpath \
     -ldflags="-s -w -X main.version=${VERSION}" \
     -o "${MACOS_DIR}/askify" \

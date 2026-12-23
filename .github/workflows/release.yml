@@ -178,7 +178,7 @@ jobs:
           (
             cd desktop
             CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
-              -tags production \
+              -tags "production,nopostgres" \
               -trimpath \
               -ldflags="-H windowsgui -s -w -X main.version=${VERSION}" \
               -o "../release-out/askify-desktop-windows-amd64.exe" .
