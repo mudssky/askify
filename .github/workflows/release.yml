@@ -257,7 +257,7 @@ jobs:
           path: dist-release/*
           retention-days: 7
 
-      - name: Create GitHub Release
+      - name: Create or Update GitHub Release
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -266,12 +266,17 @@ jobs:
           VERSION: ${{ needs.build-web.outputs.version }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          flags="--generate-notes --draft"
-          case "${VERSION}" in
-            *-*) flags="${flags} --prerelease" ;;
-          esac
-          # shellcheck disable=SC2086
-          gh release create "${TAG}" dist-release/* --repo "${GH_REPO}" --title "askify ${TAG}" ${flags}
+          if gh release view "${TAG}" --repo "${GH_REPO}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; uploading assets with --clobber..."
+            gh release upload "${TAG}" dist-release/* --repo "${GH_REPO}" --clobber
+          else
+            flags="--generate-notes --draft"
+            case "${VERSION}" in
+              *-*) flags="${flags} --prerelease" ;;
+            esac
+            # shellcheck disable=SC2086
+            gh release create "${TAG}" dist-release/* --repo "${GH_REPO}" --title "askify ${TAG}" ${flags}
+          fi
 
   publish-docker:
     name: Build & Push Multi-Arch Docker Image (GHCR)
@@ -411,7 +416,7 @@ jobs:
           publish_one() {
             local dir="$1"
             local pkg_name
-            pkg_name="$(node -p "require('${dir}/package.json').name")"
+            pkg_name="$(node -e "const fs=require('node:fs'); process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).name)" "${dir}/package.json")"
             if npm view "${pkg_name}@${VERSION}" version --registry="${registry}" >/dev/null 2>&1; then
               echo "==> Skip ${pkg_name}@${VERSION} (already published)"
               return 0
