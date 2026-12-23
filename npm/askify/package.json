@@ -33,6 +33,10 @@
   "bugs": {
     "url": "https://github.com/mudssky/askify/issues"
   },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
   "optionalDependencies": {
     "@mudssky/askify-linux-x64": "0.7.0",
     "@mudssky/askify-linux-arm64": "0.7.0",

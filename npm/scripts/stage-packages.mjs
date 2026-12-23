@@ -108,6 +108,10 @@ function main() {
       repository: templatePkg.repository,
       homepage: templatePkg.homepage,
       bugs: templatePkg.bugs,
+      publishConfig: templatePkg.publishConfig ?? {
+        registry: 'https://registry.npmjs.org',
+        access: 'public',
+      },
       preferUnplugged: true,
     }
     writeJson(join(pkgDir, 'package.json'), platformPkg)

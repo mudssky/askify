@@ -330,6 +330,9 @@ jobs:
     needs: [build-web, build-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -338,7 +341,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
+
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: |
+          npm_ver="$(npm --version)"
+          echo "Detected npm ${npm_ver}"
+          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit((a>11||(a===11&&b>5)||(a===11&&b===5&&c>=1))?0:1)' "${npm_ver}"; then
+            npm install -g npm@latest
+            npm --version
+          fi
 
       - name: Run npm wrapper unit tests
         run: node --test npm/askify/test/resolve.test.js
@@ -380,23 +391,35 @@ jobs:
             --out-dir dist-npm
           npm pack --dry-run ./dist-npm/askify
 
-      - name: Publish platform packages and main wrapper to npm
+      - name: Publish platform packages and main wrapper to npm (OIDC Trusted Publishing)
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          FALLBACK_NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.build-web.outputs.version }}
         run: |
-          if [ -z "${NODE_AUTH_TOKEN}" ]; then
-            echo "NPM_TOKEN secret is not configured; skipping npm publish."
-            exit 0
+          registry="https://registry.npmjs.org"
+          if [ -n "${FALLBACK_NPM_TOKEN}" ]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${FALLBACK_NPM_TOKEN}" >> "${HOME}/.npmrc"
+            echo "Using fallback NPM_TOKEN authentication."
+          else
+            echo "Using GitHub Actions OIDC Trusted Publishing (zero-token, --provenance)."
           fi
           dist_tag="latest"
           case "${VERSION}" in
             *-*) dist_tag="next" ;;
           esac
+          publish_one() {
+            local dir="$1"
+            local pkg_name
+            pkg_name="$(node -p "require('${dir}/package.json').name")"
+            if npm view "${pkg_name}@${VERSION}" version --registry="${registry}" >/dev/null 2>&1; then
+              echo "==> Skip ${pkg_name}@${VERSION} (already published)"
+              return 0
+            fi
+            echo "==> Publishing ${pkg_name}@${VERSION} (tag=${dist_tag})..."
+            npm publish "${dir}" --provenance --access public --tag "${dist_tag}" --registry="${registry}"
+          }
           for dir in dist-npm/platforms/*; do
-            echo "==> Publishing ${dir} (tag=${dist_tag})..."
-            npm publish "${dir}" --access public --tag "${dist_tag}"
+            publish_one "${dir}"
           done
-          echo "==> Publishing dist-npm/askify (tag=${dist_tag})..."
-          npm publish dist-npm/askify --access public --tag "${dist_tag}"
+          publish_one "dist-npm/askify"
