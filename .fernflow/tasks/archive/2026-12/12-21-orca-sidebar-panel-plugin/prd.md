@@ -32,9 +32,9 @@
 
 ## 5. Delivery & Evidence
 - 源码路径：`integrations/orca-plugin/`（零构建 `worker-panel` 架构：`orca-plugin.json`、`src/protocol.ts`、`src/askifyClient.ts`、`src/worker.ts`、`src/panel.tsx`、`src/panel.check.ts`、`src/askifyClient.test.ts`、`src/worker.test.ts`、`src/panel.test.tsx`、`README.md`）。
-- 验证记录（本机 Orca `1.4.296` + `macmini` Orca Desktop `1.4.315`）：
+- 验证记录（Linux 本机 Orca `1.4.296` + macOS 节点 Orca Desktop `1.4.315`）：
   - `orca plugin validate integrations/orca-plugin`：`ok`
-  - `orca plugin check integrations/orca-plugin`（`macmini`）：`populated`（16 elements）与 `empty`（8 elements）双场景零报错渲染；
-  - `orca plugin test integrations/orca-plugin`（`macmini`）：3 test files / 9 tests PASS（0 fail）；
-  - `node --test integrations/orca-plugin/src/askifyClient.test.ts`（`ser8`）：4/4 PASS。
+  - `orca plugin check integrations/orca-plugin`（macOS）：`populated`（16 elements）与 `empty`（8 elements）双场景零报错渲染；
+  - `orca plugin test integrations/orca-plugin`（macOS）：3 test files / 9 tests PASS（0 fail）；
+  - `node --test integrations/orca-plugin/src/askifyClient.test.ts`（Linux）：4/4 PASS。
 - 规范：独立插件目录、零重复平台 Token、零侵入 Askify 核心二进制与 Web 前端。

@@ -41,5 +41,5 @@
 ## Delivery & Evidence（2026-12-22）
 - **交付文件**：`cmd/askify/main.go`（`runHealthcheck` 与 `resolveHealthcheckTargetURL`）、`cmd/askify/root.go`（更新子命令简介）、`cmd/askify/healthcheck_test.go`。
 - **核查边界**：其余运维子命令中 `serve` / `guide` / `skill` / `profile` 为纯本地操作，无需连远端服务；`storage check` 已读取分层配置；`mcp` / `mode` 已走 `newAPIClient`。
-- **验证证据**：`go test -race -v -run TestCLIHealthcheck ./cmd/askify/...`、`golangci-lint run --new-from-rev=HEAD ./...`（0 issues）、真实二进制 `askify healthcheck --json` 命中 `http://askify.internal/api/health` 返回 `ok: true`。
+- **验证证据**：`go test -race -v -run TestCLIHealthcheck ./cmd/askify/...`、`golangci-lint run --new-from-rev=HEAD ./...`（0 issues）、真实二进制 `askify healthcheck --json` 命中远端实例 `/api/health` 返回 `ok: true`。
 - **规范**：无需更新 — 属于 CLI 地址解析缺陷修复，未新增或修改跨模块工程规范。
