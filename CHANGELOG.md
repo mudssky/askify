@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
+### Added
+
+- **Dual-Source Desktop Auto-Updater (Server-First → GitHub Releases Fallback)**:
+  - Desktop clients now support configurable `update_source` (`auto` default, `github`, or `server`) in Settings and `config.json`.
+  - In `auto` mode, connected remote clients check `{server}/api/desktop/release` first (preserving private/dev LAN distribution) and automatically fall back to GitHub Releases (`releases/latest` + `SHA256SUMS.txt` / asset digest verification) when running in standalone Local mode or when the server does not host desktop binaries.
+  - Added SemVer comparison for GitHub Releases (preventing downgrades from newer dev builds and duplicate update prompts) plus verified streaming extraction of `Askify.app/Contents/MacOS/Askify` from `askify-desktop-darwin-arm64.app.tar.gz` with Mach-O header validation, `Info.plist` version sync, and ad-hoc re-signing.
+  - Strict credential isolation: self-hosted Bearer tokens are never sent to GitHub release hosts.
+
+### Changed
+
+- **Release & Distribution**:
+  - Switched GitHub Actions npm publishing (`@mudssky/askify` + 6 platform binary packages) to zero-token **OIDC Trusted Publishing** with `--provenance`.
+  - Updated bilingual READMEs, CLI `guide`, and the official GitHub Pages website with `npm i -g @mudssky/askify` installation instructions and an embedded live interactive architecture explainer (`askify-architecture-explainer.html`).
+
 ## [0.7.0] - 2026-12-23
 
 First public open-source release of **askify**.
