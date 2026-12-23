@@ -54,37 +54,41 @@ When you run multiple AI agents in parallel across windows or machines, the real
 
 ## Core Highlights
 
-### 1. Visual Comparison, Image Annotations & Interactive Review UI
+### 1. Visual Comparison, Image Annotations, Micro-App Bridge & Unified Artifacts
 - **5 comparison modes**: Grid Gallery (2/3 columns), Flip, Vertical Snap, Horizontal Gallery, and 1v1 PK with **interactive Wipe slider** (`←/→` to navigate, `1–5` to switch views).
 - **Bounding-box image annotations**: Draw numbered boxes (`1 / 2 / 3`) directly on screenshots to send structured coordinates and composited annotated PNGs back to your agent.
+- **Interactive Micro-App Bridge (`window.askify.submit`)**: Sandboxed HTML prototypes receive live `--askify-*` theme CSS variables and submit structured JSON payloads directly back to blocked `askify push --wait` agents (with automatic secret redaction and one-click save to pinned Micro-Tools).
 - **Rich heterogeneous previews & true fullscreen**: Images (zoom/pan/1:1/rotate/backdrop lightbox), multi-viewport HTML prototypes (`Full` / `1280` / `820` / `390`), `100vw × 100vh` true fullscreen preview with native Fullscreen API, Markdown (GFM, KaTeX math, Mermaid diagrams), Code syntax highlighting, PDF, CSV/TSV/XLSX tables, and lazy-loaded `.docx` / `.pptx` viewers.
-- **Unified Artifact Library**: Centralized gallery (auto-loading stream) and detail table (server-paginated) with cross-item comparison and one-click jump back to the originating Ask.
+- **Unified Artifact Library**: Centralized gallery (auto-loading stream) and detail table (server-paginated) with virtual folders, archive downloads, cross-instance copy (`askify artifact copy --to <profile>`), cross-item comparison, and one-click jump back to the originating Ask.
 - **Built-in conversation context**: Automatically displays recent agent conversation turns alongside the review card.
 
-### 2. Centralized Notification Hub & Configurable Desktop Window Routing
-- **Blocking queue vs. one-way notices**: Decisions use `askify ask` / `askify push --wait` in a clearable pending queue; progress alerts use `askify notify` without cluttering pending counts.
+### 2. Centralized Notification Hub, Public Share Links & Desktop Window Routing
+- **Blocking queue vs. one-way notices**: Decisions use `askify ask` / `askify push --wait` in a clearable pending queue; progress alerts use `askify notify` (plus inbound webhooks & Windows WinRT notification capture) without cluttering pending counts.
+- **Public Shareable Voting & Sign-off Links (`/s/{code}`)**: Physically isolated from control-plane auth, supporting interactive group polls, one-time delegated sign-off that wakes the waiting agent directly, optional passcodes/QR codes, and read-only sharing for artifacts and timelines.
 - **Smart window routing & GPU entrance motion (Wails v3)**: Automatically route short text-only questions to a compact AlwaysOnTop quick-reply popup (`↑/↓` + `Enter`, `1–9`) while opening rich prototypes/comparisons directly in a maximized desktop window or browser tab, with tray-anchored GPU entrance animations and 3 one-click presets in Settings.
-- **Multi-device harmony**: Exclusive multi-device popup routing, lock-screen auto-mute, local DND controls, SHA-256 LRU local disk cache (HTTP `Range` 206), and background desktop self-updates.
+- **Multi-device harmony**: Exclusive multi-device popup routing, lock-screen auto-mute, local DND controls, Windows/macOS launch-at-login autostart, SHA-256 LRU local disk cache (HTTP `Range` 206), and background desktop self-updates.
 
 ### 3. Eye-Friendly Themes & Bilingual UI (`en` / `zh-CN`)
 - **Three built-in themes**: `sepia` (warm paper for long reading), `sheet` (crisp light), and `darkroom` (low-glare dark), with customizable accent colors, font scale, typography, reading width, and anti-flash desktop startup.
 - **Bilingual out of the box**: Instant English & Simplified Chinese switching synced across Web and desktop popups via `i18next` + `react-i18next`.
 
-### 4. Agent-Agnostic Integration (CLI + MCP) & Task/Roadmap Board
-- **Zero framework lock-in**: Works with Claude Code, Codex, OpenCode, or custom scripts via CLI (`askify`), Streamable HTTP `/mcp` (plus stdio bridge), or the discovery Skill in [`skills/askify/SKILL.md`](skills/askify/SKILL.md).
+### 4. Agent-Agnostic Integration (CLI + MCP), Local Observability & Task/Roadmap Board
+- **Zero framework lock-in**: Works with Claude Code, Codex, OpenCode, or custom scripts via CLI (`askify`), Streamable HTTP `/mcp` (plus stdio bridge), or offline embedded skills (`askify skill install`).
 - **Proxy-safe segmented long-polling**: `askify ask` / `askify wait` uses 25-second segments with auto-reconnect to survive reverse proxies.
+- **Zero-content local telemetry & append-only audit logs**: Optional local-only Agent CLI/MCP metrics (with configurable retention `7–365d` or `0` = never prune, and `ASKIFY_TELEMETRY=0` opt-out) plus append-only sensitive-action audit logs in **Settings → Observability & Audit Console** (`/observability`).
 - **Multi-source Task & Roadmap Board (optional)**: Read-only sync for local FernFlow / Trellis workspaces plus GitLab, GitHub, Gitea, and Forgejo Issues, alongside built-in writable roadmaps, milestones, and Task ↔ Ask ↔ Artifact version binding.
 
 ---
 
 ## 5-Minute Quick Start
 
-### Option A: Install CLI via npm or Build from Source (Zero CGO)
+### Option A: Download Prebuilt Binary from Releases or Build from Source (Zero CGO)
 
 ```bash
-# Install prebuilt native binary via npm (downloads only your OS/arch ~8 MB package)
-npm i -g @mudssky/askify
-# China mirror: npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
+# Download the prebuilt single binary from GitHub Releases (Linux / macOS / Windows, amd64 & arm64)
+# https://github.com/mudssky/askify/releases/latest
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
+sudo mv askify /usr/local/bin/
 
 # Or build single binary from source (pure Go, zero CGO)
 make build
@@ -98,11 +102,15 @@ askify serve --listen 0.0.0.0:4173
 
 Open `http://127.0.0.1:4173` in your browser (add `?embed=1` for frameless sidebar embedding or `?lang=en|zh-CN` to force UI language).
 
-### Option B: Run with Docker Compose
+### Option B: Run with Docker / GHCR
 
 ```bash
+# Pull the official multi-arch image (linux/amd64 + linux/arm64)
+docker pull ghcr.io/mudssky/askify:latest
+
+# Or deploy via Docker Compose
 cp compose.example.yml compose.yml
-docker compose up -d --build
+docker compose up -d
 ```
 
 ### Self-Hosting Modes, Database Backends & Multi-Instance Mixing
@@ -117,7 +125,7 @@ When a fresh self-hosted instance listens on `0.0.0.0` without `ASKIFY_AUTH_MODE
 
 - **Dual Database Backends (Zero CGO · Embedded `goose/v3` Migrations)**:
   - **SQLite** (default, `modernc.org/sqlite`, WAL + FTS5): single-file zero external dependencies;
-  - **PostgreSQL** (`pgx/v5/stdlib` + `sqlc`, native `JSONB` / `TIMESTAMPTZ` / `tsvector` GIN full-text index): set `ASKIFY_DB_DRIVER=postgres` and `ASKIFY_DATABASE_URL`; migrations apply automatically on startup.
+  - **PostgreSQL** (`pgx/v5/stdlib` + `sqlc`, native `JSONB` / `TIMESTAMPTZ` / `tsvector` GIN full-text index): set `ASKIFY_DB_DRIVER=postgres` and `ASKIFY_DATABASE_URL`; migrations apply automatically on startup. Existing SQLite instances can migrate all 24 tables atomically via `askify db migrate-to-postgres --dry-run` / `--mode empty`.
 - **Mixing Single-User, Multi-User & Local Instances on Desktop & CLI**:
   - Desktop and CLI share named profiles in `~/.config/askify/config.json`, allowing one-click switching between **Local standalone mode**, a **personal single-user hub**, and a **team multi-user hub**;
   - Adding a remote profile in Desktop automatically probes the server's `auth_mode`: single-user servers accept an access token, while multi-user servers support direct **username/password sign-in** or **DingTalk OAuth** to mint and store a device Personal Access Token (`askify_pat_...`). For CLI, run `askify profile add work --server <url> --token <pat> --use`.

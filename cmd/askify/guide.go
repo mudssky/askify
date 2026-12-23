@@ -35,7 +35,7 @@ const guideOverview = `askify (askify) Agent 极简操作卡（统一以 askify 
 - answers: 结构化题目回执 { "<q_id>": { "selected": [...], "note": "..." } }
 - winner / comment: 比选胜出项与可选总评备注
 
-按主题细查：askify guide ask | push | share | artifact | profile | notify | wait | snippet`
+按主题细查：askify guide ask | push | bridge | share | artifact | profile | task | notify | wait | snippet`
 
 const guideAsk = `askify ask — 统一提问、连问与异构富媒体验收入口（支持 CLI 快捷模式与 JSON 模式）
 
@@ -214,7 +214,7 @@ const guideProfile = `askify profile — 命名服务端实例档案管理（CLI
 
 1. 管理实例档案：
   askify profile list
-  askify profile add work --server http://askify.corp.internal --token <TOK> --label 公司
+  askify profile add work --server https://askify.example.com --token <TOK> --label 公司
   askify profile use work
   askify profile remove work
 
@@ -254,11 +254,11 @@ func runGuide(args []string, ioSet cliIO) error {
 	topic := ""
 	for _, arg := range args {
 		if arg == "-h" || arg == "--help" {
-			fmt.Fprintln(ioSet.out, "用法: askify guide [ask|push|bridge|artifact|profile|task|notify|wait|snippet]")
+			fmt.Fprintln(ioSet.out, "用法: askify guide [ask|push|bridge|share|artifact|profile|task|notify|wait|snippet]")
 			return nil
 		}
 		if strings.HasPrefix(arg, "-") {
-			return fmt.Errorf("unknown flag %q (用法: askify guide [ask|push|bridge|artifact|profile|task|notify|wait|snippet])", arg)
+			return fmt.Errorf("unknown flag %q (用法: askify guide [ask|push|bridge|share|artifact|profile|task|notify|wait|snippet])", arg)
 		}
 		if topic == "" {
 			topic = strings.ToLower(strings.TrimSpace(arg))
@@ -300,6 +300,6 @@ func runGuide(args []string, ioSet cliIO) error {
 		fmt.Fprintln(ioSet.out, agentPromptSnippet)
 		return nil
 	default:
-		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, artifact, profile, task, notify, wait, snippet)", topic)
+		return fmt.Errorf("unknown guide topic %q (可用主题: ask, push, bridge, share, artifact, profile, task, notify, wait, snippet)", topic)
 	}
 }

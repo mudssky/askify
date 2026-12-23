@@ -126,8 +126,8 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
       ctaDesktop: '下载桌面端（Win / macOS · 内置服务端）',
       ctaPlay: '在下方直接试玩 ↓',
       meta: [
-        'CLI 仅 8.0 MB (.tar.gz)',
-        'Desktop 仅 11 MB (.zip)',
+        'CLI ~11 MB (.tar.gz)',
+        'Desktop macOS 11 MB / Win 30 MB',
         '原生支持 MCP + CLI',
         '试着切换右上角「暖纸 / 浅纸 / 暗房」',
       ],
@@ -224,8 +224,8 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
         {
           num: '01 / SMART WINDOW ROUTING',
           title: '小事置顶小窗秒回，复杂原型直开全屏',
-          desc: '极简纯文字单选走无边框 AlwaysOnTop 置顶快回窗，键盘 1–4 瞬间唤醒 Agent；HTML 原型、多图对比可按配置直开最大化桌面主窗或浏览器标签页，配托盘舒展 GPU 入场动效。',
-          tags: ['3 套一键预设', '多设备互斥弹窗', '锁屏自动静默'],
+          desc: '极简纯文字单选走无边框 AlwaysOnTop 置顶快回窗，键盘 1–4 瞬间唤醒 Agent；HTML 原型、多图对比可按配置直开最大化桌面主窗或浏览器标签页，支持开机自启动与 Windows 通知接管。',
+          tags: ['3 套一键预设', '多设备互斥弹窗', '开机自启 / 锁屏静默'],
         },
         {
           num: '02 / VISUAL COMPARE & ANNOTATE',
@@ -234,16 +234,28 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
           tags: ['HTML 多视口沙箱', '真全屏预览', 'PDF / DOCX / 表格'],
         },
         {
-          num: '03 / EYE-FRIENDLY & ARTIFACT DESK',
+          num: '03 / SHARE LINKS & MICRO-APP BRIDGE',
+          title: '对外分享投票拍板 & 交互式微应用双向回传',
+          desc: '生成免登录 /s/{code} 投票与一次性拍板链接（可选提取码与二维码），让产品或客户点选即可直接唤醒终端 Agent；HTML 原型内置 window.askify.submit 桥接，拖滑块调完参数把 JSON 直接送回代码。',
+          tags: ['一次性拍板让渡', 'window.askify.submit', '收藏微工具'],
+        },
+        {
+          num: '04 / EYE-FRIENDLY & ARTIFACT DESK',
           title: '暖纸护眼长文阅读 & 统一产物中心',
-          desc: '为高频审阅 AI 长方案打造低眩光暖纸（sepia）、浅纸与暗房三套皮肤；所有推送过的截图、原型和报告自动归档进统一产物库，跨条目随时对比溯源。',
+          desc: '为高频审阅 AI 长方案打造低眩光暖纸（sepia）、浅纸与暗房三套皮肤；所有推送过的截图、原型和报告自动归档进统一产物库，支持虚拟文件夹、跨实例复制与打包下载。',
           tags: ['KaTeX / Mermaid', '中英双语', 'SHA-256 本地缓存'],
         },
         {
-          num: '04 / ZERO LOCK-IN',
-          title: 'MCP 零终端直连，也原生支持 CLI 与自托管',
-          desc: '桌面端内置本机服务端，非程序员装完贴一段 MCP 配置即可接入主流 AI 客户端；开发者可用 8 MB 单二进制 CLI 接入 Claude Code / Codex / OpenCode 及多源只读任务看板。',
-          tags: ['Streamable HTTP /mcp', '本机路径零上传', '可选 S3 / OSS'],
+          num: '05 / SOLO OR TEAM · DUAL DB & AUDIT',
+          title: '个人零配置 / 团队多用户，双库迁移与审计闭环',
+          desc: '既可个人单机免配置开箱即用，也可在开局向导切到团队多用户模式（Argon2id 账号、邀请链接、钉钉 OAuth）；支持 SQLite 与 PostgreSQL 双驱动及 24 表原子迁移，内置零正文 Agent 遥测与敏感操作审计台。',
+          tags: ['SQLite / PostgreSQL', 'askify db migrate', '零正文遥测与审计'],
+        },
+        {
+          num: '06 / ZERO LOCK-IN',
+          title: 'MCP 零终端直连，也原生支持 CLI 与内置 Skill',
+          desc: '桌面端内置本机服务端，非程序员装完贴一段 MCP 配置即可接入主流 AI 客户端；开发者可用单二进制 CLI 接入 Claude Code / Codex / OpenCode，一键安装内置 Skill 并按需启用多源任务看板。',
+          tags: ['Streamable HTTP /mcp', 'askify skill install', '可选 S3 / OSS'],
         },
       ],
     },
@@ -270,30 +282,34 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
         },
         {
           id: 'cli',
-          label: '开发者 CLI（npm / 国内镜像）',
-          heading: '8 MB 纯 Go 单文件，支持全球 npm 与国内 npmmirror 满速安装',
-          desc: '支持 Linux / macOS / Windows（amd64 & arm64），npm 按系统自动拉取当前平台 1 个原生二进制包；也支持从源码 make build 一键编译。',
-          code: `# 通过 npm 安装（国内可加 npmmirror 镜像满速下载）
-npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
+          label: '开发者 CLI（预编译单文件 / 源码）',
+          heading: '单文件纯 Go 二进制，零 CGO 跨平台开箱即用',
+          desc: 'GitHub Releases 提供 Linux / macOS / Windows（amd64 & arm64）预编译压缩包与 SHA256SUMS 校验；也可从源码 make build 一键编译。',
+          cta: '前往 Releases 下载 CLI ↗',
+          code: `# 下载对应系统架构压缩包并解压到 PATH（以 Linux amd64 v0.7.0 为例）
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
+sudo mv askify /usr/local/bin/
 
-# 或免安装直接试跑
-npx @mudssky/askify --version`,
+# 安装内置 Agent Skill 并启动本机工作台
+askify skill install && askify serve`,
         },
         {
           id: 'docker',
-          label: '自托管（Docker Compose）',
-          heading: '常驻 NAS / 局域网 / 云主机，多设备共享同一张审阅桌',
-          desc: '基于 Alpine 的多架构精简镜像（linux/amd64 + arm64，拉取仅 ~15 MB），非回环监听自动启用 Token 鉴权，可选接入 S3 / OSS 预签名直传。',
-          code: `cp compose.example.yml compose.yml
-docker compose up -d
-# 默认绑定 127.0.0.1:4173，可配合反向代理或 Tailscale 跨机访问`,
+          label: '自托管（Docker / GHCR）',
+          heading: '常驻 NAS / 局域网 / 云主机，支持个人或团队多用户',
+          desc: '提供 GHCR 多架构镜像（linux/amd64 + arm64），首次打开可按向导选择个人单人或团队多用户模式，原生支持 SQLite / PostgreSQL 与 S3 / OSS 预签名直传。',
+          code: `# 直接拉取 GHCR 多架构正式镜像
+docker pull ghcr.io/mudssky/askify:latest
+
+# 或使用仓库自带的 compose.example.yml 一键编排
+cp compose.example.yml compose.yml && docker compose up -d`,
         },
       ],
     },
     oss: {
       kicker: '100% OPEN SOURCE · MIT LICENSE',
       title: '完全免费、完全本地、无商业套路。',
-      desc: '全部服务端、前端与 Wails v3 桌面壳源码 100% 以 MIT 协议公开，数据留在你自己的 SQLite 与本地磁盘里。',
+      desc: '全部服务端、前端与 Wails v3 桌面壳源码 100% 以 MIT 协议公开，数据留在你自己的 SQLite / PostgreSQL 与本地或自有 S3 存储里。',
       repoBtn: 'GitHub 仓库 ↗',
       releaseBtn: '查看全部 Releases',
       footerLeft: 'askify · 独立多 Agent 审阅与集中 Ask 工作台',
@@ -319,8 +335,8 @@ docker compose up -d
       ctaDesktop: 'Download Desktop (Win / macOS · Built-in Server)',
       ctaPlay: 'Try Interactive Demo Below ↓',
       meta: [
-        '8.0 MB CLI (.tar.gz)',
-        '11 MB Desktop (.zip)',
+        '~11 MB CLI (.tar.gz)',
+        'Desktop 11 MB macOS / 30 MB Win',
         'Native MCP + CLI',
         'Try Warm / Light / Dark themes top-right',
       ],
@@ -434,8 +450,8 @@ docker compose up -d
         {
           num: '01 / SMART WINDOW ROUTING',
           title: 'Quick popup for simple asks, fullscreen for prototypes',
-          desc: 'Short text-only choices land in a frameless AlwaysOnTop quick-reply popup (keys 1–4); rich HTML prototypes and visual diffs open directly in a maximized desktop window or browser tab with GPU tray-bloom motion.',
-          tags: ['3 one-click presets', 'Multi-device exclusive', 'Lock-screen mute'],
+          desc: 'Short text-only choices land in a frameless AlwaysOnTop quick-reply popup (keys 1–4); rich HTML prototypes and visual diffs open directly in a maximized desktop window or browser tab, with launch-at-login and Windows notification capture.',
+          tags: ['3 one-click presets', 'Multi-device exclusive', 'Autostart & lock mute'],
         },
         {
           num: '02 / VISUAL COMPARE & ANNOTATE',
@@ -444,16 +460,28 @@ docker compose up -d
           tags: ['Multi-viewport HTML', 'True fullscreen', 'PDF / DOCX / Tables'],
         },
         {
-          num: '03 / EYE-FRIENDLY & ARTIFACT DESK',
+          num: '03 / SHARE LINKS & MICRO-APP BRIDGE',
+          title: 'Shareable vote/sign-off links & two-way micro-apps',
+          desc: 'Share auth-free /s/{code} links (optional passcode & QR) so teammates or clients can vote or sign off and wake your waiting agent directly. Sandboxed HTML micro-apps send structured JSON back via window.askify.submit.',
+          tags: ['Delegated sign-off', 'window.askify.submit', 'Pinned micro-tools'],
+        },
+        {
+          num: '04 / EYE-FRIENDLY & ARTIFACT DESK',
           title: 'Warm-paper long-form reading & unified Artifact Library',
-          desc: 'Three tuned themes (sepia, sheet, darkroom) prevent terminal eye strain. Every screenshot, prototype, and report stays organized in a unified Artifact Library for cross-item comparison.',
+          desc: 'Three tuned themes (sepia, sheet, darkroom) prevent terminal eye strain. Every screenshot, prototype, and report stays organized in a unified Artifact Library with virtual folders, archive downloads, and cross-instance copy.',
           tags: ['KaTeX / Mermaid', 'Bilingual UI', 'SHA-256 LRU cache'],
         },
         {
-          num: '04 / ZERO LOCK-IN',
-          title: 'Zero-terminal MCP setup, plus native CLI & self-hosting',
-          desc: 'Askify Desktop embeds the local control plane so non-programmers connect via MCP in seconds. Engineers get an 8 MB single-binary CLI for Claude Code, Codex, OpenCode, and read-only task boards.',
-          tags: ['Streamable HTTP /mcp', 'Local-path proxy', 'Optional S3 / OSS'],
+          num: '05 / SOLO OR TEAM · DUAL DB & AUDIT',
+          title: 'Solo zero-config or team multi-user with dual DB & audit',
+          desc: 'Run zero-config standalone or choose Multi-User Team mode in the first-run wizard (Argon2id accounts, invite links, DingTalk OAuth). Ships with SQLite & PostgreSQL dual drivers, 24-table atomic migration, zero-content telemetry, and audit logs.',
+          tags: ['SQLite / PostgreSQL', 'askify db migrate', 'Local telemetry & audit'],
+        },
+        {
+          num: '06 / ZERO LOCK-IN',
+          title: 'Zero-terminal MCP setup, plus native CLI & embedded skills',
+          desc: 'Askify Desktop embeds the local control plane so anyone connects via MCP in seconds. Engineers get a single-binary CLI for Claude Code, Codex, OpenCode, offline skill installation, and multi-source task boards.',
+          tags: ['Streamable HTTP /mcp', 'askify skill install', 'Optional S3 / OSS'],
         },
       ],
     },
@@ -481,30 +509,34 @@ docker compose up -d
         },
         {
           id: 'cli',
-          label: 'Developer CLI (npm / Binary)',
-          heading: '8 MB pure-Go binary via npm or standalone Releases',
-          desc: 'Cross-platform builds for Linux, macOS, and Windows (amd64 & arm64) using optionalDependencies so npm downloads only your OS/arch binary.',
-          code: `# Install globally via npm (or add --registry=https://registry.npmmirror.com in China)
-npm i -g @mudssky/askify
+          label: 'Developer CLI (Prebuilt Binary / Source)',
+          heading: 'Zero-CGO single Go binary from GitHub Releases or source',
+          desc: 'Prebuilt cross-platform archives for Linux, macOS, and Windows (amd64 & arm64) with SHA256SUMS verification, or compile locally via make build.',
+          cta: 'Download CLI Releases ↗',
+          code: `# Download the prebuilt archive for your OS/arch (e.g. Linux amd64 v0.7.0)
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
+sudo mv askify /usr/local/bin/
 
-# Or verify immediately with npx
-npx @mudssky/askify --version`,
+# Install embedded Agent skills and start the local workbench
+askify skill install && askify serve`,
         },
         {
           id: 'docker',
-          label: 'Self-Hosted (Docker Compose)',
-          heading: 'Run an always-on hub on your NAS, LAN box, or VPS',
-          desc: 'Lean multi-arch Alpine image (linux/amd64 + arm64, ~15 MB download). Automatically enables token authentication on non-loopback binds with optional S3/OSS direct upload.',
-          code: `cp compose.example.yml compose.yml
-docker compose up -d
-# Bound to 127.0.0.1:4173 by default; pair with reverse proxy or Tailscale`,
+          label: 'Self-Hosted (Docker / GHCR)',
+          heading: 'Run an always-on solo or multi-user hub on your NAS or VPS',
+          desc: 'Multi-arch Alpine image on GHCR (linux/amd64 + arm64). Choose Single-User or Multi-User Team mode in the first-run wizard, backed by SQLite or PostgreSQL plus optional S3/OSS direct upload.',
+          code: `# Pull the multi-arch release image from GHCR
+docker pull ghcr.io/mudssky/askify:latest
+
+# Or start with the bundled compose.example.yml
+cp compose.example.yml compose.yml && docker compose up -d`,
         },
       ],
     },
     oss: {
       kicker: '100% OPEN SOURCE · MIT LICENSE',
       title: 'Free, local-first, and openly built—no paywalls.',
-      desc: 'The Go control plane, React frontend, and Wails v3 desktop client are 100% MIT-licensed. Your history and assets stay on your own SQLite database and disk.',
+      desc: 'The Go control plane, React frontend, and Wails v3 desktop client are 100% MIT-licensed. Your history and assets stay on your own SQLite or PostgreSQL database and local/S3 storage.',
       repoBtn: 'GitHub Repository ↗',
       releaseBtn: 'Browse Releases',
       footerLeft: 'askify · Standalone Multi-Agent Review & Ask Desk',

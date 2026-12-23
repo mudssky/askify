@@ -52,36 +52,40 @@
 
 ## 四大核心亮点
 
-### 1. 专为 AI 产物打造的并排对比、画框批注与统一产物库
+### 1. 专为 AI 产物打造的并排对比、画框批注、微应用桥接与统一产物库
 - **五大对比视图**：`网格画廊`（2/3 栏）、`逐页翻看`、`上下对比`、`左右分屏`、`1v1 PK`（支持并排与**卷帘滑块 Wipe 拖动对比**），键盘 `←/→` 翻页、`1–5` 秒切视图。
 - **截图画框坐标批注**：直接在截图/灯箱中拖框标号 `1/2/3`，一键回传结构化坐标与标注合成 PNG 给 Agent，告别“左上角那个按钮往右挪一点”的口头沟通成本。
-- **真实原型、异构预览与真全屏**：原生预览静态 HTML 目录（内置桌面 / 平板 / 手机视口）与 `100vw × 100vh` 真全屏模式（含原生 Fullscreen API）；Markdown 原生支持 Mermaid 图表、KaTeX 公式与代码高亮；支持 PDF、CSV/TSV/XLSX 与懒加载 `.docx` / `.pptx`。
-- **统一 Artifact 产物中心**：画廊自动续载流 + 服务端分页明细表，支持跨条目选中对比与一键回跳原提问。
+- **交互式微应用双向桥接（`window.askify.submit`）**：同源 HTML 沙箱自动注入 `--askify-*` 主题变量与回传桥接，拖拽调参或批量筛选后直接把结构化 JSON 送回阻塞等待的 Agent（敏感键自动脱敏为 `***`，并支持一键收藏为常用微工具）。
+- **真实原型、异构预览与真全屏**：原生预览静态 HTML 目录（支持 `--entry` 非根入口与 `--bundle-single` 离线内联、桌面/平板/手机视口）与 `100vw × 100vh` 真全屏模式；Markdown 原生支持 Mermaid 图表、KaTeX 公式与代码高亮；支持 PDF、CSV/TSV/XLSX 与懒加载 `.docx` / `.pptx`。
+- **统一 Artifact 产物中心**：画廊自动续载流 + 服务端分页明细表，支持虚拟文件夹、打包下载、跨实例复制（`askify artifact copy --to <profile>`）与跨条目对比。
 - **自带前因后果**：审阅卡片侧边自动呈现对应 Agent 的最近数轮对话摘要，不用回忆“它刚才在干嘛”。
 
-### 2. 多 Agent 集中 Ask 中心 & 可配置桌面窗口路由与入场动效
-- **阻塞队列 vs 单向提醒解耦**：需要人拍板、验收的走 `askify ask` / `askify push --wait` 进入可清零待审队列；纯进度汇报、构建完成、异常告警走 `askify notify`，不占待审数字。
+### 2. 多 Agent 集中 Ask、对外分享拍板链接 & 桌面窗口路由
+- **阻塞队列 vs 单向提醒解耦**：需要人拍板、验收的走 `askify ask` / `askify push --wait` 进入可清零待审队列；纯进度汇报、异常告警走 `askify notify`（支持入站 Webhook 与 Windows 通知接管），不占待审数字。
+- **对外免登录投票与拍板链接（`/s/{code}`）**：与主控制面物理隔离，支持群投票、一次性让渡拍板（点击后直接唤醒终端 Agent）、可选提取码与二维码，以及产物与任务时间线的只读分享。
 - **智能大小窗路由与托盘舒展入场动效（Wails v3）**：极简纯文字单题走无边框 AlwaysOnTop 置顶快回小窗（`↑/↓` + `Enter`、`1–9` 秒回），HTML 原型/图片/多方案对比可直开最大化桌面主窗或浏览器标签页；内置 3 套一键场景预设与 GPU 零重排入场动效。
-- **多设备协同不轰炸**：支持多桌面端**互斥弹窗路由**、系统锁屏自动静默、本机勿扰开关；可选 `ntfy` 门铃推送到手机。
-- **透明三层本地缓存 + 桌面自更新**：内容寻址 SHA-256 LRU 本地磁盘缓存（支持 HTTP `Range` 206），高清截图与媒体二次打开毫秒级命中且支持后台自更新。
+- **多设备协同不轰炸**：支持多桌面端**互斥弹窗路由**、系统锁屏自动静默、本机勿扰开关、Windows/macOS 开机自启动，以及 SHA-256 LRU 本地磁盘缓存（HTTP `Range` 206）与桌面后台自更新。
 
 ### 3. 告别费眼：暖纸护眼主题、精细排版与中英双语
 - **暖纸护眼模式（`sepia`）**：柔和低眩光暖纸底色与温和深墨文字搭配苔绿强调色，支持 `sepia`（暖纸）/ `sheet`（浅纸）/ `darkroom`（暗房）与跟随系统；桌面端同步原生底色冷启动防闪白。
 - **阅读级排版与双语**：全局字号、字体预设、Markdown 行距/栏宽、减弱动效均可实时预览；顶栏与设置页一键切换中英文（`zh-CN` / `en`），Web 与桌面弹窗实时同步。
 
-### 4. 一条命令接入任意 Agent + 多源任务与路线图看板（可选）
-- **零框架绑定**：通过 CLI、`Streamable HTTP /mcp`（含 stdio 桥接）或极薄发现型 Skill [`skills/askify/SKILL.md`](skills/askify/SKILL.md) 接入任意编码或通用 AI Agent；`askify ask` / `wait` 采用 25 秒分段长轮询穿透反代超时。
-- **多源任务与路线图看板**：只读聚合本地 FernFlow / Trellis 工作区与 GitLab / GitHub / Gitea / Forgejo Issues，同时提供内置可写项目、任务与路线图里程碑，支持 Task ↔ Ask ↔ Artifact 版本链绑定。
+### 4. 一条命令接入任意 Agent、本地可观测审计与多源任务看板
+- **零框架绑定**：通过 CLI、`Streamable HTTP /mcp`（含 stdio 桥接）或离线内置 Skill（`askify skill install`）接入任意编码或通用 AI Agent；`askify ask` / `wait` 采用 25 秒分段长轮询穿透反代超时。
+- **零正文本地遥测与敏感操作审计日志**：可选采集本机 Agent CLI / MCP 调用习惯与耗时指标（支持 `7–365` 天或 `0` 永不清理，亦可通过 `ASKIFY_TELEMETRY=0` 一键关闭），并只追加记录安全与拍板审计日志，在「设置 → 观测与审计管理台（`/observability`）」按需查阅。
+- **多源任务与路线图看板（可选）**：只读聚合本地 FernFlow / Trellis 工作区与 GitLab / GitHub / Gitea / Forgejo Issues，同时提供内置可写项目、任务与路线图里程碑，支持 Task ↔ Ask ↔ Artifact 版本链绑定。
 
 ---
 
 ## 5 分钟快速开始
 
-### 方式一：通过 npm（国内可走 npmmirror）或源码构建单二进制
+### 方式一：下载 GitHub Releases 预编译单文件或源码构建（零 CGO）
 
 ```bash
-# 通过 npm 安装预编译原生单文件（按系统自动只拉当前平台 ~8 MB 子包）
-npm i -g @mudssky/askify --registry=https://registry.npmmirror.com
+# 从 GitHub Releases 下载对应系统与架构的预编译单文件（支持 Linux / macOS / Windows 的 amd64 & arm64）
+# https://github.com/mudssky/askify/releases/latest
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.0/askify_0.7.0_linux_amd64.tar.gz | tar -xz
+sudo mv askify /usr/local/bin/
 
 # 或从源码构建单二进制（内嵌 React 前端，纯 Go 零 CGO）
 make build
@@ -95,11 +99,15 @@ askify serve --listen 0.0.0.0:4173
 
 浏览器打开 `http://127.0.0.1:4173` 即可进入工作台（支持 `?embed=1` 无外框嵌入与 `?lang=zh-CN|en` 语言指定）。
 
-### 方式二：Docker Compose 自托管
+### 方式二：Docker / GHCR 多架构镜像自托管
 
 ```bash
+# 直接拉取官方 GHCR 多架构镜像（linux/amd64 + linux/arm64）
+docker pull ghcr.io/mudssky/askify:latest
+
+# 或使用 Docker Compose 一键启动
 cp compose.example.yml compose.yml
-docker compose up -d --build
+docker compose up -d
 ```
 
 ### 自托管模式、数据库与多实例混连
@@ -114,7 +122,7 @@ docker compose up -d --build
 
 - **双数据库后端（零 CGO · 嵌入式 `goose/v3` 自动迁移）**：
   - 默认 **SQLite**（`modernc.org/sqlite`，WAL + FTS5）：零外部依赖，开箱即用；
-  - 可选 **PostgreSQL**（`pgx/v5/stdlib` + `sqlc`，原生 `JSONB` / `TIMESTAMPTZ` / `tsvector` GIN 全文索引）：设置 `ASKIFY_DB_DRIVER=postgres` 与 `ASKIFY_DATABASE_URL` 即可无缝切换，启动自动建表迁移。
+  - 可选 **PostgreSQL**（`pgx/v5/stdlib` + `sqlc`，原生 `JSONB` / `TIMESTAMPTZ` / `tsvector` GIN 全文索引）：设置 `ASKIFY_DB_DRIVER=postgres` 与 `ASKIFY_DATABASE_URL` 即可无缝切换，启动自动建表迁移；存量 SQLite 实例支持通过 `askify db migrate-to-postgres` 原子迁移全部 24 张表。
 - **桌面端与 CLI 多实例混连**：
   - 同一台电脑的桌面端与 CLI 共享 `~/.config/askify/config.json` 命名档案，可同时登记**个人单人服 + 团队多用户服 + 本机独立 Local 模式**并在顶栏/托盘一键热切换；
   - 桌面端新增远端档案时会自动探测目标服务端认证模式：连单人服填访问 Token，连多用户服可直接用**账号密码**或**钉钉一键登录**自动签发并保存设备 PAT（`askify_pat_...`），CLI 亦可用 `askify profile add work --server <url> --token <pat> --use` 绑定。
@@ -227,16 +235,13 @@ askify/
 
 ## 路线图
 
-- [x] **v0.1–v0.2 核心审阅台与桌面端闭环**：`askify serve`（HTTP + SSE + `/mcp`）、五大对比视图、HTML 原型沙箱、Wails v3 独立桌面壳、多设备互斥弹窗、三层本地缓存、桌面自更新与多源只读任务看板。
-- [x] **v0.3 审阅闭环与路线图可视化**：工作区路线图与内置项目/任务系统、统一 Artifact 产物中心、截图画框坐标批注、顶栏导航与页面深链、真全屏预览与长列表混合续载/分页。
-- [ ] **v0.4 生态联动、差异化亮点与公开开源发布（进行中）**：
-  - [x] 桌面端窗口路由可配置化与托盘 GPU 舒展入场动效；
-  - [x] 开源工程基建（多平台 CI/Release 流水线、GHCR 多架构镜像、体积瘦身、社区合规与离线 Demo）；
-  - [ ] Webhook 与 Windows 系统通知中枢扩展；
-  - [ ] 可分享 Ask 投票链接与访问安全治理（底特律变人式分支统计）；
-  - [ ] 「程序员夸夸师」情绪正反馈系统与生态插件接入（[`docs/roadmap-v2-praise-coach.md`](docs/roadmap-v2-praise-coach.md)）；
-  - [ ] macOS 实机验收、国内镜像分发线路与正式公开展示素材 / 官网。
-- [ ] **v1.0 远期（可选团队协作）**：保持个人单机/自托管零配置默认形态不变，按需评估多用户空间与多 Agent 编排总线（[`docs/roadmap-v3-multi-user-team.md`](docs/roadmap-v3-multi-user-team.md)）。
+- [x] **v0.1–v0.3 核心审阅台、桌面端与产物中心**：`askify serve`（HTTP + SSE + `/mcp`）、五大对比视图、HTML 原型沙箱、Wails v3 独立桌面壳、多设备互斥弹窗、三层本地缓存、桌面自更新、工作区路线图/内置任务系统、统一 Artifact 产物中心、截图画框坐标批注与真全屏预览。
+- [x] **v0.4–v0.6 生态扩展、对外分享与交互式微应用**：可配置桌面窗口路由与托盘 GPU 动效、通知中心与多格式 Webhook / Windows 通知接管、`/s/{code}` 对外投票与一次性拍板链接、Askify Interactive Bridge v1 双向微应用回传、多文件 `--entry` / `--bundle-single` 离线打包、命名多实例档案（`profile`）与跨实例产物复制、离线内置 Skill 管理（`askify skill`）。
+- [x] **v0.7 多用户团队版、PostgreSQL 双库迁移、可观测审计与正式开源发布**：开局单人/多用户模式向导、Argon2id + 邀请链接 + 钉钉 OAuth、独立 `/profile` 头像页与设置三层归属、PostgreSQL 双库驱动与 `askify db migrate-to-postgres` 24 表原子迁移、零正文 Agent 遥测与敏感操作审计管理台、桌面开机自启动与 `nopostgres` 瘦身构建、GitHub Release / GHCR / 官网上线。
+- [ ] **后续演进**：
+  - [ ] macOS 实机全链路验收与桌面端 GitHub Releases 直连自更新源；
+  - [ ] npm Trusted Publishing（OIDC）零 Token 自动发版；
+  - [ ] 「程序员夸夸师」情绪正反馈系统与多 Agent 协作收件箱编排（[`docs/roadmap-v2-praise-coach.md`](docs/roadmap-v2-praise-coach.md)）。
 
 ---
 
