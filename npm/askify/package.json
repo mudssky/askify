@@ -1,6 +1,6 @@
 {
   "name": "@mudssky/askify",
-  "version": "0.3.0-dev",
+  "version": "0.7.0",
   "description": "Standalone human-in-the-loop review desk and centralized Ask hub for multi-agent AI workflows (CLI + embedded server)",
   "license": "MIT",
   "bin": {
@@ -34,11 +34,11 @@
     "url": "https://github.com/mudssky/askify/issues"
   },
   "optionalDependencies": {
-    "@mudssky/askify-linux-x64": "0.3.0-dev",
-    "@mudssky/askify-linux-arm64": "0.3.0-dev",
-    "@mudssky/askify-darwin-arm64": "0.3.0-dev",
-    "@mudssky/askify-darwin-x64": "0.3.0-dev",
-    "@mudssky/askify-win32-x64": "0.3.0-dev",
-    "@mudssky/askify-win32-arm64": "0.3.0-dev"
+    "@mudssky/askify-linux-x64": "0.7.0",
+    "@mudssky/askify-linux-arm64": "0.7.0",
+    "@mudssky/askify-darwin-arm64": "0.7.0",
+    "@mudssky/askify-darwin-x64": "0.7.0",
+    "@mudssky/askify-win32-x64": "0.7.0",
+    "@mudssky/askify-win32-arm64": "0.7.0"
   }
 }

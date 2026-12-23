@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+First public open-source release of **askify**.
+
 ### Added
 
 - **Core Review Desk & CLI/MCP Control Plane**:
@@ -21,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Agent CLI/MCP Local Observability & Append-Only Audit Logs**:
   - Zero-content local telemetry for Agent CLI/MCP invocations (command, agent, exit/error taxonomy, duration, human wait latency, client/device metadata) with configurable retention policy (`7` / `30` / `90` / `180` / `365` days or `0` = never prune) and one-click toggle / `ASKIFY_TELEMETRY=0` opt-out.
   - Append-only sensitive operation audit logs covering auth, PAT/invite changes, share creation/sign-off, security config updates, and destructive deletes, with salted lightweight browser fingerprint hashing (`X-Askify-Device-Fp`) and automatic secret redaction.
-  - Dedicated `/observability` view with `1d` / `7d` / `30d` / custom date range filters, multi-dimensional KPI & breakdown charts, and slide-over raw JSON detail drawer.
+  - Dedicated `/observability` admin console (accessed via **Settings → Admin Console** with non-admin access guard in multi-user mode) featuring `1d` / `7d` / `30d` / custom date range filters, multi-dimensional KPI & breakdown charts, and a slide-over raw JSON detail drawer.
 - **Generative UI Bridge, Multi-File Explainers & Multi-Instance Collaboration**:
   - **Askify Interactive Bridge v1 (`askify.bridge.v1`)**: nonce-verified `postMessage` bridge and zero-boilerplate `window.askify.submit(payload, summary)` for interactive micro-apps inside `PrototypeFrame`, live `--askify-*` theme CSS variable sync, automatic secret redaction (`***`) on persisted `feedback.data`, and one-click save to Artifact Library.
   - **Multi-File Delivery & Inliner**: non-root archive entry paths (`--entry lessons/0001.html`), zero-dependency pure-Go single-file HTML inliner (`--bundle-single`), and MCP `files: [{path, content}]` in-memory archive bundling.
