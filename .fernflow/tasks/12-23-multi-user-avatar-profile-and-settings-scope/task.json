@@ -1,0 +1,37 @@
+{
+  "id": "multi-user-avatar-profile-and-settings-scope",
+  "name": "multi-user-avatar-profile-and-settings-scope",
+  "title": "多用户头像体系、个人资料页边界与设置三层归属拆分",
+  "description": "讨论并规划多用户模式下的离线确定性默认头像生成、用户自定义头像上传与裁剪、个人资料页是否独立（vs 收敛到设置页与左下角账号弹层），以及将 /api/mode 等设置按「用户级 / 设备本机级 / 实例管理员级」完成三层拆分绑定。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-23",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "docs/prototypes/07-v0.7-multi-user/26-user-avatar-and-profile.html",
+    "web/src/components/SidebarAccountMenu.tsx",
+    "web/src/components/settings/AccountAndTokensSection.tsx",
+    "internal/server/server.go",
+    "internal/server/auth_api.go"
+  ],
+  "notes": "已配套可交互原型 docs/prototypes/07-v0.7-multi-user/26-user-avatar-and-profile.html 供决策评审，待确认方向后再进入实施。",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-7-multi-user-and-team-auth"
+    }
+  }
+}

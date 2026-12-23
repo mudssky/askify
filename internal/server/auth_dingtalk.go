@@ -262,9 +262,15 @@ func (m *dingTalkOAuthManager) exchangeAuthCode(ctx context.Context, cfg core.Di
 	}
 	var parsed struct {
 		AccessToken string `json:"accessToken"`
+		CorpID      string `json:"corpId"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil || strings.TrimSpace(parsed.AccessToken) == "" {
 		return "", errors.New("dingtalk token exchange empty accessToken")
+	}
+	if expectedCorp := strings.TrimSpace(cfg.CorpID); expectedCorp != "" {
+		if actualCorp := strings.TrimSpace(parsed.CorpID); actualCorp == "" || actualCorp != expectedCorp {
+			return "", errors.New("dingtalk corpId mismatch")
+		}
 	}
 	return strings.TrimSpace(parsed.AccessToken), nil
 }

@@ -112,7 +112,13 @@ test.describe('全新自托管开局模式引导（无环境变量自动进入�
     await page.getByRole('button', { name: '创建管理员并进入工作台' }).click()
     await expect(page.getByRole('heading', { name: '初始化团队管理员' })).toHaveCount(0)
 
-    await page.goto(`${srv.baseURL}/?tab=settings&lang=zh-CN`)
+    // 验证左侧栏左下角账号头像入口与弹层直达团队管理
+    const accountTrigger = page.getByRole('button', { name: /当前账号：Team Owner/ })
+    await expect(accountTrigger).toBeVisible()
+    await accountTrigger.click()
+    await expect(page.getByRole('menuitem', { name: '账号与个人令牌（PAT）' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: '退出登录' })).toBeVisible()
+    await page.getByRole('menuitem', { name: '团队与成员管理' }).click()
     await expect(page.locator('#sec-account')).toBeVisible()
     await expect(page.locator('#sec-team-admin')).toBeVisible()
 

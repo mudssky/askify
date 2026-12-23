@@ -29,6 +29,7 @@ import { ImageAnnotatorModal } from './components/ImageAnnotatorModal'
 import { NoticeCenterDrawer } from './components/NoticeCenterDrawer'
 import { NoticeHistoryPanel } from './components/NoticeHistoryPanel'
 import { SearchableSelect } from './components/SearchableSelect'
+import { SidebarAccountMenu } from './components/SidebarAccountMenu'
 import { MOTION_EXIT_FAST_MS, useAnimatedPresence, useAnimatedValue } from './components/ui'
 import { getAppLocale, i18n, t as i18nT, setAppLocale } from './i18n'
 import {
@@ -2781,58 +2782,32 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
             })()}
           </nav>
 
-          {/* 左下皮肤一键切换（含跟随系统） */}
-          <div
-            className={`flex items-center justify-center gap-1.5 rounded-lg border p-1.5 ${
-              navState === 'rail' ? 'flex-col' : 'flex-row'
-            }`}
-            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
-            title={t('app.themeSwitcherTitle')}
-          >
-            {(
-              [
-                ['sheet', t('app.themeSheet'), '#ffffff'],
-                ['sepia', t('app.themeSepia'), '#f1ece2'],
-                ['darkroom', t('app.themeDarkroom'), '#15181d'],
-              ] as const
-            ).map(([tKey, label, swatch]) => {
-              const active = appearance.themeMode === tKey
-              return (
-                <button
-                  key={tKey}
-                  type="button"
-                  title={label}
-                  aria-label={label}
-                  onClick={() => {
-                    setUrlThemeOverride(null)
-                    setAppearance((prev) => ({ ...prev, themeMode: tKey }))
+          {/* 左下角仅在多用户模式下呈现轻量账号入口（VS Code 风格），单人模式保持留白清爽 */}
+          {authStatus?.auth_mode === 'multi-user' &&
+            authStatus.authenticated &&
+            authStatus.user && (
+              <div className="w-full pt-2">
+                <SidebarAccountMenu
+                  user={authStatus.user}
+                  navState={navState}
+                  onOpenAccountSettings={() => {
+                    setSettingsNavTarget((prev) => ({
+                      sectionId: 'sec-account',
+                      seq: prev.seq + 1,
+                    }))
+                    navigateToRoute({ tab: 'settings' })
                   }}
-                  className="h-4.5 w-4.5 rounded-full border-2 transition-transform hover:scale-105"
-                  style={{
-                    background: swatch,
-                    borderColor: active ? 'var(--askify-accent)' : 'var(--askify-control)',
+                  onOpenTeamAdminSettings={() => {
+                    setSettingsNavTarget((prev) => ({
+                      sectionId: 'sec-team-admin',
+                      seq: prev.seq + 1,
+                    }))
+                    navigateToRoute({ tab: 'settings' })
                   }}
+                  onLogout={handleMultiUserLogout}
                 />
-              )
-            })}
-            <button
-              type="button"
-              title={t('app.themeFollowSystem')}
-              aria-label={t('app.themeFollowSystem')}
-              onClick={() => {
-                setUrlThemeOverride(null)
-                setAppearance((prev) => ({ ...prev, themeMode: 'system' }))
-              }}
-              className="h-4.5 w-4.5 rounded-full border-2 transition-transform hover:scale-105"
-              style={{
-                background: 'linear-gradient(135deg, #ffffff 50%, #15181d 50%)',
-                borderColor:
-                  appearance.themeMode === 'system'
-                    ? 'var(--askify-accent)'
-                    : 'var(--askify-control)',
-              }}
-            />
-          </div>
+              </div>
+            )}
         </aside>
 
         {/* 右下主工作纸容器（方案 I 标志性 1px 细边圆角工作纸） */}

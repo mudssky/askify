@@ -330,6 +330,91 @@ func TestDingTalkOAuthWebAndDesktopLoopbackFlow(t *testing.T) {
 	_ = meResp.Body.Close()
 }
 
+func TestDingTalkOAuthCorpIDEnforcement(t *testing.T) {
+	var returnedCorpID string
+	mockDing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.0/oauth2/userAccessToken":
+			writeJSON(w, http.StatusOK, map[string]string{
+				"accessToken": "dt_tok_corp",
+				"corpId":      returnedCorpID,
+			})
+		case "/v1.0/contact/users/me":
+			writeJSON(w, http.StatusOK, core.DingTalkProfile{
+				UnionID: "union_corp_001",
+				Nick:    "CorpUser",
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockDing.Close()
+
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	srv := New(Options{
+		Store:   store,
+		Version: "test",
+		Auth: core.AuthConfig{
+			Mode: core.AuthModeMultiUser,
+			DingTalk: core.DingTalkAuthConfig{
+				ClientID:     "ding_app_id",
+				ClientSecret: "ding_app_secret",
+				CorpID:       "ding_expected_corp",
+			},
+		},
+	})
+	srv.dingTalk.apiBaseURL = mockDing.URL
+	srv.dingTalk.authBaseURL = mockDing.URL + "/oauth2/auth"
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	runCallback := func() *http.Response {
+		t.Helper()
+		startRes, err := noRedirect.Get(ts.URL + "/api/auth/dingtalk/start")
+		if err != nil || startRes.StatusCode != http.StatusFound {
+			t.Fatalf("dingtalk start failed: status=%v err=%v", startRes.StatusCode, err)
+		}
+		loc, _ := url.Parse(startRes.Header.Get("Location"))
+		_ = startRes.Body.Close()
+		if loc.Query().Get("scope") != "openid corpid" || loc.Query().Get("corpId") != "ding_expected_corp" {
+			t.Fatalf("expected corpid scope & corpId in authorize URL, got %s", loc.String())
+		}
+		cbRes, err := noRedirect.Get(ts.URL + "/api/auth/dingtalk/callback?authCode=code1&state=" + url.QueryEscape(loc.Query().Get("state")))
+		if err != nil {
+			t.Fatalf("dingtalk callback failed: %v", err)
+		}
+		return cbRes
+	}
+
+	// 1. Mismatched corpId must be rejected and must not set session cookie.
+	returnedCorpID = "ding_other_corp"
+	badResp := runCallback()
+	badLoc := badResp.Header.Get("Location")
+	badCookies := badResp.Cookies()
+	_ = badResp.Body.Close()
+	if !strings.Contains(badLoc, "auth_error=dingtalk_token_failed") || len(badCookies) > 0 {
+		t.Fatalf("expected corpId mismatch rejection, loc=%q cookies=%d", badLoc, len(badCookies))
+	}
+
+	// 2. Matching corpId succeeds and issues session cookie.
+	returnedCorpID = "ding_expected_corp"
+	okResp := runCallback()
+	okLoc := okResp.Header.Get("Location")
+	okCookies := okResp.Cookies()
+	_ = okResp.Body.Close()
+	if okLoc != "/" || len(okCookies) == 0 {
+		t.Fatalf("expected corpId match success, loc=%q cookies=%d", okLoc, len(okCookies))
+	}
+}
+
 func TestFirstRunSetupWizardAndPasswordTokenExchange(t *testing.T) {
 	t.Run("choose multi-user mode then exchange password for device PAT", func(t *testing.T) {
 		store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})

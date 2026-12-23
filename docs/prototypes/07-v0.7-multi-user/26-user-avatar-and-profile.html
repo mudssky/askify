@@ -1,0 +1,1151 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>原型 26 · 多用户头像、个人资料页边界与设置三层归属</title>
+  <style>
+    :root, html[data-theme="sheet"] {
+      --bg: #f6f7f8;
+      --surface: #ffffff;
+      --raised: #f1f3f5;
+      --border: #e3e6ea;
+      --text: #181a1f;
+      --muted: #646b75;
+      --accent: #1b6c80;
+      --accent-soft: #e6f2f5;
+      --accent-fg: #ffffff;
+      --ok-bg: #e7f6ee;
+      --ok-fg: #1d6b45;
+      --warn-bg: #fef3dc;
+      --warn-fg: #8c5308;
+      --info-bg: #e8effa;
+      --info-fg: #24529a;
+      --danger: #c43d3d;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.10);
+    }
+    html[data-theme="sepia"] {
+      --bg: #f1ece2;
+      --surface: #fbf9f4;
+      --raised: #ede7db;
+      --border: #dfd7c9;
+      --text: #221f1a;
+      --muted: #6b6357;
+      --accent: #1b6c80;
+      --accent-soft: #e3eff1;
+      --accent-fg: #ffffff;
+      --ok-bg: #e5f2e7;
+      --ok-fg: #1f6640;
+      --warn-bg: #faebd0;
+      --warn-fg: #87500b;
+      --info-bg: #e5edf6;
+      --info-fg: #26518f;
+      --shadow: 0 10px 28px rgba(45, 36, 22, 0.10);
+    }
+    html[data-theme="darkroom"] {
+      --bg: #15181d;
+      --surface: #1d2128;
+      --raised: #252a33;
+      --border: #2e3440;
+      --text: #e6e9ef;
+      --muted: #939ba8;
+      --accent: #4aa3b8;
+      --accent-soft: rgba(74, 163, 184, 0.16);
+      --accent-fg: #0d1417;
+      --ok-bg: rgba(52, 168, 108, 0.18);
+      --ok-fg: #6bd49c;
+      --warn-bg: rgba(235, 168, 52, 0.18);
+      --warn-fg: #f5c364;
+      --info-bg: rgba(92, 148, 240, 0.18);
+      --info-fg: #8bb8ff;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 72px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .topbar-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+    .theme-pills {
+      display: flex;
+      gap: 4px;
+      background: var(--raised);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .theme-pills button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .theme-pills button.active {
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+    .container {
+      max-width: 1140px;
+      margin: 20px auto;
+      padding: 0 20px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 16px;
+    }
+    .card .sub {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .style-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .style-card {
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      color: var(--text);
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .style-card:hover { transform: translateY(-1px); }
+    .style-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .style-card .name { font-size: 13px; font-weight: 600; }
+    .style-card .desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .input {
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 0 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .input:focus { border-color: var(--accent); }
+    .btn {
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { background: var(--raised); }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+    .btn.primary:hover { opacity: 0.92; }
+    .wall {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .member-chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .member-chip.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .member-chip span {
+      font-size: 12px;
+      color: var(--muted);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .avatar-circle {
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: var(--raised);
+    }
+    .avatar-circle svg, .avatar-circle img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+    .crop-stage {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      margin-bottom: 12px;
+    }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .mini-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .mini-box .label {
+      color: var(--muted);
+      font-size: 11px;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    /* Tab 2: Mock Askify Shell */
+    .shell-frame {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      min-height: 470px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .mock-rail {
+      background: var(--bg);
+      border-right: 1px solid var(--border);
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: width 0.16s ease;
+    }
+    .mock-rail.rail { width: 58px; align-items: center; }
+    .mock-rail.expanded { width: 192px; }
+    .rail-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 34px;
+      border-radius: 8px;
+      padding: 0 9px;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      border: 0;
+      background: transparent;
+      width: 100%;
+    }
+    .mock-rail.rail .rail-item { width: 38px; justify-content: center; padding: 0; }
+    .mock-rail.rail .rail-text { display: none; }
+    .rail-item.active {
+      background: var(--raised);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .account-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 5px 8px;
+      cursor: pointer;
+      color: var(--text);
+      width: 100%;
+      position: relative;
+    }
+    .mock-rail.rail .account-btn {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+    .mock-rail.rail .account-meta { display: none; }
+    .shell-main {
+      background: var(--surface);
+      margin: 8px 8px 8px 0;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      padding: 18px;
+      position: relative;
+    }
+    .popover-demo {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      width: 244px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      box-shadow: var(--shadow);
+      z-index: 10;
+      display: none;
+    }
+    .popover-demo.open { display: block; }
+    .pop-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--bg);
+      margin-bottom: 6px;
+    }
+    .pop-item {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .pop-item:hover { background: var(--raised); }
+    .pop-item.danger { color: var(--danger); }
+    /* Tab 3: Matrix */
+    .scope-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 12px;
+    }
+    .scope-table th, .scope-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .scope-table th {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--bg);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .pill.info { background: var(--info-bg); color: var(--info-fg); }
+    .pill.admin { background: var(--raised); color: var(--muted); border: 1px solid var(--border); }
+    .decision-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 30;
+    }
+    .decision-summary {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .decision-summary strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">
+      <span>原型 26 · 多用户头像、资料页与设置分层</span>
+      <span class="badge">v0.7 讨论稿</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="avatars" type="button">1. 随机头像与上传</button>
+      <button class="tab-btn" data-tab="profile" type="button">2. 资料页形态对比</button>
+      <button class="tab-btn" data-tab="scopes" type="button">3. 设置三层归属矩阵</button>
+    </nav>
+    <div class="theme-pills" aria-label="预览主题">
+      <button type="button" data-theme-btn="sheet">工作纸</button>
+      <button type="button" data-theme-btn="sepia" class="active">暖米</button>
+      <button type="button" data-theme-btn="darkroom">暗房</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: AVATARS -->
+    <section id="panel-avatars" class="panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>离线随机默认头像 · 4 种风格对比</h2>
+          <p class="sub">完全本地确定性 SVG 生成（按 <code>avatar_seed</code>），零外部 CDN 请求，内网/离线环境 100% 可用。</p>
+
+          <div class="style-grid" id="styleGrid"></div>
+
+          <div class="row">
+            <input id="seedInput" class="input" style="flex:1;min-width:160px" value="mudssky" placeholder="输入昵称或用户名体验实时生成" />
+            <button id="rerollBtn" class="btn" type="button">🎲 换一组随机</button>
+            <button id="useGeneratedBtn" class="btn primary" type="button">设为当前预览头像</button>
+          </div>
+
+          <div class="wall" id="memberWall"></div>
+        </div>
+
+        <div class="card">
+          <h2>用户上传头像 · 本地裁剪预览</h2>
+          <p class="sub">支持 PNG/JPG/WebP（≤ 2MB），前端圆形裁剪缩放后导出 256×256 存入现有 Blob 存储。</p>
+
+          <div class="crop-stage">
+            <canvas id="cropCanvas" width="96" height="96" style="border-radius:999px;border:1px solid var(--border);background:var(--surface);flex-shrink:0"></canvas>
+            <div style="flex:1;min-width:0">
+              <div class="row" style="margin-bottom:8px">
+                <label class="btn primary" style="cursor:pointer">
+                  上传本地图片
+                  <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" style="display:none" />
+                </label>
+                <button id="samplePhotoBtn" class="btn" type="button">用示例照片试裁剪</button>
+                <button id="resetAvatarBtn" class="btn" type="button">恢复随机头像</button>
+              </div>
+              <div class="row" style="font-size:12px;color:var(--muted)">
+                <span>缩放</span>
+                <input id="zoomRange" type="range" min="1" max="2.4" step="0.05" value="1.15" style="flex:1" />
+                <span id="zoomLabel">1.15×</span>
+              </div>
+              <div id="uploadHint" style="font-size:11.5px;color:var(--muted);margin-top:6px">
+                当前使用：离线默认头像（纸艺几何 · 推荐）
+              </div>
+            </div>
+          </div>
+
+          <div class="preview-grid">
+            <div class="mini-box">
+              <div class="label">左下角收起态（54px Rail）</div>
+              <div class="row">
+                <span id="previewRail" class="avatar-circle" style="width:32px;height:32px"></span>
+                <span style="color:var(--muted)">悬停提示：mudssky · 管理员</span>
+              </div>
+            </div>
+            <div class="mini-box">
+              <div class="label">左下角展开态（200px）</div>
+              <div class="row">
+                <span id="previewExpanded" class="avatar-circle" style="width:30px;height:30px"></span>
+                <div>
+                  <div style="font-weight:600;line-height:1.2" id="previewName">mudssky</div>
+                  <div style="font-size:11px;color:var(--muted)">管理员 · 钉钉已绑定</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROFILE LAYOUT COMPARE -->
+    <section id="panel-profile" class="panel">
+      <div class="card" style="margin-bottom:14px">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h2>个人资料页形态对比（可直接点击左下角头像体验）</h2>
+            <p class="sub" style="margin-bottom:0">对比「方案 A：收敛到设置页（最轻）」vs「方案 B：独立 <code>/profile</code> 个人页（适合扩展会话与统计）」。</p>
+          </div>
+          <div class="row">
+            <button id="modeABtn" class="btn primary" type="button">方案 A · 收敛到设置页（推荐）</button>
+            <button id="modeBBtn" class="btn" type="button">方案 B · 独立 /profile 资料页</button>
+            <button id="toggleRailBtn" class="btn" type="button">切换侧栏收起/展开</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="shell-frame">
+        <aside id="mockRail" class="mock-rail expanded">
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <button class="rail-item" type="button">📥 <span class="rail-text">待审</span></button>
+            <button class="rail-item" type="button">🕒 <span class="rail-text">历史</span></button>
+            <button class="rail-item" type="button">🗂️ <span class="rail-text">产物</span></button>
+            <button class="rail-item" type="button">📋 <span class="rail-text">任务</span></button>
+            <button class="rail-item active" id="railSettingsItem" type="button">⚙️ <span class="rail-text">设置</span></button>
+          </div>
+          <div>
+            <button id="mockAccountBtn" class="account-btn" type="button" title="点击打开账号弹层">
+              <span id="shellAvatar" class="avatar-circle" style="width:28px;height:28px"></span>
+              <span class="account-meta" style="text-align:left;min-width:0;flex:1">
+                <span style="display:block;font-size:12.5px;font-weight:600;line-height:1.2" id="shellName">mudssky</span>
+                <span style="display:block;font-size:11px;color:var(--muted)">管理员</span>
+              </span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="shell-main">
+          <div id="mockPopover" class="popover-demo">
+            <div class="pop-head">
+              <span id="popAvatar" class="avatar-circle" style="width:32px;height:32px"></span>
+              <div style="min-width:0">
+                <div style="font-size:13px;font-weight:600" id="popName">mudssky <span class="badge">管理员</span></div>
+                <div style="font-size:11.5px;color:var(--muted)">@mudssky · 钉钉</div>
+              </div>
+            </div>
+            <button class="pop-item" id="popActionPrimary" type="button">
+              <span id="popPrimaryLabel">账号与个人令牌（PAT）</span>
+              <span style="font-size:11px;color:var(--muted)">→ 设置</span>
+            </button>
+            <button class="pop-item" type="button" onclick="document.getElementById('mockPopover').classList.remove('open')">
+              <span>团队与成员管理</span>
+              <span style="font-size:11px;color:var(--muted)">仅管理员</span>
+            </button>
+            <hr style="border:0;border-top:1px solid var(--border);margin:4px 0" />
+            <button class="pop-item danger" type="button" onclick="document.getElementById('mockPopover').classList.remove('open')">
+              <span>退出登录</span>
+            </button>
+          </div>
+
+          <div id="profileViewA">
+            <div class="row" style="justify-content:space-between;margin-bottom:12px">
+              <div>
+                <span class="badge">方案 A · 收敛式</span>
+                <h3 style="margin:6px 0 2px;font-size:16px">设置 → 账号、头像与个人令牌（#sec-account）</h3>
+                <p style="margin:0;font-size:12.5px;color:var(--muted)">不新增一级页面，用户点左下角头像直接滚到此分区，一站完成换头像、改昵称、改密与签发 PAT。</p>
+              </div>
+            </div>
+            <div class="card" style="background:var(--bg);margin-bottom:12px">
+              <div class="row" style="justify-content:space-between">
+                <div class="row" style="gap:12px">
+                  <span id="viewAAvatar" class="avatar-circle" style="width:52px;height:52px"></span>
+                  <div>
+                    <div style="font-weight:600;font-size:14.5px">mudssky <span class="pill ok">已绑定钉钉</span></div>
+                    <div style="font-size:12px;color:var(--muted)">@mudssky · 管理员 · 个人数据独立隔离</div>
+                  </div>
+                </div>
+                <div class="row">
+                  <button class="btn" type="button" onclick="switchTab('avatars')">更换头像 / 随机生成</button>
+                </div>
+              </div>
+            </div>
+            <div class="preview-grid">
+              <div class="mini-box">
+                <div class="label">个人资料与密码</div>
+                <div>显示昵称、修改登录密码（原表单直接复用）</div>
+              </div>
+              <div class="mini-box">
+                <div class="label">个人访问令牌（PAT）</div>
+                <div>CLI / MCP / 桌面端设备令牌签发与吊销</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="profileViewB" style="display:none">
+            <div class="row" style="justify-content:space-between;margin-bottom:12px">
+              <div>
+                <span class="badge">方案 B · 独立 /profile 页</span>
+                <h3 style="margin:6px 0 2px;font-size:16px">独立个人资料中心（/profile）</h3>
+                <p style="margin:0;font-size:12.5px;color:var(--muted)">与设置解耦，左右两栏；适合后续扩充「已登录设备/会话踢出」「个人审阅统计」与「已连接桌面端」。</p>
+              </div>
+            </div>
+            <div class="grid-2" style="gap:12px">
+              <div class="card" style="background:var(--bg);text-align:center">
+                <span id="viewBAvatar" class="avatar-circle" style="width:72px;height:72px;margin:0 auto 10px"></span>
+                <div style="font-weight:600;font-size:15px">mudssky</div>
+                <div style="font-size:12px;color:var(--muted);margin-bottom:10px">@mudssky · 团队管理员</div>
+                <div class="row" style="justify-content:center;margin-bottom:12px">
+                  <button class="btn" type="button" onclick="switchTab('avatars')">换随机头像</button>
+                  <button class="btn primary" type="button" onclick="switchTab('avatars')">上传头像</button>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:left">
+                  <div class="mini-box"><div class="label">本周审阅</div><strong>42 条</strong></div>
+                  <div class="mini-box"><div class="label">活跃令牌</div><strong>2 个</strong></div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <div class="mini-box">
+                  <div class="label">活跃登录会话 & 已接入桌面端</div>
+                  <div>• macOS Desktop (公司) · 2 分钟前活跃</div>
+                  <div>• Chrome (192.168.27.x) · 当前会话</div>
+                </div>
+                <div class="mini-box">
+                  <div class="label">第三方账号绑定</div>
+                  <div>钉钉企业账号已绑定 · 可同步钉钉头像</div>
+                </div>
+                <div class="mini-box">
+                  <div class="label">个人访问令牌（PAT）</div>
+                  <div>从设置页迁入此处，设置页仅保留偏好与通知</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SETTINGS SCOPE MATRIX -->
+    <section id="panel-scopes" class="panel">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h2>多用户设置三层归属矩阵（现状核查 + 拆分建议）</h2>
+            <p class="sub" style="margin-bottom:0">你的判断完全正确：除桌面端本机配置和管理员全局策略外，其余设置都应绑定用户；目前 <code>/api/preferences</code> 已按人隔离，但 <code>/api/mode</code> 仍是全局共享，必须按人拆分。</p>
+          </div>
+          <div class="row" id="scopeFilters">
+            <button class="btn primary" data-filter="all" type="button">全部</button>
+            <button class="btn" data-filter="user-done" type="button">用户级 · 已隔离</button>
+            <button class="btn" data-filter="user-todo" type="button">用户级 · 待拆分</button>
+            <button class="btn" data-filter="device" type="button">设备本机级</button>
+            <button class="btn" data-filter="admin" type="button">实例管理员级</button>
+          </div>
+        </div>
+
+        <table class="scope-table">
+          <thead>
+            <tr>
+              <th style="width:22%">设置模块</th>
+              <th style="width:18%">目标归属层</th>
+              <th style="width:16%">当前状态</th>
+              <th>说明与多用户影响</th>
+            </tr>
+          </thead>
+          <tbody id="scopeTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="decision-bar">
+    <div class="decision-summary" id="decisionSummary">
+      当前偏好：默认头像 <strong>纸艺几何</strong> · 资料页 <strong>方案 A（收敛到设置页）</strong>
+    </div>
+    <div class="row">
+      <button id="copyDecisionBtn" class="btn" type="button">复制评审结论</button>
+      <button id="sendBridgeBtn" class="btn primary" type="button" style="display:none">提交给 Agent</button>
+    </div>
+  </footer>
+
+  <script>
+    const STYLES = [
+      { id: 'bauhaus', name: '纸艺几何（推荐）', desc: '低饱和暖色几何拼块，与护眼纸面最搭' },
+      { id: 'orbit', name: '柔和星轨', desc: '类 Linear / Vercel 渐变光晕，极简柔和' },
+      { id: 'monogram', name: '精致字母', desc: '柔和双色渐变底 + 清晰首字' },
+      { id: 'identicon', name: '像素徽章', desc: '5×5 对称像素矩阵，经典极客辨识度' },
+    ];
+
+    const SAMPLE_USERS = ['mudssky', 'alice', 'bob', '林晓', '陈默', 'zoe.dev', 'wangwu', 'kiki'];
+
+    const SCOPES = [
+      { name: '外观主题、字号与字体', scope: '用户级（服务端同步）', tag: 'user-done', status: '已按人隔离', pill: 'ok', desc: '存 /api/preferences（按 user_id 存库），换电脑/浏览器自动同步，互不影响。' },
+      { name: '提示音、快捷键与界面语言', scope: '用户级（服务端同步）', tag: 'user-done', status: '已按人隔离', pill: 'ok', desc: '同属 /api/preferences，已支持按用户隔离与 SSE 定向广播。' },
+      { name: '个人头像、昵称、密码与 PAT', scope: '用户级（服务端同步）', tag: 'user-done', status: '已按人隔离', pill: 'ok', desc: '头像 seed / 上传 blob 随用户记录保存，桌面端与 Web 端统一展示。' },
+      { name: '审阅路由模式 / 队列排序 / 自动跳转', scope: '用户级（需迁移）', tag: 'user-todo', status: '当前仍全局共享', pill: 'warn', desc: '目前存在 /api/mode；同事 A 切自动通过会影响同事 B，需拆为按 user_id 独立存储。' },
+      { name: '免打扰时段（Quiet Hours）', scope: '用户级（需迁移）', tag: 'user-todo', status: '当前仍全局共享', pill: 'warn', desc: '每个人的作息与离席时段不同，必须绑定用户，不再共享一份全局勿扰。' },
+      { name: '桌面多设备弹窗路由策略', scope: '用户级（需迁移）', tag: 'user-todo', status: '当前仍全局共享', pill: 'warn', desc: '「自动跟随活跃桌面端 / 锁定我的公司电脑」属于用户个人多设备路由，需按人隔离。' },
+      { name: '外发 Webhook 与个人分享默认值', scope: '用户级（需迁移）', tag: 'user-todo', status: '当前仍全局共享', pill: 'warn', desc: '飞书/企微/钉钉个人通知通道与默认分享有效期应绑定到个人账号。' },
+      { name: '桌面端实例档案、本地缓存、托盘与窗口动画', scope: '设备本机级', tag: 'device', status: '已绑定本机', pill: 'info', desc: '保存在本机 ~/.config/askify/config.json，不同电脑（公司/家里/Mac/Win）天然独立。' },
+      { name: '团队成员、邀请链接、钉钉 OAuth 凭据', scope: '实例管理员级', tag: 'admin', status: '已限管理员', pill: 'admin', desc: '仅 admin 可见与操作，普通成员前端隐藏且后端严格 403。' },
+      { name: '对象存储配置与全局配额/安全策略', scope: '实例管理员级', tag: 'admin', status: '需补齐权限收口', pill: 'admin', desc: '如全局分享总开关、单文件体积上限、自动快照策略仅允许 admin 调整。' },
+    ];
+
+    const state = {
+      style: 'bauhaus',
+      seed: 'mudssky',
+      salt: 0,
+      profilePlan: 'A',
+      uploadedImg: null,
+      zoom: 1.15,
+    };
+
+    function hashStr(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    const PALETTES = [
+      ['#1b6c80', '#e3b261', '#f4ede1', '#2c4251'],
+      ['#c46345', '#3d7a74', '#f6efe4', '#2d3142'],
+      ['#5b6c94', '#d89b6a', '#f2ece4', '#2e384d'],
+      ['#2f7d65', '#d97a54', '#f4efe6', '#263835'],
+      ['#8b5a7c', '#4a8594', '#f5eee8', '#33293a'],
+      ['#b07d3b', '#3b6978', '#f5f0e6', '#2b323b'],
+    ];
+
+    function renderAvatarSVG(seed, style) {
+      const h = hashStr(seed + ':' + state.salt);
+      const pal = PALETTES[h % PALETTES.length];
+      const initials = (() => {
+        const s = (seed || '?').trim();
+        if (!s) return '?';
+        const ch = Array.from(s)[0];
+        return ch.charCodeAt(0) > 127 ? ch : s.slice(0, 2).toUpperCase();
+      })();
+
+      if (style === 'monogram') {
+        const angle = (h % 6) * 60;
+        return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="g${h}" gradientTransform="rotate(${angle})">
+            <stop offset="0%" stop-color="${pal[0]}"/><stop offset="100%" stop-color="${pal[1]}"/>
+          </linearGradient></defs>
+          <rect width="64" height="64" fill="url(#g${h})"/>
+          <text x="32" y="34" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="system-ui,sans-serif" font-weight="650" font-size="24">${initials}</text>
+        </svg>`;
+      }
+      if (style === 'orbit') {
+        const cx1 = 16 + (h % 28);
+        const cy1 = 16 + ((h >> 5) % 28);
+        const cx2 = 48 - ((h >> 9) % 24);
+        const cy2 = 48 - ((h >> 13) % 24);
+        return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <rect width="64" height="64" fill="${pal[2]}"/>
+          <circle cx="${cx1}" cy="${cy1}" r="24" fill="${pal[0]}" opacity="0.82"/>
+          <circle cx="${cx2}" cy="${cy2}" r="20" fill="${pal[1]}" opacity="0.78"/>
+          <circle cx="32" cy="32" r="24" fill="none" stroke="${pal[3]}" stroke-width="1.2" opacity="0.22"/>
+        </svg>`;
+      }
+      if (style === 'identicon') {
+        let cells = '';
+        for (let y = 0; y < 5; y++) {
+          for (let x = 0; x < 3; x++) {
+            const bit = (h >> (y * 3 + x)) & 1;
+            if (bit) {
+              const px = 12 + x * 8;
+              const py = 12 + y * 8;
+              cells += `<rect x="${px}" y="${py}" width="8" height="8" rx="1.5" fill="${pal[0]}"/>`;
+              if (x < 2) {
+                const mx = 12 + (4 - x) * 8;
+                cells += `<rect x="${mx}" y="${py}" width="8" height="8" rx="1.5" fill="${pal[0]}"/>`;
+              }
+            }
+          }
+        }
+        return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <rect width="64" height="64" fill="${pal[2]}"/>
+          ${cells}
+        </svg>`;
+      }
+      // bauhaus paper default
+      const rot = ((h >> 4) % 4) * 90;
+      const rx = 18 + ((h >> 8) % 24);
+      const ry = 18 + ((h >> 12) % 24);
+      return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <rect width="64" height="64" fill="${pal[2]}"/>
+        <g transform="rotate(${rot} 32 32)">
+          <path d="M0 0 H36 V36 H0 Z" fill="${pal[0]}" opacity="0.9"/>
+          <circle cx="${rx}" cy="${ry}" r="18" fill="${pal[1]}" opacity="0.92"/>
+          <path d="M32 64 L64 32 L64 64 Z" fill="${pal[3]}" opacity="0.86"/>
+        </g>
+      </svg>`;
+    }
+
+    function currentAvatarHTML() {
+      if (state.uploadedImg) {
+        const dataUrl = document.getElementById('cropCanvas').toDataURL('image/png');
+        return `<img src="${dataUrl}" alt="${state.seed}"/>`;
+      }
+      return renderAvatarSVG(state.seed, state.style);
+    }
+
+    function drawCropCanvas() {
+      const canvas = document.getElementById('cropCanvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (state.uploadedImg) {
+        const img = state.uploadedImg;
+        const scale = Math.max(canvas.width / img.width, canvas.height / img.height) * state.zoom;
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+      } else {
+        const svg = renderAvatarSVG(state.seed, state.style);
+        const img = new Image();
+        img.onload = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          syncAllAvatarPreviews();
+        };
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+    }
+
+    function syncAllAvatarPreviews() {
+      const html = currentAvatarHTML();
+      ['previewRail', 'previewExpanded', 'shellAvatar', 'popAvatar', 'viewAAvatar', 'viewBAvatar'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+      });
+      ['previewName', 'shellName'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = state.seed || 'mudssky';
+      });
+      document.getElementById('popName').innerHTML = `${state.seed || 'mudssky'} <span class="badge">管理员</span>`;
+      const styleObj = STYLES.find((s) => s.id === state.style);
+      document.getElementById('decisionSummary').innerHTML =
+        `当前偏好：默认头像 <strong>${styleObj.name}</strong>${state.uploadedImg ? '（已测试上传裁剪）' : ''} · 资料页 <strong>${
+          state.profilePlan === 'A' ? '方案 A（收敛到设置页）' : '方案 B（独立 /profile 页）'
+        }</strong>`;
+    }
+
+    function renderStyleGrid() {
+      const grid = document.getElementById('styleGrid');
+      grid.innerHTML = STYLES.map((s) => `
+        <button type="button" class="style-card ${state.style === s.id ? 'active' : ''}" data-style="${s.id}">
+          <span class="avatar-circle" style="width:42px;height:42px">${renderAvatarSVG(state.seed, s.id)}</span>
+          <div>
+            <div class="name">${s.name}</div>
+            <div class="desc">${s.desc}</div>
+          </div>
+        </button>
+      `).join('');
+      grid.querySelectorAll('[data-style]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.style = btn.dataset.style;
+          state.uploadedImg = null;
+          document.getElementById('uploadHint').textContent =
+            `当前使用：离线默认头像（${STYLES.find((s) => s.id === state.style).name}）`;
+          renderStyleGrid();
+          renderMemberWall();
+          drawCropCanvas();
+          syncAllAvatarPreviews();
+        });
+      });
+    }
+
+    function renderMemberWall() {
+      const wall = document.getElementById('memberWall');
+      wall.innerHTML = SAMPLE_USERS.map((u) => `
+        <button type="button" class="member-chip ${u === state.seed ? 'selected' : ''}" data-user="${u}">
+          <span class="avatar-circle" style="width:44px;height:44px">${renderAvatarSVG(u, state.style)}</span>
+          <span>${u}</span>
+        </button>
+      `).join('');
+      wall.querySelectorAll('[data-user]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.seed = btn.dataset.user;
+          state.uploadedImg = null;
+          document.getElementById('seedInput').value = state.seed;
+          renderStyleGrid();
+          renderMemberWall();
+          drawCropCanvas();
+          syncAllAvatarPreviews();
+        });
+      });
+    }
+
+    function renderScopes(filter = 'all') {
+      const tbody = document.getElementById('scopeTbody');
+      const rows = filter === 'all' ? SCOPES : SCOPES.filter((r) => r.tag === filter);
+      tbody.innerHTML = rows.map((r) => `
+        <tr>
+          <td><strong>${r.name}</strong></td>
+          <td>${r.scope}</td>
+          <td><span class="pill ${r.pill}">${r.status}</span></td>
+          <td style="color:var(--muted)">${r.desc}</td>
+        </tr>
+      `).join('');
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + tab));
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.themeBtn;
+        document.documentElement.setAttribute('data-theme', theme);
+        document.querySelectorAll('[data-theme-btn]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    document.getElementById('seedInput').addEventListener('input', (e) => {
+      state.seed = e.target.value.trim() || 'askify';
+      state.uploadedImg = null;
+      renderStyleGrid();
+      renderMemberWall();
+      drawCropCanvas();
+      syncAllAvatarPreviews();
+    });
+
+    document.getElementById('rerollBtn').addEventListener('click', () => {
+      state.salt += 1;
+      state.uploadedImg = null;
+      renderStyleGrid();
+      renderMemberWall();
+      drawCropCanvas();
+      syncAllAvatarPreviews();
+    });
+
+    document.getElementById('useGeneratedBtn').addEventListener('click', () => {
+      state.uploadedImg = null;
+      document.getElementById('uploadHint').textContent =
+        `已应用离线随机头像（${STYLES.find((s) => s.id === state.style).name} · seed=${state.seed}#${state.salt}）`;
+      drawCropCanvas();
+      syncAllAvatarPreviews();
+    });
+
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        document.getElementById('uploadHint').textContent = '文件超过 2MB，请选择更小的图片';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          state.uploadedImg = img;
+          document.getElementById('uploadHint').textContent = `已加载本地图片：${file.name}（拖动缩放条可实时裁剪）`;
+          drawCropCanvas();
+          syncAllAvatarPreviews();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('samplePhotoBtn').addEventListener('click', () => {
+      const off = document.createElement('canvas');
+      off.width = 256;
+      off.height = 256;
+      const c = off.getContext('2d');
+      const g = c.createLinearGradient(0, 0, 256, 256);
+      g.addColorStop(0, '#2c5364');
+      g.addColorStop(0.5, '#203a43');
+      g.addColorStop(1, '#c97b63');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 256, 256);
+      c.fillStyle = '#f8e6cc';
+      c.beginPath();
+      c.arc(128, 98, 42, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#1b6c80';
+      c.beginPath();
+      c.arc(128, 224, 78, Math.PI, 0);
+      c.fill();
+      const img = new Image();
+      img.onload = () => {
+        state.uploadedImg = img;
+        document.getElementById('uploadHint').textContent = '已加载示例头像照片（可拖动缩放条体验裁剪导出）';
+        drawCropCanvas();
+        syncAllAvatarPreviews();
+      };
+      img.src = off.toDataURL('image/png');
+    });
+
+    document.getElementById('resetAvatarBtn').addEventListener('click', () => {
+      state.uploadedImg = null;
+      document.getElementById('uploadHint').textContent = '已恢复离线默认头像';
+      drawCropCanvas();
+      syncAllAvatarPreviews();
+    });
+
+    document.getElementById('zoomRange').addEventListener('input', (e) => {
+      state.zoom = Number(e.target.value);
+      document.getElementById('zoomLabel').textContent = state.zoom.toFixed(2) + '×';
+      drawCropCanvas();
+      syncAllAvatarPreviews();
+    });
+
+    function setProfilePlan(plan) {
+      state.profilePlan = plan;
+      document.getElementById('modeABtn').classList.toggle('primary', plan === 'A');
+      document.getElementById('modeBBtn').classList.toggle('primary', plan === 'B');
+      document.getElementById('profileViewA').style.display = plan === 'A' ? 'block' : 'none';
+      document.getElementById('profileViewB').style.display = plan === 'B' ? 'block' : 'none';
+      document.getElementById('popPrimaryLabel').textContent =
+        plan === 'A' ? '账号与个人令牌（PAT）' : '个人资料中心';
+      syncAllAvatarPreviews();
+    }
+
+    document.getElementById('modeABtn').addEventListener('click', () => setProfilePlan('A'));
+    document.getElementById('modeBBtn').addEventListener('click', () => setProfilePlan('B'));
+    document.getElementById('toggleRailBtn').addEventListener('click', () => {
+      const rail = document.getElementById('mockRail');
+      rail.classList.toggle('rail');
+      rail.classList.toggle('expanded');
+    });
+    document.getElementById('mockAccountBtn').addEventListener('click', () => {
+      document.getElementById('mockPopover').classList.toggle('open');
+    });
+    document.getElementById('popActionPrimary').addEventListener('click', () => {
+      document.getElementById('mockPopover').classList.remove('open');
+    });
+
+    document.querySelectorAll('#scopeFilters [data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#scopeFilters [data-filter]').forEach((b) => b.classList.remove('primary'));
+        btn.classList.add('primary');
+        renderScopes(btn.dataset.filter);
+      });
+    });
+
+    function buildSummary() {
+      const styleObj = STYLES.find((s) => s.id === state.style);
+      return `默认头像风格：${styleObj.name}；资料页方案：${
+        state.profilePlan === 'A' ? '方案 A（收敛到设置页）' : '方案 B（独立 /profile 资料页）'
+      }；设置分层：按用户级 / 设备本机级 / 实例管理员级三层拆分（优先迁移 /api/mode）。`;
+    }
+
+    document.getElementById('copyDecisionBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(buildSummary());
+        document.getElementById('copyDecisionBtn').textContent = '已复制';
+        setTimeout(() => { document.getElementById('copyDecisionBtn').textContent = '复制评审结论'; }, 1600);
+      } catch {}
+    });
+
+    // 兼容 Askify Interactive Bridge v1 主题同步与回传
+    if (window.askify && typeof window.askify.submit === 'function') {
+      const sendBtn = document.getElementById('sendBridgeBtn');
+      sendBtn.style.display = 'inline-flex';
+      sendBtn.addEventListener('click', () => {
+        window.askify.submit({
+          decision: 'approve',
+          comment: buildSummary(),
+          data: {
+            avatar_style: state.style,
+            profile_plan: state.profilePlan,
+            split_mode_settings_per_user: true,
+          },
+        });
+      });
+    }
+    window.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'askify:theme' && ev.data.theme) {
+        const mapped = ['sheet', 'sepia', 'darkroom'].includes(ev.data.theme) ? ev.data.theme : 'sepia';
+        document.documentElement.setAttribute('data-theme', mapped);
+      }
+    });
+
+    renderStyleGrid();
+    renderMemberWall();
+    renderScopes('all');
+    drawCropCanvas();
+    syncAllAvatarPreviews();
+  </script>
+</body>
+</html>
