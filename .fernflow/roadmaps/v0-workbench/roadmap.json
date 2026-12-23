@@ -109,7 +109,8 @@
         "12-23-multi-user-avatar-profile-and-settings-scope",
         "12-23-desktop-launch-at-login",
         "12-22-agent-cli-telemetry-and-audit-log",
-        "12-21-macos-verification-and-oss-launch"
+        "12-21-macos-verification-and-oss-launch",
+        "12-23-sqlite-to-postgres-migration"
       ]
     },
     {

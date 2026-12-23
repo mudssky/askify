@@ -98,6 +98,7 @@ func newRootCmd(ioSet cliIO) *cobra.Command {
 		newProfileCmd(globals, ioSet),
 		newSkillCmd(globals, ioSet),
 		newStorageCmd(globals, ioSet),
+		newDBCmd(globals, ioSet),
 		newPassthroughCmd("healthcheck", "探测已配置服务端（--url / --server / --profile / 配置文件）或容器本机健康状态", cobraGroupOps, globals, ioSet, runHealthcheck),
 	)
 
@@ -217,6 +218,21 @@ func newStorageCmd(globals *cliGlobalFlags, ioSet cliIO) *cobra.Command {
 	}
 	cmd.AddCommand(
 		newPassthroughCmd("check", "一键探活本地存储或 S3/RustFS 预签名直传", "", globals, ioSet, runStorageCheck),
+	)
+	return cmd
+}
+
+func newDBCmd(globals *cliGlobalFlags, ioSet cliIO) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "db",
+		Short:   "数据库运维与跨引擎迁移工具（SQLite → PostgreSQL）",
+		GroupID: cobraGroupOps,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return c.Help()
+		},
+	}
+	cmd.AddCommand(
+		newPassthroughCmd("migrate-to-postgres", "将本地 SQLite（askify.db + workspaces.db）原子迁移至 PostgreSQL", "", globals, ioSet, runDBMigrateToPostgres),
 	)
 	return cmd
 }

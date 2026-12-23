@@ -1,0 +1,31 @@
+{
+  "id": "sqlite-to-postgres-migration",
+  "name": "sqlite-to-postgres-migration",
+  "title": "SQLite 到 PostgreSQL 数据迁移工具与 ser8 切库",
+  "description": "新增 askify db migrate-to-postgres（全表白名单 + fail-closed + dry-run + 事务迁移与行数对账 + nopostgres 兼容），并在 ser8 迁移现有 SQLite 数据至 shared-paradedb PostgreSQL 且将遥测保留周期设为不清理",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-23",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-7-multi-user-and-team-auth"
+    }
+  }
+}

@@ -127,7 +127,7 @@ func parseCLIInvocation(args []string) parsedCLIInvocation {
 		return out
 	}
 	switch strings.ToLower(cmdParts[0]) {
-	case "serve", cliCmdVersion, shareCmdHelp, "completion", "__complete", "__completeNoDesc":
+	case "serve", "db", cliCmdVersion, shareCmdHelp, "completion", "__complete", "__completeNoDesc":
 		out.Skip = true
 		return out
 	}
