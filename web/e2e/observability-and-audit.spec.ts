@@ -58,8 +58,13 @@ test.describe('观测与审计中心闭环（Agent 遥测 + 敏感操作审计 +
       })
       .toBeGreaterThanOrEqual(2)
 
-    // 2. 打开独立「观测与审计」页面
-    await page.goto(`${srv.baseURL}/observability?lang=zh-CN`)
+    // 2. 验证主侧栏不暴露「观测与审计」，从「设置 → 观测与审计台」进入独立管理大视图
+    await page.goto(`${srv.baseURL}/settings?lang=zh-CN`)
+    await expect(
+      page.locator('aside').first().getByRole('button', { name: '观测与审计' }),
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: '打开观测与审计台' }).click()
+    await expect(page).toHaveURL(/\/observability/)
     await expect(page.getByRole('heading', { name: '观测与审计' })).toBeVisible()
     await expect(page.getByText('invalid_flag').first()).toBeVisible()
     await expect(page.getByText('E2E Laptop').first()).toBeVisible()

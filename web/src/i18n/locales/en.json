@@ -286,6 +286,10 @@
       "label": "Team & Members",
       "keywords": "team members users admin role invite link batch import sync dingtalk oauth disable revoke"
     },
+    "sec-observability": {
+      "label": "Observability & Audit",
+      "keywords": "telemetry audit logs observability metrics errors retention prune admin"
+    },
     "sec-onboarding": {
       "label": "Connect AI Assistants",
       "keywords": "mcp cli claude codex openai cursor onboarding install setup config connection test local file snapshot path toml"
@@ -3182,6 +3186,15 @@
   "observability": {
     "title": "Observability & Audit",
     "subtitle": "Track Agent CLI / MCP usage habits, flag errors, and human wait latency; keep append-only audit trails for sensitive operations.",
+    "settingsCard": {
+      "title": "Observability & Audit Console",
+      "subtitle": "For instance administrators: inspect local Agent CLI / MCP telemetry, configure retention, and review append-only security audit logs.",
+      "openBtn": "Open Console",
+      "backToSettings": "Back to Settings",
+      "adminOnlyTitle": "Administrator Access Only",
+      "adminOnlyDesc": "System-level Agent telemetry and security audit logs belong to the admin console. Please return to the workbench for daily reviews and shares.",
+      "backToWorkbench": "Back to Review"
+    },
     "refresh": "Refresh",
     "empty": "No records found in this time range",
     "scope": {

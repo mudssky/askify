@@ -79,7 +79,11 @@ function shortHash(raw?: string, len = 8): string {
   return raw.length > len ? raw.slice(0, len) : raw
 }
 
-export function ObservabilityView() {
+interface ObservabilityViewProps {
+  onBackToSettings?: () => void
+}
+
+export function ObservabilityView({ onBackToSettings }: ObservabilityViewProps = {}) {
   const { t } = useTranslation()
 
   const [subTab, setSubTab] = useState<SubTab>('telemetry')
@@ -337,6 +341,21 @@ export function ObservabilityView() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              {onBackToSettings && (
+                <button
+                  type="button"
+                  onClick={onBackToSettings}
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-surface)',
+                    color: 'var(--askify-muted)',
+                  }}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>{t('observability.settingsCard.backToSettings')}</span>
+                </button>
+              )}
               <h1 className="text-lg font-semibold tracking-tight text-[var(--askify-text)]">
                 {t('observability.title')}
               </h1>

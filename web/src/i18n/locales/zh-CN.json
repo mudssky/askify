@@ -286,6 +286,10 @@
       "label": "成员与团队管理",
       "keywords": "成员 用户 团队 管理员 角色 邀请 邀请码 批量导入 钉钉 dingtalk oauth 禁用 踢下线"
     },
+    "sec-observability": {
+      "label": "观测与审计",
+      "keywords": "遥测 审计 日志 观测 统计 报错 保留 清理 telemetry audit observability"
+    },
     "sec-onboarding": {
       "label": "接入 AI 助手",
       "keywords": "mcp cli claude codex openai cursor 引导 安装 接入 配置 连通性 测试 本地文件 快照 转存 path toml"
@@ -3182,6 +3186,15 @@
   "observability": {
     "title": "观测与审计",
     "subtitle": "追踪 Agent CLI / MCP 调用习惯、参数报错与人工响应时长；只追加留存安全与拍板敏感操作审计日志。",
+    "settingsCard": {
+      "title": "观测与审计台",
+      "subtitle": "面向实例管理员：查看 Agent CLI / MCP 本地遥测、配置自动清理周期，并检索只追加的敏感操作审计日志。",
+      "openBtn": "打开观测与审计台",
+      "backToSettings": "返回设置",
+      "adminOnlyTitle": "仅限实例管理员访问",
+      "adminOnlyDesc": "系统级 Agent 遥测与敏感操作审计日志归属管理员后台；日常审阅、产物与分享明细请在工作台查看。",
+      "backToWorkbench": "返回审阅台"
+    },
     "refresh": "刷新",
     "empty": "当前时间范围内暂无记录",
     "scope": {

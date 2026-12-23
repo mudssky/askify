@@ -1,6 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
 import {
-  Activity,
   ArrowUp,
   CheckCircle2,
   Clock,
@@ -2722,7 +2721,6 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                     tasksTooltipDetail,
                   ],
                   ['shares', t('app.navShares'), Share2, null, null],
-                  ['observability', t('app.navObservability'), Activity, null, null],
                   ['settings', t('app.navSettings'), Settings, null, null],
                 ] as const
               ).map(([tabKey, label, Icon, badge, customTitle]) => {
@@ -2929,7 +2927,40 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
 
             {activeTab === 'observability' && (
               <Suspense fallback={<StageChunkFallback label={t('app.navObservability')} />}>
-                <LazyObservabilityView />
+                {authStatus?.auth_mode === 'multi-user' && authStatus.user?.role !== 'admin' ? (
+                  <div className="flex h-full items-center justify-center p-6">
+                    <div
+                      className="max-w-md space-y-3 rounded-xl border p-6 text-center"
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-surface)',
+                      }}
+                    >
+                      <h2 className="text-base font-semibold text-[var(--askify-text)]">
+                        {t('observability.settingsCard.adminOnlyTitle')}
+                      </h2>
+                      <p className="text-xs leading-relaxed text-[var(--askify-muted)]">
+                        {t('observability.settingsCard.adminOnlyDesc')}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigateToRoute({ tab: 'workbench', itemId: selectedId })}
+                        className="rounded-lg border px-3 py-1.5 text-xs font-medium"
+                        style={{
+                          borderColor: 'var(--askify-accent)',
+                          background: 'var(--askify-accent-soft)',
+                          color: 'var(--askify-accent)',
+                        }}
+                      >
+                        {t('observability.settingsCard.backToWorkbench')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <LazyObservabilityView
+                    onBackToSettings={() => navigateToRoute({ tab: 'settings' })}
+                  />
+                )}
               </Suspense>
             )}
 
@@ -2954,6 +2985,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   targetSectionSeq={settingsNavTarget.seq}
                   authStatus={authStatus}
                   onOpenProfile={() => navigateToRoute({ tab: 'profile' })}
+                  onOpenObservability={() => navigateToRoute({ tab: 'observability' })}
                   onLogout={handleMultiUserLogout}
                 />
               </Suspense>

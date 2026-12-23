@@ -1,5 +1,7 @@
 import {
+  Activity,
   ArrowUp,
+  ArrowUpRight,
   BellRing,
   Check,
   Copy,
@@ -101,6 +103,7 @@ interface SettingsViewProps {
   targetSectionSeq?: number
   authStatus?: AuthStatusResponse | null
   onOpenProfile?: () => void
+  onOpenObservability?: () => void
   onLogout?: () => void
 }
 
@@ -211,6 +214,7 @@ export function SettingsView({
   targetSectionSeq = 0,
   authStatus = null,
   onOpenProfile,
+  onOpenObservability,
   onLogout,
 }: SettingsViewProps) {
   const { t, i18n } = useTranslation()
@@ -1073,6 +1077,44 @@ export function SettingsView({
                 scopeBadge={renderScopeBadge('admin')}
                 hidden={!visibleSectionIds.has('sec-team-admin')}
               />
+            )}
+
+            {isAdmin && onOpenObservability && (
+              <section
+                id="sec-observability"
+                hidden={!visibleSectionIds.has('sec-observability')}
+                className="scroll-mt-4 rounded-xl border p-4"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-surface)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                      <Activity className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
+                      <span>{t('observability.settingsCard.title')}</span>
+                      {isMultiUser && renderScopeBadge('admin')}
+                    </div>
+                    <p className="text-xs leading-relaxed text-[var(--askify-muted)]">
+                      {t('observability.settingsCard.subtitle')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenObservability}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                    style={{
+                      borderColor: 'var(--askify-accent)',
+                      background: 'var(--askify-accent-soft)',
+                      color: 'var(--askify-accent)',
+                    }}
+                  >
+                    <span>{t('observability.settingsCard.openBtn')}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </section>
             )}
 
             {/* 接入你的 AI 助手（MCP & CLI 引导与本地文件自动转存策略） */}

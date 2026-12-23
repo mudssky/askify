@@ -4,6 +4,7 @@ export type SettingsSectionId =
   | 'sec-overview'
   | 'sec-account'
   | 'sec-team-admin'
+  | 'sec-observability'
   | 'sec-onboarding'
   | 'sec-desktop-conn'
   | 'sec-desktop-popup'
@@ -94,6 +95,7 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
     multiUserOnly: true,
     adminOnly: true,
   }),
+  makeSection('sec-observability', 'overview', 'readonly', false, false, { adminOnly: true }),
   makeSection('sec-onboarding', 'overview', 'local'),
   makeSection('sec-desktop-conn', 'desktop', 'local', true),
   makeSection('sec-desktop-popup', 'desktop', 'local', true),
