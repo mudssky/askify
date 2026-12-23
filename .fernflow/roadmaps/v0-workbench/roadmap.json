@@ -105,7 +105,8 @@
       "external_ref": null,
       "tasks": [
         "12-21-multi-user-team-mode",
-        "12-22-goose-pgx-sqlc-dual-db"
+        "12-22-goose-pgx-sqlc-dual-db",
+        "12-23-selfhost-setup-wizard-and-desktop-auth"
       ]
     },
     {

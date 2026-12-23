@@ -1,0 +1,31 @@
+{
+  "id": "selfhost-setup-wizard-and-desktop-auth",
+  "name": "selfhost-setup-wizard-and-desktop-auth",
+  "title": "自托管开局模式引导、桌面端多用户直连登录与自托管文档补齐",
+  "description": "为未设环境变量固定的全新自托管实例提供开局一次性模式引导（单人 vs 多用户，类 New API）；桌面端连接远端自动探测 auth_mode 并支持多用户实例账号密码/钉钉直连换取设备 PAT；补齐中英文自托管与多实例混连文档。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-23",
+  "completedAt": "2026-12-23",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-7-multi-user-and-team-auth"
+    }
+  }
+}
