@@ -31,7 +31,21 @@ const (
 	flagNamePriority  = "priority"
 	flagNameTask      = "task"
 	flagNameRoadmap   = "roadmap"
+	flagNameUpdate    = "update"
+	flagNameDesc      = "desc"
+	flagNameHost      = "host"
+	flagNameFile      = "file"
 )
+
+func artifactPushValueFlags() map[string]bool {
+	return map[string]bool{
+		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true, flagNameFile: true,
+		"url": true, "inline": true, shareFlagTitle: true, flagNameDesc: true,
+		"description": true, flagNameProject: true, "folder": true, "entry": true, flagNameTask: true, "issue": true,
+		flagNameHost: true, "source": true, flagNameKind: true, "tag": true, "tags": true,
+		"replace": true, flagNameUpdate: true,
+	}
+}
 
 func resolveCLITaskRef(taskFlag, issueFlag string) *core.TaskRef {
 	if s := strings.TrimSpace(taskFlag); s != "" {
@@ -90,7 +104,7 @@ func runArtifact(args []string, ioSet cliIO) error {
 	switch sub {
 	case "push", "upload", "share", "add":
 		return runArtifactPush(rest, ioSet)
-	case "update", "replace", "repush":
+	case flagNameUpdate, "replace", "repush":
 		return runArtifactUpdate(rest, ioSet)
 	case "list", "ls":
 		return runArtifactList(rest, ioSet)
@@ -140,13 +154,7 @@ func runArtifactUpdate(args []string, ioSet cliIO) error {
 			return nil
 		}
 	}
-	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, "file": true,
-		"url": true, "inline": true, "title": true, "desc": true,
-		"description": true, flagNameProject: true, "folder": true, "entry": true, flagNameTask: true, "issue": true,
-		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
-		"replace": true, "update": true,
-	})
+	normalized := reorderFlagArgs(args, artifactPushValueFlags())
 	idIdx := -1
 	for i := 0; i < len(normalized); i++ {
 		arg := normalized[i]
@@ -230,13 +238,7 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 	fs.BoolVar(&forceUploadFlag, "force-upload", false, "忽略本地去重强制上传")
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出结果")
 
-	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, "file": true,
-		"url": true, "inline": true, "title": true, "desc": true,
-		"description": true, flagNameProject: true, "folder": true, "entry": true, flagNameTask: true, "issue": true,
-		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
-		"replace": true, "update": true,
-	})
+	normalized := reorderFlagArgs(args, artifactPushValueFlags())
 	if err := fs.Parse(normalized); err != nil {
 		return err
 	}
@@ -459,7 +461,7 @@ func runArtifactList(args []string, ioSet cliIO) error {
 	fs.BoolVar(&jsonFlag, "json", false, "以 JSON 格式输出")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
-		"server": true, "token": true, "config": true, flagNameKind: true,
+		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true, flagNameKind: true,
 		"source-group": true, flagNameProject: true, "tag": true, "adopted": true,
 		flagNameRoadmap: true, flagNameMilestone: true, flagNameTask: true,
 		"folder": true, "q": true, "sort": true, "limit": true,

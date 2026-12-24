@@ -230,12 +230,7 @@ func (s *Store) ConvertArtifactToBlob(id, blobID, filename, mime string, size in
 	return cloned, nil
 }
 
-// ReplaceArtifactContent 原地替换独立产物的内容载体与文件元信息，保留 ID、目录、置顶、定稿、任务关联与既有分享链接状态。
-func (s *Store) ReplaceArtifactContent(id string, req ReplaceArtifactContentRequest) (*StandaloneArtifact, error) {
-	target := strings.TrimSpace(id)
-	if target == "" {
-		return nil, fmt.Errorf("%w: artifact id is empty", ErrInvalidInput)
-	}
+func normalizeReplaceArtifactSource(req ReplaceArtifactContentRequest) (RefType, string, string, error) {
 	refType := req.RefType
 	ref := strings.TrimSpace(req.Ref)
 	content := req.Content
@@ -252,26 +247,20 @@ func (s *Store) ReplaceArtifactContent(id string, req ReplaceArtifactContentRequ
 	switch refType {
 	case RefBlob, RefURL, RefPath:
 		if ref == "" {
-			return nil, fmt.Errorf("%w: ref is required for ref_type %q", ErrInvalidInput, refType)
+			return "", "", "", fmt.Errorf("%w: ref is required for ref_type %q", ErrInvalidInput, refType)
 		}
-		content = ""
+		return refType, ref, "", nil
 	case RefInline:
 		if strings.TrimSpace(content) == "" {
-			return nil, fmt.Errorf("%w: content is required for inline artifact", ErrInvalidInput)
+			return "", "", "", fmt.Errorf("%w: content is required for inline artifact", ErrInvalidInput)
 		}
-		ref = ""
+		return refType, "", content, nil
 	default:
-		return nil, fmt.Errorf("%w: invalid ref_type %q", ErrInvalidInput, refType)
+		return "", "", "", fmt.Errorf("%w: invalid ref_type %q", ErrInvalidInput, refType)
 	}
+}
 
-	now := s.now().UTC()
-	s.mu.Lock()
-	existing, ok := s.artifacts[target]
-	if !ok || existing == nil {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("%w: artifact %s", ErrNotFound, target)
-	}
-	next := existing.Clone()
+func applyReplacedArtifactFields(next *StandaloneArtifact, req ReplaceArtifactContentRequest, refType RefType, ref, content string) {
 	next.RefType = refType
 	next.Ref = ref
 	next.Content = content
@@ -313,6 +302,28 @@ func (s *Store) ReplaceArtifactContent(id string, req ReplaceArtifactContentRequ
 	if desc := strings.TrimSpace(req.Description); desc != "" {
 		next.Description = desc
 	}
+}
+
+// ReplaceArtifactContent 原地替换独立产物的内容载体与文件元信息，保留 ID、目录、置顶、定稿、任务关联与既有分享链接状态。
+func (s *Store) ReplaceArtifactContent(id string, req ReplaceArtifactContentRequest) (*StandaloneArtifact, error) {
+	target := strings.TrimSpace(id)
+	if target == "" {
+		return nil, fmt.Errorf("%w: artifact id is empty", ErrInvalidInput)
+	}
+	refType, ref, content, err := normalizeReplaceArtifactSource(req)
+	if err != nil {
+		return nil, err
+	}
+
+	now := s.now().UTC()
+	s.mu.Lock()
+	existing, ok := s.artifacts[target]
+	if !ok || existing == nil {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: artifact %s", ErrNotFound, target)
+	}
+	next := existing.Clone()
+	applyReplacedArtifactFields(next, req, refType, ref, content)
 	next.Revision = max(1, existing.Revision) + 1
 	next.UpdatedAt = now
 
