@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-24
+
+### Added
+
+- **Existing Account DingTalk Binding & Unbinding**:
+  - Added `BindDingTalkIdentity` and `UnbindDingTalkIdentity` across both SQLite and PostgreSQL auth stores with uniqueness conflict checks and anti-lockout protection (requiring a local password before unbinding).
+  - Added authenticated `POST /api/me/dingtalk/bind` (CSRF-safe authorize URL flow compatible with both Web session cookies and Desktop Bearer PATs) and `DELETE /api/me/dingtalk`, reusing the existing `/api/auth/dingtalk/callback` endpoint without requiring extra OAuth redirect URIs.
+  - Added a DingTalk account binding/unbinding card in the Profile page (`web/src/components/ProfilePage.tsx`) with bilingual (`en` / `zh-CN`) status badges, callback feedback toasts, and lockout guards.
+- **Built-in CLI Self-Update (`askify update` / `askify upgrade`)**:
+  - Added `askify update` (alias `upgrade`) supporting `--check`, `--version <vX.Y.Z>`, `--force`, optional mirror `--download-base` with automatic GitHub Releases fallback, and `--json` output.
+  - Enforces `SHA256SUMS.txt` digest verification, safe `tar.gz` / `zip` extraction with traversal and size limits, ELF / Mach-O / PE binary header validation, atomic same-directory binary replacement (Windows `.old` swap + rollback), and package-manager path protection for npm (`@mudssky/askify`) and Homebrew installations.
+
 ## [0.7.1] - 2026-12-23
 
 ### Added
