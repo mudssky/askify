@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ type apiClient struct {
 	maxFileBytes    int64
 	maxArchiveBytes int64
 	syncOnPush      bool
+	browserOpen     core.BrowserOpenPolicy
 	waitSlice       time.Duration
 	waitRetryBase   time.Duration
 	http            *http.Client
@@ -80,6 +82,7 @@ func newAPIClient(serverFlag, tokenFlag, configPath string) *apiClient {
 		maxFileBytes:    cfg.Storage.MaxFileBytes(),
 		maxArchiveBytes: cfg.Storage.MaxArchiveBytes(),
 		syncOnPush:      cfg.SyncOnPush,
+		browserOpen:     cfg.EffectiveBrowserOpen(),
 		waitSlice:       25 * time.Second,
 		waitRetryBase:   time.Second,
 		http:            &http.Client{},
@@ -111,18 +114,23 @@ func resolveConfigPath(flagPath string) string {
 }
 
 func (c *apiClient) doJSON(ctx context.Context, method, path string, reqBody any, respOut any) error {
+	_, err := c.doJSONWithHeaders(ctx, method, path, reqBody, respOut)
+	return err
+}
+
+func (c *apiClient) doJSONWithHeaders(ctx context.Context, method, path string, reqBody any, respOut any) (http.Header, error) {
 	var bodyReader io.Reader
 	if reqBody != nil {
 		raw, err := json.Marshal(reqBody)
 		if err != nil {
-			return fmt.Errorf("marshal request: %w", err)
+			return nil, fmt.Errorf("marshal request: %w", err)
 		}
 		bodyReader = bytes.NewReader(raw)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bodyReader)
 	if err != nil {
-		return fmt.Errorf("create request: %w", err)
+		return nil, fmt.Errorf("create request: %w", err)
 	}
 	if reqBody != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -134,29 +142,29 @@ func (c *apiClient) doJSON(ctx context.Context, method, path string, reqBody any
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("request %s %s failed (is `askify serve` running?): %w", method, c.baseURL+path, err)
+		return nil, fmt.Errorf("request %s %s failed (is `askify serve` running?): %w", method, c.baseURL+path, err)
 	}
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
 	if err != nil {
-		return fmt.Errorf("read response: %w", err)
+		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode >= 400 {
 		var errBody struct {
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(data, &errBody) == nil && errBody.Error != "" {
-			return fmt.Errorf("server error (%d): %s", resp.StatusCode, errBody.Error)
+			return nil, fmt.Errorf("server error (%d): %s", resp.StatusCode, errBody.Error)
 		}
-		return fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, fmt.Errorf("server error (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}
 	if respOut != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, respOut); err != nil {
-			return fmt.Errorf("decode response: %w", err)
+			return nil, fmt.Errorf("decode response: %w", err)
 		}
 	}
-	return nil
+	return resp.Header, nil
 }
 
 type clientPresignResp struct {
@@ -398,11 +406,26 @@ func (c *apiClient) uploadRawBlob(ctx context.Context, kind, filename, contentTy
 }
 
 func (c *apiClient) createItem(ctx context.Context, req core.CreateItemRequest) (*core.Item, error) {
+	item, _, err := c.createItemWithMeta(ctx, req)
+	return item, err
+}
+
+func (c *apiClient) createItemWithMeta(ctx context.Context, req core.CreateItemRequest) (*core.Item, int, error) {
 	var out core.Item
-	if err := c.doJSON(ctx, http.MethodPost, "/api/items", req, &out); err != nil {
-		return nil, err
+	hdr, err := c.doJSONWithHeaders(ctx, http.MethodPost, "/api/items", req, &out)
+	if err != nil {
+		return nil, -1, err
 	}
-	return &out, nil
+	if strings.TrimSpace(out.ReviewURL) == "" && strings.TrimSpace(out.ID) != "" {
+		out.ReviewURL = c.itemPreviewURL(out.ID)
+	}
+	activeClients := -1
+	if raw := strings.TrimSpace(hdr.Get("X-Askify-Active-Clients")); raw != "" {
+		if n, convErr := strconv.Atoi(raw); convErr == nil && n >= 0 {
+			activeClients = n
+		}
+	}
+	return &out, activeClients, nil
 }
 
 func (c *apiClient) getItem(ctx context.Context, id string) (*core.Item, error) {

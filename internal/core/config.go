@@ -608,6 +608,43 @@ func ParseWorkspaceSpecs(raw string) []WorkspaceMount {
 	return mounts
 }
 
+// BrowserOpenPolicy 控制纯 CLI 场景（askify ask / push）创建审阅项后的浏览器自动打开策略。
+// 默认 never（绝不主动弹浏览器抢焦点），仅按用户显式配置或 CLI --open 开关触发。
+type BrowserOpenPolicy string
+
+const (
+	BrowserOpenNever        BrowserOpenPolicy = "never"
+	BrowserOpenWhenNoClient BrowserOpenPolicy = "when_no_client"
+	BrowserOpenAlways       BrowserOpenPolicy = "always"
+)
+
+func (p BrowserOpenPolicy) IsValid() bool {
+	switch p {
+	case BrowserOpenNever, BrowserOpenWhenNoClient, BrowserOpenAlways:
+		return true
+	default:
+		return false
+	}
+}
+
+// ParseBrowserOpenPolicy 解析并归一化浏览器打开策略（空值返回 BrowserOpenNever）。
+func ParseBrowserOpenPolicy(raw string) (BrowserOpenPolicy, bool) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	if v == "" {
+		return BrowserOpenNever, true
+	}
+	switch v {
+	case "never", "off", "false", "0", "none":
+		return BrowserOpenNever, true
+	case "when_no_client", "when-no-client", "smart", "auto":
+		return BrowserOpenWhenNoClient, true
+	case "always", "on", "true", "1":
+		return BrowserOpenAlways, true
+	default:
+		return BrowserOpenNever, false
+	}
+}
+
 // Config 保存 askify 的持久化配置（存储在 config.json）。
 // 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .askify.json < ASKIFY_* 环境变量 < CLI 参数。
 type Config struct {
@@ -619,6 +656,7 @@ type Config struct {
 	Profiles      map[string]ServerProfile `json:"profiles,omitempty"`
 	PublicURL     string                   `json:"public_url,omitempty"`
 	SyncOnPush    bool                     `json:"sync_on_push,omitempty"`
+	BrowserOpen   BrowserOpenPolicy        `json:"browser_open,omitempty"`
 	Database      DatabaseConfig           `json:"database,omitzero"`
 	Auth          AuthConfig               `json:"auth,omitzero"`
 	Workspaces    []WorkspaceMount         `json:"workspaces,omitempty"`
@@ -628,6 +666,14 @@ type Config struct {
 	Storage       StorageConfig            `json:"storage,omitzero"`
 	Desktop       DesktopConfig            `json:"desktop,omitzero"`
 	Mode          ModeConfig               `json:"mode"`
+}
+
+// EffectiveBrowserOpen 返回最终生效的 CLI 浏览器打开策略（默认 never，避免强制弹窗打断工作流）。
+func (c Config) EffectiveBrowserOpen() BrowserOpenPolicy {
+	if p, ok := ParseBrowserOpenPolicy(string(c.BrowserOpen)); ok {
+		return p
+	}
+	return BrowserOpenNever
 }
 
 // DefaultConfig 返回带默认监听地址、默认存储阈值与默认人工路由模式的配置。
@@ -733,6 +779,11 @@ func mergeConfigFile(dst *Config, path string) (configLayerFlags, error) {
 	}
 	if _, ok := raw["sync_on_push"]; ok {
 		dst.SyncOnPush = layer.SyncOnPush
+	}
+	if _, ok := raw["browser_open"]; ok {
+		if p, valid := ParseBrowserOpenPolicy(string(layer.BrowserOpen)); valid {
+			dst.BrowserOpen = p
+		}
 	}
 	if _, ok := raw["database"]; ok {
 		mergeDatabaseConfig(&dst.Database, layer.Database)
@@ -992,6 +1043,15 @@ func applyEnvOverrides(cfg *Config, getenv func(string) string) configLayerFlags
 	if v := strings.TrimSpace(getenv(EnvKey("SYNC_ON_PUSH"))); v != "" {
 		cfg.SyncOnPush = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
 	}
+	if v := strings.TrimSpace(getenv(EnvKey("BROWSER_OPEN"))); v != "" {
+		if p, ok := ParseBrowserOpenPolicy(v); ok {
+			cfg.BrowserOpen = p
+		}
+	} else if v := strings.TrimSpace(getenv(EnvKey("OPEN_BROWSER"))); v != "" {
+		if p, ok := ParseBrowserOpenPolicy(v); ok {
+			cfg.BrowserOpen = p
+		}
+	}
 	if v := strings.TrimSpace(getenv(EnvKey("WORKSPACES"))); v != "" {
 		if mounts := ParseWorkspaceSpecs(v); len(mounts) > 0 {
 			cfg.Workspaces = mounts
@@ -1067,6 +1127,13 @@ func applyDesktopEnvOverrides(d *DesktopConfig, getenv func(string) string) {
 func normalizeConfig(cfg *Config) {
 	if cfg.Listen == "" {
 		cfg.Listen = DefaultListenAddr
+	}
+	if cfg.BrowserOpen != "" {
+		if p, ok := ParseBrowserOpenPolicy(string(cfg.BrowserOpen)); ok {
+			cfg.BrowserOpen = p
+		} else {
+			cfg.BrowserOpen = BrowserOpenNever
+		}
 	}
 	if cfg.Storage.MaxFileMB <= 0 {
 		cfg.Storage.MaxFileMB = DefaultMaxFileMB

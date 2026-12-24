@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -85,6 +86,8 @@ type Server struct {
 	syncProgress      *syncProgressHub
 	shareLimiter      *shareRateLimiter
 	publicURL         string
+	uiClientsMu       sync.RWMutex
+	uiClients         map[string]int
 	mcpHandler        http.Handler
 	mcpServersMu      sync.Mutex
 	mcpServers        map[uint8]*mcp.Server
@@ -183,6 +186,7 @@ func New(opts Options) *Server {
 		syncProgress:      newSyncProgressHub(),
 		shareLimiter:      newShareRateLimiter(),
 		publicURL:         strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
+		uiClients:         make(map[string]int),
 		router:            chi.NewRouter(),
 	}
 	s.notifications = newNotificationHub(
@@ -300,6 +304,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"direct_upload":       directUpload,
 		"workspace_count":     workspaceCount,
 	}
+	if !s.isMultiUser() {
+		payload["active_ui_clients"] = s.activeUIClientCount("")
+	} else if id, ok := s.resolveMultiUserIdentity(r); ok {
+		payload["active_ui_clients"] = s.activeUIClientCount(id.UserID)
+	}
 	if providers := s.authProviders(); len(providers) > 0 {
 		payload["auth_providers"] = providers
 	}
@@ -385,7 +394,79 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, item)
+	w.Header().Set("X-Askify-Active-Clients", strconv.Itoa(s.activeUIClientCount(req.OwnerUserID)))
+	writeJSON(w, http.StatusCreated, s.withItemReviewURL(r, item))
+}
+
+func (s *Server) registerUIClient(ownerScope string) func() {
+	scope := strings.TrimSpace(ownerScope)
+	s.uiClientsMu.Lock()
+	if s.uiClients == nil {
+		s.uiClients = make(map[string]int)
+	}
+	s.uiClients[scope]++
+	s.uiClientsMu.Unlock()
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.uiClientsMu.Lock()
+			if cur := s.uiClients[scope]; cur <= 1 {
+				delete(s.uiClients, scope)
+			} else {
+				s.uiClients[scope] = cur - 1
+			}
+			s.uiClientsMu.Unlock()
+		})
+	}
+}
+
+func (s *Server) activeUIClientCount(ownerScope string) int {
+	scope := strings.TrimSpace(ownerScope)
+	s.uiClientsMu.RLock()
+	defer s.uiClientsMu.RUnlock()
+	if scope != "" {
+		return s.uiClients[scope]
+	}
+	total := 0
+	for _, n := range s.uiClients {
+		total += n
+	}
+	return total
+}
+
+func (s *Server) itemReviewURL(r *http.Request, id string) string {
+	itemID := strings.TrimSpace(id)
+	if itemID == "" {
+		return ""
+	}
+	base := strings.TrimRight(strings.TrimSpace(s.publicURL), "/")
+	if base == "" && r != nil {
+		if host := strings.TrimSpace(r.Host); host != "" {
+			scheme := "http"
+			if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+				scheme = "https"
+			}
+			base = scheme + "://" + host
+		}
+	}
+	if base == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/?item=%s", base, url.QueryEscape(itemID))
+}
+
+func (s *Server) withItemReviewURL(r *http.Request, item *core.Item) *core.Item {
+	if item == nil {
+		return nil
+	}
+	u := s.itemReviewURL(r, item.ID)
+	if u == "" || item.ReviewURL == u {
+		return item
+	}
+	cp := item.Clone()
+	cp.ReviewURL = u
+	return cp
 }
 
 func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
@@ -513,12 +594,16 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	ch, unsub := s.store.Bus().SubscribeForUser(s.ownerScopeFromRequest(r), 64)
+	ownerScope := s.ownerScopeFromRequest(r)
+	ch, unsub := s.store.Bus().SubscribeForUser(ownerScope, 64)
 	defer unsub()
 
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("role")), "edge") {
 		unregEdge := s.syncProgress.registerEdgeClient(r.URL.Query().Get("host"))
 		defer unregEdge()
+	} else {
+		unregUI := s.registerUIClient(ownerScope)
+		defer unregUI()
 	}
 
 	// 立即下发短重连间隔与 hello 握手帧，方便前端检测服务重启/前端构建变更并自动补齐状态。

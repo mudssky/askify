@@ -74,6 +74,7 @@ func runServe(args []string, ioSet cliIO) error {
 		tokenFlag     string
 		publicURLFlag string
 		workspaceFlag stringSliceFlag
+		openFlag      bool
 	)
 	fs.StringVar(&listenFlag, "listen", "", "监听地址（默认 127.0.0.1:4173，跨 Tailscale 可用 0.0.0.0:4173）")
 	fs.StringVar(&dataDirFlag, "data-dir", "", "数据存储目录（默认 XDG 数据目录）")
@@ -81,6 +82,7 @@ func runServe(args []string, ioSet cliIO) error {
 	fs.StringVar(&tokenFlag, "token", "", "覆盖访问 Token（非 loopback 自动生成并持久化）")
 	fs.StringVar(&publicURLFlag, "public-url", "", "可选外部直达基址（用于外部通知点击跳转）")
 	fs.Var(&workspaceFlag, "workspace", "只读观测工作区根目录，格式 [name=]/abs/path（可重复传入）")
+	fs.BoolVar(&openFlag, "open", false, "启动后显式使用本机浏览器打开工作台（默认关闭，不自动弹窗）")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -302,6 +304,15 @@ func runServe(args []string, ioSet cliIO) error {
 		errCh <- httpServer.Serve(ln)
 	}()
 
+	if openFlag {
+		openTarget := strings.TrimRight(publicBase, "/") + "/"
+		if activeToken == "" && !cfg.Auth.IsMultiUser() && !needsModeChoice {
+			openTarget = fmt.Sprintf("http://%s/", ln.Addr().String())
+		}
+		res := maybeOpenBrowser(openTarget, browserOpenOptions{explicitOpen: true})
+		emitBrowserOpenOutcome(ioSet.err, openTarget, res, true)
+	}
+
 	select {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -360,6 +371,8 @@ func runAsk(args []string, ioSet cliIO) error {
 		shareMaxVisits    int
 		shareOneTime      bool
 		shareDelegate     bool
+		openFlag          bool
+		noOpenFlag        bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -402,6 +415,8 @@ func runAsk(args []string, ioSet cliIO) error {
 	fs.IntVar(&shareMaxVisits, "share-max-visits", 0, "分享链接访问次数兜底上限（0 不限）")
 	fs.BoolVar(&shareOneTime, "share-onetime", false, "拍板 1 次后自动锁定链接")
 	fs.BoolVar(&shareDelegate, "share-delegate", false, "拍板后直接让渡选择权唤醒 Agent")
+	fs.BoolVar(&openFlag, "open", false, "创建后显式尝试用本机浏览器打开审阅链接（覆盖默认 never 策略）")
+	fs.BoolVar(&noOpenFlag, "no-open", false, "禁止自动打开浏览器（覆盖配置与环境变量）")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "json": true, "spec": true,
@@ -414,6 +429,9 @@ func runAsk(args []string, ioSet cliIO) error {
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
+	}
+	if openFlag && noOpenFlag {
+		return errors.New("--open 与 --no-open 不能同时指定")
 	}
 
 	req := core.CreateItemRequest{
@@ -638,11 +656,26 @@ func runAsk(args []string, ioSet cliIO) error {
 		})
 	}
 
-	item, err := client.createItem(ctx, req)
+	item, activeClients, err := client.createItemWithMeta(ctx, req)
 	if err != nil {
 		return err
 	}
 	syncNearestWorkspaceBestEffort(client)
+
+	reviewURL := item.ReviewURL
+	if strings.TrimSpace(reviewURL) == "" {
+		reviewURL = client.itemPreviewURL(item.ID)
+		item.ReviewURL = reviewURL
+	}
+	if !item.Status.IsTerminal() {
+		openRes := maybeOpenBrowser(reviewURL, browserOpenOptions{
+			policy:         client.browserOpen,
+			explicitOpen:   openFlag,
+			explicitNoOpen: noOpenFlag,
+			activeClients:  activeClients,
+		})
+		emitBrowserOpenOutcome(ioSet.err, reviewURL, openRes, openFlag)
+	}
 
 	var shareResp *cliShareLinkResp
 	if strings.TrimSpace(shareModeFlag) != "" {
@@ -680,10 +713,13 @@ func runAsk(args []string, ioSet cliIO) error {
 		return writePrettyJSON(ioSet.out, item)
 	}
 
-	fmt.Fprintf(ioSet.err, "waiting for answer on %s (%s)\n", item.ID, client.itemPreviewURL(item.ID))
+	fmt.Fprintf(ioSet.err, "waiting for answer on %s (%s)\n", item.ID, formatTerminalLink(ioSet.err, reviewURL, reviewURL))
 	done, err := client.waitItem(ctx, item.ID, waitTimeout)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(done.ReviewURL) == "" {
+		done.ReviewURL = reviewURL
 	}
 	return writePrettyJSON(ioSet.out, done)
 }
@@ -772,6 +808,8 @@ func runPush(args []string, ioSet cliIO) error {
 		sessionFlag    string
 		agentFlag      string
 		sessionTurns   int
+		openFlag       bool
+		noOpenFlag     bool
 	)
 	fs.StringVar(&serverFlag, "server", "", "服务端地址")
 	fs.StringVar(&tokenFlag, "token", "", "鉴权 Token")
@@ -804,6 +842,8 @@ func runPush(args []string, ioSet cliIO) error {
 	fs.StringVar(&sessionFlag, "session", "", "显式指定会话文件或会话 ID（自动开启附带）")
 	fs.StringVar(&agentFlag, "agent", "", "提示来源 Agent（claude|codex|omp|pi|dsh|zcode）")
 	fs.IntVar(&sessionTurns, "session-turns", 6, "摘取最近多少轮会话上下文")
+	fs.BoolVar(&openFlag, "open", false, "创建后显式尝试用本机浏览器打开审阅链接（覆盖默认 never 策略）")
+	fs.BoolVar(&noOpenFlag, "no-open", false, "禁止自动打开浏览器（覆盖配置与环境变量）")
 
 	normalized := reorderFlagArgs(args, map[string]bool{
 		"server": true, "token": true, "config": true, "title": true, "summary": true,
@@ -814,6 +854,9 @@ func runPush(args []string, ioSet cliIO) error {
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
+	}
+	if openFlag && noOpenFlag {
+		return errors.New("--open 与 --no-open 不能同时指定")
 	}
 
 	req := core.CreateItemRequest{
@@ -1010,21 +1053,39 @@ func runPush(args []string, ioSet cliIO) error {
 			}
 		}
 	}
-	item, err := client.createItem(ctx, req)
+	item, activeClients, err := client.createItemWithMeta(ctx, req)
 	if err != nil {
 		return err
 	}
 	syncNearestWorkspaceBestEffort(client)
 
+	reviewURL := item.ReviewURL
+	if strings.TrimSpace(reviewURL) == "" {
+		reviewURL = client.itemPreviewURL(item.ID)
+		item.ReviewURL = reviewURL
+	}
+	if !item.Status.IsTerminal() {
+		openRes := maybeOpenBrowser(reviewURL, browserOpenOptions{
+			policy:         client.browserOpen,
+			explicitOpen:   openFlag,
+			explicitNoOpen: noOpenFlag,
+			activeClients:  activeClients,
+		})
+		emitBrowserOpenOutcome(ioSet.err, reviewURL, openRes, openFlag)
+	}
+
 	if !waitFlag || item.Status.IsTerminal() {
-		fmt.Fprintf(ioSet.err, "pushed %s -> %s\n", item.ID, client.itemPreviewURL(item.ID))
+		fmt.Fprintf(ioSet.err, "pushed %s -> %s\n", item.ID, formatTerminalLink(ioSet.err, reviewURL, reviewURL))
 		return writePrettyJSON(ioSet.out, item)
 	}
 
-	fmt.Fprintf(ioSet.err, "waiting for review on %s (%s)\n", item.ID, client.itemPreviewURL(item.ID))
+	fmt.Fprintf(ioSet.err, "waiting for review on %s (%s)\n", item.ID, formatTerminalLink(ioSet.err, reviewURL, reviewURL))
 	done, err := client.waitItem(ctx, item.ID, timeout)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(done.ReviewURL) == "" {
+		done.ReviewURL = reviewURL
 	}
 	return writePrettyJSON(ioSet.out, done)
 }

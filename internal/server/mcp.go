@@ -269,7 +269,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			return map[string]string{"error": err.Error()}, true
 		}
 		if !shouldWait || item.Status.IsTerminal() {
-			return item, false
+			return s.withItemReviewURL(nil, item), false
 		}
 		return s.waitForMCPItem(ctx, item.ID, waitTimeoutSec)
 
@@ -330,7 +330,7 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			return map[string]string{"error": err.Error()}, true
 		}
 		if !args.Wait || item.Status.IsTerminal() {
-			return item, false
+			return s.withItemReviewURL(nil, item), false
 		}
 		return s.waitForMCPItem(ctx, item.ID, args.TimeoutSeconds)
 

@@ -95,6 +95,7 @@ func newRootCmd(ioSet cliIO) *cobra.Command {
 		newPassthroughCmd("mode", "查看或切换全局/项目路由模式与队列调度策略", cobraGroupOps, globals, ioSet, runMode),
 		newPassthroughCmd("mcp", "启动 Stdio ↔ Streamable HTTP MCP 桥接器", cobraGroupOps, globals, ioSet, runMCP),
 		newPassthroughCmd("guide", "输出面向 AI Agent 的极简用法速查卡或提示词片段", cobraGroupOps, globals, ioSet, runGuide),
+		newPassthroughCmd("open", "在浏览器打开工作台或指定审阅条目链接（SSH/无头环境自动输出直达链接）", cobraGroupReview, globals, ioSet, runOpen),
 		newProfileCmd(globals, ioSet),
 		newSkillCmd(globals, ioSet),
 		newStorageCmd(globals, ioSet),

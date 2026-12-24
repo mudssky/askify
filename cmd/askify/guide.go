@@ -79,7 +79,8 @@ const guideAsk = `askify ask — 统一提问、连问与异构富媒体验收�
   --json <PATH|->          从 JSON 文件或标准输入读取（CLI 自动上传其中所有本地 file 路径）
   --auto-timeout 3m        无人交互达到 3 分钟时由服务端按推荐项自动放行（用户一碰即暂停，绝不抢答）
   --on-timeout <策略>      auto_recommended（默认）| auto_first | wait
-  --no-wait                仅入队不阻塞，配合后台 askify wait 实现主线程并行干活
+  --no-wait                仅入队不阻塞，返回 JSON 含 review_url（配合对话贴链接 + 后台 askify wait）
+  --open / --no-open       显式控制是否打开本机浏览器（默认 never 绝不主动弹窗；可在 config.json 配 browser_open: when_no_client）
   --require-human          安全逃生舱：强制真人确认，硬性禁止 auto 模式与超时自动放行
   --serve-assets           超大 3D/视频免上传：CLI 进程内起临时 Range HTTP 服务，审完即退
 
@@ -99,7 +100,8 @@ const guidePush = `askify push — 推送截图、HTML 原型目录、Markdown �
   askify push --title "超大 3D 素材预览" --file ./scene.glb --serve-assets --wait
 
 常用开关：
-  --wait                   阻塞等待用户提交审阅结论（不传则立即返回条目 JSON）
+  --wait                   阻塞等待用户提交审阅结论（不传则立即返回含 review_url 的条目 JSON）
+  --open / --no-open       显式控制是否打开本机浏览器（默认 never 不自动弹窗；SSH/无头环境自动静默降级）
   --summary "<Markdown>"   补充审阅重点或验收清单
   --batch <名称>           与同批其他条目绑定，便于统一 askify wait / collect
   --serve-assets           超大文件免上传：在 CLI 进程内起临时 Range HTTP 服务，随 --wait 结束自动关闭

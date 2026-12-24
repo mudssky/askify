@@ -99,3 +99,22 @@
    - **路线 2**：Agent 保持单次阻塞 `askify ask`，只由用户提前 Pin 浏览器标签页，或仅在需要并行/明确要贴链接时才用 `--no-wait`？
 3. **是否值得做 `when_no_client` 智能检测**：你觉得「判断服务端当前有没有活跃 Web/Desktop 页面，仅在 0 在线且本机图形会话时才弹一次」这个能力有价值，还是干脆彻底不做自动弹浏览器、只保留显式 `--open` + 贴链接？
 4. **轻量提醒偏好**：是否需要顺带支持终端通知（OSC 9 / `\a`），还是依靠聊天链接 + Web 固定标签页 / 已有服务端通知中枢就足够了？
+
+---
+
+## 6. 已落地实现摘要（2026-12-24）
+
+已按「默认 `never` 零惊吓 + `review_url` 链接优先 + 可选 `when_no_client` 智能在线感知与冷却护栏」完成全部核心落地（保留 `in_progress` 待真机验收与发版）：
+
+- **配置与数据契约（`internal/core`）**：
+  - `core.Item` 新增 `review_url`（`omitempty`），透传直达审阅链接；
+  - `core.Config` 新增 `browser_open`（`never` 默认 / `when_no_client` / `always`），支持全局 `config.json` < 项目 `.askify.json` < `ASKIFY_BROWSER_OPEN`（含别名 `ASKIFY_OPEN_BROWSER`）分层覆盖。
+- **服务端实时 UI 在线感知（`internal/server`）**：
+  - 在 `/api/events` 对非 `edge` 的 UI SSE 连接按 `ownerScope` 实时计数；
+  - `POST /api/items` 自动返回 `X-Askify-Active-Clients` 响应头并填充 `review_url`（MCP `askify_ask` / `askify_push` 同步填充）；`/api/health` 暴露 `active_ui_clients`。
+- **CLI 链接触达、安全护栏与可控打开（`cmd/askify`）**：
+  - 新增 `cmd/askify/browser.go`：严格限制仅允许 `http`/`https` URL，自动在 `SSH_CONNECTION`/`SSH_TTY`/`CI`/Linux 无 `DISPLAY`&`WAYLAND_DISPLAY` 环境下静默降级，`when_no_client` 模式在有活跃客户端或 60s 冷却期内自动跳过；
+  - `askify ask` / `askify push` 新增 `--open` / `--no-open`（互斥校验），JSON 输出稳定包含 `review_url`，交互式 TTY `stderr` 输出 OSC 8 可点击超链接（管道/非 TTY 自动回退纯文本）；
+  - `askify serve` 新增显式 `--open`（默认关闭），新增 `askify open [item-id]`（含 `--print-only`）；
+  - 更新 `cmd/askify/guide.go` 与内嵌 `skills/askify/SKILL.md`，明确纯 CLI/Web 场景优先贴出 `review_url`、绝不强行弹浏览器。
+
