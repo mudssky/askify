@@ -74,6 +74,7 @@ import {
   type ArtifactFolderScope,
   ArtifactFolderSidebar,
 } from './artifacts/ArtifactFolderSidebar'
+import { ArtifactThumbnail } from './artifacts/ArtifactThumbnail'
 import { ArtifactUploadModal } from './artifacts/ArtifactUploadModal'
 import { EMPTY_FACETS, renderKindIcon, resolvePublicPreviewUrl } from './artifacts/artifactHelpers'
 import { MediaAssetRenderer } from './MediaAssetRenderer'
@@ -1552,7 +1553,6 @@ export function ArtifactLibraryView({
                       const checked = compareIds.includes(entry.id)
                       const comparable = isArtifactComparable(entry)
                       const adopt = artifactAdoptionMeta(entry.adopted)
-                      const isImgThumb = entry.kind === 'image' && Boolean(entry.preview_url)
                       return (
                         <article
                           key={entry.id}
@@ -1576,41 +1576,15 @@ export function ArtifactLibraryView({
                             boxShadow: selected ? '0 0 0 1px var(--askify-accent)' : undefined,
                           }}
                         >
-                          {/* 缩略图区：图片走原生 lazy <img>，其他重格式仅展示轻量视觉占位卡，点击进入检查器才按需加载查看器 */}
+                          {/* 统一缩略图槽：图片 object-contain 完整显示、视频首帧、文本/表格纯 DOM 摘要、URL 链接卡与兜底卡 */}
                           <div
-                            className="relative flex h-32 items-center justify-center overflow-hidden border-b"
+                            className="relative flex h-36 items-center justify-center overflow-hidden border-b"
                             style={{
                               borderColor: 'var(--askify-border)',
                               background: 'var(--askify-raised)',
                             }}
                           >
-                            {isImgThumb ? (
-                              <img
-                                src={entry.preview_url}
-                                alt={entry.title}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                              />
-                            ) : (
-                              <div className="flex flex-col items-center gap-1.5 px-4 text-center">
-                                <div
-                                  className="flex h-10 w-10 items-center justify-center rounded-xl border"
-                                  style={{
-                                    borderColor: 'var(--askify-border)',
-                                    background: 'var(--askify-surface)',
-                                    color: 'var(--askify-accent)',
-                                  }}
-                                >
-                                  {renderKindIcon(entry.kind, 'h-5 w-5')}
-                                </div>
-                                <span
-                                  className="font-mono-tabular max-w-[180px] truncate text-[0.72rem]"
-                                  style={{ color: 'var(--askify-muted)' }}
-                                >
-                                  {entry.filename || mediaKindBadgeLabel(entry.kind)}
-                                </span>
-                              </div>
-                            )}
+                            <ArtifactThumbnail artifact={entry} />
 
                             {/* 左上：加入跨条目对比勾选 */}
                             {comparable && (

@@ -1204,6 +1204,7 @@ export interface StandaloneArtifact {
   created_at: string
   updated_at: string
   preview_url?: string
+  thumbnail_url?: string
   workbench_url?: string
 }
 
@@ -1288,6 +1289,7 @@ export interface ArtifactEntry {
   mime?: string
   size?: number
   preview_url?: string
+  thumbnail_url?: string
   project?: string
   folder_path?: string
   host?: string
