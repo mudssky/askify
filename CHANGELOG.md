@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-24
+
+### Added
+
+- **One-Click Copy Relative Path for Local Tasks & Docs**:
+  - Added `buildWorkspaceRelativePath` and `TaskCopyPathButton` across task Kanban cards, active tree rows, archived rows, and the `WorkspaceDetailDrawer` header for local/remote-synced FernFlow & Trellis workspaces (e.g. `agents/askify/.fernflow/tasks/12-23-foo` or `.../prd.md`), automatically hidden for external Issue sources (GitLab / Gitea / GitHub) and builtin projects.
+
+### Fixed
+
+- **Enforce Read-Only Share Mode for Tasks & Non-Choice Asks**:
+  - Enforced `mode = view` on both backend (`internal/core/share.go`) and frontend (`ShareLinkModal`, `AskShareBar`, `AskCard`, `WorkspaceView`) for `task` shares as well as terminal or non-choice `ask` items, restricting interactive `vote` / `signoff` modes strictly to pending Ask items with at least 2 options or candidates.
+
 ## [0.7.6] - 2026-12-24
 
 ### Added

@@ -10,7 +10,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-VERSION="${VERSION:-0.7.6-dev}"
+VERSION="${VERSION:-0.7.7-dev}"
 OUT_DIR="${DESKTOP_DIR}/build/bin"
 APP_BUNDLE="${OUT_DIR}/Askify.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
