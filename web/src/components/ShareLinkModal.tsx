@@ -1,6 +1,7 @@
 import { Check, Copy, Download, Link2, QrCode, RotateCcw, Share2, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { copyToClipboard } from '../lib/clipboard'
 import {
   buildDirectShareUrl,
   createShareLink,
@@ -157,11 +158,8 @@ export function ShareLinkModal({
   }, [onClose])
 
   const copyText = async (text: string, label?: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      // fallback ignored
-    }
+    const ok = await copyToClipboard(text)
+    if (!ok) return
     setCopiedMsg(label || t('share.copiedToast'))
     window.setTimeout(() => setCopiedMsg(''), 1600)
   }

@@ -1,3 +1,4 @@
+import copy from 'copy-to-clipboard'
 import { t } from '../i18n'
 
 export interface ToastMessage {
@@ -33,43 +34,16 @@ export function emitToast(text: string, tone: ToastMessage['tone'] = 'positive')
 }
 
 /**
- * 跨 HTTP / HTTPS 环境稳健复制文本到剪贴板：
+ * 跨 HTTP / HTTPS 环境稳健复制文本到剪贴板（基于 copy-to-clipboard）：
  * 1. 安全上下文优先走 navigator.clipboard.writeText；
- * 2. Tailnet HTTP 等非安全上下文自动降级为隐藏 textarea + execCommand('copy')；
- * 3. 可选自动弹出全局 Toast 提示，避免静默无反馈。
+ * 2. 局域网/Tailnet HTTP 等非安全上下文自动降级为 execCommand('copy')，并兼容弹窗/全屏容器与选区恢复；
+ * 3. 可选自动弹出全局 Toast 提示，失败时明确提示而非静默假成功。
  */
 export async function copyToClipboard(text: string, toastSuccessText?: string): Promise<boolean> {
   let ok = false
-  if (
-    typeof navigator !== 'undefined' &&
-    typeof window !== 'undefined' &&
-    window.isSecureContext &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.writeText === 'function'
-  ) {
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     try {
-      await navigator.clipboard.writeText(text)
-      ok = true
-    } catch {
-      ok = false
-    }
-  }
-
-  if (!ok && typeof document !== 'undefined') {
-    try {
-      const ta = document.createElement('textarea')
-      ta.value = text
-      ta.setAttribute('readonly', '')
-      ta.style.position = 'fixed'
-      ta.style.top = '-9999px'
-      ta.style.left = '-9999px'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.focus()
-      ta.select()
-      ta.setSelectionRange(0, ta.value.length)
-      ok = document.execCommand('copy')
-      document.body.removeChild(ta)
+      ok = await copy(text, { fallbackToPrompt: false })
     } catch {
       ok = false
     }

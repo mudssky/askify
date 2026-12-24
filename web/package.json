@@ -16,6 +16,7 @@
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
+    "copy-to-clipboard": "^4.0.2",
     "docx-preview": "^0.4.1",
     "highlight.js": "^11.13.0",
     "i18next": "^27.2.16",

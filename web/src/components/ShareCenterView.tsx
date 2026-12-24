@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { copyToClipboard } from '../lib/clipboard'
 import { useShareListQuery } from '../lib/queries'
 import {
   batchRevokeShareLinks,
@@ -153,12 +154,10 @@ export function ShareCenterView() {
   }
 
   const handleCopy = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url)
-    } catch {
-      // ignore clipboard error
+    const ok = await copyToClipboard(url)
+    if (ok) {
+      showToast(t('share.copiedToast'))
     }
-    showToast(t('share.copiedToast'))
   }
 
   const handleRenew = async (shareId: string, ttlSeconds = 86400) => {
