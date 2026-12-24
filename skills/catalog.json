@@ -11,7 +11,7 @@
       "name": "askify-explainer",
       "tier": "optional",
       "default": false,
-      "summary": "交互式单文件 HTML 图解生成器：首屏架构图、图文双向联动高亮、单步推演器与护眼三皮肤"
+      "summary": "交互式单文件 HTML 图解生成器：支持技术深潜、汇报宣讲与 ELI5 类比视角，内置图文联动高亮、投屏单步推演与护眼三皮肤"
     }
   ]
 }

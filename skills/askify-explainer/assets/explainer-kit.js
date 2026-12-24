@@ -81,7 +81,9 @@
     });
   });
 
-  // 3. 单步推演器 Stepper（[data-stepper] 内支持按钮、步骤条、键盘 ←/→ 与联动高亮 SVG）
+  // 3. 单步推演器 Stepper（[data-stepper] 内支持按钮、步骤条、全局键盘 ←/→ 与联动高亮 SVG）
+  var stepperControllers = [];
+
   document.querySelectorAll('[data-stepper]').forEach(function (stepper) {
     var pills = Array.prototype.slice.call(stepper.querySelectorAll('[data-step-btn]'));
     var panels = Array.prototype.slice.call(stepper.querySelectorAll('[data-step-panel]'));
@@ -92,7 +94,7 @@
     var current = 0;
 
     function renderStep(idx) {
-      if (idx < 0 || idx >= panels.length) return;
+      if (idx < 0 || idx >= panels.length) return false;
       current = idx;
       pills.forEach(function (p, i) { p.classList.toggle('active', i === current); });
       panels.forEach(function (p, i) { p.classList.toggle('active', i === current); });
@@ -111,6 +113,7 @@
           el.classList.toggle('is-lit', hit);
         });
       }
+      return true;
     }
 
     pills.forEach(function (p, i) {
@@ -119,13 +122,64 @@
     if (prevBtn) prevBtn.addEventListener('click', function () { renderStep(current - 1); });
     if (nextBtn) nextBtn.addEventListener('click', function () { renderStep(current + 1); });
 
-    stepper.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowLeft') renderStep(current - 1);
-      if (e.key === 'ArrowRight') renderStep(current + 1);
-    });
-
-    if (panels.length > 0) renderStep(0);
+    if (panels.length > 0) {
+      renderStep(0);
+      stepperControllers.push({
+        el: stepper,
+        stepBy: function (delta) { return renderStep(current + delta); },
+      });
+    }
   });
+
+  // 全局键盘 ← / → 翻页：优先作用于焦点所在 stepper，其次作用于当前视口最居中的可见 stepper
+  if (stepperControllers.length > 0) {
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      var target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+
+      var focusedEl = target && target.closest ? target.closest('[data-stepper]') : null;
+      var chosen = null;
+      if (focusedEl) {
+        for (var i = 0; i < stepperControllers.length; i++) {
+          if (stepperControllers[i].el === focusedEl) {
+            chosen = stepperControllers[i];
+            break;
+          }
+        }
+      }
+
+      if (!chosen) {
+        var visible = stepperControllers.filter(function (c) { return c.el.offsetParent !== null; });
+        if (visible.length === 1) {
+          chosen = visible[0];
+        } else if (visible.length > 1) {
+          var vpMid = window.innerHeight / 2;
+          var bestDist = Infinity;
+          visible.forEach(function (c) {
+            var rect = c.el.getBoundingClientRect();
+            if (rect.bottom < 0 || rect.top > window.innerHeight) return;
+            var dist = Math.abs((rect.top + rect.bottom) / 2 - vpMid);
+            if (dist < bestDist) {
+              bestDist = dist;
+              chosen = c;
+            }
+          });
+          if (!chosen) chosen = visible[0];
+        }
+      }
+
+      if (chosen) {
+        var delta = e.key === 'ArrowRight' ? 1 : -1;
+        if (chosen.stepBy(delta)) {
+          e.preventDefault();
+        }
+      }
+    });
+  }
 
   // 4. 轻量选项卡 Tabs（[data-tabs]）
   document.querySelectorAll('[data-tabs]').forEach(function (group) {

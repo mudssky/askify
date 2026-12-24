@@ -505,6 +505,22 @@ svg.has-highlight [data-edge].is-lit {
   padding: 8px 0 24px;
 }
 
+/* 投屏讲演密度（+ deck 叠加开关：放大字号与留白，便于会议共享屏幕） */
+html[data-density="deck"] body { font-size: 16px; line-height: 1.65; }
+html[data-density="deck"] .ex-page { max-width: 1240px; gap: 20px; }
+html[data-density="deck"] .ex-hero { padding: 26px 28px 22px; }
+html[data-density="deck"] .ex-h1 { font-size: 28px; margin-bottom: 10px; }
+html[data-density="deck"] .ex-oneliner { font-size: 16.5px; }
+html[data-density="deck"] .ex-card-title { font-size: 16px; }
+html[data-density="deck"] .ex-card-body { padding: 22px; }
+html[data-density="deck"] .ex-step-pill,
+html[data-density="deck"] .ex-btn { font-size: 13.5px; padding: 6px 12px; }
+html[data-density="deck"] .ex-step-panel { padding: 18px 20px; }
+html[data-density="deck"] .ex-step-panel h4 { font-size: 17px; }
+html[data-density="deck"] .ex-step-panel p { font-size: 15.5px; }
+html[data-density="deck"] .ex-link-card h4 { font-size: 15.5px; }
+html[data-density="deck"] .ex-link-card p { font-size: 14.5px; }
+
 @media (max-width: 860px) {
   .ex-grid-2, .ex-grid-3, .ex-grid-4 { grid-template-columns: 1fr; }
   .ex-nav-links { display: none; }
