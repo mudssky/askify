@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-24
+
+### Added
+
+- **Public HTML Artifact Shell Modes & Top-Center HUD (`frameless` / `slim`)**:
+  - Single HTML/URL artifact public shares (`/s/{code}`) now default to a full-bleed `frameless` view paired with the collapsible top-center `FullscreenHud` pill (avoiding double toolbars, double scrollbars, and corner button collisions, while leaving `←`/`→` keyboard navigation free for explainer decks).
+  - Added optional `shell` policy (`frameless` default | `slim` 36px full-bleed toolbar with viewport toggles `Full / 1280 / 820 / 390` and detail popover) across backend `ShareLink`, CLI `askify share create --shell`, and `ShareLinkModal`, with live shell switching that preserves iframe state without reloading.
+- **In-Place Artifact Content Replacement (`PUT /api/artifacts/{id}/content`)**:
+  - Added in-place content replacement (`askify artifact update <id> <path|url>` / `askify artifact push --replace <id>` and Web Artifact Library "Replace File" button) with incrementing `revision`, keeping the original `artifact_id`, folder, pinned/final state, task links, and all existing `/s/{code}` share URLs & PV/UV analytics intact.
+- **Reusable `ArtifactThumbnail` Component & Lightweight Multi-Kind Previews**:
+  - Extracted `web/src/components/artifacts/ArtifactThumbnail.tsx` + `web/src/lib/artifactThumb.ts` (with reserved `thumbnail_url` cover slot) and integrated it into the Artifact Library grid:
+    - Fixed image cards clipping tall/light screenshots to blank white by switching to `object-contain` over a checkered contrast backdrop with subtle framing.
+    - Added viewport-lazy video first-frame preview (`#t=0.1`), zero-fetch URL domain/path cards, format/size/description fallback cards, and pure-DOM mini previews for Markdown, Code, and CSV/TSV tables (backed by 4KB `Range`-bounded streaming, concurrency throttling, and `updated_at`-keyed LRU cache).
+- **Audience Perspectives & Slide-Deck Mode for `askify-explainer` Skill**:
+  - Expanded `skills/askify-explainer` with single-perspective audience presets (`tech` / `brief` / `eli5`) plus composable modifiers (`+ diff` / `+ external` / `+ deck`), `html[data-density="deck"]` presentation CSS, and global `←`/`→` stepper navigation.
+
+### Changed
+
+- **Unified Single-Row HTML Preview Header in Ask UI**:
+  - Merged `ViewportPresetBar` from `PrototypeFrame` into `MediaAssetRenderer`'s top header bar, eliminating the stacked double header and duplicate "New Tab" links in Ask & Workbench HTML previews.
+
+### Fixed
+
+- **Share Link Clipboard Copy on Non-HTTPS (LAN / Tailnet HTTP)**:
+  - Migrated `web/src/lib/clipboard.ts` onto `copy-to-clipboard` v4 and routed `ShareLinkModal` and `ShareCenterView` through `copyToClipboard`, preventing silent clipboard failures and false "Copied" toasts over plain HTTP.
+
 ## [0.7.5] - 2026-12-24
 
 ### Fixed
