@@ -1,0 +1,38 @@
+{
+  "id": "cli-skill-browser-open-ux",
+  "name": "cli-skill-browser-open-ux",
+  "title": "纯 CLI + Skill 场景的链接触达与可控浏览器打开策略（方案讨论）",
+  "description": "面向未安装桌面端、仅使用 askify CLI + askify Skill 的用户，系统讨论审阅链接触达、是否/何时弹出浏览器、在线客户端感知抑制与低打扰提醒策略，避免类似部分插件强制弹窗抢焦点与多标签页轰炸的糟糕体验。",
+  "status": "planning",
+  "dev_type": "fullstack",
+  "scope": "cli",
+  "package": "cmd/askify",
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-24",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "cmd/askify/main.go",
+    "cmd/askify/client.go",
+    "cmd/askify/guide.go",
+    "skills/askify/SKILL.md",
+    "internal/core/config.go",
+    "internal/server/notification_dispatcher.go"
+  ],
+  "notes": "处于方案讨论阶段，需先拍板默认策略（纯链接优先 vs 无人在线时打开）及 Skill 协同流程后再进入实现。",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-8-ecosystem-and-showcase"
+    }
+  }
+}
