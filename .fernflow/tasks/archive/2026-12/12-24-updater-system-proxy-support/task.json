@@ -1,0 +1,36 @@
+{
+  "id": "updater-system-proxy-support",
+  "name": "updater-system-proxy-support",
+  "title": "桌面端与 CLI 更新链路系统代理自动感知（Windows / macOS / 绕过保护）",
+  "description": "新增纯 Go 零 CGO 的 internal/netproxy 代理感知层，使 Askify Desktop 自更新与 askify update CLI 在未设置 shell 环境变量时也能自动读取 Windows 注册表与 macOS 系统代理设置，并严格遵守 loopback、NO_PROXY 与系统绕过列表，解决不开 TUN 模式下访问 GitHub Releases 超时失败的问题。",
+  "status": "completed",
+  "dev_type": "backend",
+  "scope": "desktop-and-cli",
+  "package": "internal/netproxy",
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-24",
+  "completedAt": "2026-12-24",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/desktop/updater.go",
+    "internal/desktop/runtime.go",
+    "cmd/askify/update.go",
+    "internal/core/config.go"
+  ],
+  "notes": "规划阶段任务：先沉淀跨平台系统代理读取、绕过规则与零明文脱敏规范，后续按需排期落地。",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-8-ecosystem-and-showcase"
+    }
+  }
+}

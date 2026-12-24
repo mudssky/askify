@@ -294,3 +294,73 @@ func TestUpdateZipWindowsAndRootAlias(t *testing.T) {
 		t.Fatalf("expected -check in help output, out=%q err=%q", out.String(), errBuf.String())
 	}
 }
+
+func TestUpdateExplicitProxyRoutingAndValidation(t *testing.T) {
+	newELF := append([]byte{0x7f, 'E', 'L', 'F'}, []byte("askify-0.7.4-via-proxy")...)
+	assetName := "askify_0.7.4_linux_amd64.tar.gz"
+	archive := buildTestTarGz(t, "askify", newELF)
+	sumsTxt := sha256HexBytes(archive) + "  " + assetName + "\n"
+
+	proxyHits := 0
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits++
+		switch r.URL.Path {
+		case "/repos/mudssky/askify/releases/latest":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(githubReleasePayload{
+				TagName: "v0.7.4",
+				Assets: []githubReleaseAsset{
+					{Name: "SHA256SUMS.txt", BrowserDownloadURL: "http://downloads.example.invalid/SHA256SUMS.txt"},
+					{Name: assetName, BrowserDownloadURL: "http://downloads.example.invalid/" + assetName},
+				},
+			})
+		case "/SHA256SUMS.txt":
+			_, _ = w.Write([]byte(sumsTxt))
+		case "/" + assetName:
+			_, _ = w.Write(archive)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(proxySrv.Close)
+
+	exePath := filepath.Join(t.TempDir(), "askify")
+	if err := os.WriteFile(exePath, append([]byte{0x7f, 'E', 'L', 'F'}, []byte("old")...), 0o755); err != nil {
+		t.Fatalf("write exe: %v", err)
+	}
+
+	env := updateEnv{
+		currentVersion: "0.7.3",
+		goos:           "linux",
+		goarch:         "amd64",
+		exePath:        exePath,
+		getenv:         func(string) string { return "" },
+	}
+
+	// 1. Invalid proxy URL is rejected cleanly.
+	err := runUpdateWithEnv([]string{"--proxy", "ftp://127.0.0.1:21", "--check"}, cliIO{out: &bytes.Buffer{}, err: &bytes.Buffer{}}, env)
+	if err == nil || !strings.Contains(err.Error(), "--proxy") {
+		t.Fatalf("expected invalid --proxy error, got %v", err)
+	}
+
+	// 2. Valid --proxy routes API + download requests through proxy and updates binary.
+	var out, errBuf bytes.Buffer
+	err = runUpdateWithEnv([]string{
+		"--api-base", "http://api.example.invalid",
+		"--proxy", proxySrv.URL,
+		"--json",
+	}, cliIO{out: &out, err: &errBuf}, env)
+	if err != nil {
+		t.Fatalf("update via --proxy failed: %v (stderr=%s)", err, errBuf.String())
+	}
+	var res updateResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("decode json: %v (%s)", err, out.String())
+	}
+	if !res.Updated || res.LatestVersion != "0.7.4" || !strings.HasPrefix(res.Proxy, "flag (") {
+		t.Fatalf("unexpected proxy update result: %+v", res)
+	}
+	if proxyHits != 3 {
+		t.Fatalf("expected 3 proxied requests (release + sums + archive), got %d", proxyHits)
+	}
+}

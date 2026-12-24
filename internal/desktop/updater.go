@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/mudssky/askify/internal/core"
+	"github.com/mudssky/askify/internal/netproxy"
 )
 
 var (
@@ -491,7 +492,7 @@ func fetchServerDesktopRelease(ctx context.Context, targetURL, token, goos, goar
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	client := &http.Client{Timeout: 12 * time.Second}
+	client := netproxy.NewHTTPClient(12 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return DesktopReleaseInfo{}, fmt.Errorf("检查服务端更新失败: %w", err)
@@ -583,7 +584,7 @@ func fetchGitHubDesktopRelease(ctx context.Context, apiURL, curVer, goos, goarch
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", ua)
 
-	client := &http.Client{Timeout: 12 * time.Second}
+	client := netproxy.NewHTTPClient(12 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return DesktopReleaseInfo{}, fmt.Errorf("检查 GitHub Releases 更新失败: %w", err)
@@ -948,7 +949,7 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		req.Header.Set("User-Agent", "askify-desktop/"+strings.TrimSpace(baseState.CurrentVersion))
 	}
 
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client := netproxy.NewHTTPClient(5 * time.Minute)
 	resp, err := client.Do(req)
 	if err != nil {
 		return fail(fmt.Errorf("下载更新包失败: %w", err))

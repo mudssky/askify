@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/mudssky/askify/internal/netproxy"
 )
 
 const (
@@ -42,6 +44,7 @@ var updateValueFlags = map[string]bool{
 	"repo":          true,
 	"api-base":      true,
 	"download-base": true,
+	"proxy":         true,
 	shareFlagCfg:    true,
 	shareFlagSrv:    true,
 	shareFlagTok:    true,
@@ -62,7 +65,7 @@ func defaultUpdateEnv() updateEnv {
 		currentVersion: version,
 		goos:           runtime.GOOS,
 		goarch:         runtime.GOARCH,
-		httpClient:     &http.Client{Timeout: 60 * time.Second},
+		httpClient:     netproxy.NewHTTPClient(60 * time.Second),
 		getenv:         os.Getenv,
 	}
 }
@@ -75,6 +78,7 @@ type updateResult struct {
 	InstallMethod   string `json:"install_method"`
 	UpgradeHint     string `json:"upgrade_hint,omitempty"`
 	Source          string `json:"source,omitempty"`
+	Proxy           string `json:"proxy,omitempty"`
 	AssetName       string `json:"asset_name,omitempty"`
 	DownloadURL     string `json:"download_url,omitempty"`
 	SHA256          string `json:"sha256,omitempty"`
@@ -124,6 +128,7 @@ type updateFlags struct {
 	repo         string
 	apiBase      string
 	downloadBase string
+	proxy        string
 }
 
 func parseUpdateFlags(args []string, ioSet cliIO, env updateEnv) (updateFlags, bool, error) {
@@ -146,6 +151,7 @@ func parseUpdateFlags(args []string, ioSet cliIO, env updateEnv) (updateFlags, b
 	fs.StringVar(&opts.repo, "repo", firstNonEmpty(env.getenv("ASKIFY_UPDATE_REPO"), defaultUpdateRepo), "GitHub 发布仓库（owner/repo）")
 	fs.StringVar(&opts.apiBase, "api-base", firstNonEmpty(env.getenv("ASKIFY_UPDATE_API_BASE"), defaultUpdateAPIBase), "GitHub API 基地址")
 	fs.StringVar(&opts.downloadBase, "download-base", strings.TrimSpace(env.getenv("ASKIFY_UPDATE_DOWNLOAD_BASE")), "可选镜像/自托管下载基地址（优先拉取，失败回落 GitHub）")
+	fs.StringVar(&opts.proxy, "proxy", strings.TrimSpace(env.getenv("ASKIFY_UPDATE_PROXY")), "可选 HTTP/HTTPS/SOCKS5 代理地址（默认自动读取环境变量与系统代理）")
 	fs.BoolVar(&opts.asJSON, "json", false, "以 JSON 格式输出结果")
 
 	if err := fs.Parse(reorderFlagArgs(args, updateValueFlags)); err != nil {
@@ -173,10 +179,24 @@ func runUpdateWithEnv(args []string, ioSet cliIO, env updateEnv) error {
 	cleanupUpdateArtifacts(exePath)
 
 	method, hint := detectInstallMethod(exePath)
+	httpClient := env.httpClient
+	resolverOpts := []netproxy.Option{netproxy.WithGetenv(env.getenv)}
+	if strings.TrimSpace(opts.proxy) != "" {
+		if _, pErr := netproxy.ParseProxyURL(opts.proxy, "http"); pErr != nil {
+			return fmt.Errorf("无效的 --proxy 地址: %w", pErr)
+		}
+		resolverOpts = append(resolverOpts, netproxy.WithExplicitProxy(opts.proxy))
+		httpClient = netproxy.NewHTTPClient(60*time.Second, resolverOpts...)
+	}
+	if httpClient == nil {
+		httpClient = netproxy.NewHTTPClient(60*time.Second, resolverOpts...)
+	}
+	proxyDesc := netproxy.NewResolver(resolverOpts...).DescribeTarget(opts.apiBase)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	rel, err := fetchGitHubRelease(ctx, env.httpClient, opts.apiBase, opts.repo, opts.targetVer, env.getenv)
+	rel, err := fetchGitHubRelease(ctx, httpClient, opts.apiBase, opts.repo, opts.targetVer, env.getenv)
 	if err != nil {
 		return err
 	}
@@ -199,6 +219,7 @@ func runUpdateWithEnv(args []string, ioSet cliIO, env updateEnv) error {
 		InstallMethod:   method,
 		UpgradeHint:     hint,
 		Source:          updateSourceGitHub,
+		Proxy:           proxyDesc,
 		AssetName:       assetName,
 		DownloadURL:     assetURL,
 		BinaryPath:      exePath,
@@ -215,7 +236,7 @@ func runUpdateWithEnv(args []string, ioSet cliIO, env updateEnv) error {
 	}
 
 	archiveBytes, actualSHA, sourceUsed, usedURL, err := downloadAndVerifyReleaseArchive(
-		ctx, env.httpClient, opts.downloadBase, rel.TagName, assetName, assetURL, sumsURL,
+		ctx, httpClient, opts.downloadBase, rel.TagName, assetName, assetURL, sumsURL,
 	)
 	if err != nil {
 		return err
