@@ -1,0 +1,35 @@
+{
+  "id": "cli-self-update",
+  "name": "cli-self-update",
+  "title": "CLI 内置自更新能力（askify update / upgrade）",
+  "description": "为 askify CLI 新增跨平台自更新子命令，支持版本检查、SHA256 校验、独立二进制原子替换、双源回退与 npm 托管路径识别，解决多端独立部署 CLI 升级繁琐的问题。",
+  "status": "completed",
+  "dev_type": "backend",
+  "scope": "cli",
+  "package": "cmd/askify",
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-24",
+  "completedAt": "2026-12-24",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "cmd/askify/root.go",
+    "internal/desktop/updater.go",
+    ".github/workflows/release.yml"
+  ],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "roadmap": "v0-workbench",
+      "milestone": "v0-8-ecosystem-and-showcase"
+    }
+  }
+}

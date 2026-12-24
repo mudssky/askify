@@ -99,6 +99,7 @@ func newRootCmd(ioSet cliIO) *cobra.Command {
 		newSkillCmd(globals, ioSet),
 		newStorageCmd(globals, ioSet),
 		newDBCmd(globals, ioSet),
+		newUpdateCmd(globals, ioSet),
 		newPassthroughCmd("healthcheck", "探测已配置服务端（--url / --server / --profile / 配置文件）或容器本机健康状态", cobraGroupOps, globals, ioSet, runHealthcheck),
 	)
 
