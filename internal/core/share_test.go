@@ -207,3 +207,105 @@ func TestShareVotingIsolationRevoteSignoffAndDeviceAliasPersistence(t *testing.T
 		t.Fatal("expected HMAC pass cookie to remain valid across restart via persisted instance salt")
 	}
 }
+
+func TestCreateShareLinkReadonlyEnforcement(t *testing.T) {
+	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// 1. Task 分享即使请求 vote / signoff 也必须收敛为只读 view
+	for _, requested := range []ShareMode{ShareModeVote, ShareModeSignoff, ""} {
+		res, createErr := store.CreateShareLink(CreateShareLinkRequest{
+			TargetKind: ShareTargetTask,
+			TargetID:   "task-demo-1",
+			Mode:       requested,
+		})
+		if createErr != nil {
+			t.Fatalf("CreateShareLink task (%q): %v", requested, createErr)
+		}
+		if res.Link.Mode != ShareModeView {
+			t.Fatalf("task share mode(%q) = %q, want %q", requested, res.Link.Mode, ShareModeView)
+		}
+	}
+
+	// 2. 纯自由文本 / 单选项 Ask 强制只读
+	freeTextItem, err := store.CreateItem(CreateItemRequest{
+		Kind:  KindAsk,
+		Title: "请补充背景说明",
+		Ask:   &AskSpec{AllowFreeText: true},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem freeText: %v", err)
+	}
+	singleOptItem, err := store.CreateItem(CreateItemRequest{
+		Kind:  KindAsk,
+		Title: "仅单个确认项",
+		Ask: &AskSpec{
+			Options: []AskOption{{Key: "ok", Label: "知道了"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem singleOpt: %v", err)
+	}
+	for _, itemID := range []string{freeTextItem.ID, singleOptItem.ID} {
+		for _, requested := range []ShareMode{ShareModeVote, ShareModeSignoff, ""} {
+			res, createErr := store.CreateShareLink(CreateShareLinkRequest{
+				TargetKind: ShareTargetAsk,
+				TargetID:   itemID,
+				Mode:       requested,
+			})
+			if createErr != nil {
+				t.Fatalf("CreateShareLink non-choice %s (%q): %v", itemID, requested, createErr)
+			}
+			if res.Link.Mode != ShareModeView {
+				t.Fatalf("non-choice ask %s mode(%q) = %q, want view", itemID, requested, res.Link.Mode)
+			}
+		}
+	}
+
+	// 3. 多题中任一题包含 >= 2 选项时允许 vote / signoff；终态后强制回退为 view
+	multiQItem, err := store.CreateItem(CreateItemRequest{
+		Kind:  KindAsk,
+		Title: "多题选型",
+		Ask: &AskSpec{
+			Questions: []AskQuestion{
+				{ID: "q1", Question: "补充说明", AllowFreeText: true},
+				{ID: "q2", Question: "视觉方向", Options: []AskOption{{Key: "a", Label: "A"}, {Key: "b", Label: "B"}}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem multiQ: %v", err)
+	}
+	voteRes, err := store.CreateShareLink(CreateShareLinkRequest{
+		TargetKind: ShareTargetAsk,
+		TargetID:   multiQItem.ID,
+		Mode:       ShareModeSignoff,
+	})
+	if err != nil {
+		t.Fatalf("CreateShareLink multiQ signoff: %v", err)
+	}
+	if voteRes.Link.Mode != ShareModeSignoff {
+		t.Fatalf("pending multiQ signoff mode = %q, want signoff", voteRes.Link.Mode)
+	}
+
+	if _, err := store.SubmitFeedback(multiQItem.ID, Feedback{
+		Decision:   StatusApproved,
+		AnsweredBy: "owner",
+	}); err != nil {
+		t.Fatalf("SubmitFeedback: %v", err)
+	}
+	terminalRes, err := store.CreateShareLink(CreateShareLinkRequest{
+		TargetKind: ShareTargetAsk,
+		TargetID:   multiQItem.ID,
+		Mode:       ShareModeVote,
+	})
+	if err != nil {
+		t.Fatalf("CreateShareLink terminal ask: %v", err)
+	}
+	if terminalRes.Link.Mode != ShareModeView {
+		t.Fatalf("terminal ask vote mode = %q, want view", terminalRes.Link.Mode)
+	}
+}

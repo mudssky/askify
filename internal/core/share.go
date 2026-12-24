@@ -538,17 +538,59 @@ func (s *Store) resolveCreateShareParams(req CreateShareLinkRequest, idSuffix st
 	if mode == "" {
 		mode = s.defaultShareMode(kind, targetID)
 	}
-	if kind == ShareTargetArtifact || kind == ShareTargetCompare {
-		mode = ShareModeView
-	}
 	if !mode.IsValid() {
 		return "", "", "", nil, fmt.Errorf("%w: invalid mode %q", ErrInvalidInput, mode)
 	}
+	mode = s.enforceShareMode(kind, targetID, mode)
 	shell := ShareShell(strings.ToLower(strings.TrimSpace(string(req.Shell))))
 	if !shell.IsValid() {
 		return "", "", "", nil, fmt.Errorf("%w: invalid shell %q", ErrInvalidInput, req.Shell)
 	}
 	return kind, mode, targetID, compareIDs, nil
+}
+
+// ItemSupportsShareVoting 判断待审项是否支持公开征集投票或拍板模式：
+// 仅当条目尚未终态且包含至少 2 个可选项（单题选项、多题中任一题选项或候选方案）时允许互动投票/拍板，
+// 纯自由文本、单选项及已终态条目统一收敛为只读复盘。
+func ItemSupportsShareVoting(it *Item) bool {
+	if it == nil || it.Status.IsTerminal() {
+		return false
+	}
+	if len(it.Candidates) >= 2 {
+		return true
+	}
+	if it.Ask == nil {
+		return false
+	}
+	if len(it.Ask.Options) >= 2 {
+		return true
+	}
+	for _, q := range it.Ask.Questions {
+		if len(q.Options) >= 2 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) enforceShareMode(kind ShareTargetKind, targetID string, mode ShareMode) ShareMode {
+	switch kind {
+	case ShareTargetArtifact, ShareTargetCompare, ShareTargetTask:
+		return ShareModeView
+	case ShareTargetAsk:
+		if mode == ShareModeView {
+			return ShareModeView
+		}
+		s.mu.RLock()
+		it := s.items[targetID]
+		s.mu.RUnlock()
+		if it != nil && !ItemSupportsShareVoting(it) {
+			return ShareModeView
+		}
+		return mode
+	default:
+		return mode
+	}
 }
 
 func (s *Store) defaultShareMode(kind ShareTargetKind, targetID string) ShareMode {
@@ -559,7 +601,7 @@ func (s *Store) defaultShareMode(kind ShareTargetKind, targetID string) ShareMod
 		s.mu.RLock()
 		it := s.items[targetID]
 		s.mu.RUnlock()
-		if it != nil && it.Status.IsTerminal() {
+		if !ItemSupportsShareVoting(it) {
 			return ShareModeView
 		}
 		return ShareModeVote
@@ -775,19 +817,16 @@ func (s *Store) loadActiveShareVoteContext(code, reqItemID string) (*shareVoteCo
 	if link.Mode == ShareModeView {
 		return nil, fmt.Errorf("%w: view-only share link does not accept votes", ErrInvalidInput)
 	}
+	if link.TargetKind != ShareTargetAsk {
+		return nil, fmt.Errorf("%w: only ask share links accept votes", ErrInvalidInput)
+	}
 	itemID := strings.TrimSpace(reqItemID)
-	if itemID == "" && link.TargetKind == ShareTargetAsk {
+	if itemID == "" {
 		itemID = link.TargetID
 	}
 	item, exists := s.items[itemID]
 	if !exists || item == nil {
 		return nil, fmt.Errorf("%w: item %s", ErrNotFound, itemID)
-	}
-	if link.TargetKind == ShareTargetTask {
-		taskRef := &TaskRef{TaskID: link.TargetID}
-		if !TaskRefMatches(item.TaskRef, taskRef) {
-			return nil, fmt.Errorf("%w: item %s is not linked to shared task", ErrInvalidInput, itemID)
-		}
 	}
 	return &shareVoteContext{
 		link:         link,

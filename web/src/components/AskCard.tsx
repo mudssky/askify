@@ -54,6 +54,7 @@ import {
 import { emitToast } from '../lib/clipboard'
 import { buildAskOptionFullscreenSlides, type FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type { ImageViewerItem } from '../lib/imageViewer'
+import { isAskItemVotable } from '../lib/share'
 import type {
   AskOption,
   AskQuestion,
@@ -1740,6 +1741,7 @@ export function AskCard({
               itemId={item.id}
               itemTitle={item.title}
               isTerminal={isTerminal}
+              readonlyOnly={!isAskItemVotable(item)}
               shareModalOpen={shareModalOpen}
               onCloseShareModal={() => setShareModalOpen(false)}
             />

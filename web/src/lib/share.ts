@@ -1,9 +1,33 @@
 import { encode } from 'uqr'
-import type { ItemKind, QuestionAnswer } from './types'
+import type { Item, ItemKind, QuestionAnswer } from './types'
 
 export type ShareTargetKind = 'ask' | 'artifact' | 'compare' | 'task'
 export type ShareMode = 'vote' | 'signoff' | 'view'
 export type ShareShell = 'frameless' | 'slim'
+
+/**
+ * 判断待审 Ask 条目是否允许创建「征集投票」或「拍板」互动分享链接：
+ * 仅当条目仍处于 pending 且包含至少 2 个可选项（单题选项、多题中任一题选项或候选方案）时允许；
+ * 纯自由文本、单选项以及已终态条目统一收敛为只读复盘。
+ */
+export function isAskItemVotable(
+  item?: Pick<Item, 'status' | 'ask' | 'candidates'> | null,
+): boolean {
+  if (item?.status !== 'pending') {
+    return false
+  }
+  if ((item.candidates?.length ?? 0) >= 2) {
+    return true
+  }
+  const ask = item.ask
+  if (!ask) {
+    return false
+  }
+  if ((ask.options?.length ?? 0) >= 2) {
+    return true
+  }
+  return (ask.questions ?? []).some((q) => (q.options?.length ?? 0) >= 2)
+}
 
 export interface ShareDeviceBucket {
   label: string

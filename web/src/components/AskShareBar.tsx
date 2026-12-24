@@ -13,6 +13,7 @@ export interface AskShareSummaryPanelProps {
   itemId: string
   itemTitle: string
   isTerminal?: boolean
+  readonlyOnly?: boolean
   shareModalOpen: boolean
   onCloseShareModal: () => void
 }
@@ -28,6 +29,7 @@ export function AskShareSummaryPanel({
   itemId,
   itemTitle,
   isTerminal = false,
+  readonlyOnly = false,
   shareModalOpen,
   onCloseShareModal,
 }: AskShareSummaryPanelProps) {
@@ -124,7 +126,8 @@ export function AskShareSummaryPanel({
         <ShareLinkModal
           itemId={itemId}
           itemTitle={itemTitle}
-          defaultMode={isTerminal ? 'view' : 'vote'}
+          defaultMode={isTerminal || readonlyOnly ? 'view' : 'vote'}
+          readonlyOnly={isTerminal || readonlyOnly}
           showDecisionToggle={isTerminal}
           onClose={onCloseShareModal}
           onChanged={(next) => setSummary(next)}

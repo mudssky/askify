@@ -5,6 +5,7 @@ import {
   extractShareCodeFromPath,
   filterShareVotes,
   formatVoteDisplayActor,
+  isAskItemVotable,
   renderQrCodeSvg,
   type ShareVoteRecord,
 } from './share'
@@ -89,5 +90,65 @@ describe('share helpers', () => {
     expect(filterShareVotes(votes, { notesOnly: true })).toHaveLength(1)
     expect(filterShareVotes(votes, { query: 'wechat' })[0]?.id).toBe('v2')
     expect(filterShareVotes(votes, { query: 'designer' })[0]?.id).toBe('v1')
+  })
+
+  it('allows voting/signoff only for pending Ask items with at least 2 options or candidates', () => {
+    expect(
+      isAskItemVotable({
+        status: 'pending',
+        ask: {
+          options: [
+            { key: 'a', label: 'A' },
+            { key: 'b', label: 'B' },
+          ],
+        },
+      }),
+    ).toBe(true)
+
+    expect(
+      isAskItemVotable({
+        status: 'pending',
+        ask: {
+          questions: [
+            { id: 'q1', question: 'Note', allow_free_text: true },
+            {
+              id: 'q2',
+              question: 'Pick one',
+              options: [
+                { key: 'x', label: 'X' },
+                { key: 'y', label: 'Y' },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toBe(true)
+
+    expect(
+      isAskItemVotable({
+        status: 'pending',
+        candidates: [
+          { id: 'c1', label: 'A', ref_type: 'path', ref: 'a.png' },
+          { id: 'c2', label: 'B', ref_type: 'path', ref: 'b.png' },
+        ],
+      }),
+    ).toBe(true)
+
+    // 非多选项 / 纯自由文本 / 单选项 / 已终态均不允许投票与拍板
+    expect(isAskItemVotable({ status: 'pending', ask: { allow_free_text: true } })).toBe(false)
+    expect(
+      isAskItemVotable({ status: 'pending', ask: { options: [{ key: 'only', label: 'Only' }] } }),
+    ).toBe(false)
+    expect(
+      isAskItemVotable({
+        status: 'approved',
+        ask: {
+          options: [
+            { key: 'a', label: 'A' },
+            { key: 'b', label: 'B' },
+          ],
+        },
+      }),
+    ).toBe(false)
   })
 })

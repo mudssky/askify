@@ -70,10 +70,9 @@ export function ShareLinkModal({
   const { t } = useTranslation()
   const resolvedTargetId = (targetId ?? itemId ?? '').trim()
   const resolvedTitle = (targetTitle ?? itemTitle ?? '').trim()
-  const isForcedReadonly = readonlyOnly || targetKind === 'artifact' || targetKind === 'compare'
-  const initialMode: ShareMode = isForcedReadonly
-    ? 'view'
-    : (defaultMode ?? (targetKind === 'task' ? 'view' : 'vote'))
+  const isForcedReadonly =
+    readonlyOnly || targetKind === 'artifact' || targetKind === 'compare' || targetKind === 'task'
+  const initialMode: ShareMode = isForcedReadonly ? 'view' : (defaultMode ?? 'vote')
 
   const [defaults, setDefaults] = useState<ShareDefaultsConfig>(() =>
     shareDefaultsProp ? normalizeShareDefaults(shareDefaultsProp) : getCachedShareDefaults(),
