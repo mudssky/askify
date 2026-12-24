@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-24
+
+### Fixed
+
+- **macOS Desktop Release Runner (`macos-15`)**:
+  - Switched `build-desktop-macos` in `.github/workflows/release.yml` from retired `macos-14` back to `macos-15` (while keeping asynchronous attachment decoupled from the main release publish job) so `askify-desktop-darwin-arm64.app.tar.gz` builds and attaches reliably.
+- **CI Lint Compliance (`funlen`)**:
+  - Refactored `runUpdateWithEnv` in `cmd/askify/update.go` into focused `resolveUpdateHTTPClient` and `downloadAndReplaceCLIBinary` helpers so `golangci-lint` stays green against the repository baseline.
+
 ## [0.7.4] - 2026-12-24
 
 ### Added

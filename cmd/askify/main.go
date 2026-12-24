@@ -27,7 +27,7 @@ import (
 )
 
 // version defaults to the dev channel and is overridden at release build time via -ldflags "-X main.version=...".
-var version = "0.7.4-dev"
+var version = "0.7.5-dev"
 
 type stringSliceFlag []string
 
