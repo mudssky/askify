@@ -3,6 +3,7 @@ import type { ItemKind, QuestionAnswer } from './types'
 
 export type ShareTargetKind = 'ask' | 'artifact' | 'compare' | 'task'
 export type ShareMode = 'vote' | 'signoff' | 'view'
+export type ShareShell = 'frameless' | 'slim'
 
 export interface ShareDeviceBucket {
   label: string
@@ -51,6 +52,7 @@ export interface ShareLinkRecord {
   compare_artifact_ids?: string[]
   include_decision?: boolean
   mode: ShareMode
+  shell?: ShareShell
   signoff_label?: string
   has_passcode: boolean
   max_visits: number
@@ -79,6 +81,7 @@ export interface CreateShareLinkPayload {
   compare_artifact_ids?: string[]
   include_decision?: boolean
   mode?: ShareMode
+  shell?: ShareShell
   signoff_label?: string
   passcode?: string
   auto_passcode?: boolean
@@ -148,6 +151,7 @@ export interface PublicShareMeta {
   short_code: string
   target_kind: ShareTargetKind
   mode: ShareMode
+  shell?: ShareShell
   signoff_label?: string
   has_passcode: boolean
   unlocked: boolean

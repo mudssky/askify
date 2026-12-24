@@ -1,16 +1,21 @@
 import {
   CheckCircle2,
+  ChevronDown,
   Columns2,
   ExternalLink,
   FileText,
+  Info,
   Layers,
   MessageSquare,
   Monitor,
+  PanelTop,
+  PanelTopClose,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Tablet,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   PublicDecisionRecap,
@@ -19,8 +24,10 @@ import type {
   PublicShareCompareBundle,
   PublicShareTask,
   PublicTaskAskNode,
+  ShareShell,
   ShareVoteSummary,
 } from '../lib/share'
+import { FullscreenHud } from './FullscreenHud'
 import { MarkdownView } from './MarkdownView'
 
 type HtmlViewport = 'full' | 1280 | 820 | 390
@@ -331,6 +338,384 @@ export function PublicDecisionRecapCard({ decision }: { decision: PublicDecision
           {decision.comment}
         </p>
       )}
+    </div>
+  )
+}
+
+/**
+ * 单 HTML/URL 产物公开全幅舞台：
+ * - 默认无壳直出（frameless）+ 顶部居中可收起 FullscreenHud 拉条，100% 占满父容器/整页，零双顶栏与双滚动条；
+ * - 支持一键切回 36px 精简单行外壳（slim），提供详情 Popover、铺满/1280/820/390 视口切换、三套皮肤与新标签打开；
+ * - 切换外壳时不卸载 iframe，保留页面内滚动位置与交互推演状态。
+ */
+export function PublicHtmlArtifactStage({
+  artifact,
+  initialShell = 'frameless',
+  theme,
+  onThemeChange,
+  autoUnlocked = false,
+}: {
+  artifact: PublicShareArtifact
+  initialShell?: ShareShell
+  theme: 'sepia' | 'sheet' | 'darkroom'
+  onThemeChange: (next: 'sepia' | 'sheet' | 'darkroom') => void
+  autoUnlocked?: boolean
+}) {
+  const { t } = useTranslation()
+  const [shellMode, setShellMode] = useState<ShareShell>(initialShell)
+  const [viewport, setViewport] = useState<HtmlViewport>('full')
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  const [showAutoBadge, setShowAutoBadge] = useState(autoUnlocked)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+
+  const url = artifact.media.url || ''
+  const sizeText = formatFileSize(artifact.size)
+  const hasDetails = Boolean(
+    artifact.description || artifact.filename || sizeText || (artifact.tags?.length ?? 0) > 0,
+  )
+  const supportsNativeFs =
+    typeof document !== 'undefined' &&
+    typeof document.documentElement?.requestFullscreen === 'function'
+
+  useEffect(() => {
+    setShellMode(initialShell)
+  }, [initialShell])
+
+  useEffect(() => {
+    setShowAutoBadge(autoUnlocked)
+    if (!autoUnlocked) return
+    const timer = window.setTimeout(() => setShowAutoBadge(false), 3200)
+    return () => window.clearTimeout(timer)
+  }, [autoUnlocked])
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !artifact.title) return
+    const prev = document.title
+    document.title = artifact.title
+    return () => {
+      document.title = prev
+    }
+  }, [artifact.title])
+
+  const syncThemeToFrame = useCallback(() => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage({ type: 'askify:theme', theme }, '*')
+    } catch {
+      // ignore cross-origin postMessage restrictions
+    }
+  }, [theme])
+
+  useEffect(() => {
+    syncThemeToFrame()
+  }, [syncThemeToFrame])
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setNativeFullscreen(Boolean(document.fullscreenElement))
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
+
+  useEffect(() => {
+    if (!detailsOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDetailsOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [detailsOpen])
+
+  const toggleNativeFullscreen = useCallback(() => {
+    const el = stageRef.current ?? document.documentElement
+    if (!el) return
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+    } else if (typeof el.requestFullscreen === 'function') {
+      void el.requestFullscreen().catch(() => {})
+    }
+  }, [])
+
+  const isFramedWidth = shellMode === 'slim' && viewport !== 'full'
+  const iframeWidth = isFramedWidth ? `${viewport}px` : '100%'
+
+  const detailsCard = detailsOpen && (
+    <div
+      role="dialog"
+      aria-label={t('share.publicShellDetails')}
+      className={`fixed z-[65] w-[min(440px,calc(100vw-24px))] space-y-2 rounded-xl border p-3.5 text-xs shadow-xl ${
+        shellMode === 'slim' ? 'left-3 top-11' : 'left-1/2 top-12 -translate-x-1/2'
+      }`}
+      style={{
+        borderColor: 'var(--askify-border)',
+        background: 'var(--askify-surface)',
+        color: 'var(--askify-text)',
+      }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="text-sm font-semibold leading-snug">{artifact.title}</h2>
+        <span
+          className="shrink-0 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold uppercase"
+          style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
+        >
+          {artifact.kind}
+        </span>
+      </div>
+      {artifact.description && (
+        <p className="whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
+          {artifact.description}
+        </p>
+      )}
+      <div
+        className="flex flex-wrap items-center gap-1.5 text-[0.72rem]"
+        style={{ color: 'var(--askify-muted)' }}
+      >
+        {artifact.filename && <span className="font-mono-tabular">{artifact.filename}</span>}
+        {sizeText && <span className="font-mono-tabular">{sizeText}</span>}
+        {(artifact.tags ?? []).map((tag) => (
+          <span
+            key={tag}
+            className="rounded-full border px-2 py-0.5 text-[0.68rem]"
+            style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+          >
+            #{tag}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+
+  return (
+    <div
+      ref={stageRef}
+      className="relative flex h-dvh w-full flex-col overflow-hidden"
+      style={{ background: 'var(--askify-canvas-well)', color: 'var(--askify-text)' }}
+    >
+      {/* 有壳态：36px 精简单行全幅顶条（零外部留白，默认铺满父容器） */}
+      {shellMode === 'slim' && (
+        <header
+          className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3 text-xs"
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <img src="/favicon.svg" alt="askify" className="h-4 w-4 shrink-0" />
+            <span className="truncate font-semibold" title={artifact.title}>
+              {artifact.title}
+            </span>
+            <span
+              className="hidden shrink-0 rounded-full px-1.5 py-0.5 text-[0.66rem] font-semibold uppercase sm:inline-flex"
+              style={{ background: 'var(--askify-accent-soft)', color: 'var(--askify-accent)' }}
+            >
+              {artifact.kind}
+            </span>
+            {hasDetails && (
+              <button
+                type="button"
+                onClick={() => setDetailsOpen((v) => !v)}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[0.72rem] transition-colors"
+                style={{
+                  background: detailsOpen ? 'var(--askify-accent-soft)' : 'transparent',
+                  color: detailsOpen ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                  fontWeight: detailsOpen ? 600 : 400,
+                }}
+              >
+                <Info className="h-3 w-3" />
+                <span>{t('share.publicShellDetails')}</span>
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+
+          <div className="hidden shrink-0 items-center gap-0.5 md:flex">
+            {(
+              [
+                ['full', t('share.publicViewportFull'), null],
+                [1280, '1280', Monitor],
+                [820, '820', Tablet],
+                [390, '390', Smartphone],
+              ] as const
+            ).map(([vp, label, Icon]) => {
+              const active = viewport === vp
+              return (
+                <button
+                  key={String(vp)}
+                  type="button"
+                  onClick={() => setViewport(vp)}
+                  className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[0.72rem] transition-colors"
+                  style={{
+                    background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  {Icon && <Icon className="h-3 w-3" />}
+                  <span>{label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div
+              className="hidden items-center rounded-full border p-0.5 text-[0.7rem] sm:inline-flex"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+            >
+              {(['sepia', 'sheet', 'darkroom'] as const).map((th) => {
+                const labelKey =
+                  th === 'sepia'
+                    ? 'share.publicThemeWarm'
+                    : th === 'sheet'
+                      ? 'share.publicThemeLight'
+                      : 'share.publicThemeDark'
+                const active = theme === th
+                return (
+                  <button
+                    key={th}
+                    type="button"
+                    onClick={() => onThemeChange(th)}
+                    className="rounded-full px-2 py-0.5 transition-colors"
+                    style={{
+                      background: active ? 'var(--askify-accent)' : 'transparent',
+                      color: active ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
+                  >
+                    {t(labelKey)}
+                  </button>
+                )
+              })}
+            </div>
+
+            {url && (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t('share.publicOpenPreview')}
+                className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[0.72rem] hover:underline"
+                style={{ color: 'var(--askify-accent)' }}
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span className="hidden sm:inline">{t('media.newTab')}</span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setDetailsOpen(false)
+                setViewport('full')
+                setShellMode('frameless')
+              }}
+              title={t('share.publicShellHide')}
+              className="inline-flex h-6 items-center gap-1 rounded-md border px-2 text-[0.72rem] transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--askify-border)',
+                background: 'var(--askify-raised)',
+                color: 'var(--askify-text)',
+              }}
+            >
+              <PanelTopClose className="h-3 w-3" />
+              <span className="hidden sm:inline">{t('share.publicShellHide')}</span>
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* 无壳态：复用顶部居中 FullscreenHud 拉条（避开右上角按钮区，不劫持 ←/→ 翻页键） */}
+      {shellMode === 'frameless' && (
+        <FullscreenHud
+          title={artifact.title}
+          newTabUrl={url || undefined}
+          supportsNativeFullscreen={supportsNativeFs}
+          nativeFullscreen={nativeFullscreen}
+          onToggleNativeFullscreen={toggleNativeFullscreen}
+          keepExpanded={detailsOpen}
+          enableKeyboardNav={false}
+          extraActions={
+            <>
+              {hasDetails && (
+                <button
+                  type="button"
+                  onClick={() => setDetailsOpen((v) => !v)}
+                  className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] transition-colors hover:opacity-85"
+                  style={{
+                    background: detailsOpen ? 'var(--askify-accent-soft)' : 'transparent',
+                    color: detailsOpen ? 'var(--askify-accent)' : 'var(--askify-text)',
+                  }}
+                >
+                  <Info className="h-3.5 w-3.5" />
+                  <span>{t('share.publicShellDetails')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailsOpen(false)
+                  setShellMode('slim')
+                }}
+                title={t('share.publicShellShow')}
+                className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[0.74rem] transition-colors hover:opacity-85"
+                style={{ color: 'var(--askify-text)' }}
+              >
+                <PanelTop className="h-3.5 w-3.5" />
+                <span>{t('share.publicShellShow')}</span>
+              </button>
+            </>
+          }
+        />
+      )}
+
+      {/* 自动解锁轻提示（短暂浮层，不占用页面布局高度） */}
+      {showAutoBadge && (
+        <div
+          className="pointer-events-none fixed bottom-3 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium shadow-md"
+          style={{
+            borderColor: 'var(--askify-accent)',
+            background: 'var(--askify-surface)',
+            color: 'var(--askify-accent)',
+          }}
+        >
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+          <span>{t('share.publicAutoUnlocked')}</span>
+        </div>
+      )}
+
+      {detailsOpen && (
+        <button
+          type="button"
+          aria-label={t('common.close')}
+          onClick={() => setDetailsOpen(false)}
+          className="fixed inset-0 z-[60] cursor-default bg-transparent"
+        />
+      )}
+      {detailsCard}
+
+      {/* 全幅画布区：同位置稳定挂载 iframe，切换外壳不刷新内部状态 */}
+      <div
+        className={`flex min-h-0 flex-1 justify-center overflow-auto ${isFramedWidth ? 'p-3' : 'p-0'}`}
+        style={{ background: 'var(--askify-canvas-well)' }}
+      >
+        <iframe
+          ref={iframeRef}
+          onLoad={syncThemeToFrame}
+          src={url || undefined}
+          srcDoc={!url ? artifact.media.content : undefined}
+          title={artifact.title || artifact.media.asset_id}
+          sandbox="allow-scripts allow-forms allow-popups allow-same-origin"
+          className={`h-full border-0 ${isFramedWidth ? 'rounded-lg shadow-sm' : ''}`}
+          style={{
+            width: iframeWidth,
+            maxWidth: '100%',
+            background: 'var(--askify-surface)',
+            border: isFramedWidth ? '1px solid var(--askify-border)' : '0',
+          }}
+        />
+      </div>
     </div>
   )
 }

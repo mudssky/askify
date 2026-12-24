@@ -18,12 +18,18 @@ import { mediaAssetToCandidate, mediaKindBadgeLabel } from '../lib/ask'
 import type { FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type { ImageViewerItem } from '../lib/imageViewer'
 import { canToggleSourceView, inferSourceViewerFilename } from '../lib/sourcePreview'
-import type { CanvasWellTone, ImageAnnotation, Item, MediaAsset } from '../lib/types'
+import type {
+  CanvasWellTone,
+  ImageAnnotation,
+  Item,
+  MediaAsset,
+  ViewportPreset,
+} from '../lib/types'
 import { FullscreenHud } from './FullscreenHud'
 import { AnnotationOverlayBoxes } from './ImageAnnotatorModal'
 import { ImageLightboxModal } from './ImageLightboxModal'
 import { MarkdownView } from './MarkdownView'
-import { PrototypeFrame, RenderedSourceToggle } from './PrototypeFrame'
+import { PrototypeFrame, RenderedSourceToggle, ViewportPresetBar } from './PrototypeFrame'
 
 const LazyCodeViewer = lazy(() =>
   import('./viewers/CodeViewer').then((m) => ({ default: m.CodeViewer })),
@@ -142,6 +148,7 @@ export function MediaAssetRenderer({
   const [loadingText, setLoadingText] = useState(false)
   const [textError, setTextError] = useState<string | null>(null)
   const [showSource, setShowSource] = useState(false)
+  const [htmlViewport, setHtmlViewport] = useState<ViewportPreset>('full')
   const [siblingShowSource, setSiblingShowSource] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
@@ -308,15 +315,27 @@ export function MediaAssetRenderer({
     </a>
   )
 
+  const showMergedHtmlViewportBar = (kind === 'html' || kind === 'url') && !compact && !showSource
+
   const headerBar = hideHeader ? null : (
     <div
-      className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
+      className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
       style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
     >
-      <span className="min-w-0 truncate font-medium" style={{ color: 'var(--askify-text)' }}>
-        {label}
-      </span>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 truncate font-medium" style={{ color: 'var(--askify-text)' }}>
+          {label}
+        </span>
+        {showMergedHtmlViewportBar && (
+          <div
+            className="hidden items-center border-l pl-2 sm:inline-flex"
+            style={{ borderColor: 'var(--askify-border)' }}
+          >
+            <ViewportPresetBar viewport={htmlViewport} onChange={setHtmlViewport} />
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         {canViewSource && <RenderedSourceToggle showSource={showSource} onChange={setShowSource} />}
         <span
           className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.72rem]"
@@ -654,7 +673,9 @@ export function MediaAssetRenderer({
                 canvasTone={canvasTone}
                 compact={compact}
                 hideSourceToggle={canViewSource}
-                showViewportBar={!compact}
+                showViewportBar={hideHeader && !compact}
+                viewport={hideHeader ? undefined : htmlViewport}
+                onViewportChange={hideHeader ? undefined : setHtmlViewport}
               />
             </div>
           )}

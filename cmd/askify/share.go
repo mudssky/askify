@@ -127,7 +127,7 @@ func printShareUsage(w ioWriter) {
 	fmt.Fprintln(w, `askify share — 创建与管理可分享 Ask 投票/拍板及全形态只读链接（向后兼容旧别名 askify share <文件>）
 
 用法:
-  askify share create <target-id> [--kind ask|artifact|compare|task] [--mode vote|signoff|view] [--title "标题"] [--compare id1,id2] [--label "产品确认"] [--passcode auto|CODE] [--onetime] [--delegate] [--max-visits 10] [--ttl 24h] [--no-decision] [--qr] [--json]
+  askify share create <target-id> [--kind ask|artifact|compare|task] [--mode vote|signoff|view] [--shell frameless|slim] [--title "标题"] [--compare id1,id2] [--label "产品确认"] [--passcode auto|CODE] [--onetime] [--delegate] [--max-visits 10] [--ttl 24h] [--no-decision] [--qr] [--json]
   askify share list   [--kind ask|artifact|compare|task] [--item <target-id>] [--json]
   askify share votes  <item-id|share-id> [--json]
   askify share renew  <share-id> [--ttl 24h] [--max-visits 20] [--unlock] [--json]
@@ -151,6 +151,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 		titleFlag    string
 		compareFlag  string
 		modeFlag     string
+		shellFlag    string
 		labelFlag    string
 		passcodeFlag string
 		maxVisits    int
@@ -171,6 +172,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	fs.StringVar(&titleFlag, "title", "", "可选自定义分享标题")
 	fs.StringVar(&compareFlag, "compare", "", "多方案对比快照的产物 ID 列表（逗号分隔，自动使用 kind=compare）")
 	fs.StringVar(&modeFlag, "mode", "", "分享模式（vote|signoff|view，留空按目标自动选择）")
+	fs.StringVar(&shellFlag, "shell", "", "单 HTML 产物公开页外壳形态（frameless 默认无壳+顶部HUD | slim 精简顶条外壳）")
 	fs.StringVar(&labelFlag, "label", "", "拍板场景标签（如 产品确认 / 设计定稿 / 客户验收）")
 	fs.StringVar(&passcodeFlag, "passcode", "", "可选安全码（留空免密；传 auto 自动生成 4 位网盘风格字母数字码）")
 	fs.IntVar(&maxVisits, "max-visits", 0, "访问次数兜底上限（0 表示不限；省略时继承设置页默认策略）")
@@ -187,7 +189,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 	normalized := reorderFlagArgs(args, map[string]bool{
 		shareFlagSrv: true, shareFlagTok: true, shareFlagCfg: true,
 		flagNameKind: true, shareFlagTitle: true, "compare": true,
-		"mode": true, "label": true, "passcode": true,
+		"mode": true, "shell": true, "label": true, "passcode": true,
 		"max-visits": true, "ttl": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
@@ -208,6 +210,7 @@ func runShareCreate(args []string, ioSet cliIO) error {
 		title:      titleFlag,
 		compareIDs: compareIDs,
 		mode:       modeFlag,
+		shell:      shellFlag,
 		label:      labelFlag,
 		passcode:   passcodeFlag,
 		maxVisits:  maxVisits,
@@ -273,6 +276,7 @@ type shareCreateOptions struct {
 	title      string
 	compareIDs []string
 	mode       string
+	shell      string
 	label      string
 	passcode   string
 	maxVisits  int
@@ -294,6 +298,7 @@ func buildShareCreateReq(opts shareCreateOptions) (core.CreateShareLinkRequest, 
 		kind = core.ShareTargetAsk
 	}
 	mode := core.ShareMode(strings.ToLower(strings.TrimSpace(opts.mode)))
+	shell := core.ShareShell(strings.ToLower(strings.TrimSpace(opts.shell)))
 	ttlSeconds, err := parseShareTTLSeconds(opts.ttl)
 	if err != nil {
 		return core.CreateShareLinkRequest{}, err
@@ -312,6 +317,7 @@ func buildShareCreateReq(opts shareCreateOptions) (core.CreateShareLinkRequest, 
 		Title:                 strings.TrimSpace(opts.title),
 		CompareArtifactIDs:    opts.compareIDs,
 		Mode:                  mode,
+		Shell:                 shell,
 		SignoffLabel:          strings.TrimSpace(opts.label),
 		Passcode:              pass,
 		AutoPasscode:          autoPass,

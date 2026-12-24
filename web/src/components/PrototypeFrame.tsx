@@ -84,6 +84,49 @@ export function RenderedSourceToggle({
   )
 }
 
+/**
+ * 统一的 HTML 原型视口宽度分段控件（铺满 / 1280 / 820 / 390），供 PrototypeFrame 与 MediaAssetRenderer 单行顶栏共用。
+ */
+export function ViewportPresetBar({
+  viewport,
+  onChange,
+}: {
+  viewport: ViewportPreset
+  onChange: (next: ViewportPreset) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="inline-flex items-center gap-0.5">
+      {(
+        [
+          ['full', t('prototype.viewportFull'), Monitor],
+          ['desktop', '1280', Monitor],
+          ['tablet', '820', Tablet],
+          ['mobile', '390', Smartphone],
+        ] as const
+      ).map(([key, label, Icon]) => {
+        const active = viewport === key
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onChange(key)}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.76rem] transition-colors"
+            style={{
+              background: active ? 'var(--askify-accent-soft)' : 'transparent',
+              color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+              fontWeight: active ? 600 : 400,
+            }}
+          >
+            <Icon className="h-3 w-3" />
+            <span>{label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 interface PrototypeFrameProps {
   item: Item
   candidate: Candidate
@@ -94,6 +137,9 @@ interface PrototypeFrameProps {
   /** 由外层容器（如 MediaAssetRenderer）统一承载「渲染/源码」切换时设为 true */
   hideSourceToggle?: boolean
   showViewportBar?: boolean
+  /** 可选受控视口宽度：当外层顶栏合并承载视口切换时传入，避免双层顶栏 */
+  viewport?: ViewportPreset
+  onViewportChange?: (next: ViewportPreset) => void
   zoom?: number
   annotations?: ImageAnnotation[]
   readOnlyAnnotations?: boolean
@@ -119,6 +165,8 @@ export function PrototypeFrame({
   interactive = true,
   hideSourceToggle = false,
   showViewportBar = false,
+  viewport: controlledViewport,
+  onViewportChange,
   zoom = 1,
   annotations,
   readOnlyAnnotations = false,
@@ -129,7 +177,17 @@ export function PrototypeFrame({
   const { t } = useTranslation()
   const mediaKind = inferCandidateMediaKind(item, candidate)
   const assetUrl = resolveCandidateUrl(item.id, candidate)
-  const [viewport, setViewport] = useState<ViewportPreset>('full')
+  const [localViewport, setLocalViewport] = useState<ViewportPreset>('full')
+  const viewport = controlledViewport ?? localViewport
+  const setViewport = useCallback(
+    (next: ViewportPreset) => {
+      if (controlledViewport === undefined) {
+        setLocalViewport(next)
+      }
+      onViewportChange?.(next)
+    },
+    [controlledViewport, onViewportChange],
+  )
   const [showSource, setShowSource] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [savingArtifact, setSavingArtifact] = useState(false)
@@ -618,35 +676,9 @@ export function PrototypeFrame({
           style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
         >
           <div className="inline-flex items-center gap-1">
-            {showViewportBar &&
-              !compact &&
-              !showSource &&
-              (
-                [
-                  ['full', t('prototype.viewportFull'), Monitor],
-                  ['desktop', '1280', Monitor],
-                  ['tablet', '820', Tablet],
-                  ['mobile', '390', Smartphone],
-                ] as const
-              ).map(([key, label, Icon]) => {
-                const active = viewport === key
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setViewport(key)}
-                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[0.82rem] transition-colors"
-                    style={{
-                      background: active ? 'var(--askify-accent-soft)' : 'transparent',
-                      color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                      fontWeight: active ? 600 : 400,
-                    }}
-                  >
-                    <Icon className="h-3 w-3" />
-                    <span>{label}</span>
-                  </button>
-                )
-              })}
+            {showViewportBar && !compact && !showSource && (
+              <ViewportPresetBar viewport={viewport} onChange={setViewport} />
+            )}
             {showSource && (
               <span
                 className="font-mono-tabular inline-flex items-center gap-1.5 text-[0.79rem]"

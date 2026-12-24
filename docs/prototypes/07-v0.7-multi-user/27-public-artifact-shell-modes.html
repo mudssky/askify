@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Askify 公开产物展示外壳方案原型（精简全幅 vs 无壳直出 vs 旧版对照）</title>
+  <style>
+    :root {
+      --font-sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 14px;
+    }
+
+    html[data-theme="sheet"] {
+      --askify-ground: #f3f6f8;
+      --askify-surface: #ffffff;
+      --askify-raised: #f7f9fb;
+      --askify-canvas: #f4f6f8;
+      --askify-border: #e3e8ec;
+      --askify-rule: #eef1f4;
+      --askify-control: #cdd4db;
+      --askify-text: #131518;
+      --askify-muted: #5a626b;
+      --askify-accent: #1b6c80;
+      --askify-accent-fg: #ffffff;
+      --askify-accent-soft: #e6f2f5;
+      --askify-positive: #1e7b4f;
+      --askify-positive-bg: #e3f7ec;
+      --askify-warning: #92400e;
+      --askify-warning-bg: #fef6e4;
+    }
+
+    html[data-theme="sepia"] {
+      --askify-ground: #f1ece2;
+      --askify-surface: #fdfbf6;
+      --askify-raised: #f6f2e9;
+      --askify-canvas: #f3eee3;
+      --askify-border: #e2dacb;
+      --askify-rule: #ede6d9;
+      --askify-control: #cfc5b4;
+      --askify-text: #262018;
+      --askify-muted: #706556;
+      --askify-accent: #1f6f54;
+      --askify-accent-fg: #fdfbf6;
+      --askify-accent-soft: #e3f1eb;
+      --askify-positive: #1f6f54;
+      --askify-positive-bg: #e3f1eb;
+      --askify-warning: #9a5514;
+      --askify-warning-bg: #fbf0e1;
+    }
+
+    html[data-theme="darkroom"] {
+      --askify-ground: #0e1013;
+      --askify-surface: #15181d;
+      --askify-raised: #1b1f26;
+      --askify-canvas: #0a0c0f;
+      --askify-border: rgba(255, 255, 255, 0.1);
+      --askify-rule: rgba(255, 255, 255, 0.06);
+      --askify-control: rgba(255, 255, 255, 0.22);
+      --askify-text: #eef1f5;
+      --askify-muted: #8a94a3;
+      --askify-accent: #34d399;
+      --askify-accent-fg: #062117;
+      --askify-accent-soft: rgba(52, 211, 153, 0.14);
+      --askify-positive: #34d399;
+      --askify-positive-bg: rgba(52, 211, 153, 0.14);
+      --askify-warning: #f59e0b;
+      --askify-warning-bg: rgba(245, 158, 11, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      background: var(--askify-ground);
+      color: var(--askify-text);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 原型评审控制台（仅原型页自身使用，不代表最终产品 UI） */
+    .proto-console {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
+      background: var(--askify-surface);
+      border-bottom: 1px solid var(--askify-border);
+      z-index: 60;
+    }
+    .proto-console-left,
+    .proto-console-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .proto-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+    }
+    .seg-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+      gap: 2px;
+    }
+    .seg-label {
+      font-size: 11px;
+      color: var(--askify-muted);
+      padding: 0 6px 0 4px;
+      user-select: none;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--askify-muted);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .seg-btn:hover { color: var(--askify-text); }
+    .seg-btn.active {
+      background: var(--askify-surface);
+      color: var(--askify-accent);
+      font-weight: 600;
+      box-shadow: 0 0 0 1px var(--askify-border);
+    }
+
+    .console-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--askify-muted);
+      cursor: pointer;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+      user-select: none;
+    }
+    .console-check input { accent-color: var(--askify-accent); }
+
+    /* 舞台外框：模拟整页浏览器 或 左侧宿主+右侧父容器 */
+    .stage-host {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      background: var(--askify-ground);
+    }
+
+    /* 模拟宿主左侧对话/工作区（仅在 container=right-pane 时显示） */
+    .mock-host-left {
+      display: none;
+      width: 42%;
+      min-width: 300px;
+      max-width: 520px;
+      border-right: 1px solid var(--askify-border);
+      background: var(--askify-surface);
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .stage-host[data-container="right-pane"] .mock-host-left {
+      display: flex;
+    }
+    .host-left-head {
+      height: 38px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--askify-rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--askify-muted);
+      background: var(--askify-raised);
+    }
+    .host-left-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mock-msg {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+      font-size: 12.5px;
+      color: var(--askify-text);
+    }
+    .mock-msg.user {
+      background: var(--askify-accent-soft);
+      border-color: transparent;
+    }
+    .mock-msg-meta {
+      font-size: 11px;
+      color: var(--askify-muted);
+      margin-bottom: 4px;
+    }
+    .share-config-card {
+      margin-top: auto;
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-md);
+      background: var(--askify-surface);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .share-config-card h4 {
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .config-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--askify-muted);
+    }
+    .pill-choice {
+      display: inline-flex;
+      gap: 4px;
+    }
+    .pill-choice button {
+      border: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+      color: var(--askify-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+    .pill-choice button.active {
+      border-color: var(--askify-accent);
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+      font-weight: 600;
+    }
+
+    /* 产物分享预览父容器：整页占满 OR 右侧占满 */
+    .share-viewport {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--askify-ground);
+    }
+
+    /* ============================================================
+       模式 1：精简全幅外壳（Slim Full-Bleed Shell）
+       核心：0 外部留白、100% 占满父容器、单行 36px 极薄顶条 + 按需详情浮层
+       ============================================================ */
+    .shell-slim {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      background: var(--askify-canvas);
+    }
+    .share-viewport[data-mode="slim"] .shell-slim { display: flex; }
+
+    .slim-bar {
+      flex-shrink: 0;
+      height: 36px;
+      padding: 0 12px;
+      background: var(--askify-surface);
+      border-bottom: 1px solid var(--askify-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: relative;
+      z-index: 20;
+    }
+    .slim-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .brand-mark {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: var(--askify-accent);
+      color: var(--askify-accent-fg);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .slim-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--askify-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slim-kind {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+      flex-shrink: 0;
+    }
+    .slim-center {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .slim-vp-btn {
+      border: 0;
+      background: transparent;
+      color: var(--askify-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      padding: 3px 7px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+    .slim-vp-btn:hover { background: var(--askify-raised); color: var(--askify-text); }
+    .slim-vp-btn.active {
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+      font-weight: 600;
+    }
+    .slim-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--askify-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .icon-btn:hover {
+      background: var(--askify-raised);
+      border-color: var(--askify-border);
+      color: var(--askify-text);
+    }
+    .icon-btn.active {
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+      font-weight: 600;
+    }
+
+    /* 折叠式详情 Popover（替代原本占掉 110px 高度的固定元信息区块） */
+    .info-popover {
+      display: none;
+      position: absolute;
+      top: 40px;
+      left: 12px;
+      width: min(440px, calc(100% - 24px));
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-surface);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+      z-index: 40;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .info-popover.open { display: flex; }
+    .info-popover h3 { font-size: 13.5px; font-weight: 600; }
+    .info-popover p { font-size: 12px; color: var(--askify-muted); }
+    .info-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      font-size: 11px;
+      color: var(--askify-muted);
+    }
+    .tag-pill {
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+    }
+
+    .slim-canvas {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      overflow: auto;
+      background: var(--askify-canvas);
+      padding: 0;
+    }
+    .slim-canvas.framed-width {
+      padding: 12px;
+    }
+    .slim-frame-box {
+      width: 100%;
+      height: 100%;
+      background: var(--askify-ground);
+      overflow: auto;
+      transition: width 160ms ease;
+    }
+    .slim-canvas.framed-width .slim-frame-box {
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-md);
+    }
+
+    /* ============================================================
+       模式 2：无壳直出（Frameless / Direct）
+       核心：100% 占满父容器，零顶栏、零边距、零重复标题
+       ============================================================ */
+    .shell-frameless {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--askify-ground);
+    }
+    .share-viewport[data-mode="frameless"] .shell-frameless { display: block; }
+    .frameless-scroll {
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+    }
+
+    /* 顶部居中可收起悬浮 HUD（复用 FullscreenHud 交互语言：避开右上角按钮区，默认收成 20px 拉条） */
+    .top-hud-wrap {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: calc(100% - 24px);
+    }
+    .top-hud-wrap.hidden { display: none; }
+
+    .top-hud-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 20px;
+      padding: 0 12px;
+      border: 1px solid var(--askify-border);
+      border-top: 0;
+      border-radius: 0 0 999px 999px;
+      background: color-mix(in srgb, var(--askify-surface) 90%, transparent);
+      color: var(--askify-muted);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      font-size: 11px;
+      cursor: pointer;
+      opacity: 0.65;
+      transition: opacity 150ms ease;
+    }
+    .top-hud-tab:hover { opacity: 1; color: var(--askify-text); }
+    .top-hud-bar-dot {
+      width: 24px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--askify-accent);
+      opacity: 0.75;
+    }
+
+    .top-hud-capsule {
+      display: none;
+      margin-top: 10px;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--askify-border);
+      background: color-mix(in srgb, var(--askify-surface) 94%, transparent);
+      color: var(--askify-text);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      font-size: 11.5px;
+    }
+    .top-hud-wrap.expanded .top-hud-tab { display: none; }
+    .top-hud-wrap.expanded .top-hud-capsule { display: inline-flex; }
+
+    .hud-title {
+      max-width: 220px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+      padding: 0 6px 0 4px;
+    }
+    .hud-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--askify-border);
+      margin: 0 2px;
+    }
+    .hud-btn {
+      height: 24px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--askify-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .hud-btn:hover {
+      background: var(--askify-raised);
+      color: var(--askify-text);
+    }
+    .hud-btn.active {
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+      font-weight: 600;
+    }
+    .hud-popover {
+      display: none;
+      margin-top: 8px;
+      width: min(420px, calc(100vw - 32px));
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--askify-border);
+      background: var(--askify-surface);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hud-popover.open { display: flex; }
+    .hud-popover h3 { font-size: 13.5px; font-weight: 600; }
+    .hud-popover p { font-size: 12px; color: var(--askify-muted); }
+
+    /* ============================================================
+       模式 3：旧版现状对照（Current Nested Shell）
+       ============================================================ */
+    .shell-legacy {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 20px 18px;
+      background: var(--askify-ground);
+    }
+    .share-viewport[data-mode="legacy"] .shell-legacy { display: block; }
+    .legacy-inner {
+      max-width: 1024px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .legacy-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .legacy-card {
+      border: 1px solid var(--askify-border);
+      border-radius: 16px;
+      background: var(--askify-surface);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .legacy-iframe-shell {
+      border: 1px solid var(--askify-border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--askify-surface);
+    }
+    .legacy-vp-bar {
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--askify-muted);
+    }
+    .legacy-iframe-well {
+      padding: 8px;
+      background: var(--askify-canvas);
+      display: flex;
+      justify-content: center;
+    }
+    .legacy-iframe-box {
+      width: 100%;
+      height: 54vh;
+      min-height: 360px;
+      overflow: auto;
+      border-radius: 6px;
+      border: 1px solid var(--askify-border);
+      background: var(--askify-ground);
+    }
+
+    /* ============================================================
+       内部模拟产物内容（1. 独立讲解页 / 2. UI 原型页）
+       ============================================================ */
+    .artifact-explainer {
+      min-height: 100%;
+      background: var(--askify-ground);
+      color: var(--askify-text);
+    }
+    .ex-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      height: 42px;
+      padding: 0 18px;
+      background: var(--askify-surface);
+      border-bottom: 1px solid var(--askify-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ex-topbar-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      min-width: 0;
+    }
+    .ex-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--askify-accent);
+      flex-shrink: 0;
+    }
+    .ex-body {
+      max-width: 1040px;
+      margin: 16px auto 36px;
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ex-hero {
+      background: var(--askify-surface);
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ex-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ex-chip {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--askify-border);
+      background: var(--askify-raised);
+      color: var(--askify-muted);
+    }
+    .ex-chip.accent {
+      border-color: transparent;
+      background: var(--askify-accent-soft);
+      color: var(--askify-accent);
+      font-weight: 600;
+    }
+    .ex-h1 { font-size: 20px; font-weight: 700; line-height: 1.3; }
+    .ex-sub { font-size: 13.5px; color: var(--askify-muted); max-width: 78ch; }
+    .ex-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+    .ex-kpi {
+      background: var(--askify-surface);
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+    .ex-kpi-label { font-size: 12px; color: var(--askify-muted); }
+    .ex-kpi-val { font-size: 24px; font-weight: 700; color: var(--askify-positive); margin: 4px 0 2px; }
+    .ex-kpi-note { font-size: 11.5px; color: var(--askify-muted); }
+    .ex-flow-card {
+      background: var(--askify-surface);
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+    }
+    .ex-flow-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .ex-svg-well {
+      background: var(--askify-canvas);
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      overflow-x: auto;
+    }
+
+    /* 模拟 UI 原型产物（如结算页/列表页草图） */
+    .artifact-uiproto {
+      min-height: 100%;
+      background: var(--askify-surface);
+      color: var(--askify-text);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .proto-app-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--askify-border);
+    }
+    .proto-app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .proto-app-card {
+      border: 1px solid var(--askify-border);
+      border-radius: var(--radius-md);
+      background: var(--askify-raised);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .proto-cta {
+      align-self: flex-start;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: var(--askify-accent);
+      color: var(--askify-accent-fg);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+
+    /* 底部一行说明条（仅原型评估用） */
+    .proto-hintbar {
+      flex-shrink: 0;
+      padding: 6px 14px;
+      border-top: 1px solid var(--askify-border);
+      background: var(--askify-surface);
+      color: var(--askify-muted);
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .proto-hintbar strong { color: var(--askify-text); }
+  </style>
+</head>
+<body>
+  <!-- 原型切换控制台 -->
+  <div class="proto-console">
+    <div class="proto-console-left">
+      <span class="proto-badge">原型对比 · 公开产物外壳</span>
+
+      <div class="seg-group" role="group" aria-label="外壳模式">
+        <span class="seg-label">外壳</span>
+        <button type="button" class="seg-btn active" data-set-mode="slim">精简全幅（推荐默认）</button>
+        <button type="button" class="seg-btn" data-set-mode="frameless">无壳直出（可选关闭）</button>
+        <button type="button" class="seg-btn" data-set-mode="legacy">旧版套壳（现状对照）</button>
+      </div>
+
+      <div class="seg-group" role="group" aria-label="父容器形态">
+        <span class="seg-label">父容器</span>
+        <button type="button" class="seg-btn active" data-set-container="full">整页占满</button>
+        <button type="button" class="seg-btn" data-set-container="right-pane">右侧栏占满</button>
+      </div>
+
+      <div class="seg-group" role="group" aria-label="产物内容">
+        <span class="seg-label">产物</span>
+        <button type="button" class="seg-btn active" data-set-artifact="explainer">独立讲解页</button>
+        <button type="button" class="seg-btn" data-set-artifact="uiproto">UI 原型页</button>
+      </div>
+    </div>
+
+    <div class="proto-console-right">
+      <label class="console-check" id="floatPillToggleWrap" style="display:none">
+        <input type="checkbox" id="floatPillToggle" checked />
+        <span>无壳时展示顶部居中 HUD 拉条</span>
+      </label>
+
+      <div class="seg-group" role="group" aria-label="主题">
+        <button type="button" class="seg-btn active" data-set-theme="sepia">暖米</button>
+        <button type="button" class="seg-btn" data-set-theme="sheet">浅纸</button>
+        <button type="button" class="seg-btn" data-set-theme="darkroom">暗房</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主演示舞台 -->
+  <div class="stage-host" id="stageHost" data-container="full">
+    <!-- 右侧父容器场景下的左侧宿主模拟 -->
+    <aside class="mock-host-left">
+      <div class="host-left-head">
+        <span>宿主左侧区域（对话 / 产物列表 / 任务侧栏）</span>
+        <span class="mono">42%</span>
+      </div>
+      <div class="host-left-body">
+        <div class="mock-msg user">
+          <div class="mock-msg-meta">用户</div>
+          帮我把这次性能改造做成给领导汇报的讲解页，生成一个免密链接。
+        </div>
+        <div class="mock-msg">
+          <div class="mock-msg-meta">Agent</div>
+          已生成离线交互讲解页并推送至右侧区域。你可以直接在这里切换外壳配置，右侧画布会自适应占满剩余空间。
+        </div>
+
+        <div class="share-config-card">
+          <h4>
+            <span>分享链接外壳配置（示意）</span>
+            <span class="mono" style="font-size:11px;color:var(--askify-muted)">shell</span>
+          </h4>
+          <div class="config-row">
+            <span>展示外壳</span>
+            <div class="pill-choice">
+              <button type="button" data-set-mode="slim" class="active">精简顶条</button>
+              <button type="button" data-set-mode="frameless">无壳直出</button>
+            </div>
+          </div>
+          <div class="config-row">
+            <span>默认画布</span>
+            <span class="mono" style="color:var(--askify-accent)">100% 铺满父容器</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 公开产物分享视口（占满整页或右侧父容器） -->
+    <main class="share-viewport" id="shareViewport" data-mode="slim">
+      <!-- 1. 精简全幅外壳 -->
+      <section class="shell-slim">
+        <header class="slim-bar">
+          <div class="slim-left">
+            <span class="brand-mark">A</span>
+            <span class="slim-title" id="slimTitle">移动端首屏与免登全链路性能优化汇报</span>
+            <span class="slim-kind">HTML</span>
+            <button type="button" class="icon-btn" id="infoToggleBtn" title="查看产物摘要与标签">详情 ▾</button>
+          </div>
+
+          <div class="slim-center" id="slimViewportControls">
+            <button type="button" class="slim-vp-btn active" data-vp="full">铺满</button>
+            <button type="button" class="slim-vp-btn" data-vp="1280">1280</button>
+            <button type="button" class="slim-vp-btn" data-vp="820">820</button>
+            <button type="button" class="slim-vp-btn" data-vp="390">390</button>
+          </div>
+
+          <div class="slim-right">
+            <button type="button" class="icon-btn" id="slimOpenRawBtn">新标签 ↗</button>
+            <button type="button" class="icon-btn" id="slimHideBarBtn" title="隐藏外壳进入无壳全屏">隐藏外壳</button>
+          </div>
+
+          <div class="info-popover" id="infoPopover">
+            <h3 id="popTitle">移动端首屏与免登全链路性能优化汇报</h3>
+            <p id="popDesc">两阶段全栈优化实测汇报：首屏总传输 -86.7%（3.72 MB → 495 KB）、冷启耗时压缩至 1.3s 内，零破坏兼容。</p>
+            <div class="info-tags">
+              <span class="mono" id="popFile">perf-brief.html · 59.9 KB</span>
+              <span class="tag-pill">#performance</span>
+              <span class="tag-pill">#brief</span>
+            </div>
+          </div>
+        </header>
+
+        <div class="slim-canvas" id="slimCanvas">
+          <div class="slim-frame-box" id="slimFrameBox"></div>
+        </div>
+      </section>
+
+      <!-- 2. 无壳直出模式（配顶部居中可收起 HUD 拉条） -->
+      <section class="shell-frameless">
+        <div class="frameless-scroll" id="framelessBox"></div>
+        <div class="top-hud-wrap" id="topHudWrap">
+          <button type="button" class="top-hud-tab" id="topHudTab" title="展开顶部控制条">
+            <span class="top-hud-bar-dot"></span>
+            <span>▾</span>
+          </button>
+          <div class="top-hud-capsule" id="topHudCapsule">
+            <span class="brand-mark" style="width:16px;height:16px;font-size:10px">A</span>
+            <span class="hud-title" id="hudTitle">移动端首屏与免登全链路性能优化汇报</span>
+            <span class="hud-sep"></span>
+            <button type="button" class="hud-btn" id="hudInfoBtn">详情 ▾</button>
+            <button type="button" class="hud-btn" id="restoreSlimBtn">展开外壳</button>
+            <button type="button" class="hud-btn" id="hudOpenRawBtn">新标签 ↗</button>
+            <button type="button" class="hud-btn" id="hudPinBtn" title="图钉常驻 / 自动收起">常驻</button>
+          </div>
+          <div class="hud-popover" id="hudPopover">
+            <h3 id="hudPopTitle">移动端首屏与免登全链路性能优化汇报</h3>
+            <p id="hudPopDesc">两阶段全栈优化实测汇报：首屏总传输 -86.7%（3.72 MB → 495 KB）、冷启耗时压缩至 1.3s 内，零破坏兼容。</p>
+            <div class="info-tags">
+              <span class="mono" id="hudPopFile">perf-brief.html · 59.9 KB</span>
+              <span class="tag-pill">#performance</span>
+              <span class="tag-pill">#brief</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 旧版套壳对照 -->
+      <section class="shell-legacy">
+        <div class="legacy-inner">
+          <div class="legacy-topbar">
+            <div style="display:flex;align-items:center;gap:8px;font-weight:700">
+              <span class="brand-mark">A</span>
+              <span>askify</span>
+              <span class="slim-kind">产物展示</span>
+            </div>
+            <div class="seg-group">
+              <button type="button" class="seg-btn active" data-set-theme="sepia">暖纸</button>
+              <button type="button" class="seg-btn" data-set-theme="sheet">浅纸</button>
+              <button type="button" class="seg-btn" data-set-theme="darkroom">暗房</button>
+            </div>
+          </div>
+
+          <div class="legacy-card">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                <h2 style="font-size:18px;font-weight:700" id="legacyTitle">移动端首屏与免登全链路性能优化汇报</h2>
+                <span class="slim-kind">HTML</span>
+              </div>
+              <p style="font-size:13px;color:var(--askify-muted);margin-bottom:6px" id="legacyDesc">两阶段全栈优化实测汇报：首屏总传输 -86.7%（3.72 MB → 495 KB）、冷启耗时压缩至 1.3s 内，零破坏兼容。</p>
+              <div class="info-tags">
+                <span class="mono" id="legacyFile">perf-brief.html · 59.9 KB</span>
+                <span class="tag-pill">#performance</span>
+                <span class="tag-pill">#brief</span>
+              </div>
+            </div>
+
+            <div class="legacy-iframe-shell">
+              <div class="legacy-vp-bar">
+                <div style="display:flex;gap:8px">
+                  <strong style="color:var(--askify-accent)">铺满</strong>
+                  <span>1280</span>
+                  <span>820</span>
+                  <span>390</span>
+                </div>
+                <span style="color:var(--askify-accent)">↗ 新标签页打开预览</span>
+              </div>
+              <div class="legacy-iframe-well">
+                <div class="legacy-iframe-box" id="legacyFrameBox"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 底部模式对比提示 -->
+  <div class="proto-hintbar">
+    <span id="modeSummary"></span>
+    <span class="mono">提示：点击上方切换「外壳 / 父容器 / 产物」亲自感受右侧占满与去套壳差异</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var state = {
+        mode: 'slim',           // slim | frameless | legacy
+        container: 'full',      // full | right-pane
+        artifact: 'explainer',  // explainer | uiproto
+        viewport: 'full',       // full | 1280 | 820 | 390
+        theme: 'sepia',         // sepia | sheet | darkroom
+        showTopHud: true,
+        hudExpanded: false,
+        hudPinned: false
+      };
+      var hudTimer = null;
+
+      var ARTIFACTS = {
+        explainer: {
+          title: '移动端首屏与免登全链路性能优化汇报',
+          desc: '两阶段全栈优化实测汇报：首屏总传输 -86.7%（3.72 MB → 495 KB）、重复打开免登直达 591 ms，零破坏兼容。',
+          file: 'mobile-perf-brief.html · 59.9 KB',
+          html: function () {
+            return '' +
+              '<div class="artifact-explainer">' +
+                '<div class="ex-topbar">' +
+                  '<div class="ex-topbar-title"><span class="ex-dot"></span><span>首屏性能优化阶段汇报（独立 HTML 讲解页自带顶栏）</span></div>' +
+                  '<div class="mono" style="font-size:11px;color:var(--askify-muted)">内置主题 · 键盘 ←/→</div>' +
+                '</div>' +
+                '<div class="ex-body">' +
+                  '<div class="ex-hero">' +
+                    '<div class="ex-chips">' +
+                      '<span class="ex-chip accent">优化汇报 · Before / After</span>' +
+                      '<span class="ex-chip">测试环境实测</span>' +
+                      '<span class="ex-chip">零破坏向后兼容</span>' +
+                    '</div>' +
+                    '<div class="ex-h1">移动端首屏与免登全链路性能优化</div>' +
+                    '<div class="ex-sub">通过「首屏数据与资源瘦身 + 会话直跳 + 网关凭证缓存」两阶段改造，将首屏总传输压降 86.7%，重复打开免登直达首页压缩至 0.59 秒。</div>' +
+                  '</div>' +
+                  '<div class="ex-kpi-grid">' +
+                    '<div class="ex-kpi"><div class="ex-kpi-label">首屏总传输（含接口）</div><div class="ex-kpi-val mono">-86.7%</div><div class="ex-kpi-note mono">3.72 MB → 495 KB</div></div>' +
+                    '<div class="ex-kpi"><div class="ex-kpi-label">配置接口载荷</div><div class="ex-kpi-val mono">-99.94%</div><div class="ex-kpi-note mono">5.11 MB → 2.93 KB</div></div>' +
+                    '<div class="ex-kpi"><div class="ex-kpi-label">首屏 JS 体积</div><div class="ex-kpi-val mono">-78.7%</div><div class="ex-kpi-note mono">FCP 828ms → 176ms</div></div>' +
+                    '<div class="ex-kpi"><div class="ex-kpi-label">重复打开耗时</div><div class="ex-kpi-val mono">591 ms</div><div class="ex-kpi-note">有效会话直跳 · 0 次登录请求</div></div>' +
+                  '</div>' +
+                  '<div class="ex-flow-card">' +
+                    '<div class="ex-flow-head"><span>优化前后链路对比图</span><span class="mono" style="font-size:11px;color:var(--askify-muted)">SVG 交互画布</span></div>' +
+                    '<div class="ex-svg-well">' +
+                      '<svg viewBox="0 0 860 110" width="100%" style="display:block;min-width:620px">' +
+                        '<g>' +
+                          '<rect x="10" y="18" width="150" height="72" rx="10" fill="var(--askify-surface)" stroke="var(--askify-border)" />' +
+                          '<text x="85" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="var(--askify-text)">1. 客户端入口</text>' +
+                          '<text x="85" y="66" text-anchor="middle" font-size="11" fill="var(--askify-muted)">本地会话命中直跳</text>' +
+                        '</g>' +
+                        '<path d="M160 54 L196 54" stroke="var(--askify-accent)" stroke-width="2" />' +
+                        '<g>' +
+                          '<rect x="196" y="18" width="160" height="72" rx="10" fill="var(--askify-accent-soft)" stroke="var(--askify-accent)" stroke-width="1.5" />' +
+                          '<text x="276" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="var(--askify-accent)">2. 轻量认证网关</text>' +
+                          '<text x="276" y="66" text-anchor="middle" font-size="11" fill="var(--askify-muted)">凭证缓存 · 0 串行阻塞</text>' +
+                        '</g>' +
+                        '<path d="M356 54 L392 54" stroke="var(--askify-accent)" stroke-width="2" />' +
+                        '<g>' +
+                          '<rect x="392" y="18" width="210" height="72" rx="10" fill="var(--askify-surface)" stroke="var(--askify-border)" />' +
+                          '<text x="497" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="var(--askify-text)">3. 首屏按需分包</text>' +
+                          '<text x="497" y="66" text-anchor="middle" font-size="11" fill="var(--askify-muted)">拆离重组件与大图片 Base64</text>' +
+                        '</g>' +
+                        '<path d="M602 54 L638 54" stroke="var(--askify-accent)" stroke-width="2" />' +
+                        '<g>' +
+                          '<rect x="638" y="18" width="210" height="72" rx="10" fill="var(--askify-positive-bg)" stroke="var(--askify-positive)" />' +
+                          '<text x="743" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="var(--askify-positive)">4. 首页首屏直出</text>' +
+                          '<text x="743" y="66" text-anchor="middle" font-size="11" fill="var(--askify-muted)">591 ms 可交互</text>' +
+                        '</g>' +
+                      '</svg>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>';
+          }
+        },
+        uiproto: {
+          title: '待审队列工作台 v2 交互原型',
+          desc: '用于产品与设计评审响应式排版：在 1280 / 820 / 390 三档宽度下验证卡片折行与操作栏对齐。',
+          file: 'review-queue-v2.html · 18.4 KB',
+          html: function () {
+            return '' +
+              '<div class="artifact-uiproto">' +
+                '<div class="proto-app-nav">' +
+                  '<div style="font-size:15px;font-weight:700">待审队列 · 响应式原型草图</div>' +
+                  '<span class="ex-chip accent">试试点顶条的 1280 / 820 / 390</span>' +
+                '</div>' +
+                '<div class="proto-app-grid">' +
+                  '<div class="proto-app-card">' +
+                    '<div style="font-weight:600">方案 A · 紧凑单行顶条</div>' +
+                    '<div style="font-size:12px;color:var(--askify-muted)">在窄屏与右侧栏下只占 36px 高度，留出 95% 以上阅读面积。</div>' +
+                    '<button type="button" class="proto-cta">采纳此布局</button>' +
+                  '</div>' +
+                  '<div class="proto-app-card">' +
+                    '<div style="font-weight:600">方案 B · 详情收入 Popover</div>' +
+                    '<div style="font-size:12px;color:var(--askify-muted)">摘要、文件名、体积与标签按需展开，避免和正文标题打架。</div>' +
+                    '<button type="button" class="proto-cta">查看交互</button>' +
+                  '</div>' +
+                  '<div class="proto-app-card">' +
+                    '<div style="font-weight:600">方案 C · 分享时可关外壳</div>' +
+                    '<div style="font-size:12px;color:var(--askify-muted)">讲解页 / 汇报页支持无壳直出，打开链接即全屏成品。</div>' +
+                    '<button type="button" class="proto-cta">切换无壳</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>';
+          }
+        }
+      };
+
+      var MODE_SUMMARIES = {
+        slim: '<strong>精简全幅外壳（推荐有壳态）</strong>：零外部留白、100% 占满父容器（无论整页还是右侧栏）；仅留 36px 极薄单行顶条（详情折进浮层，默认铺满，需要测响应式时再点 1280/820/390）。',
+        frameless: '<strong>无壳直出（可配置关闭外壳）</strong>：0px 布局占位、零双顶栏、零双滚动条；顶部居中贴边 20px 小拉条复用 FullscreenHud 交互（避开右上角按钮区，悬停/点击滑出胶囊，也可彻底关闭）。',
+        legacy: '<strong>旧版套壳（现状对照）</strong>：外层 max-w-5xl 居中留白 + 顶栏 + 固定标题摘要块 + 设备条 + 限高 72vh iframe；放进右侧栏或看独立讲解页时明显套娃且空间浪费。'
+      };
+
+      function render() {
+        document.documentElement.setAttribute('data-theme', state.theme);
+        document.getElementById('stageHost').setAttribute('data-container', state.container);
+        document.getElementById('shareViewport').setAttribute('data-mode', state.mode);
+
+        var art = ARTIFACTS[state.artifact];
+        document.getElementById('slimTitle').textContent = art.title;
+        document.getElementById('popTitle').textContent = art.title;
+        document.getElementById('popDesc').textContent = art.desc;
+        document.getElementById('popFile').textContent = art.file;
+        document.getElementById('hudTitle').textContent = art.title;
+        document.getElementById('hudPopTitle').textContent = art.title;
+        document.getElementById('hudPopDesc').textContent = art.desc;
+        document.getElementById('hudPopFile').textContent = art.file;
+        document.getElementById('legacyTitle').textContent = art.title;
+        document.getElementById('legacyDesc').textContent = art.desc;
+        document.getElementById('legacyFile').textContent = art.file;
+
+        var markup = art.html();
+        document.getElementById('slimFrameBox').innerHTML = markup;
+        document.getElementById('framelessBox').innerHTML = markup;
+        document.getElementById('legacyFrameBox').innerHTML = markup;
+
+        // 视口宽度控制（默认铺满 100%）
+        var slimCanvas = document.getElementById('slimCanvas');
+        var slimFrameBox = document.getElementById('slimFrameBox');
+        if (state.viewport === 'full') {
+          slimCanvas.classList.remove('framed-width');
+          slimFrameBox.style.width = '100%';
+        } else {
+          slimCanvas.classList.add('framed-width');
+          slimFrameBox.style.width = state.viewport + 'px';
+          slimFrameBox.style.maxWidth = '100%';
+        }
+
+        // 顶部居中 HUD 状态
+        document.getElementById('floatPillToggleWrap').style.display = state.mode === 'frameless' ? 'inline-flex' : 'none';
+        var topHudWrap = document.getElementById('topHudWrap');
+        topHudWrap.classList.toggle('hidden', !state.showTopHud);
+        topHudWrap.classList.toggle('expanded', state.hudExpanded || state.hudPinned);
+        document.getElementById('hudPinBtn').classList.toggle('active', state.hudPinned);
+
+        // 同步按钮高亮态
+        document.querySelectorAll('[data-set-mode]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-set-mode') === state.mode);
+        });
+        document.querySelectorAll('[data-set-container]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-set-container') === state.container);
+        });
+        document.querySelectorAll('[data-set-artifact]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-set-artifact') === state.artifact);
+        });
+        document.querySelectorAll('[data-set-theme]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-set-theme') === state.theme);
+        });
+        document.querySelectorAll('[data-vp]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-vp') === state.viewport);
+        });
+
+        document.getElementById('modeSummary').innerHTML = MODE_SUMMARIES[state.mode];
+      }
+
+      function scheduleHudCollapse(delayMs) {
+        if (hudTimer) {
+          clearTimeout(hudTimer);
+          hudTimer = null;
+        }
+        if (state.hudPinned || document.getElementById('hudPopover').classList.contains('open')) {
+          return;
+        }
+        hudTimer = setTimeout(function () {
+          state.hudExpanded = false;
+          render();
+        }, delayMs);
+      }
+
+      function flashTopHud() {
+        state.hudExpanded = true;
+        render();
+        scheduleHudCollapse(1800);
+      }
+
+      var topHudWrapEl = document.getElementById('topHudWrap');
+      topHudWrapEl.addEventListener('mouseenter', function () {
+        if (hudTimer) { clearTimeout(hudTimer); hudTimer = null; }
+        state.hudExpanded = true;
+        render();
+      });
+      topHudWrapEl.addEventListener('mouseleave', function () {
+        scheduleHudCollapse(700);
+      });
+
+      document.addEventListener('click', function (e) {
+        var modeBtn = e.target.closest('[data-set-mode]');
+        if (modeBtn) {
+          state.mode = modeBtn.getAttribute('data-set-mode');
+          document.getElementById('infoPopover').classList.remove('open');
+          document.getElementById('hudPopover').classList.remove('open');
+          if (state.mode === 'frameless' && state.showTopHud) {
+            flashTopHud();
+          } else {
+            render();
+          }
+          return;
+        }
+        var cBtn = e.target.closest('[data-set-container]');
+        if (cBtn) {
+          state.container = cBtn.getAttribute('data-set-container');
+          render();
+          return;
+        }
+        var aBtn = e.target.closest('[data-set-artifact]');
+        if (aBtn) {
+          state.artifact = aBtn.getAttribute('data-set-artifact');
+          render();
+          return;
+        }
+        var tBtn = e.target.closest('[data-set-theme]');
+        if (tBtn) {
+          state.theme = tBtn.getAttribute('data-set-theme');
+          render();
+          return;
+        }
+        var vpBtn = e.target.closest('[data-vp]');
+        if (vpBtn) {
+          state.viewport = vpBtn.getAttribute('data-vp');
+          render();
+          return;
+        }
+        if (e.target.closest('#infoToggleBtn')) {
+          var pop = document.getElementById('infoPopover');
+          pop.classList.toggle('open');
+          document.getElementById('infoToggleBtn').classList.toggle('active', pop.classList.contains('open'));
+          return;
+        }
+        if (e.target.closest('#topHudTab')) {
+          state.hudExpanded = true;
+          render();
+          return;
+        }
+        if (e.target.closest('#hudInfoBtn')) {
+          var hpop = document.getElementById('hudPopover');
+          hpop.classList.toggle('open');
+          document.getElementById('hudInfoBtn').classList.toggle('active', hpop.classList.contains('open'));
+          return;
+        }
+        if (e.target.closest('#hudPinBtn')) {
+          state.hudPinned = !state.hudPinned;
+          if (!state.hudPinned) scheduleHudCollapse(900);
+          render();
+          return;
+        }
+        if (e.target.closest('#slimHideBarBtn')) {
+          state.mode = 'frameless';
+          document.getElementById('infoPopover').classList.remove('open');
+          if (state.showTopHud) {
+            flashTopHud();
+          } else {
+            render();
+          }
+          return;
+        }
+        if (e.target.closest('#restoreSlimBtn')) {
+          state.mode = 'slim';
+          document.getElementById('hudPopover').classList.remove('open');
+          render();
+          return;
+        }
+        if (e.target.closest('#slimOpenRawBtn') || e.target.closest('#hudOpenRawBtn')) {
+          alert('真实环境中此处直接在新标签打开受控媒体直链 /api/share/{code}/media/{assetId}');
+          return;
+        }
+        if (!e.target.closest('#infoPopover')) {
+          document.getElementById('infoPopover').classList.remove('open');
+          document.getElementById('infoToggleBtn').classList.remove('active');
+        }
+        if (!e.target.closest('#topHudWrap')) {
+          document.getElementById('hudPopover').classList.remove('open');
+          document.getElementById('hudInfoBtn').classList.remove('active');
+        }
+      });
+
+      document.getElementById('floatPillToggle').addEventListener('change', function (e) {
+        state.showTopHud = Boolean(e.target.checked);
+        if (state.showTopHud && state.mode === 'frameless') {
+          flashTopHud();
+        } else {
+          render();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

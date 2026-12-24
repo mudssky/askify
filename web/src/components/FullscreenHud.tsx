@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import {
   type CSSProperties,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -50,7 +51,11 @@ export interface FullscreenHudProps {
   nativeFullscreen?: boolean
   onToggleNativeFullscreen?: () => void
   newTabUrl?: string
-  onClose: () => void
+  /** 可选：嵌入胶囊内的自定义快捷操作（如公开无壳页的详情/切换外壳按钮） */
+  extraActions?: ReactNode
+  /** 当外部弹出层打开时保持展开，不自动收起 */
+  keepExpanded?: boolean
+  onClose?: () => void
   closeLabel?: string
   /** 是否监听全局 ←/→ 与 [ / ] 快捷键切换方案（默认开启） */
   enableKeyboardNav?: boolean
@@ -95,6 +100,8 @@ export function FullscreenHud({
   nativeFullscreen = false,
   onToggleNativeFullscreen,
   newTabUrl,
+  extraActions,
+  keepExpanded = false,
   onClose,
   closeLabel,
   enableKeyboardNav = true,
@@ -134,7 +141,7 @@ export function FullscreenHud({
   const scheduleCollapse = useCallback(
     (delayMs: number) => {
       clearCollapseTimer()
-      if (prefs.pinned || menuOpen || dragPos !== null) {
+      if (prefs.pinned || menuOpen || keepExpanded || dragPos !== null) {
         return
       }
       collapseTimerRef.current = window.setTimeout(() => {
@@ -143,12 +150,12 @@ export function FullscreenHud({
         }
       }, delayMs)
     },
-    [clearCollapseTimer, dragPos, menuOpen, prefs.pinned],
+    [clearCollapseTimer, dragPos, keepExpanded, menuOpen, prefs.pinned],
   )
 
   // 刚进入全屏时短暂展开 1.6 秒提示操作位置，随后自动收起为贴边拉条
   useEffect(() => {
-    if (prefs.pinned) {
+    if (prefs.pinned || keepExpanded) {
       setExpanded(true)
       clearCollapseTimer()
       return
@@ -156,14 +163,21 @@ export function FullscreenHud({
     setExpanded(true)
     scheduleCollapse(1600)
     return clearCollapseTimer
-  }, [clearCollapseTimer, prefs.pinned, scheduleCollapse])
+  }, [clearCollapseTimer, keepExpanded, prefs.pinned, scheduleCollapse])
 
-  // 切换菜单关闭且未固定时恢复自动收起节奏
+  // 切换菜单或外部弹层关闭且未固定时恢复自动收起节奏
   useEffect(() => {
-    if (!menuOpen && expanded && !prefs.pinned && !hoveringRef.current && dragPos === null) {
+    if (
+      !menuOpen &&
+      !keepExpanded &&
+      expanded &&
+      !prefs.pinned &&
+      !hoveringRef.current &&
+      dragPos === null
+    ) {
       scheduleCollapse(650)
     }
-  }, [dragPos, expanded, menuOpen, prefs.pinned, scheduleCollapse])
+  }, [dragPos, expanded, keepExpanded, menuOpen, prefs.pinned, scheduleCollapse])
 
   const handleStep = useCallback(
     (delta: number) => {
@@ -546,6 +560,8 @@ export function FullscreenHud({
               </button>
             )}
 
+            {extraActions}
+
             {supportsNativeFullscreen && onToggleNativeFullscreen && (
               <button
                 type="button"
@@ -624,22 +640,24 @@ export function FullscreenHud({
               )}
             </button>
 
-            {/* 退出全屏 */}
-            <button
-              type="button"
-              onClick={onClose}
-              title={closeLabel ?? t('media.exitFullscreenEsc')}
-              aria-label={closeLabel ?? t('media.exitFullscreenEsc')}
-              className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
-              style={{
-                borderColor: 'var(--askify-control)',
-                background: 'var(--askify-raised)',
-                color: 'var(--askify-text)',
-              }}
-            >
-              <X className="h-3.5 w-3.5" />
-              <span>{closeLabel ?? t('media.exitFullscreenEsc')}</span>
-            </button>
+            {/* 退出全屏（仅传入 onClose 时显示） */}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                title={closeLabel ?? t('media.exitFullscreenEsc')}
+                aria-label={closeLabel ?? t('media.exitFullscreenEsc')}
+                className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[0.74rem] font-medium transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--askify-control)',
+                  background: 'var(--askify-raised)',
+                  color: 'var(--askify-text)',
+                }}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>{closeLabel ?? t('media.exitFullscreenEsc')}</span>
+              </button>
+            )}
           </div>
         )}
       </div>

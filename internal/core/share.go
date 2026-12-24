@@ -61,6 +61,34 @@ var (
 	ErrAlreadyVoted = errors.New("voter has already submitted")
 )
 
+// ShareShell 表示单产物公开分享页的默认外壳形态。
+type ShareShell string
+
+const (
+	// ShareShellFrameless 默认无壳直出 + 顶部居中可收起 HUD 拉条，适合独立讲解页与汇报页。
+	ShareShellFrameless ShareShell = "frameless"
+	// ShareShellSlim 36px 精简单行全幅外壳，适合需要常驻视口切换（1280/820/390）的 UI 原型评审。
+	ShareShellSlim ShareShell = "slim"
+)
+
+// IsValid 判断外壳形态是否合法（空字符串代表沿用默认 frameless）。
+func (s ShareShell) IsValid() bool {
+	switch s {
+	case "", ShareShellFrameless, ShareShellSlim:
+		return true
+	default:
+		return false
+	}
+}
+
+// Effective 返回规范化后的生效外壳形态，默认返回 ShareShellFrameless。
+func (s ShareShell) Effective() ShareShell {
+	if s == ShareShellSlim {
+		return ShareShellSlim
+	}
+	return ShareShellFrameless
+}
+
 // ShareLink 表示单条受控公开分享链接的元数据与访问治理配置。
 type ShareLink struct {
 	ID                    string          `json:"id"`
@@ -72,6 +100,7 @@ type ShareLink struct {
 	CompareArtifactIDs    []string        `json:"compare_artifact_ids,omitempty"`
 	IncludeDecision       bool            `json:"include_decision,omitempty"`
 	Mode                  ShareMode       `json:"mode"`
+	Shell                 ShareShell      `json:"shell,omitempty"`
 	SignoffLabel          string          `json:"signoff_label,omitempty"`
 	HasPasscode           bool            `json:"has_passcode"`
 	PasscodeHash          string          `json:"-"`
@@ -142,6 +171,7 @@ type CreateShareLinkRequest struct {
 	CompareArtifactIDs    []string        `json:"compare_artifact_ids,omitempty"`
 	IncludeDecision       *bool           `json:"include_decision,omitempty"`
 	Mode                  ShareMode       `json:"mode"`
+	Shell                 ShareShell      `json:"shell,omitempty"`
 	SignoffLabel          string          `json:"signoff_label,omitempty"`
 	Passcode              string          `json:"passcode,omitempty"`
 	AutoPasscode          bool            `json:"auto_passcode,omitempty"`
@@ -514,6 +544,10 @@ func (s *Store) resolveCreateShareParams(req CreateShareLinkRequest, idSuffix st
 	if !mode.IsValid() {
 		return "", "", "", nil, fmt.Errorf("%w: invalid mode %q", ErrInvalidInput, mode)
 	}
+	shell := ShareShell(strings.ToLower(strings.TrimSpace(string(req.Shell))))
+	if !shell.IsValid() {
+		return "", "", "", nil, fmt.Errorf("%w: invalid shell %q", ErrInvalidInput, req.Shell)
+	}
 	return kind, mode, targetID, compareIDs, nil
 }
 
@@ -609,6 +643,10 @@ func buildNewShareLink(
 		t := now.Add(time.Duration(req.TTLSeconds) * time.Second)
 		expiresAt = &t
 	}
+	shell := ShareShell(strings.ToLower(strings.TrimSpace(string(req.Shell))))
+	if kind == ShareTargetArtifact && shell == "" {
+		shell = ShareShellFrameless
+	}
 	link := &ShareLink{
 		ID:                    "shr-" + idSuffix,
 		OwnerUserID:           strings.TrimSpace(req.OwnerUserID),
@@ -619,6 +657,7 @@ func buildNewShareLink(
 		CompareArtifactIDs:    compareIDs,
 		IncludeDecision:       includeDecision,
 		Mode:                  mode,
+		Shell:                 shell,
 		SignoffLabel:          strings.TrimSpace(req.SignoffLabel),
 		HasPasscode:           rawPasscode != "",
 		Salt:                  salt,

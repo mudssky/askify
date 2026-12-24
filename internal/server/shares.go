@@ -350,6 +350,7 @@ type publicShareMeta struct {
 	ShortCode             string               `json:"short_code"`
 	TargetKind            core.ShareTargetKind `json:"target_kind"`
 	Mode                  core.ShareMode       `json:"mode"`
+	Shell                 core.ShareShell      `json:"shell,omitempty"`
 	SignoffLabel          string               `json:"signoff_label,omitempty"`
 	HasPasscode           bool                 `json:"has_passcode"`
 	Unlocked              bool                 `json:"unlocked"`
@@ -475,6 +476,7 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		ShortCode:             link.ShortCode,
 		TargetKind:            link.TargetKind,
 		Mode:                  link.Mode,
+		Shell:                 link.Shell.Effective(),
 		SignoffLabel:          link.SignoffLabel,
 		HasPasscode:           link.HasPasscode,
 		Unlocked:              unlocked,

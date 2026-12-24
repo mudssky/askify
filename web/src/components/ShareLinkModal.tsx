@@ -12,6 +12,7 @@ import {
   revokeShareLink,
   type ShareLinkRecord,
   type ShareMode,
+  type ShareShell,
   type ShareTargetKind,
   type ShareVoteSummary,
 } from '../lib/share'
@@ -80,6 +81,7 @@ export function ShareLinkModal({
   const initialLimits = resolveShareLimitsForMode(initialMode, defaults)
 
   const [mode, setMode] = useState<ShareMode>(initialMode)
+  const [shell, setShell] = useState<ShareShell>('frameless')
   const [customTitle, setCustomTitle] = useState('')
   const [includeDecision, setIncludeDecision] = useState(defaults.include_decision)
   const [signoffLabel, setSignoffLabel] = useState(defaults.signoff_label ?? '')
@@ -177,6 +179,7 @@ export function ShareLinkModal({
         compare_artifact_ids: targetKind === 'compare' ? compareArtifactIds : undefined,
         include_decision: effectiveMode === 'view' ? includeDecision : undefined,
         mode: effectiveMode,
+        shell: targetKind === 'artifact' ? shell : undefined,
         signoff_label: effectiveMode === 'signoff' ? signoffLabel.trim() : undefined,
         passcode: usePasscode ? passcode.trim() : undefined,
         auto_passcode: usePasscode && !passcode.trim(),
@@ -359,6 +362,40 @@ export function ShareLinkModal({
                   color: 'var(--askify-text)',
                 }}
               />
+            </div>
+          )}
+
+          {/* HTML 产物展示外壳选择（默认无壳 + 顶部居中 HUD，可选 36px 精简顶条外壳） */}
+          {targetKind === 'artifact' && (
+            <div>
+              <div className="mb-1.5 font-semibold" style={{ color: 'var(--askify-muted)' }}>
+                {t('share.shellLabel')}
+              </div>
+              <div
+                className="grid grid-cols-2 gap-1.5 rounded-lg border p-1"
+                style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
+              >
+                {(['frameless', 'slim'] as const).map((sh) => {
+                  const active = shell === sh
+                  return (
+                    <button
+                      key={sh}
+                      type="button"
+                      onClick={() => setShell(sh)}
+                      className="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+                      style={{
+                        background: active ? 'var(--askify-accent)' : 'transparent',
+                        color: active ? 'var(--askify-accent-fg)' : 'var(--askify-muted)',
+                      }}
+                    >
+                      {sh === 'frameless' ? t('share.shellFrameless') : t('share.shellSlim')}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="mt-1 text-[0.72rem]" style={{ color: 'var(--askify-muted)' }}>
+                {shell === 'frameless' ? t('share.shellFramelessHint') : t('share.shellSlimHint')}
+              </p>
             </div>
           )}
 

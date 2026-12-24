@@ -17,6 +17,7 @@ import {
   PublicArtifactView,
   PublicCompareView,
   PublicDecisionRecapCard,
+  PublicHtmlArtifactStage,
   PublicTaskView,
 } from './PublicReadonlyViews'
 
@@ -427,6 +428,30 @@ export function PublicSharePage() {
     if (share.mode === 'view') return t('share.publicReadonlyBadge')
     return t('share.publicVoteBadge')
   }, [share, signoffBadgeText, t])
+
+  // 单 HTML/URL 产物只读分享：默认无壳全幅直出 + 顶部居中 HUD（可切 36px 精简顶条外壳），不影响 Ask/对比/任务页
+  const isFullbleedHtmlArtifact = Boolean(
+    !loading &&
+      share &&
+      !item &&
+      artifact &&
+      !isHardInactive &&
+      share.unlocked &&
+      (artifact.kind.toLowerCase() === 'html' || artifact.kind.toLowerCase() === 'url') &&
+      Boolean(artifact.media.url || artifact.media.content),
+  )
+
+  if (isFullbleedHtmlArtifact && artifact && share) {
+    return (
+      <PublicHtmlArtifactStage
+        artifact={artifact}
+        initialShell={share.shell === 'slim' ? 'slim' : 'frameless'}
+        theme={theme}
+        onThemeChange={setTheme}
+        autoUnlocked={autoUnlocked}
+      />
+    )
+  }
 
   return (
     <div

@@ -105,6 +105,34 @@ func TestUniversalReadonlyArtifactCompareAndMediaIsolation(t *testing.T) {
 	if artPayload.Artifact == nil || artPayload.Artifact.Title != "Proto A" || artPayload.Artifact.Media.URL == "" {
 		t.Fatalf("unexpected artifact payload: %+v", artPayload)
 	}
+	if artPayload.Share.Shell != core.ShareShellFrameless {
+		t.Fatalf("expected default artifact share shell frameless, got %q", artPayload.Share.Shell)
+	}
+
+	// 验证显式 slim 外壳与非法 shell 拒绝
+	slimShare := mustCreateShareViaHTTP(t, srv, map[string]any{
+		"target_kind": "artifact",
+		"target_id":   artA.ID,
+		"shell":       "slim",
+	})
+	slimRec := httptest.NewRecorder()
+	srv.ServeHTTP(slimRec, httptest.NewRequest(http.MethodGet, "/api/share/"+slimShare.ShortCode, nil))
+	var slimPayload publicSharePayload
+	if err := json.Unmarshal(slimRec.Body.Bytes(), &slimPayload); err != nil {
+		t.Fatalf("decode slim payload: %v", err)
+	}
+	if slimPayload.Share.Shell != core.ShareShellSlim {
+		t.Fatalf("expected explicit slim shell, got %q", slimPayload.Share.Shell)
+	}
+
+	badShellReq := httptest.NewRequest(http.MethodPost, "/api/shares", strings.NewReader(`{"target_kind":"artifact","target_id":"`+artA.ID+`","shell":"invalid"}`))
+	badShellReq.Header.Set("Authorization", "Bearer owner-secret-token")
+	badShellReq.Header.Set("Content-Type", "application/json")
+	badShellRec := httptest.NewRecorder()
+	srv.ServeHTTP(badShellRec, badShellReq)
+	if badShellRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid shell, got %d: %s", badShellRec.Code, badShellRec.Body.String())
+	}
 
 	// 受控媒体代理允许读 Proto A，严禁越权读 secretBlob 或 Proto B
 	mediaRec := httptest.NewRecorder()
