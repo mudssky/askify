@@ -2996,6 +2996,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                 {authStatus?.auth_mode === 'multi-user' && authStatus.user ? (
                   <LazyProfilePage
                     user={authStatus.user}
+                    dingtalkEnabled={Boolean(authStatus.dingtalk_enabled)}
                     onUserUpdated={(nextUser) =>
                       setAuthStatus((prev) => (prev ? { ...prev, user: nextUser } : prev))
                     }

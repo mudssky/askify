@@ -539,6 +539,32 @@ func runAuthRepositoryContractSuite(t *testing.T, auth AuthRepository) {
 		t.Fatalf("FindOrCreateDingTalkUser existing: user=%+v created=%v err=%v", dtUser, created, err)
 	}
 
+	// BindDingTalkIdentity & UnbindDingTalkIdentity contract
+	boundAdmin, err := auth.BindDingTalkIdentity(ctx, admin.ID, DingTalkProfile{
+		UnionID: "union_admin_contract",
+		OpenID:  "open_admin_contract",
+	})
+	if err != nil || boundAdmin.DingTalkUnionID != "union_admin_contract" {
+		t.Fatalf("BindDingTalkIdentity admin: user=%+v err=%v", boundAdmin, err)
+	}
+	if _, err := auth.BindDingTalkIdentity(ctx, bob.ID, DingTalkProfile{
+		UnionID: "union_admin_contract",
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden binding disabled user, got %v", err)
+	}
+	if _, err := auth.BindDingTalkIdentity(ctx, dtUser.ID, DingTalkProfile{
+		UnionID: "union_admin_contract",
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict binding already-used unionId, got %v", err)
+	}
+	if _, err := auth.UnbindDingTalkIdentity(ctx, dtUser.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden unbinding passwordless user, got %v", err)
+	}
+	unboundAdmin, err := auth.UnbindDingTalkIdentity(ctx, admin.ID)
+	if err != nil || unboundAdmin.DingTalkUnionID != "" {
+		t.Fatalf("UnbindDingTalkIdentity admin: user=%+v err=%v", unboundAdmin, err)
+	}
+
 	// ListUsers ordering (admin first)
 	users, err := auth.ListUsers(ctx)
 	if err != nil || len(users) != 3 || users[0].Role != UserRoleAdmin {

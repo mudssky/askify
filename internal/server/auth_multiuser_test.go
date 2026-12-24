@@ -420,6 +420,177 @@ func TestDingTalkOAuthCorpIDEnforcement(t *testing.T) {
 	}
 }
 
+func TestDingTalkBindAndUnbindForExistingUser(t *testing.T) {
+	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	ctx := t.Context()
+	testLocalCred := "test-" + strings.Repeat("a", 10)
+	admin, err := store.Auth().CreateUser(ctx, core.CreateUserInput{
+		Username:    "owner",
+		DisplayName: "Owner",
+		Password:    testLocalCred,
+		Role:        core.UserRoleAdmin,
+	})
+	if err != nil {
+		t.Fatalf("CreateUser owner: %v", err)
+	}
+	member, err := store.Auth().CreateUser(ctx, core.CreateUserInput{
+		Username:    "teammate",
+		DisplayName: "Teammate",
+		Password:    testLocalCred,
+		Role:        core.UserRoleMember,
+	})
+	if err != nil {
+		t.Fatalf("CreateUser teammate: %v", err)
+	}
+	dtOnly, _, err := store.Auth().FindOrCreateDingTalkUser(ctx, core.DingTalkProfile{
+		UnionID: "union_only_dt",
+		OpenID:  "open_only_dt",
+		Nick:    "DTOnly",
+	}, core.DingTalkAuthConfig{})
+	if err != nil {
+		t.Fatalf("FindOrCreateDingTalkUser dtOnly: %v", err)
+	}
+
+	activeUnionID := "union_owner_bind"
+	fakeDT := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.0/oauth2/userAccessToken":
+			writeJSON(w, http.StatusOK, map[string]any{"accessToken": "dt_bind_tok"})
+		case "/v1.0/contact/users/me":
+			writeJSON(w, http.StatusOK, map[string]any{
+				"unionId": activeUnionID,
+				"openId":  "open_" + activeUnionID,
+				"nick":    "OwnerDT",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(fakeDT.Close)
+
+	srv := New(Options{
+		Store:   store,
+		Version: "test-dt-bind",
+		Auth: core.AuthConfig{
+			Mode: core.AuthModeMultiUser,
+			DingTalk: core.DingTalkAuthConfig{
+				ClientID:     "dt_client_bind",
+				ClientSecret: "dt_secret_bind",
+			},
+		},
+	})
+	srv.dingTalk.apiBaseURL = fakeDT.URL
+	srv.dingTalk.authBaseURL = "https://login.dingtalk.com/oauth2/auth"
+	ts := httptest.NewServer(srv.handler)
+	t.Cleanup(ts.Close)
+
+	ownerPAT, err := store.Auth().CreatePersonalToken(ctx, admin.ID, "owner-cli", nil)
+	if err != nil {
+		t.Fatalf("CreatePersonalToken owner: %v", err)
+	}
+	memberPAT, err := store.Auth().CreatePersonalToken(ctx, member.ID, "member-cli", nil)
+	if err != nil {
+		t.Fatalf("CreatePersonalToken member: %v", err)
+	}
+	dtOnlyPAT, err := store.Auth().CreatePersonalToken(ctx, dtOnly.ID, "dtonly-cli", nil)
+	if err != nil {
+		t.Fatalf("CreatePersonalToken dtOnly: %v", err)
+	}
+
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	startBind := func(pat string) string {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/me/dingtalk/bind", strings.NewReader(`{"next":"/profile"}`))
+		req.Header.Set("Authorization", "Bearer "+pat)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := noRedirect.Do(req)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("start bind failed: status=%v err=%v", res.StatusCode, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		var payload struct {
+			AuthorizeURL string `json:"authorize_url"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+			t.Fatalf("decode authorize_url: %v", err)
+		}
+		parsed, err := url.Parse(payload.AuthorizeURL)
+		if err != nil {
+			t.Fatalf("parse authorize_url: %v", err)
+		}
+		return parsed.Query().Get("state")
+	}
+
+	// 1. Existing password-only admin binds DingTalk -> redirects to /profile?dingtalk_bind=ok, no extra user created.
+	state := startBind(ownerPAT.Plaintext)
+	cbRes, err := noRedirect.Get(ts.URL + "/api/auth/dingtalk/callback?authCode=code_bind&state=" + url.QueryEscape(state))
+	if err != nil {
+		t.Fatalf("bind callback: %v", err)
+	}
+	cbLoc := cbRes.Header.Get("Location")
+	_ = cbRes.Body.Close()
+	if cbRes.StatusCode != http.StatusFound || cbLoc != "/profile?dingtalk_bind=ok" {
+		t.Fatalf("expected bind success redirect, status=%d loc=%q", cbRes.StatusCode, cbLoc)
+	}
+	users, _ := store.Auth().ListUsers(ctx)
+	if len(users) != 3 {
+		t.Fatalf("bind must not create duplicate user, got %d users", len(users))
+	}
+	refreshedOwner, _ := store.Auth().GetUserByID(ctx, admin.ID)
+	if refreshedOwner.DingTalkUnionID != "union_owner_bind" || refreshedOwner.Role != core.UserRoleAdmin {
+		t.Fatalf("owner not properly bound: %+v", refreshedOwner)
+	}
+
+	// 2. Another user trying to bind the same DingTalk unionId is rejected with dingtalk_already_bound.
+	state2 := startBind(memberPAT.Plaintext)
+	cbConflict, err := noRedirect.Get(ts.URL + "/api/auth/dingtalk/callback?authCode=code_bind2&state=" + url.QueryEscape(state2))
+	if err != nil {
+		t.Fatalf("conflict bind callback: %v", err)
+	}
+	conflictLoc := cbConflict.Header.Get("Location")
+	_ = cbConflict.Body.Close()
+	if conflictLoc != "/profile?dingtalk_bind_error=dingtalk_already_bound" {
+		t.Fatalf("expected conflict redirect, got %q", conflictLoc)
+	}
+
+	// 3. Passwordless DingTalk-only user cannot unbind (anti-lockout -> 403).
+	unbindBlockedReq, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/me/dingtalk", http.NoBody)
+	unbindBlockedReq.Header.Set("Authorization", "Bearer "+dtOnlyPAT.Plaintext)
+	unbindBlockedRes, err := noRedirect.Do(unbindBlockedReq)
+	if err != nil {
+		t.Fatalf("unbind passwordless: %v", err)
+	}
+	_ = unbindBlockedRes.Body.Close()
+	if unbindBlockedRes.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for passwordless unbind, got %d", unbindBlockedRes.StatusCode)
+	}
+
+	// 4. Owner with local password can unbind cleanly -> dingtalk_bound becomes false.
+	unbindReq, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/me/dingtalk", http.NoBody)
+	unbindReq.Header.Set("Authorization", "Bearer "+ownerPAT.Plaintext)
+	unbindRes, err := noRedirect.Do(unbindReq)
+	if err != nil || unbindRes.StatusCode != http.StatusOK {
+		t.Fatalf("owner unbind failed: status=%v err=%v", unbindRes.StatusCode, err)
+	}
+	var unbindBody struct {
+		User core.UserSummary `json:"user"`
+	}
+	if err := json.NewDecoder(unbindRes.Body).Decode(&unbindBody); err != nil {
+		t.Fatalf("decode unbind body: %v", err)
+	}
+	_ = unbindRes.Body.Close()
+	if unbindBody.User.DingTalkBound {
+		t.Fatalf("expected dingtalk_bound=false after unbind, got %+v", unbindBody.User)
+	}
+}
+
 func TestFirstRunSetupWizardAndPasswordTokenExchange(t *testing.T) {
 	t.Run("choose multi-user mode then exchange password for device PAT", func(t *testing.T) {
 		store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})

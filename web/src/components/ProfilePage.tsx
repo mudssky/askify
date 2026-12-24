@@ -4,6 +4,7 @@ import {
   Copy,
   KeyRound,
   Laptop,
+  Link2,
   LogOut,
   Monitor,
   Plus,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Shuffle,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react'
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -26,6 +28,8 @@ import {
   fetchOnlineDesktopDevices,
   revokeMySession,
   revokeMyToken,
+  startMyDingTalkBind,
+  unbindMyDingTalk,
   updateMyProfile,
   uploadMyAvatar,
 } from '../lib/api'
@@ -49,6 +53,7 @@ import { UserAvatar } from './UserAvatar'
 
 interface ProfilePageProps {
   user: UserSummary
+  dingtalkEnabled?: boolean
   onUserUpdated: (next: UserSummary) => void
   onOpenSettings: () => void
   onLogout: () => void
@@ -86,7 +91,13 @@ function summarizeUserAgent(ua?: string): string {
   return os ? `${browser} · ${os}` : browser
 }
 
-export function ProfilePage({ user, onUserUpdated, onOpenSettings, onLogout }: ProfilePageProps) {
+export function ProfilePage({
+  user,
+  dingtalkEnabled = false,
+  onUserUpdated,
+  onOpenSettings,
+  onLogout,
+}: ProfilePageProps) {
   const { t } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -109,6 +120,8 @@ export function ProfilePage({ user, onUserUpdated, onOpenSettings, onLogout }: P
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
+  const [bindingDingTalk, setBindingDingTalk] = useState(false)
+  const [unbindingDingTalk, setUnbindingDingTalk] = useState(false)
 
   // PAT state
   const [tokenName, setTokenName] = useState('')
@@ -156,6 +169,60 @@ export function ProfilePage({ user, onUserUpdated, onOpenSettings, onLogout }: P
   useEffect(() => {
     void reloadAll()
   }, [reloadAll])
+
+  // 消费钉钉绑定回调查询参数（?dingtalk_bind=ok 或 ?dingtalk_bind_error=...）
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return
+    }
+    const params = new URLSearchParams(window.location.search)
+    const bindResult = (params.get('dingtalk_bind') || '').trim()
+    const bindErr = (params.get('dingtalk_bind_error') || '').trim()
+    if (!bindResult && !bindErr) {
+      return
+    }
+    params.delete('dingtalk_bind')
+    params.delete('dingtalk_bind_error')
+    const nextSearch = params.toString()
+    const nextURL = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+    window.history.replaceState(window.history.state, '', nextURL)
+
+    if (bindResult === 'ok') {
+      emitToast(t('profilePage.dingtalkBindSuccess'), 'positive')
+      void reloadAll()
+      return
+    }
+    const errMap: Record<string, string> = {
+      dingtalk_already_bound: t('profilePage.dingtalkBindConflict'),
+      dingtalk_token_failed: t('profilePage.dingtalkBindFailed'),
+      dingtalk_profile_failed: t('profilePage.dingtalkBindFailed'),
+    }
+    emitToast(errMap[bindErr] || t('profilePage.dingtalkBindFailed'), 'negative')
+  }, [reloadAll, t])
+
+  const handleBindDingTalk = useCallback(async () => {
+    setBindingDingTalk(true)
+    try {
+      const res = await startMyDingTalkBind('/profile')
+      window.location.assign(res.authorize_url)
+    } catch (e) {
+      emitToast(e instanceof Error ? e.message : t('profilePage.dingtalkBindFailed'), 'negative')
+      setBindingDingTalk(false)
+    }
+  }, [t])
+
+  const handleUnbindDingTalk = useCallback(async () => {
+    setUnbindingDingTalk(true)
+    try {
+      const res = await unbindMyDingTalk()
+      onUserUpdated(res.user)
+      emitToast(t('profilePage.dingtalkUnbindSuccess'), 'positive')
+    } catch (e) {
+      emitToast(e instanceof Error ? e.message : t('profilePage.dingtalkUnbindFailed'), 'negative')
+    } finally {
+      setUnbindingDingTalk(false)
+    }
+  }, [onUserUpdated, t])
 
   // Draw circular avatar crop preview onto canvas
   useEffect(() => {
@@ -851,6 +918,83 @@ export function ProfilePage({ user, onUserUpdated, onOpenSettings, onLogout }: P
                 </div>
               </div>
             </section>
+
+            {/* 1.5 DingTalk account binding */}
+            {(dingtalkEnabled || user.dingtalk_bound) && (
+              <section
+                className="rounded-xl border p-5"
+                style={{
+                  borderColor: 'var(--askify-border)',
+                  background: 'var(--askify-raised)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      <Link2
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: 'var(--askify-accent)' }}
+                      />
+                      <span>{t('profilePage.dingtalkSectionTitle')}</span>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[0.7rem] font-medium"
+                        style={{
+                          background: user.dingtalk_bound
+                            ? 'var(--askify-positive-bg)'
+                            : 'var(--askify-surface)',
+                          color: user.dingtalk_bound
+                            ? 'var(--askify-positive)'
+                            : 'var(--askify-muted)',
+                          border: user.dingtalk_bound ? 'none' : '1px solid var(--askify-border)',
+                        }}
+                      >
+                        {user.dingtalk_bound
+                          ? t('profilePage.dingtalkBoundBadge')
+                          : t('profilePage.dingtalkUnboundBadge')}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs" style={{ color: 'var(--askify-muted)' }}>
+                      {user.dingtalk_bound
+                        ? user.has_password
+                          ? t('profilePage.dingtalkBoundDesc')
+                          : t('profilePage.dingtalkUnbindRequiresLocalAuth')
+                        : t('profilePage.dingtalkUnboundDesc')}
+                    </p>
+                  </div>
+
+                  {user.dingtalk_bound ? (
+                    <button
+                      type="button"
+                      disabled={unbindingDingTalk || !user.has_password}
+                      onClick={() => void handleUnbindDingTalk()}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
+                      style={{
+                        borderColor: 'var(--askify-control)',
+                        background: 'var(--askify-surface)',
+                        color: 'var(--askify-text)',
+                      }}
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      <span>{t('profilePage.dingtalkUnbindBtn')}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={bindingDingTalk}
+                      onClick={() => void handleBindDingTalk()}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                      style={{
+                        background: 'var(--askify-accent)',
+                        color: 'var(--askify-accent-fg)',
+                      }}
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      <span>{t('profilePage.dingtalkBindBtn')}</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
 
             {/* 2. Personal Access Tokens (PAT) */}
             <section

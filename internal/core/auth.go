@@ -208,6 +208,8 @@ type AuthRepository interface {
 	UpdateUser(ctx context.Context, id string, input UpdateUserInput) (*User, bool, error)
 	AuthenticatePassword(ctx context.Context, username, password string) (*User, error)
 	FindOrCreateDingTalkUser(ctx context.Context, profile DingTalkProfile, cfg DingTalkAuthConfig) (*User, bool, error)
+	BindDingTalkIdentity(ctx context.Context, userID string, profile DingTalkProfile) (*User, error)
+	UnbindDingTalkIdentity(ctx context.Context, userID string) (*User, error)
 	CreateSession(ctx context.Context, userID, userAgent string, ttl time.Duration) (string, *UserSession, error)
 	ValidateSession(ctx context.Context, rawToken string) (*User, error)
 	DeleteSession(ctx context.Context, rawToken string) error

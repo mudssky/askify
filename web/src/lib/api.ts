@@ -2054,6 +2054,19 @@ export async function updateMyProfile(payload: {
   })
 }
 
+export async function startMyDingTalkBind(next = '/profile'): Promise<{ authorize_url: string }> {
+  return requestJSON<{ authorize_url: string }>('/api/me/dingtalk/bind', {
+    method: 'POST',
+    body: JSON.stringify({ next }),
+  })
+}
+
+export async function unbindMyDingTalk(): Promise<{ user: UserSummary }> {
+  return requestJSON<{ user: UserSummary }>('/api/me/dingtalk', {
+    method: 'DELETE',
+  })
+}
+
 export async function uploadMyAvatar(
   file: Blob,
   filename = 'avatar.png',

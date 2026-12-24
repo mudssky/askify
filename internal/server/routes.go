@@ -74,6 +74,8 @@ func (s *Server) registerProtectedAuthRoutes(r chi.Router) {
 		mr.Get("/tokens", s.handleListMyTokens)
 		mr.Post("/tokens", s.handleCreateMyToken)
 		mr.Delete("/tokens/{id}", s.handleRevokeMyToken)
+		mr.Post("/dingtalk/bind", s.handleMeStartDingTalkBind)
+		mr.Delete("/dingtalk", s.handleMeUnbindDingTalk)
 	})
 	getAndHead(r, "/api/users/{id}/avatar", s.handleGetUserAvatar)
 	r.Route("/api/admin", func(ar chi.Router) {

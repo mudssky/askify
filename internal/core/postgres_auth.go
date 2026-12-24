@@ -359,6 +359,116 @@ func (a *PostgresAuthStore) FindOrCreateDingTalkUser(ctx context.Context, profil
 	return inserted, true, nil
 }
 
+// BindDingTalkIdentity 将钉钉身份绑定到指定已有账号，在事务内校验唯一性与状态。
+func (a *PostgresAuthStore) BindDingTalkIdentity(ctx context.Context, userID string, profile DingTalkProfile) (*User, error) {
+	uid := strings.TrimSpace(userID)
+	unionID := strings.TrimSpace(profile.UnionID)
+	if uid == "" || unionID == "" {
+		return nil, fmt.Errorf("%w: user id and dingtalk unionId are required", ErrInvalidInput)
+	}
+
+	tx, err := a.repo.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	qtx := a.repo.q.WithTx(tx)
+
+	row, err := qtx.GetUserByID(ctx, uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	cur := pgUserToDomain(row)
+	if cur.Disabled {
+		return nil, ErrForbidden
+	}
+	if existingRow, qErr := qtx.GetUserByDingTalkUnionID(ctx, sql.NullString{String: unionID, Valid: true}); qErr == nil {
+		if existingRow.ID != cur.ID {
+			return nil, fmt.Errorf("%w: dingtalk account is already bound to another user", ErrConflict)
+		}
+	} else if !errors.Is(qErr, sql.ErrNoRows) {
+		return nil, qErr
+	}
+	if cur.DingTalkUnionID != "" && cur.DingTalkUnionID != unionID {
+		return nil, fmt.Errorf("%w: user already bound to another dingtalk account", ErrConflict)
+	}
+
+	now := time.Now().UTC()
+	if err := qtx.BindUserDingTalk(ctx, pggen.BindUserDingTalkParams{
+		DingtalkUnionID: sql.NullString{String: unionID, Valid: true},
+		DingtalkOpenID:  strings.TrimSpace(profile.OpenID),
+		UpdatedAt:       now,
+		ID:              cur.ID,
+	}); err != nil {
+		if isPGUniqueViolation(err) {
+			return nil, fmt.Errorf("%w: dingtalk account is already bound to another user", ErrConflict)
+		}
+		return nil, err
+	}
+	updatedRow, err := qtx.GetUserByID(ctx, cur.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return pgUserToDomain(updatedRow), nil
+}
+
+// UnbindDingTalkIdentity 解绑指定账号的钉钉身份；要求账号已设置本地密码以防锁死。
+func (a *PostgresAuthStore) UnbindDingTalkIdentity(ctx context.Context, userID string) (*User, error) {
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return nil, fmt.Errorf("%w: user id is required", ErrInvalidInput)
+	}
+
+	tx, err := a.repo.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	qtx := a.repo.q.WithTx(tx)
+
+	row, err := qtx.GetUserByID(ctx, uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	cur := pgUserToDomain(row)
+	if cur.Disabled {
+		return nil, ErrForbidden
+	}
+	if strings.TrimSpace(cur.DingTalkUnionID) == "" {
+		return cur, nil
+	}
+	if strings.TrimSpace(cur.PasswordHash) == "" {
+		return nil, fmt.Errorf("%w: set a local password before unbinding dingtalk", ErrForbidden)
+	}
+
+	now := time.Now().UTC()
+	if err := qtx.BindUserDingTalk(ctx, pggen.BindUserDingTalkParams{
+		DingtalkUnionID: sql.NullString{Valid: false},
+		DingtalkOpenID:  "",
+		UpdatedAt:       now,
+		ID:              cur.ID,
+	}); err != nil {
+		return nil, err
+	}
+	updatedRow, err := qtx.GetUserByID(ctx, cur.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return pgUserToDomain(updatedRow), nil
+}
+
 func (a *PostgresAuthStore) allocateUniqueUsername(ctx context.Context, base string) string {
 	candidate := base
 	for i := range 20 {

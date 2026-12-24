@@ -26,6 +26,7 @@ const (
 type oauthPendingState struct {
 	nextPath        string
 	desktopCallback string
+	bindUserID      string
 	expiresAt       time.Time
 }
 
@@ -47,7 +48,7 @@ func newDingTalkOAuthManager() *dingTalkOAuthManager {
 	}
 }
 
-func (m *dingTalkOAuthManager) issueState(nextPath, desktopCallback string, now time.Time) (string, error) {
+func (m *dingTalkOAuthManager) issueState(nextPath, desktopCallback, bindUserID string, now time.Time) (string, error) {
 	state, err := core.GenerateOpaqueToken("dts_")
 	if err != nil {
 		return "", err
@@ -62,6 +63,7 @@ func (m *dingTalkOAuthManager) issueState(nextPath, desktopCallback string, now 
 	m.states[state] = oauthPendingState{
 		nextPath:        nextPath,
 		desktopCallback: desktopCallback,
+		bindUserID:      strings.TrimSpace(bindUserID),
 		expiresAt:       now.Add(oauthStateTTL),
 	}
 	return state, nil
@@ -123,6 +125,34 @@ func validateDesktopLoopbackCallback(raw string) (string, bool) {
 	return parsed.String(), true
 }
 
+func (m *dingTalkOAuthManager) buildAuthorizeURL(cfg core.DingTalkAuthConfig, redirectURI, state string) string {
+	q := url.Values{}
+	q.Set("redirect_uri", redirectURI)
+	q.Set("response_type", "code")
+	q.Set("client_id", strings.TrimSpace(cfg.ClientID))
+	q.Set("scope", "openid")
+	q.Set("state", state)
+	q.Set("prompt", "consent")
+	if corpID := strings.TrimSpace(cfg.CorpID); corpID != "" {
+		q.Set("scope", "openid corpid")
+		q.Set("org_type", "management")
+		q.Set("corpId", corpID)
+	}
+	return m.authBaseURL + "?" + q.Encode()
+}
+
+func appendQueryParam(rawPath, key, value string) string {
+	target := sanitizeNextPath(rawPath)
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return "/" + "?" + url.Values{key: []string{value}}.Encode()
+	}
+	q := parsed.Query()
+	q.Set(key, value)
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
+}
+
 func (s *Server) handleDingTalkStart(w http.ResponseWriter, r *http.Request) {
 	cfg := s.currentAuthConfig()
 	if !s.isMultiUser() || !cfg.DingTalk.IsConfigured() {
@@ -140,26 +170,154 @@ func (s *Server) handleDingTalkStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nextPath := sanitizeNextPath(r.URL.Query().Get("next"))
-	state, err := s.dingTalk.issueState(nextPath, desktopCB, time.Now().UTC())
+	state, err := s.dingTalk.issueState(nextPath, desktopCB, "", time.Now().UTC())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	http.Redirect(w, r, s.dingTalk.buildAuthorizeURL(cfg.DingTalk, redirectURI, state), http.StatusFound)
+}
 
-	q := url.Values{}
-	q.Set("redirect_uri", redirectURI)
-	q.Set("response_type", "code")
-	q.Set("client_id", strings.TrimSpace(cfg.DingTalk.ClientID))
-	q.Set("scope", "openid")
-	q.Set("state", state)
-	q.Set("prompt", "consent")
-	if corpID := strings.TrimSpace(cfg.DingTalk.CorpID); corpID != "" {
-		q.Set("scope", "openid corpid")
-		q.Set("org_type", "management")
-		q.Set("corpId", corpID)
+type dingTalkBindStartRequest struct {
+	Next string `json:"next,omitempty"`
+}
+
+// handleMeStartDingTalkBind 为当前已登录成员生成钉钉 OAuth 绑定跳转链接（POST 防 CSRF，同时兼容网页与桌面端）。
+func (s *Server) handleMeStartDingTalkBind(w http.ResponseWriter, r *http.Request) {
+	cfg := s.currentAuthConfig()
+	if !s.isMultiUser() || !cfg.DingTalk.IsConfigured() {
+		writeJSONError(w, http.StatusNotFound, "dingtalk oauth is not enabled")
+		return
 	}
-	target := s.dingTalk.authBaseURL + "?" + q.Encode()
-	http.Redirect(w, r, target, http.StatusFound)
+	id, ok := identityFromRequest(r)
+	if !ok || strings.TrimSpace(id.UserID) == "" {
+		writeJSONError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	u, err := s.authRepo.GetUserByID(r.Context(), id.UserID)
+	if err != nil {
+		writeAuthRepoError(w, err)
+		return
+	}
+	if u.Disabled {
+		writeJSONError(w, http.StatusForbidden, "account is disabled")
+		return
+	}
+	if strings.TrimSpace(u.DingTalkUnionID) != "" {
+		writeJSONError(w, http.StatusConflict, "dingtalk account is already bound")
+		return
+	}
+	redirectURI := s.effectiveDingTalkRedirectURL(r)
+	if redirectURI == "" {
+		writeJSONError(w, http.StatusInternalServerError, "dingtalk redirect_url could not be determined")
+		return
+	}
+
+	var req dingTalkBindStartRequest
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := decodeJSONBody(r, &req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	nextPath := sanitizeNextPath(req.Next)
+	if strings.TrimSpace(req.Next) == "" {
+		nextPath = "/profile"
+	}
+	state, err := s.dingTalk.issueState(nextPath, "", u.ID, time.Now().UTC())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authorize_url": s.dingTalk.buildAuthorizeURL(cfg.DingTalk, redirectURI, state),
+	})
+}
+
+// handleMeUnbindDingTalk 解绑当前已登录成员的钉钉账号（要求账号已设本地密码以防锁死）。
+func (s *Server) handleMeUnbindDingTalk(w http.ResponseWriter, r *http.Request) {
+	if !s.isMultiUser() {
+		writeJSONError(w, http.StatusBadRequest, "multi-user auth mode is not enabled")
+		return
+	}
+	id, ok := identityFromRequest(r)
+	if !ok || strings.TrimSpace(id.UserID) == "" {
+		writeJSONError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	updated, err := s.authRepo.UnbindDingTalkIdentity(r.Context(), id.UserID)
+	if err != nil {
+		writeAuthRepoError(w, err)
+		return
+	}
+	tokens, _ := s.authRepo.ListPersonalTokens(r.Context(), updated.ID)
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.dingtalk.unbind", "user", updated.ID, "user unbound dingtalk identity", nil)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user": updated.Summary(countActiveTokens(tokens)),
+	})
+}
+
+func (s *Server) redirectDingTalkCallbackError(w http.ResponseWriter, r *http.Request, pending oauthPendingState, errCode string) {
+	if pending.bindUserID != "" {
+		http.Redirect(w, r, appendQueryParam(pending.nextPath, "dingtalk_bind_error", errCode), http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, "/?auth_error="+url.QueryEscape(errCode), http.StatusFound)
+}
+
+func (s *Server) finishDingTalkBindCallback(w http.ResponseWriter, r *http.Request, pending oauthPendingState, profile core.DingTalkProfile) {
+	updated, err := s.authRepo.BindDingTalkIdentity(r.Context(), pending.bindUserID, profile)
+	if err != nil {
+		errCode := "dingtalk_bind_failed"
+		if errors.Is(err, core.ErrConflict) {
+			errCode = "dingtalk_already_bound"
+		} else if errors.Is(err, core.ErrForbidden) {
+			errCode = "account_disabled_or_uninvited"
+		}
+		s.redirectDingTalkCallbackError(w, r, pending, errCode)
+		return
+	}
+	s.recordAuditFromRequest(r, core.AuditCategoryAuth, "auth.dingtalk.bind", "user", updated.ID, "user bound dingtalk identity", nil)
+	http.Redirect(w, r, appendQueryParam(pending.nextPath, "dingtalk_bind", "ok"), http.StatusFound)
+}
+
+func (s *Server) finishDingTalkLoginCallback(w http.ResponseWriter, r *http.Request, cfg core.AuthConfig, pending oauthPendingState, profile core.DingTalkProfile) {
+	user, created, err := s.authRepo.FindOrCreateDingTalkUser(r.Context(), profile, cfg.DingTalk)
+	if err != nil {
+		codeKey := "dingtalk_login_failed"
+		if errors.Is(err, core.ErrForbidden) {
+			codeKey = "account_disabled_or_uninvited"
+		}
+		s.redirectDingTalkCallbackError(w, r, pending, codeKey)
+		return
+	}
+	if created && user.Role == core.UserRoleAdmin {
+		s.claimAllLegacyData(user.ID)
+	}
+
+	if pending.desktopCallback != "" {
+		pat, err := s.authRepo.CreatePersonalToken(r.Context(), user.ID, "Askify Desktop (DingTalk)", nil)
+		if err != nil {
+			s.redirectDingTalkCallbackError(w, r, pending, "desktop_token_failed")
+			return
+		}
+		cbURL, _ := url.Parse(pending.desktopCallback)
+		q := cbURL.Query()
+		q.Set("token", pat.Plaintext)
+		q.Set("username", user.Username)
+		q.Set("display_name", user.DisplayName)
+		cbURL.RawQuery = q.Encode()
+		http.Redirect(w, r, cbURL.String(), http.StatusFound)
+		return
+	}
+
+	rawSess, _, err := s.authRepo.CreateSession(r.Context(), user.ID, r.UserAgent(), cfg.EffectiveSessionTTL())
+	if err != nil {
+		s.redirectDingTalkCallbackError(w, r, pending, "session_create_failed")
+		return
+	}
+	s.setSessionCookie(w, r, rawSess)
+	http.Redirect(w, r, pending.nextPath, http.StatusFound)
 }
 
 func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) {
@@ -181,51 +339,20 @@ func (s *Server) handleDingTalkCallback(w http.ResponseWriter, r *http.Request) 
 
 	accessToken, err := s.dingTalk.exchangeAuthCode(r.Context(), cfg.DingTalk, code)
 	if err != nil {
-		http.Redirect(w, r, "/?auth_error=dingtalk_token_failed", http.StatusFound)
+		s.redirectDingTalkCallbackError(w, r, pending, "dingtalk_token_failed")
 		return
 	}
 	profile, err := s.dingTalk.fetchUserProfile(r.Context(), accessToken)
 	if err != nil {
-		http.Redirect(w, r, "/?auth_error=dingtalk_profile_failed", http.StatusFound)
+		s.redirectDingTalkCallbackError(w, r, pending, "dingtalk_profile_failed")
 		return
 	}
 
-	user, created, err := s.authRepo.FindOrCreateDingTalkUser(r.Context(), profile, cfg.DingTalk)
-	if err != nil {
-		codeKey := "dingtalk_login_failed"
-		if errors.Is(err, core.ErrForbidden) {
-			codeKey = "account_disabled_or_uninvited"
-		}
-		http.Redirect(w, r, "/?auth_error="+codeKey, http.StatusFound)
+	if pending.bindUserID != "" {
+		s.finishDingTalkBindCallback(w, r, pending, profile)
 		return
 	}
-	if created && user.Role == core.UserRoleAdmin {
-		s.claimAllLegacyData(user.ID)
-	}
-
-	if pending.desktopCallback != "" {
-		pat, err := s.authRepo.CreatePersonalToken(r.Context(), user.ID, "Askify Desktop (DingTalk)", nil)
-		if err != nil {
-			http.Redirect(w, r, "/?auth_error=desktop_token_failed", http.StatusFound)
-			return
-		}
-		cbURL, _ := url.Parse(pending.desktopCallback)
-		q := cbURL.Query()
-		q.Set("token", pat.Plaintext)
-		q.Set("username", user.Username)
-		q.Set("display_name", user.DisplayName)
-		cbURL.RawQuery = q.Encode()
-		http.Redirect(w, r, cbURL.String(), http.StatusFound)
-		return
-	}
-
-	rawSess, _, err := s.authRepo.CreateSession(r.Context(), user.ID, r.UserAgent(), cfg.EffectiveSessionTTL())
-	if err != nil {
-		http.Redirect(w, r, "/?auth_error=session_create_failed", http.StatusFound)
-		return
-	}
-	s.setSessionCookie(w, r, rawSess)
-	http.Redirect(w, r, pending.nextPath, http.StatusFound)
+	s.finishDingTalkLoginCallback(w, r, cfg, pending, profile)
 }
 
 func (m *dingTalkOAuthManager) exchangeAuthCode(ctx context.Context, cfg core.DingTalkAuthConfig, authCode string) (string, error) {

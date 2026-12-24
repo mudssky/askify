@@ -427,6 +427,82 @@ func (a *AuthStore) FindOrCreateDingTalkUser(ctx context.Context, profile DingTa
 	return inserted, true, nil
 }
 
+// BindDingTalkIdentity 将钉钉身份绑定到指定已有账号，校验未被他人占用且不静默覆盖已有不同绑定。
+func (a *AuthStore) BindDingTalkIdentity(ctx context.Context, userID string, profile DingTalkProfile) (*User, error) {
+	uid := strings.TrimSpace(userID)
+	unionID := strings.TrimSpace(profile.UnionID)
+	if uid == "" || unionID == "" {
+		return nil, fmt.Errorf("%w: user id and dingtalk unionId are required", ErrInvalidInput)
+	}
+
+	a.repo.mu.Lock()
+	defer a.repo.mu.Unlock()
+
+	cur, err := a.getUserByIDLocked(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	if cur.Disabled {
+		return nil, ErrForbidden
+	}
+	if existing, err := a.getUserByDingTalkUnionIDLocked(ctx, unionID); err == nil && existing.ID != cur.ID {
+		return nil, fmt.Errorf("%w: dingtalk account is already bound to another user", ErrConflict)
+	}
+	if cur.DingTalkUnionID != "" && cur.DingTalkUnionID != unionID {
+		return nil, fmt.Errorf("%w: user already bound to another dingtalk account", ErrConflict)
+	}
+
+	now := time.Now().UTC()
+	if err := a.repo.q.BindUserDingTalk(ctx, sqlitegen.BindUserDingTalkParams{
+		DingtalkUnionID: sql.NullString{String: unionID, Valid: true},
+		DingtalkOpenID:  strings.TrimSpace(profile.OpenID),
+		UpdatedAt:       now.Format(time.RFC3339Nano),
+		ID:              cur.ID,
+	}); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			return nil, fmt.Errorf("%w: dingtalk account is already bound to another user", ErrConflict)
+		}
+		return nil, err
+	}
+	return a.getUserByIDLocked(ctx, cur.ID)
+}
+
+// UnbindDingTalkIdentity 解绑指定账号的钉钉身份；要求账号已设置本地密码以防锁死。
+func (a *AuthStore) UnbindDingTalkIdentity(ctx context.Context, userID string) (*User, error) {
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return nil, fmt.Errorf("%w: user id is required", ErrInvalidInput)
+	}
+
+	a.repo.mu.Lock()
+	defer a.repo.mu.Unlock()
+
+	cur, err := a.getUserByIDLocked(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	if cur.Disabled {
+		return nil, ErrForbidden
+	}
+	if strings.TrimSpace(cur.DingTalkUnionID) == "" {
+		return cur, nil
+	}
+	if strings.TrimSpace(cur.PasswordHash) == "" {
+		return nil, fmt.Errorf("%w: set a local password before unbinding dingtalk", ErrForbidden)
+	}
+
+	now := time.Now().UTC()
+	if err := a.repo.q.BindUserDingTalk(ctx, sqlitegen.BindUserDingTalkParams{
+		DingtalkUnionID: sql.NullString{Valid: false},
+		DingtalkOpenID:  "",
+		UpdatedAt:       now.Format(time.RFC3339Nano),
+		ID:              cur.ID,
+	}); err != nil {
+		return nil, err
+	}
+	return a.getUserByIDLocked(ctx, cur.ID)
+}
+
 func matchesDingTalkAdmin(p DingTalkProfile, adminUnions []string) bool {
 	for _, raw := range adminUnions {
 		v := strings.TrimSpace(raw)
