@@ -981,7 +981,12 @@ export type DesktopWindowInterruptMode = 'direct' | 'toast_first' | 'urgent_only
 export type DesktopWindowMotionStyle = 'tray' | 'center' | 'none'
 
 export interface DesktopClientEvent {
-  type: 'desktop.focus_item' | 'desktop.navigate_tab' | 'desktop.window_state' | string
+  type:
+    | 'desktop.focus_item'
+    | 'desktop.navigate_tab'
+    | 'desktop.window_state'
+    | 'desktop.auth_updated'
+    | string
   item_id?: string
   tab?: string
   maximised?: boolean

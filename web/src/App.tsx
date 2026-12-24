@@ -1207,6 +1207,23 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
         }
         return
       }
+      if (ev.type === 'desktop.auth_updated') {
+        void Promise.all([fetchDesktopStatus(), fetchAuthStatus().catch(() => null)]).then(
+          ([st, nextAuth]) => {
+            if (st) {
+              setDesktopStatus(st)
+            }
+            if (nextAuth) {
+              setAuthStatus(nextAuth)
+              if (nextAuth.authenticated) {
+                void syncAll(false)
+                void refreshWorkspaces()
+              }
+            }
+          },
+        )
+        return
+      }
       if (ev.motion_style) {
         triggerWindowEntrance(ev.motion_style, ev.platform)
       }
@@ -1228,7 +1245,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       }
     })
     return unsub
-  }, [isDesktopShell, syncAll, navigateToRoute, triggerWindowEntrance])
+  }, [isDesktopShell, syncAll, refreshWorkspaces, navigateToRoute, triggerWindowEntrance])
 
   // SSE workspace.updated 350ms 防抖合并：短时间内多次推送只做一次静默刷新
   const scheduleWorkspaceRefresh = useCallback(
@@ -2471,6 +2488,10 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     return (
       <AuthGatePage
         authStatus={authStatus}
+        isDesktopShell={isDesktopShell}
+        desktopStatus={desktopStatus}
+        onDesktopStatusUpdated={setDesktopStatus}
+        onSwitchProfile={handleSwitchDesktopProfile}
         onAuthenticated={(user) => {
           setAuthStatus((prev) =>
             prev
@@ -2997,6 +3018,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
                   <LazyProfilePage
                     user={authStatus.user}
                     dingtalkEnabled={Boolean(authStatus.dingtalk_enabled)}
+                    isDesktopShell={isDesktopShell}
                     onUserUpdated={(nextUser) =>
                       setAuthStatus((prev) => (prev ? { ...prev, user: nextUser } : prev))
                     }

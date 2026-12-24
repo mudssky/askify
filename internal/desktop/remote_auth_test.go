@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mudssky/askify/internal/core"
 	"github.com/mudssky/askify/internal/server"
@@ -166,5 +168,113 @@ func TestDesktopProbeAndPasswordLoginToMultiUserServer(t *testing.T) {
 	_ = meResp.Body.Close()
 	if mePayload.AuthMode != core.AuthModeMultiUser || mePayload.AuthSource != "pat" || mePayload.User.Username != "alice" {
 		t.Fatalf("unexpected proxied /api/me payload: %+v", mePayload)
+	}
+}
+
+func TestGatewayDingTalkStartInjectsCallbackAndRedirects(t *testing.T) {
+	ctx := context.Background()
+
+	var capturedDesktopCB string
+	fakePAT := core.PersonalTokenPrefix + strings.Repeat("t", 24)
+
+	remoteSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/health":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"version":"0.7.2","auth_mode":"multi-user"}`))
+		case "/api/auth/dingtalk/start":
+			capturedDesktopCB = r.URL.Query().Get("desktop_callback")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ok"))
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	t.Cleanup(remoteSrv.Close)
+
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "config.json")
+	cfg := core.DefaultConfig()
+	cfg.Desktop.Mode = core.DesktopModeRemote
+	cfg.Server = remoteSrv.URL
+	cfg.Token = fakePAT
+	cfg.ActiveProfile = "team"
+	cfg.Profiles = map[string]core.ServerProfile{
+		"team": {
+			Label:  "Team Server",
+			Server: remoteSrv.URL,
+			Token:  fakePAT,
+		},
+	}
+	cfg.Desktop.LocalListen = "127.0.0.1:0"
+	cfg.Desktop.GatewayPort = 0
+	cfg.Desktop.CacheDir = filepath.Join(tmp, "cache")
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+
+	ctrl := NewController(Options{
+		ConfigPath: cfgPath,
+		DataDir:    filepath.Join(tmp, "data"),
+		Version:    "desktop-test",
+	})
+	if err := ctrl.Start(ctx); err != nil {
+		t.Fatalf("ctrl.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = ctrl.Shutdown(context.Background()) })
+
+	gwURL := ctrl.GatewayURL()
+
+	// 1. Proxied GET /api/auth/dingtalk/start without desktop_callback must auto-inject loopback callback + redirect=1.
+	resp, err := http.Get(gwURL + "/api/auth/dingtalk/start?next=/")
+	if err != nil {
+		t.Fatalf("GET /api/auth/dingtalk/start: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	parsedCB, err := url.Parse(capturedDesktopCB)
+	if err != nil {
+		t.Fatalf("invalid captured desktop_callback %q: %v", capturedDesktopCB, err)
+	}
+	if !strings.HasPrefix(capturedDesktopCB, gwURL+"/_desktop/auth/callback?") {
+		t.Fatalf("expected desktop_callback on gateway %s, got %q", gwURL, capturedDesktopCB)
+	}
+	if parsedCB.Query().Get("server") != remoteSrv.URL ||
+		parsedCB.Query().Get("profile") != "team" ||
+		parsedCB.Query().Get("label") != "Team Server" ||
+		parsedCB.Query().Get("redirect") != "1" {
+		t.Fatalf("unexpected injected desktop_callback query: %s", parsedCB.RawQuery)
+	}
+
+	// 2. Callback with redirect=1 must publish desktop.auth_updated event and redirect 302 to "/".
+	evCh, unsub := ctrl.SubscribeDesktopEvents()
+	defer unsub()
+
+	noRedirect := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	cbQ := parsedCB.Query()
+	cbQ.Set("token", fakePAT)
+	cbQ.Set("username", "alice")
+	cbURL := gwURL + "/_desktop/auth/callback?" + cbQ.Encode()
+
+	cbResp, err := noRedirect.Get(cbURL)
+	if err != nil {
+		t.Fatalf("GET /_desktop/auth/callback: %v", err)
+	}
+	_ = cbResp.Body.Close()
+	if cbResp.StatusCode != http.StatusFound || cbResp.Header.Get("Location") != "/" {
+		t.Fatalf("expected 302 -> /, got status=%d location=%q", cbResp.StatusCode, cbResp.Header.Get("Location"))
+	}
+
+	select {
+	case ev := <-evCh:
+		if ev.Type != "desktop.auth_updated" {
+			t.Fatalf("expected desktop.auth_updated event, got %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for desktop.auth_updated event")
 	}
 }

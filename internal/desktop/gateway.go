@@ -192,6 +192,12 @@ func (g *gatewayServer) handleAuthCallback(w http.ResponseWriter, r *http.Reques
 		_, _ = fmt.Fprintf(w, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Askify Desktop</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:24px;color:#131518"><h2>桌面端授权连接失败</h2><p>%s</p></body></html>`, html.EscapeString(connErr.Error()))
 		return
 	}
+	// 通知正在运行的桌面主窗前端自动刷新鉴权与实例状态，无需手动重载页面。
+	g.ctrl.PublishDesktopEvent(DesktopClientEvent{Type: "desktop.auth_updated"})
+	if r.URL.Query().Get("redirect") == "1" {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
 	display := strings.TrimSpace(r.URL.Query().Get("display_name"))
 	if display == "" {
 		display = strings.TrimSpace(r.URL.Query().Get("username"))
@@ -756,7 +762,37 @@ func (g *gatewayServer) handleUpstreamProxy(w http.ResponseWriter, r *http.Reque
 		writeDesktopJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "desktop gateway not connected"})
 		return
 	}
+	// 兜底保护：若桌面壳 WebView 直接导航到 /api/auth/dingtalk/start 且未携带 desktop_callback，
+	// 自动注入指向本机回环网关的 /_desktop/auth/callback?...&redirect=1，防止 OAuth 完成后 WebView 脱离桌面网关导致顶部实例切换与桌面壳能力丢失。
+	if r.Method == http.MethodGet && r.URL.Path == "/api/auth/dingtalk/start" && strings.TrimSpace(r.URL.Query().Get("desktop_callback")) == "" {
+		r = g.withDesktopDingTalkCallback(r, targetURL)
+	}
 	g.proxyTo(w, r, targetURL, token)
+}
+
+func (g *gatewayServer) withDesktopDingTalkCallback(r *http.Request, targetURL string) *http.Request {
+	snap := g.ctrl.Snapshot()
+	cbParams := url.Values{}
+	cbParams.Set("server", targetURL)
+	cbParams.Set("activate", "1")
+	cbParams.Set("redirect", "1")
+	if active := strings.TrimSpace(snap.ActiveProfile); active != "" {
+		cbParams.Set("profile", active)
+		for _, p := range snap.Profiles {
+			if p.Name == active && strings.TrimSpace(p.Label) != "" {
+				cbParams.Set("label", strings.TrimSpace(p.Label))
+				break
+			}
+		}
+	}
+	desktopCB := strings.TrimRight(g.baseURL, "/") + "/_desktop/auth/callback?" + cbParams.Encode()
+	cloned := r.Clone(r.Context())
+	u := *r.URL
+	q := u.Query()
+	q.Set("desktop_callback", desktopCB)
+	u.RawQuery = q.Encode()
+	cloned.URL = &u
+	return cloned
 }
 
 func (g *gatewayServer) proxyTo(w http.ResponseWriter, r *http.Request, targetURL, token string) {

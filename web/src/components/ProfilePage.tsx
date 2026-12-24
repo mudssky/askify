@@ -26,6 +26,7 @@ import {
   fetchMySessions,
   fetchMyTokens,
   fetchOnlineDesktopDevices,
+  openDesktopExternalURL,
   revokeMySession,
   revokeMyToken,
   startMyDingTalkBind,
@@ -54,6 +55,7 @@ import { UserAvatar } from './UserAvatar'
 interface ProfilePageProps {
   user: UserSummary
   dingtalkEnabled?: boolean
+  isDesktopShell?: boolean
   onUserUpdated: (next: UserSummary) => void
   onOpenSettings: () => void
   onLogout: () => void
@@ -94,6 +96,7 @@ function summarizeUserAgent(ua?: string): string {
 export function ProfilePage({
   user,
   dingtalkEnabled = false,
+  isDesktopShell = false,
   onUserUpdated,
   onOpenSettings,
   onLogout,
@@ -204,12 +207,25 @@ export function ProfilePage({
     setBindingDingTalk(true)
     try {
       const res = await startMyDingTalkBind('/profile')
+      if (isDesktopShell) {
+        const opened = await openDesktopExternalURL(res.authorize_url)
+        setBindingDingTalk(false)
+        if (opened) {
+          emitToast(t('profilePage.dingtalkBindOpenedExternal'), 'info')
+          const onFocus = () => {
+            window.removeEventListener('focus', onFocus)
+            void reloadAll()
+          }
+          window.addEventListener('focus', onFocus)
+          return
+        }
+      }
       window.location.assign(res.authorize_url)
     } catch (e) {
       emitToast(e instanceof Error ? e.message : t('profilePage.dingtalkBindFailed'), 'negative')
       setBindingDingTalk(false)
     }
-  }, [t])
+  }, [isDesktopShell, reloadAll, t])
 
   const handleUnbindDingTalk = useCallback(async () => {
     setUnbindingDingTalk(true)

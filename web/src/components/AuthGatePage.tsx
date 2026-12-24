@@ -16,18 +16,29 @@ import { useTranslation } from 'react-i18next'
 import {
   fetchInviteInfo,
   initInstanceMode,
+  loginDesktopRemoteWithPassword,
   loginWithPassword,
+  openDesktopExternalURL,
   registerWithInvite,
   setupInitialAdmin,
 } from '../lib/api'
 import { copyToClipboard } from '../lib/clipboard'
-import type { AuthStatusResponse, InviteValidationResponse, UserSummary } from '../lib/types'
+import type {
+  AuthStatusResponse,
+  DesktopStatus,
+  InviteValidationResponse,
+  UserSummary,
+} from '../lib/types'
 import { AskifyMark } from './AskifyMark'
 
 interface AuthGatePageProps {
   authStatus: AuthStatusResponse
   onAuthenticated: (user: UserSummary) => void
   onSingleModeInitialized?: () => void
+  isDesktopShell?: boolean
+  desktopStatus?: DesktopStatus | null
+  onDesktopStatusUpdated?: (status: DesktopStatus) => void
+  onSwitchProfile?: (name: string) => void
 }
 
 function readInviteCodeFromURL(): string {
@@ -49,6 +60,10 @@ export function AuthGatePage({
   authStatus,
   onAuthenticated,
   onSingleModeInitialized,
+  isDesktopShell = false,
+  desktopStatus = null,
+  onDesktopStatusUpdated,
+  onSwitchProfile,
 }: AuthGatePageProps) {
   const { t } = useTranslation()
   const inviteCodeFromURL = readInviteCodeFromURL()
@@ -67,6 +82,44 @@ export function AuthGatePage({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState(authErrorFromURL ? t('auth.oauthErrorBanner') : '')
+  const [infoMsg, setInfoMsg] = useState('')
+
+  const desktopTargetServer = (desktopStatus?.remote_url || desktopStatus?.target_url || '')
+    .trim()
+    .replace(/\/+$/, '')
+  const activeDesktopProfile = (desktopStatus?.active_profile || '').trim()
+  const activeDesktopLabel =
+    desktopStatus?.profiles?.find((p) => p.name === activeDesktopProfile || p.active)?.label || ''
+  const desktopProfiles = desktopStatus?.profiles ?? []
+
+  const handleDesktopDingTalkLogin = async () => {
+    setErrorMsg('')
+    const gwOrigin = (desktopStatus?.gateway_url || window.location.origin).replace(/\/+$/, '')
+    const cbParams = new URLSearchParams({ activate: '1' })
+    if (desktopTargetServer) {
+      cbParams.set('server', desktopTargetServer)
+    }
+    if (activeDesktopProfile) {
+      cbParams.set('profile', activeDesktopProfile)
+    }
+    if (activeDesktopLabel.trim()) {
+      cbParams.set('label', activeDesktopLabel.trim())
+    }
+    const desktopCB = `${gwOrigin}/_desktop/auth/callback?${cbParams.toString()}`
+    const startOrigin = desktopTargetServer || window.location.origin
+    const startURL = `${startOrigin}/api/auth/dingtalk/start?desktop_callback=${encodeURIComponent(desktopCB)}`
+    const opened = await openDesktopExternalURL(startURL)
+    if (opened) {
+      setInfoMsg(t('auth.dingtalkDesktopOpenedHint'))
+      return
+    }
+    // 外部浏览器唤起失败时回退为窗内授权，并附加 redirect=1 让回环网关完成后自动跳回根路径。
+    cbParams.set('redirect', '1')
+    const inWindowCB = `${gwOrigin}/_desktop/auth/callback?${cbParams.toString()}`
+    window.location.assign(
+      `/api/auth/dingtalk/start?desktop_callback=${encodeURIComponent(inWindowCB)}`,
+    )
+  }
 
   const isModeChoice = Boolean(authStatus.needs_mode_choice)
 
@@ -455,6 +508,21 @@ export function AuthGatePage({
         onAuthenticated(res.user)
         return
       }
+      if (isDesktopShell && desktopStatus && desktopTargetServer) {
+        const res = await loginDesktopRemoteWithPassword({
+          server: desktopTargetServer,
+          username: username.trim(),
+          password,
+          profile_name: activeDesktopProfile || undefined,
+          label: activeDesktopLabel.trim() || undefined,
+          activate: true,
+        })
+        onDesktopStatusUpdated?.(res.status)
+        if (res.user) {
+          onAuthenticated(res.user)
+        }
+        return
+      }
       const res = await loginWithPassword({ username: username.trim(), password })
       onAuthenticated(res.user)
     } catch (err: unknown) {
@@ -545,6 +613,56 @@ export function AuthGatePage({
           </div>
         )}
 
+        {isDesktopShell && desktopProfiles.length >= 2 && onSwitchProfile && (
+          <div
+            className="mb-4 flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-2"
+            style={{
+              borderColor: 'var(--askify-border)',
+              background: 'var(--askify-raised)',
+            }}
+          >
+            <span
+              className="mr-1 text-[0.7rem] font-medium"
+              style={{ color: 'var(--askify-muted)' }}
+            >
+              {t('auth.switchInstanceLabel')}
+            </span>
+            {desktopProfiles.map((prof) => {
+              const isActive = prof.active || prof.name === activeDesktopProfile
+              return (
+                <button
+                  key={prof.name}
+                  type="button"
+                  disabled={isActive}
+                  onClick={() => onSwitchProfile(prof.name)}
+                  className="rounded-md border px-2 py-0.5 text-[0.7rem] font-medium transition-opacity hover:opacity-90 disabled:cursor-default"
+                  style={{
+                    borderColor: isActive ? 'var(--askify-accent)' : 'var(--askify-control)',
+                    background: isActive ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                    color: isActive ? 'var(--askify-accent)' : 'var(--askify-text)',
+                  }}
+                >
+                  {prof.label || prof.name}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {infoMsg && (
+          <div
+            className="mb-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
+            style={{
+              background: 'var(--askify-accent-soft)',
+              borderColor: 'var(--askify-accent)',
+              color: 'var(--askify-accent)',
+            }}
+          >
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{infoMsg}</span>
+          </div>
+        )}
+
         {errorMsg && (
           <div
             className="mb-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
@@ -561,17 +679,32 @@ export function AuthGatePage({
 
         {mode === 'login' && authStatus.dingtalk_enabled && (
           <div className="mb-4 space-y-3">
-            <a
-              href="/api/auth/dingtalk/start?next=/"
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90"
-              style={{
-                background: 'var(--askify-accent)',
-                color: 'var(--askify-accent-fg)',
-              }}
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>{t('auth.dingtalkLoginBtn')}</span>
-            </a>
+            {isDesktopShell ? (
+              <button
+                type="button"
+                onClick={() => void handleDesktopDingTalkLogin()}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span>{t('auth.dingtalkLoginBtn')}</span>
+              </button>
+            ) : (
+              <a
+                href="/api/auth/dingtalk/start?next=/"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  background: 'var(--askify-accent)',
+                  color: 'var(--askify-accent-fg)',
+                }}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span>{t('auth.dingtalkLoginBtn')}</span>
+              </a>
+            )}
             <div
               className="flex items-center gap-2 text-[0.72rem]"
               style={{ color: 'var(--askify-muted)' }}
