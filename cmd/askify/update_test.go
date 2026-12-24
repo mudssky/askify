@@ -84,6 +84,10 @@ func TestUpdateSemverAndInstallDetection(t *testing.T) {
 	if m2 != updateInstallHomebrew || !strings.Contains(hint2, "brew upgrade") {
 		t.Fatalf("expected homebrew detection, got method=%q hint=%q", m2, hint2)
 	}
+	mScoop, hintScoop := detectInstallMethod("C:/Users/dev/scoop/apps/askify/current/askify.exe")
+	if mScoop != updateInstallScoop || !strings.Contains(hintScoop, "scoop update") {
+		t.Fatalf("expected scoop detection, got method=%q hint=%q", mScoop, hintScoop)
+	}
 	m3, _ := detectInstallMethod("/home/user/.local/bin/askify")
 	if m3 != updateInstallBinary {
 		t.Fatalf("expected binary detection, got %q", m3)

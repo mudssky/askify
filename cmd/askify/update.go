@@ -32,6 +32,7 @@ const (
 	updateInstallBinary      = "binary"
 	updateInstallNPM         = "npm"
 	updateInstallHomebrew    = "homebrew"
+	updateInstallScoop       = "scoop"
 	updateSourceGitHub       = "github"
 	updateSourceMirror       = "mirror"
 )
@@ -274,6 +275,9 @@ func detectInstallMethod(exePath string) (string, string) {
 	}
 	if strings.Contains(norm, "/cellar/askify/") {
 		return updateInstallHomebrew, "brew upgrade askify"
+	}
+	if strings.Contains(norm, "/scoop/apps/askify/") || strings.Contains(norm, "/scoop/shims/") {
+		return updateInstallScoop, "scoop update askify"
 	}
 	return updateInstallBinary, ""
 }

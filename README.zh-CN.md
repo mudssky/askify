@@ -79,9 +79,16 @@
 
 ## 5 分钟快速开始
 
-### 方式一：通过 npm 一行安装 CLI（推荐）、Releases 单文件或源码构建
+### 方式一：通过 Homebrew、Scoop、npm、Releases 单文件或源码安装 CLI
 
 ```bash
+# Homebrew（macOS / Linux）
+brew install mudssky/tap/askify
+
+# Scoop（Windows PowerShell）
+scoop bucket add mudssky https://github.com/mudssky/scoop-bucket
+scoop install mudssky/askify
+
 # 通过 npm 安装（按系统/架构自动匹配预编译纯 Go 二进制，零 postinstall 脚本）
 npm i -g @mudssky/askify
 # 国内网络可直接使用 npmmirror 镜像加速：

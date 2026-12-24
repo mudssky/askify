@@ -82,10 +82,17 @@ When you run multiple AI agents in parallel across windows or machines, the real
 
 ## 5-Minute Quick Start
 
-### Option A: Install CLI via npm (Recommended), Prebuilt Binary, or Source
+### Option A: Install CLI via Homebrew, Scoop, npm, Prebuilt Binary, or Source
 
 ```bash
-# Install via npm (downloads only the prebuilt Go binary for your OS/arch; zero postinstall scripts)
+# Homebrew (macOS / Linux)
+brew install mudssky/tap/askify
+
+# Scoop (Windows PowerShell)
+scoop bucket add mudssky https://github.com/mudssky/scoop-bucket
+scoop install mudssky/askify
+
+# npm (downloads only the prebuilt Go binary for your OS/arch; zero postinstall scripts)
 npm i -g @mudssky/askify
 
 # Or download the prebuilt single binary directly from GitHub Releases
