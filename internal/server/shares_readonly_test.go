@@ -141,6 +141,49 @@ func TestUniversalReadonlyArtifactCompareAndMediaIsolation(t *testing.T) {
 		t.Fatalf("expected shared artifact media 200, got %d %s", mediaRec.Code, mediaRec.Body.String())
 	}
 
+	// 原地重推更新 Proto A 的内容后，同一个 /s/{code} 短链必须自动返回新内容并保留累计访问计数
+	b1v2, err := blobs.PutFile(context.Background(), "a-v2.html", "text/html", strings.NewReader("<h1>Proto A v2</h1>"), 1024)
+	if err != nil {
+		t.Fatalf("PutFile b1v2: %v", err)
+	}
+	replaceBody, _ := json.Marshal(map[string]any{
+		"ref_type": "blob",
+		"ref":      b1v2.ID,
+		"filename": "a-v2.html",
+	})
+	replaceReq := httptest.NewRequest(http.MethodPut, "/api/artifacts/"+artA.ID+"/content", bytes.NewReader(replaceBody))
+	replaceReq.Header.Set("Authorization", "Bearer owner-secret-token")
+	replaceReq.Header.Set("Content-Type", "application/json")
+	replaceRec := httptest.NewRecorder()
+	srv.ServeHTTP(replaceRec, replaceReq)
+	if replaceRec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/artifacts/{id}/content status=%d body=%s", replaceRec.Code, replaceRec.Body.String())
+	}
+	var replacedResp createArtifactResponse
+	if err := json.Unmarshal(replaceRec.Body.Bytes(), &replacedResp); err != nil {
+		t.Fatalf("decode replace resp: %v", err)
+	}
+	if replacedResp.ID != artA.ID || replacedResp.Revision != 2 || replacedResp.Ref != b1v2.ID {
+		t.Fatalf("unexpected replaced artifact: %+v", replacedResp)
+	}
+	// 再次访问同一个 /s/{code}，确认无需重新生成分享链接即可拿到新内容且 PV 累计递增
+	recAfter := httptest.NewRecorder()
+	reqAfter := httptest.NewRequest(http.MethodGet, "/api/share/"+artShare.ShortCode, nil)
+	reqAfter.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/131.0.0.0")
+	srv.ServeHTTP(recAfter, reqAfter)
+	var payloadAfter publicSharePayload
+	if err := json.Unmarshal(recAfter.Body.Bytes(), &payloadAfter); err != nil {
+		t.Fatalf("decode payloadAfter: %v", err)
+	}
+	if payloadAfter.Share.VisitCount < 2 {
+		t.Fatalf("expected share visit_count preserved & incremented (>=2), got %d", payloadAfter.Share.VisitCount)
+	}
+	mediaAfter := httptest.NewRecorder()
+	srv.ServeHTTP(mediaAfter, httptest.NewRequest(http.MethodGet, payloadAfter.Artifact.Media.URL, nil))
+	if mediaAfter.Code != http.StatusOK || !strings.Contains(mediaAfter.Body.String(), "Proto A v2") {
+		t.Fatalf("expected updated shared artifact media v2, got %d %s", mediaAfter.Code, mediaAfter.Body.String())
+	}
+
 	leakRec := httptest.NewRecorder()
 	srv.ServeHTTP(leakRec, httptest.NewRequest(http.MethodGet, "/api/share/"+artShare.ShortCode+"/media/"+secretBlob.ID, nil))
 	if leakRec.Code != http.StatusNotFound {

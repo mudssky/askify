@@ -56,6 +56,14 @@ func (c *apiClient) createArtifact(ctx context.Context, req core.CreateArtifactR
 	return &out, nil
 }
 
+func (c *apiClient) replaceArtifactContent(ctx context.Context, id string, req core.ReplaceArtifactContentRequest) (*artifactCreateResult, error) {
+	var out artifactCreateResult
+	if err := c.doJSON(ctx, http.MethodPut, "/api/artifacts/"+url.PathEscape(strings.TrimSpace(id))+"/content", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *apiClient) listArtifacts(ctx context.Context, q url.Values) (*core.ArtifactListResult, error) {
 	endpoint := "/api/artifacts"
 	if encoded := q.Encode(); encoded != "" {
@@ -82,6 +90,8 @@ func runArtifact(args []string, ioSet cliIO) error {
 	switch sub {
 	case "push", "upload", "share", "add":
 		return runArtifactPush(rest, ioSet)
+	case "update", "replace", "repush":
+		return runArtifactUpdate(rest, ioSet)
 	case "list", "ls":
 		return runArtifactList(rest, ioSet)
 	case "download", "pull":
@@ -99,17 +109,19 @@ func runArtifact(args []string, ioSet cliIO) error {
 			return runArtifactPush(args, ioSet)
 		}
 		printArtifactUsage(ioSet.err)
-		return fmt.Errorf("unknown artifact subcommand %q (expected push|list|delete)", sub)
+		return fmt.Errorf("unknown artifact subcommand %q (expected push|update|list|download|copy|delete)", sub)
 	}
 }
 
 func printArtifactUsage(w io.Writer) {
-	fmt.Fprintln(w, `askify artifact — 统一产物管理中心 CLI（非阻塞直推、检索与管理，不占待审红点）
+	fmt.Fprintln(w, `askify artifact — 统一产物管理中心 CLI（非阻塞直推、原地重推、检索与管理，不占待审红点）
 
 用法:
   askify artifact push [PATH|URL] [--file PATH | --url URL | --inline TEXT | --stdin]
-                       [--title TITLE] [--desc DESC] [--project NAME] [--tags a,b]
-                       [--kind KIND] [--pinned] [--force-upload] [--json]
+                       [--replace <artifact-id>] [--title TITLE] [--desc DESC] [--project NAME]
+                       [--tags a,b] [--kind KIND] [--pinned] [--force-upload] [--json]
+  askify artifact update <artifact-id> [PATH|URL] [--file PATH | --url URL | --inline TEXT | --stdin]
+                         [--title TITLE] [--desc DESC] [--kind KIND] [--force-upload] [--json]
   askify share         <PATH|URL> [同 artifact push 参数]
   askify artifact list [--kind KIND] [--source-group standalone|review|note]
                        [--project NAME] [--tag TAG] [--adopted adopted|rejected|pending|standalone]
@@ -117,6 +129,45 @@ func printArtifactUsage(w io.Writer) {
   askify artifact download <artifact-id> [-o PATH] [--archive] [--format zip|tar.gz] [--json]
   askify artifact copy <artifact-id...> --to <profile|url> [--from PROFILE] [--folder PATH] [--share readonly] [--json]
   askify artifact delete <artifact-id>`)
+}
+
+// runArtifactUpdate 作为 `askify artifact push --replace <artifact-id>` 的直观入口：
+// 提取首个位置参数作为目标产物 ID，复用同一套上传与原地替换逻辑，保留原 ID 与全部已有分享链接。
+func runArtifactUpdate(args []string, ioSet cliIO) error {
+	for _, a := range args {
+		if a == "-h" || a == "--help" {
+			printArtifactUsage(ioSet.out)
+			return nil
+		}
+	}
+	normalized := reorderFlagArgs(args, map[string]bool{
+		"server": true, "token": true, "config": true, "file": true,
+		"url": true, "inline": true, "title": true, "desc": true,
+		"description": true, flagNameProject: true, "folder": true, "entry": true, flagNameTask: true, "issue": true,
+		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
+		"replace": true, "update": true,
+	})
+	idIdx := -1
+	for i := 0; i < len(normalized); i++ {
+		arg := normalized[i]
+		if !strings.HasPrefix(arg, "-") {
+			idIdx = i
+			break
+		}
+		// 跳过带值 flag
+		if !strings.Contains(arg, "=") && arg != "--stdin" && arg != "--bundle-single" && arg != "--pinned" && arg != "--final" && arg != "--force-upload" && arg != "--json" {
+			i++
+		}
+	}
+	if idIdx < 0 {
+		return errors.New("artifact update requires <artifact-id> and a file/dir path, --url, --inline, or --stdin")
+	}
+	targetID := strings.TrimSpace(normalized[idIdx])
+	forwarded := make([]string, 0, len(normalized)+1)
+	forwarded = append(forwarded, "--replace", targetID)
+	forwarded = append(forwarded, normalized[:idIdx]...)
+	forwarded = append(forwarded, normalized[idIdx+1:]...)
+	return runArtifactPush(forwarded, ioSet)
 }
 
 func runArtifactPush(args []string, ioSet cliIO) error {
@@ -157,9 +208,12 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 		issueFlag        string
 		folderFlag       string
 		entryFlag        string
+		replaceFlag      string
 		bundleSingleFlag bool
 		finalFlag        bool
 	)
+	fs.StringVar(&replaceFlag, "replace", "", "原地重推覆盖指定产物 ID 的内容（保留 ID、归类与已有分享链接）")
+	fs.StringVar(&replaceFlag, "update", "", "同 --replace")
 	fs.StringVar(&projectFlag, "project", "", "所属项目名")
 	fs.StringVar(&folderFlag, "folder", "", "虚拟目录路径（如 prototypes/homepage）")
 	fs.StringVar(&entryFlag, "entry", "", "目录归档的非根入口页相对路径（如 lessons/0001-raft.html）")
@@ -181,6 +235,7 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 		"url": true, "inline": true, "title": true, "desc": true,
 		"description": true, flagNameProject: true, "folder": true, "entry": true, flagNameTask: true, "issue": true,
 		"host": true, "source": true, flagNameKind: true, "tag": true, "tags": true,
+		"replace": true, "update": true,
 	})
 	if err := fs.Parse(normalized); err != nil {
 		return err
@@ -288,7 +343,26 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 		}
 	}
 
-	created, err := client.createArtifact(ctx, req)
+	replaceID := strings.TrimSpace(replaceFlag)
+	var (
+		created *artifactCreateResult
+		err     error
+	)
+	if replaceID != "" {
+		created, err = client.replaceArtifactContent(ctx, replaceID, core.ReplaceArtifactContentRequest{
+			RefType:     req.RefType,
+			Ref:         req.Ref,
+			Content:     req.Content,
+			Filename:    req.Filename,
+			Mime:        req.Mime,
+			Size:        req.Size,
+			Kind:        req.Kind,
+			Title:       strings.TrimSpace(titleFlag),
+			Description: strings.TrimSpace(descFlag),
+		})
+	} else {
+		created, err = client.createArtifact(ctx, req)
+	}
 	if err != nil {
 		return err
 	}
@@ -312,14 +386,21 @@ func runArtifactPush(args []string, ioSet cliIO) error {
 			"project":       created.Project,
 			"tags":          created.Tags,
 			"pinned":        created.Pinned,
+			"revision":      max(1, created.Revision),
+			"replaced":      replaceID != "",
 			"preview_url":   fullPreview,
 			"workbench_url": fullWorkbench,
 			"created_at":    created.CreatedAt,
+			"updated_at":    created.UpdatedAt,
 		}
 		return writePrettyJSON(ioSet.out, out)
 	}
 
-	fmt.Fprintf(ioSet.out, "已推送产物 %s (%s)\n", created.ID, created.Kind)
+	if replaceID != "" {
+		fmt.Fprintf(ioSet.out, "已原地更新产物 %s (%s · v%d)\n", created.ID, created.Kind, max(1, created.Revision))
+	} else {
+		fmt.Fprintf(ioSet.out, "已推送产物 %s (%s)\n", created.ID, created.Kind)
+	}
 	fmt.Fprintf(ioSet.out, "标题: %s\n", created.Title)
 	if fullPreview != "" {
 		fmt.Fprintf(ioSet.out, "直链: %s\n", fullPreview)

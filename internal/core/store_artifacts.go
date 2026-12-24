@@ -143,6 +143,7 @@ func (s *Store) CreateArtifact(req CreateArtifactRequest) (*StandaloneArtifact, 
 		Tags:        NormalizeArtifactTags(req.Tags),
 		Pinned:      req.Pinned,
 		Final:       req.Final,
+		Revision:    1,
 		TaskRef:     NormalizeTaskRef(req.TaskRef),
 		CreatedAt:   now,
 		UpdatedAt:   now,
@@ -225,6 +226,110 @@ func (s *Store) ConvertArtifactToBlob(id, blobID, filename, mime string, size in
 		Artifact:   cloned.Clone(),
 		ArtifactID: cloned.ID,
 		Timestamp:  now,
+	})
+	return cloned, nil
+}
+
+// ReplaceArtifactContent 原地替换独立产物的内容载体与文件元信息，保留 ID、目录、置顶、定稿、任务关联与既有分享链接状态。
+func (s *Store) ReplaceArtifactContent(id string, req ReplaceArtifactContentRequest) (*StandaloneArtifact, error) {
+	target := strings.TrimSpace(id)
+	if target == "" {
+		return nil, fmt.Errorf("%w: artifact id is empty", ErrInvalidInput)
+	}
+	refType := req.RefType
+	ref := strings.TrimSpace(req.Ref)
+	content := req.Content
+	if refType == "" {
+		switch {
+		case strings.TrimSpace(content) != "":
+			refType = RefInline
+		case strings.HasPrefix(strings.ToLower(ref), "http://") || strings.HasPrefix(strings.ToLower(ref), "https://"):
+			refType = RefURL
+		default:
+			refType = RefBlob
+		}
+	}
+	switch refType {
+	case RefBlob, RefURL, RefPath:
+		if ref == "" {
+			return nil, fmt.Errorf("%w: ref is required for ref_type %q", ErrInvalidInput, refType)
+		}
+		content = ""
+	case RefInline:
+		if strings.TrimSpace(content) == "" {
+			return nil, fmt.Errorf("%w: content is required for inline artifact", ErrInvalidInput)
+		}
+		ref = ""
+	default:
+		return nil, fmt.Errorf("%w: invalid ref_type %q", ErrInvalidInput, refType)
+	}
+
+	now := s.now().UTC()
+	s.mu.Lock()
+	existing, ok := s.artifacts[target]
+	if !ok || existing == nil {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: artifact %s", ErrNotFound, target)
+	}
+	next := existing.Clone()
+	next.RefType = refType
+	next.Ref = ref
+	next.Content = content
+
+	filename := strings.TrimSpace(req.Filename)
+	mime := strings.TrimSpace(req.Mime)
+	switch refType {
+	case RefInline:
+		if filename != "" {
+			next.Filename = filename
+		}
+		if mime != "" {
+			next.Mime = mime
+		} else {
+			next.Mime = "text/plain; charset=utf-8"
+		}
+		next.Size = int64(len(content))
+	case RefURL:
+		next.Filename = filename
+		next.Mime = mime
+		next.Size = max(0, req.Size)
+	default:
+		if filename != "" {
+			next.Filename = filename
+		}
+		if mime != "" {
+			next.Mime = mime
+		}
+		if req.Size > 0 {
+			next.Size = req.Size
+		}
+	}
+
+	isArchive := refType == RefBlob && strings.HasPrefix(ref, "d-")
+	next.Kind = NormalizeArtifactKind(req.Kind, next.Filename, next.Mime, refType, isArchive)
+	if title := strings.TrimSpace(req.Title); title != "" {
+		next.Title = title
+	}
+	if desc := strings.TrimSpace(req.Description); desc != "" {
+		next.Description = desc
+	}
+	next.Revision = max(1, existing.Revision) + 1
+	next.UpdatedAt = now
+
+	if err := s.repo.UpsertArtifact(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.artifacts[target] = next
+	cloned := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:        EventArtifactUpdated,
+		OwnerUserID: cloned.OwnerUserID,
+		Artifact:    cloned.Clone(),
+		ArtifactID:  cloned.ID,
+		Timestamp:   now,
 	})
 	return cloned, nil
 }

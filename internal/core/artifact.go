@@ -120,6 +120,7 @@ type StandaloneArtifact struct {
 	Tags        []string          `json:"tags,omitempty"`
 	Pinned      bool              `json:"pinned,omitempty"`
 	Final       bool              `json:"final,omitempty"`
+	Revision    int               `json:"revision,omitempty"`
 	TaskRef     *TaskRef          `json:"task_ref,omitempty"`
 	Meta        map[string]string `json:"meta,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
@@ -184,6 +185,20 @@ type UpdateArtifactRequest struct {
 	ClearTaskRef bool      `json:"clear_task_ref,omitempty"`
 }
 
+// ReplaceArtifactContentRequest 定义原地重推替换独立产物内容的请求参数（保留 ID、目录、任务关联与所有既有分享链接）。
+type ReplaceArtifactContentRequest struct {
+	RefType     RefType `json:"ref_type,omitempty"`
+	Ref         string  `json:"ref,omitempty"`
+	Content     string  `json:"content,omitempty"`
+	Filename    string  `json:"filename,omitempty"`
+	Mime        string  `json:"mime,omitempty"`
+	Size        int64   `json:"size,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
+	Title       string  `json:"title,omitempty"`
+	Description string  `json:"description,omitempty"`
+	Snapshot    bool    `json:"snapshot,omitempty"`
+}
+
 // ArtifactReference 描述一条产物被某次独立直推或审阅/提问条目引用的溯源记录。
 type ArtifactReference struct {
 	OccurrenceID string     `json:"occurrence_id"`
@@ -231,6 +246,7 @@ type ArtifactEntry struct {
 	Tags           []string            `json:"tags,omitempty"`
 	Pinned         bool                `json:"pinned,omitempty"`
 	Final          bool                `json:"final,omitempty"`
+	Revision       int                 `json:"revision,omitempty"`
 	TaskRef        *TaskRef            `json:"task_ref,omitempty"`
 	Roadmap        string              `json:"roadmap,omitempty"`
 	Milestone      string              `json:"milestone,omitempty"`
@@ -344,6 +360,7 @@ type artifactOccurrence struct {
 	Tags         []string
 	Pinned       bool
 	Final        bool
+	Revision     int
 	TaskRef      *TaskRef
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
@@ -894,6 +911,7 @@ func buildAllArtifactEntries(
 			Tags:         append([]string(nil), sa.Tags...),
 			Pinned:       sa.Pinned,
 			Final:        sa.Final,
+			Revision:     max(1, sa.Revision),
 			TaskRef:      sa.TaskRef.Clone(),
 			CreatedAt:    sa.CreatedAt,
 			UpdatedAt:    updated,
@@ -978,6 +996,7 @@ func buildAllArtifactEntries(
 				Tags:           NormalizeArtifactTags(o.Tags),
 				Pinned:         o.Pinned,
 				Final:          o.Final,
+				Revision:       o.Revision,
 				TaskRef:        o.TaskRef.Clone(),
 				PrimaryItemID:  o.ItemID,
 				PrimaryItem:    o.ItemTitle,
@@ -1036,6 +1055,7 @@ func buildAllArtifactEntries(
 				Tags:           NormalizeArtifactTags(o.Tags),
 				Pinned:         o.Pinned,
 				Final:          o.Final,
+				Revision:       o.Revision,
 				TaskRef:        o.TaskRef.Clone(),
 				PrimaryItemID:  o.ItemID,
 				PrimaryItem:    o.ItemTitle,

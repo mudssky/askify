@@ -168,12 +168,15 @@ func newArtifactCmd(globals *cliGlobalFlags, ioSet cliIO) *cobra.Command {
 			return c.Help()
 		},
 	}
+	updateCmd := newPassthroughCmd("update", "原地重推更新已有产物的内容（保留 ID、归类与已有 /s/{code} 分享链接）", "", globals, ioSet, runArtifactUpdate)
+	updateCmd.Aliases = []string{"replace", "repush"}
 	downloadCmd := newPassthroughCmd("download", "导出下载产物到本地（目录原型默认安全解压，可加 --archive 保留压缩包）", "", globals, ioSet, runArtifactDownload)
 	downloadCmd.Aliases = []string{"pull"}
 	copyCmd := newPassthroughCmd("copy", "将指定产物跨实例定向复制到目标档案（支持 --to <profile|url> 与 --share readonly）", "", globals, ioSet, runArtifactCopy)
 	copyCmd.Aliases = []string{"cp"}
 	cmd.AddCommand(
 		newPassthroughCmd("push", "直推独立产物（文件/目录/URL/Markdown）至产物库", "", globals, ioSet, runArtifactPush),
+		updateCmd,
 		newPassthroughCmd("list", "按类型/项目/标签/关键词检索产物库", "", globals, ioSet, runArtifactList),
 		downloadCmd,
 		copyCmd,

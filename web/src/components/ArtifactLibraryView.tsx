@@ -34,9 +34,11 @@ import {
   deleteArtifact,
   fetchArtifacts,
   openDesktopExternalURL,
+  replaceArtifactContent,
   snapshotArtifact,
   updateArtifact,
   updateItemTaskRef,
+  uploadBlobFile,
 } from '../lib/api'
 import { ARTIFACT_FOLDER_UNFILED } from '../lib/artifactFolders'
 import {
@@ -777,6 +779,41 @@ export function ArtifactLibraryView({
       )
     } finally {
       setMutatingId(null)
+    }
+  }
+
+  const replaceFileInputRef = useRef<HTMLInputElement | null>(null)
+  const [replacingId, setReplacingId] = useState<string | null>(null)
+
+  const handleReplaceFileSelected = async (entry: ArtifactEntry, file: File | null | undefined) => {
+    if (!entry.standalone_id || !file) {
+      return
+    }
+    setReplacingId(entry.id)
+    try {
+      const meta = await uploadBlobFile(file)
+      const updated = await replaceArtifactContent(entry.standalone_id, {
+        ref_type: 'blob',
+        ref: meta.id,
+        filename: meta.filename || file.name,
+        mime: meta.content_type || file.type || undefined,
+        size: meta.size || file.size,
+      })
+      emitToast(
+        t('artifactLibrary.toastContentReplaced', { revision: updated.revision ?? 2 }),
+        'positive',
+      )
+      await loadArtifacts(true)
+    } catch (err: unknown) {
+      emitToast(
+        err instanceof Error ? err.message : t('artifactLibrary.errReplaceFailed'),
+        'negative',
+      )
+    } finally {
+      setReplacingId(null)
+      if (replaceFileInputRef.current) {
+        replaceFileInputRef.current.value = ''
+      }
     }
   }
 
@@ -2214,6 +2251,39 @@ export function ArtifactLibraryView({
                           <ExternalLink className="h-3 w-3" />
                           <span>{t('artifactLibrary.newTab')}</span>
                         </button>
+                      )}
+
+                      {selectedEntry.standalone_id && (
+                        <>
+                          <input
+                            ref={replaceFileInputRef}
+                            type="file"
+                            className="hidden"
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0]
+                              void handleReplaceFileSelected(selectedEntry, picked)
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={replacingId === selectedEntry.id}
+                            onClick={() => replaceFileInputRef.current?.click()}
+                            title={t('artifactLibrary.replaceContentTitle')}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border px-2 transition-opacity hover:opacity-85 disabled:opacity-50"
+                            style={{
+                              borderColor: 'var(--askify-border)',
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-text)',
+                            }}
+                          >
+                            <Upload className="h-3 w-3" />
+                            <span>
+                              {replacingId === selectedEntry.id
+                                ? t('artifactLibrary.replacingContent')
+                                : t('artifactLibrary.replaceContentBtn')}
+                            </span>
+                          </button>
+                        </>
                       )}
 
                       {selectedEntry.ref_type !== 'url' && (

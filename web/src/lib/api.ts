@@ -571,6 +571,16 @@ export async function updateArtifact(
   })
 }
 
+export async function replaceArtifactContent(
+  id: string,
+  payload: import('./types').ReplaceArtifactContentPayload,
+): Promise<StandaloneArtifact> {
+  return requestJSON<StandaloneArtifact>(`/api/artifacts/${encodeURIComponent(id)}/content`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
 export async function deleteArtifact(id: string): Promise<void> {
   await requestJSON<{ deleted: boolean }>(`/api/artifacts/${encodeURIComponent(id)}`, {
     method: 'DELETE',

@@ -422,6 +422,61 @@ func (s *Server) handleGetArtifact(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entry)
 }
 
+// handleReplaceArtifactContent 原地重推替换独立产物的内容载体，保留 ID、文件夹、任务关联与既有分享链接状态。
+func (s *Server) handleReplaceArtifactContent(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedStandaloneArtifact(w, r, id); !ok {
+		return
+	}
+	var req core.ReplaceArtifactContentRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	prep := core.CreateArtifactRequest{
+		RefType:  req.RefType,
+		Ref:      req.Ref,
+		Content:  req.Content,
+		Filename: req.Filename,
+		Mime:     req.Mime,
+		Size:     req.Size,
+		Kind:     req.Kind,
+		Snapshot: req.Snapshot,
+	}
+	if err := s.prepareCreateArtifactRequest(r.Context(), &prep); err != nil {
+		switch {
+		case errors.Is(err, core.ErrInvalidInput):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, blob.ErrTooLarge):
+			writeJSONError(w, http.StatusRequestEntityTooLarge, err.Error())
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	req.RefType = prep.RefType
+	req.Ref = prep.Ref
+	req.Content = prep.Content
+	req.Filename = prep.Filename
+	req.Mime = prep.Mime
+	req.Size = prep.Size
+	req.Kind = prep.Kind
+
+	updated, err := s.store.ReplaceArtifactContent(id, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, core.ErrNotFound):
+			writeJSONError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, core.ErrInvalidInput):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, buildArtifactCreateResponse(updated))
+}
+
 // handleUpdateArtifact 更新独立产物的标题、说明、标签、项目或置顶状态。
 func (s *Server) handleUpdateArtifact(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))

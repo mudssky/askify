@@ -144,6 +144,7 @@ const guideArtifact = `askify artifact / share — 统一产物中心（非阻�
   askify artifact push ./my-course --entry lessons/0001-raft.html --title "Raft 课时" --folder learn
   askify artifact push ./my-course --entry lessons/0001-raft.html --bundle-single --title "Raft 离线单文件"
   askify artifact push ./report.md --title "压测报告" --task tsk-20261221-001 --final
+  askify artifact update art-20261221-001 ./report-v2.md  # 原地重推覆盖内容，保留 ID 与已有 /s/{code} 分享链接
   askify artifact push --url https://example.com/demo --title "在线预览" --issue owner/repo#42
   askify artifact list --roadmap v1 --milestone m1 --json
   askify artifact download art-20261221-001 -o ./out/

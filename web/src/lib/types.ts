@@ -1198,6 +1198,7 @@ export interface StandaloneArtifact {
   tags?: string[]
   pinned?: boolean
   final?: boolean
+  revision?: number
   task_ref?: TaskRef
   meta?: Record<string, string>
   created_at: string
@@ -1223,6 +1224,7 @@ export interface CreateArtifactPayload {
   tags?: string[]
   pinned?: boolean
   final?: boolean
+  revision?: number
   task_ref?: TaskRef
   meta?: Record<string, string>
 }
@@ -1237,6 +1239,18 @@ export interface UpdateArtifactPayload {
   folder_path?: string
   task_ref?: TaskRef
   clear_task_ref?: boolean
+}
+
+export interface ReplaceArtifactContentPayload {
+  ref_type?: RefType
+  ref?: string
+  content?: string
+  filename?: string
+  mime?: string
+  size?: number
+  kind?: MediaKind | string
+  title?: string
+  description?: string
 }
 
 export interface ArtifactReference {
@@ -1284,6 +1298,7 @@ export interface ArtifactEntry {
   tags?: string[]
   pinned?: boolean
   final?: boolean
+  revision?: number
   task_ref?: TaskRef
   roadmap?: string
   milestone?: string

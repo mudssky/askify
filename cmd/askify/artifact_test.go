@@ -117,6 +117,32 @@ func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
 		t.Fatalf("expected 2 listed artifacts, got %d", listed.Total)
 	}
 
+	// 3.5 原地重推第一条产物（保留 artifact ID、提升 revision、更新 preview_url）
+	v2HTML := filepath.Join(t.TempDir(), "demo-v2.html")
+	if err := os.WriteFile(v2HTML, []byte("<h1>Demo V2</h1>"), 0o644); err != nil {
+		t.Fatalf("write v2 html: %v", err)
+	}
+	outBuf.Reset()
+	errBuf.Reset()
+	err = runCLI([]string{
+		"artifact", "update", artID, v2HTML,
+		"--server", ts.URL,
+		"--json",
+	}, cliIO{in: strings.NewReader(""), out: &outBuf, err: &errBuf})
+	if err != nil {
+		t.Fatalf("askify artifact update failed: %v (stderr=%s)", err, errBuf.String())
+	}
+	var updated map[string]any
+	if err := json.Unmarshal(outBuf.Bytes(), &updated); err != nil {
+		t.Fatalf("decode update json: %v", err)
+	}
+	if updated["id"] != artID || updated["replaced"] != true || updated["revision"] != float64(2) {
+		t.Fatalf("unexpected update result: %+v", updated)
+	}
+	if updated["preview_url"] == pushed["preview_url"] {
+		t.Fatalf("expected new preview_url after content replace, still %v", updated["preview_url"])
+	}
+
 	// 4. 删除第一条
 	outBuf.Reset()
 	errBuf.Reset()

@@ -207,6 +207,7 @@ func (s *Server) registerArtifactAndAssetRoutes(r chi.Router) {
 		getAndHead(ar, "/{id}/raw", s.handleArtifactRaw)
 		getAndHead(ar, "/{id}/raw/*", withWildcardParam("subpath", s.handleArtifactRaw))
 		ar.Post("/{id}/snapshot", s.handleSnapshotArtifact)
+		ar.Put("/{id}/content", s.handleReplaceArtifactContent)
 		ar.Patch("/{id}", s.handleUpdateArtifact)
 		ar.Delete("/{id}", s.handleDeleteArtifact)
 	})
