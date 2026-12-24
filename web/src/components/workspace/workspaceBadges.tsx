@@ -1,5 +1,7 @@
-import { ExternalLink } from 'lucide-react'
+import { Check, Copy, ExternalLink } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { copyToClipboard } from '../../lib/clipboard'
 import type { WorkspaceSummary, WorkspaceTaskNode } from '../../lib/types'
 import {
   getEffectiveTaskSource,
@@ -133,5 +135,69 @@ export function TaskExternalLinkButton({
       <ExternalLink className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
       <span>{t('workspaceView.card.externalLink')}</span>
     </a>
+  )
+}
+
+/**
+ * 本地任务 / 文档相对路径一键复制按钮（支持看板卡片紧凑态与抽屉顶栏标准态）。
+ */
+export function TaskCopyPathButton({ path, compact = true }: { path?: string; compact?: boolean }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current)
+      }
+    }
+  }, [])
+
+  const trimmed = (path ?? '').trim()
+  if (!trimmed) {
+    return null
+  }
+
+  const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+    const ok = await copyToClipboard(trimmed)
+    if (!ok) {
+      return
+    }
+    setCopied(true)
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+    }
+    timerRef.current = window.setTimeout(() => {
+      setCopied(false)
+      timerRef.current = null
+    }, 1500)
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => void handleCopy(e)}
+      title={t('workspaceView.card.copyPathTitle', { path: trimmed })}
+      aria-label={t('workspaceView.card.copyPathTitle', { path: trimmed })}
+      className={`inline-flex shrink-0 items-center gap-1 rounded border transition-colors hover:opacity-85 ${
+        compact ? 'px-1.5 py-0.5 text-[0.75rem]' : 'h-7 px-2.5 text-xs'
+      }`}
+      style={{
+        borderColor: copied ? 'var(--askify-positive)' : 'var(--askify-control)',
+        background: copied ? 'var(--askify-positive-bg)' : 'var(--askify-surface)',
+        color: copied ? 'var(--askify-positive)' : 'var(--askify-muted)',
+      }}
+    >
+      {copied ? (
+        <Check className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
+      ) : (
+        <Copy className={compact ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} />
+      )}
+      <span className={compact ? undefined : 'hidden sm:inline'}>
+        {copied ? t('workspaceView.card.copiedPath') : t('workspaceView.card.copyPath')}
+      </span>
+    </button>
   )
 }

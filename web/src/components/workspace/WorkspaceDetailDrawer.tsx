@@ -15,12 +15,14 @@ import {
   getTaskStatusLabel,
   shortDocLabel,
   statusBadgeColors,
+  TaskCopyPathButton,
   TaskExternalLinkButton,
   TaskSourceBadge,
 } from './workspaceBadges'
 
 export interface WorkspaceDetailDrawerProps {
   drawerCtx: DrawerContext | null
+  copyPath?: string
   drawerFullscreen: boolean
   onToggleFullscreen: () => void
   onClose: () => void
@@ -42,6 +44,7 @@ export interface WorkspaceDetailDrawerProps {
 
 export function WorkspaceDetailDrawer({
   drawerCtx: rawDrawerCtx,
+  copyPath,
   drawerFullscreen,
   onToggleFullscreen,
   onClose,
@@ -258,6 +261,7 @@ export function WorkspaceDetailDrawer({
               </span>
             </button>
           )}
+          <TaskCopyPathButton path={copyPath} compact={false} />
           <TaskExternalLinkButton url={drawerCtx.task?.external_url} compact={false} />
           {drawerCtx.kind === 'task' &&
             drawerCtx.task &&

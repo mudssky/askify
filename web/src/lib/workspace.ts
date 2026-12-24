@@ -284,6 +284,63 @@ export function isExternalWorkspace(ws: Pick<WorkspaceSummary, 'kind' | 'source_
   return kind === 'gitlab' || kind === 'gitea' || kind === 'github'
 }
 
+const EXTERNAL_SOURCE_KINDS = new Set(['gitlab', 'gitea', 'github'])
+
+function cleanRelativeSegment(raw?: string): string {
+  const normalized = (raw ?? '')
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/^\/+|\/+$/g, '')
+  if (!normalized || normalized === '.') {
+    return ''
+  }
+  return normalized
+}
+
+/**
+ * 为本地/远端同步工作区中的任务、规范或路线图拼接带项目前缀的相对路径，
+ * 例如 `agents/askify/.fernflow/tasks/12-23-foo` 或 `agents/askify/.fernflow/tasks/12-23-foo/prd.md`。
+ * 外部 Issue 源（GitLab / Gitea / GitHub）与内置项目（builtin）无本地文件系统目录，返回空字符串。
+ */
+export function buildWorkspaceRelativePath(params: {
+  kind: 'task' | 'spec' | 'roadmap'
+  workspace?: Pick<WorkspaceSummary, 'kind' | 'source_mode' | 'rel_path' | 'data_dir_name'> | null
+  task?: Pick<WorkspaceTaskNode, 'source_kind' | 'rel_dir' | 'dir_name'> | null
+  docPath?: string
+}): string {
+  const { kind, workspace, task, docPath } = params
+  if (workspace && (isBuiltinWorkspace(workspace) || isExternalWorkspace(workspace))) {
+    return ''
+  }
+  const taskSource = (task?.source_kind ?? '').trim().toLowerCase()
+  if (taskSource === 'builtin' || EXTERNAL_SOURCE_KINDS.has(taskSource)) {
+    return ''
+  }
+
+  let dataDir = cleanRelativeSegment(workspace?.data_dir_name)
+  if (!dataDir) {
+    if (taskSource === 'fernflow' || workspace?.kind === 'fernflow') {
+      dataDir = '.fernflow'
+    } else if (taskSource === 'trellis' || workspace?.kind === 'trellis') {
+      dataDir = '.trellis'
+    }
+  }
+  if (!dataDir) {
+    return ''
+  }
+
+  const subRoot = kind === 'task' ? 'tasks' : kind === 'spec' ? 'spec' : 'roadmaps'
+  const leaf =
+    cleanRelativeSegment(docPath) ||
+    (kind === 'task' ? cleanRelativeSegment(task?.rel_dir || task?.dir_name) : '')
+  if (!leaf) {
+    return ''
+  }
+
+  const wsPrefix = cleanRelativeSegment(workspace?.rel_path)
+  return [wsPrefix, dataDir, subRoot, leaf].filter(Boolean).join('/')
+}
+
 /**
  * 按任务形态将工作区列表拆分为「内置项目」「本地工作区」「外部 Issues」三个独立分区。
  */

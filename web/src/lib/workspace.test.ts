@@ -10,6 +10,7 @@ import {
   ALL_WORKSPACES_ID,
   BUILTIN_WORKSPACES_ID,
   buildActiveFilterChips,
+  buildWorkspaceRelativePath,
   collectTaskFilterFacets,
   countRoadmapMilestones,
   DEFAULT_TASK_FILTER,
@@ -897,5 +898,84 @@ describe('workspace observer helpers', () => {
     const byIssueQuery = filterRoadmaps(roadmaps, { query: '#42' })
     expect(byIssueQuery).toHaveLength(1)
     expect(byIssueQuery[0].milestones[0].resolved_tasks?.map((t) => t.id)).toEqual(['gl-42'])
+  })
+
+  it('builds project-relative paths for local/remote workspaces and skips external/builtin tasks', () => {
+    const localWs = {
+      kind: 'fernflow' as const,
+      source_mode: 'local',
+      rel_path: 'agents/askify',
+      data_dir_name: '.fernflow',
+    }
+    const rootWs = {
+      kind: 'fernflow' as const,
+      source_mode: 'remote',
+      rel_path: '.',
+      data_dir_name: '.fernflow',
+    }
+    const task = {
+      source_kind: 'fernflow',
+      dir_name: '12-23-foo',
+      rel_dir: '12-23-foo',
+    }
+
+    expect(buildWorkspaceRelativePath({ kind: 'task', workspace: localWs, task })).toBe(
+      'agents/askify/.fernflow/tasks/12-23-foo',
+    )
+    expect(
+      buildWorkspaceRelativePath({
+        kind: 'task',
+        workspace: localWs,
+        task,
+        docPath: '12-23-foo/prd.md',
+      }),
+    ).toBe('agents/askify/.fernflow/tasks/12-23-foo/prd.md')
+    expect(
+      buildWorkspaceRelativePath({
+        kind: 'task',
+        workspace: rootWs,
+        task: { ...task, rel_dir: 'archive/2026-12/12-23-foo' },
+      }),
+    ).toBe('.fernflow/tasks/archive/2026-12/12-23-foo')
+    expect(
+      buildWorkspaceRelativePath({
+        kind: 'spec',
+        workspace: localWs,
+        docPath: 'backend/go.md',
+      }),
+    ).toBe('agents/askify/.fernflow/spec/backend/go.md')
+    expect(
+      buildWorkspaceRelativePath({
+        kind: 'roadmap',
+        workspace: localWs,
+        docPath: 'v1/roadmap.md',
+      }),
+    ).toBe('agents/askify/.fernflow/roadmaps/v1/roadmap.md')
+
+    // GitLab / 内置项目无本地路径，返回空字符串
+    expect(
+      buildWorkspaceRelativePath({
+        kind: 'task',
+        workspace: {
+          kind: 'gitlab',
+          source_mode: 'external',
+          rel_path: '',
+          data_dir_name: 'gitlab',
+        },
+        task: { source_kind: 'gitlab', dir_name: 'issue-42', rel_dir: 'issue-42' },
+      }),
+    ).toBe('')
+    expect(
+      buildWorkspaceRelativePath({
+        kind: 'task',
+        workspace: {
+          kind: 'builtin',
+          source_mode: 'builtin',
+          rel_path: 'demo',
+          data_dir_name: '.askify',
+        },
+        task: { source_kind: 'builtin', dir_name: 't-1', rel_dir: 't-1' },
+      }),
+    ).toBe('')
   })
 })

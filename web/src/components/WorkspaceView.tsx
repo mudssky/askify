@@ -60,6 +60,7 @@ import {
   type ActiveFilterChip,
   BUILTIN_WORKSPACES_ID,
   buildActiveFilterChips,
+  buildWorkspaceRelativePath,
   collectTaskFilterFacets,
   countRoadmapMilestones,
   DEFAULT_TASK_FILTER,
@@ -116,6 +117,7 @@ import {
   type ObserverSubTab,
   shortDocLabel,
   statusBadgeColors,
+  TaskCopyPathButton,
   TaskExternalLinkButton,
   type TaskLayoutMode,
   type TaskScopeTab,
@@ -1493,10 +1495,42 @@ export function WorkspaceView({
     )
   }
 
+  const workspaceById = useMemo(() => new Map(workspaces.map((ws) => [ws.id, ws])), [workspaces])
+
+  const resolveTaskCopyPath = (node: WorkspaceTaskNode, docPath?: string) => {
+    const wsId = (node.workspace_id || selectedWsId || '').trim()
+    return buildWorkspaceRelativePath({
+      kind: 'task',
+      workspace: workspaceById.get(wsId) ?? null,
+      task: node,
+      docPath,
+    })
+  }
+
+  const drawerCopyPath = useMemo(() => {
+    if (!drawerCtx) return ''
+    const wsId = (
+      drawerCtx.workspaceId ||
+      drawerCtx.task?.workspace_id ||
+      selectedWsId ||
+      ''
+    ).trim()
+    return buildWorkspaceRelativePath({
+      kind: drawerCtx.kind,
+      workspace: workspaceById.get(wsId) ?? null,
+      task: drawerCtx.task ?? null,
+      docPath: drawerCtx.activePath,
+    })
+  }, [drawerCtx, selectedWsId, workspaceById])
+
   const renderSourceBadge = (node: WorkspaceTaskNode) => <TaskSourceBadge node={node} />
 
   const renderExternalLinkBtn = (url?: string, compact = true) => (
     <TaskExternalLinkButton url={url} compact={compact} />
+  )
+
+  const renderCopyPathBtn = (node: WorkspaceTaskNode, compact = true) => (
+    <TaskCopyPathButton path={resolveTaskCopyPath(node)} compact={compact} />
   )
 
   const renderKanbanTaskCard = (node: WorkspaceTaskNode, showStatusPill = false) => {
@@ -1665,6 +1699,7 @@ export function WorkspaceView({
             {displayTime || node.dir_name}
           </span>
           <div className="flex flex-wrap items-center justify-end gap-1">
+            {renderCopyPathBtn(node, true)}
             {renderExternalLinkBtn(node.external_url, true)}
             {hasDocs ? (
               (node.docs ?? []).slice(0, 3).map((docPath) => (
@@ -3447,6 +3482,7 @@ export function WorkspaceView({
                               {repo}
                             </span>
                           ))}
+                          {renderCopyPathBtn(node, true)}
                           {renderExternalLinkBtn(node.external_url, true)}
                           {(node.docs ?? []).map((docPath) => (
                             <button
@@ -3633,6 +3669,7 @@ export function WorkspaceView({
                                 <span>{lb}</span>
                               </span>
                             ))}
+                            {renderCopyPathBtn(node, true)}
                             {renderExternalLinkBtn(node.external_url, true)}
                             {(node.docs ?? []).map((docPath) => (
                               <button
@@ -3739,6 +3776,7 @@ export function WorkspaceView({
 
       <WorkspaceDetailDrawer
         drawerCtx={drawerCtx}
+        copyPath={drawerCopyPath}
         drawerFullscreen={drawerFullscreen}
         onToggleFullscreen={() => setDrawerFullscreen((v) => !v)}
         onClose={closeDrawer}
@@ -3831,6 +3869,7 @@ export function WorkspaceView({
           targetId={shareTaskTarget.id}
           targetTitle={shareTaskTarget.title}
           defaultMode="view"
+          readonlyOnly={true}
           showDecisionToggle={true}
           onClose={() => setShareTaskTarget(null)}
         />
