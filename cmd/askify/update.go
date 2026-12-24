@@ -179,19 +179,10 @@ func runUpdateWithEnv(args []string, ioSet cliIO, env updateEnv) error {
 	cleanupUpdateArtifacts(exePath)
 
 	method, hint := detectInstallMethod(exePath)
-	httpClient := env.httpClient
-	resolverOpts := []netproxy.Option{netproxy.WithGetenv(env.getenv)}
-	if strings.TrimSpace(opts.proxy) != "" {
-		if _, pErr := netproxy.ParseProxyURL(opts.proxy, "http"); pErr != nil {
-			return fmt.Errorf("无效的 --proxy 地址: %w", pErr)
-		}
-		resolverOpts = append(resolverOpts, netproxy.WithExplicitProxy(opts.proxy))
-		httpClient = netproxy.NewHTTPClient(60*time.Second, resolverOpts...)
+	httpClient, proxyDesc, err := resolveUpdateHTTPClient(opts, env)
+	if err != nil {
+		return err
 	}
-	if httpClient == nil {
-		httpClient = netproxy.NewHTTPClient(60*time.Second, resolverOpts...)
-	}
-	proxyDesc := netproxy.NewResolver(resolverOpts...).DescribeTarget(opts.apiBase)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -235,28 +226,56 @@ func runUpdateWithEnv(args []string, ioSet cliIO, env updateEnv) error {
 		return writeUpdateOutput(ioSet.out, res, opts.asJSON)
 	}
 
+	if err := downloadAndReplaceCLIBinary(ctx, httpClient, opts.downloadBase, rel.TagName, assetName, assetURL, sumsURL, exePath, env.goos, &res); err != nil {
+		return err
+	}
+	return writeUpdateOutput(ioSet.out, res, opts.asJSON)
+}
+
+func resolveUpdateHTTPClient(opts updateFlags, env updateEnv) (*http.Client, string, error) {
+	httpClient := env.httpClient
+	resolverOpts := []netproxy.Option{netproxy.WithGetenv(env.getenv)}
+	if strings.TrimSpace(opts.proxy) != "" {
+		if _, err := netproxy.ParseProxyURL(opts.proxy, "http"); err != nil {
+			return nil, "", fmt.Errorf("无效的 --proxy 地址: %w", err)
+		}
+		resolverOpts = append(resolverOpts, netproxy.WithExplicitProxy(opts.proxy))
+		httpClient = netproxy.NewHTTPClient(60*time.Second, resolverOpts...)
+	}
+	if httpClient == nil {
+		httpClient = netproxy.NewHTTPClient(60*time.Second, resolverOpts...)
+	}
+	proxyDesc := netproxy.NewResolver(resolverOpts...).DescribeTarget(opts.apiBase)
+	return httpClient, proxyDesc, nil
+}
+
+func downloadAndReplaceCLIBinary(
+	ctx context.Context,
+	httpClient *http.Client,
+	downloadBase, tagName, assetName, assetURL, sumsURL, exePath, goos string,
+	res *updateResult,
+) error {
 	archiveBytes, actualSHA, sourceUsed, usedURL, err := downloadAndVerifyReleaseArchive(
-		ctx, httpClient, opts.downloadBase, rel.TagName, assetName, assetURL, sumsURL,
+		ctx, httpClient, downloadBase, tagName, assetName, assetURL, sumsURL,
 	)
 	if err != nil {
 		return err
 	}
-	binBytes, err := extractCLIBinaryFromArchive(archiveBytes, assetName, env.goos)
+	binBytes, err := extractCLIBinaryFromArchive(archiveBytes, assetName, goos)
 	if err != nil {
 		return err
 	}
-	if err := validateCLIBinaryHeader(env.goos, binBytes); err != nil {
+	if err := validateCLIBinaryHeader(goos, binBytes); err != nil {
 		return err
 	}
-	if err := replaceExecutableAtomic(exePath, binBytes, env.goos); err != nil {
+	if err := replaceExecutableAtomic(exePath, binBytes, goos); err != nil {
 		return err
 	}
-
 	res.Updated = true
 	res.Source = sourceUsed
 	res.DownloadURL = usedURL
 	res.SHA256 = actualSHA
-	return writeUpdateOutput(ioSet.out, res, opts.asJSON)
+	return nil
 }
 
 func firstNonEmpty(values ...string) string {
