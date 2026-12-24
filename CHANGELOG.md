@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-24
+
+### Added
+
+- **Automatic OS System Proxy Detection for Desktop & CLI Updaters (`internal/netproxy`)**:
+  - Added pure-Go, zero-CGO proxy resolution shared by `askify-desktop` (`internal/desktop/updater.go`) and `askify update` (`cmd/askify/update.go`), resolving in priority order: explicit `--proxy` / `ASKIFY_UPDATE_PROXY` → standard environment variables (`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY`) → OS system proxy settings.
+  - Automatically reads Windows Registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`: `ProxyEnable`, single & per-scheme `ProxyServer`, `ProxyOverride` including `<local>`) and macOS `scutil --proxy` (HTTP / HTTPS / SOCKS5 + `ExceptionsList` with 15s TTL cache), fixing GitHub Releases update timeouts when users enable OS System Proxy without TUN mode.
+  - Enforces unconditional loopback bypass (`localhost`, `127.0.0.1`, `::1`), honors `NO_PROXY` and OS bypass rules for LAN/self-hosted instances, and redacts proxy credentials in `--check --json` diagnostics and error messages.
+- **Homebrew Tap & Scoop Bucket Automated Distribution**:
+  - Published `askify.rb` to `mudssky/homebrew-tap` (`brew install mudssky/tap/askify`) and `askify.json` to `mudssky/scoop-bucket` (`scoop install mudssky/askify`), with automated CI manifest generation (`scripts/generate-pkg-manifests.mjs`) and Scoop-managed install detection in `askify update`.
+
+### Changed
+
+- **Faster, Non-Blocking Release Pipeline**:
+  - Decoupled GitHub Release publication (`publish` + Homebrew/Scoop updates) from macOS Desktop runner queues: CLI archives and Windows Desktop now publish directly (non-draft) on `v*` tag pushes in ~2 minutes, while `build-desktop-macos` runs on `macos-14` and asynchronously attaches `askify-desktop-darwin-arm64.app.tar.gz` with a merged `SHA256SUMS.txt`.
+
 ## [0.7.3] - 2026-12-24
 
 ### Added

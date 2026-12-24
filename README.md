@@ -97,7 +97,7 @@ npm i -g @mudssky/askify
 
 # Or download the prebuilt single binary directly from GitHub Releases
 # https://github.com/mudssky/askify/releases/latest
-curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.3/askify_0.7.3_linux_amd64.tar.gz | tar -xz
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.4/askify_0.7.4_linux_amd64.tar.gz | tar -xz
 sudo mv askify /usr/local/bin/
 
 # Or build single binary from source (pure Go, zero CGO)
