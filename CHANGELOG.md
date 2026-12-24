@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-24
+
+### Added
+
+- **Pure CLI + Skill Link-First Delivery & Controlled Browser Opening (`browser_open`)**:
+  - `askify ask`, `askify push`, and MCP `askify_ask` / `askify_push` now include `review_url` directly in JSON responses, and interactive TTY `stderr` renders clickable OSC 8 hyperlinks (clean plain text fallback in non-TTY / `NO_COLOR` / `TERM=dumb`).
+  - Added layered `browser_open` policy (`never` default, `when_no_client`, `always`) across `config.json`, `.askify.json`, `ASKIFY_BROWSER_OPEN` / `ASKIFY_OPEN_BROWSER`, plus mutually exclusive `--open` / `--no-open` flags on `ask` and `push`, opt-in `--open` on `serve`, and a new `askify open [item-id]` (`--print-only`) command.
+  - Added server-side real-time UI SSE client tracking (`X-Askify-Active-Clients` header on `POST /api/items`, `active_ui_clients` on `/api/health`) plus SSH / CI / headless display suppression and 60s per-origin cooldown in `when_no_client` mode to prevent browser tab storms and focus stealing.
+  - Updated embedded `skills/askify/SKILL.md` and `askify guide` to instruct Agents to share clickable `review_url` links cleanly in chat for pure CLI/Web users instead of forcing browser pop-ups.
+
+### Fixed
+
+- **Desktop Loopback Gateway Preservation During DingTalk Re-Login & Login-Page Profile Switcher**:
+  - Fixed an issue where clicking DingTalk sign-in or account binding from the multi-user login screen inside Askify Desktop navigated the WebView off the local loopback gateway (`127.0.0.1`), causing `isDesktopShell` to turn `false` and hiding the topbar instance switcher.
+  - Desktop OAuth flows now open in the system browser with `desktop_callback`, the loopback gateway defensively injects `desktop_callback` on proxied `/api/auth/dingtalk/start` requests and broadcasts `desktop.auth_updated` via SSE upon completion, password re-login stays on `/_desktop/api/auth/password-login`, and `AuthGatePage` now exposes a quick instance/profile switcher directly on the login screen.
+
 ## [0.7.2] - 2026-12-24
 
 ### Added
