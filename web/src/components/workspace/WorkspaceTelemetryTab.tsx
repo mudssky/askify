@@ -1,8 +1,50 @@
-import { Activity, AlertTriangle, X } from 'lucide-react'
+import { Activity, AlertTriangle, MessageSquareText, X } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkspaceOverview, WorkspaceTelemetryEvent } from '../../lib/types'
 import { PaginationBar } from '../PaginationBar'
+
+function severityBadgeStyle(severity: string): { background: string; color: string } {
+  const norm = severity.trim().toLowerCase()
+  if (norm === 'high') {
+    return { background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }
+  }
+  if (norm === 'medium') {
+    return { background: 'var(--askify-warning-bg)', color: 'var(--askify-warning)' }
+  }
+  return { background: 'var(--askify-raised)', color: 'var(--askify-muted)' }
+}
+
+function readEventFeedbackPayload(ev: WorkspaceTelemetryEvent): {
+  category: string
+  severity: string
+  summary: string
+  cmd?: string
+  suggestion?: string
+} | null {
+  if (ev.action !== 'feedback' || ev.subaction !== 'add' || !ev.payload) {
+    return null
+  }
+  const summary = typeof ev.payload.summary === 'string' ? ev.payload.summary.trim() : ''
+  if (!summary) {
+    return null
+  }
+  const category =
+    typeof ev.payload.category === 'string' && ev.payload.category.trim()
+      ? ev.payload.category.trim()
+      : 'workflow'
+  const severity =
+    typeof ev.payload.severity === 'string' && ev.payload.severity.trim()
+      ? ev.payload.severity.trim()
+      : 'medium'
+  const cmd =
+    typeof ev.payload.cmd === 'string' && ev.payload.cmd.trim() ? ev.payload.cmd.trim() : undefined
+  const suggestion =
+    typeof ev.payload.suggestion === 'string' && ev.payload.suggestion.trim()
+      ? ev.payload.suggestion.trim()
+      : undefined
+  return { category, severity, summary, cmd, suggestion }
+}
 
 export interface WorkspaceTelemetryTabProps {
   telemetry: WorkspaceOverview['telemetry'] | undefined
@@ -51,6 +93,9 @@ export function WorkspaceTelemetryTab({
   const byHost = tel?.by_host ?? []
   const byError = tel?.by_error ?? []
   const zeroHitDirs = tel?.zero_hit_dirs ?? []
+  const feedbacks = tel?.feedbacks ?? []
+  const feedbackCount = tel?.feedback_count ?? feedbacks.length
+  const feedbackFilterActive = eventActionFilter === 'feedback add'
 
   return (
     <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -98,7 +143,7 @@ export function WorkspaceTelemetryTab({
 
         {/* 核心指标卡片 */}
         <div
-          className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-5"
+          className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border sm:grid-cols-3 lg:grid-cols-6"
           style={{ background: 'var(--askify-border)', borderColor: 'var(--askify-border)' }}
         >
           {[
@@ -146,6 +191,32 @@ export function WorkspaceTelemetryTab({
               </div>
             </div>
           ))}
+          <button
+            type="button"
+            onClick={() => onEventActionFilterChange(feedbackFilterActive ? '' : 'feedback add')}
+            className="p-3 text-left transition-colors"
+            style={{
+              background: feedbackFilterActive
+                ? 'var(--askify-accent-soft)'
+                : 'var(--askify-raised)',
+            }}
+          >
+            <div
+              className="text-[0.79rem]"
+              style={{
+                color: feedbackFilterActive ? 'var(--askify-accent)' : 'var(--askify-muted)',
+              }}
+            >
+              {t('workspaceView.telemetry.kpiFeedback')}
+            </div>
+            <div className="font-mono-tabular mt-1 text-base font-semibold">{feedbackCount}</div>
+            <div
+              className="font-mono-tabular text-[0.79rem]"
+              style={{ color: 'var(--askify-muted)' }}
+            >
+              {t('workspaceView.telemetry.kpiFeedbackSub')}
+            </div>
+          </button>
         </div>
 
         {/* 按日调用趋势 */}
@@ -349,6 +420,145 @@ export function WorkspaceTelemetryTab({
           </section>
         </div>
 
+        {/* Agent 体验反馈 */}
+        <section
+          className="rounded-xl border"
+          style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+        >
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5"
+            style={{ borderColor: 'var(--askify-border)' }}
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <MessageSquareText
+                className="h-3.5 w-3.5"
+                style={{ color: 'var(--askify-accent)' }}
+              />
+              <span>{t('workspaceView.telemetry.feedbackTitle')}</span>
+              {feedbackCount > 0 && (
+                <span
+                  className="font-mono-tabular font-normal"
+                  style={{ color: 'var(--askify-muted)' }}
+                >
+                  {t('workspaceView.telemetry.feedbackCountSummary', {
+                    total: feedbackCount,
+                    shown: feedbacks.length,
+                  })}
+                </span>
+              )}
+            </div>
+            {feedbackCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onEventActionFilterChange(feedbackFilterActive ? '' : 'feedback add')
+                }
+                className="rounded-md border px-2 py-0.5 text-[0.79rem] transition-colors"
+                style={{
+                  borderColor: feedbackFilterActive
+                    ? 'var(--askify-accent)'
+                    : 'var(--askify-border)',
+                  background: feedbackFilterActive
+                    ? 'var(--askify-accent-soft)'
+                    : 'var(--askify-raised)',
+                  color: feedbackFilterActive ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                }}
+              >
+                {t('workspaceView.telemetry.feedbackFilterBtn')}
+              </button>
+            )}
+          </div>
+
+          {feedbacks.length === 0 ? (
+            <div className="px-4 py-5 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
+              {t('workspaceView.telemetry.feedbackEmpty')}
+            </div>
+          ) : (
+            <div
+              className="max-h-80 divide-y overflow-y-auto"
+              style={{ borderColor: 'var(--askify-rule)' }}
+            >
+              {feedbacks.map((fb) => (
+                <div
+                  key={`${fb.workspace_id ?? ''}:${fb.event_id || `${fb.ts}-${fb.summary}`}`}
+                  className="space-y-1.5 px-4 py-3 text-xs"
+                  style={{ borderColor: 'var(--askify-rule)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span
+                        className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem] font-medium"
+                        style={severityBadgeStyle(fb.severity)}
+                      >
+                        {fb.severity}
+                      </span>
+                      <span
+                        className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
+                        style={{
+                          borderColor: 'var(--askify-border)',
+                          background: 'var(--askify-raised)',
+                          color: 'var(--askify-text)',
+                        }}
+                      >
+                        {fb.category}
+                      </span>
+                      {fb.cmd && (
+                        <span
+                          className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                          style={{
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-muted)',
+                          }}
+                        >
+                          {fb.cmd}
+                        </span>
+                      )}
+                      {renderWorkspaceOriginChip(fb.workspace_id, fb.workspace_name)}
+                      {fb.task_id && (
+                        <span
+                          className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                          style={{
+                            background: 'var(--askify-raised)',
+                            color: 'var(--askify-accent)',
+                          }}
+                        >
+                          {fb.task_id}
+                        </span>
+                      )}
+                      {fb.host && (
+                        <span
+                          className="font-mono-tabular text-[0.79rem]"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          @{fb.host}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className="font-mono-tabular text-[0.79rem]"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
+                      {fb.ts.replace('T', ' ').slice(0, 19)}
+                    </span>
+                  </div>
+                  <div className="leading-relaxed" style={{ color: 'var(--askify-text)' }}>
+                    {fb.summary}
+                  </div>
+                  {fb.suggestion && (
+                    <div
+                      className="leading-relaxed text-[0.82rem]"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
+                      {t('workspaceView.telemetry.feedbackSuggestionPrefix')}
+                      {fb.suggestion}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* 脱敏原始事件下钻表 */}
         <section
           className="rounded-xl border"
@@ -419,63 +629,102 @@ export function WorkspaceTelemetryTab({
                 {t('workspaceView.telemetry.noMatchingEvents')}
               </div>
             ) : (
-              events.map((ev) => (
-                <div
-                  key={`${ev.workspace_id ?? ''}:${ev.event_id || `${ev.ts}-${ev.action}`}`}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs"
-                  style={{ borderColor: 'var(--askify-rule)' }}
-                >
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{
-                        background: ev.ok ? 'var(--askify-positive)' : 'var(--askify-negative)',
-                      }}
-                    />
-                    {renderWorkspaceOriginChip(ev.workspace_id, ev.workspace_name)}
-                    <span className="font-mono-tabular font-medium">
-                      {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
-                    </span>
-                    {ev.host && (
-                      <span
-                        className="font-mono-tabular text-[0.79rem]"
+              events.map((ev) => {
+                const fb = readEventFeedbackPayload(ev)
+                return (
+                  <div
+                    key={`${ev.workspace_id ?? ''}:${ev.event_id || `${ev.ts}-${ev.action}`}`}
+                    className="space-y-1 border-b px-4 py-2 text-xs"
+                    style={{ borderColor: 'var(--askify-rule)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{
+                            background: ev.ok ? 'var(--askify-positive)' : 'var(--askify-negative)',
+                          }}
+                        />
+                        {renderWorkspaceOriginChip(ev.workspace_id, ev.workspace_name)}
+                        <span className="font-mono-tabular font-medium">
+                          {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
+                        </span>
+                        {fb && (
+                          <>
+                            <span
+                              className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                              style={severityBadgeStyle(fb.severity)}
+                            >
+                              {fb.severity}
+                            </span>
+                            <span
+                              className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-raised)',
+                                color: 'var(--askify-muted)',
+                              }}
+                            >
+                              {fb.category}
+                            </span>
+                          </>
+                        )}
+                        {ev.host && (
+                          <span
+                            className="font-mono-tabular text-[0.79rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            @{ev.host}
+                          </span>
+                        )}
+                        {ev.task_id && (
+                          <span
+                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                            style={{
+                              background: 'var(--askify-raised)',
+                              color: 'var(--askify-accent)',
+                            }}
+                          >
+                            {ev.task_id}
+                          </span>
+                        )}
+                        {!ev.ok && (ev.error_code || ev.error_type) && (
+                          <span
+                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                            style={{
+                              background: 'var(--askify-negative-bg)',
+                              color: 'var(--askify-negative)',
+                            }}
+                          >
+                            {ev.error_code || ev.error_type}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="font-mono-tabular flex items-center gap-3 text-[0.79rem]"
                         style={{ color: 'var(--askify-muted)' }}
                       >
-                        @{ev.host}
-                      </span>
-                    )}
-                    {ev.task_id && (
-                      <span
-                        className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                        style={{
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-accent)',
-                        }}
+                        <span>{Math.round(ev.duration_ms)}ms</span>
+                        <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
+                      </div>
+                    </div>
+                    {fb && (
+                      <div
+                        className="pl-4 text-[0.82rem] leading-relaxed"
+                        style={{ color: 'var(--askify-text)' }}
                       >
-                        {ev.task_id}
-                      </span>
-                    )}
-                    {!ev.ok && (ev.error_code || ev.error_type) && (
-                      <span
-                        className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                        style={{
-                          background: 'var(--askify-negative-bg)',
-                          color: 'var(--askify-negative)',
-                        }}
-                      >
-                        {ev.error_code || ev.error_type}
-                      </span>
+                        <span>{fb.summary}</span>
+                        {fb.suggestion && (
+                          <span className="ml-2" style={{ color: 'var(--askify-muted)' }}>
+                            · {t('workspaceView.telemetry.feedbackSuggestionPrefix')}
+                            {fb.suggestion}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
-                  <div
-                    className="font-mono-tabular flex items-center gap-3 text-[0.79rem]"
-                    style={{ color: 'var(--askify-muted)' }}
-                  >
-                    <span>{Math.round(ev.duration_ms)}ms</span>
-                    <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
-                  </div>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
           <PaginationBar

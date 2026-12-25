@@ -13,6 +13,8 @@ import (
 
 var eventFileRe = regexp.MustCompile(`^events-\d{4}-(?:0[1-9]|1[0-2])\.jsonl$`)
 
+const maxReportFeedbacks = 50
+
 func parseEventsJSONLBytes(raw []byte) []TelemetryEvent {
 	var out []TelemetryEvent
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
@@ -71,6 +73,11 @@ func filterTelemetryEvents(all []TelemetryEvent, filter EventFilter, now time.Ti
 				ev.ErrorType,
 				ev.CwdRel,
 				strings.Join(ev.ArgsSummary, " "),
+				extractStringField(ev.Payload, "category"),
+				extractStringField(ev.Payload, "severity"),
+				extractStringField(ev.Payload, "summary"),
+				extractStringField(ev.Payload, "cmd"),
+				extractStringField(ev.Payload, "suggestion"),
 			}, " "))
 			if !strings.Contains(haystack, queryFilter) {
 				continue
@@ -90,6 +97,7 @@ func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) Telem
 		ByTask:      []NamedCount{},
 		ByError:     []NamedCount{},
 		ZeroHitDirs: []NamedCount{},
+		Feedbacks:   []TelemetryFeedbackItem{},
 	}
 
 	windowed := filterTelemetryEvents(all, EventFilter{Days: days}, now)
@@ -103,6 +111,7 @@ func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) Telem
 	taskMap := map[string]*NamedCount{}
 	errorMap := map[string]int{}
 	zeroDirMap := map[string]int{}
+	feedbacks := make([]TelemetryFeedbackItem, 0)
 	durations := make([]float64, 0, len(windowed))
 	var sumDuration float64
 
@@ -186,7 +195,8 @@ func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) Telem
 			} else if refTrunc, _ := ev.Payload["refs_truncated"].(bool); refTrunc {
 				report.TruncatedCount++
 			}
-			if zh, _ := ev.Payload["zero_hit"].(bool); zh {
+			noActiveSpecs, _ := ev.Payload["no_active_specs"].(bool)
+			if zh, _ := ev.Payload["zero_hit"].(bool); zh && !noActiveSpecs {
 				report.ZeroHitCount++
 				for _, dir := range extractStringSlice(ev.Payload, "candidate_dirs") {
 					if dir != "" {
@@ -194,6 +204,9 @@ func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) Telem
 					}
 				}
 			}
+		}
+		if fb, ok := extractFeedbackItem(ev); ok {
+			feedbacks = append(feedbacks, fb)
 		}
 	}
 
@@ -241,6 +254,19 @@ func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) Telem
 	report.ByTask = sortNamedCounts(taskMap, 12)
 	report.ByError = sortSimpleCounts(errorMap, 10)
 	report.ZeroHitDirs = sortSimpleCounts(zeroDirMap, 10)
+	report.FeedbackCount = len(feedbacks)
+	if len(feedbacks) > 0 {
+		sort.Slice(feedbacks, func(i, j int) bool {
+			if feedbacks[i].Timestamp != feedbacks[j].Timestamp {
+				return feedbacks[i].Timestamp > feedbacks[j].Timestamp
+			}
+			return feedbacks[i].EventID > feedbacks[j].EventID
+		})
+		if len(feedbacks) > maxReportFeedbacks {
+			feedbacks = feedbacks[:maxReportFeedbacks]
+		}
+		report.Feedbacks = feedbacks
+	}
 
 	return report
 }
@@ -280,6 +306,48 @@ func extractDateDay(ts string) string {
 		return t.UTC().Format("2006-01-02")
 	}
 	return ""
+}
+
+func extractStringField(payload map[string]any, key string) string {
+	if payload == nil {
+		return ""
+	}
+	s, ok := payload[key].(string)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(s)
+}
+
+func extractFeedbackItem(ev TelemetryEvent) (TelemetryFeedbackItem, bool) {
+	if !ev.OK || strings.TrimSpace(ev.Action) != "feedback" || strings.TrimSpace(ev.Subaction) != "add" {
+		return TelemetryFeedbackItem{}, false
+	}
+	summary := extractStringField(ev.Payload, "summary")
+	if summary == "" {
+		return TelemetryFeedbackItem{}, false
+	}
+	severity := extractStringField(ev.Payload, "severity")
+	if severity == "" {
+		severity = "medium"
+	}
+	category := extractStringField(ev.Payload, "category")
+	if category == "" {
+		category = "workflow"
+	}
+	return TelemetryFeedbackItem{
+		EventID:       strings.TrimSpace(ev.EventID),
+		Timestamp:     strings.TrimSpace(ev.Timestamp),
+		WorkspaceID:   strings.TrimSpace(ev.WorkspaceID),
+		WorkspaceName: strings.TrimSpace(ev.WorkspaceName),
+		TaskID:        strings.TrimSpace(ev.TaskID),
+		Host:          strings.TrimSpace(ev.Host),
+		Category:      category,
+		Severity:      severity,
+		Summary:       summary,
+		Cmd:           extractStringField(ev.Payload, "cmd"),
+		Suggestion:    extractStringField(ev.Payload, "suggestion"),
+	}, true
 }
 
 func extractStringSlice(payload map[string]any, key string) []string {

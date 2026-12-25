@@ -546,6 +546,20 @@ export interface WorkspaceNamedCount {
   errors?: number
 }
 
+export interface WorkspaceTelemetryFeedbackItem {
+  event_id: string
+  ts: string
+  workspace_id?: string
+  workspace_name?: string
+  task_id?: string
+  host?: string
+  category: string
+  severity: string
+  summary: string
+  cmd?: string
+  suggestion?: string
+}
+
 export interface WorkspaceTelemetryReport {
   days: number
   total_events: number
@@ -556,12 +570,14 @@ export interface WorkspaceTelemetryReport {
   p95_duration_ms: number
   truncated_count: number
   zero_hit_count: number
+  feedback_count?: number
   daily_trend: WorkspaceDailyPoint[]
   by_action: WorkspaceActionStat[]
   by_host: WorkspaceNamedCount[]
   by_task: WorkspaceNamedCount[]
   by_error: WorkspaceNamedCount[]
   zero_hit_dirs?: WorkspaceNamedCount[]
+  feedbacks?: WorkspaceTelemetryFeedbackItem[]
 }
 
 export interface WorkspaceRoadmapExternalRef {

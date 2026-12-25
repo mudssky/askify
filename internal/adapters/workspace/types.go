@@ -236,23 +236,40 @@ type NamedCount struct {
 	Errors int    `json:"errors,omitempty"`
 }
 
+// TelemetryFeedbackItem 表示一条来自 FernFlow `task feedback add` 的 Agent 使用体验反馈。
+type TelemetryFeedbackItem struct {
+	EventID       string `json:"event_id"`
+	Timestamp     string `json:"ts"`
+	WorkspaceID   string `json:"workspace_id,omitempty"`
+	WorkspaceName string `json:"workspace_name,omitempty"`
+	TaskID        string `json:"task_id,omitempty"`
+	Host          string `json:"host,omitempty"`
+	Category      string `json:"category"`
+	Severity      string `json:"severity"`
+	Summary       string `json:"summary"`
+	Cmd           string `json:"cmd,omitempty"`
+	Suggestion    string `json:"suggestion,omitempty"`
+}
+
 // TelemetryReport 汇总工作区在给定时间窗内的全量调用观测报表。
 type TelemetryReport struct {
-	Days           int          `json:"days"`
-	TotalEvents    int          `json:"total_events"`
-	SuccessEvents  int          `json:"success_events"`
-	ErrorEvents    int          `json:"error_events"`
-	SuccessRate    float64      `json:"success_rate"`
-	AvgDurationMs  float64      `json:"avg_duration_ms"`
-	P95DurationMs  float64      `json:"p95_duration_ms"`
-	TruncatedCount int          `json:"truncated_count"`
-	ZeroHitCount   int          `json:"zero_hit_count"`
-	DailyTrend     []DailyPoint `json:"daily_trend"`
-	ByAction       []ActionStat `json:"by_action"`
-	ByHost         []NamedCount `json:"by_host"`
-	ByTask         []NamedCount `json:"by_task"`
-	ByError        []NamedCount `json:"by_error"`
-	ZeroHitDirs    []NamedCount `json:"zero_hit_dirs"`
+	Days           int                     `json:"days"`
+	TotalEvents    int                     `json:"total_events"`
+	SuccessEvents  int                     `json:"success_events"`
+	ErrorEvents    int                     `json:"error_events"`
+	SuccessRate    float64                 `json:"success_rate"`
+	AvgDurationMs  float64                 `json:"avg_duration_ms"`
+	P95DurationMs  float64                 `json:"p95_duration_ms"`
+	TruncatedCount int                     `json:"truncated_count"`
+	ZeroHitCount   int                     `json:"zero_hit_count"`
+	FeedbackCount  int                     `json:"feedback_count"`
+	DailyTrend     []DailyPoint            `json:"daily_trend"`
+	ByAction       []ActionStat            `json:"by_action"`
+	ByHost         []NamedCount            `json:"by_host"`
+	ByTask         []NamedCount            `json:"by_task"`
+	ByError        []NamedCount            `json:"by_error"`
+	ZeroHitDirs    []NamedCount            `json:"zero_hit_dirs"`
+	Feedbacks      []TelemetryFeedbackItem `json:"feedbacks"`
 }
 
 // RoadmapExternalRef 映射 FernFlow roadmap-v1 / task-v1 的外部追踪对象只读引用。
