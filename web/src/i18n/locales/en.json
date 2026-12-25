@@ -1613,7 +1613,7 @@
       "releaseMemoryTitle": "Immediately release hidden popup WebView and return free Go memory; tray menu can also release the hidden main window",
       "releasingMemory": "Releasing…",
       "releaseMemoryBtn": "Release Idle Memory",
-      "memoryDesc": "Defaults to \"Keep Resident\" so the main window reopens instantly from the tray. On memory-constrained machines, enable idle or immediate release — the Go tray, SSE listener, native notifications, and popups keep running normally, and reopening restores your last view.",
+      "memoryDesc": "Defaults to \"Keep Resident\" so the main window and popups reopen instantly. To reduce resident RAM, switch to \"Release on Idle\" or \"Release on Close\" — both WebViews release together so the shared WebView2 runtime can exit (~15–25 MB), while the Go tray, SSE listener, and native notifications stay active.",
       "mainWebviewLabel": "Main Workbench WebView",
       "popupWebviewLabel": "Overlay Popup WebView",
       "lifecycle": {
@@ -1625,20 +1625,20 @@
       "memoryModes": {
         "keep": {
           "title": "Keep Resident (Default)",
-          "desc": "Hide to tray without destroying WebView for instant reopen."
+          "desc": "Keep main and popup WebViews hidden in background for instant reopen (~300–350 MB)."
         },
         "idle": {
           "title": "Release on Idle",
-          "desc": "Release main WebView after being hidden for the chosen duration to balance speed and RAM."
+          "desc": "Release both WebViews after idle timeout and skip pre-creating on minimized startup."
         },
         "aggressive": {
           "title": "Release on Close",
-          "desc": "Release main WebView immediately on close to tray, keeping only the Go daemon (~15–30MB)."
+          "desc": "Release main WebView on close and popup after 30s hidden, keeping only the Go daemon (~15–25 MB)."
         }
       },
       "idleReleaseDurationLabel": "Idle timeout after hiding:",
       "minutesUnit": "{{mins}} min",
-      "popupIdleReleaseLabel": "Auto-release popup WebView after 3 minutes hidden with no new notifications (off by default)"
+      "popupIdleReleaseLabel": "Auto-release popup WebView after hiding (3 min in Idle / 30s in Release on Close)"
     },
     "theme": {
       "title": "Appearance & Preferences (Synced across devices, cached locally to prevent flicker)",
@@ -1911,7 +1911,7 @@
       "lockedToDevice": "Pinned AlwaysOnTop popups to \"{{name}}\"",
       "memoryModeSwitched": "Background memory policy switched to \"{{title}}\"",
       "idleReleaseUpdated": "Main window idle release timeout set to {{mins}} min",
-      "popupIdleReleaseOn": "Enabled 3-min idle auto-release for popup WebView",
+      "popupIdleReleaseOn": "Enabled idle auto-release for popup WebView",
       "popupIdleReleaseOff": "Disabled popup auto-release (kept resident for instant popups)"
     }
   },

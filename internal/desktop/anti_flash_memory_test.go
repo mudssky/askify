@@ -106,6 +106,9 @@ func TestDesktopAntiFlashSoftNavAndMemoryPolicyEndpoints(t *testing.T) {
 	if snap.PopupIdleRelease {
 		t.Fatalf("expected default popup_idle_release=false")
 	}
+	if got := ctrl.PopupReleaseDelay(); got != 0 {
+		t.Fatalf("expected default popup release delay=0, got %v", got)
+	}
 
 	gw := ctrl.GatewayURL()
 	client := &http.Client{Timeout: 5 * time.Second}
@@ -242,5 +245,71 @@ func TestDesktopAntiFlashSoftNavAndMemoryPolicyEndpoints(t *testing.T) {
 	}
 	if relSnap.MainWindowState != WindowStateHidden || relSnap.PopupWindowState != WindowStateReleased {
 		t.Fatalf("unexpected window lifecycle states: main=%q popup=%q", relSnap.MainWindowState, relSnap.PopupWindowState)
+	}
+
+	// 5. 验证 idle / aggressive / keep 模式下弹窗回收时长自适应
+	if got := ctrl.PopupReleaseDelay(); got != time.Duration(core.DefaultPopupIdleReleaseMinutes)*time.Minute {
+		t.Fatalf("expected idle popup release delay=%v, got %v", time.Duration(core.DefaultPopupIdleReleaseMinutes)*time.Minute, got)
+	}
+
+	aggressiveReq, _ := http.NewRequest(http.MethodPost, gw+"/_desktop/api/prefs", bytes.NewBufferString(`{"background_memory_mode":"aggressive","popup_idle_release":true}`))
+	aggressiveReq.Header.Set("Content-Type", "application/json")
+	aggressiveResp, err := client.Do(aggressiveReq)
+	if err != nil {
+		t.Fatalf("POST aggressive prefs: %v", err)
+	}
+	_ = aggressiveResp.Body.Close()
+	if aggressiveResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on aggressive prefs update, got %d", aggressiveResp.StatusCode)
+	}
+	if got := ctrl.PopupReleaseDelay(); got != time.Duration(core.DefaultPopupAggressiveReleaseSeconds)*time.Second {
+		t.Fatalf("expected aggressive popup release delay=%v, got %v", time.Duration(core.DefaultPopupAggressiveReleaseSeconds)*time.Second, got)
+	}
+
+	keepReq, _ := http.NewRequest(http.MethodPost, gw+"/_desktop/api/prefs", bytes.NewBufferString(`{"background_memory_mode":"keep","popup_idle_release":false}`))
+	keepReq.Header.Set("Content-Type", "application/json")
+	keepResp, err := client.Do(keepReq)
+	if err != nil {
+		t.Fatalf("POST keep prefs: %v", err)
+	}
+	_ = keepResp.Body.Close()
+	if keepResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on keep prefs update, got %d", keepResp.StatusCode)
+	}
+	if got := ctrl.PopupReleaseDelay(); got != 0 {
+		t.Fatalf("expected keep mode with popup_idle_release=false to disable popup release, got %v", got)
+	}
+}
+
+func TestDesktopConfigPopupIdleReleaseFollowsModeWhenUnset(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		cfg  core.DesktopConfig
+		want bool
+	}{
+		{
+			name: "zero value defaults to keep and keeps popup resident",
+			cfg:  core.DesktopConfig{},
+			want: false,
+		},
+		{
+			name: "idle without explicit popup flag releases popup",
+			cfg:  core.DesktopConfig{BackgroundMemoryMode: core.BackgroundMemoryIdle},
+			want: true,
+		},
+		{
+			name: "aggressive without explicit popup flag releases popup",
+			cfg:  core.DesktopConfig{BackgroundMemoryMode: core.BackgroundMemoryAggressive},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.cfg.EffectivePopupIdleRelease(); got != tc.want {
+				t.Fatalf("EffectivePopupIdleRelease() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

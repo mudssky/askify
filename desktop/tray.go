@@ -86,8 +86,16 @@ func newTrayController(
 		autoStartSupported: initSnap.AutoStart.Supported,
 	}
 
-	tc.buildMenuLocked()
-	tray.SetMenu(tc.menu)
+	if runtime.GOOS == "windows" {
+		// Windows 端接管右键并按最新快照实时弹出原生 Win32 顶层宿主菜单，
+		// 绕开 Wails v3.1.0 托盘窗口使用 HWND_MESSAGE 导致 SetForegroundWindow / TrackPopupMenuEx 静默失效的问题。
+		tray.OnRightClick(func() {
+			tc.openNativeTrayMenu()
+		})
+	} else {
+		tc.buildMenuLocked()
+		tray.SetMenu(tc.menu)
+	}
 	if runtime.GOOS != "darwin" {
 		tray.OnClick(func() {
 			tc.openMain()
@@ -96,6 +104,14 @@ func newTrayController(
 
 	tc.Update(initSnap)
 	return tc
+}
+
+// Stop 在应用退出时释放平台原生托盘菜单宿主资源。
+func (tc *trayController) Stop() {
+	if tc == nil {
+		return
+	}
+	tc.stopNativeTrayMenu()
 }
 
 // buildMenuLocked 按当前 tc.locale 重建全部静态与子菜单项（调用方需持有 tc.mu 或处于初始化阶段）。
@@ -416,6 +432,15 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		tc.mu.Lock()
 		defer tc.mu.Unlock()
 
+		if runtime.GOOS == "windows" {
+			if snapLoc := strings.TrimSpace(snap.Locale); snapLoc != "" {
+				tc.locale = desktop.NormalizeLocale(snapLoc)
+			}
+			modeText, pendingText := tc.formatStatusTextsLocked(snap)
+			tc.tray.SetTooltip(tc.tLocked("tray.tooltip", modeText, pendingText))
+			return
+		}
+
 		rebuildMenu := false
 		if snapLoc := strings.TrimSpace(snap.Locale); snapLoc != "" {
 			norm := desktop.NormalizeLocale(snapLoc)
@@ -444,28 +469,7 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 			}
 		}
 
-		modeText := tc.tLocked("tray.mode_state.disconnected")
-		switch snap.State {
-		case desktop.StateConnected:
-			if snap.Mode == core.DesktopModeLocal {
-				if snap.LocalKind == desktop.LocalKindAttached {
-					modeText = tc.tLocked("tray.mode_state.local_attached")
-				} else {
-					modeText = tc.tLocked("tray.mode_state.local_embedded")
-				}
-			} else {
-				modeText = tc.tLocked("tray.mode_state.remote_connected")
-			}
-		case desktop.StateSetup:
-			modeText = tc.tLocked("tray.mode_state.setup")
-		case desktop.StateError:
-			modeText = tc.tLocked("tray.mode_state.error")
-		}
-
-		pendingText := tc.tLocked("tray.pending.clear")
-		if snap.PendingCount > 0 {
-			pendingText = tc.tLocked("tray.pending.count", snap.PendingCount)
-		}
+		modeText, pendingText := tc.formatStatusTextsLocked(snap)
 
 		if runtime.GOOS == "darwin" {
 			if snap.PendingCount > 0 {
@@ -473,9 +477,6 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 			} else {
 				tc.tray.SetLabel("")
 			}
-		}
-		if snap.DNDActive {
-			modeText = tc.tLocked("tray.mode_state.with_dnd", modeText)
 		}
 		tc.tray.SetTooltip(tc.tLocked("tray.tooltip", modeText, pendingText))
 
@@ -567,6 +568,295 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		}
 		tc.menu.Update()
 	})
+}
+
+func (tc *trayController) formatStatusTextsLocked(snap desktop.Snapshot) (string, string) {
+	modeText := tc.tLocked("tray.mode_state.disconnected")
+	switch snap.State {
+	case desktop.StateConnected:
+		if snap.Mode == core.DesktopModeLocal {
+			if snap.LocalKind == desktop.LocalKindAttached {
+				modeText = tc.tLocked("tray.mode_state.local_attached")
+			} else {
+				modeText = tc.tLocked("tray.mode_state.local_embedded")
+			}
+		} else {
+			modeText = tc.tLocked("tray.mode_state.remote_connected")
+		}
+	case desktop.StateSetup:
+		modeText = tc.tLocked("tray.mode_state.setup")
+	case desktop.StateError:
+		modeText = tc.tLocked("tray.mode_state.error")
+	}
+
+	pendingText := tc.tLocked("tray.pending.clear")
+	if snap.PendingCount > 0 {
+		pendingText = tc.tLocked("tray.pending.count", snap.PendingCount)
+	}
+	if snap.DNDActive {
+		modeText = tc.tLocked("tray.mode_state.with_dnd", modeText)
+	}
+	return modeText, pendingText
+}
+
+// buildNativeMenuSpecs 按最新运行时快照实时生成原生托盘右键菜单树（供 Windows TrackPopupMenuEx 消费）。
+func (tc *trayController) buildNativeMenuSpecs(snap desktop.Snapshot) []trayMenuSpec {
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+
+	if snapLoc := strings.TrimSpace(snap.Locale); snapLoc != "" {
+		tc.locale = desktop.NormalizeLocale(snapLoc)
+	}
+
+	modeText, pendingText := tc.formatStatusTextsLocked(snap)
+
+	openLabel := tc.menuLabelLocked("tray.open_workbench")
+	openPopupLabel := tc.menuLabelLocked("tray.open_popup.empty")
+	openPopupEnabled := false
+	if snap.PendingCount > 0 {
+		openLabel = tc.menuLabelLocked("tray.open_workbench.pending", snap.PendingCount)
+		openPopupLabel = tc.menuLabelLocked("tray.open_popup.pending", snap.PendingCount)
+		openPopupEnabled = snap.State == desktop.StateConnected
+	}
+
+	claimLabel := tc.menuLabelLocked("tray.claim_popup.local")
+	claimEnabled := false
+	claimChecked := true
+	if snap.Mode == core.DesktopModeRemote && snap.State == desktop.StateConnected {
+		claimEnabled = true
+		claimChecked = snap.IsPopupOwner
+		if snap.IsPopupOwner {
+			claimLabel = tc.menuLabelLocked("tray.claim_popup.owner")
+		} else if snap.PopupRouting != nil && snap.PopupRouting.EffectiveDeviceName != "" {
+			claimLabel = tc.menuLabelLocked("tray.claim_popup.other", snap.PopupRouting.EffectiveDeviceName)
+		} else {
+			claimLabel = tc.menuLabelLocked("tray.claim_popup")
+		}
+	}
+
+	dndStatusLabel := tc.menuLabelLocked("tray.dnd.status_normal")
+	if snap.DNDActive {
+		if snap.DNDUntil != "" {
+			if t, err := time.Parse(time.RFC3339, snap.DNDUntil); err == nil {
+				dndStatusLabel = tc.menuLabelLocked("tray.dnd.status_until", t.Local().Format("15:04"))
+			} else {
+				dndStatusLabel = tc.menuLabelLocked("tray.dnd.status_active")
+			}
+		} else {
+			dndStatusLabel = tc.menuLabelLocked("tray.dnd.status_indefinite")
+		}
+	}
+
+	updateLabel := tc.menuLabelLocked("tray.update.check")
+	updateEnabled := true
+	switch snap.Update.Status {
+	case desktop.UpdateStatusAvailable:
+		if ver := strings.TrimSpace(snap.Update.LatestVersion); ver != "" {
+			updateLabel = tc.menuLabelLocked("tray.update.available_version", ver)
+		} else {
+			updateLabel = tc.menuLabelLocked("tray.update.available")
+		}
+	case desktop.UpdateStatusDownloading:
+		updateLabel = tc.menuLabelLocked("tray.update.downloading", snap.Update.Progress)
+		updateEnabled = false
+	case desktop.UpdateStatusApplying:
+		updateLabel = tc.menuLabelLocked("tray.update.applying")
+		updateEnabled = false
+	case desktop.UpdateStatusChecking:
+		updateLabel = tc.menuLabelLocked("tray.update.checking")
+		updateEnabled = false
+	case desktop.UpdateStatusUpToDate:
+		updateLabel = tc.menuLabelLocked("tray.update.uptodate")
+	case desktop.UpdateStatusError:
+		updateLabel = tc.menuLabelLocked("tray.update.error")
+	}
+
+	specs := []trayMenuSpec{
+		{
+			label:    tc.menuLabelLocked("tray.status.line", modeText, pendingText),
+			disabled: true,
+		},
+		{
+			label:   openLabel,
+			onClick: func() { tc.openMain() },
+		},
+		{
+			label:    openPopupLabel,
+			disabled: !openPopupEnabled,
+			onClick: func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+				defer cancel()
+				_, ok, err := tc.ctrl.OpenNextPendingPopup(ctx)
+				if err != nil {
+					tc.ctrl.SendLocalNotification("askify-popup-open-err", tc.t("notify.popup_open_failed.title"), err.Error())
+					return
+				}
+				if !ok {
+					tc.ctrl.SendLocalNotification("askify-popup-empty", tc.t("notify.popup_empty.title"), tc.t("notify.popup_empty.body"))
+				}
+			},
+		},
+		{
+			label: tc.menuLabelLocked("tray.open_in_browser"),
+			onClick: func() {
+				if gw := tc.ctrl.GatewayURL(); gw != "" {
+					_ = tc.app.Browser.OpenURL(gw + "/")
+				}
+			},
+		},
+		{
+			label:   tc.menuLabelLocked("tray.open_settings"),
+			onClick: func() { tc.openSetup() },
+		},
+		{
+			label:    claimLabel,
+			disabled: !claimEnabled,
+			checked:  claimChecked,
+			onClick: func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+				defer cancel()
+				_, _ = tc.ctrl.ClaimPopupOwnership(ctx)
+				tc.Update(tc.ctrl.Snapshot())
+			},
+		},
+		{
+			label: tc.menuLabelLocked("tray.dnd.menu"),
+			children: []trayMenuSpec{
+				{label: dndStatusLabel, disabled: true},
+				{separator: true},
+				{label: tc.menuLabelLocked("tray.dnd.enable_indefinite"), onClick: func() { _ = tc.ctrl.SetDND(true, 0) }},
+				{label: tc.menuLabelLocked("tray.dnd.enable_1h"), onClick: func() { _ = tc.ctrl.SetDND(true, time.Hour) }},
+				{label: tc.menuLabelLocked("tray.dnd.enable_2h"), onClick: func() { _ = tc.ctrl.SetDND(true, 2*time.Hour) }},
+				{separator: true},
+				{label: tc.menuLabelLocked("tray.dnd.disable"), disabled: !snap.DNDActive, onClick: func() { _ = tc.ctrl.SetDND(false, 0) }},
+			},
+		},
+	}
+
+	if snap.AutoStart.Supported {
+		specs = append(specs, trayMenuSpec{
+			label:   tc.menuLabelLocked("tray.autostart"),
+			checked: snap.AutoStart.Enabled,
+			onClick: func() {
+				cur := tc.ctrl.Snapshot().AutoStart.Enabled
+				if _, err := tc.ctrl.SetAutoStart(!cur); err != nil {
+					tc.ctrl.SendLocalNotification("askify-autostart-err", tc.t("notify.autostart_failed.title"), err.Error())
+				}
+				tc.Update(tc.ctrl.Snapshot())
+			},
+		})
+	}
+
+	specs = append(specs,
+		trayMenuSpec{
+			label:    updateLabel,
+			disabled: !updateEnabled,
+			onClick:  func() { tc.handleUpdateClick() },
+		},
+		trayMenuSpec{separator: true},
+	)
+
+	if len(snap.Profiles) > 0 {
+		profChildren := make([]trayMenuSpec, 0, len(snap.Profiles)+2)
+		for _, p := range snap.Profiles {
+			prof := p
+			label := prof.Name
+			if prof.Label != "" && !strings.EqualFold(prof.Label, prof.Name) {
+				label = fmt.Sprintf("%s (%s)", prof.Label, prof.Name)
+			}
+			if runtime.GOOS == "windows" {
+				label = strings.ReplaceAll(label, "&", "&&")
+			}
+			profChildren = append(profChildren, trayMenuSpec{
+				label:   label,
+				checked: prof.Active,
+				onClick: func() { tc.switchToProfile(prof.Name) },
+			})
+		}
+		profChildren = append(profChildren,
+			trayMenuSpec{separator: true},
+			trayMenuSpec{label: tc.menuLabelLocked("tray.profiles.manage"), onClick: func() { tc.openSetup() }},
+		)
+		specs = append(specs, trayMenuSpec{
+			label:    tc.menuLabelLocked("tray.profiles.menu"),
+			children: profChildren,
+		})
+	}
+
+	cacheUsed := formatCompactBytes(snap.Cache.TotalBytes)
+	cacheMax := formatCompactBytes(snap.Cache.MaxBytes)
+	specs = append(specs,
+		trayMenuSpec{
+			label: tc.menuLabelLocked("tray.mode.menu"),
+			children: []trayMenuSpec{
+				{
+					label:   tc.menuLabelLocked("tray.mode.remote"),
+					checked: snap.Mode == core.DesktopModeRemote && snap.State == desktop.StateConnected,
+					onClick: func() { tc.switchToRemote() },
+				},
+				{
+					label:   tc.menuLabelLocked("tray.mode.local"),
+					checked: snap.Mode == core.DesktopModeLocal && snap.State == desktop.StateConnected,
+					onClick: func() { tc.switchToLocal() },
+				},
+			},
+		},
+		trayMenuSpec{
+			label: tc.menuLabelLocked("tray.tools.menu"),
+			children: []trayMenuSpec{
+				{label: tc.menuLabelLocked("tray.tools.test_ask_popup"), onClick: func() { tc.ctrl.TriggerTestPopup("ask") }},
+				{label: tc.menuLabelLocked("tray.tools.test_notify_popup"), onClick: func() { tc.ctrl.TriggerTestPopup("notify") }},
+				{separator: true},
+				{label: tc.menuLabelLocked("tray.tools.cache_stats", cacheUsed, cacheMax, snap.Cache.EntryCount), disabled: true},
+				{
+					label: tc.menuLabelLocked("tray.tools.clear_cache"),
+					onClick: func() {
+						_ = tc.ctrl.ClearCache()
+						tc.Update(tc.ctrl.Snapshot())
+					},
+				},
+				{
+					label: tc.menuLabelLocked("tray.tools.rebuild_main"),
+					onClick: func() {
+						if tc.rebuildMain != nil {
+							tc.rebuildMain()
+						}
+					},
+				},
+				{
+					label: tc.menuLabelLocked("tray.tools.release_memory"),
+					onClick: func() {
+						tc.ctrl.RequestReleaseMemory("all")
+						tc.Update(tc.ctrl.Snapshot())
+					},
+				},
+				{separator: true},
+				{
+					label: tc.menuLabelLocked("tray.tools.install_cli"),
+					onClick: func() {
+						ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+						defer cancel()
+						_ = tc.ctrl.InstallCLIToPath(ctx)
+					},
+				},
+			},
+		},
+		trayMenuSpec{separator: true},
+		trayMenuSpec{
+			label: tc.menuLabelLocked("tray.restart"),
+			onClick: func() {
+				if tc.restartApp != nil {
+					tc.restartApp()
+				}
+			},
+		},
+		trayMenuSpec{
+			label:   tc.menuLabelLocked("tray.quit"),
+			onClick: func() { tc.quitApp() },
+		},
+	)
+
+	return specs
 }
 
 func formatCompactBytes(n int64) string {

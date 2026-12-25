@@ -66,8 +66,8 @@ func (mc *mainWindowController) InitStartup(minimized bool) {
 	}
 	initialURL := mc.ctrl.InitialURL()
 	if minimized {
-		// --minimized 静默启动：若开启了 aggressive，连初始主窗都不必创建，直接驻留纯 Go 托盘省内存
-		if mc.ctrl.BackgroundMemoryMode() == core.BackgroundMemoryAggressive {
+		// --minimized 静默启动：非 keep 模式（idle / aggressive）不预建主窗 WebView，直接驻留纯 Go 托盘省内存
+		if mc.ctrl.BackgroundMemoryMode() != core.BackgroundMemoryKeep {
 			mc.mu.Lock()
 			mc.hidden = true
 			mc.mu.Unlock()
@@ -442,7 +442,7 @@ func (mc *mainWindowController) scheduleReleaseIfNeeded() {
 			mc.ReleaseIfHidden()
 		})
 	default:
-		// keep（默认）：常驻极速，不释放主窗 WebView
+		// keep：常驻极速，不释放主窗 WebView
 		mc.idleSched.Cancel()
 	}
 }
@@ -467,7 +467,7 @@ func (mc *mainWindowController) ReleaseIfHidden() {
 		mc.pendingShow = false
 		mc.mu.Unlock()
 
-		win.Close()
+		closeWebviewWindowAndRelease(win)
 
 		mc.mu.Lock()
 		if mc.win == win {
@@ -506,7 +506,7 @@ func (mc *mainWindowController) Rebuild(targetURL string) {
 		mc.mu.Unlock()
 
 		if oldWin != nil {
-			oldWin.Close()
+			closeWebviewWindowAndRelease(oldWin)
 			mc.mu.Lock()
 			if mc.win == oldWin {
 				mc.win = nil

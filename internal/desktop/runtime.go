@@ -624,11 +624,25 @@ func (c *Controller) IdleReleaseMinutes() int {
 	return c.cfg.Desktop.EffectiveIdleReleaseMinutes()
 }
 
-// PopupIdleRelease 返回置顶弹窗隐藏后是否自动闲置销毁（默认 false）。
+// PopupIdleRelease 返回置顶弹窗隐藏后是否自动闲置销毁（idle / aggressive 默认开启，keep 默认关闭）。
 func (c *Controller) PopupIdleRelease() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.cfg.Desktop.EffectivePopupIdleRelease()
+}
+
+// PopupReleaseDelay 返回置顶弹窗隐藏后的自动回收等待时长；返回 0 表示不自动销毁。
+// aggressive 模式缩短至 30 秒，既避开连续推送抖动，又能尽快协同主窗释放共享 WebView2 底座。
+func (c *Controller) PopupReleaseDelay() time.Duration {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if !c.cfg.Desktop.EffectivePopupIdleRelease() {
+		return 0
+	}
+	if c.cfg.Desktop.EffectiveBackgroundMemoryMode() == core.BackgroundMemoryAggressive {
+		return time.Duration(core.DefaultPopupAggressiveReleaseSeconds) * time.Second
+	}
+	return time.Duration(core.DefaultPopupIdleReleaseMinutes) * time.Minute
 }
 
 // SetMainWindowState 更新主窗当前 WebView 生命周期状态（供状态面板与托盘展示）。

@@ -24,7 +24,7 @@ import (
 
 var version = "0.7.8-dev"
 
-const defaultDesktopGoMemoryLimitBytes = 256 * 1024 * 1024
+const defaultDesktopGoMemoryLimitBytes = 96 * 1024 * 1024
 
 func main() {
 	if strings.TrimSpace(os.Getenv("GOMEMLIMIT")) == "" {
@@ -259,7 +259,14 @@ func main() {
 		},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
-			AdditionalBrowserArgs:         []string{"--autoplay-policy=no-user-gesture-required"},
+			AdditionalBrowserArgs: []string{
+				"--autoplay-policy=no-user-gesture-required",
+				"--disable-background-networking",
+				"--disable-component-update",
+				"--disable-sync",
+				"--disable-extensions",
+				"--renderer-process-limit=1",
+			},
 		},
 		Assets: application.AssetOptions{
 			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -277,6 +284,9 @@ func main() {
 			},
 		},
 		OnShutdown: func() {
+			if tc := trayCtrl.Load(); tc != nil {
+				tc.Stop()
+			}
 			if mc := mainWinCtrl.Load(); mc != nil {
 				mc.Stop()
 			}

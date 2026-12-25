@@ -31,6 +31,7 @@ const (
 	popupNoticeMinH     = 150
 	popupNoticeMaxH     = 320
 	popupRevealFallback = 1200 * time.Millisecond
+	popupBlankDelay     = 2 * time.Second
 )
 
 type popupController struct {
@@ -164,12 +165,15 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 					return
 				}
 				pc.mu.Lock()
+				pc.seq++
+				hideSeq := pc.seq
 				pc.pendingVisible = false
 				pc.hidden = true
 				pc.mu.Unlock()
 				win.Hide()
 				e.Cancel()
 				pc.ctrl.SetPopupWindowState(desktop.WindowStateHidden)
+				pc.scheduleBlankIfHidden(win, hideSeq)
 				pc.scheduleIdleReleaseIfNeeded()
 			})
 			pc.win = win
@@ -366,13 +370,15 @@ func (pc *popupController) revealBySeq(seq uint64) {
 	})
 }
 
-// Hide 隐藏当前置顶浮窗；若开启了可选的弹窗闲置自动回收，则安排延迟销毁以节省后台内存。
+// Hide 隐藏当前置顶浮窗；短暂缓冲后切往 about:blank 释放 DOM 资源，并按当前策略安排闲置销毁。
 func (pc *popupController) Hide() {
 	if pc == nil {
 		return
 	}
 	application.InvokeAsync(func() {
 		pc.mu.Lock()
+		pc.seq++
+		hideSeq := pc.seq
 		pc.pendingVisible = false
 		pc.hidden = true
 		win := pc.win
@@ -382,12 +388,34 @@ func (pc *popupController) Hide() {
 			if pc.ctrl != nil {
 				pc.ctrl.SetPopupWindowState(desktop.WindowStateHidden)
 			}
+			pc.scheduleBlankIfHidden(win, hideSeq)
 			pc.scheduleIdleReleaseIfNeeded()
 		}
 	})
 }
 
-// OnPolicyChanged 在用户切换弹窗闲置自动回收开关后重新评估定时器。
+// scheduleBlankIfHidden 在弹窗隐藏短暂缓冲后切往 about:blank，提前释放弹窗 DOM 与解码图片资源；
+// 若期间有新弹窗 Show() 触发（pc.seq 递增）或窗口已被彻底销毁，则自动跳过。
+func (pc *popupController) scheduleBlankIfHidden(win *application.WebviewWindow, seq uint64) {
+	if pc == nil || win == nil {
+		return
+	}
+	time.AfterFunc(popupBlankDelay, func() {
+		application.InvokeAsync(func() {
+			if pc.quitting != nil && pc.quitting.Load() {
+				return
+			}
+			pc.mu.Lock()
+			shouldBlank := pc.win == win && pc.hidden && !pc.pendingVisible && !pc.releasing && pc.seq == seq
+			pc.mu.Unlock()
+			if shouldBlank {
+				win.SetURL("about:blank")
+			}
+		})
+	})
+}
+
+// OnPolicyChanged 在用户切换内存策略或弹窗闲置回收开关后重新评估定时器。
 func (pc *popupController) OnPolicyChanged() {
 	if pc == nil {
 		return
@@ -406,11 +434,12 @@ func (pc *popupController) scheduleIdleReleaseIfNeeded() {
 	if pc == nil || pc.ctrl == nil {
 		return
 	}
-	if !pc.ctrl.PopupIdleRelease() {
+	delay := pc.ctrl.PopupReleaseDelay()
+	if delay <= 0 {
 		pc.idleSched.Cancel()
 		return
 	}
-	pc.idleSched.Schedule(time.Duration(core.DefaultPopupIdleReleaseMinutes)*time.Minute, func() {
+	pc.idleSched.Schedule(delay, func() {
 		pc.ReleaseIfHidden()
 	})
 }
@@ -435,7 +464,7 @@ func (pc *popupController) ReleaseIfHidden() {
 		pc.pendingVisible = false
 		pc.mu.Unlock()
 
-		win.Close()
+		closeWebviewWindowAndRelease(win)
 
 		pc.mu.Lock()
 		if pc.win == win {

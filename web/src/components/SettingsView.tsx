@@ -2531,7 +2531,7 @@ export function SettingsView({
                     })}
                   </div>
 
-                  {/* 三档主窗后台策略 */}
+                  {/* 三档后台内存策略（主窗与弹窗联动，兼顾底座彻底回收） */}
                   <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
                     {(['keep', 'idle', 'aggressive'] as const).map((modeKey) => {
                       const title = t(`settingsView.desktop.memoryModes.${modeKey}.title`)
@@ -2546,7 +2546,10 @@ export function SettingsView({
                           disabled={desktopSaving}
                           onClick={() =>
                             void handleDesktopPrefPatch(
-                              { background_memory_mode: modeKey },
+                              {
+                                background_memory_mode: modeKey,
+                                popup_idle_release: modeKey !== 'keep',
+                              },
                               t('settingsView.toast.memoryModeSwitched', { title }),
                             )
                           }

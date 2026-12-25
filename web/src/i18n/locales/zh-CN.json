@@ -1613,7 +1613,7 @@
       "releaseMemoryTitle": "立即回收隐藏的弹窗 WebView 并通知 Go 归还空闲内存；托盘菜单可同时释放隐藏的主窗",
       "releasingMemory": "释放中…",
       "releaseMemoryBtn": "立即释放闲置内存",
-      "memoryDesc": "默认采用「常驻极速」不释放主窗 WebView，确保从托盘随时秒开。若本机内存较吃紧，可按需开启闲置或关闭即释放——后台纯 Go 托盘、SSE 监听、系统通知与置顶弹窗全程照常工作，重新打开主窗会自动恢复上次所在页面。",
+      "memoryDesc": "默认采用「常驻极速」不释放主窗与弹窗 WebView，确保随时秒开。若希望降低常驻内存，可切换到「闲置自动释放」或「关闭即释放」——主窗与弹窗会联动销毁以回收共享 WebView2 底座（~15–25 MB），后台纯 Go 托盘、SSE 监听与系统通知照常工作。",
       "mainWebviewLabel": "主工作台 WebView",
       "popupWebviewLabel": "置顶弹窗 WebView",
       "lifecycle": {
@@ -1625,20 +1625,20 @@
       "memoryModes": {
         "keep": {
           "title": "常驻极速（默认）",
-          "desc": "关闭到托盘仅隐藏不销毁，重新打开零等待。"
+          "desc": "主窗与弹窗常驻后台仅隐藏不销毁，重新打开零等待（~300–350 MB）。"
         },
         "idle": {
           "title": "闲置自动释放",
-          "desc": "隐藏到托盘超过设定时长后释放主窗 WebView，兼顾流畅与省内存。"
+          "desc": "主窗与弹窗闲置后一并释放，开机静默不预建主窗，兼顾流畅与低常驻内存。"
         },
         "aggressive": {
           "title": "关闭即释放",
-          "desc": "关闭到托盘后立即释放主窗 WebView，后台仅留纯 Go 守护（~15–30MB）。"
+          "desc": "主窗关闭立即释放、弹窗隐藏 30 秒后回收，无窗口时仅留纯 Go 守护（~15–25 MB）。"
         }
       },
       "idleReleaseDurationLabel": "隐藏后闲置释放时长：",
       "minutesUnit": "{{mins}} 分钟",
-      "popupIdleReleaseLabel": "置顶弹窗隐藏 3 分钟无新通知时自动回收弹窗 WebView（默认关闭）"
+      "popupIdleReleaseLabel": "置顶弹窗隐藏无新通知时自动回收弹窗 WebView（闲置模式 3 分钟 / 关闭即释放 30 秒）"
     },
     "theme": {
       "title": "外观与界面偏好（全端自动同步，本机缓存防首屏闪烁）",
@@ -1911,7 +1911,7 @@
       "lockedToDevice": "已锁定由「{{name}}」接收桌面置顶弹窗",
       "memoryModeSwitched": "后台内存策略已切换为「{{title}}」",
       "idleReleaseUpdated": "主窗闲置释放时长已设为 {{mins}} 分钟",
-      "popupIdleReleaseOn": "已开启置顶弹窗闲置 3 分钟自动回收",
+      "popupIdleReleaseOn": "已开启置顶弹窗闲置自动回收",
       "popupIdleReleaseOff": "已关闭置顶弹窗自动回收（常驻秒弹）"
     }
   },

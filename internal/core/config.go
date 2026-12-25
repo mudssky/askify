@@ -15,17 +15,18 @@ import (
 )
 
 const (
-	DefaultListenAddr              = "127.0.0.1:4173"
-	DefaultMaxFileMB               = 20
-	DefaultMaxArchiveMB            = 50
-	DefaultDesktopCacheMaxMB       = 2048
-	MinDesktopCacheMaxMB           = 64
-	MaxDesktopCacheMaxMB           = 65536
-	DefaultDesktopGatewayPort      = 41740
-	DefaultDesktopIdleReleaseMins  = 5
-	MinDesktopIdleReleaseMins      = 1
-	MaxDesktopIdleReleaseMins      = 120
-	DefaultPopupIdleReleaseMinutes = 3
+	DefaultListenAddr                    = "127.0.0.1:4173"
+	DefaultMaxFileMB                     = 20
+	DefaultMaxArchiveMB                  = 50
+	DefaultDesktopCacheMaxMB             = 2048
+	MinDesktopCacheMaxMB                 = 64
+	MaxDesktopCacheMaxMB                 = 65536
+	DefaultDesktopGatewayPort            = 41740
+	DefaultDesktopIdleReleaseMins        = 5
+	MinDesktopIdleReleaseMins            = 1
+	MaxDesktopIdleReleaseMins            = 120
+	DefaultPopupIdleReleaseMinutes       = 3
+	DefaultPopupAggressiveReleaseSeconds = 30
 )
 
 // DesktopTheme 记录桌面端最近生效的皮肤名称，用于原生窗体底色与防白屏对齐。
@@ -71,7 +72,7 @@ func ThemePopupRGB(theme DesktopTheme) (uint8, uint8, uint8) {
 }
 
 // DesktopBackgroundMemoryMode 控制主窗最小化/关闭到托盘后的后台 WebView 内存策略。
-// 默认保持 keep（常驻不释放，确保秒开体验）；内存吃紧的设备可按需切到 idle 或 aggressive。
+// 默认保持 keep（常驻不释放，确保秒开体验）；内存吃紧或希望降低常驻占用的设备可按需切到 idle 或 aggressive。
 type DesktopBackgroundMemoryMode string
 
 const (
@@ -417,10 +418,11 @@ func (d DesktopConfig) EffectiveIdleReleaseMinutes() int {
 	return DefaultDesktopIdleReleaseMins
 }
 
-// EffectivePopupIdleRelease 返回置顶弹窗隐藏后是否闲置自动销毁（默认 false，保住零延迟复用）。
+// EffectivePopupIdleRelease 返回置顶弹窗隐藏后是否闲置自动销毁。
+// 若未显式配置，则随主窗策略联动：keep 默认 false（零延迟复用），idle / aggressive 默认 true（确保双 WebView 均能释放以回收共享 WebView2 底座）。
 func (d DesktopConfig) EffectivePopupIdleRelease() bool {
 	if d.PopupIdleRelease == nil {
-		return false
+		return d.EffectiveBackgroundMemoryMode() != BackgroundMemoryKeep
 	}
 	return *d.PopupIdleRelease
 }
