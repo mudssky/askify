@@ -152,6 +152,9 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 				},
 				Mac: application.MacWindow{
 					CornerType: application.MacWindowCornerTypeRounded,
+					WebviewPreferences: application.MacWebviewPreferences{
+						EnableAutoplayWithoutUserAction: application.Enabled,
+					},
 				},
 			})
 			win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {

@@ -109,6 +109,9 @@ func (mc *mainWindowController) createWindowLockedSync(targetURL string, revealO
 				HideTitle:          true,
 				FullSizeContent:    true,
 			},
+			WebviewPreferences: application.MacWebviewPreferences{
+				EnableAutoplayWithoutUserAction: application.Enabled,
+			},
 		},
 	}
 	win := mc.app.Window.NewWithOptions(opts)

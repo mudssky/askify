@@ -920,11 +920,12 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     const unlock = () => {
       unlockAudioContext()
     }
-    window.addEventListener('pointerdown', unlock, { once: true })
-    window.addEventListener('keydown', unlock, { once: true })
+    // 捕获阶段持续兜底（不设 once），避免 macOS WKWebView 隐藏/休眠将 AudioContext 挂起后无法在后续手势中重新唤醒
+    window.addEventListener('pointerdown', unlock, { capture: true, passive: true })
+    window.addEventListener('keydown', unlock, { capture: true, passive: true })
     return () => {
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
+      window.removeEventListener('pointerdown', unlock, true)
+      window.removeEventListener('keydown', unlock, true)
     }
   }, [])
 
@@ -1475,6 +1476,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
   useEffect(() => {
     const onResume = () => {
       if (document.visibilityState === 'visible') {
+        unlockAudioContext()
         void syncAll(false)
       }
     }
@@ -1590,6 +1592,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       if (!selectedItem) {
         return
       }
+      // 在任何 await 网络请求之前同步唤醒 AudioContext，避免 macOS WKWebView 异步回调脱离手势导致清零音效静音
+      unlockAudioContext()
       setSubmitting(true)
       setErrorMsg(null)
       try {
@@ -1653,6 +1657,7 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           modeRef.current.queue.auto_advance,
         )
         setSelectedId(nextId)
+        const hasRemainingPending = nextList.some((it) => it.status === 'pending')
         if (nextId === null) {
           const nextKind = pickRandomCelebration(celebrationKind)
           setImmersive(false)
@@ -1660,6 +1665,8 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
           setCelebrationCheer(pickRandomCheer())
           setCelebrationKey((k) => k + 1)
           playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds, false, nextKind)
+        } else if (!hasRemainingPending) {
+          playSoundCue('clear', soundSettingsRef.current, modeRef.current.sounds)
         } else {
           playSoundCue('step', soundSettingsRef.current, modeRef.current.sounds)
         }

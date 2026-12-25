@@ -665,6 +665,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     if (state.submitting || state.doneMessage) {
       return
     }
+    unlockAudioContext()
     clearAskTimeoutTimer()
     if (isTestAsk()) {
       state.submitting = true
@@ -686,12 +687,18 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       const submittedId = state.item.id
       const fb = buildAskFeedbackPayload(state.questions, state.answers, decision, extraComment)
       await submitFeedback(submittedId, fb)
-      playSoundCue('step', loadSoundSettings(), state.serverMode?.sounds)
 
-      // 顺手查询是否还有其他待审条目：若有则在完成卡展示「继续下一条 (Enter)」，方便弹窗连审
-      const pendingList = await fetchItems('pending').catch(() => [] as Item[])
-      const remaining = pendingList.filter((it) => it.id !== submittedId && it.status === 'pending')
+      // 顺手查询是否还有其他待审条目：若已清零则播队列完成音效，若有则在完成卡展示「继续下一条 (Enter)」
+      const pendingList = await fetchItems('pending').catch(() => null)
+      const remaining = pendingList
+        ? pendingList.filter((it) => it.id !== submittedId && it.status === 'pending')
+        : []
       const nextItem = remaining.find((it) => it.kind === 'ask') ?? remaining[0] ?? null
+      playSoundCue(
+        pendingList !== null && !nextItem ? 'clear' : 'step',
+        loadSoundSettings(),
+        state.serverMode?.sounds,
+      )
 
       state.nextPendingItem = nextItem
       state.remainingPendingCount = remaining.length
@@ -2038,6 +2045,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     state.refreshNonce += 1
     void loadData()
   })
+
+  window.addEventListener('pointerdown', unlockAudioContext, { capture: true, passive: true })
+  window.addEventListener('keydown', unlockAudioContext, { capture: true, passive: true })
 
   // 全局键盘支持：完全对齐 Harness 肌肉记忆（↑/↓+Enter、Space 多选、1–9 直选、←/→ 切题、N 备注、C 回对话、P 暂停、Esc 关闭）
   window.addEventListener('keydown', (e: KeyboardEvent) => {

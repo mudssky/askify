@@ -195,9 +195,23 @@ export function resolveCustomSoundUrl(asset?: SoundAsset): string | null {
   return null
 }
 
+type ExtendedAudioContextState = AudioContextState | 'interrupted'
+
 let sharedAudioCtx: AudioContext | null = null
 
-function getAudioContext(): AudioContext | null {
+function getAudioContextState(ctx: AudioContext): ExtendedAudioContextState {
+  return ctx.state as ExtendedAudioContextState
+}
+
+function isAudioContextRunning(ctx: AudioContext): boolean {
+  return getAudioContextState(ctx) === 'running'
+}
+
+function isAudioContextClosed(ctx: AudioContext): boolean {
+  return getAudioContextState(ctx) === 'closed'
+}
+
+function createFreshAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') {
     return null
   }
@@ -207,21 +221,39 @@ function getAudioContext(): AudioContext | null {
   if (!Ctor) {
     return null
   }
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new Ctor()
-  }
-  if (sharedAudioCtx.state === 'suspended') {
-    void sharedAudioCtx.resume().catch(() => {
-      // autoplay blocked until next user gesture
-    })
-  }
+  sharedAudioCtx = new Ctor()
   return sharedAudioCtx
 }
 
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  if (!sharedAudioCtx || isAudioContextClosed(sharedAudioCtx)) {
+    if (!createFreshAudioContext()) {
+      return null
+    }
+  }
+  const ctx = sharedAudioCtx
+  if (!ctx) {
+    return null
+  }
+  if (!isAudioContextRunning(ctx)) {
+    void ctx.resume().catch(() => {
+      // autoplay blocked until next user gesture
+    })
+  }
+  return ctx
+}
+
 /**
- * 在用户首次点击或按键交互时解锁浏览器 AudioContext，确保后续 SSE 来任务时能顺利发声。
+ * 在用户点击、按键或页面回到前台时解锁/唤醒 AudioContext（兼容 macOS WebKit 的 suspended 与 interrupted 状态），
+ * 确保后续异步提交回调与 SSE 来任务时都能顺利发声。
  */
 export function unlockAudioContext(): void {
+  if (sharedAudioCtx && isAudioContextRunning(sharedAudioCtx)) {
+    return
+  }
   void getAudioContext()
 }
 
@@ -440,12 +472,40 @@ function playBuiltinSynth(
     cue === 'clear' && clearVariant
       ? getClearVariantTones(preset, clearVariant)
       : getPresetTones(cue, preset)
-  if (ctx.state === 'suspended') {
+  if (!isAudioContextRunning(ctx)) {
     void ctx
       .resume()
       .then(() => {
-        if (ctx.state === 'running') {
+        if (isAudioContextRunning(ctx)) {
           scheduleTones(ctx, tones, volume)
+          return
+        }
+        // macOS WebKit 在休眠、隐藏或切换音频设备后偶发滞留 interrupted，重建一次上下文兜底恢复
+        if (getAudioContextState(ctx) === 'interrupted') {
+          if (sharedAudioCtx === ctx) {
+            sharedAudioCtx = null
+          }
+          if (typeof ctx.close === 'function') {
+            void ctx.close().catch(() => undefined)
+          }
+          const fresh = createFreshAudioContext()
+          if (!fresh) {
+            return
+          }
+          if (isAudioContextRunning(fresh)) {
+            scheduleTones(fresh, tones, volume)
+          } else {
+            void fresh
+              .resume()
+              .then(() => {
+                if (isAudioContextRunning(fresh)) {
+                  scheduleTones(fresh, tones, volume)
+                }
+              })
+              .catch(() => {
+                // autoplay blocked until next user gesture
+              })
+          }
         }
       })
       .catch(() => {
