@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-25
+
+### Added
+
+- **FernFlow Agent Experience Feedback in Workspace Telemetry**:
+  - Extended `TelemetryReport` (`internal/adapters/workspace/types.go`, `telemetry.go`) to aggregate `action = "feedback", subaction = "add"` events into `feedback_count` and `feedbacks` (latest 50 sorted newest-first, carrying `category`, `severity`, `summary`, `cmd`, `suggestion`, `task_id`, `host`, and workspace origin), and included feedback text in telemetry event keyword search across both SQLite and PostgreSQL stores.
+  - Updated `WorkspaceTelemetryTab` (`web/src/components/workspace/WorkspaceTelemetryTab.tsx`, `zh-CN` / `en` locales) with an "Agent Feedback" KPI card (click to filter `feedback add`), a dedicated "Agent Experience Feedback" section supporting cross-workspace rollup, and inline feedback summaries inside the redacted event drill-down list.
+
+### Fixed
+
+- **Align Spec Zero-Hit Count with FernFlow v0.7.0 `no_active_specs`**:
+  - Excluded `spec match` events carrying `no_active_specs = true` from `ZeroHitCount` and `ZeroHitDirs` so workspaces without active specs do not skew zero-hit diagnostics.
+
 ## [0.7.7] - 2026-12-24
 
 ### Added
