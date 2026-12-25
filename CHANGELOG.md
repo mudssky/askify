@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.10] - 2026-12-25
+
+### Fixed
+
+- **macOS Queue-Clear Sound & WebKit `AudioContext` Recovery**:
+  - Enabled `MacWebviewPreferences.EnableAutoplayWithoutUserAction` (`WKAudiovisualMediaTypeNone`) on both main and popup macOS desktop windows (`desktop/main_window.go`, `desktop/popup.go`), matching Windows WebView2's `--autoplay-policy=no-user-gesture-required` behavior.
+  - Updated `web/src/lib/sound.ts` to handle macOS WebKit's `interrupted` and `closed` `AudioContext` states, automatically resuming or recreating a fresh context when an interrupted context fails to recover after window hide/sleep/audio-route changes, with Vitest regression coverage (`web/src/lib/sound.test.ts`).
+  - Replaced one-shot `{ once: true }` gesture unlock listeners in `web/src/App.tsx` and `web/src/popup-main.ts` with capture-phase unlock guards, unlocked audio synchronously before async `submitFeedback` requests, and ensured queue-clear (`clear`) chimes play both when `auto_advance` is disabled and when finishing the final pending item inside the desktop popup.
+
 ## [0.7.9] - 2026-12-25
 
 ### Fixed
