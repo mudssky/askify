@@ -96,7 +96,7 @@ npm i -g @mudssky/askify
 
 # 或从 GitHub Releases 直接下载预编译单文件（支持 Linux / macOS / Windows 的 amd64 & arm64）
 # https://github.com/mudssky/askify/releases/latest
-curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.8/askify_0.7.8_linux_amd64.tar.gz | tar -xz
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.9/askify_0.7.9_linux_amd64.tar.gz | tar -xz
 sudo mv askify /usr/local/bin/
 
 # 或从源码构建单二进制（内嵌 React 前端，纯 Go 零 CGO）

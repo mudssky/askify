@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-25
+
+### Fixed
+
+- **Windows System Tray Context Menu Reliability**:
+  - Replaced Wails v3.1.0's `HWND_MESSAGE`-backed tray popup menu path on Windows (`desktop/tray_menu_windows.go`, `tray_menu_spec.go`, `tray.go`) with a dedicated hidden top-level owner window calling `SetForegroundWindow` + `TrackPopupMenuEx` at the live cursor position, with reentry guards and 180ms debounce to avoid `WM_RBUTTONUP` + `WM_CONTEXTMENU` double-fire races.
+- **Windows WebView2 Complete Process Teardown on Window Release**:
+  - Explicitly invoked `chromium.Close()` before closing released windows on Windows (`desktop/webview_release_reflect.go`, `webview_release_windows.go`, `main_window.go`, `popup.go`) so `ICoreWebView2Controller` and `ICoreWebView2Environment` COM references are released and all `msedgewebview2.exe` child processes exit once no WebView windows remain.
+
+### Changed
+
+- **Desktop Background Memory Policy & Low-RAM Optimizations**:
+  - Kept `keep` as the out-of-the-box default while coupling `popup_idle_release` with the selected memory mode (`idle`: 3 min popup release; `aggressive`: 30s popup release) so switching to `idle` or `aggressive` releases both main and popup WebViews together to free the shared WebView2 runtime.
+  - Skipped pre-creating the main window WebView on `--minimized` startup in non-`keep` modes, navigated hidden popups to `about:blank` after 2s to reclaim DOM/image memory early, tightened desktop Go `GOMEMLIMIT` to 96 MiB, and added leaner Chromium WebView2 flags (`--disable-background-networking`, `--disable-component-update`, `--disable-sync`, `--disable-extensions`, `--renderer-process-limit=1`).
+
 ## [0.7.8] - 2026-12-25
 
 ### Added
