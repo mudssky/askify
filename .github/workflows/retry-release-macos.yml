@@ -1,0 +1,94 @@
+name: Retry Release macOS Desktop
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry-macos-desktop:
+    name: Retry macOS Desktop if Runner Unacquired
+    if: >-
+      ${{
+        (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+        && github.event.workflow_run.run_attempt < 3
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Inspect failed jobs and rerun macOS Desktop when runner acquisition timed out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          COOLDOWN_SECONDS: "120"
+        run: |
+          set -euo pipefail
+
+          jobs_json="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100")"
+
+          mac_job_id="$(printf '%s' "${jobs_json}" | jq -r '.jobs[] | select(.name == "Build Desktop (darwin/arm64)") | .id' | head -n 1)"
+          mac_conclusion="$(printf '%s' "${jobs_json}" | jq -r '.jobs[] | select(.name == "Build Desktop (darwin/arm64)") | .conclusion // ""' | head -n 1)"
+          mac_steps_count="$(printf '%s' "${jobs_json}" | jq -r '.jobs[] | select(.name == "Build Desktop (darwin/arm64)") | (.steps | length)' | head -n 1)"
+          web_conclusion="$(printf '%s' "${jobs_json}" | jq -r '.jobs[] | select(.name == "Build Embedded Web UI") | .conclusion // ""' | head -n 1)"
+
+          other_failures="$(printf '%s' "${jobs_json}" | jq -r '
+            .jobs[]
+            | select(.name != "Build Desktop (darwin/arm64)" and .name != "Attach macOS Desktop & Update SHA256SUMS")
+            | select(.conclusion != "success" and .conclusion != "skipped")
+            | "\(.name) (\(.conclusion))"
+          ')"
+
+          echo "Release run=${RUN_ID} attempt=${RUN_ATTEMPT}"
+          echo "  Build Embedded Web UI: ${web_conclusion:-missing}"
+          echo "  Build Desktop (darwin/arm64): id=${mac_job_id:-missing} conclusion=${mac_conclusion:-missing} steps=${mac_steps_count:-0}"
+
+          if [ -z "${mac_job_id}" ] || [ "${mac_conclusion}" != "cancelled" ]; then
+            echo "Skip retry: Build Desktop (darwin/arm64) was not cancelled."
+            exit 0
+          fi
+
+          if [ "${web_conclusion}" != "success" ]; then
+            echo "Skip retry: Build Embedded Web UI did not succeed."
+            exit 0
+          fi
+
+          if [ -n "${other_failures}" ]; then
+            echo "Skip retry: other jobs also failed or were cancelled:"
+            echo "${other_failures}"
+            exit 0
+          fi
+
+          runner_unacquired="false"
+          if [ "${mac_steps_count}" = "0" ]; then
+            runner_unacquired="true"
+          else
+            annotations_json="$(gh api "repos/${GH_REPO}/check-runs/${mac_job_id}/annotations" 2>/dev/null || echo '[]')"
+            if printf '%s' "${annotations_json}" | jq -e 'any(.[]; (.message // "") | test("not acquired by Runner|capacity constraints"; "i"))' >/dev/null; then
+              runner_unacquired="true"
+            fi
+          fi
+
+          if [ "${runner_unacquired}" != "true" ]; then
+            echo "Skip retry: cancellation does not look like a macOS runner acquisition timeout."
+            exit 0
+          fi
+
+          echo "Confirmed macOS runner acquisition timeout on attempt ${RUN_ATTEMPT}; waiting ${COOLDOWN_SECONDS}s before rerunning failed jobs..."
+          sleep "${COOLDOWN_SECONDS}"
+
+          gh api --method POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
+          {
+            echo "### Auto-Retried macOS Desktop Release Job"
+            echo "- Run: \`#${RUN_ID}\` (attempt \`${RUN_ATTEMPT}\` → \`$((RUN_ATTEMPT + 1))\`)"
+            echo "- Reason: \`Build Desktop (darwin/arm64)\` was cancelled before runner acquisition while all other release jobs succeeded."
+          } >> "${GITHUB_STEP_SUMMARY}"
