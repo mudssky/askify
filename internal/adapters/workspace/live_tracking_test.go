@@ -597,3 +597,187 @@ func TestRegistryOnChangedOnlyFiresWhenMutated(t *testing.T) {
 		t.Fatalf("FindNearestWorkspaceRoot(%q) = %q, want %q", deepDir, found, wsRoot)
 	}
 }
+
+func TestHostIDAndContainerCrossHostGuard(t *testing.T) {
+	t.Run("ResolveHostID prefers ASKIFY_HOST_ID", func(t *testing.T) {
+		t.Setenv(EnvHostID, "  askify-node-1  ")
+		if got := ResolveHostID(); got != "askify-node-1" {
+			t.Fatalf("ResolveHostID() = %q, want askify-node-1", got)
+		}
+		if got := resolveLocalHostID(); got != "askify-node-1" {
+			t.Fatalf("resolveLocalHostID() = %q, want askify-node-1", got)
+		}
+	})
+
+	t.Run("normalizeLocalHostID stabilizes ephemeral container hostname", func(t *testing.T) {
+		if got := normalizeLocalHostID("cab1a5d77e68", true); got != defaultContainerLocalHost {
+			t.Fatalf("container hex hostname should normalize to %q, got %q", defaultContainerLocalHost, got)
+		}
+		if got := normalizeLocalHostID("askify-node-1", true); got != "askify-node-1" {
+			t.Fatalf("explicit container hostname should be preserved, got %q", got)
+		}
+		if got := normalizeLocalHostID("cab1a5d77e68", false); got != "cab1a5d77e68" {
+			t.Fatalf("non-container hostname should be preserved, got %q", got)
+		}
+	})
+
+	t.Run("isEphemeralContainerHost matches 12-char lowercase hex only", func(t *testing.T) {
+		for _, tc := range []struct {
+			host string
+			want bool
+		}{
+			{"cab1a5d77e68", true},
+			{"29f3067cae63", true},
+			{"000000000000", true},
+			{"CAB1A5D77E68", false},
+			{"cab1a5d77e6", false},
+			{"cab1a5d77e689", false},
+			{"askify-node-1", false},
+			{"workstation-a", false},
+			{"local", false},
+		} {
+			if got := isEphemeralContainerHost(tc.host); got != tc.want {
+				t.Errorf("isEphemeralContainerHost(%q) = %v, want %v", tc.host, got, tc.want)
+			}
+		}
+	})
+}
+
+func TestLocalSyncCleansEphemeralContainerTasksWithoutWeakeningRemoteGuard(t *testing.T) {
+	st, err := NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	now := time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
+
+	// 1. 旧容器（无固定 hostname，随机 12 位 ID）通过本地挂载写入活跃任务 ghost，
+	//    同时默认占位标识 "local" 写入另一个本地任务 local-migrated。
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "dev-workspace",
+			Name:        "dev-workspace",
+			Kind:        FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  "cab1a5d77e68",
+			SourceMode:  "local",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					DirName: "12-22-ghost", RelDir: "12-22-ghost",
+					ID: "ghost", Name: "ghost", Title: "Ghost Task", Status: "planning",
+					Docs: []string{"12-22-ghost/prd.md"},
+				},
+				ContentHash: "h-ghost", MtimeNs: 2000,
+			},
+		},
+		UpsertDocs: []SyncedDoc{
+			{Kind: "task", RelPath: "12-22-ghost/prd.md", TaskRelDir: "12-22-ghost", Title: "Ghost PRD", Content: "# Ghost", ContentHash: "d-ghost"},
+		},
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "dev-workspace",
+			Name:        "dev-workspace",
+			Kind:        FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  defaultContainerLocalHost,
+			SourceMode:  "local",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					DirName: "12-23-local", RelDir: "12-23-local",
+					ID: "local-task", Name: "local-task", Title: "Local Default Host Task", Status: "planning",
+				},
+				ContentHash: "h-local", MtimeNs: 2000,
+			},
+		},
+	}, now.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. 真实远端主机 workstation-a 通过 CLI remote 推送尚未 git push 的任务 remote-wip。
+	_, err = st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "dev-workspace",
+			Name:        "dev-workspace",
+			Kind:        FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  "workstation-a",
+			SourceMode:  "remote",
+		},
+		UpsertTasks: []SyncTaskRecord{
+			{
+				Task: TaskNode{
+					DirName: "12-26-remote-wip", RelDir: "12-26-remote-wip",
+					ID: "remote-wip", Name: "remote-wip", Title: "Remote WIP", Status: "in_progress",
+				},
+				ContentHash: "h-remote", MtimeNs: 3000,
+			},
+		},
+	}, now.Add(2*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. 另一台远端机 laptop-b 不应能绕过跨机护栏删除旧容器记录 ghost。
+	remoteDelRes, err := st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "dev-workspace",
+			Name:        "dev-workspace",
+			Kind:        FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  "laptop-b",
+			SourceMode:  "remote",
+		},
+		DeletedTaskDirs: []string{"12-22-ghost"},
+		DeletedTaskDocs: []string{"12-22-ghost/prd.md"},
+	}, now.Add(3*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remoteDelRes.TasksDeleted != 0 || remoteDelRes.DocsDeleted != 0 {
+		t.Fatalf("remote host must not delete container-local task without replacement, got %+v", remoteDelRes)
+	}
+
+	// 4. 容器重建并固定为 askify-node-1 后，服务端 local 挂载扫描同时报告 ghost、local-task、remote-wip 不在本地盘：
+	//    - ghost（历史 12 位随机容器 ID）和 local-task（默认占位 "local"）应被顺利清理；
+	//    - remote-wip（真实远端主机 workstation-a 推送）仍受跨机护栏保护，不得误删。
+	localDelRes, err := st.ApplySync(SyncPayload{
+		Workspace: SyncWorkspaceMeta{
+			ID:          "dev-workspace",
+			Name:        "dev-workspace",
+			Kind:        FrameworkFernFlow,
+			DataDirName: ".fernflow",
+			SourceHost:  "askify-node-1",
+			SourceMode:  "local",
+		},
+		DeletedTaskDirs: []string{"12-22-ghost", "12-23-local", "12-26-remote-wip"},
+		DeletedTaskDocs: []string{"12-22-ghost/prd.md"},
+	}, now.Add(4*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if localDelRes.TasksDeleted != 2 || localDelRes.DocsDeleted != 1 {
+		t.Fatalf("expected 2 local container tasks and 1 doc deleted, got %+v", localDelRes)
+	}
+
+	list, err := st.ListTasks("dev-workspace", TaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 1 || list.Tasks[0].DirName != "12-26-remote-wip" {
+		t.Fatalf("expected only remote-wip preserved, got %+v", list)
+	}
+	if _, err := st.ReadDocument("dev-workspace", "task", "12-22-ghost/prd.md"); err == nil {
+		t.Fatalf("expected ghost doc to be removed with ghost task")
+	}
+}

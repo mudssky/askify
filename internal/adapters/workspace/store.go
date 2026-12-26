@@ -403,7 +403,7 @@ func (s *Store) ApplySync(payload SyncPayload, now time.Time) (SyncResult, error
 	}
 
 	isCrossHost := func(existingHost, inHost string) bool {
-		return existingHost != "" && inHost != "" && existingHost != inHost
+		return isCrossHostSync(existingHost, inHost, sourceMode)
 	}
 
 	// 预扫描本批次 UpsertTasks，建立按 dir_name 索引，用于跨机归档/恢复配对放行。

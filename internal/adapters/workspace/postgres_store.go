@@ -472,6 +472,7 @@ type pgSyncState struct {
 	wsID                   string
 	kind                   string
 	incomingHost           string
+	sourceMode             string
 	syncedAt               string
 	incomingByDirName      map[string]pgIncomingDirMeta
 	skippedDeletedTaskDirs map[string]bool
@@ -483,10 +484,6 @@ type pgSyncState struct {
 type pgIncomingDirMeta struct {
 	maxMtimeNs int64
 	hasArchive bool
-}
-
-func isCrossHostPG(existingHost, incomingHost string) bool {
-	return existingHost != "" && incomingHost != "" && existingHost != incomingHost
 }
 
 // ApplySync 在单事务内将一次增量同步批次原子写入 PostgreSQL（含 repo_key 合并与跨机防回退护栏）。
@@ -521,6 +518,7 @@ func (s *PostgresStore) ApplySync(payload SyncPayload, now time.Time) (SyncResul
 		wsID:                   wsID,
 		kind:                   firstNonEmpty(string(payload.Workspace.Kind), string(FrameworkFernFlow)),
 		incomingHost:           incomingHost,
+		sourceMode:             firstNonEmpty(strings.TrimSpace(payload.Workspace.SourceMode), "local"),
 		syncedAt:               syncedAt,
 		incomingByDirName:      buildIncomingDirMetaPG(payload.UpsertTasks),
 		skippedDeletedTaskDirs: map[string]bool{},
@@ -707,7 +705,7 @@ func applyDeletedTaskDirsPG(ctx context.Context, tx *sql.Tx, st *pgSyncState, de
 			return err
 		}
 		allowDelete := true
-		if isCrossHostPG(existingHost, st.incomingHost) {
+		if isCrossHostSync(existingHost, st.incomingHost, st.sourceMode) {
 			repl, hasRepl := st.incomingByDirName[existingDirName]
 			if !hasRepl || (existingMtime > 0 && repl.maxMtimeNs > 0 && repl.maxMtimeNs < existingMtime) {
 				allowDelete = false
@@ -978,7 +976,7 @@ func applySingleSyncTaskPG(ctx context.Context, tx *sql.Tx, stmt *sql.Stmt, st *
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if err == nil && isCrossHostPG(existingHost, st.incomingHost) && rec.MtimeNs > 0 && existingMtime > 0 && rec.MtimeNs < existingMtime {
+	if err == nil && isCrossHostSync(existingHost, st.incomingHost, st.sourceMode) && rec.MtimeNs > 0 && existingMtime > 0 && rec.MtimeNs < existingMtime {
 		st.skippedTaskRelDirs[relDir] = true
 		return nil
 	}
@@ -1057,12 +1055,12 @@ func resolveTaskTwinsPG(ctx context.Context, tx *sql.Tx, st *pgSyncState, dirNam
 	var toRemove []string
 	for _, tw := range twins {
 		if !archived && tw.archived {
-			if isCrossHostPG(tw.sourceHost, st.incomingHost) && (mtimeNs == 0 || tw.mtimeNs >= mtimeNs) {
+			if isCrossHostSync(tw.sourceHost, st.incomingHost, st.sourceMode) && (mtimeNs == 0 || tw.mtimeNs >= mtimeNs) {
 				return true, nil, nil
 			}
 			toRemove = append(toRemove, tw.relDir)
 		} else if archived && !tw.archived {
-			if !isCrossHostPG(tw.sourceHost, st.incomingHost) || mtimeNs == 0 || tw.mtimeNs == 0 || mtimeNs >= tw.mtimeNs {
+			if !isCrossHostSync(tw.sourceHost, st.incomingHost, st.sourceMode) || mtimeNs == 0 || tw.mtimeNs == 0 || mtimeNs >= tw.mtimeNs {
 				toRemove = append(toRemove, tw.relDir)
 			} else {
 				return true, nil, nil

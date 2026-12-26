@@ -122,11 +122,10 @@ func NewRegistryWithPostgresDB(db *sql.DB, location string, mounts []core.Worksp
 
 // NewRegistryWithRepository 基于任意 workspace.Repository 实现构造观测台注册表。
 func NewRegistryWithRepository(repo Repository, mounts []core.WorkspaceMount) *Registry {
-	h, _ := os.Hostname()
 	return &Registry{
 		mounts:   append([]core.WorkspaceMount(nil), mounts...),
 		store:    repo,
-		hostName: strings.TrimSpace(h),
+		hostName: resolveLocalHostID(),
 		now:      time.Now,
 	}
 }

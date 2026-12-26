@@ -1795,11 +1795,7 @@ func initBlobStore(dataDir string, cfg core.StorageConfig) (blob.Store, error) {
 }
 
 func currentHostname() string {
-	h, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(h)
+	return workspace.ResolveHostID()
 }
 
 func runHealthcheck(args []string, ioSet cliIO) error {
