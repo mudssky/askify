@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.12] - 2026-12-26
+
+### Added
+
+- **Interactive Explainer Offline Source Drawer (`skills/askify-explainer`)**:
+  - Added `--root <repo-root>` support to `build_explainer.py` to safely extract and pre-inline referenced source code ranges (`data-code-src="rel/path:start-end"` and matching `.ex-code-ref` badges) into self-contained offline HTML explainers, paired with a slide-out source viewer drawer (line highlighting, copy button, and `Esc` / `←` / `→` keyboard navigation).
+
+### Changed
+
+- **Layered Configuration Engine Migration to `knadh/koanf/v2` (`internal/core`, `cmd/askify`, `internal/desktop`, `desktop`)**:
+  - Replaced 450+ lines of hand-written `merge*` and `apply*EnvOverrides` boilerplate with a stateless 5-layer `github.com/knadh/koanf/v2` loader (`DefaultConfig < Global < Project < Env(ASKIFY_*) < Overrides`) featuring per-key origin tracking (`ConfigLoadResult.KeyOrigin`) and strict decoding (`ErrorUnused: true`, `WeaklyTypedInput: false`).
+  - Unified all CLI configuration loading entry points under `loadCLIConfig*`, removed `os.Setenv` flag-passing workarounds in `desktop/main.go` in favor of explicit `desktop.Options` overrides, and eliminated redundant secondary `os.Getenv` lookups for `ASKIFY_WORKSPACES` and `ASKIFY_LISTEN`.
+  - Cleaned up drifting and redundant configuration names: standardized on `ASKIFY_S3_FORCE_PATH_STYLE` (matching `compose.example.yml`), removed the duplicate `ASKIFY_OPEN_BROWSER` alias, and cleared transient `Config.Profile` after resolution so it is never written back to global `config.json`.
+
+### Fixed
+
+- **Desktop Layered Config Merge Completeness (`internal/core`)**:
+  - Fixed layered merging of `DesktopConfig` fields that were previously skipped by hand-written merge code (`large_window_target`, `window_split_policy`, `window_interrupt_mode`, `window_motion_style`, and `update_source`), with round-trip and strict-decode unit test coverage (`internal/core/config_loader_test.go`).
+
 ## [0.7.11] - 2026-12-26
 
 ### Fixed

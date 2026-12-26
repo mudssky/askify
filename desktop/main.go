@@ -22,7 +22,7 @@ import (
 	"github.com/mudssky/askify/internal/desktop"
 )
 
-var version = "0.7.11-dev"
+var version = "0.7.12-dev"
 
 const defaultDesktopGoMemoryLimitBytes = 96 * 1024 * 1024
 
