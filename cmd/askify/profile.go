@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -366,47 +365,30 @@ func resolvePassthroughArgs(cmdPath string, globals *cliGlobalFlags, args []stri
 	}
 
 	explicitServer, explicitToken, explicitConfig := peekClientConnectionFlags(merged)
-	wd, _ := os.Getwd()
-	projCfg := ""
-	if wd != "" {
-		projCfg = core.FindProjectConfigPath(wd)
-	}
 
 	if profileQuery == "" {
 		// 即使未传 --profile，若环境变量 ASKIFY_PROFILE 或项目 .askify.json 写了不存在的档案名，也尽早明确报错。
-		if _, loadErr := core.LoadLayeredConfig(resolveConfigPath(explicitConfig), projCfg, os.Getenv); errors.Is(loadErr, core.ErrProfileNotFound) {
+		if _, loadErr := loadCLIConfig(explicitConfig); errors.Is(loadErr, core.ErrProfileNotFound) {
 			return nil, loadErr
 		}
 		return merged, nil
 	}
 
-	cfg, err := core.LoadConfig(resolveConfigPath(explicitConfig))
+	res, _, err := loadCLIConfigResultWithOverrides(explicitConfig, map[string]any{
+		"profile": profileQuery,
+	})
 	if err != nil {
 		return nil, err
 	}
-	if projCfg != "" {
-		if projLoaded, projErr := core.LoadConfig(projCfg); projErr == nil && len(projLoaded.Profiles) > 0 {
-			for k, v := range projLoaded.Profiles {
-				if cfg.Profiles == nil {
-					cfg.Profiles = map[string]core.ServerProfile{}
-				}
-				cfg.Profiles[k] = v
-			}
-		}
-	}
-
-	_, prof, ok := cfg.ResolveProfile(profileQuery)
-	if !ok {
-		return nil, cfg.UnknownProfileError(profileQuery)
-	}
+	cfg := res.Config
 
 	var prefix []string
-	if explicitServer == "" && prof.Server != "" {
-		prefix = append(prefix, "--server", prof.Server)
+	if explicitServer == "" && cfg.Server != "" {
+		prefix = append(prefix, "--server", cfg.Server)
 	}
 	if explicitToken == "" {
-		if strings.TrimSpace(prof.Token) != "" {
-			prefix = append(prefix, "--token", strings.TrimSpace(prof.Token))
+		if strings.TrimSpace(cfg.Token) != "" {
+			prefix = append(prefix, "--token", strings.TrimSpace(cfg.Token))
 		} else {
 			prefix = append(prefix, "--token", profileClearAuthSentinel)
 		}

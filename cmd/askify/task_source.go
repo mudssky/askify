@@ -536,16 +536,7 @@ func defaultEdgeProviders() map[core.TaskSourceKind]tasksource.Provider {
 }
 
 func loadTaskSourceCLIConfig(configFlag string) (core.Config, error) {
-	cfgPath := strings.TrimSpace(configFlag)
-	if cfgPath == "" {
-		cfgPath = filepath.Join(core.DefaultConfigDir(), "config.json")
-	}
-	wd, _ := os.Getwd()
-	projectCfg := ""
-	if wd != "" {
-		projectCfg = core.FindProjectConfigPath(wd)
-	}
-	return core.LoadLayeredConfig(cfgPath, projectCfg, os.Getenv)
+	return loadCLIConfig(configFlag)
 }
 
 func selectEdgeTaskSources(all []core.TaskSourceConfig, idFlag string, includeDisabled bool) ([]core.TaskSourceConfig, error) {

@@ -729,3 +729,33 @@ subscribed:
 		t.Fatalf("cross-origin status = %d, want 403", csrfResp.StatusCode)
 	}
 }
+
+func TestDesktopControllerExplicitConfigOverrides(t *testing.T) {
+	remoteSrv, _, _ := startMockRemoteServer(t, "override-secret")
+
+	cfg := core.DefaultConfig()
+	cfg.Server = "http://127.0.0.1:1"
+	cfg.Token = "file-secret"
+	cfg.Desktop.Mode = core.DesktopModeLocal
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+
+	ctrl := NewController(Options{
+		ConfigPath:     cfgPath,
+		DataDir:        t.TempDir(),
+		ModeOverride:   "remote",
+		ServerOverride: remoteSrv.URL,
+		TokenOverride:  "override-secret",
+	})
+	if err := ctrl.Start(context.Background()); err != nil {
+		t.Fatalf("ctrl.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = ctrl.Shutdown(context.Background()) })
+
+	snap := ctrl.Snapshot()
+	if snap.State != StateConnected || snap.Mode != core.DesktopModeRemote || snap.TargetURL != remoteSrv.URL {
+		t.Fatalf("expected explicit overrides to connect remote %s, got %+v", remoteSrv.URL, snap)
+	}
+}

@@ -88,16 +88,11 @@ func runServe(args []string, ioSet cliIO) error {
 		return err
 	}
 
-	cfgPath := resolveConfigPath(configFlag)
-	wd, _ := os.Getwd()
-	projCfg := ""
-	if wd != "" {
-		projCfg = core.FindProjectConfigPath(wd)
-	}
-	cfg, err := core.LoadLayeredConfig(cfgPath, projCfg, os.Getenv)
+	cfgRes, cfgPath, err := loadCLIConfigResult(configFlag)
 	if err != nil {
 		return err
 	}
+	cfg := cfgRes.Config
 
 	if listenFlag != "" {
 		cfg.Listen = listenFlag
@@ -203,7 +198,7 @@ func runServe(args []string, ioSet cliIO) error {
 		releasesDir = filepath.Join(dataDir, "releases")
 	}
 
-	workspacesFromEnv := len(workspaceFlag) > 0 || strings.TrimSpace(os.Getenv(core.EnvKey("WORKSPACES"))) != ""
+	workspacesFromEnv := len(workspaceFlag) > 0 || cfgRes.KeyOrigin("workspaces") == core.ConfigSourceEnv
 	srv := server.New(server.Options{
 		Store:             store,
 		Blobs:             blobStore,
@@ -1886,12 +1881,7 @@ func resolveHealthcheckTargetURL(urlFlag, serverFlag, configFlag string) (string
 		}
 		return base + "/api/health", nil
 	}
-	wd, _ := os.Getwd()
-	projCfg := ""
-	if wd != "" {
-		projCfg = core.FindProjectConfigPath(wd)
-	}
-	cfg, err := core.LoadLayeredConfig(resolveConfigPath(configFlag), projCfg, os.Getenv)
+	cfg, err := loadCLIConfig(configFlag)
 	if err != nil {
 		if errors.Is(err, core.ErrProfileNotFound) {
 			return "", err
@@ -1904,7 +1894,7 @@ func resolveHealthcheckTargetURL(urlFlag, serverFlag, configFlag string) (string
 			return base + "/api/health", nil
 		}
 	}
-	return defaultHealthcheckURL(os.Getenv("ASKIFY_LISTEN")), nil
+	return defaultHealthcheckURL(cfg.Listen), nil
 }
 
 func defaultHealthcheckURL(listenAddr string) string {

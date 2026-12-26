@@ -178,6 +178,9 @@ type Options struct {
 	ConfigPath            string
 	DataDir               string
 	Version               string
+	ModeOverride          string
+	ServerOverride        string
+	TokenOverride         string
 	WebFS                 fs.FS
 	OnPendingCount        func(count int)
 	OnNotify              func(ev NotificationEvent)
@@ -226,10 +229,11 @@ func (e *embeddedBackend) shutdown(ctx context.Context) {
 
 // Controller 统一编排桌面端本地网关、内容寻址磁盘缓存、双模式后端（远端 / 本机）与 SSE 监听器。
 type Controller struct {
-	cfgPath string
-	dataDir string
-	version string
-	webFS   fs.FS
+	cfgPath         string
+	dataDir         string
+	version         string
+	configOverrides map[string]any
+	webFS           fs.FS
 
 	onPendingCount        func(int)
 	onNotify              func(NotificationEvent)
@@ -255,6 +259,7 @@ type Controller struct {
 
 	mu                   sync.RWMutex
 	cfg                  core.Config
+	workspacesFromEnv    bool
 	mode                 core.DesktopMode
 	configuredMode       core.DesktopMode
 	localKind            LocalKind
@@ -308,10 +313,12 @@ func NewController(opts Options) *Controller {
 	if ver == "" {
 		ver = "0.1.0-dev"
 	}
+	overrides := buildDesktopConfigOverrides(opts.ModeOverride, opts.ServerOverride, opts.TokenOverride)
 	c := &Controller{
 		cfgPath:               cfgPath,
 		dataDir:               dataDir,
 		version:               ver,
+		configOverrides:       overrides,
 		webFS:                 opts.WebFS,
 		onPendingCount:        opts.OnPendingCount,
 		onNotify:              opts.OnNotify,
@@ -350,10 +357,15 @@ func (c *Controller) Start(ctx context.Context) error {
 	c.started = true
 	c.mu.Unlock()
 
-	cfg, err := core.LoadLayeredConfig(c.cfgPath, "", os.Getenv)
+	loadRes, err := core.LoadConfigWithOptions(core.ConfigLoadOptions{
+		GlobalPath: c.cfgPath,
+		Getenv:     os.Getenv,
+		Overrides:  c.configOverrides,
+	})
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
+	cfg := loadRes.Config
 
 	cacheDir := cfg.Desktop.EffectiveCacheDir()
 	diskCache, err := cache.NewDiskCache(cacheDir, cfg.Desktop.CacheMaxBytes())
@@ -363,6 +375,7 @@ func (c *Controller) Start(ctx context.Context) error {
 
 	c.mu.Lock()
 	c.cfg = cfg
+	c.workspacesFromEnv = loadRes.KeyOrigin("workspaces") == core.ConfigSourceEnv
 	c.configuredMode = cfg.Desktop.Mode
 	c.cache = diskCache
 	identityGenerated := c.ensureDeviceIdentityLocked()
@@ -1495,6 +1508,7 @@ func (c *Controller) connectLocal(ctx context.Context, saveConfig bool) error {
 func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, error) {
 	c.mu.RLock()
 	cfg := c.cfg
+	workspacesFromEnv := c.workspacesFromEnv
 	cfgPath := c.cfgPath
 	dataDir := c.dataDir
 	ver := c.version
@@ -1555,7 +1569,7 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		Store:             store,
 		Blobs:             blobStore,
 		Workspaces:        wsRegistry,
-		WorkspacesFromEnv: strings.TrimSpace(os.Getenv(core.EnvKey("WORKSPACES"))) != "",
+		WorkspacesFromEnv: workspacesFromEnv,
 		OnWorkspacesSave: func(updated []core.WorkspaceMount) error {
 			return c.persistDesktopFields(func(fileCfg *core.Config) {
 				fileCfg.Workspaces = updated
@@ -1611,6 +1625,26 @@ func (c *Controller) startEmbeddedBackend(listenAddr string) (*embeddedBackend, 
 		workspaces: wsRegistry,
 		stopHub:    stopHub,
 	}, nil
+}
+
+func buildDesktopConfigOverrides(modeFlag, serverFlag, tokenFlag string) map[string]any {
+	overrides := map[string]any{}
+	if rawMode := strings.TrimSpace(modeFlag); rawMode != "" {
+		m := core.DesktopMode(strings.ToLower(rawMode))
+		if m.IsValid() {
+			overrides["desktop.mode"] = string(m)
+		}
+	}
+	if s := strings.TrimSpace(serverFlag); s != "" {
+		overrides["server"] = s
+	}
+	if t := strings.TrimSpace(tokenFlag); t != "" {
+		overrides["token"] = t
+	}
+	if len(overrides) == 0 {
+		return nil
+	}
+	return overrides
 }
 
 func (c *Controller) persistDesktopFields(mutate func(cfg *core.Config)) error {

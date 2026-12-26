@@ -37,12 +37,7 @@ type apiClient struct {
 }
 
 func newAPIClient(serverFlag, tokenFlag, configPath string) *apiClient {
-	wd, _ := os.Getwd()
-	projCfg := ""
-	if wd != "" {
-		projCfg = core.FindProjectConfigPath(wd)
-	}
-	cfg, err := core.LoadLayeredConfig(resolveConfigPath(configPath), projCfg, os.Getenv)
+	cfg, err := loadCLIConfig(configPath)
 	if err != nil {
 		cfg = core.DefaultConfig()
 	}
@@ -111,6 +106,33 @@ func resolveConfigPath(flagPath string) string {
 		return flagPath
 	}
 	return filepath.Join(core.DefaultConfigDir(), "config.json")
+}
+
+// loadCLIConfigResult 统一按「默认值 < 全局 config.json < 项目 .askify.json < ASKIFY_* 环境变量 < 显式覆盖」
+// 加载 CLI 有效配置并附带点分键来源信息，供各子命令共享。
+func loadCLIConfigResult(configFlag string) (core.ConfigLoadResult, string, error) {
+	return loadCLIConfigResultWithOverrides(configFlag, nil)
+}
+
+func loadCLIConfigResultWithOverrides(configFlag string, overrides map[string]any) (core.ConfigLoadResult, string, error) {
+	cfgPath := resolveConfigPath(configFlag)
+	wd, _ := os.Getwd()
+	projCfg := ""
+	if wd != "" {
+		projCfg = core.FindProjectConfigPath(wd)
+	}
+	res, err := core.LoadConfigWithOptions(core.ConfigLoadOptions{
+		GlobalPath:  cfgPath,
+		ProjectPath: projCfg,
+		Getenv:      os.Getenv,
+		Overrides:   overrides,
+	})
+	return res, cfgPath, err
+}
+
+func loadCLIConfig(configFlag string) (core.Config, error) {
+	res, _, err := loadCLIConfigResult(configFlag)
+	return res.Config, err
 }
 
 func (c *apiClient) doJSON(ctx context.Context, method, path string, reqBody any, respOut any) error {

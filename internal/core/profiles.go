@@ -1,7 +1,6 @@
 package core
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -224,38 +223,13 @@ type configLayerFlags struct {
 	profileVal string
 }
 
-func mergeConfigConnFields(dst, layer *Config, raw map[string]json.RawMessage, flags *configLayerFlags) {
-	if _, ok := raw["server"]; ok && strings.TrimSpace(layer.Server) != "" {
-		dst.Server = strings.TrimSpace(layer.Server)
-		flags.setServer = true
-	}
-	if _, ok := raw["token"]; ok && strings.TrimSpace(layer.Token) != "" {
-		dst.Token = strings.TrimSpace(layer.Token)
-		flags.setToken = true
-	}
-	if _, ok := raw["profiles"]; ok {
-		mergeProfiles(dst, layer.Profiles)
-	}
-	if _, ok := raw["active_profile"]; ok && strings.TrimSpace(layer.ActiveProfile) != "" {
-		dst.ActiveProfile = strings.TrimSpace(layer.ActiveProfile)
-		flags.setProfile = true
-		flags.profileVal = dst.ActiveProfile
-	}
-	if _, ok := raw["profile"]; ok && strings.TrimSpace(layer.Profile) != "" {
-		dst.Profile = strings.TrimSpace(layer.Profile)
-		flags.setProfile = true
-		flags.profileVal = dst.Profile
-	}
-}
-
-func mergeProfiles(dst *Config, src map[string]ServerProfile) {
-	if len(src) == 0 {
+// normalizeProfiles 清洗并规范化从多层配置合并后的命名实例档案，过滤非法键名或空地址项。
+func normalizeProfiles(cfg *Config) {
+	if len(cfg.Profiles) == 0 {
 		return
 	}
-	if dst.Profiles == nil {
-		dst.Profiles = make(map[string]ServerProfile, len(src))
-	}
-	for rawKey, p := range src {
+	cleaned := make(map[string]ServerProfile, len(cfg.Profiles))
+	for rawKey, p := range cfg.Profiles {
 		cleanKey, err := ValidateProfileName(rawKey)
 		if err != nil {
 			continue
@@ -264,54 +238,71 @@ func mergeProfiles(dst *Config, src map[string]ServerProfile) {
 		if err != nil {
 			continue
 		}
-		dst.Profiles[cleanKey] = ServerProfile{
+		cleaned[cleanKey] = ServerProfile{
 			Label:  strings.TrimSpace(p.Label),
 			Server: cleanServer,
 			Token:  strings.TrimSpace(p.Token),
 		}
 	}
+	if len(cleaned) == 0 {
+		cfg.Profiles = nil
+		return
+	}
+	cfg.Profiles = cleaned
 }
 
-// applyResolvedProfile 按「环境变量 > 项目 .askify.json > 全局 config.json」应用已选定的实例档案，
+// applyResolvedProfile 按「显式覆盖 > 环境变量 > 项目 .askify.json > 全局 config.json」应用已选定的实例档案，
 // 仅在同层及更高层未显式指定 server/token 时注入档案对应值；切换档案时完整覆盖 token 防止跨实例凭据串用。
-func applyResolvedProfile(cfg *Config, globalFlags, projectFlags, envFlags configLayerFlags) error {
-	switch {
-	case envFlags.setProfile:
-		key, prof, ok := cfg.ResolveProfile(envFlags.profileVal)
+func applyResolvedProfile(cfg *Config, globalFlags, projectFlags, envFlags, overrideFlags configLayerFlags) error {
+	type profileLayer struct {
+		flags          configLayerFlags
+		ignoreNotFound bool
+		higherServer   bool
+		higherToken    bool
+	}
+	layers := []profileLayer{
+		{
+			flags:        overrideFlags,
+			higherServer: overrideFlags.setServer,
+			higherToken:  overrideFlags.setToken,
+		},
+		{
+			flags:        envFlags,
+			higherServer: overrideFlags.setServer || envFlags.setServer,
+			higherToken:  overrideFlags.setToken || envFlags.setToken,
+		},
+		{
+			flags:        projectFlags,
+			higherServer: overrideFlags.setServer || envFlags.setServer || projectFlags.setServer,
+			higherToken:  overrideFlags.setToken || envFlags.setToken || projectFlags.setToken,
+		},
+		{
+			flags:          globalFlags,
+			ignoreNotFound: true,
+			higherServer:   overrideFlags.setServer || envFlags.setServer || projectFlags.setServer,
+			higherToken:    overrideFlags.setToken || envFlags.setToken || projectFlags.setToken,
+		},
+	}
+
+	for _, layer := range layers {
+		if !layer.flags.setProfile {
+			continue
+		}
+		key, prof, ok := cfg.ResolveProfile(layer.flags.profileVal)
 		if !ok {
-			return cfg.UnknownProfileError(envFlags.profileVal)
+			if layer.ignoreNotFound {
+				return nil
+			}
+			return cfg.UnknownProfileError(layer.flags.profileVal)
 		}
 		cfg.ActiveProfile = key
-		if !envFlags.setServer {
+		if !layer.higherServer {
 			cfg.Server = prof.Server
 		}
-		if !envFlags.setToken {
+		if !layer.higherToken {
 			cfg.Token = prof.Token
 		}
-	case projectFlags.setProfile:
-		key, prof, ok := cfg.ResolveProfile(projectFlags.profileVal)
-		if !ok {
-			return cfg.UnknownProfileError(projectFlags.profileVal)
-		}
-		cfg.ActiveProfile = key
-		if !envFlags.setServer && !projectFlags.setServer {
-			cfg.Server = prof.Server
-		}
-		if !envFlags.setToken && !projectFlags.setToken {
-			cfg.Token = prof.Token
-		}
-	case globalFlags.setProfile:
-		key, prof, ok := cfg.ResolveProfile(globalFlags.profileVal)
-		if !ok {
-			return nil
-		}
-		cfg.ActiveProfile = key
-		if !envFlags.setServer && !projectFlags.setServer {
-			cfg.Server = prof.Server
-		}
-		if !envFlags.setToken && !projectFlags.setToken {
-			cfg.Token = prof.Token
-		}
+		return nil
 	}
 	return nil
 }

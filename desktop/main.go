@@ -53,16 +53,6 @@ func main() {
 	}
 	desktop.CleanupOldExecutable()
 
-	if strings.TrimSpace(modeFlag) != "" {
-		_ = os.Setenv(core.EnvKey("DESKTOP_MODE"), strings.TrimSpace(modeFlag))
-	}
-	if strings.TrimSpace(serverFlag) != "" {
-		_ = os.Setenv(core.EnvKey("SERVER"), strings.TrimSpace(serverFlag))
-	}
-	if strings.TrimSpace(tokenFlag) != "" {
-		_ = os.Setenv(core.EnvKey("TOKEN"), strings.TrimSpace(tokenFlag))
-	}
-
 	var (
 		trayCtrl    atomic.Pointer[trayController]
 		popupCtrl   atomic.Pointer[popupController]
@@ -85,6 +75,9 @@ func main() {
 		ConfigPath:        configFlag,
 		DataDir:           dataDirFlag,
 		Version:           version,
+		ModeOverride:      modeFlag,
+		ServerOverride:    serverFlag,
+		TokenOverride:     tokenFlag,
 		WinNotifyProvider: newPlatformWinNotifyProvider(),
 		OnStateChange: func(snap desktop.Snapshot) {
 			if tc := trayCtrl.Load(); tc != nil {

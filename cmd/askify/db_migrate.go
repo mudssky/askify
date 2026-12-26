@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -125,13 +124,7 @@ func resolveMigrateTargetDSN(targetFlag, configFlag string) (string, error) {
 	if targetDSN := strings.TrimSpace(targetFlag); targetDSN != "" {
 		return targetDSN, nil
 	}
-	cfgPath := resolveConfigPath(configFlag)
-	wd, _ := os.Getwd()
-	projCfg := ""
-	if wd != "" {
-		projCfg = core.FindProjectConfigPath(wd)
-	}
-	cfg, err := core.LoadLayeredConfig(cfgPath, projCfg, os.Getenv)
+	cfg, err := loadCLIConfig(configFlag)
 	if err != nil {
 		return "", fmt.Errorf("load config for target database url: %w", err)
 	}

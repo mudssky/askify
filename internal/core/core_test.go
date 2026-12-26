@@ -385,7 +385,7 @@ func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
 		t.Fatalf("expected 1 host hit, got %+v", hostHits)
 	}
 
-	// 测试纯标准库多层配置合并：默认 < 全局 < 项目 < 环境变量
+	// 测试基于 koanf/v2 的多层配置合并：默认 < 全局 < 项目 < 环境变量
 	cfgDir := t.TempDir()
 	globalCfg := filepath.Join(cfgDir, "global.json")
 	projectCfg := filepath.Join(cfgDir, ".askify.json")
@@ -560,24 +560,29 @@ func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
 		t.Fatalf("unexpected ring order: first=%q last=%q", all[0].Title, all[49].Title)
 	}
 
-	// DesktopConfig popup 默认值与合并
+	// DesktopConfig popup 默认值与分层合并
 	def := DefaultDesktopConfig()
 	if def.EffectivePopupMode() != PopupModeBackground || def.EffectiveNotifyPopupPosition() != DefaultNotifyPopupPosition() {
 		t.Fatalf("unexpected default popup config: %+v", def)
 	}
-	var merged DesktopConfig
-	mergeDesktop(&merged, DesktopConfig{PopupMode: PopupModeAlways, NotifyPopupPosition: PopupPosBottomRight}, nil)
+	cfgDir := t.TempDir()
+	globalCfg := filepath.Join(cfgDir, "config.json")
+	projectCfg := filepath.Join(cfgDir, ".askify.json")
+	if err := os.WriteFile(globalCfg, []byte(`{"desktop":{"popup_mode":"always","notify_popup_position":"bottom-right"}}`), 0o600); err != nil {
+		t.Fatalf("write global config: %v", err)
+	}
+	if err := os.WriteFile(projectCfg, []byte(`{"desktop":{"windows_notify_bridge":{"enabled":true,"mode":"whitelist","allowed_apps":["Slack"]}}}`), 0o600); err != nil {
+		t.Fatalf("write project config: %v", err)
+	}
+	loadedCfg, err := LoadLayeredConfig(globalCfg, projectCfg, func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("LoadLayeredConfig desktop popup failed: %v", err)
+	}
+	merged := loadedCfg.Desktop
 	if merged.EffectivePopupMode() != PopupModeAlways || merged.EffectiveNotifyPopupPosition() != PopupPosBottomRight {
 		t.Fatalf("unexpected merged popup config: %+v", merged)
 	}
-	mergeDesktop(&merged, DesktopConfig{
-		WindowsNotifyBridge: WindowsNotifyBridgeConfig{
-			Enabled:     true,
-			Mode:        WinNotifyModeWhitelist,
-			AllowedApps: []string{"Slack"},
-		},
-	}, json.RawMessage(`{"windows_notify_bridge":{"enabled":true}}`))
-	if !merged.WindowsNotifyBridge.Enabled || len(merged.WindowsNotifyBridge.AllowedApps) != 1 {
+	if !merged.WindowsNotifyBridge.Enabled || len(merged.WindowsNotifyBridge.AllowedApps) != 1 || merged.WindowsNotifyBridge.AllowedApps[0] != "Slack" {
 		t.Fatalf("unexpected merged windows_notify_bridge config: %+v", merged.WindowsNotifyBridge)
 	}
 }

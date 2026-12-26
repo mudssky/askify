@@ -1,8 +1,6 @@
 package core
 
 import (
-	"encoding/json"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -116,93 +114,4 @@ func (a AuthConfig) Clone() AuthConfig {
 	cp := a
 	cp.DingTalk = a.DingTalk.Clone()
 	return cp
-}
-
-func mergeAuthConfig(dst *AuthConfig, src AuthConfig, rawAuth json.RawMessage) {
-	if strings.TrimSpace(src.Mode) != "" {
-		dst.Mode = src.Mode
-	}
-	if src.SessionDays > 0 {
-		dst.SessionDays = src.SessionDays
-	}
-	if strings.TrimSpace(src.BootstrapAdminUsername) != "" {
-		dst.BootstrapAdminUsername = strings.TrimSpace(src.BootstrapAdminUsername)
-	}
-	if src.BootstrapAdminPassword != "" {
-		dst.BootstrapAdminPassword = src.BootstrapAdminPassword
-	}
-
-	var authFields map[string]json.RawMessage
-	_ = json.Unmarshal(rawAuth, &authFields)
-	if _, ok := authFields["dingtalk"]; ok {
-		mergeDingTalkAuth(&dst.DingTalk, src.DingTalk)
-	}
-}
-
-func mergeDingTalkAuth(dst *DingTalkAuthConfig, src DingTalkAuthConfig) {
-	if src.Enabled != nil {
-		b := *src.Enabled
-		dst.Enabled = &b
-	}
-	if strings.TrimSpace(src.ClientID) != "" {
-		dst.ClientID = strings.TrimSpace(src.ClientID)
-	}
-	if strings.TrimSpace(src.ClientSecret) != "" {
-		dst.ClientSecret = strings.TrimSpace(src.ClientSecret)
-	}
-	if strings.TrimSpace(src.RedirectURL) != "" {
-		dst.RedirectURL = strings.TrimSpace(src.RedirectURL)
-	}
-	if strings.TrimSpace(src.CorpID) != "" {
-		dst.CorpID = strings.TrimSpace(src.CorpID)
-	}
-	if src.AutoCreate != nil {
-		b := *src.AutoCreate
-		dst.AutoCreate = &b
-	}
-	if src.AdminUnions != nil {
-		dst.AdminUnions = append([]string(nil), src.AdminUnions...)
-	}
-}
-
-func applyAuthEnvOverrides(auth *AuthConfig, getenv func(string) string) {
-	setStr := func(suffix string, dst *string) {
-		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
-			*dst = v
-		}
-	}
-	setBool := func(suffix string, dst **bool) {
-		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
-			b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-			*dst = &b
-		}
-	}
-
-	setStr("AUTH_MODE", &auth.Mode)
-	if v := strings.TrimSpace(getenv(EnvKey("AUTH_SESSION_DAYS"))); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			auth.SessionDays = n
-		}
-	}
-	setStr("ADMIN_USERNAME", &auth.BootstrapAdminUsername)
-	if v := getenv(EnvKey("ADMIN_PASSWORD")); v != "" {
-		auth.BootstrapAdminPassword = v
-	}
-
-	setBool("DINGTALK_ENABLED", &auth.DingTalk.Enabled)
-	setStr("DINGTALK_CLIENT_ID", &auth.DingTalk.ClientID)
-	setStr("DINGTALK_CLIENT_SECRET", &auth.DingTalk.ClientSecret)
-	setStr("DINGTALK_REDIRECT_URL", &auth.DingTalk.RedirectURL)
-	setStr("DINGTALK_CORP_ID", &auth.DingTalk.CorpID)
-	setBool("DINGTALK_AUTO_CREATE", &auth.DingTalk.AutoCreate)
-	if v := strings.TrimSpace(getenv(EnvKey("DINGTALK_ADMIN_UNIONS"))); v != "" {
-		parts := strings.Split(v, ",")
-		unions := make([]string, 0, len(parts))
-		for _, p := range parts {
-			if s := strings.TrimSpace(p); s != "" {
-				unions = append(unions, s)
-			}
-		}
-		auth.DingTalk.AdminUnions = unions
-	}
 }

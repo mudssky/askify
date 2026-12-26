@@ -53,21 +53,3 @@ func MaskDatabaseURL(raw string) string {
 	}
 	return parsed.Redacted()
 }
-
-func mergeDatabaseConfig(dst *DatabaseConfig, src DatabaseConfig) {
-	if s := strings.TrimSpace(src.Driver); s != "" {
-		dst.Driver = s
-	}
-	if s := strings.TrimSpace(src.URL); s != "" {
-		dst.URL = s
-	}
-}
-
-func applyDatabaseEnvOverrides(dst *DatabaseConfig, getenv func(string) string) {
-	if v := strings.TrimSpace(getenv(EnvKey("DB_DRIVER"))); v != "" {
-		dst.Driver = v
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("DATABASE_URL"))); v != "" {
-		dst.URL = v
-	}
-}

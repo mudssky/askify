@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -56,13 +55,7 @@ func runStorageCheck(args []string, ioSet cliIO) error {
 		return err
 	}
 
-	cfgPath := resolveConfigPath(configFlag)
-	wd, _ := os.Getwd()
-	projCfg := ""
-	if wd != "" {
-		projCfg = core.FindProjectConfigPath(wd)
-	}
-	cfg, err := core.LoadLayeredConfig(cfgPath, projCfg, os.Getenv)
+	cfg, err := loadCLIConfig(configFlag)
 	if err != nil {
 		return err
 	}

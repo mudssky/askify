@@ -339,17 +339,18 @@ func resolveProfileSpecClient(spec, tokenOverride, configPath string) (*apiClien
 		return newAPIClient(trimmed, tok, configPath), trimmed, nil
 	}
 
-	cfg, err := core.LoadConfig(resolveConfigPath(configPath))
+	res, _, err := loadCLIConfigResultWithOverrides(configPath, map[string]any{
+		"profile": trimmed,
+	})
 	if err != nil {
 		return nil, "", err
 	}
-	key, prof, ok := cfg.ResolveProfile(trimmed)
-	if !ok {
-		return nil, "", cfg.UnknownProfileError(trimmed)
-	}
+	cfg := res.Config
+	key := cfg.ActiveProfile
+	prof := cfg.Profiles[key]
 	tok := strings.TrimSpace(tokenOverride)
 	if tok == "" {
-		tok = strings.TrimSpace(prof.Token)
+		tok = strings.TrimSpace(cfg.Token)
 		if tok == "" {
 			tok = profileClearAuthSentinel
 		}
@@ -358,7 +359,7 @@ func resolveProfileSpecClient(spec, tokenOverride, configPath string) (*apiClien
 	if strings.TrimSpace(prof.Label) != "" && !strings.EqualFold(prof.Label, key) {
 		display = fmt.Sprintf("%s (%s)", key, prof.Label)
 	}
-	return newAPIClient(prof.Server, tok, configPath), display, nil
+	return newAPIClient(cfg.Server, tok, configPath), display, nil
 }
 
 func normalizeCopyShareMode(raw string) (core.ShareMode, error) {

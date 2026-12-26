@@ -4,12 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -648,7 +646,7 @@ func ParseBrowserOpenPolicy(raw string) (BrowserOpenPolicy, bool) {
 }
 
 // Config 保存 askify 的持久化配置（存储在 config.json）。
-// 配置分层零外部库实现：默认值 < 全局 config.json < 可选项目 .askify.json < ASKIFY_* 环境变量 < CLI 参数。
+// 配置分层由 knadh/koanf/v2 驱动：默认值 < 全局 config.json < 可选项目 .askify.json < ASKIFY_* 环境变量 < 显式参数。
 type Config struct {
 	Listen        string                   `json:"listen,omitempty"`
 	Server        string                   `json:"server,omitempty"`
@@ -692,444 +690,14 @@ func DefaultConfig() Config {
 	}
 }
 
-// LoadConfig 从指定路径读取配置文件；文件不存在时返回默认配置且不报错。
-func LoadConfig(path string) (Config, error) {
-	cfg := DefaultConfig()
-	flags, err := mergeConfigFile(&cfg, path)
-	if err != nil {
-		return cfg, err
-	}
-	_ = applyResolvedProfile(&cfg, flags, configLayerFlags{}, configLayerFlags{})
-	normalizeConfig(&cfg)
-	return cfg, nil
-}
-
-// LoadLayeredConfig 按「默认值 < 全局配置 < 项目级 .askify.json < 环境变量」顺序分层合并配置，
-// 纯标准库实现，不引入 Viper/Koanf 等重型依赖。
-func LoadLayeredConfig(globalPath, projectPath string, getenv func(string) string) (Config, error) {
-	cfg := DefaultConfig()
-	var globalFlags, projectFlags configLayerFlags
-	if globalPath != "" {
-		var err error
-		globalFlags, err = mergeConfigFile(&cfg, globalPath)
-		if err != nil {
-			return cfg, err
-		}
-	}
-	if projectPath != "" {
-		var err error
-		projectFlags, err = mergeConfigFile(&cfg, projectPath)
-		if err != nil {
-			return cfg, err
-		}
-	}
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	envFlags := applyEnvOverrides(&cfg, getenv)
-	if err := applyResolvedProfile(&cfg, globalFlags, projectFlags, envFlags); err != nil {
-		return cfg, err
-	}
-	normalizeConfig(&cfg)
-	return cfg, nil
-}
-
-// FindProjectConfigPath 从起始目录向上查找可选的项目级 .askify.json（遇 .git 根目录即停）。
-func FindProjectConfigPath(startDir string) string {
-	dir := filepath.Clean(startDir)
-	for {
-		cand := filepath.Join(dir, ProjectConfigFile)
-		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
-			return cand
-		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return ""
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
-}
-
-func mergeConfigFile(dst *Config, path string) (configLayerFlags, error) {
-	var flags configLayerFlags
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return flags, nil
-		}
-		return flags, fmt.Errorf("read config %s: %w", path, err)
-	}
-	// 用原始 map 检查哪些字段实际出现在本层文件中，确保下层非零默认值不会被上层缺省零值覆盖。
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return flags, fmt.Errorf("parse config %s: %w", path, err)
-	}
-	var layer Config
-	if err := json.Unmarshal(data, &layer); err != nil {
-		return flags, fmt.Errorf("decode config %s: %w", path, err)
-	}
-
-	if _, ok := raw["listen"]; ok && layer.Listen != "" {
-		dst.Listen = layer.Listen
-	}
-	mergeConfigConnFields(dst, &layer, raw, &flags)
-	if _, ok := raw["public_url"]; ok && layer.PublicURL != "" {
-		dst.PublicURL = layer.PublicURL
-	}
-	if _, ok := raw["sync_on_push"]; ok {
-		dst.SyncOnPush = layer.SyncOnPush
-	}
-	if _, ok := raw["browser_open"]; ok {
-		if p, valid := ParseBrowserOpenPolicy(string(layer.BrowserOpen)); valid {
-			dst.BrowserOpen = p
-		}
-	}
-	if _, ok := raw["database"]; ok {
-		mergeDatabaseConfig(&dst.Database, layer.Database)
-	}
-	if rawAuth, ok := raw["auth"]; ok {
-		mergeAuthConfig(&dst.Auth, layer.Auth, rawAuth)
-	}
-	if _, ok := raw["workspaces"]; ok {
-		dst.Workspaces = append([]WorkspaceMount(nil), layer.Workspaces...)
-	}
-	if _, ok := raw["task_sources"]; ok {
-		dst.TaskSources = make([]TaskSourceConfig, 0, len(layer.TaskSources))
-		for _, src := range layer.TaskSources {
-			dst.TaskSources = append(dst.TaskSources, src.Clone())
-		}
-	}
-	if _, ok := raw["task_board"]; ok {
-		dst.TaskBoard = layer.TaskBoard.Clone()
-	}
-	if _, ok := raw["notifications"]; ok {
-		dst.Notifications = NormalizeNotificationHubConfig(layer.Notifications)
-	}
-	if _, ok := raw["storage"]; ok {
-		mergeStorage(&dst.Storage, layer.Storage)
-	}
-	if rawDesktop, ok := raw["desktop"]; ok {
-		mergeDesktop(&dst.Desktop, layer.Desktop, rawDesktop)
-	}
-	if rawMode, ok := raw["mode"]; ok {
-		mergeMode(&dst.Mode, layer.Mode, rawMode)
-	}
-	return flags, nil
-}
-
-func mergeDesktop(dst *DesktopConfig, src DesktopConfig, rawDesktop json.RawMessage) {
-	if src.Mode != "" {
-		dst.Mode = src.Mode
-	}
-	if strings.TrimSpace(src.DeviceID) != "" {
-		dst.DeviceID = strings.TrimSpace(src.DeviceID)
-	}
-	if strings.TrimSpace(src.DeviceName) != "" {
-		dst.DeviceName = strings.TrimSpace(src.DeviceName)
-	}
-	if src.DNDEnabled != nil {
-		b := *src.DNDEnabled
-		dst.DNDEnabled = &b
-		dst.DNDUntil = strings.TrimSpace(src.DNDUntil)
-	} else if strings.TrimSpace(src.DNDUntil) != "" {
-		dst.DNDUntil = strings.TrimSpace(src.DNDUntil)
-	}
-	if src.CacheDir != "" {
-		dst.CacheDir = src.CacheDir
-	}
-	if src.CacheMaxMB > 0 {
-		dst.CacheMaxMB = src.CacheMaxMB
-	}
-	if src.NotifyEnabled != nil {
-		b := *src.NotifyEnabled
-		dst.NotifyEnabled = &b
-	}
-	if src.CloseToTray != nil {
-		b := *src.CloseToTray
-		dst.CloseToTray = &b
-	}
-	if src.PopupMode.IsValid() {
-		dst.PopupMode = src.PopupMode
-	}
-	if src.AskPopupPosition.IsValid() {
-		dst.AskPopupPosition = src.AskPopupPosition
-	}
-	if src.NotifyPopupPosition.IsValid() {
-		dst.NotifyPopupPosition = src.NotifyPopupPosition
-	}
-	if src.Theme.IsValid() {
-		dst.Theme = src.Theme
-	}
-	if src.BackgroundMemoryMode.IsValid() {
-		dst.BackgroundMemoryMode = src.BackgroundMemoryMode
-	}
-	if src.IdleReleaseMinutes >= MinDesktopIdleReleaseMins && src.IdleReleaseMinutes <= MaxDesktopIdleReleaseMins {
-		dst.IdleReleaseMinutes = src.IdleReleaseMinutes
-	}
-	if src.PopupIdleRelease != nil {
-		b := *src.PopupIdleRelease
-		dst.PopupIdleRelease = &b
-	}
-	if src.LocalListen != "" {
-		dst.LocalListen = src.LocalListen
-	}
-	if src.GatewayPort >= 1 && src.GatewayPort <= 65535 {
-		dst.GatewayPort = src.GatewayPort
-	}
-	var fields map[string]json.RawMessage
-	if len(rawDesktop) > 0 && json.Unmarshal(rawDesktop, &fields) == nil {
-		if _, ok := fields["windows_notify_bridge"]; ok {
-			dst.WindowsNotifyBridge = src.WindowsNotifyBridge.Clone()
-		}
-	}
-}
-
-func mergeStorage(dst *StorageConfig, src StorageConfig) {
-	if src.Driver != "" {
-		dst.Driver = src.Driver
-	}
-	if src.MaxFileMB > 0 {
-		dst.MaxFileMB = src.MaxFileMB
-	}
-	if src.MaxArchiveMB > 0 {
-		dst.MaxArchiveMB = src.MaxArchiveMB
-	}
-	if src.S3.Endpoint != "" {
-		dst.S3.Endpoint = src.S3.Endpoint
-	}
-	if src.S3.PublicEndpoint != "" {
-		dst.S3.PublicEndpoint = src.S3.PublicEndpoint
-	}
-	if src.S3.Region != "" {
-		dst.S3.Region = src.S3.Region
-	}
-	if src.S3.Bucket != "" {
-		dst.S3.Bucket = src.S3.Bucket
-	}
-	if src.S3.AccessKey != "" {
-		dst.S3.AccessKey = src.S3.AccessKey
-	}
-	if src.S3.SecretKey != "" {
-		dst.S3.SecretKey = src.S3.SecretKey
-	}
-	if src.S3.Prefix != "" {
-		dst.S3.Prefix = src.S3.Prefix
-	}
-	if src.S3.ForcePathStyle != nil {
-		v := *src.S3.ForcePathStyle
-		dst.S3.ForcePathStyle = &v
-	}
-	if src.S3.DirectUpload != nil {
-		v := *src.S3.DirectUpload
-		dst.S3.DirectUpload = &v
-	}
-}
-
-func mergeMode(dst *ModeConfig, src ModeConfig, rawMode json.RawMessage) {
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(rawMode, &fields) != nil {
-		return
-	}
-	if _, ok := fields["default_mode"]; ok && src.DefaultMode.IsValid() {
-		dst.DefaultMode = src.DefaultMode
-	}
-	if _, ok := fields["auto_reply"]; ok && src.AutoReply != "" {
-		dst.AutoReply = src.AutoReply
-	}
-	if _, ok := fields["auto_pick_recommended"]; ok {
-		dst.AutoPickRecommended = src.AutoPickRecommended
-	}
-	if _, ok := fields["project_modes"]; ok {
-		if dst.ProjectModes == nil {
-			dst.ProjectModes = map[string]RoutingMode{}
-		}
-		for k, v := range src.ProjectModes {
-			dst.ProjectModes[k] = v
-		}
-	}
-	if rawQueue, ok := fields["queue"]; ok {
-		var qFields map[string]json.RawMessage
-		if json.Unmarshal(rawQueue, &qFields) == nil {
-			if _, ok := qFields["order"]; ok && src.Queue.Order.IsValid() {
-				dst.Queue.Order = src.Queue.Order
-			}
-			if _, ok := qFields["auto_advance"]; ok {
-				dst.Queue.AutoAdvance = src.Queue.AutoAdvance
-			}
-			if _, ok := qFields["boost_escalated"]; ok {
-				dst.Queue.BoostEscalated = src.Queue.BoostEscalated
-			}
-			if _, ok := qFields["boost_ask"]; ok {
-				dst.Queue.BoostAsk = src.Queue.BoostAsk
-			}
-			if _, ok := qFields["project_priorities"]; ok {
-				if dst.Queue.ProjectPriorities == nil {
-					dst.Queue.ProjectPriorities = map[string]ItemPriority{}
-				}
-				for k, v := range src.Queue.ProjectPriorities {
-					dst.Queue.ProjectPriorities[k] = v
-				}
-			}
-		}
-	}
-	if _, ok := fields["sounds"]; ok {
-		if dst.Sounds == nil {
-			dst.Sounds = map[string]SoundAsset{}
-		}
-		for k, v := range src.Sounds {
-			dst.Sounds[k] = v
-		}
-	}
-	if _, ok := fields["popup_routing"]; ok {
-		if src.PopupRouting.Mode.IsValid() {
-			dst.PopupRouting.Mode = src.PopupRouting.Mode
-		}
-		dst.PopupRouting.ActiveDeviceID = strings.TrimSpace(src.PopupRouting.ActiveDeviceID)
-		dst.PopupRouting.ActiveDeviceName = strings.TrimSpace(src.PopupRouting.ActiveDeviceName)
-		dst.PopupRouting.UpdatedAt = strings.TrimSpace(src.PopupRouting.UpdatedAt)
-	}
-	if rawQuiet, ok := fields["quiet_hours"]; ok {
-		mergeQuietHours(&dst.QuietHours, src.QuietHours, rawQuiet)
-	}
-}
-
-func mergeQuietHours(dst *QuietHoursConfig, src QuietHoursConfig, raw json.RawMessage) {
-	var qFields map[string]json.RawMessage
-	if json.Unmarshal(raw, &qFields) != nil {
-		return
-	}
-	if _, ok := qFields["enabled"]; ok {
-		dst.Enabled = src.Enabled
-	}
-	if _, ok := qFields["start"]; ok && strings.TrimSpace(src.Start) != "" {
-		dst.Start = strings.TrimSpace(src.Start)
-	}
-	if _, ok := qFields["end"]; ok && strings.TrimSpace(src.End) != "" {
-		dst.End = strings.TrimSpace(src.End)
-	}
-	if _, ok := qFields["timezone"]; ok {
-		dst.Timezone = strings.TrimSpace(src.Timezone)
-	}
-	if _, ok := qFields["allow_urgent"]; ok {
-		dst.AllowUrgent = src.AllowUrgent
-	}
-	if _, ok := qFields["summary_on_end"]; ok {
-		dst.SummaryOnEnd = src.SummaryOnEnd
-	}
-}
-
-func applyEnvOverrides(cfg *Config, getenv func(string) string) configLayerFlags {
-	var flags configLayerFlags
-	setStr := func(suffix string, dst *string) bool {
-		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
-			*dst = v
-			return true
-		}
-		return false
-	}
-	setStr("LISTEN", &cfg.Listen)
-	if setStr("SERVER", &cfg.Server) {
-		flags.setServer = true
-	}
-	if setStr("TOKEN", &cfg.Token) {
-		flags.setToken = true
-	}
-	if setStr("PROFILE", &cfg.Profile) {
-		flags.setProfile = true
-		flags.profileVal = cfg.Profile
-	}
-	setStr("PUBLIC_URL", &cfg.PublicURL)
-	if v := strings.TrimSpace(getenv(EnvKey("SYNC_ON_PUSH"))); v != "" {
-		cfg.SyncOnPush = strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("BROWSER_OPEN"))); v != "" {
-		if p, ok := ParseBrowserOpenPolicy(v); ok {
-			cfg.BrowserOpen = p
-		}
-	} else if v := strings.TrimSpace(getenv(EnvKey("OPEN_BROWSER"))); v != "" {
-		if p, ok := ParseBrowserOpenPolicy(v); ok {
-			cfg.BrowserOpen = p
-		}
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("WORKSPACES"))); v != "" {
-		if mounts := ParseWorkspaceSpecs(v); len(mounts) > 0 {
-			cfg.Workspaces = mounts
-		}
-	}
-	applyDatabaseEnvOverrides(&cfg.Database, getenv)
-	applyAuthEnvOverrides(&cfg.Auth, getenv)
-	applyStorageEnvOverrides(&cfg.Storage, getenv)
-	applyDesktopEnvOverrides(&cfg.Desktop, getenv)
-	return flags
-}
-
-func applyStorageEnvOverrides(st *StorageConfig, getenv func(string) string) {
-	setStr := func(suffix string, dst *string) {
-		if v := strings.TrimSpace(getenv(EnvKey(suffix))); v != "" {
-			*dst = v
-		}
-	}
-	setStr("STORAGE_DRIVER", &st.Driver)
-	setStr("S3_ENDPOINT", &st.S3.Endpoint)
-	setStr("S3_PUBLIC_ENDPOINT", &st.S3.PublicEndpoint)
-	setStr("S3_REGION", &st.S3.Region)
-	setStr("S3_BUCKET", &st.S3.Bucket)
-	setStr("S3_ACCESS_KEY", &st.S3.AccessKey)
-	setStr("S3_SECRET_KEY", &st.S3.SecretKey)
-	setStr("S3_PREFIX", &st.S3.Prefix)
-
-	if v := strings.TrimSpace(getenv(EnvKey("S3_PATH_STYLE"))); v != "" {
-		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-		st.S3.ForcePathStyle = &b
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("S3_DIRECT_UPLOAD"))); v != "" {
-		b := strings.EqualFold(v, "true") || v == "1" || strings.EqualFold(v, "yes")
-		st.S3.DirectUpload = &b
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("MAX_FILE_MB"))); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			st.MaxFileMB = n
-		}
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("MAX_ARCHIVE_MB"))); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			st.MaxArchiveMB = n
-		}
-	}
-}
-
-func applyDesktopEnvOverrides(d *DesktopConfig, getenv func(string) string) {
-	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_MODE"))); v != "" {
-		m := DesktopMode(strings.ToLower(v))
-		if m.IsValid() {
-			d.Mode = m
-		}
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("CACHE_DIR"))); v != "" {
-		d.CacheDir = v
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("CACHE_MAX_MB"))); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			d.CacheMaxMB = n
-		}
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_LOCAL_LISTEN"))); v != "" {
-		d.LocalListen = v
-	}
-	if v := strings.TrimSpace(getenv(EnvKey("DESKTOP_GATEWAY_PORT"))); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 65535 {
-			d.GatewayPort = n
-		}
-	}
-}
-
 func normalizeConfig(cfg *Config) {
+	cfg.Listen = strings.TrimSpace(cfg.Listen)
 	if cfg.Listen == "" {
 		cfg.Listen = DefaultListenAddr
 	}
+	cfg.Server = strings.TrimSpace(cfg.Server)
+	cfg.Token = strings.TrimSpace(cfg.Token)
+	cfg.PublicURL = strings.TrimSpace(cfg.PublicURL)
 	if cfg.BrowserOpen != "" {
 		if p, ok := ParseBrowserOpenPolicy(string(cfg.BrowserOpen)); ok {
 			cfg.BrowserOpen = p
@@ -1137,19 +705,33 @@ func normalizeConfig(cfg *Config) {
 			cfg.BrowserOpen = BrowserOpenNever
 		}
 	}
+	cfg.Database.Driver = strings.TrimSpace(cfg.Database.Driver)
+	cfg.Database.URL = strings.TrimSpace(cfg.Database.URL)
+	cfg.Auth.Mode = strings.TrimSpace(cfg.Auth.Mode)
+	cfg.Auth.BootstrapAdminUsername = strings.TrimSpace(cfg.Auth.BootstrapAdminUsername)
+	cfg.Auth.DingTalk.ClientID = strings.TrimSpace(cfg.Auth.DingTalk.ClientID)
+	cfg.Auth.DingTalk.ClientSecret = strings.TrimSpace(cfg.Auth.DingTalk.ClientSecret)
+	cfg.Auth.DingTalk.RedirectURL = strings.TrimSpace(cfg.Auth.DingTalk.RedirectURL)
+	cfg.Auth.DingTalk.CorpID = strings.TrimSpace(cfg.Auth.DingTalk.CorpID)
 	if cfg.Storage.MaxFileMB <= 0 {
 		cfg.Storage.MaxFileMB = DefaultMaxFileMB
 	}
 	if cfg.Storage.MaxArchiveMB <= 0 {
 		cfg.Storage.MaxArchiveMB = DefaultMaxArchiveMB
 	}
+	cfg.Desktop.DeviceID = strings.TrimSpace(cfg.Desktop.DeviceID)
+	cfg.Desktop.DeviceName = strings.TrimSpace(cfg.Desktop.DeviceName)
+	cfg.Desktop.DNDUntil = strings.TrimSpace(cfg.Desktop.DNDUntil)
 	if !cfg.Desktop.Mode.IsValid() {
 		cfg.Desktop.Mode = DesktopModeAuto
 	}
 	if cfg.Desktop.CacheMaxMB <= 0 {
 		cfg.Desktop.CacheMaxMB = DefaultDesktopCacheMaxMB
 	}
-	if cfg.Desktop.LocalListen == "" {
+	if cfg.Desktop.IdleReleaseMinutes < MinDesktopIdleReleaseMins || cfg.Desktop.IdleReleaseMinutes > MaxDesktopIdleReleaseMins {
+		cfg.Desktop.IdleReleaseMinutes = DefaultDesktopIdleReleaseMins
+	}
+	if strings.TrimSpace(cfg.Desktop.LocalListen) == "" {
 		cfg.Desktop.LocalListen = DefaultListenAddr
 	}
 	if cfg.Desktop.GatewayPort <= 0 || cfg.Desktop.GatewayPort > 65535 {
@@ -1177,6 +759,9 @@ func normalizeConfig(cfg *Config) {
 	if !cfg.Mode.PopupRouting.Mode.IsValid() {
 		cfg.Mode.PopupRouting.Mode = PopupRoutingFollowActive
 	}
+	cfg.Mode.PopupRouting.ActiveDeviceID = strings.TrimSpace(cfg.Mode.PopupRouting.ActiveDeviceID)
+	cfg.Mode.PopupRouting.ActiveDeviceName = strings.TrimSpace(cfg.Mode.PopupRouting.ActiveDeviceName)
+	cfg.Mode.PopupRouting.UpdatedAt = strings.TrimSpace(cfg.Mode.PopupRouting.UpdatedAt)
 	cfg.Mode.QuietHours = NormalizeQuietHoursConfig(cfg.Mode.QuietHours)
 	cfg.Notifications = NormalizeNotificationHubConfig(cfg.Notifications)
 }
