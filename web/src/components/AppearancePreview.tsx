@@ -14,6 +14,7 @@ interface InterfaceAppearancePreviewProps {
   appearance: AppearanceSettings
   effectiveTheme: ThemeName
   reducedMotion: boolean
+  onPreviewCelebrationSound?: (kind: CelebrationKind) => void
 }
 
 /**
@@ -24,6 +25,7 @@ export function InterfaceAppearancePreview({
   appearance,
   effectiveTheme,
   reducedMotion,
+  onPreviewCelebrationSound,
 }: InterfaceAppearancePreviewProps) {
   const { t } = useTranslation()
   const [fxKind, setFxKind] = useState<CelebrationKind>('confetti')
@@ -50,6 +52,7 @@ export function InterfaceAppearancePreview({
     const next = pickRandomCelebration(fxKind)
     setFxKind(next)
     setFxKey((k) => k + 1)
+    onPreviewCelebrationSound?.(next)
   }
 
   return (

@@ -26,12 +26,14 @@ import type {
   UiDensity,
 } from '../../lib/types'
 import { InterfaceAppearancePreview, TypographyReadingPreview } from '../AppearancePreview'
+import type { CelebrationKind } from '../CelebrationFX'
 
 export interface AppearanceSettingsSectionProps {
   appearance: AppearanceSettings
   effectiveTheme: ThemeName
   reducedMotion: boolean
   onAppearanceChange: (next: AppearanceSettings) => void
+  onPreviewCelebrationSound?: (kind: CelebrationKind) => void
   renderScopeBadge: (scope: 'synced' | 'local') => ReactNode
 }
 
@@ -40,6 +42,7 @@ export function AppearanceSettingsSection({
   effectiveTheme,
   reducedMotion,
   onAppearanceChange,
+  onPreviewCelebrationSound,
   renderScopeBadge,
 }: AppearanceSettingsSectionProps) {
   const { t, i18n } = useTranslation()
@@ -431,6 +434,7 @@ export function AppearanceSettingsSection({
               appearance={appearance}
               effectiveTheme={effectiveTheme}
               reducedMotion={reducedMotion}
+              onPreviewCelebrationSound={onPreviewCelebrationSound}
             />
           </div>
         </div>

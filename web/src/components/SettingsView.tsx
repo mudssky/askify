@@ -2644,6 +2644,9 @@ export function SettingsView({
               effectiveTheme={effectiveTheme}
               reducedMotion={reducedMotion}
               onAppearanceChange={onAppearanceChange}
+              onPreviewCelebrationSound={(kind) =>
+                playSoundCue('clear', soundSettings, draft.sounds, true, kind)
+              }
               renderScopeBadge={renderScopeBadge}
             />
             {/* 快捷键与提交偏好 */}

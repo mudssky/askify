@@ -197,7 +197,16 @@ export function resolveCustomSoundUrl(asset?: SoundAsset): string | null {
 
 type ExtendedAudioContextState = AudioContextState | 'interrupted'
 
+const AUDIO_RESUME_TIMEOUT_MS = 350
+const FROZEN_CLOCK_WINDOW_MS = 250
+const ACTIVE_AUDIO_FALLBACK_CLEANUP_MS = 8000
+const WAV_SAMPLE_RATE = 22050
+
 let sharedAudioCtx: AudioContext | null = null
+let lastScheduledClock: { ctx: AudioContext; time: number; wallMs: number } | null = null
+const limiterByContext = new WeakMap<AudioContext, AudioNode>()
+const activeAudioElements = new Set<HTMLAudioElement>()
+const synthWavCache = new Map<string, string>()
 
 function getAudioContextState(ctx: AudioContext): ExtendedAudioContextState {
   return ctx.state as ExtendedAudioContextState
@@ -209,6 +218,29 @@ function isAudioContextRunning(ctx: AudioContext): boolean {
 
 function isAudioContextClosed(ctx: AudioContext): boolean {
   return getAudioContextState(ctx) === 'closed'
+}
+
+function discardAudioContext(ctx: AudioContext | null): void {
+  if (!ctx) {
+    return
+  }
+  if (sharedAudioCtx === ctx) {
+    sharedAudioCtx = null
+  }
+  if (lastScheduledClock?.ctx === ctx) {
+    lastScheduledClock = null
+  }
+  if (typeof ctx.close === 'function' && !isAudioContextClosed(ctx)) {
+    void ctx.close().catch(() => undefined)
+  }
+}
+
+function isAudioContextClockFrozen(ctx: AudioContext): boolean {
+  if (!lastScheduledClock || lastScheduledClock.ctx !== ctx) {
+    return false
+  }
+  const elapsedMs = Date.now() - lastScheduledClock.wallMs
+  return elapsedMs >= FROZEN_CLOCK_WINDOW_MS && ctx.currentTime <= lastScheduledClock.time + 0.001
 }
 
 function createFreshAudioContext(): AudioContext | null {
@@ -225,11 +257,17 @@ function createFreshAudioContext(): AudioContext | null {
   return sharedAudioCtx
 }
 
-function getAudioContext(): AudioContext | null {
+function getAudioContext(autoResume = true): AudioContext | null {
   if (typeof window === 'undefined') {
     return null
   }
-  if (!sharedAudioCtx || isAudioContextClosed(sharedAudioCtx)) {
+  if (
+    sharedAudioCtx &&
+    (isAudioContextClosed(sharedAudioCtx) || isAudioContextClockFrozen(sharedAudioCtx))
+  ) {
+    discardAudioContext(sharedAudioCtx)
+  }
+  if (!sharedAudioCtx) {
     if (!createFreshAudioContext()) {
       return null
     }
@@ -238,7 +276,7 @@ function getAudioContext(): AudioContext | null {
   if (!ctx) {
     return null
   }
-  if (!isAudioContextRunning(ctx)) {
+  if (autoResume && !isAudioContextRunning(ctx)) {
     void ctx.resume().catch(() => {
       // autoplay blocked until next user gesture
     })
@@ -251,10 +289,14 @@ function getAudioContext(): AudioContext | null {
  * 确保后续异步提交回调与 SSE 来任务时都能顺利发声。
  */
 export function unlockAudioContext(): void {
-  if (sharedAudioCtx && isAudioContextRunning(sharedAudioCtx)) {
+  if (
+    sharedAudioCtx &&
+    isAudioContextRunning(sharedAudioCtx) &&
+    !isAudioContextClockFrozen(sharedAudioCtx)
+  ) {
     return
   }
-  void getAudioContext()
+  void getAudioContext(true)
 }
 
 interface ToneSpec {
@@ -279,15 +321,12 @@ export function computeSynthMasterGain(masterVolume: number): number {
   return Math.max(0.02, clamped ** 1.6 * 0.82)
 }
 
-function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: number): void {
-  const master = computeSynthMasterGain(masterVolume)
-  if (master <= 0) {
-    return
+function getLimiterOutputNode(ctx: AudioContext, now: number): AudioNode {
+  const cached = limiterByContext.get(ctx)
+  if (cached) {
+    return cached
   }
-  const now = ctx.currentTime + 0.008
-
-  // 接入软限幅压缩器，确保高音量下的四音清零和弦清晰响亮且绝不削波破音
-  let outputNode: AudioNode = ctx.destination
+  // 每个 AudioContext 复用单个软限幅压缩器，避免每次播报持续泄漏常驻节点
   if (typeof ctx.createDynamicsCompressor === 'function') {
     const limiter = ctx.createDynamicsCompressor()
     limiter.threshold.setValueAtTime(-6, now)
@@ -296,8 +335,19 @@ function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: numbe
     limiter.attack.setValueAtTime(0.003, now)
     limiter.release.setValueAtTime(0.12, now)
     limiter.connect(ctx.destination)
-    outputNode = limiter
+    limiterByContext.set(ctx, limiter)
+    return limiter
   }
+  return ctx.destination
+}
+
+function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: number): void {
+  const master = computeSynthMasterGain(masterVolume)
+  if (master <= 0) {
+    return
+  }
+  const now = ctx.currentTime + 0.008
+  const outputNode = getLimiterOutputNode(ctx, now)
 
   for (const t of tones) {
     const osc = ctx.createOscillator()
@@ -318,6 +368,214 @@ function scheduleTones(ctx: AudioContext, tones: ToneSpec[], masterVolume: numbe
     osc.start(now + t.delay)
     osc.stop(now + t.delay + t.duration + 0.02)
   }
+
+  lastScheduledClock = {
+    ctx,
+    time: ctx.currentTime,
+    wallMs: Date.now(),
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize)
+    parts.push(String.fromCharCode(...slice))
+  }
+  return btoa(parts.join(''))
+}
+
+function sampleOscillatorWave(type: OscillatorType, phase: number): number {
+  if (type === 'triangle') {
+    return (2 / Math.PI) * Math.asin(Math.sin(phase))
+  }
+  if (type === 'square') {
+    // 有限次奇次谐波近似方波，保留街机质感同时降低 22kHz 下的混叠毛刺
+    return (4 / Math.PI) * (Math.sin(phase) + Math.sin(3 * phase) / 3 + Math.sin(5 * phase) / 5)
+  }
+  return Math.sin(phase)
+}
+
+/**
+ * 将一组 ToneSpec 离线合成为 16-bit 单声道 PCM WAV Data URL：
+ * 在 macOS WKWebView 中，HTMLAudioElement 走 AVFoundation/CoreMedia 且直接受
+ * EnableAutoplayWithoutUserAction 保护，可彻底规避长生命周期 Web Audio AudioContext
+ * 在窗口隐藏、系统休眠或音频路由切换后出现 interrupted/resume 挂起/currentTime 冻结的问题。
+ */
+export function renderTonesToWavDataUrl(
+  tones: readonly ToneSpec[],
+  sampleRate = WAV_SAMPLE_RATE,
+): string {
+  let maxEndSec = 0
+  for (const t of tones) {
+    maxEndSec = Math.max(maxEndSec, t.delay + t.duration)
+  }
+  const totalSec = Math.max(0.05, maxEndSec + 0.04)
+  const numSamples = Math.ceil(totalSec * sampleRate)
+  const mix = new Float32Array(numSamples)
+
+  for (const t of tones) {
+    const startIdx = Math.max(0, Math.floor(t.delay * sampleRate))
+    const lenSamples = Math.max(1, Math.floor(t.duration * sampleRate))
+    const attackSamples = Math.max(1, Math.min(lenSamples, Math.floor(0.01 * sampleRate)))
+    const decaySamples = Math.max(1, lenSamples - attackSamples)
+    const hasSweep = Boolean(t.endFreq && t.endFreq !== t.freq)
+    const freqRatio = hasSweep && t.endFreq ? t.endFreq / t.freq : 1
+    let phase = 0
+
+    for (let i = 0; i < lenSamples; i++) {
+      const idx = startIdx + i
+      if (idx >= numSamples) {
+        break
+      }
+      const u = i / sampleRate
+      const freq = hasSweep ? t.freq * freqRatio ** (u / t.duration) : t.freq
+      phase += (2 * Math.PI * freq) / sampleRate
+      const env =
+        i < attackSamples
+          ? 0.0001 + (1 - 0.0001) * (i / attackSamples)
+          : 0.0001 ** ((i - attackSamples) / decaySamples)
+      mix[idx] += sampleOscillatorWave(t.type, phase) * env * t.gain * 0.62
+    }
+  }
+
+  const dataByteLen = numSamples * 2
+  const buf = new ArrayBuffer(44 + dataByteLen)
+  const view = new DataView(buf)
+  const writeAscii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) {
+      view.setUint8(offset + i, text.charCodeAt(i))
+    }
+  }
+
+  writeAscii(0, 'RIFF')
+  view.setUint32(4, 36 + dataByteLen, true)
+  writeAscii(8, 'WAVE')
+  writeAscii(12, 'fmt ')
+  view.setUint32(16, 16, true) // PCM chunk size
+  view.setUint16(20, 1, true) // PCM format
+  view.setUint16(22, 1, true) // mono
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 2, true) // byte rate
+  view.setUint16(32, 2, true) // block align
+  view.setUint16(34, 16, true) // bits per sample
+  writeAscii(36, 'data')
+  view.setUint32(40, dataByteLen, true)
+
+  const normTanh = Math.tanh(1.15)
+  for (let i = 0; i < numSamples; i++) {
+    const softClipped = Math.tanh(mix[i] * 1.15) / normTanh
+    const clamped = Math.max(-1, Math.min(1, softClipped))
+    view.setInt16(44 + i * 2, Math.round(clamped * 32767), true)
+  }
+
+  return `data:audio/wav;base64,${bytesToBase64(new Uint8Array(buf))}`
+}
+
+function getCachedBuiltinWavUrl(
+  cue: SoundCue,
+  preset: BuiltinSoundPreset,
+  clearVariant?: ClearSoundVariant,
+): string {
+  const key = `${preset}:${cue}:${cue === 'clear' && clearVariant ? clearVariant : 'default'}`
+  const existing = synthWavCache.get(key)
+  if (existing) {
+    return existing
+  }
+  const tones =
+    cue === 'clear' && clearVariant
+      ? getClearVariantTones(preset, clearVariant)
+      : getPresetTones(cue, preset)
+  const url = renderTonesToWavDataUrl(tones)
+  synthWavCache.set(key, url)
+  return url
+}
+
+function playManagedAudioElement(url: string, volume: number, onFailure?: () => void): boolean {
+  if (typeof Audio === 'undefined') {
+    return false
+  }
+  const clampedVol = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0))
+  if (clampedVol <= 0) {
+    return false
+  }
+  try {
+    const audio = new Audio(url)
+    audio.volume = clampedVol
+    // 强引用托管直到播放结束或报错，防止 WebKit 在短提示音播完前 GC 回收局部 Audio 实例
+    activeAudioElements.add(audio)
+
+    let settled = false
+    let cleanupTimer: ReturnType<typeof setTimeout> | null = null
+    const release = () => {
+      activeAudioElements.delete(audio)
+      if (cleanupTimer !== null) {
+        clearTimeout(cleanupTimer)
+        cleanupTimer = null
+      }
+    }
+    const triggerFailure = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      release()
+      onFailure?.()
+    }
+    const triggerEnded = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      release()
+    }
+
+    if (typeof audio.addEventListener === 'function') {
+      audio.addEventListener('ended', triggerEnded, { once: true })
+      audio.addEventListener('error', triggerFailure, { once: true })
+    }
+    cleanupTimer = setTimeout(release, ACTIVE_AUDIO_FALLBACK_CLEANUP_MS)
+
+    const playResult = audio.play()
+    if (playResult && typeof playResult.then === 'function') {
+      void playResult.catch(() => {
+        triggerFailure()
+      })
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function resumeContextWithTimeout(
+  ctx: AudioContext,
+  timeoutMs = AUDIO_RESUME_TIMEOUT_MS,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (ok: boolean) => {
+      if (done) {
+        return
+      }
+      done = true
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    const timer = setTimeout(() => {
+      finish(false)
+    }, timeoutMs)
+
+    void ctx
+      .resume()
+      .then(() => {
+        finish(isAudioContextRunning(ctx))
+      })
+      .catch(() => {
+        finish(false)
+      })
+  })
 }
 
 function getPresetTones(cue: SoundCue, preset: BuiltinSoundPreset): ToneSpec[] {
@@ -458,13 +716,13 @@ function getClearVariantTones(preset: BuiltinSoundPreset, variant: ClearSoundVar
   }
 }
 
-function playBuiltinSynth(
+function playBuiltinWebAudio(
   cue: SoundCue,
   preset: BuiltinSoundPreset,
   volume: number,
   clearVariant?: ClearSoundVariant,
 ): boolean {
-  const ctx = getAudioContext()
+  const ctx = getAudioContext(false)
   if (!ctx) {
     return false
   }
@@ -473,48 +731,61 @@ function playBuiltinSynth(
       ? getClearVariantTones(preset, clearVariant)
       : getPresetTones(cue, preset)
   if (!isAudioContextRunning(ctx)) {
-    void ctx
-      .resume()
-      .then(() => {
-        if (isAudioContextRunning(ctx)) {
-          scheduleTones(ctx, tones, volume)
-          return
-        }
-        // macOS WebKit 在休眠、隐藏或切换音频设备后偶发滞留 interrupted，重建一次上下文兜底恢复
-        if (getAudioContextState(ctx) === 'interrupted') {
-          if (sharedAudioCtx === ctx) {
-            sharedAudioCtx = null
-          }
-          if (typeof ctx.close === 'function') {
-            void ctx.close().catch(() => undefined)
-          }
-          const fresh = createFreshAudioContext()
-          if (!fresh) {
-            return
-          }
-          if (isAudioContextRunning(fresh)) {
-            scheduleTones(fresh, tones, volume)
-          } else {
-            void fresh
-              .resume()
-              .then(() => {
-                if (isAudioContextRunning(fresh)) {
-                  scheduleTones(fresh, tones, volume)
-                }
-              })
-              .catch(() => {
-                // autoplay blocked until next user gesture
-              })
-          }
+    void resumeContextWithTimeout(ctx).then((resumed) => {
+      if (resumed && isAudioContextRunning(ctx)) {
+        scheduleTones(ctx, tones, volume)
+        return
+      }
+      // macOS WebKit 在休眠、隐藏或切换音频设备后偶发滞留 interrupted/suspended 或 resume 挂起，
+      // 统一丢弃僵死实例并重建一次上下文兜底恢复。
+      discardAudioContext(ctx)
+      const fresh = createFreshAudioContext()
+      if (!fresh) {
+        return
+      }
+      if (isAudioContextRunning(fresh)) {
+        scheduleTones(fresh, tones, volume)
+        return
+      }
+      void resumeContextWithTimeout(fresh).then((freshResumed) => {
+        if (freshResumed && isAudioContextRunning(fresh)) {
+          scheduleTones(fresh, tones, volume)
         }
       })
-      .catch(() => {
-        // autoplay blocked until next user gesture
-      })
+    })
     return true
   }
   scheduleTones(ctx, tones, volume)
   return true
+}
+
+function playBuiltinSynth(
+  cue: SoundCue,
+  preset: BuiltinSoundPreset,
+  volume: number,
+  clearVariant?: ClearSoundVariant,
+): boolean {
+  const master = computeSynthMasterGain(volume)
+  if (master <= 0) {
+    return false
+  }
+  // 优先走内存 PCM WAV + HTMLAudioElement（绕过 WKWebView 长期 AudioContext 挂起/冻结缺陷）；
+  // 若浏览器策略拦截或运行环境不支持 Audio，则自动无缝回退到加固后的 Web Audio 合成路径。
+  if (typeof Audio !== 'undefined') {
+    try {
+      const wavUrl = getCachedBuiltinWavUrl(cue, preset, clearVariant)
+      const elementVol = Math.max(0.02, Math.min(1, master / 0.82))
+      const started = playManagedAudioElement(wavUrl, elementVol, () => {
+        playBuiltinWebAudio(cue, preset, volume, clearVariant)
+      })
+      if (started) {
+        return true
+      }
+    } catch {
+      // 回退至 Web Audio
+    }
+  }
+  return playBuiltinWebAudio(cue, preset, volume, clearVariant)
 }
 
 /**
@@ -540,16 +811,12 @@ export function playSoundCue(
   const customUrl = resolveCustomSoundUrl(asset)
 
   if (customUrl && typeof Audio !== 'undefined') {
-    try {
-      const audio = new Audio(customUrl)
-      audio.volume = Math.max(0, Math.min(1, vol))
-      audio.play().catch(() => {
-        // 自定义文件加载或解码失败时自动回退内置音色，确保不错过提醒
-        playBuiltinSynth(cue, preset, vol, clearVariant)
-      })
+    const started = playManagedAudioElement(customUrl, vol, () => {
+      // 自定义文件加载、鉴权或解码失败时自动回退内置音色，确保不错过提醒
+      playBuiltinSynth(cue, preset, vol, clearVariant)
+    })
+    if (started) {
       return true
-    } catch {
-      return playBuiltinSynth(cue, preset, vol, clearVariant)
     }
   }
 
