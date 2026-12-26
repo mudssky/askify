@@ -3,7 +3,7 @@
   "name": "praise-coach-emotional-feedback",
   "title": "程序员夸夸师情绪正反馈系统（快通道语音包 + 可选预生成 TTS）",
   "description": "在审阅放行、精准打回、多方案拍板与队列清零等节点提供低延迟情绪正反馈：Phase 1 为 <20ms 预制语音包与轻规则决策器，Phase 2 为可选聚焦预生成竞态 TTS",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "fernflow",
   "assignee": "fernflow",
   "createdAt": "2026-12-21",
-  "completedAt": null,
+  "completedAt": "2026-12-26",
   "branch": null,
   "base_branch": null,
   "worktree_path": null,
@@ -31,7 +31,9 @@
     "fernflow": {
       "depends_on": [],
       "roadmap": "v0-workbench",
-      "milestone": "v0-8-ecosystem-and-showcase"
+      "milestone": "v0-8-ecosystem-and-showcase",
+      "resolution": "cancelled",
+      "reason": "情绪陪伴/桌宠/AI 伴侣更适合作为独立跨桌面模块或集成至 Homeboard 演进，并统一角色资产包格式（兼顾未来游戏 VRM 复用），Askify 仅作为外部事件源联动，不强绑定进审阅台"
     }
   }
 }
