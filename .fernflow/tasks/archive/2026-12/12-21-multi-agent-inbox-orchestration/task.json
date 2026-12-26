@@ -3,7 +3,7 @@
   "name": "multi-agent-inbox-orchestration",
   "title": "多 Agent 协作编排与基于 Inbox 的身份化消息总线（类 Orca 编排）",
   "description": "将 askify 的 Inbox 队列/审阅回传机制演化为类似 Orca 的多 Agent 编排底座；待用户系统落地后为每个 Agent 自动绑定身份，支持 Agent 间点对点/群组互发消息、任务接力与人工介入仲裁。",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "fernflow",
   "assignee": "fernflow",
   "createdAt": "2026-12-21",
-  "completedAt": null,
+  "completedAt": "2026-12-26",
   "branch": null,
   "base_branch": null,
   "worktree_path": null,
@@ -28,7 +28,9 @@
         "12-21-multi-user-team-mode"
       ],
       "roadmap": "v0-workbench",
-      "milestone": "v1-0-team-collab"
+      "milestone": "v1-0-team-collab",
+      "resolution": "cancelled",
+      "reason": "单 Agent 走原生 subagent/Harness 内置机制，多 Agent 编排交由 Orca 等成熟工具，任务驱动自动化可直接由主 Agent 消费 Askify 现有任务系统完成；Askify 保持 HITL 审阅与任务看板本位，不重复建设消息总线与调度器"
     }
   }
 }
