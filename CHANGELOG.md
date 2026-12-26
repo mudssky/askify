@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.13] - 2026-12-26
+
+### Added
+
+- **Workspace Telemetry Agent Feedback Resolution Status & Open-First Prioritization (`internal/adapters/workspace`, `web`)**:
+  - Updated `internal/adapters/workspace` (`TelemetryFeedbackItem`, `TelemetryReport`, `computeTelemetryReport`) to fold FernFlow `feedback resolve` status events chronologically across all history (`open` / `resolved` / `wontfix`, including reopening back to `open`), surfacing `status`, `resolved_at`, `resolution_note`, and `feedback_open_count` while keeping open feedback prioritized ahead of handled entries before the 50-item cap.
+  - Enhanced `WorkspaceTelemetryTab` with `All / Open / Handled` status filter pills, open/handled KPI breakdown, status badges, short `#event_id` references, visually subdued styling + resolution note footer for handled items, and raw event drill-down rendering for `feedback resolve` events.
+
 ## [0.7.12] - 2026-12-26
 
 ### Added
