@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:09.360
+When you run several coding agents in parallel, the real bottleneck is rarely generation speed — it is the last mile of human review and sign-off.
+
+2
+00:00:09.520 --> 00:00:20.480
+Questions get buried in scrolling terminal logs, screenshots scatter across folders, and jumping between harsh walls of text drains your focus fast.
+
+3
+00:00:20.900 --> 00:00:25.780
+Askify gives every agent one centralized review and notification hub.
+
+4
+00:00:25.940 --> 00:00:43.380
+Short decisions glide out from the Wails desktop tray as a compact AlwaysOnTop card — tap a number key and Enter to reply and dismiss, waking blocked local or remote agents with structured JSON, while progress alerts stay neatly separated from your pending queue.
+
+5
+00:00:43.800 --> 00:00:52.680
+For UI drafts and visual output, switch effortlessly across five comparison modes on an eye-friendly sepia workspace.
+
+6
+00:00:52.840 --> 00:01:04.920
+Drag the interactive wipe slider to inspect pixel-level changes, or draw numbered bounding boxes right on screenshots — sending exact coordinates and composited annotated images straight back to your agent.
+
+7
+00:01:05.340 --> 00:01:19.420
+Go beyond static screenshots: run interactive HTML prototypes, visual explainers, and micro-tools inside a live sandbox, and submit structured payloads back to blocked agents via window.askify.submit.
+
+8
+00:01:19.580 --> 00:01:30.060
+Press F for distraction-free true fullscreen, switch seamlessly between sepia, sheet, and darkroom themes, and revisit everything in a unified artifact library.
+
+9
+00:01:30.480 --> 00:01:34.560
+Need product, design, or a stakeholder to weigh in?
+
+10
+00:01:34.720 --> 00:01:52.320
+Generate an isolated public share link with optional passcodes, QR codes, and delegated sign-off — turning team votes into clear branch tallies, or letting a single sign-off wake your waiting agent directly, all tied into an optional multi-source task and roadmap board.
+
+11
+00:01:52.740 --> 00:02:05.380
+With zero framework lock-in, Askify integrates over CLI, MCP, or offline skills as a single zero-CGO Go binary sharing one frontend across web and desktop.
+
+12
+00:02:05.540 --> 00:02:15.540
+Install in minutes via Homebrew, Scoop, npm, or Docker — visit GitHub today and give your multi-agent workflow one calm place to decide.

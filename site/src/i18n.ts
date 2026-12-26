@@ -4,12 +4,23 @@ export type SiteTheme = 'sepia' | 'sheet' | 'darkroom'
 export interface SiteCopy {
   nav: {
     playground: string
+    video: string
     screenshots: string
     skills: string
     features: string
     quickstart: string
     github: string
     themes: Record<SiteTheme, string>
+  }
+  video: {
+    kicker: string
+    title: string
+    subtitle: string
+    badge: string
+    editionLabel: string
+    caption: string
+    downloadMp4: string
+    downloadVtt: string
   }
   hero: {
     eyebrow: string
@@ -129,12 +140,24 @@ export const SITE_COPY: Record<SiteLang, SiteCopy> = {
   zh: {
     nav: {
       playground: '互动体验',
+      video: '产品视频',
       screenshots: '实机界面',
       skills: '内置 Skill',
       features: '核心能力',
       quickstart: '3 分钟上手',
       github: 'GitHub',
       themes: { sepia: '暖纸', sheet: '浅纸', darkroom: '暗房' },
+    },
+    video: {
+      kicker: 'PRODUCT VIDEO · BILINGUAL TOUR',
+      title: '两分钟看懂 Askify 如何接管多 Agent 的「最后一公里」',
+      subtitle:
+        '完整演示桌面托盘置顶快回、5 模视觉卷帘对比、画框坐标批注、交互 HTML 沙箱回传、对外分享投票拍板与多源任务看板，支持中英双语一键切换。',
+      badge: 'V1 双语宣传片',
+      editionLabel: '选择视频语言版本',
+      caption: '自带内置字幕（静音浏览同样清晰），也可直接下载 720p MP4 或 WebVTT 字幕文件。',
+      downloadMp4: '下载 MP4',
+      downloadVtt: '下载字幕 (.vtt)',
     },
     hero: {
       eyebrow: '单文件纯 Go · 零 CGO · 100% MIT 开源 · 本地优先',
@@ -368,12 +391,25 @@ cp compose.example.yml compose.yml && docker compose up -d`,
   en: {
     nav: {
       playground: 'Playground',
+      video: 'Video',
       screenshots: 'Screenshots',
       skills: 'Skills',
       features: 'Features',
       quickstart: 'Quick Start',
       github: 'GitHub',
       themes: { sepia: 'Warm', sheet: 'Light', darkroom: 'Dark' },
+    },
+    video: {
+      kicker: 'PRODUCT VIDEO · BILINGUAL TOUR',
+      title: 'See how Askify solves the last mile of multi-agent review in 2 minutes',
+      subtitle:
+        'Walk through AlwaysOnTop tray quick replies, 5-mode wipe comparison, bounding-box annotations, live HTML micro-apps, shareable voting sign-off, and multi-source task boards.',
+      badge: 'V1 Bilingual Tour',
+      editionLabel: 'Select video language edition',
+      caption:
+        'Includes burned-in + WebVTT subtitles for silent browsing, plus direct 720p MP4 downloads.',
+      downloadMp4: 'Download MP4',
+      downloadVtt: 'Subtitles (.vtt)',
     },
     hero: {
       eyebrow: 'Single Go Binary · Zero CGO · 100% MIT Open Source · Local-First',

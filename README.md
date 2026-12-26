@@ -1,6 +1,6 @@
 # askify
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) · [Website & Interactive Demo](https://mudssky.github.io/askify/) · [Product Video (2 min)](https://mudssky.github.io/askify/#video-tour)
 
 **A standalone human-in-the-loop review desk and centralized Ask/notification hub for multi-agent AI workflows (CLI: `askify`).**
 
@@ -13,6 +13,8 @@ Built for software engineers and anyone running multiple AI agents in parallel w
 <p align="center">
   <img src="site/public/screenshots/workbench-compare-sepia.png" alt="Askify Before/After visual comparison workbench in warm paper mode" width="920" />
 </p>
+
+> **Bilingual Product Video (2 min)**: [Watch Online (EN / 中文)](https://mudssky.github.io/askify/#video-tour) · [Download MP4 (720p EN, 5.0 MB)](https://github.com/mudssky/askify/releases/download/v0.7.13/askify-intro-en-720p.mp4) · [下载中文 MP4 (720p, 4.8 MB)](https://github.com/mudssky/askify/releases/download/v0.7.13/askify-intro-zh-720p.mp4)
 
 <details>
 <summary>More real screenshots (Darkroom theme, HTML Prototype Sandbox, Unified Artifact Library)</summary>

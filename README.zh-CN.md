@@ -1,6 +1,6 @@
 # askify
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** · [双语官网与互动体验](https://mudssky.github.io/askify/) · [两分钟产品宣传片](https://mudssky.github.io/askify/#video-tour)
 
 **面向多 AI Agent 协作的独立审阅台与集中 Ask / 通知中心（CLI：`askify`）。**
 
@@ -11,6 +11,8 @@
 <p align="center">
   <img src="site/public/screenshots/workbench-compare-sepia.png" alt="Askify 暖纸护眼主题下的改前改后对比审阅台" width="920" />
 </p>
+
+> **中英双语产品宣传片（2 分钟）**：[官网在线观看（中文 / EN）](https://mudssky.github.io/askify/#video-tour) · [下载中文 MP4（720p，4.8 MB）](https://github.com/mudssky/askify/releases/download/v0.7.13/askify-intro-zh-720p.mp4) · [Download English MP4 (720p, 5.0 MB)](https://github.com/mudssky/askify/releases/download/v0.7.13/askify-intro-en-720p.mp4)
 
 <details>
 <summary>展开更多实机截图（暗房低眩光模式、HTML 原型多视口沙箱、统一 Artifact 产物中心）</summary>

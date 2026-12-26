@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { InteractiveTheater } from './components/InteractiveTheater'
 import { ScreenshotShowcase } from './components/ScreenshotShowcase'
 import { SkillsShowcase } from './components/SkillsShowcase'
+import { VideoTour } from './components/VideoTour'
 import { SITE_COPY, type SiteLang, type SiteTheme } from './i18n'
 
 const GITHUB_REPO = 'https://github.com/mudssky/askify'
@@ -87,6 +88,7 @@ export function App() {
 
           <nav className="nav-links">
             <a href="#playground">{copy.nav.playground}</a>
+            <a href="#video-tour">{copy.nav.video}</a>
             <a href="#screenshots">{copy.nav.screenshots}</a>
             <a href="#skills">{copy.nav.skills}</a>
             <a href="#features">{copy.nav.features}</a>
@@ -148,6 +150,8 @@ export function App() {
         </section>
 
         <InteractiveTheater copy={copy.theater} />
+
+        <VideoTour copy={copy.video} lang={lang} />
 
         <ScreenshotShowcase copy={copy.screenshots} />
 
