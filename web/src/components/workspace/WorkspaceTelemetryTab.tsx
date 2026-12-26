@@ -1,10 +1,35 @@
-import { Activity, AlertTriangle, MessageSquareText, X } from 'lucide-react'
-import { type ReactNode, useRef } from 'react'
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  MessageSquareText,
+  MinusCircle,
+  X,
+} from 'lucide-react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { WorkspaceOverview, WorkspaceTelemetryEvent } from '../../lib/types'
+import {
+  type FeedbackStatusFilter,
+  filterAndSortTelemetryFeedbacks,
+  isFeedbackDone,
+  normalizeFeedbackStatus,
+  parseTelemetryFeedbackEvent,
+  summarizeTelemetryFeedbackCounts,
+} from '../../lib/telemetryFeedback'
+import type {
+  WorkspaceOverview,
+  WorkspaceTelemetryEvent,
+  WorkspaceTelemetryFeedbackStatus,
+} from '../../lib/types'
 import { PaginationBar } from '../PaginationBar'
 
-function severityBadgeStyle(severity: string): { background: string; color: string } {
+function severityBadgeStyle(
+  severity: string,
+  muted = false,
+): { background: string; color: string } {
+  if (muted) {
+    return { background: 'var(--askify-surface)', color: 'var(--askify-muted)' }
+  }
   const norm = severity.trim().toLowerCase()
   if (norm === 'high') {
     return { background: 'var(--askify-negative-bg)', color: 'var(--askify-negative)' }
@@ -15,35 +40,28 @@ function severityBadgeStyle(severity: string): { background: string; color: stri
   return { background: 'var(--askify-raised)', color: 'var(--askify-muted)' }
 }
 
-function readEventFeedbackPayload(ev: WorkspaceTelemetryEvent): {
-  category: string
-  severity: string
-  summary: string
-  cmd?: string
-  suggestion?: string
-} | null {
-  if (ev.action !== 'feedback' || ev.subaction !== 'add' || !ev.payload) {
-    return null
+function feedbackStatusBadgeStyle(status: WorkspaceTelemetryFeedbackStatus): {
+  background: string
+  color: string
+  borderColor?: string
+} {
+  if (status === 'resolved') {
+    return {
+      background: 'var(--askify-positive-bg)',
+      color: 'var(--askify-positive)',
+    }
   }
-  const summary = typeof ev.payload.summary === 'string' ? ev.payload.summary.trim() : ''
-  if (!summary) {
-    return null
+  if (status === 'wontfix') {
+    return {
+      background: 'var(--askify-surface)',
+      color: 'var(--askify-muted)',
+      borderColor: 'var(--askify-border)',
+    }
   }
-  const category =
-    typeof ev.payload.category === 'string' && ev.payload.category.trim()
-      ? ev.payload.category.trim()
-      : 'workflow'
-  const severity =
-    typeof ev.payload.severity === 'string' && ev.payload.severity.trim()
-      ? ev.payload.severity.trim()
-      : 'medium'
-  const cmd =
-    typeof ev.payload.cmd === 'string' && ev.payload.cmd.trim() ? ev.payload.cmd.trim() : undefined
-  const suggestion =
-    typeof ev.payload.suggestion === 'string' && ev.payload.suggestion.trim()
-      ? ev.payload.suggestion.trim()
-      : undefined
-  return { category, severity, summary, cmd, suggestion }
+  return {
+    background: 'var(--askify-accent-soft)',
+    color: 'var(--askify-accent)',
+  }
 }
 
 export interface WorkspaceTelemetryTabProps {
@@ -87,6 +105,7 @@ export function WorkspaceTelemetryTab({
 }: WorkspaceTelemetryTabProps) {
   const { t } = useTranslation()
   const eventsScrollRef = useRef<HTMLDivElement>(null)
+  const [feedbackStatusFilter, setFeedbackStatusFilter] = useState<FeedbackStatusFilter>('all')
 
   const dailyTrend = tel?.daily_trend ?? []
   const byAction = tel?.by_action ?? []
@@ -94,8 +113,24 @@ export function WorkspaceTelemetryTab({
   const byError = tel?.by_error ?? []
   const zeroHitDirs = tel?.zero_hit_dirs ?? []
   const feedbacks = tel?.feedbacks ?? []
-  const feedbackCount = tel?.feedback_count ?? feedbacks.length
-  const feedbackFilterActive = eventActionFilter === 'feedback add'
+  const feedbackCounts = useMemo(
+    () =>
+      summarizeTelemetryFeedbackCounts(feedbacks, tel?.feedback_count, tel?.feedback_open_count),
+    [feedbacks, tel?.feedback_count, tel?.feedback_open_count],
+  )
+  const visibleFeedbacks = useMemo(
+    () => filterAndSortTelemetryFeedbacks(feedbacks, feedbackStatusFilter),
+    [feedbacks, feedbackStatusFilter],
+  )
+  const feedbackCount = feedbackCounts.total
+  const feedbackFilterActive =
+    eventActionFilter === 'feedback' || eventActionFilter === 'feedback add'
+
+  const statusLabel = (status: WorkspaceTelemetryFeedbackStatus): string => {
+    if (status === 'resolved') return t('workspaceView.telemetry.feedbackStatusResolved')
+    if (status === 'wontfix') return t('workspaceView.telemetry.feedbackStatusWontfix')
+    return t('workspaceView.telemetry.feedbackStatusOpen')
+  }
 
   return (
     <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -193,7 +228,7 @@ export function WorkspaceTelemetryTab({
           ))}
           <button
             type="button"
-            onClick={() => onEventActionFilterChange(feedbackFilterActive ? '' : 'feedback add')}
+            onClick={() => onEventActionFilterChange(feedbackFilterActive ? '' : 'feedback')}
             className="p-3 text-left transition-colors"
             style={{
               background: feedbackFilterActive
@@ -209,12 +244,24 @@ export function WorkspaceTelemetryTab({
             >
               {t('workspaceView.telemetry.kpiFeedback')}
             </div>
-            <div className="font-mono-tabular mt-1 text-base font-semibold">{feedbackCount}</div>
+            <div
+              className="font-mono-tabular mt-1 text-base font-semibold"
+              style={{
+                color: feedbackCounts.open > 0 ? 'var(--askify-accent)' : 'var(--askify-text)',
+              }}
+            >
+              {feedbackCount > 0 ? feedbackCounts.open : 0}
+            </div>
             <div
               className="font-mono-tabular text-[0.79rem]"
               style={{ color: 'var(--askify-muted)' }}
             >
-              {t('workspaceView.telemetry.kpiFeedbackSub')}
+              {feedbackCount > 0
+                ? t('workspaceView.telemetry.kpiFeedbackStatusSub', {
+                    open: feedbackCounts.open,
+                    done: feedbackCounts.done,
+                  })
+                : t('workspaceView.telemetry.kpiFeedbackSub')}
             </div>
           </button>
         </div>
@@ -440,32 +487,74 @@ export function WorkspaceTelemetryTab({
                   className="font-mono-tabular font-normal"
                   style={{ color: 'var(--askify-muted)' }}
                 >
-                  {t('workspaceView.telemetry.feedbackCountSummary', {
+                  {t('workspaceView.telemetry.feedbackCountStatusSummary', {
+                    open: feedbackCounts.open,
+                    done: feedbackCounts.done,
                     total: feedbackCount,
-                    shown: feedbacks.length,
                   })}
                 </span>
               )}
             </div>
             {feedbackCount > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  onEventActionFilterChange(feedbackFilterActive ? '' : 'feedback add')
-                }
-                className="rounded-md border px-2 py-0.5 text-[0.79rem] transition-colors"
-                style={{
-                  borderColor: feedbackFilterActive
-                    ? 'var(--askify-accent)'
-                    : 'var(--askify-border)',
-                  background: feedbackFilterActive
-                    ? 'var(--askify-accent-soft)'
-                    : 'var(--askify-raised)',
-                  color: feedbackFilterActive ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                }}
-              >
-                {t('workspaceView.telemetry.feedbackFilterBtn')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="inline-flex items-center rounded-md border p-0.5 text-[0.79rem]"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                  }}
+                >
+                  {(
+                    [
+                      [
+                        'all',
+                        `${t('workspaceView.telemetry.feedbackFilterAll')} (${feedbackCounts.total})`,
+                      ],
+                      [
+                        'open',
+                        `${t('workspaceView.telemetry.feedbackFilterOpen')} (${feedbackCounts.open})`,
+                      ],
+                      [
+                        'done',
+                        `${t('workspaceView.telemetry.feedbackFilterDone')} (${feedbackCounts.done})`,
+                      ],
+                    ] as const
+                  ).map(([val, label]) => {
+                    const active = feedbackStatusFilter === val
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setFeedbackStatusFilter(val)}
+                        className="font-mono-tabular rounded px-2 py-0.5 transition-colors"
+                        style={{
+                          background: active ? 'var(--askify-accent-soft)' : 'transparent',
+                          color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                          fontWeight: active ? 600 : 400,
+                        }}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onEventActionFilterChange(feedbackFilterActive ? '' : 'feedback')}
+                  className="rounded-md border px-2 py-0.5 text-[0.79rem] transition-colors"
+                  style={{
+                    borderColor: feedbackFilterActive
+                      ? 'var(--askify-accent)'
+                      : 'var(--askify-border)',
+                    background: feedbackFilterActive
+                      ? 'var(--askify-accent-soft)'
+                      : 'var(--askify-raised)',
+                    color: feedbackFilterActive ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                  }}
+                >
+                  {t('workspaceView.telemetry.feedbackFilterBtn')}
+                </button>
+              </div>
             )}
           </div>
 
@@ -473,88 +562,158 @@ export function WorkspaceTelemetryTab({
             <div className="px-4 py-5 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
               {t('workspaceView.telemetry.feedbackEmpty')}
             </div>
+          ) : visibleFeedbacks.length === 0 ? (
+            <div className="px-4 py-5 text-center text-xs" style={{ color: 'var(--askify-muted)' }}>
+              {feedbackStatusFilter === 'open'
+                ? t('workspaceView.telemetry.feedbackEmptyOpen')
+                : t('workspaceView.telemetry.feedbackEmptyDone')}
+            </div>
           ) : (
             <div
               className="max-h-80 divide-y overflow-y-auto"
               style={{ borderColor: 'var(--askify-rule)' }}
             >
-              {feedbacks.map((fb) => (
-                <div
-                  key={`${fb.workspace_id ?? ''}:${fb.event_id || `${fb.ts}-${fb.summary}`}`}
-                  className="space-y-1.5 px-4 py-3 text-xs"
-                  style={{ borderColor: 'var(--askify-rule)' }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {visibleFeedbacks.map((fb) => {
+                const status = normalizeFeedbackStatus(fb.status)
+                const done = isFeedbackDone(status)
+                const shortId = fb.event_id ? fb.event_id.slice(0, 8) : ''
+                const badgeStyle = feedbackStatusBadgeStyle(status)
+                return (
+                  <div
+                    key={`${fb.workspace_id ?? ''}:${fb.event_id || `${fb.ts}-${fb.summary}`}`}
+                    className={`space-y-1.5 px-4 py-3 text-xs transition-opacity ${
+                      done ? 'opacity-70 hover:opacity-95' : ''
+                    }`}
+                    style={{
+                      borderColor: 'var(--askify-rule)',
+                      background: done ? 'var(--askify-raised)' : 'var(--askify-surface)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.75rem] font-medium"
+                          style={{
+                            background: badgeStyle.background,
+                            color: badgeStyle.color,
+                            border: badgeStyle.borderColor
+                              ? `1px solid ${badgeStyle.borderColor}`
+                              : undefined,
+                          }}
+                        >
+                          {status === 'resolved' && <CheckCircle2 className="h-3 w-3 shrink-0" />}
+                          {status === 'wontfix' && <MinusCircle className="h-3 w-3 shrink-0" />}
+                          <span>{statusLabel(status)}</span>
+                        </span>
+                        <span
+                          className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem] font-medium"
+                          style={severityBadgeStyle(fb.severity, done)}
+                        >
+                          {fb.severity}
+                        </span>
+                        <span
+                          className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
+                          style={{
+                            borderColor: 'var(--askify-border)',
+                            background: done ? 'var(--askify-surface)' : 'var(--askify-raised)',
+                            color: done ? 'var(--askify-muted)' : 'var(--askify-text)',
+                          }}
+                        >
+                          {fb.category}
+                        </span>
+                        {fb.cmd && (
+                          <span
+                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                            style={{
+                              background: done ? 'var(--askify-surface)' : 'var(--askify-raised)',
+                              color: 'var(--askify-muted)',
+                            }}
+                          >
+                            {fb.cmd}
+                          </span>
+                        )}
+                        {renderWorkspaceOriginChip(fb.workspace_id, fb.workspace_name)}
+                        {fb.task_id && (
+                          <span
+                            className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
+                            style={{
+                              background: done ? 'var(--askify-surface)' : 'var(--askify-raised)',
+                              color: done ? 'var(--askify-muted)' : 'var(--askify-accent)',
+                            }}
+                          >
+                            {fb.task_id}
+                          </span>
+                        )}
+                        {fb.host && (
+                          <span
+                            className="font-mono-tabular text-[0.79rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            @{fb.host}
+                          </span>
+                        )}
+                        {shortId && (
+                          <span
+                            className="font-mono-tabular text-[0.75rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                            title={fb.event_id}
+                          >
+                            #{shortId}
+                          </span>
+                        )}
+                      </div>
                       <span
-                        className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem] font-medium"
-                        style={severityBadgeStyle(fb.severity)}
+                        className="font-mono-tabular text-[0.79rem]"
+                        style={{ color: 'var(--askify-muted)' }}
                       >
-                        {fb.severity}
+                        {fb.ts.replace('T', ' ').slice(0, 19)}
                       </span>
-                      <span
-                        className="font-mono-tabular rounded border px-1.5 py-0.5 text-[0.75rem]"
+                    </div>
+                    <div
+                      className="leading-relaxed"
+                      style={{ color: done ? 'var(--askify-muted)' : 'var(--askify-text)' }}
+                    >
+                      {fb.summary}
+                    </div>
+                    {fb.suggestion && (
+                      <div
+                        className="text-[0.82rem] leading-relaxed"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {t('workspaceView.telemetry.feedbackSuggestionPrefix')}
+                        {fb.suggestion}
+                      </div>
+                    )}
+                    {done && (fb.resolution_note || fb.resolved_at) && (
+                      <div
+                        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-1.5 text-[0.79rem]"
                         style={{
-                          borderColor: 'var(--askify-border)',
-                          background: 'var(--askify-raised)',
-                          color: 'var(--askify-text)',
+                          borderColor: 'var(--askify-rule)',
+                          color:
+                            status === 'resolved'
+                              ? 'var(--askify-positive)'
+                              : 'var(--askify-muted)',
                         }}
                       >
-                        {fb.category}
-                      </span>
-                      {fb.cmd && (
-                        <span
-                          className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                          style={{
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-muted)',
-                          }}
-                        >
-                          {fb.cmd}
+                        <span className="font-medium">
+                          {t('workspaceView.telemetry.feedbackResolutionPrefix')}
                         </span>
-                      )}
-                      {renderWorkspaceOriginChip(fb.workspace_id, fb.workspace_name)}
-                      {fb.task_id && (
-                        <span
-                          className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
-                          style={{
-                            background: 'var(--askify-raised)',
-                            color: 'var(--askify-accent)',
-                          }}
-                        >
-                          {fb.task_id}
-                        </span>
-                      )}
-                      {fb.host && (
-                        <span
-                          className="font-mono-tabular text-[0.79rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          @{fb.host}
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className="font-mono-tabular text-[0.79rem]"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {fb.ts.replace('T', ' ').slice(0, 19)}
-                    </span>
+                        {fb.resolution_note && (
+                          <span style={{ color: 'var(--askify-muted)' }}>{fb.resolution_note}</span>
+                        )}
+                        {fb.resolved_at && (
+                          <span
+                            className="font-mono-tabular text-[0.75rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {fb.resolved_at.replace('T', ' ').slice(0, 19)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="leading-relaxed" style={{ color: 'var(--askify-text)' }}>
-                    {fb.summary}
-                  </div>
-                  {fb.suggestion && (
-                    <div
-                      className="leading-relaxed text-[0.82rem]"
-                      style={{ color: 'var(--askify-muted)' }}
-                    >
-                      {t('workspaceView.telemetry.feedbackSuggestionPrefix')}
-                      {fb.suggestion}
-                    </div>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
@@ -630,7 +789,7 @@ export function WorkspaceTelemetryTab({
               </div>
             ) : (
               events.map((ev) => {
-                const fb = readEventFeedbackPayload(ev)
+                const fb = parseTelemetryFeedbackEvent(ev)
                 return (
                   <div
                     key={`${ev.workspace_id ?? ''}:${ev.event_id || `${ev.ts}-${ev.action}`}`}
@@ -649,7 +808,7 @@ export function WorkspaceTelemetryTab({
                         <span className="font-mono-tabular font-medium">
                           {ev.subaction ? `${ev.action} ${ev.subaction}` : ev.action}
                         </span>
-                        {fb && (
+                        {fb?.kind === 'add' && (
                           <>
                             <span
                               className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.75rem]"
@@ -666,6 +825,23 @@ export function WorkspaceTelemetryTab({
                               }}
                             >
                               {fb.category}
+                            </span>
+                          </>
+                        )}
+                        {fb?.kind === 'resolve' && (
+                          <>
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[0.75rem] font-medium"
+                              style={feedbackStatusBadgeStyle(fb.status)}
+                            >
+                              {statusLabel(fb.status)}
+                            </span>
+                            <span
+                              className="font-mono-tabular text-[0.75rem]"
+                              style={{ color: 'var(--askify-muted)' }}
+                              title={fb.targetEventId}
+                            >
+                              #{fb.targetEventId.slice(0, 8)}
                             </span>
                           </>
                         )}
@@ -708,7 +884,7 @@ export function WorkspaceTelemetryTab({
                         <span>{ev.ts.replace('T', ' ').slice(0, 19)}</span>
                       </div>
                     </div>
-                    {fb && (
+                    {fb?.kind === 'add' && (
                       <div
                         className="pl-4 text-[0.82rem] leading-relaxed"
                         style={{ color: 'var(--askify-text)' }}
@@ -720,6 +896,14 @@ export function WorkspaceTelemetryTab({
                             {fb.suggestion}
                           </span>
                         )}
+                      </div>
+                    )}
+                    {fb?.kind === 'resolve' && fb.note && (
+                      <div
+                        className="pl-4 text-[0.82rem] leading-relaxed"
+                        style={{ color: 'var(--askify-muted)' }}
+                      >
+                        {t('workspaceView.telemetry.feedbackResolutionPrefix')} {fb.note}
                       </div>
                     )}
                   </div>

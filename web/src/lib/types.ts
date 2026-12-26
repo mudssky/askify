@@ -546,6 +546,8 @@ export interface WorkspaceNamedCount {
   errors?: number
 }
 
+export type WorkspaceTelemetryFeedbackStatus = 'open' | 'resolved' | 'wontfix'
+
 export interface WorkspaceTelemetryFeedbackItem {
   event_id: string
   ts: string
@@ -555,6 +557,9 @@ export interface WorkspaceTelemetryFeedbackItem {
   host?: string
   category: string
   severity: string
+  status?: WorkspaceTelemetryFeedbackStatus | string
+  resolved_at?: string
+  resolution_note?: string
   summary: string
   cmd?: string
   suggestion?: string
@@ -571,6 +576,7 @@ export interface WorkspaceTelemetryReport {
   truncated_count: number
   zero_hit_count: number
   feedback_count?: number
+  feedback_open_count?: number
   daily_trend: WorkspaceDailyPoint[]
   by_action: WorkspaceActionStat[]
   by_host: WorkspaceNamedCount[]

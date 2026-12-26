@@ -13,7 +13,12 @@ import (
 
 var eventFileRe = regexp.MustCompile(`^events-\d{4}-(?:0[1-9]|1[0-2])\.jsonl$`)
 
-const maxReportFeedbacks = 50
+const (
+	maxReportFeedbacks     = 50
+	FeedbackStatusOpen     = "open"
+	FeedbackStatusResolved = "resolved"
+	FeedbackStatusWontfix  = "wontfix"
+)
 
 func parseEventsJSONLBytes(raw []byte) []TelemetryEvent {
 	var out []TelemetryEvent
@@ -78,6 +83,9 @@ func filterTelemetryEvents(all []TelemetryEvent, filter EventFilter, now time.Ti
 				extractStringField(ev.Payload, "summary"),
 				extractStringField(ev.Payload, "cmd"),
 				extractStringField(ev.Payload, "suggestion"),
+				extractStringField(ev.Payload, "target_event_id"),
+				extractStringField(ev.Payload, "status"),
+				extractStringField(ev.Payload, "note"),
 			}, " "))
 			if !strings.Contains(haystack, queryFilter) {
 				continue
@@ -254,9 +262,36 @@ func computeTelemetryReport(all []TelemetryEvent, days int, now time.Time) Telem
 	report.ByTask = sortNamedCounts(taskMap, 12)
 	report.ByError = sortSimpleCounts(errorMap, 10)
 	report.ZeroHitDirs = sortSimpleCounts(zeroDirMap, 10)
+
+	// 从全量事件按时间升序折叠 feedback resolve 状态，确保跨时间窗解决也能反映最新处理结果。
+	resolutions := foldFeedbackResolutions(all)
+	openCount := 0
+	for i := range feedbacks {
+		if st, ok := resolutions[feedbacks[i].EventID]; ok {
+			feedbacks[i].Status = st.status
+			if st.status != FeedbackStatusOpen {
+				feedbacks[i].ResolvedAt = st.resolvedAt
+				feedbacks[i].ResolutionNote = st.note
+			}
+		}
+		if feedbacks[i].Status == "" {
+			feedbacks[i].Status = FeedbackStatusOpen
+		}
+		if feedbacks[i].Status == FeedbackStatusOpen {
+			openCount++
+		}
+	}
+
 	report.FeedbackCount = len(feedbacks)
+	report.FeedbackOpenCount = openCount
 	if len(feedbacks) > 0 {
+		// 未处理（open）优先置顶，已处理/已忽略沉底；同组内按时间倒序排列。
 		sort.Slice(feedbacks, func(i, j int) bool {
+			openI := feedbacks[i].Status == FeedbackStatusOpen
+			openJ := feedbacks[j].Status == FeedbackStatusOpen
+			if openI != openJ {
+				return openI
+			}
 			if feedbacks[i].Timestamp != feedbacks[j].Timestamp {
 				return feedbacks[i].Timestamp > feedbacks[j].Timestamp
 			}
@@ -344,10 +379,82 @@ func extractFeedbackItem(ev TelemetryEvent) (TelemetryFeedbackItem, bool) {
 		Host:          strings.TrimSpace(ev.Host),
 		Category:      category,
 		Severity:      severity,
+		Status:        FeedbackStatusOpen,
 		Summary:       summary,
 		Cmd:           extractStringField(ev.Payload, "cmd"),
 		Suggestion:    extractStringField(ev.Payload, "suggestion"),
 	}, true
+}
+
+type feedbackResolutionState struct {
+	status     string
+	resolvedAt string
+	note       string
+}
+
+func normalizeFeedbackStatus(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case FeedbackStatusOpen:
+		return FeedbackStatusOpen
+	case FeedbackStatusResolved:
+		return FeedbackStatusResolved
+	case FeedbackStatusWontfix:
+		return FeedbackStatusWontfix
+	default:
+		return ""
+	}
+}
+
+// foldFeedbackResolutions 按时间升序折叠所有成功的 feedback resolve 事件，
+// 避免底层存储按倒序返回事件时旧状态覆盖新状态。
+func foldFeedbackResolutions(all []TelemetryEvent) map[string]feedbackResolutionState {
+	type resolveRec struct {
+		ts       string
+		eventID  string
+		targetID string
+		status   string
+		note     string
+	}
+	recs := make([]resolveRec, 0)
+	for _, ev := range all {
+		if !ev.OK || strings.TrimSpace(ev.Action) != "feedback" || strings.TrimSpace(ev.Subaction) != "resolve" {
+			continue
+		}
+		targetID := extractStringField(ev.Payload, "target_event_id")
+		status := normalizeFeedbackStatus(extractStringField(ev.Payload, "status"))
+		if targetID == "" || status == "" {
+			continue
+		}
+		recs = append(recs, resolveRec{
+			ts:       strings.TrimSpace(ev.Timestamp),
+			eventID:  strings.TrimSpace(ev.EventID),
+			targetID: targetID,
+			status:   status,
+			note:     extractStringField(ev.Payload, "note"),
+		})
+	}
+	if len(recs) == 0 {
+		return nil
+	}
+	sort.Slice(recs, func(i, j int) bool {
+		if recs[i].ts != recs[j].ts {
+			return recs[i].ts < recs[j].ts
+		}
+		return recs[i].eventID < recs[j].eventID
+	})
+	states := make(map[string]feedbackResolutionState, len(recs))
+	for _, r := range recs {
+		if r.status == FeedbackStatusOpen {
+			states[r.targetID] = feedbackResolutionState{status: FeedbackStatusOpen}
+			continue
+		}
+		states[r.targetID] = feedbackResolutionState{
+			status:     r.status,
+			resolvedAt: r.ts,
+			note:       r.note,
+		}
+	}
+	return states
 }
 
 func extractStringSlice(payload map[string]any, key string) []string {
