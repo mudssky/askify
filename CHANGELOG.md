@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.11] - 2026-12-26
+
+### Fixed
+
+- **Workspace Sync Container Hostname & Cross-Host Guard (`internal/adapters/workspace`, `cmd/askify`)**:
+  - Normalized ephemeral 12-character lowercase hex Docker/OCI container hostnames to a stable `local` identifier when running inside containers without a fixed hostname, and added `ASKIFY_HOST_ID` override support (`ResolveHostID`) for both server local mounts and CLI remote syncs.
+  - Updated SQLite and PostgreSQL `ApplySync` cross-host guards (`isCrossHostSync`) so local mount scans (`source_mode == "local"`) can cleanly prune tasks previously recorded under ephemeral container IDs or `local` after container recreation, while preserving strict anti-stale and anti-delete protection for real cross-host `remote` tasks.
+
+### Changed
+
+- **Release CI**: Added an automatic retry workflow for queued/timed-out macOS desktop builds on GitHub Releases (`.github/workflows/retry-release-macos.yml`).
+
 ## [0.7.10] - 2026-12-25
 
 ### Fixed
