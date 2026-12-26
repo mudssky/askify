@@ -38,7 +38,7 @@ compatibility: Requires python3 (standard library only); optional askify CLI for
 1. **首屏见图（Figure-First）**：第一屏必须是**核心结构/业务/类比 SVG 图 + 一句话总纲**，禁止上来铺三大段背景文字。
 2. **图文双向联动高亮（Linked Hover）**：把 SVG 区域包裹在 `data-link-scope` 内；图节点标 `data-node="id"`、连线标 `data-edge="id"`，正文术语或卡片标 `data-highlight="id"`（支持逗号分隔多 ID），悬停或点击即可双向高亮。
 3. **动态流程必须用单步推演器（Stepper）**：涉及请求链路、业务流程、状态机、类比故事或算法步骤时，用 `data-stepper` 做 `上一步 / 下一步` 交互推演（每个面板用 `data-lit="n1,e1"` 联动点亮对应 SVG 节点与路径），禁止写成冗长编号段落。
-4. **真实事实溯源（按视角分级展示）**：**所有视角均须先读源码/资料核实事实，禁止凭印象编造**；`tech` 模式在关键卡片标出真实相对路径（`<span class="ex-code-ref">path/file.go</span>`，不堆大段源码），`brief` / `eli5` / `+ external` 模式默认隐藏源码路径与内部实现细节，只呈现经核实的业务或类比结论。
+4. **真实事实溯源（按视角分级展示）**：**所有视角均须先读源码/资料核实事实，禁止凭印象编造**；`tech` 模式在关键卡片标出真实相对路径（`<span class="ex-code-ref" data-code-src="path/file.go:10-40">file.go:10-40</span>`，编译时加 `--root <repo-root>` 即可自动截取并内联对应源码片段，读者点击徽章就能直接在侧滑抽屉里看真实源码与复制，不用手动翻目录），`brief` / `eli5` / `+ external` 模式默认隐藏源码路径与内部实现细节，只呈现经核实的业务或类比结论。
 
 ## 执行步骤
 
@@ -52,9 +52,9 @@ compatibility: Requires python3 (standard library only); optional askify CLI for
    - 完成条件：源文件符合所选视角与开关约束、包含首屏图解与至少一处双向联动高亮或单步推演器，且无外部 CDN 链接。
 3. **编译为离线单文件 HTML**：
    ```bash
-   python3 -B "<skill-dir>/scripts/build_explainer.py" <topic>.src.html -o <topic>.html
+   python3 -B "<skill-dir>/scripts/build_explainer.py" <topic>.src.html -o <topic>.html [--root <repo-root>]
    ```
-   - 脚本会自动注入 `assets/explainer-kit.css`、`assets/explainer-kit.js` 并内联本地相对 CSS/JS，产出 100% 离线可双击打开的单文件 HTML。
+   - 脚本会自动注入 `assets/explainer-kit.css`、`assets/explainer-kit.js` 并内联本地相对 CSS/JS；当提供 `--root <repo-root>` 时，还会安全截取页面中声明的 `data-code-src="rel/path:start-end"`（或与真实文件匹配的 `.ex-code-ref`）源码片段打包进离线单文件，供内置源码抽屉随时点开查看。
    - 完成条件：退出码为 `0` 且目标单文件存在、大小合理。
 4. **交付展示**：
    - 若本机检测到 `askify` 可用且服务在线：长效知识讲解优先用 `askify artifact push`（或立即弹窗查看时用 `askify push --title ... --file <topic>.html`）；若面向领导、跨部门同事或客户远程审阅，可顺手配合 `askify share create` 生成免密/提取码外链；
@@ -68,3 +68,4 @@ compatibility: Requires python3 (standard library only); optional askify CLI for
 - **图文联动**：父容器 `data-link-scope`，图元 `data-node="a"` / `data-edge="a"`，文字或卡片 `data-highlight="a"`（可写 `"a,b"`）。
 - **单步推演**：容器 `data-stepper`，步骤按钮 `data-step-btn`，翻页按钮 `data-step-prev` / `data-step-next`，计数 `data-step-counter`，面板 `data-step-panel data-lit="n1,e1"`（支持全局键盘 `← / →` 翻页）。
 - **选项卡**：容器 `data-tabs`，按钮 `data-tab-btn="id"`，面板 `data-tab-pane="id"`（仅按需或明确要求多视角时使用）。
+- **源码抽屉**：给 `.ex-code-ref`（或任意元素）标 `data-code-src="rel/path.go:10-40"`（支持逗号分隔多段如 `:10-25,80-95`），编译时加 `--root <repo-root>` 即可生成可点击查看的侧滑源码抽屉（支持上下文高亮、复制与 `Esc` / `←` / `→` 切换）。
