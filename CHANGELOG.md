@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.14] - 2026-12-26
+
+### Added
+
+- **Bilingual Product Video Showcase (`site`, `README`)**:
+  - Embedded bilingual EN/ZH 2-minute product promo video (`PV-011`) with WebVTT captions, posters, and showcase theater section on the official site and READMEs.
+
+### Fixed
+
+- **Queue-Clear & Celebration Effect Audio Playback Reliability (`web`)**:
+  - Added pure-JS zero-dependency 16-bit PCM WAV synthesis and caching (`renderTonesToWavDataUrl`) in `web/src/lib/sound.ts`, playing built-in cues via reference-managed `HTMLAudioElement` first to bypass macOS WKWebView `AudioContext` suspension/interruption/frozen-clock stalls after window hide, sleep, or audio route switches.
+  - Hardened the Web Audio fallback path (eliminated duplicate `resume()` calls, added 350ms `resume()` timeout with automatic rebuild across `suspended`/`interrupted`/rejected states, frozen `currentTime` clock detection, and per-context `DynamicsCompressorNode` reuse) and protected custom uploaded audio playback against premature WebKit GC with automatic built-in fallback on `error`/`play()` failure.
+  - Wired the Appearance Settings celebration preview button (`AppearancePreview`) to play the matching `clear` celebration sound variant alongside the visual effect.
+
 ## [0.7.13] - 2026-12-26
 
 ### Added

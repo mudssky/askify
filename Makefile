@@ -1,6 +1,6 @@
 .PHONY: web-build build desktop-win desktop-mac desktop-check test test-go test-web test-e2e screenshots fmt-check lint lint-go lint-web qa clean
 
-VERSION ?= 0.7.13-dev
+VERSION ?= 0.7.14-dev
 LINT_BASE_REV ?=
 
 web-build:
