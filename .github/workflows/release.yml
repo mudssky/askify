@@ -189,6 +189,8 @@ jobs:
               -ldflags="-H windowsgui -s -w -X main.version=${VERSION}" \
               -o "../release-out/askify-desktop-windows-amd64.exe" .
           )
+          # 同时生成 zip 压缩包供桌面自更新器优先下载（~12–13 MB，较裸 exe 节省约 60% 流量），并保留裸 exe 兼容旧版客户端与直下双击。
+          zip -j -9 "release-out/askify-desktop-windows-amd64.zip" "release-out/askify-desktop-windows-amd64.exe"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

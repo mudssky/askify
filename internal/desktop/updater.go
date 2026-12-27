@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -390,12 +391,17 @@ func compareSemVer(a, b string) (int, bool) {
 	}
 }
 
+func isArchiveFilename(filename string) bool {
+	lower := strings.ToLower(strings.TrimSpace(filename))
+	return strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".zip")
+}
+
 func isReleaseNewer(rel DesktopReleaseInfo, curVer, curSHA string) bool {
 	relSHA := strings.ToLower(strings.TrimSpace(rel.SHA256))
 	if curSHA != "" && relSHA != "" && strings.EqualFold(curSHA, relSHA) {
 		return false
 	}
-	if rel.Source == releaseSourceGitHub {
+	if rel.Source == releaseSourceGitHub || (isArchiveFilename(rel.Filename) && strings.TrimSpace(rel.Version) != "") {
 		if cmp, ok := compareSemVer(rel.Version, curVer); ok {
 			return cmp > 0
 		}
@@ -410,7 +416,8 @@ func githubDesktopAssetCandidates(goos, goarch string) []string {
 	prefix := fmt.Sprintf("%s%s-%s", core.DesktopBinaryPrefix, goos, goarch)
 	switch goos {
 	case "windows":
-		return []string{prefix + ".exe"}
+		// 优先下载体积小 ~60% 的 .zip 压缩包以加速自更新，旧版本 Release 无 .zip 时无缝回退裸 .exe。
+		return []string{prefix + ".zip", prefix + ".exe"}
 	case "darwin":
 		return []string{prefix + ".app.tar.gz", prefix}
 	default:
@@ -736,6 +743,66 @@ func extractMacOSAppBinary(archivePath, outPath, exePath, goos string, minBytes 
 	return 0, errors.New("更新压缩包内未找到 Askify.app/Contents/MacOS/Askify 可执行程序")
 }
 
+func isMatchingWindowsZipBinary(entryName, exePath string) bool {
+	cleaned := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(entryName), "\\", "/"), "/")
+	if cleaned == "" || strings.HasSuffix(cleaned, "/") || strings.Contains(cleaned, "..") {
+		return false
+	}
+	base := filepath.Base(cleaned)
+	if !strings.HasSuffix(strings.ToLower(base), ".exe") {
+		return false
+	}
+	wantBase := filepath.Base(strings.TrimSpace(exePath))
+	if wantBase != "" && strings.EqualFold(base, wantBase) {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(base), strings.ToLower(core.DesktopBinaryPrefix))
+}
+
+func extractWindowsZipBinary(archivePath, outPath, exePath, goos string, minBytes int64) (int64, error) {
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return 0, fmt.Errorf("打开 zip 更新包失败: %w", err)
+	}
+	defer zr.Close()
+
+	// 优先匹配精确/标准命名 .exe；若仅包含单个 .exe 条目亦安全兜底
+	var fallback *zip.File
+	var matched *zip.File
+	exeCount := 0
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		cleaned := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(f.Name), "\\", "/"), "/")
+		if cleaned == "" || strings.Contains(cleaned, "..") {
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(filepath.Base(cleaned)), ".exe") {
+			exeCount++
+			if fallback == nil {
+				fallback = f
+			}
+		}
+		if isMatchingWindowsZipBinary(f.Name, exePath) {
+			matched = f
+			break
+		}
+	}
+	if matched == nil && exeCount == 1 {
+		matched = fallback
+	}
+	if matched == nil {
+		return 0, errors.New("zip 更新包内未找到有效的 Windows 可执行程序 (.exe)")
+	}
+	rc, err := matched.Open()
+	if err != nil {
+		return 0, fmt.Errorf("读取 zip 内可执行程序失败: %w", err)
+	}
+	defer rc.Close()
+	return writeExtractedBinary(rc, outPath, goos, minBytes)
+}
+
 // CheckForUpdate 按配置的更新源（auto / github / server）查询适用于本机 OS/Arch 的最新桌面端产物。
 func (c *Controller) CheckForUpdate(ctx context.Context) (UpdateState, error) {
 	targetURL, token, _, _, connected := c.activeUpstream()
@@ -960,14 +1027,17 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		return fail(fmt.Errorf("下载更新包返回 HTTP %d", resp.StatusCode))
 	}
 
-	isTarGz := strings.HasSuffix(strings.ToLower(strings.TrimSpace(rel.Filename)), ".tar.gz")
+	lowerName := strings.ToLower(strings.TrimSpace(rel.Filename))
+	isTarGz := strings.HasSuffix(lowerName, ".tar.gz")
+	isZip := strings.HasSuffix(lowerName, ".zip")
+	isArchive := isTarGz || isZip
 	tmpPath := exePath + ".new"
 	downloadPath := tmpPath
-	if isTarGz {
+	if isArchive {
 		downloadPath = exePath + ".download.tmp"
 	}
 	_ = os.Remove(tmpPath)
-	if isTarGz {
+	if isArchive {
 		_ = os.Remove(downloadPath)
 	}
 	outFile, err := os.OpenFile(downloadPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
@@ -979,7 +1049,7 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 		if cleanupTmp {
 			_ = os.Remove(tmpPath)
 		}
-		if isTarGz {
+		if isArchive {
 			_ = os.Remove(downloadPath)
 		}
 	}()
@@ -1055,6 +1125,10 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 	}
 	if isTarGz {
 		if _, err := extractMacOSAppBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
+			return fail(err)
+		}
+	} else if isZip {
+		if _, err := extractWindowsZipBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
 			return fail(err)
 		}
 	} else {

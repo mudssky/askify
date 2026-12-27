@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -588,5 +589,166 @@ func TestDesktopGitHubFallbackAndMacOSTarGzSelfUpdate(t *testing.T) {
 	}
 	if ghHits.Load() != hitsBefore {
 		t.Fatal("server-only mode must not contact GitHub API")
+	}
+}
+
+func buildTestWindowsZipArchive(t *testing.T, entryName string, binBytes []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create(entryName)
+	if err != nil {
+		t.Fatalf("zip create %s: %v", entryName, err)
+	}
+	if _, err := w.Write(binBytes); err != nil {
+		t.Fatalf("zip write %s: %v", entryName, err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zip close: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestDesktopUpdaterPrefersWindowsZipAndFallsBackToExe(t *testing.T) {
+	t.Parallel()
+
+	// 1. 资产匹配：同时存在 .zip 与 .exe 时优先选 .zip；仅有 .exe 时回退 .exe
+	bothAssets := []githubReleaseAsset{
+		{Name: "askify-desktop-windows-amd64.exe", BrowserDownloadURL: "https://example.invalid/raw.exe"},
+		{Name: "askify-desktop-windows-amd64.zip", BrowserDownloadURL: "https://example.invalid/packed.zip"},
+		{Name: "SHA256SUMS.txt", BrowserDownloadURL: "https://example.invalid/SHA256SUMS.txt"},
+	}
+	picked, sums := matchGitHubDesktopAsset(bothAssets, "windows", "amd64")
+	if picked == nil || picked.Name != "askify-desktop-windows-amd64.zip" || sums == nil {
+		t.Fatalf("expected .zip preferred over .exe, got picked=%+v sums=%+v", picked, sums)
+	}
+	exeOnly, _ := matchGitHubDesktopAsset(bothAssets[:1], "windows", "amd64")
+	if exeOnly == nil || exeOnly.Name != "askify-desktop-windows-amd64.exe" {
+		t.Fatalf("expected fallback to .exe when .zip absent, got %+v", exeOnly)
+	}
+
+	// 2. 端到端测试：下载 .zip -> 校验 SHA-256 -> 流式提取 PE 可执行文件 -> 原位替换 -> 清理临时包 -> 重启后不再循环提示
+	newPE := append([]byte{'M', 'Z', 0x90, 0x00}, bytes.Repeat([]byte("ASKIFY-WIN-V0716!"), 128)...)
+	zipBytes := buildTestWindowsZipArchive(t, "askify-desktop-windows-amd64.exe", newPE)
+	zipSum := sha256.Sum256(zipBytes)
+	zipSHA := hex.EncodeToString(zipSum[:])
+
+	var ghTS *httptest.Server
+	ghTS = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/mudssky/askify/releases/latest":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"tag_name":     "v0.7.16",
+				"published_at": "2026-12-27T08:00:00Z",
+				"body":         "## v0.7.16\n- Windows zip fast updater",
+				"assets": []map[string]any{
+					{
+						"name":                 "askify-desktop-windows-amd64.exe",
+						"size":                 len(newPE),
+						"browser_download_url": ghTS.URL + "/download/askify-desktop-windows-amd64.exe",
+					},
+					{
+						"name":                 "askify-desktop-windows-amd64.zip",
+						"size":                 len(zipBytes),
+						"browser_download_url": ghTS.URL + "/download/askify-desktop-windows-amd64.zip",
+					},
+					{
+						"name":                 "SHA256SUMS.txt",
+						"size":                 128,
+						"browser_download_url": ghTS.URL + "/download/SHA256SUMS.txt",
+					},
+				},
+			})
+		case "/download/SHA256SUMS.txt":
+			_, _ = fmt.Fprintf(w, "%s  askify-desktop-windows-amd64.zip\n", zipSHA)
+		case "/download/askify-desktop-windows-amd64.zip":
+			w.Header().Set("Content-Type", "application/zip")
+			_, _ = w.Write(zipBytes)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ghTS.Close)
+
+	fakeExe := filepath.Join(t.TempDir(), "askify-desktop-windows-amd64.exe")
+	oldPE := append([]byte{'M', 'Z', 0x90, 0x00}, bytes.Repeat([]byte("ASKIFY-WIN-OLD!!"), 128)...)
+	if err := os.WriteFile(fakeExe, oldPE, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := core.DefaultConfig()
+	cfg.Desktop.Mode = core.DesktopModeLocal
+	cfg.Desktop.UpdateSource = core.UpdateSourceGitHub
+	cfg.Desktop.CacheDir = filepath.Join(t.TempDir(), "cache")
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	if err := core.SaveConfig(cfgPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	spawnCh := make(chan []string, 2)
+	ctrl := NewController(Options{
+		ConfigPath:       cfgPath,
+		DataDir:          t.TempDir(),
+		Version:          "0.7.15",
+		OnRequestRestart: func() {},
+	})
+	ctrl.mu.Lock()
+	ctrl.selfExePath = fakeExe
+	ctrl.selfOS = "windows"
+	ctrl.selfArch = "amd64"
+	ctrl.minReleaseBytes = 64
+	ctrl.selfSHA256 = ""
+	ctrl.githubReleaseAPIURL = ghTS.URL + "/repos/mudssky/askify/releases/latest"
+	ctrl.spawnRestart = func(exe string, args []string) error {
+		spawnCh <- append([]string{exe}, args...)
+		return nil
+	}
+	ctrl.initSelfBinaryInfo()
+	ctrl.mu.Unlock()
+
+	st, err := ctrl.CheckForUpdate(context.Background())
+	if err != nil || st.Status != UpdateStatusAvailable || st.Filename != "askify-desktop-windows-amd64.zip" {
+		t.Fatalf("expected available .zip update, got err=%v st=%+v", err, st)
+	}
+
+	if _, err := ctrl.StartApplyUpdate(); err != nil {
+		t.Fatalf("StartApplyUpdate: %v", err)
+	}
+	select {
+	case spawned := <-spawnCh:
+		if len(spawned) == 0 || spawned[0] != fakeExe || !slices.Contains(spawned, "--wait-pid") {
+			t.Fatalf("unexpected spawn args: %+v", spawned)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for windows zip update spawn; state=%+v", ctrl.Snapshot().Update)
+	}
+
+	gotBin, err := os.ReadFile(fakeExe)
+	if err != nil || !bytes.Equal(gotBin, newPE) {
+		t.Fatalf("extracted Windows PE binary mismatch: err=%v len=%d", err, len(gotBin))
+	}
+	if _, err := os.Stat(fakeExe + ".download.tmp"); !os.IsNotExist(err) {
+		t.Fatalf("expected temporary zip archive cleaned up, stat err=%v", err)
+	}
+
+	// 升级到 0.7.16 后再次检查必须返回 up_to_date，绝不因 .zip 与 .exe 哈希不同而循环更新
+	ctrl.mu.Lock()
+	ctrl.version = "0.7.16"
+	ctrl.updateState.Status = UpdateStatusIdle
+	ctrl.mu.Unlock()
+	st2, err := ctrl.CheckForUpdate(context.Background())
+	if err != nil || st2.Status != UpdateStatusUpToDate {
+		t.Fatalf("expected up_to_date after updating to 0.7.16, got err=%v st=%+v", err, st2)
+	}
+
+	// 3. 非法 zip（不含 .exe）必须安全拒绝
+	badZip := buildTestWindowsZipArchive(t, "readme.txt", []byte("not an exe"))
+	badPath := filepath.Join(t.TempDir(), "bad.zip")
+	if err := os.WriteFile(badPath, badZip, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := extractWindowsZipBinary(badPath, filepath.Join(t.TempDir(), "out.exe"), fakeExe, "windows", 64); err == nil {
+		t.Fatal("expected zip without .exe to be rejected")
 	}
 }
