@@ -1124,15 +1124,16 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 	if !strings.EqualFold(actualSHA, strings.TrimSpace(rel.SHA256)) {
 		return fail(fmt.Errorf("SHA-256 校验失败：期望 %s，实际 %s", rel.SHA256[:12], actualSHA[:12]))
 	}
-	if isTarGz {
+	switch {
+	case isTarGz:
 		if _, err := extractMacOSAppBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
 			return fail(err)
 		}
-	} else if isZip {
+	case isZip:
 		if err := extractWindowsZipBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
 			return fail(err)
 		}
-	} else {
+	default:
 		if err := validateBinaryHeader(goos, header[:headerLen]); err != nil {
 			return fail(err)
 		}
