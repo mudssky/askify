@@ -748,7 +748,7 @@ func TestDesktopUpdaterPrefersWindowsZipAndFallsBackToExe(t *testing.T) {
 	if err := os.WriteFile(badPath, badZip, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extractWindowsZipBinary(badPath, filepath.Join(t.TempDir(), "out.exe"), fakeExe, "windows", 64); err == nil {
+	if err := extractWindowsZipBinary(badPath, filepath.Join(t.TempDir(), "out.exe"), fakeExe, "windows", 64); err == nil {
 		t.Fatal("expected zip without .exe to be rejected")
 	}
 }

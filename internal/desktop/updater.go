@@ -759,10 +759,10 @@ func isMatchingWindowsZipBinary(entryName, exePath string) bool {
 	return strings.HasPrefix(strings.ToLower(base), strings.ToLower(core.DesktopBinaryPrefix))
 }
 
-func extractWindowsZipBinary(archivePath, outPath, exePath, goos string, minBytes int64) (int64, error) {
+func extractWindowsZipBinary(archivePath, outPath, exePath, goos string, minBytes int64) error {
 	zr, err := zip.OpenReader(archivePath)
 	if err != nil {
-		return 0, fmt.Errorf("打开 zip 更新包失败: %w", err)
+		return fmt.Errorf("打开 zip 更新包失败: %w", err)
 	}
 	defer zr.Close()
 
@@ -793,14 +793,15 @@ func extractWindowsZipBinary(archivePath, outPath, exePath, goos string, minByte
 		matched = fallback
 	}
 	if matched == nil {
-		return 0, errors.New("zip 更新包内未找到有效的 Windows 可执行程序 (.exe)")
+		return errors.New("zip 更新包内未找到有效的 Windows 可执行程序 (.exe)")
 	}
 	rc, err := matched.Open()
 	if err != nil {
-		return 0, fmt.Errorf("读取 zip 内可执行程序失败: %w", err)
+		return fmt.Errorf("读取 zip 内可执行程序失败: %w", err)
 	}
 	defer rc.Close()
-	return writeExtractedBinary(rc, outPath, goos, minBytes)
+	_, err = writeExtractedBinary(rc, outPath, goos, minBytes)
+	return err
 }
 
 // CheckForUpdate 按配置的更新源（auto / github / server）查询适用于本机 OS/Arch 的最新桌面端产物。
@@ -1128,7 +1129,7 @@ func (c *Controller) applyUpdateSync(ctx context.Context) error {
 			return fail(err)
 		}
 	} else if isZip {
-		if _, err := extractWindowsZipBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
+		if err := extractWindowsZipBinary(downloadPath, tmpPath, exePath, goos, minBytes); err != nil {
 			return fail(err)
 		}
 	} else {
