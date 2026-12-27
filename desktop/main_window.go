@@ -634,22 +634,26 @@ func (mc *mainWindowController) HandleWindowAction(action string) error {
 		return nil
 	}
 
-	switch action {
-	case "drag":
+	switch {
+	case action == "drag":
 		// HandleMessage("wails:drag") 内部会调用 InvokeSync 切回主线程，必须在独立 goroutine 中执行避免重入死锁。
 		go win.HandleMessage("wails:drag")
-	case "minimise":
+	case strings.HasPrefix(action, "resize:"):
+		// 桥接 Windows 无框窗口四边与四角原生拖拽缩放（wails:resize:n-resize 等），避免主线程重入死锁。
+		edge := strings.TrimPrefix(action, "resize:")
+		go win.HandleMessage("wails:resize:" + edge)
+	case action == "minimise":
 		application.InvokeAsync(func() {
 			win.Minimise()
 		})
-	case "toggle_maximise":
+	case action == "toggle_maximise":
 		application.InvokeAsync(func() {
 			win.ToggleMaximise()
 			if mc.ctrl != nil {
 				mc.ctrl.SetMainWindowMaximised(win.IsMaximised())
 			}
 		})
-	case "close":
+	case action == "close":
 		application.InvokeAsync(func() {
 			// 若开启关闭驻留托盘，按与原生 × 一致的逻辑隐藏并按策略调度内存释放。
 			if mc.quitting == nil || !mc.quitting.Load() {
@@ -666,11 +670,11 @@ func (mc *mainWindowController) HandleWindowAction(action string) error {
 			}
 			win.Close()
 		})
-	case "reload":
+	case action == "reload":
 		application.InvokeAsync(func() {
 			win.Reload()
 		})
-	case "rebuild":
+	case action == "rebuild":
 		snap := mc.ctrl.Snapshot()
 		if snap.State == desktop.StateConnected {
 			mc.Rebuild(mc.ctrl.GatewayURL() + "/")

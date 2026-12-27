@@ -999,7 +999,9 @@ func (c *Controller) SetMainWindowMaximised(maximised bool) {
 func (c *Controller) RequestMainWindowAction(action string) error {
 	act := strings.ToLower(strings.TrimSpace(action))
 	switch act {
-	case "minimise", "toggle_maximise", "close", "drag", "reload", "rebuild":
+	case "minimise", "toggle_maximise", "close", "drag", "reload", "rebuild",
+		"resize:n-resize", "resize:ne-resize", "resize:e-resize", "resize:se-resize",
+		"resize:s-resize", "resize:sw-resize", "resize:w-resize", "resize:nw-resize":
 	default:
 		return fmt.Errorf("unsupported main window action: %s", action)
 	}

@@ -25,6 +25,7 @@ import {
 } from './components/CelebrationFX'
 import { CommandPaletteModal } from './components/CommandPaletteModal'
 import { DecisionBar } from './components/DecisionBar'
+import { DesktopResizeEdges } from './components/DesktopResizeEdges'
 import { ImageAnnotatorModal } from './components/ImageAnnotatorModal'
 import { NoticeCenterDrawer } from './components/NoticeCenterDrawer'
 import { NoticeHistoryPanel } from './components/NoticeHistoryPanel'
@@ -2690,6 +2691,18 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
       } ${windowEntranceClass}`}
       style={{ background: 'var(--askify-ground)' }}
     >
+      {/* Windows/Linux 无框非最大化桌面主窗：补齐四边与四角 8 方向缩放光标与原生拖拽缩放 */}
+      <DesktopResizeEdges
+        enabled={Boolean(
+          isDesktopShell &&
+            desktopStatus?.frameless_main &&
+            desktopStatus?.platform !== 'darwin' &&
+            !windowMaximised,
+        )}
+        onStartResize={(resizeAction) => {
+          void handleWindowAction(resizeAction)
+        }}
+      />
       {/* 方案 B · 40px 无边框合一顶栏（桌面壳无边框时支持整条空白拖动、双击最大化与 1px 矢量窗口按钮） */}
       {!immersive && (
         <AppTopBar

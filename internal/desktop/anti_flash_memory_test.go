@@ -318,3 +318,38 @@ func TestDesktopConfigPopupIdleReleaseFollowsModeWhenUnset(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestMainWindowActionResizeDirections(t *testing.T) {
+	t.Parallel()
+
+	var received []string
+	ctrl := NewController(Options{
+		OnMainWindowAction: func(action string) error {
+			received = append(received, action)
+			return nil
+		},
+	})
+
+	validActions := []string{
+		"resize:n-resize",
+		"resize:ne-resize",
+		"resize:e-resize",
+		"resize:se-resize",
+		"resize:s-resize",
+		"resize:sw-resize",
+		"resize:w-resize",
+		"resize:nw-resize",
+	}
+	for _, act := range validActions {
+		if err := ctrl.RequestMainWindowAction(act); err != nil {
+			t.Fatalf("RequestMainWindowAction(%q) unexpected error: %v", act, err)
+		}
+	}
+	if len(received) != len(validActions) {
+		t.Fatalf("expected %d resize actions forwarded, got %d", len(validActions), len(received))
+	}
+
+	if err := ctrl.RequestMainWindowAction("resize:diagonal"); err == nil {
+		t.Fatalf("expected invalid resize direction to return error")
+	}
+}

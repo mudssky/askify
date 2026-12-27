@@ -1071,8 +1071,24 @@ export async function startDesktopPopupDrag(): Promise<void> {
   }
 }
 
+export type DesktopMainWindowResizeAction =
+  | 'resize:n-resize'
+  | 'resize:ne-resize'
+  | 'resize:e-resize'
+  | 'resize:se-resize'
+  | 'resize:s-resize'
+  | 'resize:sw-resize'
+  | 'resize:w-resize'
+  | 'resize:nw-resize'
+
 export type DesktopMainWindowAction =
-  'minimise' | 'toggle_maximise' | 'close' | 'drag' | 'reload' | 'rebuild'
+  | 'minimise'
+  | 'toggle_maximise'
+  | 'close'
+  | 'drag'
+  | 'reload'
+  | 'rebuild'
+  | DesktopMainWindowResizeAction
 
 /**
  * 触发桌面主窗原生动作（最小化/最大化切换/关闭/无边框拖动/刷新/强制重建），
