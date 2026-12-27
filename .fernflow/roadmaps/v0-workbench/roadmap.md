@@ -83,7 +83,8 @@
 
 - **情绪正反馈与桌宠插件生态（`12-21-praise-coach-emotional-feedback`）**：默认关闭、零内存常驻的程序员夸夸师快通道语音包 + 可选预生成 TTS，以及低门槛 Galgame 立绘差分 / VRM 3D 桌宠插件化渲染；
 - **宣传演示视频制作与宣发（`12-22-promo-video-production`）**：待核心演示素材与传播爆点齐备后统一录制剪辑 PV；
-- **外部生态插件适配**：Orca 侧边栏面板轻插件（`12-21-orca-sidebar-panel-plugin`）与 DSH 生态复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）。
+- **外部生态插件适配**：Orca 侧边栏面板轻插件（`12-21-orca-sidebar-panel-plugin`）与 DSH 生态复用适配层（`12-21-dsh-ecosystem-and-plugin-reuse`）；
+- **极致低内存原生交互式通知（候选方向，暂不单建任务）**：默认将普通单向通知与简单快答收归系统原生通知（支持 Windows WinRT Toast `<input type="text">` 回复输入框 / 下拉单选 / 快捷动作按钮，全程 0 WebView 零额外内存），并将现有自定义样式的 WebView 通知浮窗保留为可选「美观自定义通知」开关。
 
 ## v1-0-team-collab（远期规划）
 
