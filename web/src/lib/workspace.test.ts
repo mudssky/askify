@@ -978,4 +978,50 @@ describe('workspace observer helpers', () => {
       }),
     ).toBe('')
   })
+
+  it('supports deferred and superseded archive statuses in facets and multi-filter', () => {
+    const prevLocale = getAppLocale()
+    setAppLocale('zh-CN')
+    try {
+      const archived: WorkspaceTaskNode[] = [
+        {
+          dir_name: '12-01-done',
+          id: 'done',
+          name: 'done',
+          title: '已完成交付',
+          status: 'completed',
+          archived: true,
+        },
+        {
+          dir_name: '12-02-later',
+          id: 'later',
+          name: 'later',
+          title: '长期暂缓事项',
+          status: 'deferred',
+          archived: true,
+        },
+        {
+          dir_name: '12-03-old',
+          id: 'old',
+          name: 'old',
+          title: '已替代旧方案',
+          status: 'superseded',
+          archived: true,
+        },
+      ]
+      const facets = collectTaskFilterFacets(archived)
+      expect(facets.statuses.map((item) => [item.value, item.label])).toEqual([
+        ['completed', '已完成'],
+        ['deferred', '已暂缓'],
+        ['superseded', '已替代'],
+      ])
+      const deferredOnly = filterTasksMulti(archived, {
+        ...DEFAULT_TASK_FILTER,
+        statuses: ['deferred'],
+      })
+      expect(deferredOnly.map((item) => item.id)).toEqual(['later'])
+    } finally {
+      setAppLocale(prevLocale)
+    }
+  })
 })

@@ -3151,54 +3151,109 @@ export function WorkspaceView({
               </div>
             )}
 
-            {/* 归档模式：按月单选筛选条 */}
-            {taskScope === 'archived' && availableArchiveMonths.length > 0 && (
+            {/* 归档模式：结局快捷筛选 + 按月单选筛选条 */}
+            {taskScope === 'archived' && (
               <div
-                className="flex items-center gap-1.5 overflow-x-auto border-b px-4 py-2"
+                className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2"
                 style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setArchiveMonth('all')
-                    setArchiveLimit(80)
-                  }}
-                  className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
-                  style={{
-                    borderColor:
-                      archiveMonth === 'all' ? 'var(--askify-accent)' : 'var(--askify-border)',
-                    background:
-                      archiveMonth === 'all'
-                        ? 'var(--askify-accent-soft)'
-                        : 'var(--askify-surface)',
-                    color: archiveMonth === 'all' ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                    fontWeight: archiveMonth === 'all' ? 600 : 400,
-                  }}
-                >
-                  {t('workspaceView.tasks.allMonths', { count: archivedTaskCount })}
-                </button>
-                {availableArchiveMonths.map((m) => {
-                  const active = archiveMonth === m.month
-                  return (
-                    <button
-                      key={m.month}
-                      type="button"
-                      onClick={() => {
-                        setArchiveMonth(m.month)
-                        setArchiveLimit(80)
-                      }}
-                      className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
-                      style={{
-                        borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
-                        background: active ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
-                        color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      {m.month} ({m.count})
-                    </button>
-                  )
-                })}
+                <div className="flex items-center gap-1.5 overflow-x-auto">
+                  {(['all', 'completed', 'deferred', 'cancelled', 'superseded'] as const).map(
+                    (outcome) => {
+                      const active =
+                        outcome === 'all'
+                          ? taskFilter.statuses.length === 0
+                          : taskFilter.statuses.length === 1 && taskFilter.statuses[0] === outcome
+                      return (
+                        <button
+                          key={outcome}
+                          type="button"
+                          onClick={() => {
+                            if (outcome === 'all') {
+                              updateTaskFilter({ statuses: [] })
+                            } else {
+                              updateTaskFilter({
+                                statuses: active ? [] : [outcome],
+                              })
+                            }
+                            setArchiveLimit(80)
+                          }}
+                          className="shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                            background: active
+                              ? 'var(--askify-accent-soft)'
+                              : 'var(--askify-surface)',
+                            color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          {outcome === 'all'
+                            ? t('workspaceView.tasks.archiveOutcomesAll')
+                            : getTaskStatusLabel(outcome)}
+                        </button>
+                      )
+                    },
+                  )}
+                </div>
+                {availableArchiveMonths.length > 0 && (
+                  <>
+                    <span
+                      className="mx-1 h-3.5 w-px shrink-0"
+                      style={{ background: 'var(--askify-border)' }}
+                      aria-hidden="true"
+                    />
+                    <div className="flex items-center gap-1.5 overflow-x-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setArchiveMonth('all')
+                          setArchiveLimit(80)
+                        }}
+                        className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
+                        style={{
+                          borderColor:
+                            archiveMonth === 'all'
+                              ? 'var(--askify-accent)'
+                              : 'var(--askify-border)',
+                          background:
+                            archiveMonth === 'all'
+                              ? 'var(--askify-accent-soft)'
+                              : 'var(--askify-surface)',
+                          color:
+                            archiveMonth === 'all' ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                          fontWeight: archiveMonth === 'all' ? 600 : 400,
+                        }}
+                      >
+                        {t('workspaceView.tasks.allMonths', { count: archivedTaskCount })}
+                      </button>
+                      {availableArchiveMonths.map((m) => {
+                        const active = archiveMonth === m.month
+                        return (
+                          <button
+                            key={m.month}
+                            type="button"
+                            onClick={() => {
+                              setArchiveMonth(m.month)
+                              setArchiveLimit(80)
+                            }}
+                            className="font-mono-tabular shrink-0 rounded-full border px-2.5 py-0.5 text-[0.79rem] transition-colors"
+                            style={{
+                              borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                              background: active
+                                ? 'var(--askify-accent-soft)'
+                                : 'var(--askify-surface)',
+                              color: active ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            {m.month} ({m.count})
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

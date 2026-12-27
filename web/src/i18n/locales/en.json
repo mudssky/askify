@@ -225,7 +225,9 @@
       "blocked": "Blocked",
       "review": "In Review",
       "completed": "Completed",
+      "deferred": "Deferred",
       "cancelled": "Cancelled",
+      "superseded": "Superseded",
       "archived": "Archived"
     },
     "timeField": {
@@ -2146,6 +2148,7 @@
       "matchedCount": "Matched {{matched}} / {{total}}",
       "removeFilterTitle": "Click to remove filter",
       "clearFiltersBtn": "Clear Filters",
+      "archiveOutcomesAll": "All outcomes",
       "allMonths": "All months ({{count}})",
       "noTasks": "No tasks",
       "noMatchingTasks": "No matching tasks",

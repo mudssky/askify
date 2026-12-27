@@ -19,6 +19,7 @@ type rawTaskMetaFernflow struct {
 	Roadmap     string              `json:"roadmap"`
 	Milestone   string              `json:"milestone"`
 	Checkpoint  string              `json:"checkpoint"`
+	Resolution  string              `json:"resolution"`
 	ExternalRef *RoadmapExternalRef `json:"external_ref"`
 }
 
@@ -280,7 +281,7 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 
 	var metaRepos, ffRepos json.RawMessage
 	var metaLabels, metaTags, ffLabels, ffTags []string
-	var ffRoadmap, ffMilestone, ffCheckpoint, ffExtID, ffExtURL string
+	var ffRoadmap, ffMilestone, ffCheckpoint, ffResolution, ffExtID, ffExtURL string
 	if raw.Meta != nil {
 		metaRepos = raw.Meta.Repos
 		metaLabels = raw.Meta.Labels
@@ -292,10 +293,17 @@ func parseTaskBytes(rawBytes []byte, cand taskDirCandidate, docPaths []string, f
 			ffRoadmap = strings.TrimSpace(raw.Meta.Fernflow.Roadmap)
 			ffMilestone = strings.TrimSpace(raw.Meta.Fernflow.Milestone)
 			ffCheckpoint = strings.TrimSpace(raw.Meta.Fernflow.Checkpoint)
+			ffResolution = strings.ToLower(strings.TrimSpace(raw.Meta.Fernflow.Resolution))
 			if raw.Meta.Fernflow.ExternalRef != nil {
 				ffExtID = strings.TrimSpace(raw.Meta.Fernflow.ExternalRef.Ref)
 				ffExtURL = strings.TrimSpace(raw.Meta.Fernflow.ExternalRef.URL)
 			}
+		}
+	}
+	if cand.archived {
+		switch ffResolution {
+		case "deferred", "cancelled", "superseded":
+			status = ffResolution
 		}
 	}
 

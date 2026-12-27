@@ -63,6 +63,7 @@ export function statusBadgeColors(status: string): { bg: string; fg: string } {
     case 'todo':
     case 'review':
       return { bg: 'var(--askify-warning-bg)', fg: 'var(--askify-warning)' }
+    // deferred / cancelled / superseded 等非交付归档与未知状态统一使用低干扰中性徽章
     default:
       return { bg: 'var(--askify-raised)', fg: 'var(--askify-muted)' }
   }

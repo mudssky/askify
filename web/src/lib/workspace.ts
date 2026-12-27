@@ -185,6 +185,12 @@ export const TASK_STATUS_LABEL_MAP: Record<string, string> = {
   get cancelled() {
     return t('workspace.status.cancelled')
   },
+  get deferred() {
+    return t('workspace.status.deferred')
+  },
+  get superseded() {
+    return t('workspace.status.superseded')
+  },
 }
 
 export const TASK_TIME_FIELD_LABEL: Record<TaskTimeField, string> = {
@@ -1105,7 +1111,9 @@ export function collectTaskFilterFacets(tasks: readonly WorkspaceTaskNode[]): Ta
     'review',
     'completed',
     'done',
+    'deferred',
     'cancelled',
+    'superseded',
   ]
   const statuses: TaskFacetItem[] = Array.from(statusCounts.entries())
     .sort((a, b) => {
@@ -1178,6 +1186,8 @@ export function mapStatusToKanbanColumn(status: string): KanbanColumnKey {
     case 'completed':
     case 'done':
     case 'cancelled':
+    case 'deferred':
+    case 'superseded':
       return 'completed'
     default:
       return 'todo'

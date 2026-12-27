@@ -225,7 +225,9 @@
       "blocked": "阻塞",
       "review": "待审阅",
       "completed": "已完成",
+      "deferred": "已暂缓",
       "cancelled": "已取消",
+      "superseded": "已替代",
       "archived": "已归档"
     },
     "timeField": {
@@ -2146,6 +2148,7 @@
       "matchedCount": "命中 {{matched}} / {{total}} 条",
       "removeFilterTitle": "点击移除该筛选条件",
       "clearFiltersBtn": "清空筛选",
+      "archiveOutcomesAll": "全部结局",
       "allMonths": "全部月份 ({{count}})",
       "noTasks": "暂无任务",
       "noMatchingTasks": "暂无匹配任务",

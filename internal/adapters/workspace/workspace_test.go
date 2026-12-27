@@ -852,6 +852,70 @@ func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
 	}
 }
 
+func TestArchivedFernFlowResolutionStatusMapping(t *testing.T) {
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		archived   bool
+		rawJSON    string
+		wantStatus string
+	}{
+		{
+			name:       "archived deferred resolution maps to deferred",
+			archived:   true,
+			rawJSON:    `{"id":"later","title":"长期暂缓","status":"completed","meta":{"fernflow":{"resolution":"deferred","reason":"排期延后"}}}`,
+			wantStatus: "deferred",
+		},
+		{
+			name:       "archived cancelled resolution maps to cancelled",
+			archived:   true,
+			rawJSON:    `{"id":"drop","title":"已取消","status":"completed","meta":{"fernflow":{"resolution":"cancelled","reason":"需求取消"}}}`,
+			wantStatus: "cancelled",
+		},
+		{
+			name:       "archived superseded resolution maps to superseded",
+			archived:   true,
+			rawJSON:    `{"id":"old","title":"已替代","status":"completed","meta":{"fernflow":{"resolution":"superseded","reason":"由新方案替代"}}}`,
+			wantStatus: "superseded",
+		},
+		{
+			name:       "archived normal completed stays completed",
+			archived:   true,
+			rawJSON:    `{"id":"done","title":"已完成","status":"completed"}`,
+			wantStatus: "completed",
+		},
+		{
+			name:       "active review and blocked statuses pass through unchanged",
+			archived:   false,
+			rawJSON:    `{"id":"rev","title":"待审任务","status":"review"}`,
+			wantStatus: "review",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			node, ok := parseTaskBytes(
+				[]byte(tc.rawJSON),
+				taskDirCandidate{
+					relDir:       "12-27-case",
+					dirName:      "12-27-case",
+					archived:     tc.archived,
+					archiveMonth: "2026-12",
+				},
+				nil,
+				now,
+				FrameworkFernFlow,
+			)
+			if !ok {
+				t.Fatalf("parseTaskBytes returned ok=false")
+			}
+			if node.Status != tc.wantStatus {
+				t.Fatalf("expected status %q, got %q", tc.wantStatus, node.Status)
+			}
+		})
+	}
+}
+
 func mustWriteFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
