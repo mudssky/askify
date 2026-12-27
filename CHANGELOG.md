@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.15] - 2026-12-27
+
+### Added
+
+- **Zero-WebView Browser-Only Memory Mode & Tray Switcher (`desktop`, `web`)**:
+  - Added a 4th background memory mode `browser_only` (pure-Go tray + native OS notifications, ~15–25 MB resident, never spawns main or popup WebViews; all tray clicks, settings, and OS notification clicks open directly in the system default browser with `/?item=<id>`).
+  - Added a 4-option **Background Memory Mode** submenu (`Keep Warm` / `Release on Idle` / `Release on Close` / `Browser Only (0 WebView)`) directly to both the Windows native custom-drawn tray menu and the macOS/Linux tray menu, with synced EN/ZH i18n.
+- **PWA Single-Window Reuse & Web-Only Browser Notifications (`web`, `server`)**:
+  - Added `manifest.webmanifest` with `launch_handler: { client_mode: ["focus-existing", "auto"] }` (served on public routes) and a `window.launchQueue` consumer so Chrome/Edge installed PWAs focus the existing window instead of opening duplicate tabs.
+  - Added a **Browser Notifications** toggle in Settings (`web/src/lib/web-notify.ts`) using the standard Web Notification API so pure-WebUI users without the desktop shell still receive background alerts that focus the original tab on click.
+- **Independent One-Way Notice Delivery Channel (`desktop`, `web`)**:
+  - Added `notice_channel` (`native` default / `custom` / `both` / `off`) for one-way `askify notify` & Webhook notices, defaulting to low-overhead native OS notifications while keeping interactive `ask` review popups completely unaffected.
+
+### Fixed
+
+- **Windows Frameless Window Edge & Corner Resizing (`desktop`, `web`)**:
+  - Bridged all 8 resize directions (`resize:n-resize` through `resize:nw-resize`) through `/_desktop/api/main/window` to Wails v3 `wails:resize:*` and mounted transparent 5px edge / 12px corner resize hit zones (`DesktopResizeEdges`) for non-maximised Windows/Linux frameless windows.
+
 ## [0.7.14] - 2026-12-26
 
 ### Added
