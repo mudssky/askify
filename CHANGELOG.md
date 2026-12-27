@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.17] - 2026-12-27
+
+### Fixed
+
+- **Desktop Setup Page Background Memory Mode & Settings Search Parity (`desktop`, `web`)**:
+  - Added the **Background Memory Mode** configuration section to the built-in desktop setup page (`/_desktop/setup`), supporting all 4 modes (`keep`, `idle`, `aggressive`, `browser_only`), idle release duration selection (2/5/15/30 min plus custom values), popup auto-release toggle, and immediate idle memory release (`POST /_desktop/api/memory/release`).
+  - Aligned the main Settings page section label (`sec-desktop-memory`), description, and EN/ZH search keywords with the desktop tray submenu so queries such as `后台内存模式` and `极简浏览器` / `browser_only` directly match the Background Memory section.
+
 ## [0.7.16] - 2026-12-27
 
 ### Added

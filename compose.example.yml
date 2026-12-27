@@ -13,7 +13,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: "0.7.16"
+        VERSION: "0.7.17"
     image: askify:local
     container_name: askify
     restart: unless-stopped
