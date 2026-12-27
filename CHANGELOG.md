@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.16] - 2026-12-27
+
+### Added
+
+- **Compressed Windows Desktop `.zip` Release & Zip-First Self-Updater (`desktop`, `release`)**:
+  - Updated the Windows desktop release workflow to publish `askify-desktop-windows-amd64.zip` (~12–13 MB, saving ~60% download bandwidth vs. the raw ~31 MB binary) alongside the existing raw `askify-desktop-windows-amd64.exe` (preserving backwards compatibility with older self-updaters and direct-run users), with both assets covered by `SHA256SUMS.txt`.
+  - Updated the desktop self-updater (`internal/desktop/updater.go`) to prefer `askify-desktop-windows-<arch>.zip` on Windows, verify its SHA-256 checksum, safely extract the `.exe` using Go stdlib `archive/zip` (with path-traversal filtering, zip-bomb limit, minimum-size and PE `MZ` header checks, plus SemVer comparison to prevent archive-hash update loops), and seamlessly fall back to `.exe` when a release has no `.zip` asset.
+
 ## [0.7.15] - 2026-12-27
 
 ### Added
