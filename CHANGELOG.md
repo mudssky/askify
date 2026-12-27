@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.18] - 2026-12-27
+
+### Added
+
+- **FernFlow Archived Outcome Mapping & Archive Outcome Filter (`workspace`, `web`)**:
+  - Updated local workspace task ingestion (`internal/adapters/workspace/tasks.go`) to read `meta.fernflow.resolution` for archived tasks and map `deferred`, `cancelled`, and `superseded` outcomes to their corresponding task statuses without adding extra columns to the active 4-column kanban board.
+  - Added quick outcome filter pills (`All outcomes` / `Completed` / `Deferred` / `Cancelled` / `Superseded`) alongside the month selector in the Archived Tasks view, with neutral badges, synced EN/ZH i18n, and Go + Vitest unit coverage.
+
 ## [0.7.17] - 2026-12-27
 
 ### Fixed
