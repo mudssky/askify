@@ -79,6 +79,9 @@ func (pc *popupController) Show(ev desktop.PopupEvent) {
 	if !pc.ctrl.ShouldAlertNow(ev.Force).Allow {
 		return
 	}
+	if !ev.Force && pc.ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+		return
+	}
 	mode := pc.ctrl.PopupMode()
 	if !ev.Force && mode == core.PopupModeOff {
 		return
@@ -423,6 +426,10 @@ func (pc *popupController) OnPolicyChanged() {
 	if pc == nil {
 		return
 	}
+	if pc.ctrl != nil && pc.ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+		pc.ReleaseNow()
+		return
+	}
 	pc.mu.Lock()
 	hidden := pc.hidden && pc.win != nil
 	pc.mu.Unlock()
@@ -431,6 +438,44 @@ func (pc *popupController) OnPolicyChanged() {
 		return
 	}
 	pc.scheduleIdleReleaseIfNeeded()
+}
+
+// ReleaseNow 立即销毁当前弹窗 WebView（无论可见或隐藏，用于切到 browser_only 模式时彻底清零 WebView）。
+func (pc *popupController) ReleaseNow() {
+	if pc == nil || pc.ctrl == nil {
+		return
+	}
+	pc.idleSched.Cancel()
+	application.InvokeAsync(func() {
+		if pc.quitting != nil && pc.quitting.Load() {
+			return
+		}
+		pc.mu.Lock()
+		win := pc.win
+		if win == nil {
+			pc.hidden = true
+			pc.pendingVisible = false
+			pc.mu.Unlock()
+			pc.ctrl.SetPopupWindowState(desktop.WindowStateReleased)
+			return
+		}
+		pc.releasing = true
+		pc.hidden = true
+		pc.pendingVisible = false
+		pc.mu.Unlock()
+
+		closeWebviewWindowAndRelease(win)
+
+		pc.mu.Lock()
+		if pc.win == win {
+			pc.win = nil
+		}
+		pc.releasing = false
+		pc.mu.Unlock()
+
+		pc.ctrl.SetPopupWindowState(desktop.WindowStateReleased)
+		debug.FreeOSMemory()
+	})
 }
 
 func (pc *popupController) scheduleIdleReleaseIfNeeded() {

@@ -902,6 +902,13 @@ func (c *Controller) OpenNextPendingPopup(ctx context.Context) (PopupEvent, bool
 	if chosen == nil || strings.TrimSpace(chosen.ID) == "" {
 		return PopupEvent{}, false, nil
 	}
+	if c.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+		if target := c.BuildItemBrowserURL(chosen.ID); target != "" {
+			if err := c.RequestOpenURL(target); err == nil {
+				return buildItemPopupEvent(chosen), true, nil
+			}
+		}
+	}
 	ev := c.OpenItemPopup(chosen.ID, chosen.Title, chosen.Project, chosen.Kind, chosen.Priority)
 	return ev, true, nil
 }
@@ -1215,7 +1222,7 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 	if patch.BackgroundMemoryMode != nil {
 		m := core.DesktopBackgroundMemoryMode(strings.ToLower(strings.TrimSpace(string(*patch.BackgroundMemoryMode))))
 		if !m.IsValid() {
-			return fmt.Errorf("无效的 background_memory_mode: %q（可选 keep | idle | aggressive）", *patch.BackgroundMemoryMode)
+			return fmt.Errorf("无效的 background_memory_mode: %q（可选 keep | idle | aggressive | browser_only）", *patch.BackgroundMemoryMode)
 		}
 		patch.BackgroundMemoryMode = &m
 	}
@@ -1723,8 +1730,13 @@ func (c *Controller) handleWatcherItemCreated(it *core.Item) {
 	if !c.ShouldAlertNow(false).Allow {
 		return
 	}
-	if c.NotifyEnabled() && c.onNotify != nil {
+	browserOnly := desktopCfg.EffectiveBackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly
+	shouldSendOSNotify := c.NotifyEnabled() || (browserOnly && desktopCfg.EffectivePopupMode() != core.PopupModeOff)
+	if shouldSendOSNotify && c.onNotify != nil {
 		c.onNotify(buildNotificationEvent(it))
+	}
+	if browserOnly {
+		return
 	}
 
 	switch route.Action {
@@ -1789,8 +1801,13 @@ func (c *Controller) handleWatcherNotice(n *core.Notice) {
 	if !c.ShouldAlertNow(false).Allow {
 		return
 	}
-	if c.NotifyEnabled() && c.onNotify != nil {
+	browserOnly := c.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly
+	shouldSendOSNotify := c.NotifyEnabled() || (browserOnly && c.PopupMode() != core.PopupModeOff)
+	if shouldSendOSNotify && c.onNotify != nil {
 		c.onNotify(buildNoticeNotificationEvent(n))
+	}
+	if browserOnly {
+		return
 	}
 	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
 		c.onPopup(popupEv)

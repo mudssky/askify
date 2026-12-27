@@ -39,6 +39,7 @@ type trayController struct {
 	updateItem         *application.MenuItem
 	remoteItem         *application.MenuItem
 	localItem          *application.MenuItem
+	memoryModeItems    map[core.DesktopBackgroundMemoryMode]*application.MenuItem
 	cacheStatIt        *application.MenuItem
 	profiles           []desktop.ProfileSummary
 	profilesSig        string
@@ -228,6 +229,23 @@ func (tc *trayController) buildMenuLocked() {
 		go tc.switchToLocal()
 	})
 
+	memSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.memory.menu"))
+	tc.memoryModeItems = make(map[core.DesktopBackgroundMemoryMode]*application.MenuItem, 4)
+	for _, entry := range []struct {
+		mode core.DesktopBackgroundMemoryMode
+		key  string
+	}{
+		{core.BackgroundMemoryKeep, "tray.memory.keep"},
+		{core.BackgroundMemoryIdle, "tray.memory.idle"},
+		{core.BackgroundMemoryAggressive, "tray.memory.aggressive"},
+		{core.BackgroundMemoryBrowserOnly, "tray.memory.browser_only"},
+	} {
+		targetMode := entry.mode
+		tc.memoryModeItems[targetMode] = memSub.AddCheckbox(tc.menuLabelLocked(entry.key), false).OnClick(func(_ *application.Context) {
+			go tc.switchBackgroundMemoryMode(targetMode)
+		})
+	}
+
 	toolsSub := tc.menu.AddSubmenu(tc.menuLabelLocked("tray.tools.menu"))
 	toolsSub.Add(tc.menuLabelLocked("tray.tools.test_ask_popup")).OnClick(func(_ *application.Context) {
 		go func() {
@@ -408,6 +426,17 @@ func (tc *trayController) handleUpdateClick() {
 	}
 }
 
+func (tc *trayController) switchBackgroundMemoryMode(mode core.DesktopBackgroundMemoryMode) {
+	if tc == nil || tc.ctrl == nil {
+		return
+	}
+	target := mode
+	_ = tc.ctrl.UpdatePrefs(desktop.PrefsPatch{
+		BackgroundMemoryMode: &target,
+	})
+	tc.Update(tc.ctrl.Snapshot())
+}
+
 func (tc *trayController) switchToLocal() {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
@@ -530,6 +559,11 @@ func (tc *trayController) Update(snap desktop.Snapshot) {
 		}
 		tc.remoteItem.SetChecked(snap.Mode == core.DesktopModeRemote && snap.State == desktop.StateConnected)
 		tc.localItem.SetChecked(snap.Mode == core.DesktopModeLocal && snap.State == desktop.StateConnected)
+		for mode, item := range tc.memoryModeItems {
+			if item != nil {
+				item.SetChecked(snap.BackgroundMemoryMode == mode)
+			}
+		}
 
 		cacheUsed := formatCompactBytes(snap.Cache.TotalBytes)
 		cacheMax := formatCompactBytes(snap.Cache.MaxBytes)
@@ -798,6 +832,31 @@ func (tc *trayController) buildNativeMenuSpecs(snap desktop.Snapshot) []trayMenu
 					label:   tc.menuLabelLocked("tray.mode.local"),
 					checked: snap.Mode == core.DesktopModeLocal && snap.State == desktop.StateConnected,
 					onClick: func() { tc.switchToLocal() },
+				},
+			},
+		},
+		trayMenuSpec{
+			label: tc.menuLabelLocked("tray.memory.menu"),
+			children: []trayMenuSpec{
+				{
+					label:   tc.menuLabelLocked("tray.memory.keep"),
+					checked: snap.BackgroundMemoryMode == core.BackgroundMemoryKeep,
+					onClick: func() { tc.switchBackgroundMemoryMode(core.BackgroundMemoryKeep) },
+				},
+				{
+					label:   tc.menuLabelLocked("tray.memory.idle"),
+					checked: snap.BackgroundMemoryMode == core.BackgroundMemoryIdle,
+					onClick: func() { tc.switchBackgroundMemoryMode(core.BackgroundMemoryIdle) },
+				},
+				{
+					label:   tc.menuLabelLocked("tray.memory.aggressive"),
+					checked: snap.BackgroundMemoryMode == core.BackgroundMemoryAggressive,
+					onClick: func() { tc.switchBackgroundMemoryMode(core.BackgroundMemoryAggressive) },
+				},
+				{
+					label:   tc.menuLabelLocked("tray.memory.browser_only"),
+					checked: snap.BackgroundMemoryMode == core.BackgroundMemoryBrowserOnly,
+					onClick: func() { tc.switchBackgroundMemoryMode(core.BackgroundMemoryBrowserOnly) },
 				},
 			},
 		},

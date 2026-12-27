@@ -1634,11 +1634,31 @@
         "aggressive": {
           "title": "Release on Close",
           "desc": "Release main WebView on close and popup after 30s hidden, keeping only the Go daemon (~15–25 MB)."
+        },
+        "browser_only": {
+          "title": "Browser Only (0 WebView)",
+          "desc": "Never create main or popup WebViews. Stay pure-Go tray + native OS notifications (~15–25 MB) and open all items in your default browser."
         }
       },
       "idleReleaseDurationLabel": "Idle timeout after hiding:",
       "minutesUnit": "{{mins}} min",
       "popupIdleReleaseLabel": "Auto-release popup WebView after hiding (3 min in Idle / 30s in Release on Close)"
+    },
+    "webNotify": {
+      "title": "Browser Notifications (No Desktop App Needed)",
+      "desc": "When running WebUI only without the desktop shell, receive OS notifications for new items while this tab is in the background. Clicking focuses the existing tab directly. Installing Askify as a Chrome/Edge PWA also reuses the window for external launches.",
+      "toggleLabel": "Enable background browser notifications",
+      "testBtn": "Send Test Notification",
+      "statusGranted": "Active",
+      "statusOff": "Off",
+      "statusDenied": "Notifications are blocked in browser site settings; please re-enable them to turn this on.",
+      "statusInsecure": "Plain HTTP origins restrict Web Notification API. Use HTTPS/localhost, or run Desktop in Browser Only (0 WebView) mode for native OS notifications.",
+      "statusUnsupported": "This browser does not support the Web Notification API.",
+      "enabledToast": "Browser background notifications enabled",
+      "disabledToast": "Browser background notifications disabled",
+      "deniedToast": "Notification permission was not granted",
+      "testTitle": "Askify Browser Notification Test",
+      "testBody": "Click this notification to jump right back to this Askify tab."
     },
     "theme": {
       "title": "Appearance & Preferences (Synced across devices, cached locally to prevent flicker)",

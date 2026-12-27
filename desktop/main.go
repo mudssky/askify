@@ -62,7 +62,34 @@ func main() {
 		quitting    atomic.Bool
 	)
 
+	var ctrl *desktop.Controller
+
+	openBrowserURL := func(rawURL string) bool {
+		a := appPtr.Load()
+		if a == nil {
+			return false
+		}
+		u := strings.TrimSpace(rawURL)
+		if u == "" && ctrl != nil {
+			snap := ctrl.Snapshot()
+			if snap.State == desktop.StateConnected {
+				u = ctrl.GatewayURL() + "/"
+			} else {
+				u = ctrl.SetupURL()
+			}
+		}
+		if u == "" {
+			return false
+		}
+		return a.Browser.OpenURL(u) == nil
+	}
+
 	showMainWindow := func(targetURL string, softEvent *desktop.DesktopClientEvent) {
+		if ctrl != nil && ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+			if openBrowserURL(targetURL) {
+				return
+			}
+		}
 		if mc := mainWinCtrl.Load(); mc != nil {
 			mc.Show(targetURL, softEvent)
 		}
@@ -70,7 +97,6 @@ func main() {
 
 	notifier := notifications.New()
 
-	var ctrl *desktop.Controller
 	ctrl = desktop.NewController(desktop.Options{
 		ConfigPath:        configFlag,
 		DataDir:           dataDirFlag,
@@ -359,11 +385,16 @@ func main() {
 
 	openMain := func() {
 		snap := ctrl.Snapshot()
+		target := ctrl.SetupURL()
 		if snap.State == desktop.StateConnected {
-			mc.FocusOrOpen(ctrl.GatewayURL() + "/")
-			return
+			target = ctrl.GatewayURL() + "/"
 		}
-		mc.FocusOrOpen(ctrl.SetupURL())
+		if ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+			if openBrowserURL(target) {
+				return
+			}
+		}
+		mc.FocusOrOpen(target)
 	}
 	reloadMain := func() {
 		snap := ctrl.Snapshot()
@@ -381,6 +412,11 @@ func main() {
 				Tab:  "settings",
 			})
 			return
+		}
+		if ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+			if openBrowserURL(ctrl.SetupURL()) {
+				return
+			}
 		}
 		mc.FocusOrOpen(ctrl.SetupURL())
 	}

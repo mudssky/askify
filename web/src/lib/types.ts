@@ -968,7 +968,7 @@ export type DesktopPopupPosition =
 
 export type DesktopPopupKind = 'item' | 'notice' | 'test'
 
-export type DesktopBackgroundMemoryMode = 'keep' | 'idle' | 'aggressive'
+export type DesktopBackgroundMemoryMode = 'keep' | 'idle' | 'aggressive' | 'browser_only'
 
 export type DesktopWindowLifecycleState = 'active' | 'hidden' | 'released'
 

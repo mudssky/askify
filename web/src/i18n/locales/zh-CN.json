@@ -1634,11 +1634,31 @@
         "aggressive": {
           "title": "关闭即释放",
           "desc": "主窗关闭立即释放、弹窗隐藏 30 秒后回收，无窗口时仅留纯 Go 守护（~15–25 MB）。"
+        },
+        "browser_only": {
+          "title": "极简浏览器（0 WebView）",
+          "desc": "永不创建主窗与弹窗 WebView，仅常驻纯 Go 托盘与系统通知（~15–25 MB），点击全部直达默认浏览器。"
         }
       },
       "idleReleaseDurationLabel": "隐藏后闲置释放时长：",
       "minutesUnit": "{{mins}} 分钟",
       "popupIdleReleaseLabel": "置顶弹窗隐藏无新通知时自动回收弹窗 WebView（闲置模式 3 分钟 / 关闭即释放 30 秒）"
+    },
+    "webNotify": {
+      "title": "浏览器桌面通知（纯网页端无桌面壳提醒）",
+      "desc": "不启动桌面端时，只要浏览器开着 Askify 网页，后台收到新待办会自动弹出系统通知，点击直接切回原标签页不重复开页。若使用 Chrome/Edge 将本页「安装为应用」，外部通知也可原生复用窗口。",
+      "toggleLabel": "启用浏览器后台通知",
+      "testBtn": "发送测试通知",
+      "statusGranted": "已授权并开启",
+      "statusOff": "未开启",
+      "statusDenied": "浏览器已拒绝通知权限，请在地址栏左侧站点设置中重新允许",
+      "statusInsecure": "当前为普通 HTTP 域名，受浏览器安全策略限制无法直接启用 Web Notification；可改用 HTTPS、localhost，或启用桌面端「极简浏览器（0 WebView）」模式兜底。",
+      "statusUnsupported": "当前浏览器环境不支持 Web Notification API。",
+      "enabledToast": "已开启浏览器后台桌面通知",
+      "disabledToast": "已关闭浏览器后台桌面通知",
+      "deniedToast": "浏览器未授予通知权限，请在站点设置中允许后重试",
+      "testTitle": "Askify 浏览器通知测试",
+      "testBody": "点击此通知可直接切回当前 Askify 标签页。"
     },
     "theme": {
       "title": "外观与界面偏好（全端自动同步，本机缓存防首屏闪烁）",

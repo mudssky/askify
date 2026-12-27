@@ -146,6 +146,7 @@ import {
   resolveInitialMainTab,
   savePersistedViewState,
 } from './lib/viewState'
+import { dispatchWebItemNotification, installLaunchQueueHandler } from './lib/web-notify'
 import { resolveWindowEntranceClass } from './lib/windowMotion'
 import {
   DEFAULT_MODE_CONFIG,
@@ -1196,6 +1197,22 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
     }
   }, [isDesktopShell, triggerWindowEntrance])
 
+  // PWA 单窗复用（launch_handler: focus-existing）：外部系统通知唤起同源 URL 时直接聚焦当前窗口并切换目标条目
+  useEffect(() => {
+    installLaunchQueueHandler((target) => {
+      if (target.itemId) {
+        setSelectedId(target.itemId)
+        setActiveTab('workbench')
+        return
+      }
+      if (target.tab === 'settings') {
+        setActiveTab('settings')
+      } else if (target.tab === 'workbench') {
+        setActiveTab('workbench')
+      }
+    })
+  }, [])
+
   // 订阅桌面本地回环网关 SSE 控制事件：点击系统通知或弹窗时直接软导航聚焦条目/标签，免整页重载白屏
   useEffect(() => {
     if (!isDesktopShell) {
@@ -1436,6 +1453,20 @@ function WorkbenchApp({ runtimeEnv }: { runtimeEnv: RuntimeEmbedEnv }) {
               incoming.escalated || incoming.priority === 'urgent' ? 'incoming_urgent' : 'incoming'
             if (!ev.suppress_alert && claimSoundEvent(`item:${incoming.id}`)) {
               playSoundCue(cue, soundSettingsRef.current, modeRef.current.sounds)
+            }
+            if (!ev.suppress_alert && !isDesktopShellRef.current) {
+              dispatchWebItemNotification(
+                {
+                  id: incoming.id,
+                  title: incoming.title,
+                  summary: incoming.summary,
+                  project: incoming.project,
+                },
+                (targetId) => {
+                  setSelectedId(targetId)
+                  setActiveTab('workbench')
+                },
+              )
             }
             const cur = itemsRef.current.find((it) => it.id === selectedIdRef.current)
             if (shouldAutoFocusIncoming(cur, composingRef.current)) {

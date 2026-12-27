@@ -228,4 +228,17 @@ func TestControllerWindowRoutingDispatchAndPrefsPersistence(t *testing.T) {
 	if !ok || !ev.ToastMode || ev.ExpandAction != WindowActionOpenBrowser || ev.MotionStyle != core.WindowMotionCenter {
 		t.Fatalf("expected toast popup event with open_browser expand action, got %+v", ev)
 	}
+
+	// 4. 切换为 browser_only（极简浏览器 · 0 WebView）：路由不创建任何 WebView 弹窗，改由系统原生通知提醒
+	browserOnlyMode := core.BackgroundMemoryBrowserOnly
+	if err := ctrl.UpdatePrefs(PrefsPatch{BackgroundMemoryMode: &browserOnlyMode}); err != nil {
+		t.Fatalf("UpdatePrefs browser_only: %v", err)
+	}
+	route := EvaluateIncomingItemWindowRoute(
+		&core.Item{ID: "ask-zero-wv-1", Kind: core.KindAsk, Title: "零 WebView 路由"},
+		core.DesktopConfig{BackgroundMemoryMode: core.BackgroundMemoryBrowserOnly},
+	)
+	if route.Action != WindowActionNone || route.ExpandAction != WindowActionOpenBrowser || route.LargeTarget != core.LargeWindowBrowser {
+		t.Fatalf("expected browser_only route to avoid WebView windows, got %+v", route)
+	}
 }

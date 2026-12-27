@@ -114,6 +114,18 @@ func EvaluateIncomingItemWindowRoute(it *core.Item, cfg core.DesktopConfig) Inco
 		}
 	}
 
+	// browser_only（极简浏览器 · 0 WebView）：不拉起任何 WebView 主窗或小窗，
+	// 由运行时发送系统原生通知，用户点击通知后再交由系统默认浏览器打开对应待办条目。
+	if cfg.EffectiveBackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+		return IncomingWindowRouteDecision{
+			Action:       WindowActionNone,
+			ExpandAction: WindowActionOpenBrowser,
+			IsRichItem:   isRich,
+			MotionStyle:  motion,
+			LargeTarget:  core.LargeWindowBrowser,
+		}
+	}
+
 	split := cfg.EffectiveWindowSplitPolicy()
 	useLarge := split == core.WindowSplitAlwaysLarge || (split == core.WindowSplitSmart && isRich)
 

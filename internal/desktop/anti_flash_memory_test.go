@@ -304,6 +304,11 @@ func TestDesktopConfigPopupIdleReleaseFollowsModeWhenUnset(t *testing.T) {
 			cfg:  core.DesktopConfig{BackgroundMemoryMode: core.BackgroundMemoryAggressive},
 			want: true,
 		},
+		{
+			name: "browser_only without explicit popup flag releases popup",
+			cfg:  core.DesktopConfig{BackgroundMemoryMode: core.BackgroundMemoryBrowserOnly},
+			want: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

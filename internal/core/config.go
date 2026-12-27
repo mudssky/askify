@@ -70,18 +70,20 @@ func ThemePopupRGB(theme DesktopTheme) (uint8, uint8, uint8) {
 }
 
 // DesktopBackgroundMemoryMode 控制主窗最小化/关闭到托盘后的后台 WebView 内存策略。
-// 默认保持 keep（常驻不释放，确保秒开体验）；内存吃紧或希望降低常驻占用的设备可按需切到 idle 或 aggressive。
+// 默认保持 keep（常驻不释放，确保秒开体验）；内存吃紧或希望降低常驻占用的设备可按需切到 idle、aggressive，
+// 或切到 browser_only（极简浏览器 · 0 WebView：仅纯 Go 托盘 + 系统原生通知，工作台与设置页全程走系统默认浏览器）。
 type DesktopBackgroundMemoryMode string
 
 const (
-	BackgroundMemoryKeep       DesktopBackgroundMemoryMode = "keep"
-	BackgroundMemoryIdle       DesktopBackgroundMemoryMode = "idle"
-	BackgroundMemoryAggressive DesktopBackgroundMemoryMode = "aggressive"
+	BackgroundMemoryKeep        DesktopBackgroundMemoryMode = "keep"
+	BackgroundMemoryIdle        DesktopBackgroundMemoryMode = "idle"
+	BackgroundMemoryAggressive  DesktopBackgroundMemoryMode = "aggressive"
+	BackgroundMemoryBrowserOnly DesktopBackgroundMemoryMode = "browser_only"
 )
 
 func (m DesktopBackgroundMemoryMode) IsValid() bool {
 	switch m {
-	case BackgroundMemoryKeep, BackgroundMemoryIdle, BackgroundMemoryAggressive:
+	case BackgroundMemoryKeep, BackgroundMemoryIdle, BackgroundMemoryAggressive, BackgroundMemoryBrowserOnly:
 		return true
 	default:
 		return false

@@ -65,6 +65,14 @@ func (mc *mainWindowController) InitStartup(minimized bool) {
 		return
 	}
 	initialURL := mc.ctrl.InitialURL()
+	if mc.ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+		// 极简浏览器（0 WebView）：无论是否 --minimized，启动阶段绝不创建主窗 WebView，仅常驻纯 Go 托盘
+		mc.mu.Lock()
+		mc.hidden = true
+		mc.mu.Unlock()
+		mc.ctrl.SetMainWindowState(desktop.WindowStateReleased)
+		return
+	}
 	if minimized {
 		// --minimized 静默启动：非 keep 模式（idle / aggressive）不预建主窗 WebView，直接驻留纯 Go 托盘省内存
 		if mc.ctrl.BackgroundMemoryMode() != core.BackgroundMemoryKeep {
@@ -419,6 +427,10 @@ func (mc *mainWindowController) OnPolicyChanged() {
 	if mc == nil {
 		return
 	}
+	if mc.ctrl != nil && mc.ctrl.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly {
+		mc.ReleaseNow()
+		return
+	}
 	mc.mu.Lock()
 	hidden := mc.hidden && mc.win != nil
 	mc.mu.Unlock()
@@ -427,6 +439,48 @@ func (mc *mainWindowController) OnPolicyChanged() {
 		return
 	}
 	mc.scheduleReleaseIfNeeded()
+}
+
+// ReleaseNow 立即销毁当前主窗 WebView（无论可见或隐藏，用于切换到 browser_only 0-WebView 模式时彻底释放内存）。
+func (mc *mainWindowController) ReleaseNow() {
+	if mc == nil || mc.ctrl == nil {
+		return
+	}
+	mc.idleSched.Cancel()
+	application.InvokeAsync(func() {
+		if mc.quitting != nil && mc.quitting.Load() {
+			return
+		}
+		mc.mu.Lock()
+		win := mc.win
+		if win == nil {
+			mc.hidden = true
+			mc.pendingShow = false
+			mc.mu.Unlock()
+			mc.ctrl.SetMainWindowState(desktop.WindowStateReleased)
+			return
+		}
+		mc.releasing = true
+		mc.hidden = true
+		mc.pendingShow = false
+		mc.mu.Unlock()
+
+		closeWebviewWindowAndRelease(win)
+
+		mc.mu.Lock()
+		if mc.win == win {
+			mc.win = nil
+			mc.showingSetup = false
+		}
+		mc.releasing = false
+		mc.mu.Unlock()
+
+		if mc.mainWinPtr != nil {
+			mc.mainWinPtr.Store(nil)
+		}
+		mc.ctrl.SetMainWindowState(desktop.WindowStateReleased)
+		debug.FreeOSMemory()
+	})
 }
 
 func (mc *mainWindowController) scheduleReleaseIfNeeded() {

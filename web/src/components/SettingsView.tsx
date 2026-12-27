@@ -72,6 +72,13 @@ import type {
   ThemeName,
   WorkspaceSummary,
 } from '../lib/types'
+import {
+  dispatchWebItemNotification,
+  getWebNotifyCapability,
+  isWebNotifyEnabled,
+  requestWebNotifyPermission,
+  setWebNotifyEnabled,
+} from '../lib/web-notify'
 import { NotificationHubSection } from './NotificationHubSection'
 import { OnboardingSection } from './OnboardingSection'
 import { ShareDefaultsSection } from './ShareDefaultsSection'
@@ -224,6 +231,8 @@ export function SettingsView({
   const [savedNotice, setSavedNotice] = useState(false)
   const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null)
   const [desktopSaving, setDesktopSaving] = useState(false)
+  const [webNotifyEnabled, setWebNotifyEnabledState] = useState(() => isWebNotifyEnabled())
+  const [webNotifyCap, setWebNotifyCap] = useState(() => getWebNotifyCapability())
   const [testingPopupKind, setTestingPopupKind] = useState<'ask' | 'notify' | 'toast' | null>(null)
   const [remoteServerInput, setRemoteServerInput] = useState('')
   const [remoteTokenInput, setRemoteTokenInput] = useState('')
@@ -2531,9 +2540,9 @@ export function SettingsView({
                     })}
                   </div>
 
-                  {/* 三档后台内存策略（主窗与弹窗联动，兼顾底座彻底回收） */}
-                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
-                    {(['keep', 'idle', 'aggressive'] as const).map((modeKey) => {
+                  {/* 四档后台内存策略（主窗与弹窗联动，含 0-WebView 极简浏览器模式） */}
+                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                    {(['keep', 'idle', 'aggressive', 'browser_only'] as const).map((modeKey) => {
                       const title = t(`settingsView.desktop.memoryModes.${modeKey}.title`)
                       const desc = t(`settingsView.desktop.memoryModes.${modeKey}.desc`)
                       const currentMode: DesktopBackgroundMemoryMode =
@@ -2638,6 +2647,122 @@ export function SettingsView({
                 </section>
               </>
             )}
+
+            {/* 纯网页端浏览器桌面通知（不启动桌面端时亦可即时提醒并切回原标签页） */}
+            <section
+              id="sec-web-notify"
+              className="scroll-mt-4 rounded-xl border p-4"
+              style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-surface)' }}
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <BellRing className="h-4 w-4" style={{ color: 'var(--askify-accent)' }} />
+                  <span>{t('settingsView.webNotify.title')}</span>
+                  {renderScopeBadge('local')}
+                </div>
+                {webNotifyCap.status === 'supported' && (
+                  <span
+                    className="rounded-full border px-2 py-0.5 text-[0.75rem] font-medium"
+                    style={{
+                      borderColor:
+                        webNotifyEnabled && webNotifyCap.permission === 'granted'
+                          ? 'var(--askify-accent)'
+                          : 'var(--askify-border)',
+                      background:
+                        webNotifyEnabled && webNotifyCap.permission === 'granted'
+                          ? 'var(--askify-accent-soft)'
+                          : 'var(--askify-raised)',
+                      color:
+                        webNotifyEnabled && webNotifyCap.permission === 'granted'
+                          ? 'var(--askify-accent)'
+                          : 'var(--askify-muted)',
+                    }}
+                  >
+                    {webNotifyEnabled && webNotifyCap.permission === 'granted'
+                      ? t('settingsView.webNotify.statusGranted')
+                      : t('settingsView.webNotify.statusOff')}
+                  </span>
+                )}
+              </div>
+              <p className="mb-3 text-xs leading-relaxed" style={{ color: 'var(--askify-muted)' }}>
+                {t('settingsView.webNotify.desc')}
+              </p>
+
+              {webNotifyCap.status === 'insecure-context' ? (
+                <div
+                  className="rounded-lg border px-3 py-2 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'var(--askify-border)',
+                    background: 'var(--askify-raised)',
+                    color: 'var(--askify-muted)',
+                  }}
+                >
+                  {t('settingsView.webNotify.statusInsecure')}
+                </div>
+              ) : webNotifyCap.status === 'unsupported' ? (
+                <div className="text-xs" style={{ color: 'var(--askify-muted)' }}>
+                  {t('settingsView.webNotify.statusUnsupported')}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={webNotifyEnabled && webNotifyCap.permission === 'granted'}
+                      onChange={async (e) => {
+                        if (!e.target.checked) {
+                          setWebNotifyEnabled(false)
+                          setWebNotifyEnabledState(false)
+                          emitToast(t('settingsView.webNotify.disabledToast'))
+                          return
+                        }
+                        const res = await requestWebNotifyPermission()
+                        setWebNotifyCap(getWebNotifyCapability())
+                        if (res === 'granted') {
+                          setWebNotifyEnabledState(true)
+                          emitToast(t('settingsView.webNotify.enabledToast'))
+                        } else {
+                          setWebNotifyEnabledState(false)
+                          emitToast(t('settingsView.webNotify.deniedToast'))
+                        }
+                      }}
+                    />
+                    <span>{t('settingsView.webNotify.toggleLabel')}</span>
+                  </label>
+
+                  {webNotifyCap.permission === 'granted' && webNotifyEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dispatchWebItemNotification(
+                          {
+                            id: 'test-web-notify',
+                            title: t('settingsView.webNotify.testTitle'),
+                            summary: t('settingsView.webNotify.testBody'),
+                          },
+                          undefined,
+                          { force: true },
+                        )
+                      }}
+                      className="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
+                      style={{
+                        borderColor: 'var(--askify-border)',
+                        background: 'var(--askify-raised)',
+                        color: 'var(--askify-text)',
+                      }}
+                    >
+                      {t('settingsView.webNotify.testBtn')}
+                    </button>
+                  )}
+
+                  {webNotifyCap.permission === 'denied' && (
+                    <div className="w-full text-[0.78rem]" style={{ color: 'var(--askify-muted)' }}>
+                      {t('settingsView.webNotify.statusDenied')}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
 
             <AppearanceSettingsSection
               appearance={appearance}

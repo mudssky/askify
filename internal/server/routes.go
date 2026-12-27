@@ -21,6 +21,8 @@ func (s *Server) registerRoutes() {
 		getAndHead(pub, "/assets/*", s.handleWebUI)
 		getAndHead(pub, "/favicon.svg", s.handleWebUI)
 		getAndHead(pub, "/favicon.ico", s.handleWebUI)
+		getAndHead(pub, "/apple-touch-icon.png", s.handleWebUI)
+		getAndHead(pub, "/manifest.webmanifest", s.handleWebUI)
 		s.registerPublicAuthRoutes(pub)
 	})
 
