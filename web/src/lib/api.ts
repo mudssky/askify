@@ -20,6 +20,7 @@ import type {
   DesktopLargeWindowTarget,
   DesktopMCPTestResult,
   DesktopMCPWriteResult,
+  DesktopNoticeChannel,
   DesktopOnboardingStatus,
   DesktopPasswordLoginResult,
   DesktopPopupEvent,
@@ -751,6 +752,7 @@ export async function fetchDesktopPopupEvent(): Promise<DesktopPopupEvent | null
 
 export async function updateDesktopPrefs(patch: {
   notify_enabled?: boolean
+  notice_channel?: DesktopNoticeChannel
   close_to_tray?: boolean
   popup_mode?: DesktopPopupMode
   ask_popup_position?: DesktopPopupPosition

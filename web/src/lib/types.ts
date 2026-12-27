@@ -969,6 +969,7 @@ export type DesktopPopupPosition =
 export type DesktopPopupKind = 'item' | 'notice' | 'test'
 
 export type DesktopBackgroundMemoryMode = 'keep' | 'idle' | 'aggressive' | 'browser_only'
+export type DesktopNoticeChannel = 'native' | 'custom' | 'both' | 'off'
 
 export type DesktopWindowLifecycleState = 'active' | 'hidden' | 'released'
 
@@ -1084,6 +1085,7 @@ export interface DesktopStatus {
   pending_count: number
   last_error?: string
   notify_enabled: boolean
+  notice_channel?: DesktopNoticeChannel
   close_to_tray: boolean
   popup_mode: DesktopPopupMode
   ask_popup_position?: DesktopPopupPosition

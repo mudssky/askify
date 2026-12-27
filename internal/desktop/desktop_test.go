@@ -586,7 +586,11 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 		t.Fatal("timed out waiting for dismissPopup callback")
 	}
 
-	// 5. 上游推送 notice.created -> SSE watcher 触发 OnPopup（不增加 pending_count）。
+	// 5. 启用自定义通知浮窗后，上游推送 notice.created -> SSE watcher 触发 OnPopup（不增加 pending_count）。
+	customChannel := core.NoticeChannelCustom
+	if err := ctrl.UpdatePrefs(PrefsPatch{NoticeChannel: &customChannel}); err != nil {
+		t.Fatalf("UpdatePrefs notice_channel=custom: %v", err)
+	}
 	// 给 SSE 连接建立留出短窗口后发送单向通知。
 	time.Sleep(150 * time.Millisecond)
 	notice, err := remoteStore.CreateNotice(core.CreateNoticeRequest{

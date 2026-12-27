@@ -1642,7 +1642,28 @@
       },
       "idleReleaseDurationLabel": "Idle timeout after hiding:",
       "minutesUnit": "{{mins}} min",
-      "popupIdleReleaseLabel": "Auto-release popup WebView after hiding (3 min in Idle / 30s in Release on Close)"
+      "popupIdleReleaseLabel": "Auto-release popup WebView after hiding (3 min in Idle / 30s in Release on Close)",
+      "noticeChannelTitle": "One-Way Notice Delivery (Does Not Affect Ask Popups)",
+      "noticeChannelDesc": "Choose how one-way askify notify & Webhook alerts appear on desktop. Interactive Ask review popups keep using the popup policy above.",
+      "noticeChannelBrowserOnlyHint": "Browser Only (0 WebView) mode is active, so one-way notices stay on native OS notifications without creating any WebView overlay.",
+      "noticeChannels": {
+        "native": {
+          "title": "Native OS Only (Default)",
+          "desc": "Use Windows/macOS native notifications with zero WebView overhead."
+        },
+        "custom": {
+          "title": "Askify Custom Overlay Only",
+          "desc": "Show styled Askify notification cards without duplicating OS toasts."
+        },
+        "both": {
+          "title": "Both Native & Custom",
+          "desc": "Send both native OS notifications and Askify overlay cards."
+        },
+        "off": {
+          "title": "Mute One-Way Alerts",
+          "desc": "Record in Notification Center silently without desktop popups (Ask popups stay active)."
+        }
+      }
     },
     "webNotify": {
       "title": "Browser Notifications (No Desktop App Needed)",
@@ -1930,6 +1951,7 @@
       "routingModeSwitched": "Multi-device popup policy switched to \"{{label}}\"",
       "lockedToDevice": "Pinned AlwaysOnTop popups to \"{{name}}\"",
       "memoryModeSwitched": "Background memory policy switched to \"{{title}}\"",
+      "noticeChannelSwitched": "One-way notice delivery switched to \"{{title}}\"",
       "idleReleaseUpdated": "Main window idle release timeout set to {{mins}} min",
       "popupIdleReleaseOn": "Enabled idle auto-release for popup WebView",
       "popupIdleReleaseOff": "Disabled popup auto-release (kept resident for instant popups)"

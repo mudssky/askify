@@ -52,6 +52,7 @@ import type {
   AuthStatusResponse,
   DesktopBackgroundMemoryMode,
   DesktopLargeWindowTarget,
+  DesktopNoticeChannel,
   DesktopPopupMode,
   DesktopPopupPosition,
   DesktopPopupRoutingMode,
@@ -1813,6 +1814,77 @@ export function SettingsView({
                         </label>
                       )}
                     </div>
+                  </div>
+
+                  {/* 单向通知提醒方式（仅影响 notify / Webhook，完全不影响 Ask 提问弹窗） */}
+                  <div
+                    className="mt-4 rounded-lg border p-3"
+                    style={{
+                      borderColor: 'var(--askify-border)',
+                      background: 'var(--askify-raised)',
+                    }}
+                  >
+                    <div className="text-xs font-semibold" style={{ color: 'var(--askify-text)' }}>
+                      {t('settingsView.desktop.noticeChannelTitle')}
+                    </div>
+                    <p
+                      className="mt-1 mb-2.5 text-[0.78rem] leading-relaxed"
+                      style={{ color: 'var(--askify-muted)' }}
+                    >
+                      {t('settingsView.desktop.noticeChannelDesc')}
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                      {(['native', 'custom', 'both', 'off'] as const).map((channelKey) => {
+                        const title = t(`settingsView.desktop.noticeChannels.${channelKey}.title`)
+                        const desc = t(`settingsView.desktop.noticeChannels.${channelKey}.desc`)
+                        const currentChannel: DesktopNoticeChannel =
+                          desktopStatus.notice_channel || 'native'
+                        const active = currentChannel === channelKey
+                        return (
+                          <button
+                            key={channelKey}
+                            type="button"
+                            disabled={desktopSaving}
+                            onClick={() =>
+                              void handleDesktopPrefPatch(
+                                { notice_channel: channelKey },
+                                t('settingsView.toast.noticeChannelSwitched', { title }),
+                              )
+                            }
+                            className="flex flex-col gap-1 rounded-lg border p-2.5 text-left transition-colors disabled:opacity-50"
+                            style={{
+                              borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
+                              background: active
+                                ? 'var(--askify-accent-soft)'
+                                : 'var(--askify-surface)',
+                            }}
+                          >
+                            <div
+                              className="text-xs font-semibold"
+                              style={{ color: 'var(--askify-text)' }}
+                            >
+                              {title}
+                            </div>
+                            <div
+                              className="text-[0.77rem] leading-snug"
+                              style={{ color: 'var(--askify-muted)' }}
+                            >
+                              {desc}
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {desktopStatus.background_memory_mode === 'browser_only' &&
+                      (desktopStatus.notice_channel === 'custom' ||
+                        desktopStatus.notice_channel === 'both') && (
+                        <div
+                          className="mt-2 text-[0.76rem] leading-snug"
+                          style={{ color: 'var(--askify-muted)' }}
+                        >
+                          {t('settingsView.desktop.noticeChannelBrowserOnlyHint')}
+                        </div>
+                      )}
                   </div>
 
                   {/* 场景预设（一键同步）+ 实时效果翻译 + 迷你动效演示 */}

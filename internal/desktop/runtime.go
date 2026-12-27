@@ -71,6 +71,7 @@ type Snapshot struct {
 	Cache                cache.Stats                       `json:"cache"`
 	CacheMaxMB           int                               `json:"cache_max_mb"`
 	NotifyEnabled        bool                              `json:"notify_enabled"`
+	NoticeChannel        core.DesktopNoticeChannel         `json:"notice_channel"`
 	CloseToTray          bool                              `json:"close_to_tray"`
 	PopupMode            core.DesktopPopupMode             `json:"popup_mode"`
 	AskPopupPosition     core.DesktopPopupPosition         `json:"ask_popup_position"`
@@ -101,6 +102,7 @@ type Snapshot struct {
 // PrefsPatch 描述一次桌面端偏好热更新请求（字段均可选）。
 type PrefsPatch struct {
 	NotifyEnabled        *bool                             `json:"notify_enabled,omitempty"`
+	NoticeChannel        *core.DesktopNoticeChannel        `json:"notice_channel,omitempty"`
 	CloseToTray          *bool                             `json:"close_to_tray,omitempty"`
 	PopupMode            *core.DesktopPopupMode            `json:"popup_mode,omitempty"`
 	AskPopupPosition     *core.DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
@@ -525,6 +527,13 @@ func (c *Controller) NotifyEnabled() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.cfg.Desktop.EffectiveNotifyEnabled()
+}
+
+// NoticeChannel 返回当前单向通知的桌面提醒载体（native / custom / both / off，不影响 Ask 提问弹窗）。
+func (c *Controller) NoticeChannel() core.DesktopNoticeChannel {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.cfg.Desktop.EffectiveNoticeChannel()
 }
 
 // PopupMode 返回桌面置顶自绘弹窗的触发策略（background / always / off）。
@@ -1073,6 +1082,7 @@ func (c *Controller) Snapshot() Snapshot {
 		LastError:            c.lastErr,
 		CacheMaxMB:           c.cfg.Desktop.EffectiveCacheMaxMB(),
 		NotifyEnabled:        c.cfg.Desktop.EffectiveNotifyEnabled(),
+		NoticeChannel:        c.cfg.Desktop.EffectiveNoticeChannel(),
 		CloseToTray:          c.cfg.Desktop.EffectiveCloseToTray(),
 		PopupMode:            c.cfg.Desktop.EffectivePopupMode(),
 		AskPopupPosition:     c.cfg.Desktop.EffectiveAskPopupPosition(),
@@ -1228,6 +1238,13 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 		}
 		patch.BackgroundMemoryMode = &m
 	}
+	if patch.NoticeChannel != nil {
+		ch := core.DesktopNoticeChannel(strings.ToLower(strings.TrimSpace(string(*patch.NoticeChannel))))
+		if !ch.IsValid() {
+			return fmt.Errorf("无效的 notice_channel: %q（可选 native | custom | both | off）", *patch.NoticeChannel)
+		}
+		patch.NoticeChannel = &ch
+	}
 	if patch.IdleReleaseMinutes != nil {
 		mins := *patch.IdleReleaseMinutes
 		if mins < core.MinDesktopIdleReleaseMins || mins > core.MaxDesktopIdleReleaseMins {
@@ -1250,6 +1267,9 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 	if patch.NotifyEnabled != nil {
 		v := *patch.NotifyEnabled
 		c.cfg.Desktop.NotifyEnabled = &v
+	}
+	if patch.NoticeChannel != nil {
+		c.cfg.Desktop.NoticeChannel = *patch.NoticeChannel
 	}
 	if patch.CloseToTray != nil {
 		v := *patch.CloseToTray
@@ -1307,6 +1327,7 @@ func (c *Controller) UpdatePrefs(patch PrefsPatch) error {
 
 	if err := c.persistDesktopFields(func(fileCfg *core.Config) {
 		fileCfg.Desktop.NotifyEnabled = cfgSnapshot.Desktop.NotifyEnabled
+		fileCfg.Desktop.NoticeChannel = cfgSnapshot.Desktop.NoticeChannel
 		fileCfg.Desktop.CloseToTray = cfgSnapshot.Desktop.CloseToTray
 		fileCfg.Desktop.PopupMode = cfgSnapshot.Desktop.PopupMode
 		fileCfg.Desktop.AskPopupPosition = cfgSnapshot.Desktop.AskPopupPosition
@@ -1803,15 +1824,24 @@ func (c *Controller) handleWatcherNotice(n *core.Notice) {
 	if !c.ShouldAlertNow(false).Allow {
 		return
 	}
-	browserOnly := c.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly
-	shouldSendOSNotify := c.NotifyEnabled() || (browserOnly && c.PopupMode() != core.PopupModeOff)
-	if shouldSendOSNotify && c.onNotify != nil {
-		c.onNotify(buildNoticeNotificationEvent(n))
-	}
-	if browserOnly {
+	channel := c.NoticeChannel()
+	if channel == core.NoticeChannelOff {
 		return
 	}
-	if c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
+	browserOnly := c.BackgroundMemoryMode() == core.BackgroundMemoryBrowserOnly
+	if browserOnly {
+		// 极简浏览器（0 WebView）模式下严守零 WebView 浮窗承诺，单向通知统一走系统原生通知
+		if c.onNotify != nil {
+			c.onNotify(buildNoticeNotificationEvent(n))
+		}
+		return
+	}
+	sendNative := channel == core.NoticeChannelNative || channel == core.NoticeChannelBoth
+	sendCustom := channel == core.NoticeChannelCustom || channel == core.NoticeChannelBoth
+	if sendNative && c.onNotify != nil {
+		c.onNotify(buildNoticeNotificationEvent(n))
+	}
+	if sendCustom && c.PopupMode() != core.PopupModeOff && c.onPopup != nil {
 		c.onPopup(popupEv)
 	}
 }

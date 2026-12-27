@@ -1642,7 +1642,28 @@
       },
       "idleReleaseDurationLabel": "隐藏后闲置释放时长：",
       "minutesUnit": "{{mins}} 分钟",
-      "popupIdleReleaseLabel": "置顶弹窗隐藏无新通知时自动回收弹窗 WebView（闲置模式 3 分钟 / 关闭即释放 30 秒）"
+      "popupIdleReleaseLabel": "置顶弹窗隐藏无新通知时自动回收弹窗 WebView（闲置模式 3 分钟 / 关闭即释放 30 秒）",
+      "noticeChannelTitle": "单向通知提醒方式（不影响 Ask 提问弹窗）",
+      "noticeChannelDesc": "控制 askify notify 与 Webhook 单向通知在桌面端的呈现方式；交互式 Ask 提问与审阅弹窗仍按上方弹窗策略独立工作。",
+      "noticeChannelBrowserOnlyHint": "当前处于「极简浏览器（0 WebView）」模式，单向通知将自动保持仅走系统原生通知，不会拉起 WebView 浮窗。",
+      "noticeChannels": {
+        "native": {
+          "title": "仅系统原生通知（默认）",
+          "desc": "直接走 Windows/macOS 原生通知，不额外拉起 WebView 浮窗，最省内存。"
+        },
+        "custom": {
+          "title": "仅 Askify 自定义浮窗",
+          "desc": "使用可定制主题与位置的 Askify 通知浮窗，避免和系统通知双份重复提醒。"
+        },
+        "both": {
+          "title": "两边都弹",
+          "desc": "同时发送系统原生通知与 Askify 自定义通知浮窗，重要消息不易漏看。"
+        },
+        "off": {
+          "title": "关闭单向提醒",
+          "desc": "仅写入通知中心记录，不弹系统通知也不弹通知浮窗（不影响 Ask 弹窗）。"
+        }
+      }
     },
     "webNotify": {
       "title": "浏览器桌面通知（纯网页端无桌面壳提醒）",
@@ -1930,6 +1951,7 @@
       "routingModeSwitched": "多设备弹窗策略已切换为「{{label}}」",
       "lockedToDevice": "已锁定由「{{name}}」接收桌面置顶弹窗",
       "memoryModeSwitched": "后台内存策略已切换为「{{title}}」",
+      "noticeChannelSwitched": "单向通知方式已切换为「{{title}}」",
       "idleReleaseUpdated": "主窗闲置释放时长已设为 {{mins}} 分钟",
       "popupIdleReleaseOn": "已开启置顶弹窗闲置自动回收",
       "popupIdleReleaseOff": "已关闭置顶弹窗自动回收（常驻秒弹）"

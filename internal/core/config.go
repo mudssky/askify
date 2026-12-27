@@ -90,6 +90,26 @@ func (m DesktopBackgroundMemoryMode) IsValid() bool {
 	}
 }
 
+// DesktopNoticeChannel 控制桌面端「单向通知（notify / Webhook）」的提醒载体，完全不影响 Ask 交互式提问弹窗。
+// 默认 native（仅系统原生通知，零 WebView 内存占用）；用户可按需切到 custom（仅美观自定义浮窗）、both（两边都弹）或 off（关闭桌面提醒）。
+type DesktopNoticeChannel string
+
+const (
+	NoticeChannelNative DesktopNoticeChannel = "native"
+	NoticeChannelCustom DesktopNoticeChannel = "custom"
+	NoticeChannelBoth   DesktopNoticeChannel = "both"
+	NoticeChannelOff    DesktopNoticeChannel = "off"
+)
+
+func (c DesktopNoticeChannel) IsValid() bool {
+	switch c {
+	case NoticeChannelNative, NoticeChannelCustom, NoticeChannelBoth, NoticeChannelOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // DesktopUpdateSource 控制桌面端自动更新检查与下载来源。
 // 默认 auto：优先检查当前自托管服务端的 /api/desktop/release，若单机模式或服务端未托管更新包则自动回落到 GitHub Releases。
 type DesktopUpdateSource string
@@ -261,6 +281,7 @@ type DesktopConfig struct {
 	CacheDir             string                      `json:"cache_dir,omitempty"`
 	CacheMaxMB           int                         `json:"cache_max_mb,omitempty"`
 	NotifyEnabled        *bool                       `json:"notify_enabled,omitempty"`
+	NoticeChannel        DesktopNoticeChannel        `json:"notice_channel,omitempty"`
 	CloseToTray          *bool                       `json:"close_to_tray,omitempty"`
 	PopupMode            DesktopPopupMode            `json:"popup_mode,omitempty"`
 	AskPopupPosition     DesktopPopupPosition        `json:"ask_popup_position,omitempty"`
@@ -402,6 +423,14 @@ func (d DesktopConfig) EffectiveTheme() DesktopTheme {
 	return DesktopThemeSheet
 }
 
+// EffectiveNoticeChannel 返回单向通知的桌面提醒载体（默认 native：仅走系统原生通知，不拉起 WebView 浮窗）。
+func (d DesktopConfig) EffectiveNoticeChannel() DesktopNoticeChannel {
+	if d.NoticeChannel.IsValid() {
+		return d.NoticeChannel
+	}
+	return NoticeChannelNative
+}
+
 // EffectiveBackgroundMemoryMode 返回后台内存策略（默认 keep，确保日常秒开体验）。
 func (d DesktopConfig) EffectiveBackgroundMemoryMode() DesktopBackgroundMemoryMode {
 	if d.BackgroundMemoryMode.IsValid() {
@@ -468,6 +497,7 @@ func DefaultDesktopConfig() DesktopConfig {
 		Mode:                 DesktopModeAuto,
 		CacheMaxMB:           DefaultDesktopCacheMaxMB,
 		NotifyEnabled:        &notify,
+		NoticeChannel:        NoticeChannelNative,
 		CloseToTray:          &closeToTray,
 		PopupMode:            PopupModeBackground,
 		AskPopupPosition:     PopupPosCenter,
