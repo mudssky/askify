@@ -397,15 +397,21 @@ func TestDesktopLocalEmbeddedAttachAndHotSwitch(t *testing.T) {
 		t.Fatalf("unexpected snapshot after SwitchToLocal: %+v", snapB)
 	}
 
-	// 校验 setup 页面可正常渲染且不包含任何 Wails 专有绑定。
+	// 校验 setup 页面可正常渲染、不包含 Wails 专有绑定，且包含四档后台内存模式入口。
 	setupResp, err := http.Get(ctrlB.SetupURL())
 	if err != nil {
 		t.Fatalf("GET /_desktop/setup: %v", err)
 	}
 	setupHTML, _ := io.ReadAll(setupResp.Body)
 	_ = setupResp.Body.Close()
-	if setupResp.StatusCode != http.StatusOK || strings.Contains(strings.ToLower(string(setupHTML)), "wails") {
+	setupText := string(setupHTML)
+	if setupResp.StatusCode != http.StatusOK || strings.Contains(strings.ToLower(setupText), "wails") {
 		t.Fatalf("unexpected setup page: status=%d", setupResp.StatusCode)
+	}
+	for _, want := range []string{`id="bgMemoryModeSelect"`, `value="keep"`, `value="idle"`, `value="aggressive"`, `value="browser_only"`} {
+		if !strings.Contains(setupText, want) {
+			t.Fatalf("setup page missing background memory control %q", want)
+		}
 	}
 }
 

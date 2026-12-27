@@ -307,8 +307,8 @@
       "keywords": "windows system notification takeover toast action center sparse package whitelist blacklist redact otp 2fa winrt"
     },
     "sec-desktop-memory": {
-      "label": "Memory Policy",
-      "keywords": "memory webview sleep release idle keep aggressive low-memory background white-screen"
+      "label": "Background Memory",
+      "keywords": "background memory mode policy webview sleep release idle keep aggressive browser_only browser-only 0-webview low-memory white-screen"
     },
     "sec-theme": {
       "label": "Appearance & Theme",
@@ -1613,7 +1613,7 @@
       "releaseMemoryTitle": "Immediately release hidden popup WebView and return free Go memory; tray menu can also release the hidden main window",
       "releasingMemory": "Releasing…",
       "releaseMemoryBtn": "Release Idle Memory",
-      "memoryDesc": "Defaults to \"Keep Resident\" so the main window and popups reopen instantly. To reduce resident RAM, switch to \"Release on Idle\" or \"Release on Close\" — both WebViews release together so the shared WebView2 runtime can exit (~15–25 MB), while the Go tray, SSE listener, and native notifications stay active.",
+      "memoryDesc": "Defaults to \"Keep Resident\" so the main window and popups reopen instantly. To reduce resident RAM, switch to \"Release on Idle\", \"Release on Close\", or \"Browser Only (0 WebView)\" — releasing the WebView runtime leaves only the pure-Go tray, SSE listener, and native notifications (~15–25 MB).",
       "mainWebviewLabel": "Main Workbench WebView",
       "popupWebviewLabel": "Overlay Popup WebView",
       "lifecycle": {

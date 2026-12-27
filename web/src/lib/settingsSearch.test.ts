@@ -47,6 +47,12 @@ describe('settings search helpers', () => {
     expect(filterSettingsSections(all, 'webview 内存').map((s) => s.id)).toEqual([
       'sec-desktop-memory',
     ])
+    expect(filterSettingsSections(all, '后台内存模式').map((s) => s.id)).toEqual([
+      'sec-desktop-memory',
+    ])
+    expect(filterSettingsSections(all, '极简浏览器').map((s) => s.id)).toEqual([
+      'sec-desktop-memory',
+    ])
     expect(filterSettingsSections(all, '主题 强调色').map((s) => s.id)).toEqual(['sec-theme'])
     expect(filterSettingsSections(all, '勿扰 锁屏').map((s) => s.id)).toEqual(['sec-desktop-popup'])
     expect(filterSettingsSections(all, '不存在的配置项')).toEqual([])

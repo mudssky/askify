@@ -307,8 +307,8 @@
       "keywords": "windows 系统通知 接管 toast 操作中心 sparse package 白名单 黑名单 脱敏 验证码 winrt"
     },
     "sec-desktop-memory": {
-      "label": "内存策略",
-      "keywords": "内存 休眠 释放 低内存 后台 白屏"
+      "label": "后台内存模式",
+      "keywords": "后台内存模式 内存 内存策略 休眠 释放 低内存 后台 白屏 常驻极速 闲置自动释放 关闭即释放 极简浏览器 webview 0webview browser_only"
     },
     "sec-theme": {
       "label": "外观皮肤",
@@ -1613,7 +1613,7 @@
       "releaseMemoryTitle": "立即回收隐藏的弹窗 WebView 并通知 Go 归还空闲内存；托盘菜单可同时释放隐藏的主窗",
       "releasingMemory": "释放中…",
       "releaseMemoryBtn": "立即释放闲置内存",
-      "memoryDesc": "默认采用「常驻极速」不释放主窗与弹窗 WebView，确保随时秒开。若希望降低常驻内存，可切换到「闲置自动释放」或「关闭即释放」——主窗与弹窗会联动销毁以回收共享 WebView2 底座（~15–25 MB），后台纯 Go 托盘、SSE 监听与系统通知照常工作。",
+      "memoryDesc": "默认采用「常驻极速」不释放主窗与弹窗 WebView，确保随时秒开。若希望降低常驻内存，可切换到「闲置自动释放」「关闭即释放」或「极简浏览器（0 WebView）」——回收共享 WebView2 底座后仅占 ~15–25 MB，后台纯 Go 托盘、SSE 监听与系统原生通知照常工作。",
       "mainWebviewLabel": "主工作台 WebView",
       "popupWebviewLabel": "置顶弹窗 WebView",
       "lifecycle": {

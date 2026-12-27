@@ -576,6 +576,45 @@ func renderSetupPage(initial Snapshot) string {
           <button id="testNotifyPopupBtn" type="button">测试通知弹窗</button>
         </div>
       </section>
+
+      <section class="card full">
+        <h2>后台内存模式（可选低内存模式）</h2>
+        <p class="desc">默认「常驻极速」保留主窗与弹窗 WebView 确保秒开；希望降低常驻内存时，可切换为「闲置自动释放」「关闭即释放」或「极简浏览器（0 WebView）」，后台纯 Go 托盘、SSE 监听与系统原生通知均照常运行。</p>
+        <div class="toggle-row">
+          <div>
+            <strong>后台内存模式</strong>
+            <div class="mono">主窗与弹窗 WebView 回收策略；「极简浏览器」永不创建 WebView，全部走系统默认浏览器</div>
+          </div>
+          <select id="bgMemoryModeSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
+            <option value="keep">常驻极速（保留窗口 · 默认）</option>
+            <option value="idle">闲置自动释放</option>
+            <option value="aggressive">关闭即释放</option>
+            <option value="browser_only">极简浏览器（0 WebView）</option>
+          </select>
+        </div>
+        <div id="idleReleaseRow" class="toggle-row" style="display:none">
+          <div>
+            <strong>隐藏后闲置释放时长</strong>
+            <div class="mono">仅「闲置自动释放」模式生效，超时后自动回收隐藏的 WebView 底座</div>
+          </div>
+          <select id="idleReleaseMinsSelect" style="padding:6px 10px;border-radius:8px;border:1px solid var(--askify-border);background:var(--askify-bg);color:var(--askify-ink);font-size:13px">
+            <option value="2">2 分钟</option>
+            <option value="5">5 分钟</option>
+            <option value="15">15 分钟</option>
+            <option value="30">30 分钟</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>弹窗闲置自动回收</strong>
+            <div class="mono">置顶弹窗隐藏无新通知时自动回收弹窗 WebView（闲置模式 3 分钟 / 关闭即释放 30 秒）</div>
+          </div>
+          <input id="popupIdleReleaseToggle" type="checkbox" />
+        </div>
+        <div class="btn-row">
+          <button id="releaseMemoryBtn" type="button">立即释放闲置内存</button>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -657,6 +696,19 @@ func renderSetupPage(initial Snapshot) string {
       document.getElementById('motionStyleSelect').value = snap.window_motion_style || 'tray';
       document.getElementById('askPopupPosSelect').value = snap.ask_popup_position || 'center';
       document.getElementById('notifyPopupPosSelect').value = snap.notify_popup_position || 'top-right';
+      const bgMode = snap.background_memory_mode || 'keep';
+      document.getElementById('bgMemoryModeSelect').value = bgMode;
+      document.getElementById('idleReleaseRow').style.display = bgMode === 'idle' ? 'flex' : 'none';
+      const idleSel = document.getElementById('idleReleaseMinsSelect');
+      const idleMins = String(snap.idle_release_minutes || 5);
+      if (!Array.from(idleSel.options).some((opt) => opt.value === idleMins)) {
+        const extraOpt = document.createElement('option');
+        extraOpt.value = idleMins;
+        extraOpt.textContent = idleMins + ' 分钟';
+        idleSel.appendChild(extraOpt);
+      }
+      idleSel.value = idleMins;
+      document.getElementById('popupIdleReleaseToggle').checked = !!snap.popup_idle_release;
       syncWindowBar(snap);
     }
 
@@ -952,6 +1004,52 @@ func renderSetupPage(initial Snapshot) string {
     document.getElementById('motionStyleSelect').addEventListener('change', savePrefs);
     document.getElementById('askPopupPosSelect').addEventListener('change', savePrefs);
     document.getElementById('notifyPopupPosSelect').addEventListener('change', savePrefs);
+
+    async function saveMemoryPrefs(patch, okMsg) {
+      try {
+        const snap = await postJSON('/_desktop/api/prefs', patch);
+        render(snap);
+        showAlert('ok', okMsg);
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      }
+    }
+    document.getElementById('bgMemoryModeSelect').addEventListener('change', (e) => {
+      const nextMode = e.target.value;
+      const optLabel = e.target.options[e.target.selectedIndex]?.textContent || nextMode;
+      void saveMemoryPrefs(
+        { background_memory_mode: nextMode, popup_idle_release: nextMode !== 'keep' },
+        '后台内存模式已切换为：' + optLabel
+      );
+    });
+    document.getElementById('idleReleaseMinsSelect').addEventListener('change', (e) => {
+      const mins = Number(e.target.value);
+      if (!Number.isFinite(mins)) return;
+      void saveMemoryPrefs(
+        { idle_release_minutes: Math.round(mins) },
+        '闲置释放时长已更新为 ' + Math.round(mins) + ' 分钟'
+      );
+    });
+    document.getElementById('popupIdleReleaseToggle').addEventListener('change', (e) => {
+      const enabled = !!e.target.checked;
+      void saveMemoryPrefs(
+        { popup_idle_release: enabled },
+        enabled ? '已开启弹窗闲置自动回收' : '已关闭弹窗闲置自动回收'
+      );
+    });
+    document.getElementById('releaseMemoryBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('releaseMemoryBtn');
+      btn.disabled = true;
+      try {
+        const snap = await postJSON('/_desktop/api/memory/release', { target: 'popup' });
+        render(snap);
+        showAlert('ok', '已通知释放闲置内存');
+      } catch (err) {
+        showAlert('err', err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     async function triggerTest(kind, btnId, okMsg) {
       const btn = document.getElementById(btnId);
