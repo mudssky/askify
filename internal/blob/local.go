@@ -1,6 +1,7 @@
 package blob
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -71,8 +72,9 @@ func (s *LocalStore) PutFile(_ context.Context, filename, contentType string, r 
 	}
 
 	dataPath := filepath.Join(dir, "payload")
-	if _, statErr := os.Stat(dataPath); errors.Is(statErr, os.ErrNotExist) {
-		if err := os.WriteFile(dataPath, data, 0o600); err != nil {
+	// 旧版本可能在最终路径留下中断写入的残片。只复用长度和内容均匹配的文件。
+	if !payloadMatches(dataPath, int64(len(data)), sum) {
+		if err := writeLocalAtomic(dataPath, data); err != nil {
 			return nil, fmt.Errorf("write blob payload: %w", err)
 		}
 	}
@@ -263,9 +265,41 @@ func writeMetaFile(path string, meta *Meta) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+	return writeLocalAtomic(path, raw)
+}
+
+func payloadMatches(path string, size int64, sum [sha256.Size]byte) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return false
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	return err == nil && n == size && bytes.Equal(h.Sum(nil), sum[:])
+}
+
+// 使用同目录独立暂存文件，避免并发上传共享临时文件或暴露半写入的内容。
+func writeLocalAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".upload-*")
+	if err != nil {
 		return err
+	}
+	tmp := f.Name()
+	defer func() { _ = os.Remove(tmp) }()
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
 	}
 	return os.Rename(tmp, path)
 }

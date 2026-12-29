@@ -11,28 +11,75 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mudssky/askify/internal/blob"
 	"github.com/mudssky/askify/internal/core"
 )
 
+// 只缓存列表展示所需的轻量元信息，不缓存权限判断或下载响应。
+// 同一内容可能以不同文件名重传，短 TTL 限制旧名称的可见时间。
+type artifactMetaCache struct {
+	mu      sync.Mutex
+	entries map[string]cachedArtifactMeta
+}
+
+type cachedArtifactMeta struct {
+	meta  core.ArtifactBlobMeta
+	until time.Time
+}
+
+func (c *artifactMetaCache) get(id string) (core.ArtifactBlobMeta, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.entries[id]
+	return v.meta, ok && time.Now().Before(v.until)
+}
+
+func (c *artifactMetaCache) put(id string, meta core.ArtifactBlobMeta) {
+	const maxEntries = 4096
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]cachedArtifactMeta)
+	}
+	if len(c.entries) >= maxEntries {
+		// 缓存只影响回源次数，满时以常数开销淘汰一条，避免每次插入扫描所有条目。
+		for key := range c.entries {
+			delete(c.entries, key)
+			break
+		}
+	}
+	c.entries[id] = cachedArtifactMeta{meta: meta, until: time.Now().Add(time.Minute)}
+}
+
 func (s *Server) artifactBlobResolver(ctx context.Context) core.ArtifactBlobResolver {
 	if s.blobs == nil {
 		return nil
 	}
+	remote := s.blobs.Driver() == "s3"
 	return func(blobID string) (core.ArtifactBlobMeta, bool) {
 		baseID, _, _ := strings.Cut(strings.TrimSpace(blobID), "/")
+		if remote {
+			if cached, ok := s.artifactMeta.get(baseID); ok {
+				return cached, true
+			}
+		}
 		meta, err := s.blobs.Stat(ctx, baseID)
 		if err != nil || meta == nil {
 			return core.ArtifactBlobMeta{}, false
 		}
-		return core.ArtifactBlobMeta{
+		out := core.ArtifactBlobMeta{
 			Filename:  meta.Filename,
 			Mime:      meta.ContentType,
 			Size:      meta.Size,
 			IsArchive: meta.Kind == blob.KindArchive,
-		}, true
+		}
+		if remote {
+			s.artifactMeta.put(baseID, out)
+		}
+		return out, true
 	}
 }
 
@@ -393,28 +440,7 @@ func (s *Server) handleGetArtifact(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	dedup := parseBoolDefault(r.URL.Query().Get("dedup"), true)
 	ownerScope := s.ownerScopeFromRequest(r)
-	if ownerScope != "" {
-		res := s.store.ListArtifacts(core.ArtifactFilter{
-			OwnerUserID: ownerScope,
-			Dedup:       dedup,
-			Limit:       2000,
-		}, s.artifactBlobResolver(r.Context()))
-		for _, entry := range res.Artifacts {
-			if entry.ID == id || entry.StandaloneID == id || entry.BlobID == id {
-				writeJSON(w, http.StatusOK, entry)
-				return
-			}
-			for _, ref := range entry.References {
-				if ref.OccurrenceID == id || ref.StandaloneID == id {
-					writeJSON(w, http.StatusOK, entry)
-					return
-				}
-			}
-		}
-		writeJSONError(w, http.StatusNotFound, "artifact not found")
-		return
-	}
-	entry, ok := s.store.GetArtifact(id, dedup, s.artifactBlobResolver(r.Context()))
+	entry, ok := s.store.GetArtifactForUser(ownerScope, id, dedup, s.artifactBlobResolver(r.Context()))
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "artifact not found")
 		return
@@ -594,13 +620,9 @@ func (s *Server) handleSnapshotArtifact(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	updated, err := s.store.ConvertArtifactToBlob(a.ID, meta.ID, meta.Filename, meta.ContentType, meta.Size)
+	updated, err := s.store.ConvertArtifactToBlob(a, meta.ID, meta.Filename, meta.ContentType, meta.Size)
 	if err != nil {
-		if errors.Is(err, core.ErrNotFound) {
-			writeJSONError(w, http.StatusNotFound, err.Error())
-			return
-		}
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, buildArtifactCreateResponse(updated))

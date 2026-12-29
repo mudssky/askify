@@ -288,3 +288,35 @@ func TestStoreNoticePersistenceFoldingCooldownAndQuietHours(t *testing.T) {
 		t.Fatalf("ClearNotices(readOnly) unexpected: removed=%d unread=%d err=%v", removed, unread, err)
 	}
 }
+
+func TestReadyNoticeDigestsArePerOwner(t *testing.T) {
+	now := time.Date(2026, 12, 22, 23, 30, 0, 0, time.UTC)
+	s, err := NewStore(StoreOptions{DataDir: t.TempDir(), Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for owner, end := range map[string]string{"alice": "08:00", "bob": "09:00"} {
+		mode := DefaultModeConfig()
+		mode.QuietHours = QuietHoursConfig{Enabled: true, Start: "23:00", End: end, Timezone: "UTC", SummaryOnEnd: true}
+		if _, err := s.SetModeForUser(owner, mode, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.CreateNotice(CreateNoticeRequest{Title: "night", OwnerUserID: owner}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.ConsumeReadyNoticeDigests(now); len(got) != 0 {
+		t.Fatal("early digest")
+	}
+	for i, owner := range []string{"alice", "bob"} {
+		at := now.Add(time.Duration(9+i) * time.Hour)
+		got := s.ConsumeReadyNoticeDigests(at)
+		if len(got) != 1 || len(got[owner]) != 1 || got[owner][0].OwnerUserID != owner {
+			t.Fatalf("wrong digest for %s: %v", owner, got)
+		}
+		if len(s.ConsumeReadyNoticeDigests(at)) != 0 {
+			t.Fatal("duplicate digest")
+		}
+	}
+}

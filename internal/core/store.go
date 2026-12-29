@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -546,6 +547,24 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 		return nil, fmt.Errorf("%w: %s is already %s", ErrAlreadyDecided, id, item.Status)
 	}
 
+	next := itemWithFeedback(item, fb, now)
+	if err := s.repo.UpsertItem(next); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.installDecisionLocked(next)
+	out := next.Clone()
+	s.mu.Unlock()
+
+	s.bus.Publish(Event{
+		Type:      EventItemUpdated,
+		Item:      out.Clone(),
+		Timestamp: now,
+	})
+	return out, nil
+}
+
+func itemWithFeedback(item *Item, fb Feedback, now time.Time) *Item {
 	next := item.Clone()
 	fbCopy := fb
 	if fbCopy.Answers != nil {
@@ -582,10 +601,12 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 	}
 	next.UpdatedAt = now
 
-	if err := s.repo.UpsertItem(next); err != nil {
-		s.mu.Unlock()
-		return nil, err
-	}
+	return next
+}
+
+// 仅在事务提交成功后安装终态并唤醒等待者。
+func (s *Store) installDecisionLocked(next *Item) {
+	id := next.ID
 	s.items[id] = next
 	s.cancelAskTimeoutLocked(id)
 
@@ -593,15 +614,6 @@ func (s *Store) SubmitFeedback(id string, fb Feedback) (*Item, error) {
 		close(ch)
 		delete(s.waiters, id)
 	}
-	out := next.Clone()
-	s.mu.Unlock()
-
-	s.bus.Publish(Event{
-		Type:      EventItemUpdated,
-		Item:      out.Clone(),
-		Timestamp: now,
-	})
-	return out, nil
 }
 
 // EscalateItem 供主 Agent（supervisor 模式）将难以自动拍板的 pending 条目升级转交人工。
@@ -758,7 +770,7 @@ func (s *Store) scheduleAskTimeoutLocked(item *Item, now time.Time) {
 	itemID := item.ID
 	expectedDeadline := *item.Ask.AutoDecideAt
 	s.timeoutTimers[itemID] = time.AfterFunc(delay, func() {
-		s.executeAskTimeout(itemID, expectedDeadline)
+		s.executeAskTimeout(itemID, expectedDeadline, 0)
 	})
 }
 
@@ -773,7 +785,7 @@ func (s *Store) reschedulePendingTimeouts() {
 	}
 }
 
-func (s *Store) executeAskTimeout(id string, expectedDeadline time.Time) {
+func (s *Store) executeAskTimeout(id string, expectedDeadline time.Time, attempt int) {
 	now := s.now().UTC()
 	s.mu.Lock()
 	if s.closed {
@@ -802,14 +814,18 @@ func (s *Store) executeAskTimeout(id string, expectedDeadline time.Time) {
 	next.Ask.AutoDecideAt = nil
 	next.UpdatedAt = now
 	if err := s.repo.UpsertItem(next); err != nil {
+		// 瞬时写入失败时保留原截止时间；重试仍经过暂停、人工决策和关闭检查。
+		const maxRetries = 5
+		if attempt < maxRetries {
+			s.timeoutTimers[id] = time.AfterFunc(time.Second<<attempt, func() {
+				s.executeAskTimeout(id, expectedDeadline, attempt+1)
+			})
+		}
 		s.mu.Unlock()
+		slog.Error("persist ask timeout failed", "item_id", id, "attempt", attempt+1, "retry", attempt < maxRetries, "error", err)
 		return
 	}
-	s.items[id] = next
-	if ch, waiting := s.waiters[id]; waiting {
-		close(ch)
-		delete(s.waiters, id)
-	}
+	s.installDecisionLocked(next)
 	out := next.Clone()
 	s.mu.Unlock()
 
@@ -853,10 +869,15 @@ func (s *Store) Wait(ctx context.Context, id string) (*Item, error) {
 
 // GetItem 按 ID 返回条目副本。
 func (s *Store) GetItem(id string) (*Item, bool) {
+	return s.GetItemForUser("", id)
+}
+
+// GetItemForUser 只返回当前用户可见的条目，归属不匹配时按不存在处理。
+func (s *Store) GetItemForUser(ownerUserID, id string) (*Item, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	item, ok := s.items[id]
-	if !ok {
+	if !ok || !OwnerMatches(item.OwnerUserID, ownerUserID) {
 		return nil, false
 	}
 	return item.Clone(), true
@@ -940,7 +961,7 @@ func (s *Store) CollectItems(filter ListFilter, markCollected bool) ([]*Item, er
 
 	var matched []*Item
 	for _, item := range s.items {
-		if !item.Status.IsTerminal() {
+		if !OwnerMatches(item.OwnerUserID, filter.OwnerUserID) || !item.Status.IsTerminal() {
 			continue
 		}
 		if item.CollectedAt != nil {
@@ -967,17 +988,19 @@ func (s *Store) CollectItems(filter ListFilter, markCollected bool) ([]*Item, er
 
 	out := make([]*Item, 0, len(matched))
 	for _, item := range matched {
+		next := item.Clone()
 		if markCollected {
-			next := item.Clone()
 			ts := now
 			next.CollectedAt = &ts
-			if err := s.repo.UpsertItem(next); err != nil {
-				return nil, err
-			}
-			s.items[next.ID] = next
-			out = append(out, next.Clone())
-		} else {
-			out = append(out, item.Clone())
+		}
+		out = append(out, next)
+	}
+	if markCollected && len(out) > 0 {
+		if err := s.repo.CommitChanges(StoreChanges{Items: out}); err != nil {
+			return nil, err
+		}
+		for _, next := range out {
+			s.items[next.ID] = next.Clone()
 		}
 	}
 	return out, nil

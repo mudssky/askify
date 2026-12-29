@@ -53,6 +53,8 @@ func (w *eventWatcher) Restart(targetURL, token string) {
 	done := make(chan struct{})
 
 	w.mu.Lock()
+	// 显式切换上游或账号时，条目 ID 可能重复。网络重连在 runLoop 内，不经过这里。
+	clear(w.notifiedIDs)
 	w.gen++
 	gen := w.gen
 	w.cancel = cancel

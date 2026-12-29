@@ -119,19 +119,11 @@ func (s *Store) RecordShareVisitDetailed(code, userAgent, visitorSeed, clientIP 
 	cp := l.Clone()
 	cp.VisitCount++
 	cp.UpdatedAt = now
-	instanceSalt := s.shareInstanceSalt
-	s.mu.Unlock()
-
-	if err := s.repo.UpsertShareLink(cp); err != nil {
+	visit := buildShareVisitRecord(cp.ID, s.shareInstanceSalt, userAgent, visitorSeed, clientIP, now)
+	if err := s.repo.CommitChanges(StoreChanges{Link: cp, Visit: visit}); err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
-
-	visit := buildShareVisitRecord(cp.ID, instanceSalt, userAgent, visitorSeed, clientIP, now)
-	if visit != nil {
-		_ = s.repo.InsertShareVisit(visit)
-	}
-
-	s.mu.Lock()
 	s.shareLinks[cp.ID] = cp.Clone()
 	if visit != nil {
 		s.shareVisits = append(s.shareVisits, visit.Clone())
@@ -150,15 +142,60 @@ func buildShareVisitRecord(shareID, instanceSalt, userAgent, visitorSeed, client
 	if seed == "" {
 		seed = strings.TrimSpace(clientIP) + "|" + uaSummary
 	}
-	sum := sha256.Sum256([]byte("visit:" + instanceSalt + ":" + seed))
+
 	return &ShareVisit{
 		ID:            "vst-" + idSuffix,
 		ShareID:       shareID,
-		VisitorFPHash: hex.EncodeToString(sum[:16]),
+		VisitorFPHash: visitorFingerprint(instanceSalt, seed),
 		UASummary:     uaSummary,
 		DeviceClass:   ClassifyDeviceClass(userAgent),
 		VisitedAt:     now,
 	}
+}
+
+func visitorFingerprint(salt, seed string) string {
+	sum := sha256.Sum256([]byte("visit:" + salt + ":" + seed))
+	return hex.EncodeToString(sum[:16])
+}
+
+// ShareFollowupReason 仅用于已打开页面的媒体、投票及结果刷新，不授予新的计次访问。
+func (s *Store) ShareFollowupReason(link *ShareLink, visitorSeed string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.shareFollowupReasonLocked(link, visitorSeed, s.now().UTC())
+}
+
+func (s *Store) shareFollowupReasonLocked(link *ShareLink, visitorSeed string, now time.Time) string {
+	reason := link.InactiveReason(now)
+	if reason == "max_visits_reached" && s.hasRecentVisitLocked(link.ID, visitorSeed, now) {
+		return ""
+	}
+	return reason
+}
+
+// HasRecentShareVisit 判断限次链接的结果刷新是否属于已计次的页面。
+func (s *Store) HasRecentShareVisit(shareID, visitorSeed string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.hasRecentVisitLocked(shareID, visitorSeed, s.now().UTC())
+}
+
+func (s *Store) hasRecentVisitLocked(shareID, visitorSeed string, now time.Time) bool {
+	visitorSeed = strings.TrimSpace(visitorSeed)
+	if visitorSeed == "" {
+		return false
+	}
+	// 访问记录按时间升序载入、追加。只接受同链接、同一访客最近 15 分钟的计次记录。
+	fp := visitorFingerprint(s.shareInstanceSalt, visitorSeed)
+	for _, v := range slices.Backward(s.shareVisits) {
+		if now.Sub(v.VisitedAt) >= 15*time.Minute {
+			break
+		}
+		if v.ShareID == shareID && v.VisitorFPHash == fp && !v.VisitedAt.After(now) {
+			return true
+		}
+	}
+	return false
 }
 
 // RenewShareLink 对未吊销的分享链接延长有效期、调整访问上限或解除一次性锁定。
@@ -194,12 +231,10 @@ func (s *Store) RenewShareLink(id string, req RenewShareLinkRequest) (*ShareLink
 		cp.LockedAt = nil
 	}
 	cp.UpdatedAt = now
-	s.mu.Unlock()
-
 	if err := s.repo.UpsertShareLink(cp); err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
-	s.mu.Lock()
 	s.shareLinks[cp.ID] = cp.Clone()
 	s.mu.Unlock()
 	s.publishShareEvent(cp.TargetID)

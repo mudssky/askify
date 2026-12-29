@@ -235,3 +235,63 @@ func TestPublicShareDomainIsolationAndVotingFlow(t *testing.T) {
 		t.Fatal("expected unlock brute-force attempts to hit 429 rate limit")
 	}
 }
+
+func TestLastShareVisitCanFinish(t *testing.T) {
+	srv, store, blobs, _ := newReadonlyShareTestServer(t)
+	meta, err := blobs.PutFile(t.Context(), "doc.txt", "text/plain", strings.NewReader("note"), 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := store.CreateItem(core.CreateItemRequest{Kind: core.KindAsk, Title: "review", Ask: &core.AskSpec{
+		Attachments: []core.MediaAsset{{RefType: core.RefBlob, Ref: meta.ID, AssetID: meta.ID, Kind: "file"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := store.CreateShareLink(core.CreateShareLinkRequest{TargetID: item.ID, Mode: core.ShareModeVote, MaxVisits: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/share/" + link.Link.ShortCode
+	request := func(path string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		method := http.MethodGet
+		if path == "/vote" {
+			method = http.MethodPost
+		}
+		req := httptest.NewRequest(method, base+path, strings.NewReader(`{"option_key":"approved"}`))
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("%s: got %d want %d: %s", path, rec.Code, status, rec.Body.String())
+		}
+		return rec
+	}
+	first := request("", nil, http.StatusOK)
+	response := first.Result()
+	defer response.Body.Close()
+	cookies := response.Cookies()
+	if len(cookies) != 1 || cookies[0].Name != shareVoterCookieName {
+		t.Fatal("missing visitor cookie")
+	}
+	visitor := cookies[0]
+	media := "/media/" + meta.ID
+	request(media, nil, http.StatusGone)
+	request("/vote", nil, http.StatusGone)
+	request(media, visitor, http.StatusOK)
+	request("/vote", visitor, http.StatusOK)
+	if followup := request("?count=0", visitor, http.StatusOK); !strings.Contains(followup.Body.String(), `"my_vote"`) {
+		t.Fatal("lost vote on result refresh")
+	}
+	if other := request("", nil, http.StatusOK); strings.Contains(other.Body.String(), `"item"`) {
+		t.Fatal("unexpected new visit")
+	}
+	if _, err := store.RevokeShareLink(link.Link.ID); err != nil {
+		t.Fatal(err)
+	}
+	request(media, visitor, http.StatusGone)
+	request("/vote", visitor, http.StatusGone)
+}

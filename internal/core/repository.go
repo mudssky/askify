@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"strings"
 	"time"
@@ -9,6 +11,8 @@ import (
 // Repository 抽象条目持久化与检索后端（V1.0 默认内置纯 Go SQLite，
 // 后续如需接入 PostgreSQL，只需实现本接口即可零改动复用全部业务状态机）。
 type Repository interface {
+	// CommitChanges 在一个事务内持久化批量消费或分享状态变更。
+	CommitChanges(changes StoreChanges) error
 	// Driver 返回当前后端驱动标识（如 "sqlite" / "postgres"）。
 	Driver() string
 	// Location 返回人类可读的数据库落盘位置描述。
@@ -151,4 +155,50 @@ func buildSearchText(item *Item) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// StoreChanges 表示必须同时生效的条目及分享变更，空字段不执行写入。
+type StoreChanges struct {
+	Items []*Item
+	Link  *ShareLink
+	Vote  *ShareVote
+	Visit *ShareVisit
+}
+
+// 事务内只暴露写入能力；不能再通过连接池发起嵌套写入（SQLite 仅单连接）。
+type changeWriter interface {
+	UpsertItem(*Item) error
+	UpsertShareLink(*ShareLink) error
+	UpsertShareVote(*ShareVote) error
+	InsertShareVisit(*ShareVisit) error
+}
+
+func commitChanges(db *sql.DB, changes StoreChanges, bind func(*sql.Tx) changeWriter) error {
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	w := bind(tx)
+	if changes.Vote != nil {
+		if err := w.UpsertShareVote(changes.Vote); err != nil {
+			return err
+		}
+	}
+	if changes.Link != nil {
+		if err := w.UpsertShareLink(changes.Link); err != nil {
+			return err
+		}
+	}
+	if changes.Visit != nil {
+		if err := w.InsertShareVisit(changes.Visit); err != nil {
+			return err
+		}
+	}
+	for _, item := range changes.Items {
+		if err := w.UpsertItem(item); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

@@ -30,9 +30,6 @@ type notificationHub struct {
 
 	rateMu      sync.Mutex
 	rateBuckets map[string][]time.Time
-
-	digestMu       sync.Mutex
-	wasQuietActive bool
 }
 
 func newNotificationHub(
@@ -54,7 +51,6 @@ func newNotificationHub(
 	}
 	if store != nil {
 		store.SetLocalAlertSuppressor(h.ShouldSuppressLocalAlert)
-		h.wasQuietActive = store.GetMode().QuietHours.IsActiveAt(h.now())
 	}
 	return h
 }
@@ -248,27 +244,16 @@ func (h *notificationHub) CheckQuietHoursDigest(ctx context.Context, now time.Ti
 	if h == nil || h.store == nil {
 		return false
 	}
-	qh := h.store.GetMode().QuietHours
-	activeNow := qh.IsActiveAt(now)
-
-	h.digestMu.Lock()
-	justEnded := h.wasQuietActive && !activeNow
-	h.wasQuietActive = activeNow
-	h.digestMu.Unlock()
-
-	if !justEnded || !qh.SummaryOnEnd {
-		return false
+	sent := false
+	for owner, notices := range h.store.ConsumeReadyNoticeDigests(now) {
+		if !h.shouldDeliverExternalForUser(owner, now) {
+			continue
+		}
+		msg := core.BuildQuietDigestOutboundMessage(notices, h.publicURL, now)
+		h.dispatchDigestToEnabledChannels(ctx, msg)
+		sent = true
 	}
-	deferred := h.store.ConsumeDeferredUnreadNotices()
-	if len(deferred) == 0 {
-		return false
-	}
-	if !h.shouldDeliverExternal(now) {
-		return false
-	}
-	msg := core.BuildQuietDigestOutboundMessage(deferred, h.publicURL, now)
-	h.dispatchDigestToEnabledChannels(ctx, msg)
-	return true
+	return sent
 }
 
 func (h *notificationHub) dispatchToMatchingChannels(ctx context.Context, eventType string, msg core.OutboundMessage) {

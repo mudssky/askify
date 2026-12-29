@@ -309,3 +309,50 @@ func TestCreateShareLinkReadonlyEnforcement(t *testing.T) {
 		t.Fatalf("terminal ask vote mode = %q, want view", terminalRes.Link.Mode)
 	}
 }
+
+func TestShareOwnerAfterRestartAndBoundVote(t *testing.T) {
+	opts := StoreOptions{DataDir: t.TempDir()}
+	store, err := NewStore(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(owner string) *Item {
+		t.Helper()
+		item, err := store.CreateItem(CreateItemRequest{
+			Kind: KindAsk, Title: "Pick", OwnerUserID: owner,
+			Ask: &AskSpec{Options: []AskOption{{Key: "a", Label: "A"}, {Key: "b", Label: "B"}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	a, b := create("alice"), create("bob")
+	link, err := store.CreateShareLink(CreateShareLinkRequest{TargetID: a.ID, OwnerUserID: a.OwnerUserID, Mode: ShareModeSignoff, DelegateDecision: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = NewStore(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	loaded, ok := store.GetShareLinkByCode(link.Link.ShortCode)
+	if !ok || loaded.OwnerUserID != a.OwnerUserID {
+		t.Fatal("lost share owner")
+	}
+	vote := SubmitShareVoteRequest{ShareCode: loaded.ShortCode, ItemID: b.ID, VoterSeed: "guest", OptionKey: "a"}
+	if _, err := store.SubmitShareVote(vote); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("wrong target: %v", err)
+	}
+	if item, _ := store.GetItem(b.ID); item.Status != StatusPending || len(store.ListShareVotesByShareID(loaded.ID)) > 0 {
+		t.Fatal("wrong target changed state")
+	}
+	vote.ItemID = ""
+	if res, err := store.SubmitShareVote(vote); err != nil || !res.DelegatedToAgent {
+		t.Fatalf("valid vote: %v", err)
+	}
+}

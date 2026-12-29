@@ -22,6 +22,7 @@ import (
 type mcpToolGroup string
 
 const (
+	mcpErrorKey                    = "error"
 	mcpGroupCore      mcpToolGroup = "core"
 	mcpGroupArtifacts mcpToolGroup = "artifacts"
 	mcpGroupTasks     mcpToolGroup = "tasks"
@@ -172,6 +173,9 @@ func (s *Server) handleMCPPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.RawMessage) (any, bool) {
+	if s.isMultiUser() && s.ownerScopeFromContext(ctx) == "" {
+		return map[string]string{mcpErrorKey: "missing user identity"}, true
+	}
 	if len(rawArgs) == 0 {
 		rawArgs = []byte("{}")
 	}
@@ -371,9 +375,10 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
 		}
 		items, err := s.store.CollectItems(core.ListFilter{
-			SessionKey: args.SessionKey,
-			Batch:      args.Batch,
-			Project:    args.Project,
+			OwnerUserID: s.ownerScopeFromContext(ctx),
+			SessionKey:  args.SessionKey,
+			Batch:       args.Batch,
+			Project:     args.Project,
 		}, !args.Peek)
 		if err != nil {
 			return map[string]string{"error": err.Error()}, true
@@ -397,6 +402,9 @@ func (s *Server) executeMCPTool(ctx context.Context, name string, rawArgs json.R
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return map[string]string{"error": "invalid arguments: " + err.Error()}, true
+		}
+		if _, ok := s.store.GetItemForUser(s.ownerScopeFromContext(ctx), args.ID); !ok {
+			return map[string]string{mcpErrorKey: "item not found"}, true
 		}
 		if args.Escalate {
 			item, err := s.store.EscalateItem(args.ID, args.By, args.Comment)

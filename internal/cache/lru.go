@@ -404,6 +404,10 @@ func (c *DiskCache) releaseRead(key string) {
 	defer c.mu.Unlock()
 	if ent, ok := c.entries[key]; ok && ent.pinned > 0 {
 		ent.pinned--
+		// 并发读取时可能没有可淘汰项，最后一个读者释放后补做容量检查。
+		if ent.pinned == 0 && c.totalBytes > c.maxBytes {
+			c.evictLocked("")
+		}
 	}
 }
 

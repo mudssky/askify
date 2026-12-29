@@ -269,3 +269,35 @@ func TestDiskCacheServeOrFetchAsset(t *testing.T) {
 		t.Fatalf("unexpected body: %q", rec2.Body.String())
 	}
 }
+
+func TestCacheEvictionAfterLastReader(t *testing.T) {
+	c, err := NewDiskCache(t.TempDir(), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var release []func()
+	for _, asset := range []string{"a.js", "b.js"} {
+		key, clean, err := AssetCacheKey(asset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta, _, tmp, err := c.writeTemp(key, "asset", clean, "text/javascript", strings.NewReader("123456"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, _, err := c.commitAndAcquire(tmp, meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release = append(release, func() { _ = f.Close(); c.releaseRead(key) })
+	}
+	if c.Stats().TotalBytes != 12 {
+		t.Fatal("pinned files unexpectedly evicted")
+	}
+	for _, done := range release {
+		done()
+	}
+	if got := c.Stats(); got.TotalBytes != 6 || got.EntryCount != 1 {
+		t.Fatalf("capacity not restored: %+v", got)
+	}
+}

@@ -103,6 +103,7 @@ type SyncAllResult struct {
 }
 
 type sourceRuntimeState struct {
+	cancel        context.CancelFunc
 	lastSyncedAt  time.Time
 	lastCursorAt  time.Time
 	lastError     string
@@ -123,14 +124,16 @@ type ManagerOptions struct {
 
 // Manager 统一管理所有外部任务源的配置持久化、脱敏摘要、单源/全量增量同步与后台定时轮询。
 type Manager struct {
-	mu         sync.RWMutex
-	sources    []core.TaskSourceConfig
-	states     map[string]*sourceRuntimeState
-	providers  map[core.TaskSourceKind]Provider
-	workspaces *workspace.Registry
-	onSave     func([]core.TaskSourceConfig) error
-	onProgress func(core.SyncProgressEvent)
-	now        func() time.Time
+	// 只串行化投影落盘与源删除，不占用网络拉取时间，也不跨回调持有 mu。
+	projectionMu sync.Mutex
+	mu           sync.RWMutex
+	sources      []core.TaskSourceConfig
+	states       map[string]*sourceRuntimeState
+	providers    map[core.TaskSourceKind]Provider
+	workspaces   *workspace.Registry
+	onSave       func([]core.TaskSourceConfig) error
+	onProgress   func(core.SyncProgressEvent)
+	now          func() time.Time
 }
 
 // NewManager 初始化外部任务源管理器（默认自动注册 GitLab / Gitea / GitHub Provider，若调用方未显式传入）。
@@ -350,6 +353,8 @@ func (m *Manager) Upsert(input SourceUpsertInput) (SourceSummary, error) {
 
 // Delete 删除指定外部任务源、持久化配置并清理对应 SQLite 投影数据。
 func (m *Manager) Delete(id string) error {
+	m.projectionMu.Lock()
+	defer m.projectionMu.Unlock()
 	targetID := strings.TrimSpace(id)
 	if targetID == "" {
 		return ErrSourceNotFound
@@ -383,12 +388,17 @@ func (m *Manager) Delete(id string) error {
 		}
 	}
 	m.sources = nextSources
+	if st := m.states[targetID]; st != nil && st.cancel != nil {
+		st.cancel()
+	}
 	delete(m.states, targetID)
 	ws := m.workspaces
 	m.mu.Unlock()
 
 	if ws != nil && removed.WorkspaceID() != "" {
-		_, _ = ws.DeleteWorkspace(removed.WorkspaceID())
+		if _, err := ws.DeleteWorkspace(removed.WorkspaceID()); err != nil {
+			return fmt.Errorf("remove source projection: %w", err)
+		}
 	}
 	return nil
 }
@@ -620,6 +630,9 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 		m.mu.Unlock()
 		return SyncSourceResult{SourceID: cfg.ID, Summary: summary}, nil
 	}
+	syncCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st.cancel = cancel
 	st.syncing = true
 	cursorAt := st.lastCursorAt
 	if opts.Full {
@@ -657,7 +670,7 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 		Message:     initMsg,
 	})
 
-	payload, syncErr := provider.Sync(ctx, cfg, SyncCursor{
+	payload, syncErr := provider.Sync(syncCtx, cfg, SyncCursor{
 		UpdatedAfter:     cursorAt,
 		TargetExternalID: targetExtID,
 		TargetRelDir:     strings.TrimSpace(opts.TargetRelDir),
@@ -689,7 +702,11 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 			Phase:       "pushing",
 			Message:     "正在写入中心投影库…",
 		})
-		wsRes, syncErr = ws.SyncExternal(payload)
+		m.projectionMu.Lock()
+		if syncErr = syncCtx.Err(); syncErr == nil {
+			wsRes, syncErr = ws.SyncExternal(payload)
+		}
+		m.projectionMu.Unlock()
 	}
 
 	if syncErr != nil {
@@ -726,26 +743,27 @@ func (m *Manager) SyncOneWithOptions(ctx context.Context, id string, opts SyncOp
 	}
 
 	m.mu.Lock()
-	st = m.states[cfg.ID]
-	if st != nil {
-		st.syncing = false
-		if syncErr != nil {
-			st.lastError = syncErr.Error()
-		} else {
-			st.lastError = ""
-			st.lastSyncedAt = now
-			// 单条工单刷新不推进整源增量游标，避免跳过同时间窗口内其他工单的更新
-			if targetExtID == "" {
-				// 留出 2 秒重叠窗口，防止时钟轻微漂移遗漏边界更新
-				st.lastCursorAt = now.Add(-2 * time.Second)
-			}
+	// 同名源可能已被删除并重新创建；旧调用不能改写新源的状态及游标。
+	if m.states[cfg.ID] != st {
+		m.mu.Unlock()
+		return SyncSourceResult{SourceID: cfg.ID}, ErrSourceNotFound
+	}
+	st.cancel = nil
+	st.syncing = false
+	if syncErr != nil {
+		st.lastError = syncErr.Error()
+	} else {
+		st.lastError = ""
+		st.lastSyncedAt = now
+		// 单条工单刷新不推进整源增量游标，避免跳过同时间窗口内其他工单的更新
+		if targetExtID == "" {
+			// 留出 2 秒重叠窗口，防止时钟轻微漂移遗漏边界更新
+			st.lastCursorAt = now.Add(-2 * time.Second)
 		}
 	}
 	wsCounts := m.readWorkspaceTaskCountsLocked()
-	if st != nil {
-		if c, ok := wsCounts[cfg.WorkspaceID()]; ok {
-			st.syncedTasks = c
-		}
+	if c, ok := wsCounts[cfg.WorkspaceID()]; ok {
+		st.syncedTasks = c
 	}
 	summary := m.buildSummaryLocked(cfg, wsCounts)
 	m.mu.Unlock()

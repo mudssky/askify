@@ -257,3 +257,43 @@ func buildCustomTarGz(t *testing.T, headers []tar.Header, payloads [][]byte) []b
 	_ = gzw.Close()
 	return buf.Bytes()
 }
+
+func TestLocalStoreRepairsInterruptedPayload(t *testing.T) {
+	root := t.TempDir()
+	store, err := NewLocalStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const content = "complete payload"
+	put := func() (*Meta, error) {
+		return store.PutFile(t.Context(), "note.txt", "text/plain", strings.NewReader(content), 1024)
+	}
+	meta, err := put()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, meta.ID, "payload")
+	for _, bad := range []string{"short", strings.Repeat("x", len(content))} {
+		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				if m, err := put(); err != nil || m.ID != meta.ID {
+					t.Errorf("retry: %v", err)
+				}
+			})
+		}
+		wg.Wait()
+		if got, err := os.ReadFile(path); err != nil || string(got) != content {
+			t.Fatalf("payload %q: %v", got, err)
+		}
+		if _, err := store.Stat(t.Context(), meta.ID); err != nil {
+			t.Fatal(err)
+		}
+		if files, err := os.ReadDir(filepath.Dir(path)); err != nil || len(files) != 2 {
+			t.Fatalf("unexpected directory contents: %v %v", files, err)
+		}
+	}
+}

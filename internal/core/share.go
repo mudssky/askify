@@ -482,30 +482,22 @@ func normalizeUniqueIDs(raw []string) []string {
 	return out
 }
 
-func (s *Store) validateShareTarget(kind ShareTargetKind, targetID string, compareIDs []string) error {
+func (s *Store) validateShareTarget(ownerUserID string, kind ShareTargetKind, targetID string, compareIDs []string) error {
 	switch kind {
 	case ShareTargetAsk:
-		s.mu.RLock()
-		_, ok := s.items[targetID]
-		s.mu.RUnlock()
-		if !ok {
+		if _, ok := s.GetItemForUser(ownerUserID, targetID); !ok {
 			return fmt.Errorf("%w: item %s", ErrNotFound, targetID)
 		}
 	case ShareTargetArtifact:
-		s.mu.RLock()
-		_, ok := s.artifacts[targetID]
-		s.mu.RUnlock()
-		if !ok {
-			if _, found := s.GetArtifact(targetID, true, nil); !found {
-				return fmt.Errorf("%w: artifact %s", ErrNotFound, targetID)
-			}
+		if _, found := s.GetArtifactForUser(ownerUserID, targetID, true, nil); !found {
+			return fmt.Errorf("%w: artifact %s", ErrNotFound, targetID)
 		}
 	case ShareTargetCompare:
 		if len(compareIDs) < 2 {
 			return fmt.Errorf("%w: compare share requires at least 2 distinct artifact IDs", ErrInvalidInput)
 		}
 		for _, cid := range compareIDs {
-			if _, found := s.GetArtifact(cid, true, nil); !found {
+			if _, found := s.GetArtifactForUser(ownerUserID, cid, true, nil); !found {
 				return fmt.Errorf("%w: compare artifact %s", ErrNotFound, cid)
 			}
 		}
@@ -620,7 +612,7 @@ func (s *Store) CreateShareLink(req CreateShareLinkRequest) (*CreateShareLinkRes
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateShareTarget(kind, targetID, compareIDs); err != nil {
+	if err := s.validateShareTarget(req.OwnerUserID, kind, targetID, compareIDs); err != nil {
 		return nil, err
 	}
 	code, err := GenerateShareCode()
@@ -777,12 +769,10 @@ func (s *Store) RevokeShareLink(id string) (*ShareLink, error) {
 	cp := l.Clone()
 	cp.RevokedAt = &now
 	cp.UpdatedAt = now
-	s.mu.Unlock()
-
 	if err := s.repo.UpsertShareLink(cp); err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
-	s.mu.Lock()
 	s.shareLinks[cp.ID] = cp.Clone()
 	s.mu.Unlock()
 	s.publishShareEvent(cp.TargetID)
@@ -801,17 +791,14 @@ type shareVoteContext struct {
 	now          time.Time
 }
 
-func (s *Store) loadActiveShareVoteContext(code, reqItemID string) (*shareVoteContext, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
+func (s *Store) loadActiveShareVoteContextLocked(code, reqItemID, visitorSeed string) (*shareVoteContext, error) {
 	shareID, ok := s.shareCodeIndex[strings.TrimSpace(code)]
 	if !ok {
 		return nil, fmt.Errorf("%w: share link", ErrNotFound)
 	}
 	link := s.shareLinks[shareID].Clone()
 	now := s.now().UTC()
-	if reason := link.InactiveReason(now); reason != "" {
+	if reason := s.shareFollowupReasonLocked(link, visitorSeed, now); reason != "" {
 		return nil, fmt.Errorf("%w: %s", ErrShareInactive, reason)
 	}
 	if link.Mode == ShareModeView {
@@ -820,12 +807,12 @@ func (s *Store) loadActiveShareVoteContext(code, reqItemID string) (*shareVoteCo
 	if link.TargetKind != ShareTargetAsk {
 		return nil, fmt.Errorf("%w: only ask share links accept votes", ErrInvalidInput)
 	}
-	itemID := strings.TrimSpace(reqItemID)
-	if itemID == "" {
-		itemID = link.TargetID
+	itemID := link.TargetID
+	if requested := strings.TrimSpace(reqItemID); requested != "" && requested != itemID {
+		return nil, fmt.Errorf("%w: vote target differs from share target", ErrInvalidInput)
 	}
 	item, exists := s.items[itemID]
-	if !exists || item == nil {
+	if !exists || item == nil || !OwnerMatches(item.OwnerUserID, link.OwnerUserID) {
 		return nil, fmt.Errorf("%w: item %s", ErrNotFound, itemID)
 	}
 	return &shareVoteContext{
@@ -867,7 +854,7 @@ func computeVoteHashes(linkSalt, instanceSalt string, req SubmitShareVoteRequest
 	return out
 }
 
-func (s *Store) prepareShareVote(
+func (s *Store) prepareShareVoteLocked(
 	vctx *shareVoteContext,
 	ident hashedVoteIdent,
 	answers map[string]QuestionAnswer,
@@ -878,7 +865,6 @@ func (s *Store) prepareShareVote(
 		role = "signoff"
 	}
 
-	s.mu.RLock()
 	var existing *ShareVote
 	for _, v := range s.shareVotes {
 		if v.ShareID == vctx.link.ID && v.ItemID == vctx.item.ID && v.VoterKeyHash == ident.voterKeyHash {
@@ -886,7 +872,6 @@ func (s *Store) prepareShareVote(
 			break
 		}
 	}
-	s.mu.RUnlock()
 
 	if existing != nil && !vctx.link.AllowRevote {
 		return nil, false, fmt.Errorf("%w: duplicate vote rejected by share policy", ErrAlreadyVoted)
@@ -930,11 +915,9 @@ func (s *Store) prepareShareVote(
 	}, false, nil
 }
 
-func (s *Store) applyDelegatedSignoff(link *ShareLink, item *Item, actor, note string, answers map[string]QuestionAnswer) bool {
-	if link.Mode != ShareModeSignoff || !link.DelegateDecision || item.Status.IsTerminal() {
-		return false
-	}
+func delegatedSignoffFeedback(item *Item, actor, note string, answers map[string]QuestionAnswer, now time.Time) Feedback {
 	fbReq := Feedback{
+		DecidedAt:  now,
 		Decision:   StatusAnswered,
 		AnsweredBy: "share_signoff:" + actor,
 		Answers:    answers,
@@ -949,8 +932,7 @@ func (s *Store) applyDelegatedSignoff(link *ShareLink, item *Item, actor, note s
 			}
 		}
 	}
-	_, err := s.SubmitFeedback(item.ID, fbReq)
-	return err == nil
+	return fbReq
 }
 
 func resolveSignoffActorLabel(voterLabel, alias, signoffLabel string) string {
@@ -964,62 +946,76 @@ func resolveSignoffActorLabel(voterLabel, alias, signoffLabel string) string {
 
 // SubmitShareVote 提交访客公开投票或拍板记录，处理防重/改票、一次性锁定及可选让渡唤醒 Agent。
 func (s *Store) SubmitShareVote(req SubmitShareVoteRequest) (*SubmitShareVoteResult, error) {
-	vctx, err := s.loadActiveShareVoteContext(req.ShareCode, req.ItemID)
+	// 与访问、续期、撤销和人工答复共用 Store 写锁，避免旧快照回写。
+	s.mu.Lock()
+	result, decided, err := s.submitShareVoteLocked(req)
+	s.mu.Unlock()
 	if err != nil {
 		return nil, err
+	}
+	if decided != nil {
+		s.bus.Publish(Event{Type: EventItemUpdated, Item: decided, Timestamp: decided.UpdatedAt})
+	}
+	s.publishShareEvent(result.Vote.ItemID)
+	result.Summary = s.GetItemShareSummary(result.Vote.ItemID)
+	return result, nil
+}
+
+func (s *Store) submitShareVoteLocked(req SubmitShareVoteRequest) (*SubmitShareVoteResult, *Item, error) {
+	vctx, err := s.loadActiveShareVoteContextLocked(req.ShareCode, req.ItemID, req.VoterSeed)
+	if err != nil {
+		return nil, nil, err
 	}
 	answers := normalizeVoteAnswers(vctx.item, req.Answers, req.OptionKey, req.Note)
 	note := strings.TrimSpace(req.Note)
 	if len(answers) == 0 && note == "" {
-		return nil, fmt.Errorf("%w: please select an option or provide a note", ErrInvalidInput)
+		return nil, nil, fmt.Errorf("%w: please select an option or provide a note", ErrInvalidInput)
 	}
 
 	ident := computeVoteHashes(vctx.link.Salt, vctx.instanceSalt, req)
 	voterLabel := strings.TrimSpace(req.VoterLabel)
-	vote, updatedExisting, err := s.prepareShareVote(vctx, ident, answers, voterLabel, note, SummarizeUserAgent(req.UserAgent))
+	vote, updatedExisting, err := s.prepareShareVoteLocked(vctx, ident, answers, voterLabel, note, SummarizeUserAgent(req.UserAgent))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := s.repo.UpsertShareVote(vote); err != nil {
-		return nil, err
-	}
-
-	linkLocked := false
+	changes := StoreChanges{Vote: vote}
 	if vctx.link.Mode == ShareModeSignoff && vctx.link.OneTimeLock {
 		vctx.link.LockedAt = &vctx.now
 		vctx.link.UpdatedAt = vctx.now
-		if err := s.repo.UpsertShareLink(vctx.link); err != nil {
-			return nil, err
-		}
-		linkLocked = true
-	}
-
-	s.mu.Lock()
-	s.shareVotes[vote.ID] = vote.Clone()
-	if linkLocked {
-		s.shareLinks[vctx.link.ID] = vctx.link.Clone()
+		changes.Link = vctx.link
 	}
 	alias := ""
-	if vote.DeviceFPHash != "" {
-		if a, ok := s.deviceAliases[vote.DeviceFPHash]; ok && a != nil {
-			alias = a.Alias
-		}
+	if a := s.deviceAliases[vote.DeviceFPHash]; a != nil && vote.DeviceFPHash != "" {
+		alias = a.Alias
 	}
-	s.mu.Unlock()
-
-	actor := resolveSignoffActorLabel(voterLabel, alias, vctx.link.SignoffLabel)
-	delegated := s.applyDelegatedSignoff(vctx.link, vctx.item, actor, note, answers)
-	s.publishShareEvent(vctx.item.ID)
-
-	outVote := vote.Clone()
-	outVote.DeviceAlias = alias
+	var decided *Item
+	if vctx.link.Mode == ShareModeSignoff && vctx.link.DelegateDecision {
+		if vctx.item.Status.IsTerminal() {
+			return nil, nil, ErrAlreadyDecided
+		}
+		actor := resolveSignoffActorLabel(voterLabel, alias, vctx.link.SignoffLabel)
+		fb := delegatedSignoffFeedback(vctx.item, actor, note, answers, vctx.now)
+		decided = itemWithFeedback(vctx.item, fb, vctx.now)
+		changes.Items = []*Item{decided}
+	}
+	if err := s.repo.CommitChanges(changes); err != nil {
+		return nil, nil, err
+	}
+	s.shareVotes[vote.ID] = vote.Clone()
+	if changes.Link != nil {
+		s.shareLinks[vctx.link.ID] = vctx.link
+	}
+	if decided != nil {
+		s.installDecisionLocked(decided)
+		decided = decided.Clone()
+	}
+	vote.DeviceAlias = alias
 	return &SubmitShareVoteResult{
-		Vote:             outVote,
+		Vote:             vote,
 		UpdatedExisting:  updatedExisting,
-		LinkLocked:       linkLocked,
-		DelegatedToAgent: delegated,
-		Summary:          s.GetItemShareSummary(vctx.item.ID),
-	}, nil
+		LinkLocked:       changes.Link != nil,
+		DelegatedToAgent: decided != nil,
+	}, decided, nil
 }
 
 func normalizeVoteAnswers(item *Item, raw map[string]QuestionAnswer, optionKey, note string) map[string]QuestionAnswer {

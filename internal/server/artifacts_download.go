@@ -29,7 +29,7 @@ const (
 // 外部 URL 产物不做服务端代理下载，直接返回 400。
 func (s *Server) handleArtifactDownload(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
-	entry, ok := s.store.GetArtifact(id, true, s.artifactBlobResolver(r.Context()))
+	entry, ok := s.store.GetArtifactForUser(s.ownerScopeFromRequest(r), id, true, s.artifactBlobResolver(r.Context()))
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "artifact not found")
 		return

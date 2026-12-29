@@ -56,6 +56,7 @@ type Options struct {
 type Server struct {
 	store             *core.Store
 	blobs             blob.Store
+	artifactMeta      artifactMetaCache
 	workspaces        *workspace.Registry
 	onWorkspacesSave  func([]core.WorkspaceMount) error
 	workspacesFromEnv bool
@@ -316,8 +317,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) requireOwnedItem(w http.ResponseWriter, r *http.Request, id string) (*core.Item, bool) {
-	item, ok := s.store.GetItem(id)
-	if !ok || !core.OwnerMatches(item.OwnerUserID, s.ownerScopeFromRequest(r)) {
+	item, ok := s.store.GetItemForUser(s.ownerScopeFromRequest(r), id)
+	if !ok {
 		writeJSONError(w, http.StatusNotFound, "item not found")
 		return nil, false
 	}
@@ -911,7 +912,7 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, core.ErrInvalidInput):
 		writeJSONError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, core.ErrAlreadyDecided):
+	case errors.Is(err, core.ErrAlreadyDecided), errors.Is(err, core.ErrConflict):
 		writeJSONError(w, http.StatusConflict, err.Error())
 	default:
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

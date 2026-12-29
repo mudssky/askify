@@ -250,3 +250,27 @@ func TestModeShareDefaultsPersistence(t *testing.T) {
 		t.Fatalf("expected legacy update to preserve share_defaults, got %+v", preserved.ShareDefaults)
 	}
 }
+
+func TestLimitedVisitFollowupExpires(t *testing.T) {
+	now := time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
+	s, err := NewStore(StoreOptions{DataDir: t.TempDir(), Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	res, err := s.CreateShareLink(CreateShareLinkRequest{TargetKind: ShareTargetTask, TargetID: "demo", MaxVisits: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := s.RecordShareVisitDetailed(res.Link.ShortCode, "Browser", "visitor", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ShareFollowupReason(link, "visitor") != "" || s.ShareFollowupReason(link, "other") == "" {
+		t.Fatal("unexpected visitor scope")
+	}
+	now = now.Add(15 * time.Minute)
+	if s.ShareFollowupReason(link, "visitor") == "" {
+		t.Fatal("expired follow-up was accepted")
+	}
+}

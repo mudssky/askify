@@ -95,8 +95,26 @@ func (r *SQLiteRepository) LoadAll() ([]*Item, error) {
 	return out, nil
 }
 
+type sqliteChangeWriter struct {
+	q  *sqlitegen.Queries
+	tx *sql.Tx
+}
+
+// CommitChanges 原子提交条目、FTS 索引及相关分享记录。
+func (r *SQLiteRepository) CommitChanges(changes StoreChanges) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return commitChanges(r.db, changes, func(tx *sql.Tx) changeWriter {
+		return sqliteChangeWriter{q: r.q.WithTx(tx), tx: tx}
+	})
+}
+
 // UpsertItem 在同一事务中原子更新 items 主表与 items_fts 全文索引表。
 func (r *SQLiteRepository) UpsertItem(item *Item) error {
+	return r.CommitChanges(StoreChanges{Items: []*Item{item}})
+}
+
+func (w sqliteChangeWriter) UpsertItem(item *Item) error {
 	if item == nil || item.ID == "" {
 		return fmt.Errorf("%w: item id is empty", ErrInvalidInput)
 	}
@@ -114,20 +132,8 @@ func (r *SQLiteRepository) UpsertItem(item *Item) error {
 		priority = string(PriorityNormal)
 	}
 
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
 	ctx := context.Background()
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-
-	qtx := r.q.WithTx(tx)
-	if err := qtx.UpsertItem(ctx, sqlitegen.UpsertItemParams{
+	if err := w.q.UpsertItem(ctx, sqlitegen.UpsertItemParams{
 		ID:         item.ID,
 		Kind:       string(item.Kind),
 		Status:     string(item.Status),
@@ -144,16 +150,13 @@ func (r *SQLiteRepository) UpsertItem(item *Item) error {
 		return fmt.Errorf("upsert item %s: %w", item.ID, err)
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM items_fts WHERE id = ?`, item.ID); err != nil {
+	if _, err := w.tx.ExecContext(ctx, `DELETE FROM items_fts WHERE id = ?`, item.ID); err != nil {
 		return fmt.Errorf("clear fts %s: %w", item.ID, err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO items_fts (id, search_text) VALUES (?, ?)`, item.ID, searchText); err != nil {
+	if _, err := w.tx.ExecContext(ctx, `INSERT INTO items_fts (id, search_text) VALUES (?, ?)`, item.ID, searchText); err != nil {
 		return fmt.Errorf("insert fts %s: %w", item.ID, err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit item %s: %w", item.ID, err)
-	}
 	return nil
 }
 
@@ -696,6 +699,7 @@ func (r *SQLiteRepository) LoadAllShareLinks() ([]*ShareLink, error) {
 
 // storedShareLink 负责将包含敏感内部字段（PasscodeHash/Salt，对外 JSON 已隐去）的 ShareLink 完整序列化落盘。
 type storedShareLink struct {
+	OwnerUserID           string          `json:"owner_user_id,omitempty"`
 	ID                    string          `json:"id"`
 	ShortCode             string          `json:"short_code"`
 	TargetKind            ShareTargetKind `json:"target_kind"`
@@ -723,6 +727,7 @@ type storedShareLink struct {
 
 func storedShareLinkFromDomain(l *ShareLink) storedShareLink {
 	return storedShareLink{
+		OwnerUserID:           l.OwnerUserID,
 		ID:                    l.ID,
 		ShortCode:             l.ShortCode,
 		TargetKind:            l.TargetKind,
@@ -751,6 +756,7 @@ func storedShareLinkFromDomain(l *ShareLink) storedShareLink {
 
 func (s storedShareLink) toDomain() *ShareLink {
 	return &ShareLink{
+		OwnerUserID:           s.OwnerUserID,
 		ID:                    s.ID,
 		ShortCode:             s.ShortCode,
 		TargetKind:            s.TargetKind,
@@ -779,6 +785,12 @@ func (s storedShareLink) toDomain() *ShareLink {
 
 // UpsertShareLink 原子写入或更新单条分享链接。
 func (r *SQLiteRepository) UpsertShareLink(link *ShareLink) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return sqliteChangeWriter{q: r.q}.UpsertShareLink(link)
+}
+
+func (w sqliteChangeWriter) UpsertShareLink(link *ShareLink) error {
 	if link == nil || strings.TrimSpace(link.ID) == "" {
 		return fmt.Errorf("%w: share link is empty", ErrInvalidInput)
 	}
@@ -786,10 +798,8 @@ func (r *SQLiteRepository) UpsertShareLink(link *ShareLink) error {
 	if err != nil {
 		return fmt.Errorf("marshal share_link %s: %w", link.ID, err)
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 
-	if err := r.q.UpsertShareLink(context.Background(), sqlitegen.UpsertShareLinkParams{
+	if err := w.q.UpsertShareLink(context.Background(), sqlitegen.UpsertShareLinkParams{
 		ID:         link.ID,
 		ShortCode:  link.ShortCode,
 		TargetKind: string(link.TargetKind),
@@ -883,6 +893,12 @@ func (r *SQLiteRepository) LoadAllShareVotes() ([]*ShareVote, error) {
 
 // UpsertShareVote 写入或更新单条投票/拍板记录。
 func (r *SQLiteRepository) UpsertShareVote(vote *ShareVote) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return sqliteChangeWriter{q: r.q}.UpsertShareVote(vote)
+}
+
+func (w sqliteChangeWriter) UpsertShareVote(vote *ShareVote) error {
 	if vote == nil || strings.TrimSpace(vote.ID) == "" {
 		return fmt.Errorf("%w: share vote is empty", ErrInvalidInput)
 	}
@@ -890,10 +906,8 @@ func (r *SQLiteRepository) UpsertShareVote(vote *ShareVote) error {
 	if err != nil {
 		return fmt.Errorf("marshal share_vote %s: %w", vote.ID, err)
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 
-	if err := r.q.UpsertShareVote(context.Background(), sqlitegen.UpsertShareVoteParams{
+	if err := w.q.UpsertShareVote(context.Background(), sqlitegen.UpsertShareVoteParams{
 		ID:           vote.ID,
 		ShareID:      vote.ShareID,
 		ItemID:       vote.ItemID,
@@ -998,13 +1012,17 @@ func (r *SQLiteRepository) LoadAllShareVisits() ([]*ShareVisit, error) {
 
 // InsertShareVisit 追加写入单条真实访客访问记录。
 func (r *SQLiteRepository) InsertShareVisit(visit *ShareVisit) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return sqliteChangeWriter{q: r.q}.InsertShareVisit(visit)
+}
+
+func (w sqliteChangeWriter) InsertShareVisit(visit *ShareVisit) error {
 	if visit == nil || strings.TrimSpace(visit.ID) == "" {
 		return fmt.Errorf("%w: share visit is empty", ErrInvalidInput)
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 
-	if err := r.q.InsertShareVisit(context.Background(), sqlitegen.InsertShareVisitParams{
+	if err := w.q.InsertShareVisit(context.Background(), sqlitegen.InsertShareVisitParams{
 		ID:            visit.ID,
 		ShareID:       visit.ShareID,
 		VisitorFpHash: visit.VisitorFPHash,

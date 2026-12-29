@@ -89,12 +89,24 @@ func isExternalPrivateTaskSource(sourceKind string) bool {
 	}
 }
 
-func (s *Server) validateTaskShareRequest(taskID string) (int, string) {
+func (s *Server) shareWorkspaceVisible(ownerID, workspaceID string) bool {
+	if ownerID == "" {
+		return true
+	}
+	for _, ws := range s.workspaces.List() {
+		if ws.ID == workspaceID {
+			return ws.Kind != workspace.FrameworkBuiltin || core.OwnerMatches(ws.OwnerUserID, ownerID)
+		}
+	}
+	return false
+}
+
+func (s *Server) validateTaskShareRequest(ownerID, taskID string) (int, string) {
 	if s.workspaces == nil {
 		return http.StatusNotFound, shareWorkspaceErrMsg
 	}
 	detail, err := s.workspaces.GetTaskByID(strings.TrimSpace(taskID))
-	if err != nil || detail == nil || detail.Task == nil {
+	if err != nil || detail == nil || detail.Task == nil || !s.shareWorkspaceVisible(ownerID, detail.Task.WorkspaceID) {
 		return http.StatusNotFound, "task not found"
 	}
 	if isExternalPrivateTaskSource(detail.Task.SourceKind) {
@@ -112,17 +124,17 @@ func (s *Server) resolveShareTargetTitle(ctx context.Context, link *core.ShareLi
 	}
 	switch link.TargetKind {
 	case core.ShareTargetAsk:
-		if it, ok := s.store.GetItem(link.TargetID); ok && it != nil {
+		if it, ok := s.store.GetItemForUser(link.OwnerUserID, link.TargetID); ok && it != nil {
 			return it.Title
 		}
 	case core.ShareTargetArtifact:
-		if entry, ok := s.store.GetArtifact(link.TargetID, true, s.artifactBlobResolver(ctx)); ok {
+		if entry, ok := s.store.GetArtifactForUser(link.OwnerUserID, link.TargetID, true, s.artifactBlobResolver(ctx)); ok {
 			return entry.Title
 		}
 	case core.ShareTargetCompare:
 		titles := make([]string, 0, len(link.CompareArtifactIDs))
 		for _, cid := range link.CompareArtifactIDs {
-			if entry, ok := s.store.GetArtifact(cid, true, nil); ok && strings.TrimSpace(entry.Title) != "" {
+			if entry, ok := s.store.GetArtifactForUser(link.OwnerUserID, cid, true, nil); ok && strings.TrimSpace(entry.Title) != "" {
 				titles = append(titles, strings.TrimSpace(entry.Title))
 			}
 			if len(titles) >= 3 {
@@ -135,7 +147,7 @@ func (s *Server) resolveShareTargetTitle(ctx context.Context, link *core.ShareLi
 		return "Compare Snapshot"
 	case core.ShareTargetTask:
 		if s.workspaces != nil {
-			if detail, err := s.workspaces.GetTaskByID(link.TargetID); err == nil && detail != nil && detail.Task != nil {
+			if detail, err := s.workspaces.GetTaskByID(link.TargetID); err == nil && detail != nil && detail.Task != nil && s.shareWorkspaceVisible(link.OwnerUserID, detail.Task.WorkspaceID) {
 				return detail.Task.Title
 			}
 		}
@@ -168,6 +180,9 @@ func (s *Server) decorateShareLink(ctx context.Context, r *http.Request, link *c
 
 func (s *Server) handleRenewShareLink(w http.ResponseWriter, r *http.Request) {
 	shareID := strings.TrimSpace(r.PathValue("id"))
+	if _, ok := s.requireOwnedShareLink(w, r, shareID); !ok {
+		return
+	}
 	var req core.RenewShareLinkRequest
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := decodeJSONBody(r, &req); err != nil {
@@ -191,6 +206,14 @@ func (s *Server) handleBatchRevokeShareLinks(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// 先校验整批，不能在遇到无权操作的链接前已经撤销了部分记录。
+	if s.isMultiUser() {
+		for _, id := range body.IDs {
+			if _, ok := s.requireOwnedShareLink(w, r, strings.TrimSpace(id)); !ok {
+				return
+			}
+		}
+	}
 	revoked, err := s.store.BatchRevokeShareLinks(body.IDs)
 	if err != nil {
 		writeStoreError(w, err)
@@ -204,9 +227,8 @@ func (s *Server) handleBatchRevokeShareLinks(w http.ResponseWriter, r *http.Requ
 
 func (s *Server) handleGetShareAnalytics(w http.ResponseWriter, r *http.Request) {
 	shareID := strings.TrimSpace(r.PathValue("id"))
-	link, ok := s.store.GetShareLinkByID(shareID)
+	link, ok := s.requireOwnedShareLink(w, r, shareID)
 	if !ok {
-		writeJSONError(w, http.StatusNotFound, "share link not found")
 		return
 	}
 	now := time.Now().UTC()
@@ -320,14 +342,14 @@ func (s *Server) populatePublicShareBody(r *http.Request, link *core.ShareLink, 
 	case core.ShareTargetAsk:
 		s.populatePublicAskPayload(r, link, reason, payload)
 	case core.ShareTargetArtifact:
-		if entry, ok := s.store.GetArtifact(link.TargetID, true, s.artifactBlobResolver(ctx)); ok && entry != nil {
+		if entry, ok := s.store.GetArtifactForUser(link.OwnerUserID, link.TargetID, true, s.artifactBlobResolver(ctx)); ok && entry != nil {
 			art := toPublicShareArtifact(link.ShortCode, *entry)
 			payload.Artifact = &art
 		}
 	case core.ShareTargetCompare:
 		items := make([]publicShareArtifact, 0, len(link.CompareArtifactIDs))
 		for _, cid := range link.CompareArtifactIDs {
-			if entry, ok := s.store.GetArtifact(cid, true, s.artifactBlobResolver(ctx)); ok && entry != nil {
+			if entry, ok := s.store.GetArtifactForUser(link.OwnerUserID, cid, true, s.artifactBlobResolver(ctx)); ok && entry != nil {
 				items = append(items, toPublicShareArtifact(link.ShortCode, *entry))
 			}
 		}
@@ -341,7 +363,7 @@ func (s *Server) populatePublicShareBody(r *http.Request, link *core.ShareLink, 
 }
 
 func (s *Server) populatePublicAskPayload(r *http.Request, link *core.ShareLink, reason string, payload *publicSharePayload) {
-	it, found := s.store.GetItem(link.TargetID)
+	it, found := s.store.GetItemForUser(link.OwnerUserID, link.TargetID)
 	if !found || it == nil {
 		return
 	}
@@ -366,7 +388,7 @@ func (s *Server) buildPublicShareTask(r *http.Request, link *core.ShareLink, rea
 		return nil
 	}
 	detail, err := s.workspaces.GetTaskByID(link.TargetID)
-	if err != nil || detail == nil || detail.Task == nil || isExternalPrivateTaskSource(detail.Task.SourceKind) {
+	if err != nil || detail == nil || detail.Task == nil || !s.shareWorkspaceVisible(link.OwnerUserID, detail.Task.WorkspaceID) || isExternalPrivateTaskSource(detail.Task.SourceKind) {
 		return nil
 	}
 	node := detail.Task
@@ -386,7 +408,7 @@ func (s *Server) buildPublicShareTask(r *http.Request, link *core.ShareLink, rea
 		WorkspaceID: node.WorkspaceID,
 		TaskID:      node.ID,
 	}
-	links := s.store.ListTaskLinks(taskRef, s.artifactBlobResolver(r.Context()), s.artifactTaskMetaResolver())
+	links := s.store.GetTaskLinksForUser(link.OwnerUserID, taskRef, s.artifactBlobResolver(r.Context()), s.artifactTaskMetaResolver())
 	for _, entry := range links.Artifacts {
 		out.Artifacts = append(out.Artifacts, toPublicShareArtifact(link.ShortCode, entry))
 	}
@@ -452,52 +474,52 @@ func findSharedArtifactAsset(entry core.ArtifactEntry, assetID string) (core.Ref
 func (s *Server) resolveSharedAsset(ctx context.Context, link *core.ShareLink, assetID string) (core.RefType, string, bool) {
 	switch link.TargetKind {
 	case core.ShareTargetAsk:
-		return s.resolveSharedAskAsset(link.TargetID, assetID)
+		return s.resolveSharedAskAsset(link, assetID)
 	case core.ShareTargetArtifact:
-		return s.resolveSharedArtifactByID(ctx, link.TargetID, assetID)
+		return s.resolveSharedArtifactByID(ctx, link.OwnerUserID, link.TargetID, assetID)
 	case core.ShareTargetCompare:
-		return s.resolveSharedCompareAsset(ctx, link.CompareArtifactIDs, assetID)
+		return s.resolveSharedCompareAsset(ctx, link, assetID)
 	case core.ShareTargetTask:
-		return s.resolveSharedTaskAsset(ctx, link.TargetID, assetID)
+		return s.resolveSharedTaskAsset(ctx, link, assetID)
 	default:
 		return "", "", false
 	}
 }
 
-func (s *Server) resolveSharedAskAsset(itemID, assetID string) (core.RefType, string, bool) {
-	it, found := s.store.GetItem(itemID)
+func (s *Server) resolveSharedAskAsset(link *core.ShareLink, assetID string) (core.RefType, string, bool) {
+	it, found := s.store.GetItemForUser(link.OwnerUserID, link.TargetID)
 	if !found || it == nil {
 		return "", "", false
 	}
 	return findSharedItemAsset(it, assetID)
 }
 
-func (s *Server) resolveSharedArtifactByID(ctx context.Context, targetID, assetID string) (core.RefType, string, bool) {
-	entry, found := s.store.GetArtifact(targetID, true, s.artifactBlobResolver(ctx))
+func (s *Server) resolveSharedArtifactByID(ctx context.Context, ownerID, targetID, assetID string) (core.RefType, string, bool) {
+	entry, found := s.store.GetArtifactForUser(ownerID, targetID, true, s.artifactBlobResolver(ctx))
 	if !found || entry == nil {
 		return "", "", false
 	}
 	return findSharedArtifactAsset(*entry, assetID)
 }
 
-func (s *Server) resolveSharedCompareAsset(ctx context.Context, artifactIDs []string, assetID string) (core.RefType, string, bool) {
-	for _, cid := range artifactIDs {
-		if rt, rv, ok := s.resolveSharedArtifactByID(ctx, cid, assetID); ok {
+func (s *Server) resolveSharedCompareAsset(ctx context.Context, link *core.ShareLink, assetID string) (core.RefType, string, bool) {
+	for _, cid := range link.CompareArtifactIDs {
+		if rt, rv, ok := s.resolveSharedArtifactByID(ctx, link.OwnerUserID, cid, assetID); ok {
 			return rt, rv, true
 		}
 	}
 	return "", "", false
 }
 
-func (s *Server) resolveSharedTaskAsset(ctx context.Context, taskID, assetID string) (core.RefType, string, bool) {
+func (s *Server) resolveSharedTaskAsset(ctx context.Context, link *core.ShareLink, assetID string) (core.RefType, string, bool) {
 	if s.workspaces == nil {
 		return "", "", false
 	}
-	detail, err := s.workspaces.GetTaskByID(taskID)
-	if err != nil || detail == nil || detail.Task == nil || isExternalPrivateTaskSource(detail.Task.SourceKind) {
+	detail, err := s.workspaces.GetTaskByID(link.TargetID)
+	if err != nil || detail == nil || detail.Task == nil || !s.shareWorkspaceVisible(link.OwnerUserID, detail.Task.WorkspaceID) || isExternalPrivateTaskSource(detail.Task.SourceKind) {
 		return "", "", false
 	}
-	links := s.store.ListTaskLinks(
+	links := s.store.GetTaskLinksForUser(link.OwnerUserID,
 		&core.TaskRef{WorkspaceID: detail.Task.WorkspaceID, TaskID: detail.Task.ID},
 		s.artifactBlobResolver(ctx),
 		s.artifactTaskMetaResolver(),

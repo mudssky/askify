@@ -152,13 +152,8 @@ func (s *Server) handleCreateShareLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ownerScope := s.ownerScopeFromRequest(r)
-	if ownerScope != "" && (req.TargetKind == "" || req.TargetKind == core.ShareTargetAsk) {
-		if _, ok := s.requireOwnedItem(w, r, strings.TrimSpace(req.TargetID)); !ok {
-			return
-		}
-	}
 	if req.TargetKind == core.ShareTargetTask {
-		if status, msg := s.validateTaskShareRequest(req.TargetID); status != 0 {
+		if status, msg := s.validateTaskShareRequest(ownerScope, req.TargetID); status != 0 {
 			writeJSONError(w, status, msg)
 			return
 		}
@@ -433,6 +428,15 @@ type publicSharePayload struct {
 	MyVote   *core.ShareVote           `json:"my_vote,omitempty"`
 }
 
+// 旧版持久化记录可能没有归属。多用户实例不能把未知归属当成全局读取权限。
+func (s *Server) publicShareLink(code string) (*core.ShareLink, bool) {
+	link, ok := s.store.GetShareLinkByCode(code)
+	if !ok || (s.isMultiUser() && strings.TrimSpace(link.OwnerUserID) == "") {
+		return nil, false
+	}
+	return link, true
+}
+
 func (s *Server) isShareUnlocked(r *http.Request, link *core.ShareLink) bool {
 	if link == nil || !link.HasPasscode {
 		return true
@@ -444,9 +448,16 @@ func (s *Server) isShareUnlocked(r *http.Request, link *core.ShareLink) bool {
 	return s.store.VerifySharePassCookie(link, c.Value)
 }
 
+func shareVisitorSeed(r *http.Request) string {
+	if c, err := r.Cookie(shareVoterCookieName); err == nil {
+		return strings.TrimSpace(c.Value)
+	}
+	return ""
+}
+
 func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	code := strings.TrimSpace(r.PathValue("code"))
-	link, ok := s.store.GetShareLinkByCode(code)
+	link, ok := s.publicShareLink(code)
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "share link not found")
 		return
@@ -457,14 +468,25 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 	unlocked := s.isShareUnlocked(r, link)
 
 	// 仅在链接有效、已解锁且非预览爬虫时递增 PV 并记录真实访客 UV 与客户端摘要（避免微信/钉钉抓取消耗次数）。
-	if reason == "" && unlocked && r.URL.Query().Get("count") != "0" {
+	refresh := r.URL.Query().Get("count") == "0"
+	// 限次链接只允许已计次的访客免计次刷新；其他请求按新访问处理。
+	if refresh && reason != "" {
+		reason = s.store.ShareFollowupReason(link, shareVisitorSeed(r))
+	} else if reason == "" && unlocked && (!refresh || (link.MaxVisits > 0 && !s.store.HasRecentShareVisit(link.ID, shareVisitorSeed(r)))) {
 		visitorSeed := ""
 		if !core.IsLinkPreviewCrawler(r.UserAgent()) {
 			visitorSeed = ensureShareVisitorCookie(w, r)
 		}
-		if updated, err := s.store.RecordShareVisitDetailed(code, r.UserAgent(), visitorSeed, shareClientIP(r)); err == nil && updated != nil {
-			link = updated
+		updated, err := s.store.RecordShareVisitDetailed(code, r.UserAgent(), visitorSeed, shareClientIP(r))
+		if err != nil {
+			if !errors.Is(err, core.ErrShareInactive) || updated == nil {
+				writeStoreError(w, err)
+				return
+			}
+			// 另一访客可能抢先用完最后一次额度，不能继续使用旧快照。
+			reason = updated.InactiveReason(time.Now().UTC())
 		}
+		link = updated
 	}
 
 	remaining := 0
@@ -512,7 +534,7 @@ func (s *Server) handlePublicShareUnlock(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	link, ok := s.store.GetShareLinkByCode(code)
+	link, ok := s.publicShareLink(code)
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "share link not found")
 		return
@@ -556,7 +578,7 @@ func (s *Server) handlePublicShareVote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	link, ok := s.store.GetShareLinkByCode(code)
+	link, ok := s.publicShareLink(code)
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "share link not found")
 		return
@@ -643,7 +665,7 @@ func (s *Server) recordPublicShareVoteAudit(r *http.Request, code string, res *c
 		cm.DeviceFPHash = res.Vote.DeviceFPHash
 	}
 	ownerUID := ""
-	if link, ok := s.store.GetShareLinkByCode(code); ok && link != nil {
+	if link, ok := s.publicShareLink(code); ok && link != nil {
 		ownerUID = link.OwnerUserID
 	}
 	s.recordAuditWithActor(
@@ -864,12 +886,12 @@ func (s *Server) handlePublicShareMedia(w http.ResponseWriter, r *http.Request) 
 	assetID := strings.TrimSpace(r.PathValue("assetId"))
 	subPath := r.PathValue("subpath")
 
-	link, ok := s.store.GetShareLinkByCode(code)
+	link, ok := s.publicShareLink(code)
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, "share link not found")
 		return
 	}
-	if reason := link.InactiveReason(time.Now().UTC()); reason != "" && reason != "locked" {
+	if reason := s.store.ShareFollowupReason(link, shareVisitorSeed(r)); reason != "" && reason != "locked" {
 		writeJSONError(w, http.StatusGone, "share link is "+reason)
 		return
 	}

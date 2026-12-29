@@ -104,6 +104,13 @@ func (r *PostgresRepository) LoadAll() ([]*Item, error) {
 	return out, nil
 }
 
+// CommitChanges 在同一个 PostgreSQL 事务中写入所有关联变更。
+func (r *PostgresRepository) CommitChanges(changes StoreChanges) error {
+	return commitChanges(r.db, changes, func(tx *sql.Tx) changeWriter {
+		return &PostgresRepository{q: r.q.WithTx(tx)}
+	})
+}
+
 // UpsertItem 写入或更新单条记录（search_tsv 由 PostgreSQL GENERATED STORED 列自动维护）。
 func (r *PostgresRepository) UpsertItem(item *Item) error {
 	if item == nil || item.ID == "" {

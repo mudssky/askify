@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -324,7 +325,7 @@ type ArtifactBlobMeta struct {
 	IsArchive bool
 }
 
-// ArtifactBlobResolver 允许 HTTP 层按 blob_id 轻量补全文件大小、MIME 与原始文件名。
+// ArtifactBlobResolver 允许 HTTP 层按 blob_id 轻量补全文件大小、MIME 与原始文件名。实现须支持并发调用。
 type ArtifactBlobResolver func(blobID string) (ArtifactBlobMeta, bool)
 
 // artifactOccurrence 是双源统一投影前的原子出现记录。
@@ -863,6 +864,57 @@ func sourceGroupPriority(g string) int {
 	}
 }
 
+// 分类、全文检索和大小统计依赖元信息，不能简单地推迟到分页后再补全。
+// 仅为缺失字段解析一次基础 Blob；同一目录的入口与子路径共享一次查询。
+func enrichArtifactBlobs(occs []artifactOccurrence, resolve ArtifactBlobResolver) {
+	byID := make(map[string][]int)
+	for i := range occs {
+		o := &occs[i]
+		if o.BlobID == "" || (o.Filename != "" && o.Mime != "" && o.Size > 0) {
+			continue
+		}
+		base, _, _ := strings.Cut(o.BlobID, "/")
+		byID[base] = append(byID[base], i)
+	}
+	if len(byID) == 0 {
+		return
+	}
+	// 每个分组只由一个 worker 写，等待所有补全后再排序、聚合。
+	jobs := make(chan string)
+	var wg sync.WaitGroup
+	for range min(8, len(byID)) {
+		wg.Go(func() {
+			for id := range jobs {
+				meta, ok := resolve(id)
+				if !ok {
+					continue
+				}
+				for _, idx := range byID[id] {
+					occs[idx].fillBlobMeta(meta)
+				}
+			}
+		})
+	}
+	for id := range byID {
+		jobs <- id
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+func (o *artifactOccurrence) fillBlobMeta(meta ArtifactBlobMeta) {
+	if o.Filename == "" {
+		o.Filename = meta.Filename
+	}
+	if o.Mime == "" {
+		o.Mime = meta.Mime
+	}
+	if o.Size == 0 && meta.Size > 0 {
+		o.Size = meta.Size
+	}
+	o.Kind = NormalizeArtifactKind(o.Kind, o.Filename, o.Mime, o.RefType, meta.IsArchive || strings.HasPrefix(o.BlobID, "d-"))
+}
+
 func buildAllArtifactEntries(
 	standalone []*StandaloneArtifact,
 	items []*Item,
@@ -922,40 +974,8 @@ func buildAllArtifactEntries(
 		occs = append(occs, extractItemOccurrences(it)...)
 	}
 
-	// 按 blob_id 缓存元信息查询，避免对重复引用的同一 blob 多次 Stat
 	if resolver != nil {
-		cache := make(map[string]struct {
-			meta ArtifactBlobMeta
-			ok   bool
-		})
-		for i := range occs {
-			o := &occs[i]
-			if o.BlobID == "" {
-				continue
-			}
-			cached, seen := cache[o.BlobID]
-			if !seen {
-				m, ok := resolver(o.BlobID)
-				cached = struct {
-					meta ArtifactBlobMeta
-					ok   bool
-				}{meta: m, ok: ok}
-				cache[o.BlobID] = cached
-			}
-			if !cached.ok {
-				continue
-			}
-			if o.Filename == "" && cached.meta.Filename != "" {
-				o.Filename = cached.meta.Filename
-			}
-			if o.Mime == "" && cached.meta.Mime != "" {
-				o.Mime = cached.meta.Mime
-			}
-			if o.Size == 0 && cached.meta.Size > 0 {
-				o.Size = cached.meta.Size
-			}
-			o.Kind = NormalizeArtifactKind(o.Kind, o.Filename, o.Mime, o.RefType, cached.meta.IsArchive || strings.HasPrefix(o.BlobID, "d-"))
-		}
+		enrichArtifactBlobs(occs, resolver)
 	}
 
 	// 稳定按时间降序排序，便于聚合时优先采用最新元数据

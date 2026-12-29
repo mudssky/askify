@@ -2,12 +2,15 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mudssky/askify/internal/blob"
@@ -275,5 +278,38 @@ func TestArtifactsAPI_LocalPathAndSnapshot(t *testing.T) {
 	mcpRec := doMCPRequest(t, srv, "/mcp", mcpPayload)
 	if mcpRec.Code != http.StatusOK || !strings.Contains(mcpRec.Body.String(), `"ref_type":"blob"`) {
 		t.Fatalf("expected auto-snapshot to convert path to blob via MCP, got status=%d body=%s", mcpRec.Code, mcpRec.Body.String())
+	}
+}
+
+type countedBlobStore struct {
+	blob.Store
+	calls atomic.Int32
+}
+
+func (*countedBlobStore) Driver() string { return "s3" }
+func (b *countedBlobStore) Stat(_ context.Context, id string) (*blob.Meta, error) {
+	b.calls.Add(1)
+	return &blob.Meta{ID: id, Kind: blob.KindFile, Filename: "missing.txt", ContentType: "text/plain", Size: 42}, nil
+}
+
+func TestArtifactMetadataRequests(t *testing.T) {
+	backend := &countedBlobStore{}
+	srv := &Server{blobs: backend}
+	var artifacts []*core.StandaloneArtifact
+	for i := range 30 {
+		id := strconv.Itoa(i)
+		artifacts = append(artifacts, &core.StandaloneArtifact{ID: id, RefType: core.RefBlob, Ref: "f-" + id, Filename: "full.txt", Mime: "text/plain", Size: 1})
+	}
+	for _, id := range []string{"m1", "m2"} {
+		artifacts = append(artifacts, &core.StandaloneArtifact{ID: id, RefType: core.RefBlob, Ref: "f-missing"})
+	}
+	for range 2 {
+		result := core.BuildArtifactList(artifacts, nil, core.ArtifactFilter{Limit: 1, Query: "missing.txt"}, srv.artifactBlobResolver(t.Context()))
+		if result.Total != 2 || len(result.Artifacts) != 1 || result.Artifacts[0].Size != 42 {
+			t.Fatalf("incomplete metadata: %+v", result)
+		}
+	}
+	if n := backend.calls.Load(); n != 1 {
+		t.Fatalf("remote calls: got %d want 1", n)
 	}
 }

@@ -154,14 +154,24 @@ func (s *Store) CreateNotice(req CreateNoticeRequest) (*Notice, error) {
 	return result, nil
 }
 
-// ConsumeDeferredUnreadNotices 原子取出所有在免打扰时段内被推迟且仍未读的通知，并清除其 Deferred 标记防止重复汇总。
-func (s *Store) ConsumeDeferredUnreadNotices() []*Notice {
+// ConsumeReadyNoticeDigests 按归属取出免打扰已结束的未读通知。
+// Deferred 本身就是已持久化的窗口标记，重启或错过一次定时检查也不丢失汇总。
+func (s *Store) ConsumeReadyNoticeDigests(now time.Time) map[string][]*Notice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var out []*Notice
+	out := make(map[string][]*Notice)
+	ready := make(map[string]bool)
 	for i, n := range s.notices {
 		if n == nil || n.Read || !n.Deferred {
+			continue
+		}
+		owner := n.OwnerUserID
+		if _, ok := ready[owner]; !ok {
+			qh := s.getModeForUserLocked(owner).QuietHours
+			ready[owner] = qh.SummaryOnEnd && !qh.IsActiveAt(now)
+		}
+		if !ready[owner] {
 			continue
 		}
 		updated := n.Clone()
@@ -172,7 +182,7 @@ func (s *Store) ConsumeDeferredUnreadNotices() []*Notice {
 			}
 		}
 		s.notices[i] = updated
-		out = append(out, updated.Clone())
+		out[owner] = append(out[owner], updated.Clone())
 	}
 	return out
 }

@@ -769,3 +769,17 @@ func TestDesktopControllerExplicitConfigOverrides(t *testing.T) {
 		t.Fatalf("expected explicit overrides to connect remote %s, got %+v", remoteSrv.URL, snap)
 	}
 }
+
+func TestWatcherResetsNotificationIDsOnSwitch(t *testing.T) {
+	backend := httptest.NewServer(http.NotFoundHandler())
+	defer backend.Close()
+	w := newEventWatcher(nil, nil, nil, nil, nil)
+	defer w.Stop()
+	const id = "ask-20261229-001"
+	for _, account := range []string{"one", "two"} {
+		w.Restart(backend.URL, account)
+		if !w.markNotified(id) || w.markNotified(id) {
+			t.Fatal("expected exactly one notification per account")
+		}
+	}
+}

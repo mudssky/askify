@@ -187,8 +187,11 @@ func (s *Store) GetStandaloneArtifact(id string) (*StandaloneArtifact, bool) {
 }
 
 // ConvertArtifactToBlob 将本地路径型独立产物转存为持久化 Blob 引用，防止临时文件清理后失效。
-func (s *Store) ConvertArtifactToBlob(id, blobID, filename, mime string, size int64) (*StandaloneArtifact, error) {
-	target := strings.TrimSpace(id)
+func (s *Store) ConvertArtifactToBlob(source *StandaloneArtifact, blobID, filename, mime string, size int64) (*StandaloneArtifact, error) {
+	if source == nil {
+		return nil, fmt.Errorf("%w: snapshot source is required", ErrInvalidInput)
+	}
+	target := strings.TrimSpace(source.ID)
 	bid := strings.TrimSpace(blobID)
 	if target == "" || bid == "" {
 		return nil, fmt.Errorf("%w: artifact id and blob_id are required", ErrInvalidInput)
@@ -199,6 +202,11 @@ func (s *Store) ConvertArtifactToBlob(id, blobID, filename, mime string, size in
 	if !ok || existing == nil {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("%w: artifact %s", ErrNotFound, target)
+	}
+	// 上传在锁外进行，不能以旧文件的快照覆盖用户刚替换的新版本。
+	if existing.RefType != RefPath || existing.Ref != source.Ref || existing.Revision != source.Revision {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("%w: artifact content changed during snapshot", ErrConflict)
 	}
 	next := existing.Clone()
 	next.RefType = RefBlob
@@ -534,18 +542,7 @@ func (s *Store) ListTaskLinks(query *TaskRef, resolver ArtifactBlobResolver, met
 // ListArtifacts 统一查询独立直推产物与审阅/提问投影产物（支持按 blob_id 去重聚合与多维筛选）。
 func (s *Store) ListArtifacts(filter ArtifactFilter, resolver ArtifactBlobResolver) ArtifactListResult {
 	s.mu.RLock()
-	standalone := make([]*StandaloneArtifact, 0, len(s.artifacts))
-	for _, a := range s.artifacts {
-		if OwnerMatches(a.OwnerUserID, filter.OwnerUserID) {
-			standalone = append(standalone, a.Clone())
-		}
-	}
-	items := make([]*Item, 0, len(s.items))
-	for _, it := range s.items {
-		if OwnerMatches(it.OwnerUserID, filter.OwnerUserID) {
-			items = append(items, it.Clone())
-		}
-	}
+	standalone, items := s.artifactSourcesLocked(filter.OwnerUserID)
 	knownFolders := make([]string, 0, len(s.artifactFolders))
 	for _, f := range s.artifactFolders {
 		if f != nil && OwnerMatches(f.OwnerUserID, filter.OwnerUserID) {
@@ -797,16 +794,30 @@ func (s *Store) DeleteArtifactFolder(rawPath string) (int, int, error) {
 
 // GetArtifact 按产物 ID、standalone_id、occurrence_id 或 blob_id 获取单条产物聚合详情。
 func (s *Store) GetArtifact(id string, dedup bool, resolver ArtifactBlobResolver) (*ArtifactEntry, bool) {
+	return s.GetArtifactForUser("", id, dedup, resolver)
+}
+
+// GetArtifactForUser 在归属过滤后再按 Blob 聚合，避免混入其他成员的元信息或引用。
+// 精确查找不走列表分页，旧产物也能按 ID 查询。
+func (s *Store) GetArtifactForUser(ownerUserID, id string, dedup bool, resolver ArtifactBlobResolver) (*ArtifactEntry, bool) {
 	s.mu.RLock()
+	standalone, items := s.artifactSourcesLocked(ownerUserID)
+	s.mu.RUnlock()
+	return FindArtifact(standalone, items, id, dedup, resolver)
+}
+
+func (s *Store) artifactSourcesLocked(ownerUserID string) ([]*StandaloneArtifact, []*Item) {
 	standalone := make([]*StandaloneArtifact, 0, len(s.artifacts))
 	for _, a := range s.artifacts {
-		standalone = append(standalone, a.Clone())
+		if OwnerMatches(a.OwnerUserID, ownerUserID) {
+			standalone = append(standalone, a.Clone())
+		}
 	}
 	items := make([]*Item, 0, len(s.items))
 	for _, it := range s.items {
-		items = append(items, it.Clone())
+		if OwnerMatches(it.OwnerUserID, ownerUserID) {
+			items = append(items, it.Clone())
+		}
 	}
-	s.mu.RUnlock()
-
-	return FindArtifact(standalone, items, id, dedup, resolver)
+	return standalone, items
 }
