@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.19] - 2026-12-29
+
+### Upgrade note
+
+- **Multi-user instances:** Older public links without persisted ownership are no longer served. Recreate affected links from the original owner's account. Single-user links are unaffected.
+
+### Fixed
+
+- Enforced owner checks for HTTP and MCP receipt collection, MCP replies and escalation, artifact downloads, and share creation and management. Artifact details now resolve beyond the first 500 entries.
+- Bound votes to the shared item. One-time signoff, link locking, and delegated decisions now commit together. Concurrent visits preserve revocation, and visitors can finish the last permitted visit within 15 minutes.
+- Made batch receipt collection transactional, retried transient timeout writes, repaired interrupted local blob uploads, and prevented stale snapshots from overwriting newer content.
+- Fixed missed alerts after desktop account switches, per-user quiet-hours digests, cache eviction after reads, and deleted task sources reappearing after an in-flight sync.
+
+### Performance
+
+- Reused stored artifact metadata, deduplicated missing metadata lookups, and added bounded concurrency and a short-lived S3 metadata cache.
+
 ## [0.7.18] - 2026-12-27
 
 ### Added
