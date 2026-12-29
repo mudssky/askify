@@ -158,10 +158,6 @@ func (h *notificationHub) activeDesktopCountForUser(ownerID string, now time.Tim
 	return h.desktopDevices.activeOnlineCountForUser(ownerID, now)
 }
 
-func (h *notificationHub) shouldDeliverExternal(now time.Time) bool {
-	return h.shouldDeliverExternalForUser("", now)
-}
-
 func (h *notificationHub) shouldDeliverExternalForUser(ownerID string, now time.Time) bool {
 	h.mu.RLock()
 	policy := h.cfg.EffectiveDeliveryPolicy()
