@@ -28,6 +28,8 @@ import {
   isAllWorkspaces,
   isBuiltinWorkspace,
   isExternalWorkspace,
+  isMilestoneCompleted,
+  isRoadmapCompleted,
   isSafeExternalUrl,
   isSyncProgressRunning,
   LOCAL_WORKSPACES_ID,
@@ -41,6 +43,7 @@ import {
   resolveVisiblePartitions,
   selectSpecDocs,
   shouldRefreshWorkspace,
+  sortRoadmapsActiveFirst,
   UNASSIGNED_FILTER_VALUE,
   upsertSyncProgressEvent,
 } from './workspace'
@@ -898,6 +901,114 @@ describe('workspace observer helpers', () => {
     const byIssueQuery = filterRoadmaps(roadmaps, { query: '#42' })
     expect(byIssueQuery).toHaveLength(1)
     expect(byIssueQuery[0].milestones[0].resolved_tasks?.map((t) => t.id)).toEqual(['gl-42'])
+  })
+
+  it('sorts active roadmaps before planning and completed, and filters completed roadmaps/milestones when hideCompleted is enabled', () => {
+    const completedRm: WorkspaceRoadmap = {
+      workspace_id: 'ws-done',
+      workspace_name: 'done-repo',
+      source_kind: 'fernflow',
+      id: 'rm-done',
+      title: '已全部完成路线图',
+      status: 'active',
+      milestone_count: 1,
+      total_tasks: 2,
+      completed_tasks: 2,
+      archived_tasks: 2,
+      milestones: [
+        {
+          id: 'v1-0',
+          title: 'v1.0',
+          status: 'completed',
+          total_tasks: 2,
+          completed_tasks: 2,
+          in_progress_tasks: 0,
+          archived_tasks: 2,
+        },
+      ],
+    }
+    const emptyDraftRm: WorkspaceRoadmap = {
+      workspace_id: 'ws-draft',
+      workspace_name: 'draft-repo',
+      source_kind: 'fernflow',
+      id: 'rm-draft',
+      title: '新建空白草案路线图',
+      status: 'active',
+      milestone_count: 1,
+      total_tasks: 0,
+      completed_tasks: 0,
+      archived_tasks: 0,
+      milestones: [
+        {
+          id: 'm1',
+          title: '待规划里程碑',
+          status: 'planning',
+          total_tasks: 0,
+          completed_tasks: 0,
+          in_progress_tasks: 0,
+          archived_tasks: 0,
+        },
+      ],
+    }
+    const activeRm: WorkspaceRoadmap = {
+      workspace_id: 'ws-active',
+      workspace_name: 'melo',
+      source_kind: 'fernflow',
+      id: 'rm-active',
+      title: 'Melo v2 演进路线',
+      status: 'active',
+      milestone_count: 3,
+      total_tasks: 5,
+      completed_tasks: 3,
+      archived_tasks: 3,
+      milestones: [
+        {
+          id: 'v2-0',
+          title: 'v2.0 基座',
+          status: 'completed',
+          total_tasks: 2,
+          completed_tasks: 2,
+          in_progress_tasks: 0,
+          archived_tasks: 2,
+        },
+        {
+          id: 'v2-3',
+          title: 'v2.3 桌面端',
+          status: 'in_progress',
+          total_tasks: 2,
+          completed_tasks: 1,
+          in_progress_tasks: 1,
+          archived_tasks: 1,
+        },
+        {
+          id: 'v2-4',
+          title: 'v2.4 远期增强',
+          status: 'planning',
+          total_tasks: 1,
+          completed_tasks: 0,
+          in_progress_tasks: 0,
+          archived_tasks: 0,
+        },
+      ],
+    }
+
+    // 1. 判定口径：空草案路线图不算已完成，100% 且无进行中任务的算已完成
+    expect(isRoadmapCompleted(completedRm)).toBe(true)
+    expect(isRoadmapCompleted(emptyDraftRm)).toBe(false)
+    expect(isRoadmapCompleted(activeRm)).toBe(false)
+    expect(isMilestoneCompleted(activeRm.milestones[0])).toBe(true)
+    expect(isMilestoneCompleted(activeRm.milestones[1])).toBe(false)
+    expect(isMilestoneCompleted(emptyDraftRm.milestones[0])).toBe(false)
+
+    // 2. 默认活跃优先排序：进行中 > 规划中/空白草案 > 已全部完成，且里程碑版本顺序不变
+    const sorted = sortRoadmapsActiveFirst([completedRm, emptyDraftRm, activeRm])
+    expect(sorted.map((r) => r.id)).toEqual(['rm-active', 'rm-draft', 'rm-done'])
+    expect(sorted[0].milestones.map((m) => m.id)).toEqual(['v2-0', 'v2-3', 'v2-4'])
+
+    // 3. hideCompleted=true 同时隐藏已完成路线图与路线图内已完成里程碑，但保留空白草案与未完成里程碑
+    const hidden = filterRoadmaps([completedRm, emptyDraftRm, activeRm], { hideCompleted: true })
+    expect(hidden.map((r) => r.id)).toEqual(['rm-active', 'rm-draft'])
+    expect(hidden[0].milestones.map((m) => m.id)).toEqual(['v2-3', 'v2-4'])
   })
 
   it('builds project-relative paths for local/remote workspaces and skips external/builtin tasks', () => {

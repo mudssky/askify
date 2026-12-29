@@ -3,6 +3,7 @@ package workspace
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -327,5 +328,105 @@ func TestExternalMilestoneAutoProjectionAndLegacyCompat(t *testing.T) {
 	}
 	if ms.ResolvedTasks[0].Title != "修复构建流水线（已更新）" {
 		t.Fatalf("expected newest deduped copy kept, got %q", ms.ResolvedTasks[0].Title)
+	}
+}
+
+func TestTrellisReuseRoadmapDiscoveryAndSync(t *testing.T) {
+	tmp := t.TempDir()
+	trDir := filepath.Join(tmp, ".trellis")
+	mustWriteFile(t, filepath.Join(trDir, "fernflow.json"), `{"trellis":"reuse"}`)
+
+	// 1. 在 .trellis/tasks 与 .trellis/tasks/archive 下准备任务
+	mustWriteFile(t, filepath.Join(trDir, "tasks", "archive", "2026-12", "12-20-done", "task.json"), `{
+		"id": "done",
+		"title": "已完成基线任务",
+		"status": "completed",
+		"priority": "P0",
+		"meta": {
+			"fernflow": {
+				"roadmap": "v2-rewrite",
+				"milestone": "v2-0"
+			}
+		}
+	}`)
+	mustWriteFile(t, filepath.Join(trDir, "tasks", "12-29-active", "task.json"), `{
+		"id": "active",
+		"title": "进行中任务",
+		"status": "in_progress",
+		"priority": "P1",
+		"meta": {
+			"fernflow": {
+				"roadmap": "v2-rewrite",
+				"milestone": "v2-1"
+			}
+		}
+	}`)
+
+	// 2. 在 .trellis/roadmaps/<slug>/ 下写入 roadmap.json 与 roadmap.md
+	roadmapDir := filepath.Join(trDir, "roadmaps", "v2-rewrite")
+	mustWriteFile(t, filepath.Join(roadmapDir, "roadmap.json"), `{
+		"schema": 1,
+		"id": "v2-rewrite",
+		"title": "Trellis Reuse 路线图",
+		"status": "active",
+		"naming": "version",
+		"milestones": [
+			{
+				"id": "v2-0",
+				"title": "v2.0 基座",
+				"status": "completed",
+				"tasks": ["12-20-done"]
+			},
+			{
+				"id": "v2-1",
+				"title": "v2.1 桌面端",
+				"status": "in_progress",
+				"tasks": ["12-29-active"]
+			}
+		]
+	}`)
+	mustWriteFile(t, filepath.Join(roadmapDir, "roadmap.md"), "# Trellis Reuse 路线图\n\n## v2-1\n\n聚焦桌面端体验。\n")
+
+	scanSub := false
+	reg := NewRegistry([]core.WorkspaceMount{{
+		ID:      "melo-demo",
+		Name:    "melo-demo",
+		Path:    tmp,
+		ScanSub: &scanSub,
+	}})
+	defer reg.Close()
+
+	res, err := reg.SyncLocal()
+	if err != nil {
+		t.Fatalf("SyncLocal failed: %v", err)
+	}
+	if res.RoadmapsUpserted != 1 {
+		t.Fatalf("expected RoadmapsUpserted=1, got %d", res.RoadmapsUpserted)
+	}
+
+	ov, err := reg.Overview("melo-demo", 90)
+	if err != nil {
+		t.Fatalf("Overview failed: %v", err)
+	}
+	if !ov.Workspace.HasRoadmaps || ov.Workspace.RoadmapCount != 1 {
+		t.Fatalf("expected trellis reuse workspace to have 1 roadmap, got has=%v count=%d", ov.Workspace.HasRoadmaps, ov.Workspace.RoadmapCount)
+	}
+	if len(ov.Roadmaps) != 1 {
+		t.Fatalf("expected 1 roadmap, got %d", len(ov.Roadmaps))
+	}
+	rm := ov.Roadmaps[0]
+	if rm.ID != "v2-rewrite" || rm.TotalTasks != 2 || rm.CompletedTasks != 1 || rm.ArchivedTasks != 1 {
+		t.Fatalf("unexpected roadmap stats: %+v", rm)
+	}
+	if len(rm.Milestones) != 2 || rm.Milestones[1].DocSection != "聚焦桌面端体验。" {
+		t.Fatalf("unexpected milestones: %+v", rm.Milestones)
+	}
+
+	doc, err := reg.ReadDocument("melo-demo", "roadmap", "v2-rewrite/roadmap.md")
+	if err != nil {
+		t.Fatalf("ReadDocument roadmap failed: %v", err)
+	}
+	if !strings.Contains(doc.Content, "聚焦桌面端体验") {
+		t.Fatalf("unexpected roadmap doc content: %q", doc.Content)
 	}
 }

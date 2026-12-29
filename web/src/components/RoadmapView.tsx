@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Columns3,
@@ -33,10 +34,22 @@ import {
   getRoadmapUniqueKey,
   getSourceDisplayLabel,
   getTaskUniqueKey,
+  isMilestoneCompleted,
+  isRoadmapCompleted,
   isSafeExternalUrl,
   TASK_STATUS_LABEL_MAP,
 } from '../lib/workspace'
 import { MarkdownView } from './MarkdownView'
+
+const HIDE_COMPLETED_STORAGE_KEY = 'askify:roadmap:hide-completed'
+
+function loadHideCompletedPref(): boolean {
+  try {
+    return window.localStorage.getItem(HIDE_COMPLETED_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 interface RoadmapViewProps {
   roadmaps: WorkspaceRoadmap[]
@@ -99,6 +112,7 @@ function calcProgressPercent(completed: number, total: number): number {
 function pickDefaultSelection(
   roadmaps: readonly WorkspaceRoadmap[],
 ): { rmKey: string; msId: string } | null {
+  let fallbackIncomplete: { rmKey: string; msId: string } | null = null
   let fallbackNonBaseline: { rmKey: string; msId: string } | null = null
   let fallbackAny: { rmKey: string; msId: string } | null = null
 
@@ -112,14 +126,18 @@ function pickDefaultSelection(
         if (!fallbackNonBaseline) {
           fallbackNonBaseline = { rmKey, msId: ms.id }
         }
+        const completed = isMilestoneCompleted(ms)
+        if (!completed && !fallbackIncomplete) {
+          fallbackIncomplete = { rmKey, msId: ms.id }
+        }
         const st = (ms.status ?? '').trim().toLowerCase()
-        if (st === 'active' || st === 'in_progress' || ms.in_progress_tasks > 0) {
+        if (!completed && (st === 'active' || st === 'in_progress' || ms.in_progress_tasks > 0)) {
           return { rmKey, msId: ms.id }
         }
       }
     }
   }
-  return fallbackNonBaseline ?? fallbackAny
+  return fallbackIncomplete ?? fallbackNonBaseline ?? fallbackAny
 }
 
 /**
@@ -142,10 +160,23 @@ export function RoadmapView({
   const { t } = useTranslation()
   const [sourceFilter, setSourceFilter] = useState<string>('all')
   const [showBaseline, setShowBaseline] = useState<boolean>(true)
+  const [hideCompleted, setHideCompleted] = useState<boolean>(loadHideCompletedPref)
+  const [showCompletedGroup, setShowCompletedGroup] = useState<boolean>(false)
+  const [expandedCompletedMilestones, setExpandedCompletedMilestones] = useState<
+    Record<string, boolean>
+  >({})
   const [query, setQuery] = useState<string>('')
   const [selectedRef, setSelectedRef] = useState<{ rmKey: string; msId: string } | null>(null)
   const [boardRoadmapKey, setBoardRoadmapKey] = useState<string>('')
   const [expandedBoardNotes, setExpandedBoardNotes] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HIDE_COMPLETED_STORAGE_KEY, hideCompleted ? '1' : '0')
+    } catch {
+      // 忽略隐私模式或禁用存储环境
+    }
+  }, [hideCompleted])
 
   const availableSources = useMemo(() => {
     const counts = new Map<string, number>()
@@ -163,6 +194,15 @@ export function RoadmapView({
     [roadmaps],
   )
 
+  const hasAnyCompleted = useMemo(
+    () =>
+      roadmaps.some(
+        (rm) =>
+          isRoadmapCompleted(rm) || (rm.milestones ?? []).some((ms) => isMilestoneCompleted(ms)),
+      ),
+    [roadmaps],
+  )
+
   // 当可用来源变化且已选来源失效时自动回退到全部来源
   useEffect(() => {
     if (sourceFilter !== 'all' && !availableSources.some((item) => item.value === sourceFilter)) {
@@ -175,10 +215,24 @@ export function RoadmapView({
       filterRoadmaps(roadmaps, {
         source: sourceFilter,
         showBaseline,
+        hideCompleted,
         query,
       }),
-    [roadmaps, sourceFilter, showBaseline, query],
+    [roadmaps, sourceFilter, showBaseline, hideCompleted, query],
   )
+
+  const { activeRoadmaps, completedRoadmaps } = useMemo(() => {
+    const active: WorkspaceRoadmap[] = []
+    const completed: WorkspaceRoadmap[] = []
+    for (const rm of filteredRoadmaps) {
+      if (isRoadmapCompleted(rm)) {
+        completed.push(rm)
+      } else {
+        active.push(rm)
+      }
+    }
+    return { activeRoadmaps: active, completedRoadmaps: completed }
+  }, [filteredRoadmaps])
 
   // 保持方案 C 选中的里程碑始终有效
   useEffect(() => {
@@ -257,7 +311,7 @@ export function RoadmapView({
     }
   }, [filteredRoadmaps])
 
-  const hasFilters = sourceFilter !== 'all' || !showBaseline || query.trim() !== ''
+  const hasFilters = sourceFilter !== 'all' || !showBaseline || hideCompleted || query.trim() !== ''
 
   const renderSourceChip = (rm: WorkspaceRoadmap) => {
     const src = (rm.source_kind ?? (rm.projected ? 'external' : 'fernflow')).trim().toLowerCase()
@@ -377,6 +431,24 @@ export function RoadmapView({
             </button>
           )}
 
+          {hasAnyCompleted && (
+            <button
+              type="button"
+              onClick={() => setHideCompleted((prev) => !prev)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors"
+              style={{
+                borderColor: hideCompleted ? 'var(--askify-accent)' : 'var(--askify-border)',
+                background: hideCompleted ? 'var(--askify-accent-soft)' : 'var(--askify-surface)',
+                color: hideCompleted ? 'var(--askify-accent)' : 'var(--askify-muted)',
+                fontWeight: hideCompleted ? 600 : 400,
+              }}
+              title={t('roadmap.toggleHideCompletedTitle')}
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              <span>{t('roadmap.hideCompleted')}</span>
+            </button>
+          )}
+
           <span
             className="font-mono-tabular text-[0.79rem]"
             style={{ color: 'var(--askify-muted)' }}
@@ -463,6 +535,7 @@ export function RoadmapView({
               onClick={() => {
                 setSourceFilter('all')
                 setShowBaseline(true)
+                setHideCompleted(false)
                 setQuery('')
               }}
               className="inline-flex items-center gap-1 rounded-md border px-3 py-1 text-xs transition-opacity hover:opacity-85"
@@ -486,177 +559,291 @@ export function RoadmapView({
             style={{ borderColor: 'var(--askify-border)', background: 'var(--askify-raised)' }}
           >
             <div className="divide-y" style={{ borderColor: 'var(--askify-border)' }}>
-              {filteredRoadmaps.map((rm) => {
-                const rmKey = getRoadmapUniqueKey(rm)
-                const rmPct = calcProgressPercent(rm.completed_tasks, rm.total_tasks)
-                return (
-                  <section key={rmKey} className="py-2.5">
-                    <div className="px-3 pb-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {renderSourceChip(rm)}
-                        {inAggregateMode && rm.workspace_name && (
+              {(() => {
+                const hasQuery = query.trim() !== ''
+                const renderRoadmapSection = (rm: WorkspaceRoadmap) => {
+                  const rmKey = getRoadmapUniqueKey(rm)
+                  const rmPct = calcProgressPercent(rm.completed_tasks, rm.total_tasks)
+                  const rmDone = isRoadmapCompleted(rm)
+                  const completedMsCount = rm.milestones.filter((ms) =>
+                    isMilestoneCompleted(ms),
+                  ).length
+                  const incompleteMsCount = rm.milestones.length - completedMsCount
+                  const canCollapseCompletedMs =
+                    !rmDone && !hasQuery && completedMsCount > 0 && incompleteMsCount > 0
+                  const selectedIsCompletedInRm =
+                    selectedRef?.rmKey === rmKey &&
+                    rm.milestones.some(
+                      (ms) => ms.id === selectedRef.msId && isMilestoneCompleted(ms),
+                    )
+                  const completedMsExpanded =
+                    !canCollapseCompletedMs ||
+                    Boolean(expandedCompletedMilestones[rmKey]) ||
+                    selectedIsCompletedInRm
+                  const visibleMilestones = completedMsExpanded
+                    ? rm.milestones
+                    : rm.milestones.filter((ms) => !isMilestoneCompleted(ms))
+
+                  return (
+                    <section key={rmKey} className="py-2.5">
+                      <div className="px-3 pb-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {renderSourceChip(rm)}
+                          {inAggregateMode && rm.workspace_name && (
+                            <span
+                              className="font-mono-tabular inline-flex max-w-[140px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.7rem]"
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-surface)',
+                                color: 'var(--askify-muted)',
+                              }}
+                            >
+                              <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">{rm.workspace_name}</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex items-start justify-between gap-2">
+                          <div
+                            className="text-[0.86rem] font-semibold leading-snug"
+                            style={{ color: 'var(--askify-text)' }}
+                          >
+                            {rm.title}
+                          </div>
+                          {rm.doc_path && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenRoadmapDoc(rm)}
+                              title={t('roadmap.openFullDocTitle')}
+                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-opacity hover:opacity-85"
+                              style={{
+                                borderColor: 'var(--askify-border)',
+                                background: 'var(--askify-surface)',
+                                color: 'var(--askify-accent)',
+                              }}
+                            >
+                              <BookOpen className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <div
+                            className="h-1 flex-1 overflow-hidden rounded-full"
+                            style={{ background: 'var(--askify-border)' }}
+                          >
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${rmPct}%`,
+                                background:
+                                  rmPct === 100 ? 'var(--askify-positive)' : 'var(--askify-accent)',
+                              }}
+                            />
+                          </div>
                           <span
-                            className="font-mono-tabular inline-flex max-w-[140px] items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[0.7rem]"
+                            className="font-mono-tabular text-[0.72rem]"
+                            style={{ color: 'var(--askify-muted)' }}
+                          >
+                            {rm.completed_tasks}/{rm.total_tasks} ({rmPct}%)
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-0.5 px-2">
+                        {canCollapseCompletedMs && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedCompletedMilestones((prev) => ({
+                                ...prev,
+                                [rmKey]: !completedMsExpanded,
+                              }))
+                            }
+                            className="mb-1 flex w-full items-center gap-1.5 rounded-md border border-dashed px-2.5 py-1.5 text-left text-[0.72rem] transition-colors hover:opacity-90"
                             style={{
                               borderColor: 'var(--askify-border)',
                               background: 'var(--askify-surface)',
                               color: 'var(--askify-muted)',
                             }}
                           >
-                            <FolderGit2 className="h-2.5 w-2.5 shrink-0" />
-                            <span className="truncate">{rm.workspace_name}</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 flex items-start justify-between gap-2">
-                        <div
-                          className="text-[0.86rem] font-semibold leading-snug"
-                          style={{ color: 'var(--askify-text)' }}
-                        >
-                          {rm.title}
-                        </div>
-                        {rm.doc_path && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenRoadmapDoc(rm)}
-                            title={t('roadmap.openFullDocTitle')}
-                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-opacity hover:opacity-85"
-                            style={{
-                              borderColor: 'var(--askify-border)',
-                              background: 'var(--askify-surface)',
-                              color: 'var(--askify-accent)',
-                            }}
-                          >
-                            <BookOpen className="h-3 w-3" />
+                            {completedMsExpanded ? (
+                              <ChevronDown className="h-3 w-3 shrink-0" />
+                            ) : (
+                              <ChevronRight className="h-3 w-3 shrink-0" />
+                            )}
+                            <CheckCircle2
+                              className="h-3 w-3 shrink-0"
+                              style={{ color: 'var(--askify-positive)' }}
+                            />
+                            <span className="truncate">
+                              {completedMsExpanded
+                                ? t('roadmap.completedMilestonesExpanded', {
+                                    count: completedMsCount,
+                                  })
+                                : t('roadmap.completedMilestonesCollapsed', {
+                                    count: completedMsCount,
+                                  })}
+                            </span>
                           </button>
                         )}
-                      </div>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <div
-                          className="h-1 flex-1 overflow-hidden rounded-full"
-                          style={{ background: 'var(--askify-border)' }}
-                        >
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${rmPct}%`,
-                              background:
-                                rmPct === 100 ? 'var(--askify-positive)' : 'var(--askify-accent)',
-                            }}
-                          />
-                        </div>
-                        <span
-                          className="font-mono-tabular text-[0.72rem]"
-                          style={{ color: 'var(--askify-muted)' }}
-                        >
-                          {rm.completed_tasks}/{rm.total_tasks} ({rmPct}%)
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-0.5 px-2">
-                      {rm.milestones.map((ms) => {
-                        const active = selectedRef?.rmKey === rmKey && selectedRef?.msId === ms.id
-                        const stMeta = getRoadmapStatusMeta(ms.status)
-                        const msPct = calcProgressPercent(ms.completed_tasks, ms.total_tasks)
-                        return (
-                          <button
-                            key={ms.id}
-                            type="button"
-                            onClick={() => setSelectedRef({ rmKey, msId: ms.id })}
-                            className="flex w-full flex-col gap-1 rounded-lg border px-2.5 py-2 text-left transition-colors"
-                            style={{
-                              borderColor: active ? 'var(--askify-accent)' : 'transparent',
-                              background: active ? 'var(--askify-surface)' : 'transparent',
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-1.5">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1">
-                                  {ms.target_version && (
-                                    <span
-                                      className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.7rem] font-semibold"
-                                      style={{
-                                        background: active
-                                          ? 'var(--askify-accent-soft)'
-                                          : 'var(--askify-surface)',
-                                        color: active
-                                          ? 'var(--askify-accent)'
-                                          : 'var(--askify-text)',
-                                      }}
-                                    >
-                                      {ms.target_version}
-                                    </span>
-                                  )}
-                                  {ms.is_baseline && (
-                                    <span
-                                      className="rounded px-1 py-0.5 text-[0.68rem]"
-                                      style={{
-                                        background: 'var(--askify-surface)',
-                                        color: 'var(--askify-muted)',
-                                      }}
-                                    >
-                                      {t('roadmap.baselineBadge')}
-                                    </span>
-                                  )}
-                                  {(ms.effective_checkpoint === 'required' ||
-                                    ms.checkpoint === 'review' ||
-                                    ms.checkpoint === 'required') && (
-                                    <span
-                                      title={t('roadmap.stageCheckpointTitle')}
-                                      style={{ color: 'var(--askify-warning)' }}
-                                    >
-                                      <Flag className="h-3 w-3" />
-                                    </span>
-                                  )}
-                                </div>
-                                <div
-                                  className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug"
-                                  style={{ color: 'var(--askify-text)' }}
-                                >
-                                  {ms.title}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 pt-0.5">
-                              <span
-                                className="rounded-full px-1.5 py-0.5 text-[0.68rem] font-medium"
-                                style={{ background: stMeta.bg, color: stMeta.fg }}
-                              >
-                                {stMeta.label}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <div
-                                  className="h-1 w-14 overflow-hidden rounded-full"
-                                  style={{ background: 'var(--askify-border)' }}
-                                >
+                        {visibleMilestones.map((ms) => {
+                          const active = selectedRef?.rmKey === rmKey && selectedRef?.msId === ms.id
+                          const stMeta = getRoadmapStatusMeta(ms.status)
+                          const msPct = calcProgressPercent(ms.completed_tasks, ms.total_tasks)
+                          return (
+                            <button
+                              key={ms.id}
+                              type="button"
+                              onClick={() => setSelectedRef({ rmKey, msId: ms.id })}
+                              className="flex w-full flex-col gap-1 rounded-lg border px-2.5 py-2 text-left transition-colors"
+                              style={{
+                                borderColor: active ? 'var(--askify-accent)' : 'transparent',
+                                background: active ? 'var(--askify-surface)' : 'transparent',
+                              }}
+                            >
+                              <div className="flex items-start justify-between gap-1.5">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {ms.target_version && (
+                                      <span
+                                        className="font-mono-tabular rounded px-1.5 py-0.5 text-[0.7rem] font-semibold"
+                                        style={{
+                                          background: active
+                                            ? 'var(--askify-accent-soft)'
+                                            : 'var(--askify-surface)',
+                                          color: active
+                                            ? 'var(--askify-accent)'
+                                            : 'var(--askify-text)',
+                                        }}
+                                      >
+                                        {ms.target_version}
+                                      </span>
+                                    )}
+                                    {ms.is_baseline && (
+                                      <span
+                                        className="rounded px-1 py-0.5 text-[0.68rem]"
+                                        style={{
+                                          background: 'var(--askify-surface)',
+                                          color: 'var(--askify-muted)',
+                                        }}
+                                      >
+                                        {t('roadmap.baselineBadge')}
+                                      </span>
+                                    )}
+                                    {(ms.effective_checkpoint === 'required' ||
+                                      ms.checkpoint === 'review' ||
+                                      ms.checkpoint === 'required') && (
+                                      <span
+                                        title={t('roadmap.stageCheckpointTitle')}
+                                        style={{ color: 'var(--askify-warning)' }}
+                                      >
+                                        <Flag className="h-3 w-3" />
+                                      </span>
+                                    )}
+                                  </div>
                                   <div
-                                    className="h-full rounded-full"
-                                    style={{
-                                      width: `${msPct}%`,
-                                      background:
-                                        msPct === 100
-                                          ? 'var(--askify-positive)'
-                                          : 'var(--askify-accent)',
-                                    }}
-                                  />
+                                    className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug"
+                                    style={{ color: 'var(--askify-text)' }}
+                                  >
+                                    {ms.title}
+                                  </div>
                                 </div>
-                                <span
-                                  className="font-mono-tabular text-[0.72rem]"
-                                  style={{ color: 'var(--askify-muted)' }}
-                                >
-                                  {ms.completed_tasks}/{ms.total_tasks}
-                                </span>
                               </div>
-                            </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span
+                                  className="rounded-full px-1.5 py-0.5 text-[0.68rem] font-medium"
+                                  style={{ background: stMeta.bg, color: stMeta.fg }}
+                                >
+                                  {stMeta.label}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <div
+                                    className="h-1 w-14 overflow-hidden rounded-full"
+                                    style={{ background: 'var(--askify-border)' }}
+                                  >
+                                    <div
+                                      className="h-full rounded-full"
+                                      style={{
+                                        width: `${msPct}%`,
+                                        background:
+                                          msPct === 100
+                                            ? 'var(--askify-positive)'
+                                            : 'var(--askify-accent)',
+                                      }}
+                                    />
+                                  </div>
+                                  <span
+                                    className="font-mono-tabular text-[0.72rem]"
+                                    style={{ color: 'var(--askify-muted)' }}
+                                  >
+                                    {ms.completed_tasks}/{ms.total_tasks}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )
+                }
+
+                const shouldFoldCompletedGroup =
+                  activeRoadmaps.length > 0 && completedRoadmaps.length > 0 && !hasQuery
+                const selectedInCompletedGroup =
+                  selectedRef != null &&
+                  completedRoadmaps.some((rm) => getRoadmapUniqueKey(rm) === selectedRef.rmKey)
+                const completedGroupOpen =
+                  !shouldFoldCompletedGroup || showCompletedGroup || selectedInCompletedGroup
+
+                return (
+                  <>
+                    {activeRoadmaps.map((rm) => renderRoadmapSection(rm))}
+                    {completedRoadmaps.length > 0 &&
+                      (shouldFoldCompletedGroup ? (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setShowCompletedGroup((prev) => !prev)}
+                            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium transition-colors hover:opacity-90"
+                            style={{
+                              background: 'var(--askify-surface)',
+                              color: 'var(--askify-muted)',
+                            }}
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              {completedGroupOpen ? (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              )}
+                              <CheckCircle2
+                                className="h-3.5 w-3.5"
+                                style={{ color: 'var(--askify-positive)' }}
+                              />
+                              <span>
+                                {t('roadmap.completedRoadmapsGroup', {
+                                  count: completedRoadmaps.length,
+                                })}
+                              </span>
+                            </span>
                           </button>
-                        )
-                      })}
-                    </div>
-                  </section>
+                          {completedGroupOpen && (
+                            <div
+                              className="divide-y border-t"
+                              style={{ borderColor: 'var(--askify-border)' }}
+                            >
+                              {completedRoadmaps.map((rm) => renderRoadmapSection(rm))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        completedRoadmaps.map((rm) => renderRoadmapSection(rm))
+                      ))}
+                  </>
                 )
-              })}
+              })()}
             </div>
           </aside>
 
@@ -1181,6 +1368,7 @@ export function RoadmapView({
               </span>
               {filteredRoadmaps.map((rm) => {
                 const rmKey = getRoadmapUniqueKey(rm)
+                const rmDone = isRoadmapCompleted(rm)
                 const active = boardActiveRoadmap
                   ? getRoadmapUniqueKey(boardActiveRoadmap) === rmKey
                   : false
@@ -1193,10 +1381,20 @@ export function RoadmapView({
                     style={{
                       borderColor: active ? 'var(--askify-accent)' : 'var(--askify-border)',
                       background: active ? 'var(--askify-accent-soft)' : 'var(--askify-raised)',
-                      color: active ? 'var(--askify-accent)' : 'var(--askify-text)',
+                      color: active
+                        ? 'var(--askify-accent)'
+                        : rmDone
+                          ? 'var(--askify-muted)'
+                          : 'var(--askify-text)',
                       fontWeight: active ? 600 : 400,
                     }}
                   >
+                    {rmDone && (
+                      <CheckCircle2
+                        className="h-3 w-3 shrink-0"
+                        style={{ color: 'var(--askify-positive)' }}
+                      />
+                    )}
                     <span>{rm.title}</span>
                     <span className="font-mono-tabular text-[0.72rem] opacity-75">
                       {rm.completed_tasks}/{rm.total_tasks}

@@ -43,45 +43,60 @@ type roadmapDirCandidate struct {
 	hasMD    bool
 }
 
-// discoverRoadmapCandidates 扫描 <fernflowDir>/roadmaps/<slug>/roadmap.json（跳过符号链接与隐藏目录）。
-// 对旧版 .trellis 或不含 roadmaps/ 目录的工作区安全返回空切片。
+// discoverRoadmapCandidates 扫描 <fernflowDir>/roadmaps/<slug>/roadmap.json 与
+// <trellisDir>/roadmaps/<slug>/roadmap.json（兼容 FernFlow trellis:reuse 模式，跳过符号链接与隐藏目录）。
+// 当两者均存在同名 slug 时优先保留 .fernflow；对不含 roadmaps/ 目录的工作区安全返回空切片。
 func discoverRoadmapCandidates(ws *discoveredWorkspace) []roadmapDirCandidate {
-	if ws == nil || ws.fernflowDir == "" {
+	if ws == nil {
 		return nil
 	}
-	roadmapsRoot := filepath.Join(ws.fernflowDir, "roadmaps")
-	info, err := os.Lstat(roadmapsRoot)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+	var roots []string
+	if ws.fernflowDir != "" {
+		roots = append(roots, filepath.Join(ws.fernflowDir, "roadmaps"))
+	}
+	if ws.trellisDir != "" {
+		roots = append(roots, filepath.Join(ws.trellisDir, "roadmaps"))
+	}
+	if len(roots) == 0 {
 		return nil
 	}
-	entries, err := os.ReadDir(roadmapsRoot)
-	if err != nil {
-		return nil
-	}
+
+	seenSlug := make(map[string]bool)
 	var out []roadmapDirCandidate
-	for _, entry := range entries {
-		slug := entry.Name()
-		if strings.HasPrefix(slug, ".") {
+	for _, roadmapsRoot := range roots {
+		info, err := os.Lstat(roadmapsRoot)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
-		absDir := filepath.Join(roadmapsRoot, slug)
-		dInfo, err := os.Lstat(absDir)
-		if err != nil || !dInfo.IsDir() || dInfo.Mode()&os.ModeSymlink != 0 {
+		entries, err := os.ReadDir(roadmapsRoot)
+		if err != nil {
 			continue
 		}
-		jsonPath := filepath.Join(absDir, "roadmap.json")
-		if _, ok := isRegularNonSymlink(jsonPath); !ok {
-			continue
+		for _, entry := range entries {
+			slug := entry.Name()
+			if strings.HasPrefix(slug, ".") || seenSlug[slug] {
+				continue
+			}
+			absDir := filepath.Join(roadmapsRoot, slug)
+			dInfo, err := os.Lstat(absDir)
+			if err != nil || !dInfo.IsDir() || dInfo.Mode()&os.ModeSymlink != 0 {
+				continue
+			}
+			jsonPath := filepath.Join(absDir, "roadmap.json")
+			if _, ok := isRegularNonSymlink(jsonPath); !ok {
+				continue
+			}
+			mdPath := filepath.Join(absDir, "roadmap.md")
+			_, hasMD := isRegularNonSymlink(mdPath)
+			seenSlug[slug] = true
+			out = append(out, roadmapDirCandidate{
+				slug:     slug,
+				absDir:   absDir,
+				jsonPath: jsonPath,
+				mdPath:   mdPath,
+				hasMD:    hasMD,
+			})
 		}
-		mdPath := filepath.Join(absDir, "roadmap.md")
-		_, hasMD := isRegularNonSymlink(mdPath)
-		out = append(out, roadmapDirCandidate{
-			slug:     slug,
-			absDir:   absDir,
-			jsonPath: jsonPath,
-			mdPath:   mdPath,
-			hasMD:    hasMD,
-		})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].slug < out[j].slug

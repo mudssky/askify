@@ -8,6 +8,7 @@ import type {
   TaskTimeField,
   TaskTimePreset,
   WorkspaceRoadmap,
+  WorkspaceRoadmapMilestone,
   WorkspaceSpecDoc,
   WorkspaceSpecReport,
   WorkspaceSummary,
@@ -1683,6 +1684,7 @@ export function upsertSyncProgressEvent(
 export interface RoadmapFilterOptions {
   source?: string
   showBaseline?: boolean
+  hideCompleted?: boolean
   query?: string
 }
 
@@ -1753,7 +1755,69 @@ export function getRoadmapUniqueKey(rm: Pick<WorkspaceRoadmap, 'workspace_id' | 
 }
 
 /**
- * 按来源、是否包含已交付只读基线里程碑与关键词过滤路线图及其里程碑/任务列表。
+ * 判断单个里程碑是否已全部完成：
+ * - 状态显式为 completed / done / archived，或
+ * - 至少挂载了 1 个任务且已完成数达到总数，且无进行中任务（空里程碑不视为已完成）。
+ */
+export function isMilestoneCompleted(ms: WorkspaceRoadmapMilestone): boolean {
+  const status = (ms.status ?? '').trim().toLowerCase()
+  if (status === 'completed' || status === 'done' || status === 'archived') {
+    return true
+  }
+  const total = ms.total_tasks ?? 0
+  const completed = ms.completed_tasks ?? 0
+  const inProgress = ms.in_progress_tasks ?? 0
+  return total > 0 && completed >= total && inProgress === 0
+}
+
+/**
+ * 判断整条路线图是否已全部完成：
+ * - 状态显式为 completed / done / archived，或
+ * - 至少挂载了 1 个任务且已完成数达到总数，且不存在仍有进行中任务的里程碑
+ *   （刚建好尚未挂任务的空路线图不算已完成，避免新建即被隐藏或沉底）。
+ */
+export function isRoadmapCompleted(rm: WorkspaceRoadmap): boolean {
+  const status = (rm.status ?? '').trim().toLowerCase()
+  if (status === 'completed' || status === 'done' || status === 'archived') {
+    return true
+  }
+  const total = rm.total_tasks ?? 0
+  const completed = rm.completed_tasks ?? 0
+  const hasInProgress = (rm.milestones ?? []).some((ms) => (ms.in_progress_tasks ?? 0) > 0)
+  return total > 0 && completed >= total && !hasInProgress
+}
+
+/**
+ * 计算路线图的活跃优先排序分桶权重：
+ * - 0：进行中（未完成且含进行中任务/活跃里程碑/已有推进进度）
+ * - 1：规划中或待开工（未完成的其他路线图）
+ * - 2：已全部完成（自然沉底）
+ */
+export function getRoadmapSortBucket(rm: WorkspaceRoadmap): number {
+  if (isRoadmapCompleted(rm)) {
+    return 2
+  }
+  const hasActiveMilestone = (rm.milestones ?? []).some((ms) => {
+    const st = (ms.status ?? '').trim().toLowerCase()
+    return (ms.in_progress_tasks ?? 0) > 0 || st === 'in_progress' || st === 'active'
+  })
+  const status = (rm.status ?? '').trim().toLowerCase()
+  if (hasActiveMilestone || status === 'in_progress' || (rm.completed_tasks ?? 0) > 0) {
+    return 0
+  }
+  return 1
+}
+
+/**
+ * 按「进行中 > 规划中 > 已全部完成」稳定排序路线图，同桶内保留原顺序，绝不打乱里程碑版本顺序。
+ */
+export function sortRoadmapsActiveFirst(roadmaps: readonly WorkspaceRoadmap[]): WorkspaceRoadmap[] {
+  return [...roadmaps].sort((a, b) => getRoadmapSortBucket(a) - getRoadmapSortBucket(b))
+}
+
+/**
+ * 按来源、基线开关、已完成开关与关键词过滤路线图及其里程碑/任务列表，
+ * 并默认按「活跃优先、已全部完成沉底」稳定排序（各路线图内部里程碑严格保持原版本顺序）。
  */
 export function filterRoadmaps(
   roadmaps: readonly WorkspaceRoadmap[],
@@ -1761,6 +1825,7 @@ export function filterRoadmaps(
 ): WorkspaceRoadmap[] {
   const sourceFilter = (opts.source ?? 'all').trim().toLowerCase()
   const showBaseline = opts.showBaseline ?? true
+  const hideCompleted = opts.hideCompleted ?? false
   const query = (opts.query ?? '').trim().toLowerCase()
 
   const out: WorkspaceRoadmap[] = []
@@ -1769,6 +1834,9 @@ export function filterRoadmaps(
       .trim()
       .toLowerCase()
     if (sourceFilter && sourceFilter !== 'all' && rmSource !== sourceFilter) {
+      continue
+    }
+    if (hideCompleted && isRoadmapCompleted(rm)) {
       continue
     }
 
@@ -1791,6 +1859,9 @@ export function filterRoadmaps(
     const filteredMilestones = []
     for (const ms of rm.milestones ?? []) {
       if (!showBaseline && ms.is_baseline) {
+        continue
+      }
+      if (hideCompleted && isMilestoneCompleted(ms)) {
         continue
       }
       if (!query) {
@@ -1837,5 +1908,5 @@ export function filterRoadmaps(
     })
   }
 
-  return out
+  return sortRoadmapsActiveFirst(out)
 }
