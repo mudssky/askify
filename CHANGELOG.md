@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.20] - 2026-12-30
+
+### Added
+
+- **Roadmap Active-First Sorting & Completed Filter (`web`)**:
+  - Added active-first sorting (`in_progress > planning > completed`) for roadmaps while preserving milestone version ordering inside each roadmap.
+  - Folded fully completed roadmaps into a collapsible bottom section in the outline view and collapsed completed early milestones inside active roadmaps to keep focus on in-progress releases.
+  - Added a persisted "Hide completed" toolbar toggle (`askify:roadmap:hide-completed`) covering both completed roadmaps and completed milestones, while treating empty draft roadmaps as incomplete.
+
+### Fixed
+
+- **Trellis Reuse Roadmap Discovery (`workspace`)**:
+  - Updated `discoverRoadmapCandidates` (`internal/adapters/workspace/roadmaps.go`) to scan both `.fernflow/roadmaps/<slug>` and `.trellis/roadmaps/<slug>` (preferring `.fernflow` on slug collision), fixing missing roadmap sync for FernFlow `trellis: reuse` repositories.
+
 ## [0.7.19] - 2026-12-29
 
 ### Upgrade note
