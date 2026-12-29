@@ -1,0 +1,35 @@
+{
+  "id": "roadmap-completed-sort-and-filter",
+  "name": "roadmap-completed-sort-and-filter",
+  "title": "路线图视图已完成路线图/里程碑的排序后置与过滤策略讨论",
+  "description": "讨论 Askify 路线图视图（含单工作区与跨工作区聚合视图）对已全部完成路线图及已完成里程碑的默认排序（活跃优先、已完成沉底）与过滤开关设计。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-30",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "contributors": [
+        {
+          "model": "gemini-4-neon",
+          "host": "claude"
+        }
+      ]
+    }
+  }
+}
