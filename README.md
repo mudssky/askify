@@ -35,7 +35,7 @@ Built for software engineers and anyone running multiple AI agents in parallel w
 
 | Artifact | Role | Best For |
 | --- | --- | --- |
-| **Askify Desktop** (`askify-desktop-windows-amd64.exe` / `askify-desktop-darwin-arm64.app.tar.gz`) | System tray + AlwaysOnTop quick-reply popup + built-in local server | Your daily Windows / macOS computer (works standalone out of the box, or connects to a remote `askify serve` hub) |
+| **Askify Desktop** (`Askify-<ver>-windows-amd64-setup.exe` / `askify-desktop-windows-amd64-portable.zip` / `askify-desktop-darwin-arm64.app.tar.gz`) | System tray + AlwaysOnTop quick-reply popup + built-in local server | Your daily Windows / macOS computer (works standalone out of the box, or connects to a remote `askify serve` hub) |
 | **`askify` CLI & Server** (`npm i -g @mudssky/askify` or `askify_<ver>_<os>_<arch>.tar.gz` / `.zip`) | Terminal CLI (`ask` / `push` / `notify` / `wait` / `mcp`) + headless server (`serve`) | Every machine running AI agents (local, WSL, remote Linux servers — supports Linux/macOS/Windows on amd64 & arm64, zero `postinstall` scripts) |
 | **Docker Image** (`ghcr.io/mudssky/askify`, `linux/amd64` + `linux/arm64`) | Self-hosted central control plane | Always-on LAN / Tailscale / NAS / cloud hub via [`compose.example.yml`](compose.example.yml) |
 
@@ -99,7 +99,7 @@ npm i -g @mudssky/askify
 
 # Or download the prebuilt single binary directly from GitHub Releases
 # https://github.com/mudssky/askify/releases/latest
-curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.20/askify_0.7.20_linux_amd64.tar.gz | tar -xz
+curl -fsSL https://github.com/mudssky/askify/releases/download/v0.7.21/askify_0.7.21_linux_amd64.tar.gz | tar -xz
 sudo mv askify /usr/local/bin/
 
 # Or build single binary from source (pure Go, zero CGO)

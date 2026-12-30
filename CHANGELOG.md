@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.21] - 2026-12-30
+
+### Changed
+
+- **Windows Desktop Dual-Track Packaging (`release`, `desktop`)**:
+  - Added a per-user NSIS installer script (`desktop/installer/windows/askify-desktop.nsi`) with `SetCompressor /SOLID lzma`, Start Menu/Desktop shortcuts, and Add/Remove Programs registration (`Askify-0.7.21-windows-amd64-setup.exe`).
+  - Standardized the no-install Windows portable & fast-updater archive to `askify-desktop-windows-amd64-portable.zip` (Deflate `-9`) and stopped publishing the uncompressed raw `.exe` asset.
+  - Updated `internal/desktop/updater.go` to prefer `askify-desktop-windows-<arch>-portable.zip` while retaining backwards-compatible fallback to legacy `.zip` and `.exe` assets.
+
 ## [0.7.20] - 2026-12-30
 
 ### Added
