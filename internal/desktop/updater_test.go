@@ -612,12 +612,18 @@ func buildTestWindowsZipArchive(t *testing.T, entryName string, binBytes []byte)
 func TestDesktopUpdaterPrefersWindowsZipAndFallsBackToExe(t *testing.T) {
 	t.Parallel()
 
-	// 1. 资产匹配：同时存在 .zip 与 .exe 时优先选 .zip；仅有 .exe 时回退 .exe
-	bothAssets := []githubReleaseAsset{
+	// 1. 资产匹配：优先选 -portable.zip，其次回退历史 .zip，仅有 .exe 时回退 .exe
+	allAssets := []githubReleaseAsset{
 		{Name: "askify-desktop-windows-amd64.exe", BrowserDownloadURL: "https://example.invalid/raw.exe"},
 		{Name: "askify-desktop-windows-amd64.zip", BrowserDownloadURL: "https://example.invalid/packed.zip"},
+		{Name: "askify-desktop-windows-amd64-portable.zip", BrowserDownloadURL: "https://example.invalid/portable.zip"},
 		{Name: "SHA256SUMS.txt", BrowserDownloadURL: "https://example.invalid/SHA256SUMS.txt"},
 	}
+	pickedPortable, sumsPortable := matchGitHubDesktopAsset(allAssets, "windows", "amd64")
+	if pickedPortable == nil || pickedPortable.Name != "askify-desktop-windows-amd64-portable.zip" || sumsPortable == nil {
+		t.Fatalf("expected -portable.zip preferred, got picked=%+v sums=%+v", pickedPortable, sumsPortable)
+	}
+	bothAssets := []githubReleaseAsset{allAssets[0], allAssets[1], allAssets[3]}
 	picked, sums := matchGitHubDesktopAsset(bothAssets, "windows", "amd64")
 	if picked == nil || picked.Name != "askify-desktop-windows-amd64.zip" || sums == nil {
 		t.Fatalf("expected .zip preferred over .exe, got picked=%+v sums=%+v", picked, sums)

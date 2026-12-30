@@ -176,21 +176,36 @@ jobs:
           name: web-dist
           path: web/dist
 
-      - name: Cross-compile Windows desktop client
+      - name: Install NSIS (makensis) for Windows installer packaging
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends nsis
+          makensis -VERSION
+
+      - name: Cross-compile Windows desktop client and package setup + portable
         env:
           VERSION: ${{ needs.build-web.outputs.version }}
         run: |
-          mkdir -p release-out
+          mkdir -p release-out staging-win
           (
             cd desktop
             CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
               -tags "production,nopostgres" \
               -trimpath \
               -ldflags="-H windowsgui -s -w -X main.version=${VERSION}" \
-              -o "../release-out/askify-desktop-windows-amd64.exe" .
+              -o "../staging-win/Askify.exe" .
           )
-          # 同时生成 zip 压缩包供桌面自更新器优先下载（~12–13 MB，较裸 exe 节省约 60% 流量），并保留裸 exe 兼容旧版客户端与直下双击。
-          zip -j -9 "release-out/askify-desktop-windows-amd64.zip" "release-out/askify-desktop-windows-amd64.exe"
+          # 双轨发布规范：
+          # 1) 用户级 NSIS 安装向导（SetCompressor /SOLID lzma 固实压缩，免 UAC 安装）；
+          # 2) 免安装绿色版 *-portable.zip（Deflate -9，兼作桌面端内置自更新器的省流更新包，不再上传未压缩裸 exe）。
+          makensis -V2 \
+            -DAPP_VERSION="${VERSION}" \
+            -DSTAGE_DIR="${PWD}/staging-win" \
+            -DICON_FILE="${PWD}/desktop/assets/appicon.ico" \
+            -DOUT_FILE="${PWD}/release-out/Askify-${VERSION}-windows-amd64-setup.exe" \
+            desktop/installer/windows/askify-desktop.nsi
+          zip -j -9 "release-out/askify-desktop-windows-amd64-portable.zip" "staging-win/Askify.exe"
+          ls -lh release-out/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

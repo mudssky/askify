@@ -416,8 +416,9 @@ func githubDesktopAssetCandidates(goos, goarch string) []string {
 	prefix := fmt.Sprintf("%s%s-%s", core.DesktopBinaryPrefix, goos, goarch)
 	switch goos {
 	case "windows":
-		// 优先下载体积小 ~60% 的 .zip 压缩包以加速自更新，旧版本 Release 无 .zip 时无缝回退裸 .exe。
-		return []string{prefix + ".zip", prefix + ".exe"}
+		// 优先下载标准化命名的 *-portable.zip（兼作免安装绿色版与省流自更新包，较裸 exe 省 ~60% 流量），
+		// 同时无缝向后兼容历史 Release 的 .zip 与裸 .exe。
+		return []string{prefix + "-portable.zip", prefix + ".zip", prefix + ".exe"}
 	case "darwin":
 		return []string{prefix + ".app.tar.gz", prefix}
 	default:
