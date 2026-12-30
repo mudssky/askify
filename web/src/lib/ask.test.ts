@@ -10,6 +10,7 @@ import {
   formatFeedbackSummary,
   formatQuestionPillLabel,
   formatTimeoutClock,
+  getAskProgress,
   getEffectiveAskQuestions,
   hasRealPointerMove,
   initAskSessionState,
@@ -30,6 +31,28 @@ function makeAskItem(overrides: Partial<Item> = {}): Item {
 }
 
 describe('rich ask shared helpers', () => {
+  it('tracks missing indices in question order and counts only meaningful answers', () => {
+    const questions = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, question: id }))
+    const empty = { selected: [], note: '   ', attachments: [] }
+    expect(getAskProgress(questions, { a: empty })).toEqual({
+      answered: 0,
+      missing: [0, 1, 2, 3, 4, 5],
+    })
+    expect(
+      getAskProgress(questions, {
+        a: { ...empty, selected: ['yes'] },
+        b: empty,
+        c: { ...empty, note: 'text' },
+        d: { ...empty, attachments: [{ kind: 'image', ref_type: 'blob', ref: 'sample' }] },
+        f: {
+          ...empty,
+          annotations: [{ asset_ref: 'img', index: 1, rect: { x: 0, y: 0, w: 1, h: 1 } }],
+        },
+        stale: { ...empty, note: 'not a current question' },
+      }),
+    ).toEqual({ answered: 4, missing: [1, 4] })
+  })
+
   it('normalizes legacy single-question ask and multi-step ask uniformly', () => {
     const legacy = makeAskItem({
       ask: {

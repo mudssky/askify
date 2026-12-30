@@ -367,14 +367,19 @@ export function isQuestionAnswered(ans: AskAnswerDraft | undefined): boolean {
   )
 }
 
-export function countAnsweredQuestions(questions: AskQuestion[], answers: AskAnswersMap): number {
-  let count = 0
-  for (const q of questions) {
-    if (isQuestionAnswered(answers[q.id])) {
-      count += 1
+/** 按题目顺序统计作答进度，缺失项保留原始下标，供确认和返回定位共用。 */
+export function getAskProgress(questions: AskQuestion[], answers: AskAnswersMap) {
+  const missing: number[] = []
+  questions.forEach((q, index) => {
+    if (!isQuestionAnswered(answers[q.id])) {
+      missing.push(index)
     }
-  }
-  return count
+  })
+  return { answered: questions.length - missing.length, missing }
+}
+
+export function countAnsweredQuestions(questions: AskQuestion[], answers: AskAnswersMap): number {
+  return getAskProgress(questions, answers).answered
 }
 
 /**

@@ -51,6 +51,7 @@ import {
   stepOptionFocusIndex,
   uploadedBlobToMediaAsset,
 } from '../lib/ask'
+import { createAskSubmitGuard } from '../lib/askSubmitGuard'
 import { emitToast } from '../lib/clipboard'
 import { buildAskOptionFullscreenSlides, type FullscreenSwitchSlide } from '../lib/fullscreenHud'
 import type { ImageViewerItem } from '../lib/imageViewer'
@@ -116,6 +117,9 @@ export function AskCard({
   const questions = useMemo(() => initAskSessionState(item).questions, [item])
   const [qIndex, setQIndex] = useState(initState.currentIndex)
   const [answers, setAnswers] = useState<AskAnswersMap>(initState.answers)
+  const [submitGuard] = useState(createAskSubmitGuard)
+  useEffect(() => () => submitGuard.reset(), [submitGuard])
+
   const [focusedOptIndex, setFocusedOptIndex] = useState(0)
   const [compareOpen, setCompareOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
@@ -161,6 +165,7 @@ export function AskCard({
     ) {
       return
     }
+    submitGuard.reset()
     const next = initAskSessionState(curItem)
     setAnswers(next.answers)
     const targetQIdx = initialQuestionId
@@ -174,7 +179,7 @@ export function AskCard({
     setRightPaneTab('media')
     setTimeoutPaused(Boolean(curItem.ask?.timeout_paused))
     pauseSentRef.current = null
-  }, [item.id, item.status, draftUpdatedAt, initialQuestionId])
+  }, [item.id, item.status, draftUpdatedAt, initialQuestionId, submitGuard])
 
   // 服务端通过 SSE 更新 timeout_paused 时同步前端状态
   useEffect(() => {
@@ -486,7 +491,12 @@ export function AskCard({
         return
       }
       const targetAnswers = overrideAnswers ?? answers
-      if (countAnsweredQuestions(questions, targetAnswers) === 0) {
+      pauseTimeoutOnInteract()
+      const allowed = await submitGuard.allow(questions, targetAnswers, (index) => {
+        setQIndex(index)
+        setFocusedOptIndex(0)
+      })
+      if (!allowed) {
         return
       }
       const enriched = await enrichAnswersWithSynthesizedImages(targetAnswers)
@@ -497,7 +507,9 @@ export function AskCard({
       enrichAnswersWithSynthesizedImages,
       isTerminal,
       onSubmit,
+      pauseTimeoutOnInteract,
       questions,
+      submitGuard,
       submitting,
       synthesizingAnnotations,
     ],
@@ -1727,12 +1739,14 @@ export function AskCard({
                 >
                   {submitting
                     ? t('askCard.submitting')
-                    : questions.length > 1
-                      ? t('askCard.submitAll', {
-                          answered: answeredCount,
-                          total: questions.length,
-                        })
-                      : t('askCard.submitSingle')}
+                    : answeredCount === 0
+                      ? t('ask.answerRequired')
+                      : questions.length > 1
+                        ? t('askCard.submitAll', {
+                            answered: answeredCount,
+                            total: questions.length,
+                          })
+                        : t('askCard.submitSingle')}
                 </button>
               </div>
             )}

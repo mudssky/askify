@@ -48,6 +48,7 @@ import {
   stepOptionFocusIndex,
   uploadedBlobToMediaAsset,
 } from './lib/ask'
+import { createAskSubmitGuard } from './lib/askSubmitGuard'
 import {
   buildImageTransformCss,
   clampOffset,
@@ -255,6 +256,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     timeoutTotalMs: 0,
   }
 
+  const submitGuard = createAskSubmitGuard()
   let openingMain = false
   let dismissing = false
   let soundPlayedKey: string | null = null
@@ -417,6 +419,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       return
     }
     dismissing = true
+    submitGuard.reset()
     clearCountdown()
     clearAskTimeoutTimer()
     clearAutoClose()
@@ -665,6 +668,12 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
     if (state.submitting || state.doneMessage) {
       return
     }
+    if (decision === 'answered') {
+      pauseAskTimeoutIfNeeded()
+      if (!(await submitGuard.allow(state.questions, state.answers, jumpQuestion))) {
+        return
+      }
+    }
     unlockAudioContext()
     clearAskTimeoutTimer()
     if (isTestAsk()) {
@@ -821,6 +830,8 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   }
 
   const buildPopupShell = (measuring = false): HTMLElement => {
+    let refreshSubmitButton: (() => void) | undefined
+    let refreshActiveChip: (() => void) | undefined
     if (!measuring) {
       progressFillEl = null
       countdownHintEl = null
@@ -1018,18 +1029,19 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
       if (askMode && state.questions.length > 1) {
         const chips = el('div', 'askify-q-chips')
         state.questions.forEach((itemQ, idx) => {
-          const done = isQuestionAnswered(state.answers[itemQ.id])
-          const cls = [
-            'askify-q-chip',
-            idx === state.qIndex ? 'askify-q-chip--active' : '',
-            done ? 'askify-q-chip--done' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')
-          const chip = el('button', cls)
+          const chip = el('button', 'askify-q-chip')
           chip.type = 'button'
-          if (done) {
-            chip.appendChild(el('span', 'askify-q-chip-check', '✓'))
+          const check = el('span', 'askify-q-chip-check', '✓')
+          chip.appendChild(check)
+          const refresh = () => {
+            const done = isQuestionAnswered(state.answers[itemQ.id])
+            chip.classList.toggle('askify-q-chip--done', done)
+            check.hidden = !done
+          }
+          refresh()
+          if (idx === state.qIndex) {
+            chip.classList.add('askify-q-chip--active')
+            refreshActiveChip = refresh
           }
           chip.appendChild(document.createTextNode(`${idx + 1}. ${itemQ.header || itemQ.id}`))
           chip.addEventListener('click', () => jumpQuestion(idx))
@@ -1250,6 +1262,9 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
             area.addEventListener('input', () => {
               pauseAskTimeoutIfNeeded()
               ensureAnswer(q.id).note = area.value
+              // 原地同步，不能重建输入框导致光标和输入法组合状态丢失。
+              refreshActiveChip?.()
+              refreshSubmitButton?.()
             })
             area.addEventListener('paste', (ev: ClipboardEvent) => {
               const pasted = ev.clipboardData?.files
@@ -1265,7 +1280,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
                 area.blur()
                 return
               }
-              if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+              if (!ev.isComposing && (ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
                 ev.preventDefault()
                 ev.stopPropagation()
                 void submitAskPayload(
@@ -1494,7 +1509,6 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           rightActions.appendChild(openBtn)
         }
 
-        const answeredCnt = countAnsweredQuestions(state.questions, state.answers)
         const needsExplicitSubmit =
           state.questions.length > 1 ||
           Boolean(q.multi_select) ||
@@ -1510,16 +1524,19 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
           )
 
         if (needsExplicitSubmit) {
-          const submitLabel =
-            state.questions.length > 1
-              ? t('nativePopup.submitAllBtn', {
-                  answered: answeredCnt,
-                  total: state.questions.length,
-                })
-              : t('nativePopup.submitReplyBtn')
-          const submitBtn = el('button', 'askify-btn askify-btn-primary', submitLabel)
+          const submitBtn = el('button', 'askify-btn askify-btn-primary')
           submitBtn.type = 'button'
-          submitBtn.disabled = state.submitting || answeredCnt === 0
+          refreshSubmitButton = () => {
+            const answered = countAnsweredQuestions(state.questions, state.answers)
+            submitBtn.disabled = state.submitting || answered === 0
+            submitBtn.textContent =
+              answered === 0
+                ? t('ask.answerRequired')
+                : state.questions.length > 1
+                  ? t('nativePopup.submitAllBtn', { answered, total: state.questions.length })
+                  : t('nativePopup.submitReplyBtn')
+          }
+          refreshSubmitButton()
           submitBtn.addEventListener('click', () => {
             void submitAskPayload(
               'answered',
@@ -1911,6 +1928,7 @@ function mountLightweightPopup(root: HTMLElement, runtimeEnv: RuntimeEmbedEnv): 
   }
 
   const loadData = async () => {
+    submitGuard.reset()
     const gen = ++loadGeneration
     syncTheme()
     state.loading = true
