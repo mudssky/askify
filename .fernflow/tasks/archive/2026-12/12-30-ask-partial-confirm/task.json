@@ -1,0 +1,35 @@
+{
+  "id": "ask-partial-confirm",
+  "name": "ask-partial-confirm",
+  "title": "修复 Ask 多题漏答静默提交与空回复快捷键绕过",
+  "description": "主窗口与桌面弹窗统一作答校验：空答拦截，部分作答需明确确认，全部作答直接提交。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "fernflow",
+  "assignee": "fernflow",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": null,
+  "base_branch": null,
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "fernflow": {
+      "contributors": [
+        {
+          "model": "gpt-6.3-astra",
+          "host": "codex"
+        }
+      ]
+    }
+  }
+}
