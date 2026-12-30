@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.22] - 2026-12-30
+
+### Fixed
+
+- **Ask replies (web and desktop popup)**: Empty replies can no longer be sent with a keyboard shortcut. If only some questions are answered, Askify lists the missing questions and asks for confirmation before sending. Returning to the first unanswered question preserves existing answers.
+- Non-blank notes, attachments and annotations count as answers even without a selected option. The popup now updates progress while you type.
+
 ## [0.7.21] - 2026-12-30
 
 ### Changed
