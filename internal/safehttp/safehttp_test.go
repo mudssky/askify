@@ -1,4 +1,5 @@
 // Synced from modules/modules/safehttp/go; edit upstream and re-sync.
+
 package safehttp
 
 import (
@@ -119,7 +120,7 @@ func TestGetBoundedAndSanitizedErrors(t *testing.T) {
 	defer loopbackClient.CloseIdleConnections()
 
 	resp, err := loopbackClient.Get(context.Background(), srv.URL+"/ok", nil, 5)
-	if err != nil || string(resp.Body) != "hello" || resp.StatusCode != 200 {
+	if err != nil || string(resp.Body) != "hello" || resp.StatusCode != http.StatusOK {
 		t.Fatalf("unexpected ok response: resp=%+v err=%v", resp, err)
 	}
 

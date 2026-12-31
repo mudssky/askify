@@ -2,9 +2,9 @@
 source_repo: modules
 module: safehttp
 source_path: modules/safehttp/go
-source_commit: 647f78c91918ba47704b7dd0a483180ead2e2896
-synced_at: "2026-12-31T19:44:07Z"
+source_commit: ff52c02c400d8e8ec9370d90dc4104f2b88d24be
+synced_at: "2026-12-31T19:52:10Z"
 package: safehttp
 managed_files:
-  safehttp.go: "sha256:1909cf4434ddfaaf0c81bb97a89d76d269587df17e88f37321646352b4326f64"
-  safehttp_test.go: "sha256:c8fc30704fcd4e4a08ee85499243e69af9f4b7d4e0e6da7e55be26457e07ba37"
+  safehttp.go: "sha256:0f9490590a3bf2f05f12b525b2f6601c700c9d6a27e5cdd4ae147e7043756c22"
+  safehttp_test.go: "sha256:740ebc68a748da31c941b81bfe7b37ef60ecc16bf5e80cd472b24667edf02733"

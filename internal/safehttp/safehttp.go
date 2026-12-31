@@ -1,4 +1,5 @@
 // Synced from modules/modules/safehttp/go; edit upstream and re-sync.
+
 // Package safehttp 提供零第三方依赖的防 SSRF 逐连接 IP 校验、有界读取与脱敏错误分类（Spec v1）。
 //
 // 约束：仅依赖 Go 标准库，支持 Copy-and-Sync 整目录复制与 package 名重写。
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -30,6 +32,11 @@ const (
 	DefaultIdleConnTimeout = 4 * time.Second
 	// MaxRetryAfterDuration 限制外部 Retry-After 提示上限，防止恶意极大值拖垮调度。
 	MaxRetryAfterDuration = 8 * time.Hour
+
+	// FailureBlockedAddress 表示目标地址或 URL 未通过出站安全校验。
+	FailureBlockedAddress = "blocked_address"
+	// FailureTooLarge 表示响应正文超过上限。
+	FailureTooLarge = "too_large"
 )
 
 var (
@@ -206,10 +213,7 @@ func New(cfg Config) *Client {
 		http:  buildTransport(true),
 	}
 
-	clientTimeout := reqTimeout
-	if clientTimeout < 0 {
-		clientTimeout = 0
-	}
+	clientTimeout := max(reqTimeout, 0)
 	c.httpClient = &http.Client{
 		Timeout:   clientTimeout,
 		Transport: c.transport,
@@ -306,11 +310,11 @@ func (c *Client) Do(ctx context.Context, req *http.Request) Result {
 // Get 经相同安全策略读取最多 maxBody 字节响应；超出一字节即拒绝整份结果。
 func (c *Client) Get(ctx context.Context, rawURL string, headers map[string]string, maxBody int64) (Response, error) {
 	if maxBody < 1 || maxBody == math.MaxInt64 {
-		return Response{}, newError(Result{Failure: "too_large"})
+		return Response{}, newError(Result{Failure: FailureTooLarge})
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, http.NoBody)
 	if err != nil {
-		return Response{}, newError(Result{Failure: "blocked_address"})
+		return Response{}, newError(Result{Failure: FailureBlockedAddress})
 	}
 	for name, value := range headers {
 		req.Header.Set(name, value)
@@ -348,7 +352,7 @@ func ReadGetResponse(resp *http.Response, result Result, maxBody int64) (Respons
 	body, err := ReadBounded(resp.Body, maxBody)
 	if err != nil {
 		if errors.Is(err, ErrTooLarge) {
-			return out, newError(Result{StatusCode: resp.StatusCode, Failure: "too_large"})
+			return out, newError(Result{StatusCode: resp.StatusCode, Failure: FailureTooLarge})
 		}
 		r := ClassifyError(err)
 		r.StatusCode = resp.StatusCode
@@ -372,29 +376,31 @@ func ClassifyError(err error) Result {
 	)
 	switch {
 	case errors.Is(err, ErrBlocked):
-		failure = "blocked_address"
+		failure = FailureBlockedAddress
 	case errors.As(err, &ne) && ne.Timeout():
 		failure = "timeout"
 	case errors.As(err, &cv), errors.As(err, &rh), errors.As(err, &ca), errors.As(err, &ci), errors.As(err, &ch),
 		(err != nil && strings.Contains(err.Error(), "tls:")):
 		failure = "tls"
 	}
-	return Result{Failure: failure, Retryable: failure != "blocked_address"}
+	return Result{Failure: failure, Retryable: failure != FailureBlockedAddress}
 }
 
 // ClassifyStatus 将 HTTP 状态码分类为稳定结果，并解析有界 Retry-After（<= 8h）。
 func ClassifyStatus(resp *http.Response) Result {
 	r := Result{StatusCode: resp.StatusCode}
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		return r
 	}
 	r.Failure = "http_status"
-	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+	if resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
 		r.Failure = "redirect"
 	}
-	r.Gone = resp.StatusCode == 410
-	r.Retryable = resp.StatusCode == 408 || resp.StatusCode == 429 || resp.StatusCode >= 500
-	if resp.StatusCode == 429 {
+	r.Gone = resp.StatusCode == http.StatusGone
+	r.Retryable = resp.StatusCode == http.StatusRequestTimeout ||
+		resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode >= http.StatusInternalServerError
+	if resp.StatusCode == http.StatusTooManyRequests {
 		if seconds, err := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 32); err == nil && seconds > 0 {
 			r.RetryAfter = min(time.Duration(seconds)*time.Second, MaxRetryAfterDuration)
 		} else if date, err := http.ParseTime(resp.Header.Get("Retry-After")); err == nil {
@@ -410,10 +416,10 @@ func IsBlocked(err error) bool {
 		return false
 	}
 	var se *Error
-	if errors.As(err, &se) {
-		return se.Category == "blocked_address"
+	if errors.As(err, &se) { //nolint:modernize // 保持 Go 1.24 兼容性
+		return se.Category == FailureBlockedAddress
 	}
-	return ClassifyError(err).Failure == "blocked_address"
+	return ClassifyError(err).Failure == FailureBlockedAddress
 }
 
 // UnwrapURLError 剥离错误链上的 *url.Error，避免完整 URL（含签名参数或凭据）进入上层日志。
@@ -438,11 +444,12 @@ func StripURLError(host string, err error) error {
 
 func (c *Client) send(ctx context.Context, req *http.Request) (*http.Response, Result) {
 	if req == nil || req.URL == nil {
-		return nil, Result{Failure: "blocked_address"}
+		return nil, Result{Failure: FailureBlockedAddress}
 	}
 	if _, err := c.ValidateURL(req.URL.String()); err != nil {
-		return nil, Result{Failure: "blocked_address"}
+		return nil, Result{Failure: FailureBlockedAddress}
 	}
+	//nolint:gosec // G704: 请求已通过 ValidateURL 与 net.Dialer.Control 逐连接 SSRF 校验
 	resp, err := c.httpClient.Do(req.Clone(ctx))
 	if err != nil {
 		return nil, ClassifyError(err)
@@ -474,10 +481,8 @@ func (c *Client) deniedAddr(ip netip.Addr) bool {
 		addrs = append(addrs, netip.AddrFrom4([4]byte(b[12:])))
 	}
 	for _, p := range c.denied {
-		for _, a := range addrs {
-			if p.Contains(a) {
-				return true
-			}
+		if slices.ContainsFunc(addrs, p.Contains) {
+			return true
 		}
 	}
 	return false
