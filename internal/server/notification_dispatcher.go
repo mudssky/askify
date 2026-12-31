@@ -45,7 +45,7 @@ func newNotificationHub(
 		store:          store,
 		desktopDevices: devices,
 		onSave:         onSave,
-		httpClient:     &http.Client{Timeout: 8 * time.Second},
+		httpClient:     core.NewDefaultOutboundHTTPClient(8 * time.Second),
 		now:            time.Now,
 		rateBuckets:    map[string][]time.Time{},
 	}

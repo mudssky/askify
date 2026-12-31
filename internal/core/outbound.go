@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mudssky/askify/internal/safehttp"
 )
 
 // OutboundMessage 描述一条统一归一化后的外部推送消息（可来源于待审 Item、单向 Notice 或免打扰结束汇总）。
@@ -146,6 +148,20 @@ func BuildQuietDigestOutboundMessage(notices []*Notice, publicURL string, now ti
 	}
 }
 
+// NewDefaultOutboundHTTPClient 返回面向外部通知通道的默认安全出站 HTTP 客户端：
+// 支持本地/内网自建 Webhook 与 ntfy，同时强制逐连接拦截链路本地与云元数据 SSRF、禁用隐式代理与重定向。
+func NewDefaultOutboundHTTPClient(timeout time.Duration) *http.Client {
+	if timeout <= 0 {
+		timeout = 8 * time.Second
+	}
+	return safehttp.New(safehttp.Config{
+		Allowed:   safehttp.AllNetworks(),
+		Denied:    safehttp.CloudMetadataDenied(),
+		AllowHTTP: true,
+		Timeout:   timeout,
+	}).HTTPClient()
+}
+
 // DeliverOutbound 向指定外部渠道投递一条消息（支持钉钉机器人、通用 JSON Webhook、ntfy）。
 func DeliverOutbound(
 	ctx context.Context,
@@ -155,7 +171,7 @@ func DeliverOutbound(
 ) OutboundDeliveryResult {
 	start := time.Now()
 	if client == nil {
-		client = &http.Client{Timeout: 8 * time.Second}
+		client = NewDefaultOutboundHTTPClient(8 * time.Second)
 	}
 	if msg.Timestamp.IsZero() {
 		msg.Timestamp = time.Now().UTC()
@@ -185,7 +201,11 @@ func DeliverOutbound(
 		LatencyMS:  time.Since(start).Milliseconds(),
 	}
 	if err != nil {
-		res.Error = err.Error()
+		host := ""
+		if parsed, parseErr := url.Parse(strings.TrimSpace(ch.URL)); parseErr == nil {
+			host = parsed.Host
+		}
+		res.Error = safehttp.StripURLError(host, err).Error()
 	}
 	return res
 }
