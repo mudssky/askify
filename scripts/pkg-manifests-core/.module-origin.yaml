@@ -1,0 +1,9 @@
+# Managed by dev-workspace/scripts/sync-modules.py — do not hand-edit.
+source_repo: modules
+module: release-scripts
+source_path: modules/release-scripts/pkg-manifests
+source_commit: e725f43bfe5904471cb925dad1f6b955db0de6b5
+synced_at: "2026-12-31T19:46:31Z"
+managed_files:
+  pkg-manifests.mjs: "sha256:08783f84d67f19ed42d025003f1f09ec778979ebad12b345278f346c8ced6183"
+  pkg-manifests.test.mjs: "sha256:63484500291a9f40bffb410e5a323e71cb1b3c2217e70f137c3573a42f0a5e27"
