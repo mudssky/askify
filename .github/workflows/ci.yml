@@ -4,7 +4,19 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    # Weekly full regression safety net (Sunday 02:30 UTC) covering L1 + L2 + L3 E2E.
+    - cron: "30 2 * * 0"
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "Verification scope (full runs every lane including E2E; auto follows git diff)"
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+          - auto
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -23,8 +35,131 @@ env:
   BETTERLEAKS_SHA256: "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac"
 
 jobs:
+  changes:
+    name: Detect Changed Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.scope.outputs.go }}
+      web: ${{ steps.scope.outputs.web }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+      e2e: ${{ steps.scope.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SCOPE: ${{ inputs.scope }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          emit_all() {
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            echo "scope: full (reason=$1)"
+            exit 0
+          }
+
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
+            emit_all "weekly-schedule"
+          fi
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$INPUT_SCOPE" != "auto" ]]; then
+            emit_all "manual-full"
+          fi
+
+          diff_range=""
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${PR_HEAD_SHA}^{commit}" 2>/dev/null; then
+              diff_range="${PR_BASE_SHA}...${PR_HEAD_SHA}"
+            fi
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ "$PUSH_BEFORE_SHA" =~ ^[0-9a-f]{40}$ && ! "$PUSH_BEFORE_SHA" =~ ^0+$ ]] \
+              && git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+              diff_range="${PUSH_BEFORE_SHA}..${HEAD_SHA}"
+            fi
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if git rev-parse --verify "${HEAD_SHA}~1^{commit}" >/dev/null 2>&1; then
+              diff_range="${HEAD_SHA}~1..${HEAD_SHA}"
+            fi
+          fi
+
+          if [[ -z "$diff_range" ]]; then
+            emit_all "unreliable-diff-range"
+          fi
+
+          go_changed=false
+          web_changed=false
+          desktop_changed=false
+          e2e_changed=false
+          file_count=0
+
+          while IFS= read -r -d '' f; do
+            file_count=$((file_count + 1))
+            case "$f" in
+              README.md|README.zh-CN.md|CHANGELOG.md|CONTRIBUTING.md|SECURITY.md|DESIGN.md|LICENSE|AGENTS.md|docs/*|site/*|.fernflow/*)
+                ;;
+              .github/workflows/ci.yml)
+                go_changed=true
+                web_changed=true
+                desktop_changed=true
+                e2e_changed=true
+                ;;
+              cmd/*|skills/*)
+                go_changed=true
+                e2e_changed=true
+                ;;
+              internal/*|go.mod|go.sum)
+                go_changed=true
+                desktop_changed=true
+                e2e_changed=true
+                ;;
+              .golangci.yml)
+                go_changed=true
+                ;;
+              web/*)
+                web_changed=true
+                e2e_changed=true
+                ;;
+              npm/*)
+                web_changed=true
+                ;;
+              desktop/*)
+                desktop_changed=true
+                ;;
+              *)
+                # Unknown or shared root files conservatively trigger all lanes.
+                go_changed=true
+                web_changed=true
+                desktop_changed=true
+                e2e_changed=true
+                ;;
+            esac
+          done < <(git diff --name-only -z "$diff_range")
+
+          if [[ "$file_count" -eq 0 ]]; then
+            emit_all "empty-diff"
+          fi
+
+          echo "go=${go_changed}" >> "$GITHUB_OUTPUT"
+          echo "web=${web_changed}" >> "$GITHUB_OUTPUT"
+          echo "desktop=${desktop_changed}" >> "$GITHUB_OUTPUT"
+          echo "e2e=${e2e_changed}" >> "$GITHUB_OUTPUT"
+          echo "scope: files=${file_count} go=${go_changed} web=${web_changed} desktop=${desktop_changed} e2e=${e2e_changed}"
+
   web-check:
     name: Web (Biome + Typecheck + Vitest + Build)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -50,14 +185,16 @@ jobs:
         run: pnpm typecheck
       - name: Vitest unit tests
         run: pnpm test
-      - name: Production build
-        run: pnpm build
+      - name: Production bundle build
+        run: pnpm build:bundle
       - name: Test npm CLI wrapper
         working-directory: .
         run: node --test npm/askify/test/resolve.test.js
 
   web-e2e:
     name: E2E (Playwright Chromium Regression)
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -78,12 +215,31 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: pnpm install --frozen-lockfile
-      - name: Install Playwright Chromium
+      - name: Resolve Playwright version for browser cache
+        id: pw_meta
         working-directory: web
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Build web frontend
+        run: |
+          ver="$(node -p "require('./node_modules/@playwright/test/package.json').version")"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium browser
+        id: pw_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ steps.pw_meta.outputs.version }}
+      - name: Install Playwright Chromium and OS deps
         working-directory: web
-        run: pnpm build
+        env:
+          PW_CACHE_HIT: ${{ steps.pw_cache.outputs.cache-hit }}
+        run: |
+          if [[ "$PW_CACHE_HIT" == "true" && -d "${HOME}/.cache/ms-playwright" && -n "$(ls -A "${HOME}/.cache/ms-playwright" 2>/dev/null)" ]]; then
+            pnpm exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
+      - name: Build web frontend bundle
+        working-directory: web
+        run: pnpm build:bundle
       - name: Run Playwright E2E regression suite
         working-directory: web
         run: pnpm test:e2e
@@ -98,7 +254,9 @@ jobs:
           retention-days: 7
 
   go-test:
-    name: Go (Mod + Race Tests + Build)
+    name: Go (Mod + Unit Tests + Build)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -112,11 +270,30 @@ jobs:
         run: mkdir -p web/dist && touch web/dist/.gitkeep
       - run: go mod verify
       - run: go mod tidy -diff
-      - run: go test -race ./...
+      - run: go test -count=1 ./...
       - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=ci-test" ./cmd/askify
+
+  go-race:
+    name: Go (Race Tests)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Ensure embed dist placeholder exists
+        run: mkdir -p web/dist && touch web/dist/.gitkeep
+      - run: go test -race -count=1 ./...
 
   desktop-check:
     name: Desktop (Mod + Windows Zero-CGO Cross Build)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -140,6 +317,8 @@ jobs:
 
   go-lint:
     name: Go (Format + Lint)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -152,6 +331,13 @@ jobs:
           go-version: stable
       - name: Ensure embed dist placeholder exists
         run: mkdir -p web/dist && touch web/dist/.gitkeep
+      - name: Cache golangci-lint analysis cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ hashFiles('.golangci.yml', 'go.sum') }}
+          restore-keys: |
+            golangci-lint-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
       - name: Install pinned golangci-lint
         run: |
           tmp=$(mktemp -d)

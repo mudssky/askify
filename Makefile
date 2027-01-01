@@ -1,4 +1,4 @@
-.PHONY: web-build build desktop-win desktop-mac desktop-check test test-go test-web test-e2e screenshots fmt-check lint lint-go lint-web qa clean
+.PHONY: web-build build desktop-win desktop-mac desktop-check test test-fast test-go test-go-fast test-web test-e2e screenshots fmt-check lint lint-go lint-web qa clean
 
 VERSION ?= 0.7.22-dev
 LINT_BASE_REV ?=
@@ -38,6 +38,9 @@ lint-web:
 
 lint: fmt-check lint-go lint-web
 
+test-go-fast:
+	go test -count=1 ./...
+
 test-go:
 	go test -race ./...
 
@@ -49,6 +52,8 @@ test-e2e:
 
 screenshots:
 	bash scripts/capture-screenshots.sh
+
+test-fast: test-go-fast test-web
 
 test: test-go test-web
 
