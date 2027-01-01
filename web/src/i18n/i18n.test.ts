@@ -98,7 +98,7 @@ describe('i18n resources and runtime', () => {
         filePath,
         code,
         ts.ScriptTarget.Latest,
-        true,
+        false,
         filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
       )
       const rel = filePath.replace(/^\.\.\//, 'src/')
@@ -112,7 +112,7 @@ describe('i18n resources and runtime', () => {
           ts.isJsxText(node)
         ) {
           if (CJK_RE.test(node.text)) {
-            const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1
+            const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
             violations.push(`${rel}:${line} -> ${JSON.stringify(node.text.trim())}`)
           }
         }
