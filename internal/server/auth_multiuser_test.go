@@ -21,6 +21,7 @@ import (
 )
 
 func TestMultiUserEndToEndIsolationAnonymousShareAndDisableRevocation(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -243,6 +244,7 @@ func TestMultiUserEndToEndIsolationAnonymousShareAndDisableRevocation(t *testing
 }
 
 func TestDingTalkOAuthWebAndDesktopLoopbackFlow(t *testing.T) {
+	t.Parallel()
 	// Mock DingTalk Open Platform v2 API
 	mockDing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -336,6 +338,7 @@ func TestDingTalkOAuthWebAndDesktopLoopbackFlow(t *testing.T) {
 }
 
 func TestDingTalkOAuthCorpIDEnforcement(t *testing.T) {
+	t.Parallel()
 	var returnedCorpID string
 	mockDing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -421,6 +424,7 @@ func TestDingTalkOAuthCorpIDEnforcement(t *testing.T) {
 }
 
 func TestDingTalkBindAndUnbindForExistingUser(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -592,6 +596,7 @@ func TestDingTalkBindAndUnbindForExistingUser(t *testing.T) {
 }
 
 func TestFirstRunSetupWizardAndPasswordTokenExchange(t *testing.T) {
+	t.Parallel()
 	t.Run("choose multi-user mode then exchange password for device PAT", func(t *testing.T) {
 		store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 		if err != nil {
@@ -740,6 +745,7 @@ func TestFirstRunSetupWizardAndPasswordTokenExchange(t *testing.T) {
 }
 
 func TestMultiUserAvatarUploadSessionsAndStats(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -936,6 +942,7 @@ func TestMultiUserAvatarUploadSessionsAndStats(t *testing.T) {
 }
 
 func TestMultiUserPerUserModeAndAdminGuard(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

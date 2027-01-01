@@ -16,6 +16,7 @@ import (
 )
 
 func TestIdleReleaseSchedulerScheduleCancelAndStop(t *testing.T) {
+	t.Parallel()
 	sched := NewIdleReleaseScheduler()
 	var fired atomic.Int32
 

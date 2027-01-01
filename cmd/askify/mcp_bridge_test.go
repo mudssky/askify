@@ -16,6 +16,7 @@ import (
 )
 
 func TestIsLoopbackBaseURL(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		url  string
 		want bool
@@ -36,6 +37,7 @@ func TestIsLoopbackBaseURL(t *testing.T) {
 }
 
 func TestRewriteMCPPayloadForRemote(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	localImg := filepath.Join(tmpDir, "preview.png")
 	if err := os.WriteFile(localImg, []byte("\x89PNG\r\n\x1a\nfake-png-bytes"), 0o644); err != nil {

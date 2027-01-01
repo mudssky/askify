@@ -10,6 +10,7 @@ import (
 )
 
 func TestCLISkillLifecycleJSONAndText(t *testing.T) {
+	t.Parallel()
 	targetDir := filepath.Join(t.TempDir(), "custom-skills")
 	run := func(args ...string) (string, error) {
 		var out, errBuf bytes.Buffer

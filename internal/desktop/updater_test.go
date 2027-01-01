@@ -25,6 +25,7 @@ import (
 )
 
 func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
+	t.Parallel()
 	// 1. 准备带 releases 目录的模拟远端控制面
 	releasesDir := t.TempDir()
 	newBin := append([]byte{'M', 'Z'}, bytes.Repeat([]byte("NEW-DESKTOP-EXE!"), 256)...)
@@ -200,6 +201,7 @@ func TestDesktopPopupReadyAndSelfUpdateFlow(t *testing.T) {
 }
 
 func TestDesktopRestartSelfAndGatewayEndpoint(t *testing.T) {
+	t.Parallel()
 	if got := stripRestartArgs([]string{"--minimized", "--wait-pid", "99", "--mode=remote", "-minimized=true"}, true); !slices.Equal(got, []string{"--mode=remote"}) {
 		t.Fatalf("stripRestartArgs mismatch: got %+v", got)
 	}
@@ -291,6 +293,7 @@ func TestDesktopRestartSelfAndGatewayEndpoint(t *testing.T) {
 }
 
 func TestSyncMacOSBundleInfoPlist(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	appBundle := filepath.Join(tmp, "Askify.app")
 	macosDir := filepath.Join(appBundle, "Contents", "MacOS")
@@ -340,6 +343,7 @@ func TestSyncMacOSBundleInfoPlist(t *testing.T) {
 }
 
 func TestIsUpdateCheckDue(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 5, 0, 0, 0, time.UTC)
 	if !isUpdateCheckDue("", now) {
 		t.Fatal("empty lastCheckedAt should be due")
@@ -356,6 +360,7 @@ func TestIsUpdateCheckDue(t *testing.T) {
 }
 
 func TestCompareSemVerAndReleaseNewer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		a, b string
 		want int
@@ -420,6 +425,7 @@ func buildTestMacOSAppTarGz(t *testing.T, machOBin []byte) []byte {
 }
 
 func TestDesktopGitHubFallbackAndMacOSTarGzSelfUpdate(t *testing.T) {
+	t.Parallel()
 	// 1. 构造模拟远端控制面（未配置 ReleasesDir，返回 available=false）
 	remoteStore, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
@@ -560,8 +566,17 @@ func TestDesktopGitHubFallbackAndMacOSTarGzSelfUpdate(t *testing.T) {
 	if err != nil || !bytes.Equal(gotBin, newMachO) {
 		t.Fatalf("extracted macOS binary mismatch: err=%v len=%d", err, len(gotBin))
 	}
-	if _, err := os.Stat(fakeExe + ".download.tmp"); !os.IsNotExist(err) {
-		t.Fatalf("expected temporary archive cleaned up, stat err=%v", err)
+	// defer 清理临时压缩包在 spawn 回调返回后异步完成，短轮询避免高并发调度竞态。
+	cleanupDeadline := time.Now().Add(2 * time.Second)
+	for {
+		_, statErr := os.Stat(fakeExe + ".download.tmp")
+		if os.IsNotExist(statErr) {
+			break
+		}
+		if time.Now().After(cleanupDeadline) {
+			t.Fatalf("expected temporary archive cleaned up, stat err=%v", statErr)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 
 	// 6. 模拟重启后版本号已变为 0.7.0：再次检查应返回 up_to_date（不会因为 .app.tar.gz 哈希不同而循环更新）

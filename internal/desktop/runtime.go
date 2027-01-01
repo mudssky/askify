@@ -1395,6 +1395,10 @@ func (c *Controller) connectRemote(ctx context.Context, rawURL, rawToken string,
 	c.mu.Unlock()
 
 	if oldEmb != nil {
+		// 先停止指向旧内嵌服务端的 SSE 监听，避免 http.Server.Shutdown 死等长连接直至 3 秒超时。
+		if watcher != nil {
+			watcher.Stop()
+		}
 		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		oldEmb.shutdown(shutCtx)
 		cancel()

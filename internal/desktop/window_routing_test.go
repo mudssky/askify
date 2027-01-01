@@ -10,6 +10,7 @@ import (
 )
 
 func TestIsSimpleTextOnlyItem(t *testing.T) {
+	t.Parallel()
 	simpleAsk := &core.Item{
 		ID:      "ask-simple",
 		Kind:    core.KindAsk,
@@ -82,6 +83,7 @@ func TestIsSimpleTextOnlyItem(t *testing.T) {
 }
 
 func TestEvaluateIncomingItemWindowRoute(t *testing.T) {
+	t.Parallel()
 	simpleAsk := &core.Item{
 		ID:       "ask-1",
 		Kind:     core.KindAsk,
@@ -156,6 +158,7 @@ func TestEvaluateIncomingItemWindowRoute(t *testing.T) {
 }
 
 func TestControllerWindowRoutingDispatchAndPrefsPersistence(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	var openMainID atomic.Value
 	var openBrowserURL atomic.Value

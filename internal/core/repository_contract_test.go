@@ -22,6 +22,7 @@ import (
 )
 
 func TestDatabaseConfigParsingAndMasking(t *testing.T) {
+	t.Parallel()
 	t.Run("default sqlite", func(t *testing.T) {
 		var cfg DatabaseConfig
 		if cfg.EffectiveDriver() != DBDriverSQLite || cfg.IsPostgres() {
@@ -67,6 +68,7 @@ func TestDatabaseConfigParsingAndMasking(t *testing.T) {
 }
 
 func TestLegacySQLiteGooseMigrationBaseline(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "legacy-askify.db")
 	rawDB, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -149,6 +151,7 @@ func TestLegacySQLiteGooseMigrationBaseline(t *testing.T) {
 }
 
 func TestCoreRepositoryContract_SQLite(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "contract.db")
 	openRepo := func(t *testing.T) (Repository, AuthRepository) {
 		t.Helper()
@@ -163,6 +166,7 @@ func TestCoreRepositoryContract_SQLite(t *testing.T) {
 }
 
 func TestCoreRepositoryContract_Postgres(t *testing.T) {
+	t.Parallel()
 	baseDSN := strings.TrimSpace(os.Getenv("ASKIFY_TEST_PG_DSN"))
 	if baseDSN == "" {
 		t.Skip("ASKIFY_TEST_PG_DSN not set; skipping PostgreSQL contract test")

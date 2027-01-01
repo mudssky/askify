@@ -9,6 +9,7 @@ import (
 )
 
 func TestProfilesCRUDAndLegacyPreservation(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig()
 	cfg.Server = "http://home.internal"
 	cfg.Token = "home-secret"
@@ -67,6 +68,7 @@ func TestProfilesCRUDAndLegacyPreservation(t *testing.T) {
 }
 
 func TestLoadLayeredConfigProfilePrecedence(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	globalPath := filepath.Join(tmp, "config.json")
 	projectPath := filepath.Join(tmp, ".askify.json")

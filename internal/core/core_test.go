@@ -14,6 +14,7 @@ import (
 )
 
 func TestStoreLifecycleAndJSONLReplay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	base := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
 	now := base
@@ -126,6 +127,7 @@ func TestStoreLifecycleAndJSONLReplay(t *testing.T) {
 }
 
 func TestResponderThreeStatesAndEscapeHatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mode := DefaultModeConfig()
 	mode.DefaultMode = ModeAuto
@@ -216,6 +218,7 @@ func TestResponderThreeStatesAndEscapeHatch(t *testing.T) {
 }
 
 func TestQueuePrioritySortingAndAutoBoost(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	base := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	tick := 0
@@ -289,6 +292,7 @@ func TestQueuePrioritySortingAndAutoBoost(t *testing.T) {
 }
 
 func TestValidateURLRefSecurity(t *testing.T) {
+	t.Parallel()
 	valid := []string{"http://127.0.0.1:5173/demo", "https://example.com/a/b?x=1"}
 	for _, u := range valid {
 		if err := ValidateURLRef(u); err != nil {
@@ -304,6 +308,7 @@ func TestValidateURLRefSecurity(t *testing.T) {
 }
 
 func TestConfigPersistenceAndNtfyDoorbell(t *testing.T) {
+	t.Parallel()
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	tok, err := GenerateToken()
 	if err != nil || len(tok) != 64 {
@@ -336,6 +341,7 @@ func TestConfigPersistenceAndNtfyDoorbell(t *testing.T) {
 }
 
 func TestSQLiteSearchAndLayeredConfig(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(StoreOptions{DataDir: dir})
 	if err != nil {
@@ -526,6 +532,7 @@ func TestDesktopConfigAndDefaultCacheDir(t *testing.T) {
 }
 
 func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
@@ -588,6 +595,7 @@ func TestStoreNoticesAndDesktopPopupConfig(t *testing.T) {
 }
 
 func TestUserPreferencesPersistenceMergeAndIsolation(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewStore(StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -678,7 +686,11 @@ func TestUserPreferencesPersistenceMergeAndIsolation(t *testing.T) {
 }
 
 func TestRichAskMultiStepTimeoutPauseDraftAndDiscuss(t *testing.T) {
-	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
+	t.Parallel()
+	store, err := NewStore(StoreOptions{
+		DataDir:        t.TempDir(),
+		AskTimeoutUnit: 100 * time.Millisecond,
+	})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
 	}
@@ -765,7 +777,7 @@ func TestRichAskMultiStepTimeoutPauseDraftAndDiscuss(t *testing.T) {
 		Kind:  KindAsk,
 		Title: "测试暂停超时与草稿接力",
 		Ask: &AskSpec{
-			TimeoutSeconds: 1,
+			TimeoutSeconds: 2,
 			OnTimeout:      AskOnTimeoutAutoRecommended,
 			Options: []AskOption{
 				{Key: "a", Label: "方案 A", Recommended: true},
@@ -788,7 +800,7 @@ func TestRichAskMultiStepTimeoutPauseDraftAndDiscuss(t *testing.T) {
 	if !draftSaved.Ask.TimeoutPaused || draftSaved.Ask.AutoDecideAt != nil || draftSaved.Draft == nil {
 		t.Fatalf("expected SaveItemDraft to pause timeout and persist draft, got %+v", draftSaved)
 	}
-	time.Sleep(1200 * time.Millisecond)
+	time.Sleep(260 * time.Millisecond)
 	stillPending, _ := store.GetItem(pauseItem.ID)
 	if stillPending.Status != StatusPending {
 		t.Fatalf("paused item should remain pending after timeout window, got %s", stillPending.Status)

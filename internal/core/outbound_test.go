@@ -16,6 +16,7 @@ import (
 )
 
 func TestDeliverOutboundDingTalkWebhookAndNtfy(t *testing.T) {
+	t.Parallel()
 	// 1. 钉钉自定义机器人（带加签 Secret 与 errcode 校验）
 	var gotTimestamp, gotSign string
 	var dtBody map[string]any
@@ -123,6 +124,7 @@ func TestDeliverOutboundDingTalkWebhookAndNtfy(t *testing.T) {
 }
 
 func TestQuietDigestMessageAndRedactedViews(t *testing.T) {
+	t.Parallel()
 	msg := BuildQuietDigestOutboundMessage([]*Notice{
 		{ID: "nt-1", Title: "私密标题不应出现在汇总正文", Body: "敏感验证码 123456", Level: NoticeInfo},
 		{ID: "nt-2", Title: "另一个告警", Body: "详细堆栈", Level: NoticeWarn},

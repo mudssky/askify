@@ -47,6 +47,7 @@ func doJSONReq(t *testing.T, srv *Server, method, target string, body any) *http
 }
 
 func TestBuiltinHTTPAndMCPEndToEnd(t *testing.T) {
+	t.Parallel()
 	srv, reg := newTestBuiltinServer(t)
 
 	// 1. 创建内置工作区

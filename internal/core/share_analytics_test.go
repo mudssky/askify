@@ -7,6 +7,7 @@ import (
 )
 
 func TestShareVisitAnalyticsAndPersistence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	store, err := NewStore(StoreOptions{
@@ -107,6 +108,7 @@ func TestShareVisitAnalyticsAndPersistence(t *testing.T) {
 }
 
 func TestShareCompareArtifactRenewAndBatchRevoke(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	store, err := NewStore(StoreOptions{
 		DataDir: filepath.Join(t.TempDir(), "data"),
@@ -199,6 +201,7 @@ func TestShareCompareArtifactRenewAndBatchRevoke(t *testing.T) {
 }
 
 func TestModeShareDefaultsPersistence(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(StoreOptions{})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -252,6 +255,7 @@ func TestModeShareDefaultsPersistence(t *testing.T) {
 }
 
 func TestLimitedVisitFollowupExpires(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 29, 8, 0, 0, 0, time.UTC)
 	s, err := NewStore(StoreOptions{DataDir: t.TempDir(), Now: func() time.Time { return now }})
 	if err != nil {

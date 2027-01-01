@@ -14,6 +14,7 @@ import (
 )
 
 func TestPublicShareDomainIsolationAndVotingFlow(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -237,6 +238,7 @@ func TestPublicShareDomainIsolationAndVotingFlow(t *testing.T) {
 }
 
 func TestLastShareVisitCanFinish(t *testing.T) {
+	t.Parallel()
 	srv, store, blobs, _ := newReadonlyShareTestServer(t)
 	meta, err := blobs.PutFile(t.Context(), "doc.txt", "text/plain", strings.NewReader("note"), 1024)
 	if err != nil {

@@ -34,11 +34,17 @@ type Store struct {
 // NewStore 打开并初始化工作区 SQLite 投影库；传入 ":memory:" 可创建纯内存测试库。
 func NewStore(dbPath string) (*Store, error) {
 	dsn := ":memory:"
+	seeded := false
 	if strings.TrimSpace(dbPath) != "" && dbPath != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 			return nil, fmt.Errorf("create workspace db dir: %w", err)
 		}
-		dsn = fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)", dbPath)
+		var err error
+		seeded, err = sqlitestorage.MaterializeWorkspaceTemplate(dbPath)
+		if err != nil {
+			return nil, err
+		}
+		dsn = fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(%s)", dbPath, sqlitestorage.SynchronousPragma())
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -51,9 +57,11 @@ func NewStore(dbPath string) (*Store, error) {
 		db:     db,
 		q:      sqlitewsgen.New(db),
 	}
-	if err := s.initSchema(); err != nil {
-		_ = db.Close()
-		return nil, err
+	if !seeded {
+		if err := s.initSchema(); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 	}
 	return s, nil
 }

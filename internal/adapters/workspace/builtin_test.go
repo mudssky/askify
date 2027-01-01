@@ -21,6 +21,7 @@ func newTestBuiltinRegistry(t *testing.T, fixedNow time.Time) *Registry {
 }
 
 func TestBuiltinLifecycleCRUDCheckpointsAndPartitionIsolation(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	reg := newTestBuiltinRegistry(t, now)
 
@@ -274,6 +275,7 @@ func TestBuiltinLifecycleCRUDCheckpointsAndPartitionIsolation(t *testing.T) {
 }
 
 func TestResolveCheckpointsMatrix(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		policy   string

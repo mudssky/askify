@@ -22,6 +22,7 @@ func extractFormatVerbs(tmpl string) []string {
 }
 
 func TestTrayCatalogAlignment(t *testing.T) {
+	t.Parallel()
 	enDict, ok := trayCatalog[LocaleEN]
 	if !ok {
 		t.Fatalf("missing %q catalog", LocaleEN)
@@ -61,6 +62,7 @@ func TestTrayCatalogAlignment(t *testing.T) {
 }
 
 func TestNormalizeLocale(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw  string
 		want string
@@ -188,6 +190,7 @@ func TestDetectSystemLocale(t *testing.T) {
 }
 
 func TestTrayTextFormattingAndFallback(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		locale string

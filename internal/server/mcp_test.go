@@ -46,6 +46,7 @@ func doMCPRequest(t *testing.T, srv *Server, path string, payload any) *httptest
 }
 
 func TestMCPToolGroupsFilteringAndQueryOverride(t *testing.T) {
+	t.Parallel()
 	srv, _ := newTestServer(t, "")
 
 	listToolNames := func(path string) map[string]bool {

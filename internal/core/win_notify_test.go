@@ -7,6 +7,7 @@ import (
 )
 
 func TestEvaluateWindowsNotificationPrivacyAndFilters(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 
 	// 1. 默认配置：关闭状态下绝不接管

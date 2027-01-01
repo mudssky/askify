@@ -18,6 +18,7 @@ import (
 )
 
 func TestArtifactsAPI_EndToEnd(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dir})
 	if err != nil {
@@ -149,6 +150,7 @@ func TestArtifactsAPI_EndToEnd(t *testing.T) {
 }
 
 func TestArtifactsAPI_LocalPathAndSnapshot(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dir})
 	if err != nil {
@@ -293,6 +295,7 @@ func (b *countedBlobStore) Stat(_ context.Context, id string) (*blob.Meta, error
 }
 
 func TestArtifactMetadataRequests(t *testing.T) {
+	t.Parallel()
 	backend := &countedBlobStore{}
 	srv := &Server{blobs: backend}
 	var artifacts []*core.StandaloneArtifact

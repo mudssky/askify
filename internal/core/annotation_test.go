@@ -5,6 +5,7 @@ import (
 )
 
 func TestImageAnnotationsNormalizeAndPersist(t *testing.T) {
+	t.Parallel()
 	raw := []ImageAnnotation{
 		{
 			ID:       "a1",

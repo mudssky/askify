@@ -15,6 +15,7 @@ import (
 )
 
 func TestCLIBuiltinTaskWorkflow(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	st, err := core.NewStore(core.StoreOptions{DataDir: dir})
 	if err != nil {

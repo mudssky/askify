@@ -63,6 +63,7 @@ func sha256HexBytes(data []byte) string {
 }
 
 func TestUpdateSemverAndInstallDetection(t *testing.T) {
+	t.Parallel()
 	if compareSemver("0.7.0", "0.7.1") >= 0 {
 		t.Fatalf("expected 0.7.0 < 0.7.1")
 	}
@@ -95,6 +96,7 @@ func TestUpdateSemverAndInstallDetection(t *testing.T) {
 }
 
 func TestUpdateEndToEndTarGzCheckReplaceAndMirrorFallback(t *testing.T) {
+	t.Parallel()
 	newELF := append([]byte{0x7f, 'E', 'L', 'F'}, []byte("askify-0.7.2-test-binary")...)
 	assetName := "askify_0.7.2_linux_amd64.tar.gz"
 	archive := buildTestTarGz(t, "askify", newELF)
@@ -208,6 +210,7 @@ func TestUpdateEndToEndTarGzCheckReplaceAndMirrorFallback(t *testing.T) {
 }
 
 func TestUpdateRejectsTamperedSHA256AndManagedNPM(t *testing.T) {
+	t.Parallel()
 	newELF := append([]byte{0x7f, 'E', 'L', 'F'}, []byte("tampered")...)
 	assetName := "askify_0.7.2_linux_amd64.tar.gz"
 	archive := buildTestTarGz(t, "askify", newELF)
@@ -273,6 +276,7 @@ func TestUpdateRejectsTamperedSHA256AndManagedNPM(t *testing.T) {
 }
 
 func TestUpdateZipWindowsAndRootAlias(t *testing.T) {
+	t.Parallel()
 	winPE := append([]byte{'M', 'Z', 0x90, 0x00}, []byte("askify-win-test")...)
 	zipBytes := buildTestZip(t, "askify.exe", winPE)
 	extracted, err := extractCLIBinaryFromArchive(zipBytes, "askify_0.7.2_windows_amd64.zip", "windows")
@@ -296,6 +300,7 @@ func TestUpdateZipWindowsAndRootAlias(t *testing.T) {
 }
 
 func TestUpdateExplicitProxyRoutingAndValidation(t *testing.T) {
+	t.Parallel()
 	newELF := append([]byte{0x7f, 'E', 'L', 'F'}, []byte("askify-0.7.4-via-proxy")...)
 	assetName := "askify_0.7.4_linux_amd64.tar.gz"
 	archive := buildTestTarGz(t, "askify", newELF)

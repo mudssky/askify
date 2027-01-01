@@ -20,12 +20,13 @@ var ErrAlreadyDecided = errors.New("item already decided")
 
 // StoreOptions 配置 Store 的持久化后端、初始模式与可选回调。
 type StoreOptions struct {
-	DataDir    string
-	Repository Repository
-	AuthRepo   AuthRepository
-	Mode       ModeConfig
-	OnModeSave func(ModeConfig) error
-	Now        func() time.Time
+	DataDir        string
+	Repository     Repository
+	AuthRepo       AuthRepository
+	Mode           ModeConfig
+	OnModeSave     func(ModeConfig) error
+	Now            func() time.Time
+	AskTimeoutUnit time.Duration // 仅用于测试加速，非正值时默认使用 time.Second
 }
 
 type authRepositoryProvider interface {
@@ -65,6 +66,8 @@ type Store struct {
 	onModeSave               func(ModeConfig) error
 	shouldSuppressLocalAlert func(time.Time) bool
 	now                      func() time.Time
+	timeoutUnit              time.Duration
+	timeoutRetryBase         time.Duration
 	closed                   bool
 }
 
@@ -113,6 +116,10 @@ func NewStore(opts StoreOptions) (*Store, error) {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
+	timeoutUnit := opts.AskTimeoutUnit
+	if timeoutUnit <= 0 {
+		timeoutUnit = time.Second
+	}
 
 	s := &Store{
 		repo:             repo,
@@ -138,6 +145,8 @@ func NewStore(opts StoreOptions) (*Store, error) {
 		bus:              NewEventBus(),
 		onModeSave:       opts.OnModeSave,
 		now:              nowFn,
+		timeoutUnit:      timeoutUnit,
+		timeoutRetryBase: time.Second,
 	}
 
 	if err := s.loadInitial(dataDir); err != nil {
@@ -365,6 +374,10 @@ func (s *Store) CreateItem(req CreateItemRequest) (*Item, error) {
 		askSpec, askErr = normalizeAskSpec(req.Ask, title, req.RequireHuman, now)
 		if askErr != nil {
 			return nil, askErr
+		}
+		if s.timeoutUnit > 0 && s.timeoutUnit != time.Second && askSpec != nil && askSpec.AutoDecideAt != nil && askSpec.TimeoutSeconds > 0 {
+			at := now.UTC().Add(time.Duration(askSpec.TimeoutSeconds) * s.timeoutUnit)
+			askSpec.AutoDecideAt = &at
 		}
 	}
 
@@ -817,7 +830,11 @@ func (s *Store) executeAskTimeout(id string, expectedDeadline time.Time, attempt
 		// 瞬时写入失败时保留原截止时间；重试仍经过暂停、人工决策和关闭检查。
 		const maxRetries = 5
 		if attempt < maxRetries {
-			s.timeoutTimers[id] = time.AfterFunc(time.Second<<attempt, func() {
+			retryBase := s.timeoutRetryBase
+			if retryBase <= 0 {
+				retryBase = time.Second
+			}
+			s.timeoutTimers[id] = time.AfterFunc(retryBase<<attempt, func() {
 				s.executeAskTimeout(id, expectedDeadline, attempt+1)
 			})
 		}

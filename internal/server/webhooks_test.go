@@ -15,6 +15,7 @@ import (
 )
 
 func TestInboundWebhookAuthAndMultiFormatAdapters(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -153,6 +154,7 @@ func TestInboundWebhookAuthAndMultiFormatAdapters(t *testing.T) {
 }
 
 func TestSmartSingleExternalOnlyRoutingAndQuietHoursDigest(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 14, 0, 0, 0, time.UTC)
 	store, err := core.NewStore(core.StoreOptions{
 		DataDir: t.TempDir(),

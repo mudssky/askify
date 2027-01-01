@@ -22,6 +22,7 @@ import (
 )
 
 func TestLegacyWorkspaceSQLiteGooseBaseline(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "legacy-workspaces.db")
 	rawDB, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -88,6 +89,7 @@ func TestLegacyWorkspaceSQLiteGooseBaseline(t *testing.T) {
 }
 
 func TestWorkspaceRepositoryContract_SQLite(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "ws-contract.db")
 	st, err := NewStore(dbPath)
 	if err != nil {
@@ -98,6 +100,7 @@ func TestWorkspaceRepositoryContract_SQLite(t *testing.T) {
 }
 
 func TestWorkspaceRepositoryContract_Postgres(t *testing.T) {
+	t.Parallel()
 	baseDSN := strings.TrimSpace(os.Getenv("ASKIFY_TEST_PG_DSN"))
 	if baseDSN == "" {
 		t.Skip("ASKIFY_TEST_PG_DSN not set; skipping PostgreSQL workspace contract test")

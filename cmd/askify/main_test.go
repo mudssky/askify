@@ -573,7 +573,10 @@ func TestCLIAskJSONRichMediaAndTimeout(t *testing.T) {
 	t.Setenv("ASKIFY_CONFIG_DIR", t.TempDir())
 
 	dataDir := t.TempDir()
-	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
+	store, err := core.NewStore(core.StoreOptions{
+		DataDir:        dataDir,
+		AskTimeoutUnit: 40 * time.Millisecond,
+	})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
 	}

@@ -17,6 +17,7 @@ import (
 )
 
 func TestDesktopProbeAndPasswordLoginToMultiUserServer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// 1. Multi-user remote server with initial admin user
@@ -172,6 +173,7 @@ func TestDesktopProbeAndPasswordLoginToMultiUserServer(t *testing.T) {
 }
 
 func TestGatewayDingTalkStartInjectsCallbackAndRedirects(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	var capturedDesktopCB string

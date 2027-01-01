@@ -14,6 +14,7 @@ import (
 )
 
 func TestWorkspaceAdapterSQLiteIncrementalSyncArchivesLegacyTrellisAndSecurity(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 
 	// 1. 根目录配置 FernFlow：包含父子任务、归档任务（含 research 子目录文档）、Spec 与运行期事件日志
@@ -261,6 +262,7 @@ repos: [agents/askify]
 }
 
 func TestAllWorkspacesAggregation(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
@@ -486,6 +488,7 @@ func TestAllWorkspacesAggregation(t *testing.T) {
 }
 
 func TestLegacyDBMigrationPreservesTasks(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "legacy-workspaces.db")
 	rawDB, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -559,6 +562,7 @@ func TestLegacyDBMigrationPreservesTasks(t *testing.T) {
 }
 
 func TestMultiDimensionalTaskFiltersAndSort(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -695,6 +699,7 @@ func TestMultiDimensionalTaskFiltersAndSort(t *testing.T) {
 }
 
 func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(filepath.Join(t.TempDir(), "workspaces.db"))
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -853,6 +858,7 @@ func TestExternalWorkspacesPartitionAndCrossRuleDedup(t *testing.T) {
 }
 
 func TestArchivedFernFlowResolutionStatusMapping(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name       string

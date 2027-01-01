@@ -19,6 +19,7 @@ import (
 )
 
 func TestSessionBindingZeroArgWaitAndCollect(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -136,6 +137,7 @@ func TestSessionBindingZeroArgWaitAndCollect(t *testing.T) {
 }
 
 func TestEphemeralServeAssetsSupportsRangeAndAutoCloses(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -242,6 +244,7 @@ func TestEphemeralServeAssetsSupportsRangeAndAutoCloses(t *testing.T) {
 }
 
 func TestStorageCheckWithMockRustFSDirectUpload(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	objects := map[string][]byte{}
 	directPutSeen := false

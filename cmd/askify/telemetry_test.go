@@ -12,6 +12,7 @@ import (
 )
 
 func TestParseCLIInvocationNeverCapturesValues(t *testing.T) {
+	t.Parallel()
 	inv := parseCLIInvocation([]string{
 		"ask",
 		"--server", "http://127.0.0.1:4173",

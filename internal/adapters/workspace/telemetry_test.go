@@ -7,6 +7,7 @@ import (
 )
 
 func TestComputeTelemetryReportExtractsFeedbackAndRespectsNoActiveSpecs(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 
 	events := []TelemetryEvent{
@@ -138,6 +139,7 @@ func TestComputeTelemetryReportExtractsFeedbackAndRespectsNoActiveSpecs(t *testi
 }
 
 func TestComputeTelemetryReportCapsFeedbackListAtLimit(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	total := maxReportFeedbacks + 5
 	events := make([]TelemetryEvent, 0, total)
@@ -171,6 +173,7 @@ func TestComputeTelemetryReportCapsFeedbackListAtLimit(t *testing.T) {
 }
 
 func TestStorePersistsAndSurfacesTelemetryFeedbackInOverview(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
@@ -235,6 +238,7 @@ func TestStorePersistsAndSurfacesTelemetryFeedbackInOverview(t *testing.T) {
 }
 
 func TestComputeTelemetryReportFoldsFeedbackResolveAndPrioritizesOpen(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 
 	// 故意按乱序（倒序）放入事件，验证 foldFeedbackResolutions 按时间升序折叠

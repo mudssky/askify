@@ -34,7 +34,12 @@ func NewSQLiteRepository(dbPath string) (*SQLiteRepository, error) {
 		return nil, fmt.Errorf("create sqlite dir: %w", err)
 	}
 
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)", dbPath)
+	seeded, err := sqlitestorage.MaterializeCoreTemplate(dbPath)
+	if err != nil {
+		return nil, err
+	}
+
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(%s)", dbPath, sqlitestorage.SynchronousPragma())
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %s: %w", dbPath, err)
@@ -42,14 +47,16 @@ func NewSQLiteRepository(dbPath string) (*SQLiteRepository, error) {
 	// 单连接串行写避免 SQLite 内部锁争用，WAL 模式下性能已足够支撑高频并发推送。
 	db.SetMaxOpenConns(1)
 
-	migFS, err := sqlitestorage.CoreMigrationsFS()
-	if err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("load sqlite migrations: %w", err)
-	}
-	if err := migrate.UpSQLite(context.Background(), db, migFS); err != nil {
-		_ = db.Close()
-		return nil, err
+	if !seeded {
+		migFS, err := sqlitestorage.CoreMigrationsFS()
+		if err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("load sqlite migrations: %w", err)
+		}
+		if err := migrate.UpSQLite(context.Background(), db, migFS); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 	}
 
 	return &SQLiteRepository{

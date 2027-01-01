@@ -72,6 +72,7 @@ func (f *fakeAutoStartBackend) SetEnabled(exePath string, enabled bool) error {
 }
 
 func TestWindowsAutoStartCommandRoundTrip(t *testing.T) {
+	t.Parallel()
 	exe := `C:\Program Files\Askify\askify-desktop-windows-amd64.exe`
 	cmd := formatWindowsAutoStartCommand(exe)
 	if cmd != `"C:\Program Files\Askify\askify-desktop-windows-amd64.exe" --minimized` {
@@ -90,6 +91,7 @@ func TestWindowsAutoStartCommandRoundTrip(t *testing.T) {
 }
 
 func TestMacOSLaunchAgentPlistRoundTrip(t *testing.T) {
+	t.Parallel()
 	exe := "/Applications/Askify & Tools/Askify.app/Contents/MacOS/askify"
 	plist := renderMacOSLaunchAgentPlist(exe)
 	if !strings.Contains(plist, "<string>io.askify.desktop</string>") {
@@ -114,6 +116,7 @@ func TestMacOSLaunchAgentPlistRoundTrip(t *testing.T) {
 }
 
 func TestControllerAutoStartSyncHealsStalePath(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	ctrl := NewController(Options{
 		ConfigPath: filepath.Join(tmp, "config.json"),
@@ -150,6 +153,7 @@ func TestControllerAutoStartSyncHealsStalePath(t *testing.T) {
 }
 
 func TestGatewayAutoStartEndpoint(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	stateEvents := make(chan Snapshot, 8)
 	ctrl := NewController(Options{

@@ -29,6 +29,7 @@ func createSyntheticFernFlowRepo(t *testing.T, root string) {
 }
 
 func TestWorkspaceMountsCRUDAndRemoteDelete(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -195,6 +196,7 @@ func TestWorkspaceMountsCRUDAndRemoteDelete(t *testing.T) {
 }
 
 func TestDisabledExternalTaskSourceHiddenFromWorkspacesList(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {

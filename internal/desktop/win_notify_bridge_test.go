@@ -90,6 +90,7 @@ func (f *fakeWinNotifyProvider) ActivateApp(appID, appName string) error {
 }
 
 func TestWindowsNotifyBridgeLifecyclePrivacyAndGatewayAPI(t *testing.T) {
+	t.Parallel()
 	// 启动一个远端中心服务端，验证「默认仅本机消费、显式白名单才转发、验证码绝不转发」红线
 	remoteStore, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
@@ -404,6 +405,7 @@ func (f *fakeEventWinNotifyProvider) GetNotificationByID(_ context.Context, id u
 }
 
 func TestWindowsNotifyBridgeEventDrivenSubscription(t *testing.T) {
+	t.Parallel()
 	popupsCh := make(chan PopupEvent, 8)
 	ctrl := NewController(Options{
 		ConfigPath: filepath.Join(t.TempDir(), "config.json"),

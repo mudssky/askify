@@ -14,6 +14,7 @@ import (
 )
 
 func TestResolveMCPClientConfigPath(t *testing.T) {
+	t.Parallel()
 	p, err := resolveMCPClientConfigPath("claude_desktop", "darwin", "/Users/alice", "", "", "")
 	if err != nil || p != "/Users/alice/Library/Application Support/Claude/claude_desktop_config.json" {
 		t.Fatalf("darwin claude_desktop unexpected: %q err=%v", p, err)
@@ -44,6 +45,7 @@ func TestResolveMCPClientConfigPath(t *testing.T) {
 }
 
 func TestMergeMCPServerConfig_PreservesExistingKeys(t *testing.T) {
+	t.Parallel()
 	existing := []byte(`{
   "theme": "dark",
   "mcpServers": {
@@ -87,6 +89,7 @@ func TestMergeMCPServerConfig_PreservesExistingKeys(t *testing.T) {
 }
 
 func TestControllerTestMCPConnection(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/mcp" {
 			http.NotFound(w, r)

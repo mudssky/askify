@@ -166,6 +166,7 @@ func TestEdgeTaskSourceSyncAndTestEndToEnd(t *testing.T) {
 }
 
 func TestParseDailyScheduleAndNextSlotTime(t *testing.T) {
+	t.Parallel()
 	slots, err := parseDailySchedule("17:30, 09:00, 13:30, 09:00, 20:00")
 	if err != nil {
 		t.Fatalf("parseDailySchedule failed: %v", err)
@@ -198,6 +199,7 @@ func TestParseDailyScheduleAndNextSlotTime(t *testing.T) {
 }
 
 func TestEdgeTaskSourceWatchSSEWakeupEndToEnd(t *testing.T) {
+	t.Parallel()
 	const glToken = "glpat-watch-wakeup-token"
 
 	mockGitLab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -314,6 +316,7 @@ func TestEdgeTaskSourceWatchSSEWakeupEndToEnd(t *testing.T) {
 }
 
 func TestParseEdgeSyncSince(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 
 	ts, err := parseEdgeSyncSince("2026-12-14", 0, now)

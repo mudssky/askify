@@ -9,6 +9,7 @@ import (
 )
 
 func TestArgon2idPasswordHashAndVerify(t *testing.T) {
+	t.Parallel()
 	hash, err := HashPassword("correct horse battery staple")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
@@ -25,6 +26,7 @@ func TestArgon2idPasswordHashAndVerify(t *testing.T) {
 }
 
 func TestAuthStoreUsersSessionsPATInvitesAndImport(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -126,6 +128,7 @@ func TestAuthStoreUsersSessionsPATInvitesAndImport(t *testing.T) {
 }
 
 func TestMultiUserIsolationEventBusAndLegacyClaim(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

@@ -48,6 +48,7 @@ func newTestServer(t *testing.T, token string) (*Server, *core.Store) {
 }
 
 func TestIsLoopbackListen(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		addr string
 		want bool
@@ -67,6 +68,7 @@ func TestIsLoopbackListen(t *testing.T) {
 }
 
 func TestAuthTokenCookieFlowAndBearer(t *testing.T) {
+	t.Parallel()
 	const secret = "test-secret-token-123456"
 	srv, _ := newTestServer(t, secret)
 	ts := httptest.NewServer(srv)
@@ -141,6 +143,7 @@ func TestAuthTokenCookieFlowAndBearer(t *testing.T) {
 }
 
 func TestSafeAssetProxyBlocksTraversalAndSymlinkEscape(t *testing.T) {
+	t.Parallel()
 	srv, store := newTestServer(t, "")
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
@@ -253,6 +256,7 @@ func TestSafeAssetProxyBlocksTraversalAndSymlinkEscape(t *testing.T) {
 }
 
 func TestSSERealtimeAndWaitEndpoint(t *testing.T) {
+	t.Parallel()
 	srv, _ := newTestServer(t, "")
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
@@ -334,6 +338,7 @@ func TestSSERealtimeAndWaitEndpoint(t *testing.T) {
 }
 
 func TestMCPEndpointEndToEnd(t *testing.T) {
+	t.Parallel()
 	srv, _ := newTestServer(t, "")
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
@@ -426,6 +431,7 @@ func TestMCPEndpointEndToEnd(t *testing.T) {
 }
 
 func TestBlobEndpointsAndSearchAPI(t *testing.T) {
+	t.Parallel()
 	srv, _ := newTestServer(t, "")
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
@@ -535,6 +541,7 @@ func TestBlobEndpointsAndSearchAPI(t *testing.T) {
 }
 
 func TestWorkspaceObserverEndpointsAndSecurity(t *testing.T) {
+	t.Parallel()
 	wsRoot := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(wsRoot, ".fernflow", "tasks", "12-19-demo"), 0o755)
 	_ = os.WriteFile(filepath.Join(wsRoot, ".fernflow", "tasks", "12-19-demo", "task.json"),
@@ -666,6 +673,7 @@ func TestWorkspaceObserverEndpointsAndSecurity(t *testing.T) {
 }
 
 func TestWorkspaceSyncBroadcastsSSEOnlyOnChange(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dataDir})
 	if err != nil {
@@ -801,6 +809,7 @@ func TestWorkspaceSyncBroadcastsSSEOnlyOnChange(t *testing.T) {
 }
 
 func TestNoticesAPIAndSSEBroadcast(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
@@ -875,6 +884,7 @@ func TestNoticesAPIAndSSEBroadcast(t *testing.T) {
 }
 
 func TestPreferencesHTTPAPIAndSSE(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)
@@ -940,6 +950,7 @@ func TestPreferencesHTTPAPIAndSSE(t *testing.T) {
 }
 
 func TestRichAskPauseTimeoutDraftAndMCP(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore failed: %v", err)

@@ -25,6 +25,7 @@ func newAtomicTestStore(t *testing.T) (*Store, *SQLiteRepository) {
 }
 
 func TestAtomicShareSignoff(t *testing.T) {
+	t.Parallel()
 	s, repo := newAtomicTestStore(t)
 	item, err := s.CreateItem(CreateItemRequest{Kind: KindAsk, Title: "Pick", Ask: &AskSpec{Options: []AskOption{{Key: "a", Label: "A"}, {Key: "b", Label: "B"}}}})
 	if err != nil {
@@ -81,6 +82,7 @@ func TestAtomicShareSignoff(t *testing.T) {
 }
 
 func TestConcurrentVisitsPreserveRevocation(t *testing.T) {
+	t.Parallel()
 	s, _ := newAtomicTestStore(t)
 	res, err := s.CreateShareLink(CreateShareLinkRequest{TargetKind: ShareTargetTask, TargetID: "task"})
 	if err != nil {
@@ -112,6 +114,7 @@ func TestConcurrentVisitsPreserveRevocation(t *testing.T) {
 }
 
 func TestCollectItemsRollback(t *testing.T) {
+	t.Parallel()
 	s, repo := newAtomicTestStore(t)
 	for _, title := range []string{"first", "second"} {
 		item, err := s.CreateItem(CreateItemRequest{Kind: KindAsk, Title: title})
@@ -141,8 +144,10 @@ func TestCollectItemsRollback(t *testing.T) {
 }
 
 func TestAskTimeoutRetryAndPause(t *testing.T) {
+	t.Parallel()
 	s, repo := newAtomicTestStore(t)
-	if _, err := repo.db.Exec("CREATE TRIGGER fail_timeout BEFORE UPDATE ON items BEGIN SELECT RAISE(ABORT,'test'); END"); err != nil {
+	s.timeoutRetryBase = 20 * time.Millisecond
+	if _, err := repo.db.Exec("CREATE TRIGGER fail_timeout BEFORE UPDATE ON items WHEN NEW.status = 'timeout_auto' BEGIN SELECT RAISE(ABORT,'test'); END"); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
@@ -157,10 +162,11 @@ func TestAskTimeoutRetryAndPause(t *testing.T) {
 		s.executeAskTimeout(item.ID, *item.Ask.AutoDecideAt, 0)
 		ids = append(ids, item.ID)
 	}
-	if _, err := repo.db.Exec("DROP TRIGGER fail_timeout"); err != nil {
+	// 在解除失败注入前先暂停 ids[1]，消除高并发下重试定时器抢跑的竞态窗口。
+	if _, err := s.PauseItemTimeout(ids[1]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PauseItemTimeout(ids[1]); err != nil {
+	if _, err := repo.db.Exec("DROP TRIGGER fail_timeout"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -174,6 +180,7 @@ func TestAskTimeoutRetryAndPause(t *testing.T) {
 }
 
 func TestSnapshotRejectsStaleRevision(t *testing.T) {
+	t.Parallel()
 	s, _ := newAtomicTestStore(t)
 	a, err := s.CreateArtifact(CreateArtifactRequest{Title: "note", RefType: RefPath, Ref: "old.txt"})
 	if err != nil {

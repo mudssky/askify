@@ -12,6 +12,7 @@ import (
 )
 
 func TestDesktopDevicesFollowActiveDNDLockAndSingleDeviceRouting(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

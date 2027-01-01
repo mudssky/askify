@@ -14,6 +14,7 @@ import (
 )
 
 func TestDesktopProfilesGatewayUpsertSwitchDelete(t *testing.T) {
+	t.Parallel()
 	homeStore, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)

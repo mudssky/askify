@@ -15,6 +15,7 @@ import (
 )
 
 func TestNormalizeGitRemoteURLAndSanitizeRepoKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw  string
 		want string
@@ -53,6 +54,7 @@ func TestNormalizeGitRemoteURLAndSanitizeRepoKey(t *testing.T) {
 }
 
 func TestDetectGitRepoKeyNormalSubmoduleAndWorktree(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 
 	// 1. 标准 .git/config
@@ -117,6 +119,7 @@ func TestDetectGitRepoKeyNormalSubmoduleAndWorktree(t *testing.T) {
 }
 
 func TestStoreSchemaMigrationLegacyDB(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "legacy-workspaces.db")
 	rawDB, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -204,6 +207,7 @@ func TestStoreSchemaMigrationLegacyDB(t *testing.T) {
 }
 
 func TestStrategyAMultiHostMergeByRepoKey(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -307,6 +311,7 @@ func TestStrategyAMultiHostMergeByRepoKey(t *testing.T) {
 }
 
 func TestStrategyACrossHostAntiStaleAndArchiveGuard(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +460,7 @@ func TestStrategyACrossHostAntiStaleAndArchiveGuard(t *testing.T) {
 }
 
 func TestStrategyASameHostOperationsTrusted(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -540,6 +546,7 @@ func TestStrategyASameHostOperationsTrusted(t *testing.T) {
 }
 
 func TestRegistryOnChangedOnlyFiresWhenMutated(t *testing.T) {
+	t.Parallel()
 	wsRoot := t.TempDir()
 	taskDir := filepath.Join(wsRoot, ".fernflow", "tasks", "12-20-live")
 	if err := os.MkdirAll(taskDir, 0o755); err != nil {
@@ -644,6 +651,7 @@ func TestHostIDAndContainerCrossHostGuard(t *testing.T) {
 }
 
 func TestLocalSyncCleansEphemeralContainerTasksWithoutWeakeningRemoteGuard(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(":memory:")
 	if err != nil {
 		t.Fatal(err)

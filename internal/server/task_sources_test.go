@@ -17,6 +17,7 @@ import (
 )
 
 func TestTaskSourcesHTTPCrudSyncSSEAndRedaction(t *testing.T) {
+	t.Parallel()
 	const secretToken = "glpat-http-test-secret"
 
 	mockGitLab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +187,7 @@ func TestTaskSourcesHTTPCrudSyncSSEAndRedaction(t *testing.T) {
 }
 
 func TestWorkspaceSyncScopeAndLookbackOptions(t *testing.T) {
+	t.Parallel()
 	var issueCalls atomic.Int32
 	var lastUpdatedAfter atomic.Value
 	lastUpdatedAfter.Store("")

@@ -8,6 +8,7 @@ import (
 )
 
 func TestSharePasscodeAndCrawlerHelpers(t *testing.T) {
+	t.Parallel()
 	for range 50 {
 		code := GenerateSharePasscode(4)
 		if len(code) != 4 {
@@ -30,6 +31,7 @@ func TestSharePasscodeAndCrawlerHelpers(t *testing.T) {
 }
 
 func TestShareVotingIsolationRevoteSignoffAndDeviceAliasPersistence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	store, err := NewStore(StoreOptions{
@@ -209,6 +211,7 @@ func TestShareVotingIsolationRevoteSignoffAndDeviceAliasPersistence(t *testing.T
 }
 
 func TestCreateShareLinkReadonlyEnforcement(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -311,6 +314,7 @@ func TestCreateShareLinkReadonlyEnforcement(t *testing.T) {
 }
 
 func TestShareOwnerAfterRestartAndBoundVote(t *testing.T) {
+	t.Parallel()
 	opts := StoreOptions{DataDir: t.TempDir()}
 	store, err := NewStore(opts)
 	if err != nil {

@@ -22,6 +22,7 @@ import (
 )
 
 func TestPostgresMultiUserEndToEndIsolationAndAnonymousShare(t *testing.T) {
+	t.Parallel()
 	baseDSN := strings.TrimSpace(os.Getenv("ASKIFY_TEST_PG_DSN"))
 	if baseDSN == "" {
 		t.Skip("ASKIFY_TEST_PG_DSN not set; skipping PostgreSQL server E2E test")

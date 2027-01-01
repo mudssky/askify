@@ -11,6 +11,7 @@ import (
 )
 
 func TestLocalFernFlowRoadmapSyncHydrationAndBaseline(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	ffDir := filepath.Join(tmp, ".fernflow")
 
@@ -186,6 +187,7 @@ func TestLocalFernFlowRoadmapSyncHydrationAndBaseline(t *testing.T) {
 }
 
 func TestExternalMilestoneAutoProjectionAndLegacyCompat(t *testing.T) {
+	t.Parallel()
 	reg := NewRegistry(nil)
 	defer reg.Close()
 
@@ -332,6 +334,7 @@ func TestExternalMilestoneAutoProjectionAndLegacyCompat(t *testing.T) {
 }
 
 func TestTrellisReuseRoadmapDiscoveryAndSync(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	trDir := filepath.Join(tmp, ".trellis")
 	mustWriteFile(t, filepath.Join(trDir, "fernflow.json"), `{"trellis":"reuse"}`)

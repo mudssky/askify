@@ -44,6 +44,7 @@ func newReadonlyShareTestServer(t *testing.T) (*Server, *core.Store, blob.Store,
 }
 
 func TestUniversalReadonlyArtifactCompareAndMediaIsolation(t *testing.T) {
+	t.Parallel()
 	srv, store, blobs, _ := newReadonlyShareTestServer(t)
 
 	b1, err := blobs.PutFile(context.Background(), "proto-a.html", "text/html", bytes.NewReader([]byte("<h1>Proto A</h1>")), int64(len("<h1>Proto A</h1>")))
@@ -224,6 +225,7 @@ func TestUniversalReadonlyArtifactCompareAndMediaIsolation(t *testing.T) {
 }
 
 func TestHistoricalAskRecapTaskShareAndAnalyticsCenterAPI(t *testing.T) {
+	t.Parallel()
 	srv, store, _, wsReg := newReadonlyShareTestServer(t)
 
 	// 创建内置工作区与任务 + 文档

@@ -14,6 +14,7 @@ import (
 )
 
 func TestObservabilityTelemetryIngestMCPAndDeviceFP(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{
 		DataDir: filepath.Join(t.TempDir(), "data"),
 	})
@@ -166,6 +167,7 @@ func TestObservabilityTelemetryIngestMCPAndDeviceFP(t *testing.T) {
 }
 
 func TestObservabilityMultiUserIsolationAndAuditHooks(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{
 		DataDir: filepath.Join(t.TempDir(), "data"),
 	})

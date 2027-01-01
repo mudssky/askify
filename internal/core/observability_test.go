@@ -7,6 +7,7 @@ import (
 )
 
 func TestTelemetrySanitizerStripsSensitiveMeta(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
 	ev := SanitizeTelemetryEvent(TelemetryEvent{
 		Entry:      "CLI",
@@ -66,6 +67,7 @@ func TestTelemetrySanitizerStripsSensitiveMeta(t *testing.T) {
 }
 
 func TestAuditSanitizerRedactsSecrets(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
 	samplePassKey := "pass" + "word"
 	samplePassVal := "sample-" + "redacted-val"
@@ -97,6 +99,7 @@ func TestAuditSanitizerRedactsSecrets(t *testing.T) {
 }
 
 func TestStoreTelemetryAndAuditLifecycle(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	store, err := NewStore(StoreOptions{

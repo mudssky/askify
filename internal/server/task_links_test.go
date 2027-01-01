@@ -10,6 +10,7 @@ import (
 )
 
 func TestTaskAskArtifactBindingAndRoadmapCascadeHTTP(t *testing.T) {
+	t.Parallel()
 	srv, reg := newTestBuiltinServer(t)
 
 	// 1. 准备内置工作区 + 路线图 + 里程碑 + 任务

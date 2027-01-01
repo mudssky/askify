@@ -7,6 +7,7 @@ import (
 )
 
 func TestCobraRootHelpVersionAndCompletion(t *testing.T) {
+	t.Parallel()
 	run := func(args ...string) (string, error) {
 		var out, errBuf bytes.Buffer
 		err := runCLI(args, cliIO{in: strings.NewReader(""), out: &out, err: &errBuf})

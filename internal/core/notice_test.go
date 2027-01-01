@@ -6,6 +6,7 @@ import (
 )
 
 func TestQuietHoursActiveAndSuppression(t *testing.T) {
+	t.Parallel()
 	qh := QuietHoursConfig{
 		Enabled:      true,
 		Start:        "23:00",
@@ -84,6 +85,7 @@ func TestQuietHoursActiveAndSuppression(t *testing.T) {
 }
 
 func TestStoreNoticePersistenceFoldingCooldownAndQuietHours(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 
@@ -290,6 +292,7 @@ func TestStoreNoticePersistenceFoldingCooldownAndQuietHours(t *testing.T) {
 }
 
 func TestReadyNoticeDigestsArePerOwner(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 23, 30, 0, 0, time.UTC)
 	s, err := NewStore(StoreOptions{DataDir: t.TempDir(), Now: func() time.Time { return now }})
 	if err != nil {

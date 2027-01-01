@@ -15,6 +15,7 @@ import (
 )
 
 func TestWebUICacheHeadersAndETag304(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -117,6 +118,7 @@ func TestWebUICacheHeadersAndETag304(t *testing.T) {
 }
 
 func TestWebUIPrecompressedGzipAssets(t *testing.T) {
+	t.Parallel()
 	store, err := core.NewStore(core.StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)

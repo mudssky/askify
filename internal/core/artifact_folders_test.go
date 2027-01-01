@@ -7,6 +7,7 @@ import (
 )
 
 func TestNormalizeArtifactFolderPath(t *testing.T) {
+	t.Parallel()
 	validCases := []struct {
 		in   string
 		want string
@@ -44,6 +45,7 @@ func TestNormalizeArtifactFolderPath(t *testing.T) {
 }
 
 func TestStoreArtifactFoldersLifecycleAndFiltering(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	store, err := NewStore(StoreOptions{DataDir: tmp})
 	if err != nil {

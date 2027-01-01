@@ -7,6 +7,7 @@ import (
 )
 
 func TestStoreArtifacts_DualSourceDedupAndFacets(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	baseTime := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	now := baseTime
@@ -237,6 +238,7 @@ func TestStoreArtifacts_DualSourceDedupAndFacets(t *testing.T) {
 }
 
 func TestNormalizeArtifactKindAndArchivePreviewURL(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		kind      string

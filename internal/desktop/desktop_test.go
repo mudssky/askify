@@ -622,6 +622,7 @@ func TestDesktopPopupAPIsAndNoticeWatcher(t *testing.T) {
 }
 
 func TestMainWindowActionAndWindowStateSSE(t *testing.T) {
+	t.Parallel()
 	actionCh := make(chan string, 8)
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 
@@ -741,6 +742,7 @@ subscribed:
 }
 
 func TestDesktopControllerExplicitConfigOverrides(t *testing.T) {
+	t.Parallel()
 	remoteSrv, _, _ := startMockRemoteServer(t, "override-secret")
 
 	cfg := core.DefaultConfig()
@@ -771,6 +773,7 @@ func TestDesktopControllerExplicitConfigOverrides(t *testing.T) {
 }
 
 func TestWatcherResetsNotificationIDsOnSwitch(t *testing.T) {
+	t.Parallel()
 	backend := httptest.NewServer(http.NotFoundHandler())
 	defer backend.Close()
 	w := newEventWatcher(nil, nil, nil, nil, nil)

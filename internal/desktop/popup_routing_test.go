@@ -16,6 +16,7 @@ import (
 )
 
 func TestEvaluatePopupDecisionMatrix(t *testing.T) {
+	t.Parallel()
 	routingFollowOther := &core.DesktopPopupRoutingSnapshot{
 		Mode:              core.PopupRoutingFollowActive,
 		EffectiveDeviceID: "dev-other",
@@ -99,6 +100,7 @@ func TestEvaluatePopupDecisionMatrix(t *testing.T) {
 }
 
 func TestControllerDNDLockAndMultiDeviceClaimEndToEnd(t *testing.T) {
+	t.Parallel()
 	srvDir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: srvDir})
 	if err != nil {
@@ -219,6 +221,7 @@ func TestControllerDNDLockAndMultiDeviceClaimEndToEnd(t *testing.T) {
 }
 
 func TestGatewayOpenURLSecurityAndDispatch(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	cfgPath := filepath.Join(tmp, "config.json")
 	cfg := core.DefaultConfig()

@@ -15,6 +15,7 @@ import (
 )
 
 func TestCLIArtifactPushListDeleteAndShareAlias(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := core.NewStore(core.StoreOptions{DataDir: dir})
 	if err != nil {

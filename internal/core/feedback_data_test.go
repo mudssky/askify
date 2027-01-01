@@ -3,6 +3,7 @@ package core
 import "testing"
 
 func TestSubmitFeedbackDataRedactionAndPersistence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(StoreOptions{DataDir: dir})
 	if err != nil {

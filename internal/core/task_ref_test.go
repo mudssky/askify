@@ -5,6 +5,7 @@ import (
 )
 
 func TestParseTaskRefStringAndMatching(t *testing.T) {
+	t.Parallel()
 	b := ParseTaskRefString("tsk-20261221-002", false)
 	if b == nil || b.Kind != TaskRefKindBuiltin || b.TaskID != "tsk-20261221-002" {
 		t.Fatalf("unexpected builtin ref: %+v", b)
@@ -41,6 +42,7 @@ func TestParseTaskRefStringAndMatching(t *testing.T) {
 }
 
 func TestStoreTaskRefInheritanceLinksFinalAndRoadmapCascade(t *testing.T) {
+	t.Parallel()
 	st, err := NewStore(StoreOptions{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
